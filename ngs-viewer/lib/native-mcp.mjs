@@ -20,7 +20,13 @@ async function readReply(response){
 function toolFor(path,site){
  const route=new URL(path,site);
  if(route.origin!==site.origin||route.pathname+route.search!==path)throw Error('VIEWER_NATIVE_MCP_ROUTE');
- if(path==='/api/viewer/manifest')return {name:'ngs_viewer_manifest',args:{}};
+ if(route.pathname==='/api/viewer/manifest'){
+  const layout=route.searchParams.get('layout'),folder=route.searchParams.get('folder');
+  if(!route.search)return {name:'ngs_viewer_manifest',args:{}};
+  if(layout==='folder-list'&&route.searchParams.size===1)return {name:'ngs_viewer_manifest',args:{layout}};
+  if(layout==='folder'&&route.searchParams.size===2&&folder!==null&&
+     (folder===''||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)))return {name:'ngs_viewer_manifest',args:{layout,folder}};
+ }
  if(route.pathname==='/api/viewer/file'&&[...route.searchParams.keys()].sort().join(',')==='offset,path,sha256'){
   const args={path:route.searchParams.get('path'),sha256:route.searchParams.get('sha256'),
    offset:Number(route.searchParams.get('offset'))};

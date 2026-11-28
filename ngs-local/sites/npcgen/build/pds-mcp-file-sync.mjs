@@ -69,7 +69,7 @@ export async function syncFolderPass({scope,pds,ngs,push,signal,sleep,onError,..
   const [source,destination]=await Promise.all([pds.folders(scope),ngs('ngs_file_sync_folders',{scope})]);
   return [...[...new Set([...folderNames(source,scope),...folderNames(destination,scope)])].sort(),''];
  });
- let written=0;
+ let written=0,completedFolders=0;
  for(const folder of folders??[]){
   if(signal?.aborted)break;
   const result=await retry(async()=>{
@@ -78,8 +78,9 @@ export async function syncFolderPass({scope,pds,ngs,push,signal,sleep,onError,..
    return report;
   },folder);
   written+=result?.written??0;
+  if(result)completedFolders++;
  }
- return {written,failed:0};
+ return {written,failed:0,completedFolders};
 }
 
 /** Repeat, using discovery only within the configured canonical project allowlist. */
@@ -139,8 +140,8 @@ function publicError(error){
 function reportFileLoop(destination){
  const hosted=destination==='space'?{destination}:{};
  return {
-  onResult:(scope,{written,failed=0})=>console.log(JSON.stringify({event:failed?'pds_ngs_file_sync_partial':'pds_ngs_file_sync_complete',
-   ...hosted,scope,written,...(failed?{failed}:{})})),
+  onResult:(scope,{written,failed=0,completedFolders})=>console.log(JSON.stringify({event:failed?'pds_ngs_file_sync_partial':'pds_ngs_file_sync_complete',
+   ...hosted,scope,written,...(completedFolders===undefined?{}:{mode:'folders',completedFolders}),...(failed?{failed}:{})})),
   onError:(scope,error,folder)=>console.error(JSON.stringify({event:'pds_ngs_file_sync_failed',...hosted,scope,...(folder===undefined?{}:{folder}),error:publicError(error)})),
   onFileError:(scope,row,error,attempts)=>console.error(JSON.stringify({event:'pds_ngs_file_item_failed',...hosted,scope,
    fileKey:createHash('sha256').update(row.path).digest('hex'),attempts,error:publicError(error)})),

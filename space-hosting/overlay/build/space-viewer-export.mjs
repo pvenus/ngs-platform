@@ -14,6 +14,18 @@ const need=(valid,status=400,error='VIEWER_INVALID_REQUEST')=>{if(!valid)throw O
 const problem=(status,error,extra={})=>Response.json({error},{status,headers:{...privateHeaders,...extra}});
 const scopes=['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui'];
 const encoder=new TextEncoder();
+const headerPaths=['project.json','icon.png'];
+const scopedLayout=search=>{
+ if(!search.size)return undefined; // v1 compatibility, including installed copies.
+ const layout=search.get('layout');
+ if(layout==='folder-list'&&search.size===1)return {discover:true};
+ const folder=search.get('folder');
+ need(layout==='folder'&&search.size===2&&folder!==null&&
+  (folder===''||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)));
+ return {folder};
+};
+const canList=(resources,folder)=>folder==='info'||(folder==='cinematics'&&resources.includes('assembly'))||
+ resources.includes(folder)&&!['project','assembly'].includes(folder);
 
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
@@ -85,10 +97,38 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
   }
   need(replica,503,'VIEWER_EXPORT_UNAVAILABLE');
   if(route==='/api/viewer/manifest'){
-   need(!url.search);
+   const layout=scopedLayout(url.searchParams);
    const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
-   const inventory=await replica.listWithSizes();
-   const files=inventory.filter(item=>resources.includes(viewerResource(item.path)));
+   if(layout?.discover){
+    const result=await replica.call('ngs_file_sync_folders',{scope:projectId});
+    need(result?.scope===projectId&&Array.isArray(result.folders),503,'VIEWER_EXPORT_UNAVAILABLE');
+    const folders=result.folders.filter(name=>canList(resources,name));
+    return Response.json({projectId,resources,folders},{headers:privateHeaders});
+   }
+   if(layout?.folder===''){
+    // Resolve just the two headers. A Viewer discards an alias only after
+    // its own info/ pass verified the same digest, so concurrent relocation
+    // can't leave the project card missing across two scoped reads.
+    const headers=await Promise.all(headerPaths.map(async path=>{
+     const item=(await replica.head('info/'+path))??await replica.head(path);
+     return item?{path,sha256:item.customMetadata?.sha256,size:item.size}:null;
+    }));
+    return Response.json({projectId,resources,files:headers.filter(Boolean)},{headers:privateHeaders});
+   }
+   if(layout)need(canList(resources,layout.folder),403,'PROJECT_OR_RESOURCE_DENIED');
+   const inventory=layout?await replica.listWithSizes(layout.folder):await replica.listWithSizes();
+   const files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
+    (layout?item.path.startsWith(layout.folder+'/'):!item.path.startsWith('info/')));
+   if(!layout){
+    // Older viewers only accept root metadata. Project new files onto their
+    // old names without duplicating canonical objects or changing the grant.
+    for(const path of headerPaths){
+     const info=inventory.find(row=>row.path==='info/'+path);
+     if(!info)continue;
+     const old=files.findIndex(row=>row.path===path),alias={...info,path};
+     if(old<0)files.push(alias);else files[old]=alias;
+    }
+   }
    return Response.json({projectId,resources,files},{headers:privateHeaders});
   }
   const q=url.searchParams;
@@ -98,14 +138,19 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
   need(await granted(resource),403,'PROJECT_OR_RESOURCE_DENIED');
   const offset=Number(rawOffset);
   need(sizeOK(offset));
-  const info=await replica.head(path);
+  let physicalPath=path,info;
+  if(headerPaths.includes(path)){
+   const canonical='info/'+path,preferred=await replica.head(canonical);
+   if(preferred){physicalPath=canonical;info=preferred;}
+  }
+  info??=await replica.head(path);
   need(info,404,'VIEWER_FILE_NOT_FOUND');
   need(versionOK(info,sha256),409,'VIEWER_FILE_VERSION_CHANGED');
   need(info.size===0?offset===0:offset<info.size,416,'VIEWER_FILE_RANGE_INVALID');
   const length=Math.min(chunkLimit,info.size-offset);
   let bytes=null;
   if(length){
-   const item=await replica.get(path,{onlyIf:{etagMatches:info.etag},range:{offset,length}});
+   const item=await replica.get(physicalPath,{onlyIf:{etagMatches:info.etag},range:{offset,length}});
    if(!versionOK(item,sha256)||item.etag!==info.etag||item.size!==info.size){
     await item?.body?.cancel().catch(()=>{});
     need(false,409,'VIEWER_FILE_VERSION_CHANGED');

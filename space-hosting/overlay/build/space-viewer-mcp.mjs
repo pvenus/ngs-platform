@@ -11,7 +11,7 @@ const exportsByTool=new Map([
 const schema=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 export const spaceViewerMcpTools=[
  {name:'ngs_viewer_manifest',description:'Read only the Binari replica inventory visible to the currently signed-in team member.',
-  inputSchema:schema({}),annotations:{readOnlyHint:true,destructiveHint:false}},
+  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'}}),annotations:{readOnlyHint:true,destructiveHint:false}},
  {name:'ngs_viewer_file_chunk',description:'Read a bounded file chunk from the granted Binari replica, pinned to SHA-256.',
   inputSchema:schema({path:{type:'string'},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},offset:{type:'integer',minimum:0}},['path','sha256','offset']),
   annotations:{readOnlyHint:true,destructiveHint:false}},
@@ -59,7 +59,10 @@ function base64(bytes){
  return btoa(raw);
 }
 
-const validArgs=(name,a)=>name==='ngs_viewer_file_chunk'?keys(a,'offset,path,sha256'):
+const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
+  keys(a,'')||keys(a,'layout')&&a.layout==='folder-list'||
+  keys(a,'folder,layout')&&a.layout==='folder'&&typeof a.folder==='string'&&a.folder.length<=64:
+ name==='ngs_viewer_file_chunk'?keys(a,'offset,path,sha256'):
  name==='ngs_viewer_request_submit'?keys(a,'command')&&record(a.command):
  name==='ngs_viewer_request_session'?keys(a,'')||keys(a,'workspaceProtocol')&&[2,3].includes(a.workspaceProtocol):
  name==='ngs_viewer_request_status'?keys(a,'')||keys(a,'queueId')&&typeof a.queueId==='string'&&a.queueId.length<=90:keys(a,'');
@@ -77,6 +80,10 @@ export async function spaceViewerMcpResponse(request,options){
  const userId=request.headers.get('oai-authenticated-user-id'),email=request.headers.get('oai-authenticated-user-email');
  if(!userId||!email)return fail(id,401);
  const location=new URL(route,url.origin);
+ if(p.name==='ngs_viewer_manifest'&&a.layout){
+  location.searchParams.set('layout',a.layout);
+  if(a.layout==='folder')location.searchParams.set('folder',a.folder);
+ }
  if(p.name==='ngs_viewer_file_chunk'){
   if(typeof a.path!=='string'||typeof a.sha256!=='string'||!Number.isSafeInteger(a.offset))return fail(id,400);
   location.search=new URLSearchParams({path:a.path,sha256:a.sha256,offset:a.offset}).toString();

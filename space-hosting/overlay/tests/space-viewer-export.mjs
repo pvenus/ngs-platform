@@ -130,3 +130,24 @@ test('approved browser broker binds opener source, fixed origin, nonce and reque
  await hooks.message({origin:loop,source:peer,data});assert.equal(out.length,1);
  peer.closed=true;timer.tick();assert.equal(timer.tick,undefined);
 });
+
+test('negotiated folder index exposes only granted scopes; checked folder manifests never enumerate the project',async()=>{
+ const requests=[];
+ const replica={
+  call:async(name,args)=>{requests.push([name,args]);return {scope:'binari',folders:['info','npcs','cinematics','assembly','ops']};},
+  listWithSizes:async folder=>{assert.ok(folder);requests.push(['list',folder]);return rows;},
+  head:async path=>{requests.push(['head',path]);return null;}
+ };
+ const list=await viewer('/api/viewer/manifest?layout=folder-list',{replica});
+ assert.deepEqual(await list.json(),{projectId:'binari',resources:['project','npcs','motion-presets','audio'],folders:['info','npcs']});
+ assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=cinematics',{replica})).status,403);
+ assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=ops',{replica})).status,403);
+ assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=npcs%2Fx',{replica})).status,400);
+ assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=npcs&folder=info',{replica})).status,400);
+ const npcs=await viewer('/api/viewer/manifest?layout=folder&folder=npcs',{replica});
+ assert.deepEqual((await npcs.json()).files,rows.slice(1,2));
+ const root=await viewer('/api/viewer/manifest?layout=folder&folder=',{replica});
+ assert.deepEqual((await root.json()).files,[]);
+ assert.deepEqual(requests.slice(0,2),[['ngs_file_sync_folders',{scope:'binari'}],['list','npcs']]);
+ assert.deepEqual(requests.slice(2).map(x=>x[1]).sort(),['icon.png','info/icon.png','info/project.json','project.json']);
+});

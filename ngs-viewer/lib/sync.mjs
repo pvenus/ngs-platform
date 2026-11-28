@@ -1,17 +1,25 @@
 /** Reverse the existing NGS MCP transfer roles: Space reads; P2 receives. */
 import {randomUUID} from 'node:crypto';
 import {Buffer} from 'node:buffer';
+import {setTimeout as pause} from 'node:timers/promises';
 import {createFolderMcpClient} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
 import {pushProjectFiles,shareFileTransferSlot} from '../../ngs-local/sites/npcgen/build/mcp-file-sync-engine.mjs';
 import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mirror.mjs';
 
 const scope='binari', oneMiB=mirrorChunkBytes;
+const folderName=value=>typeof value==='string'&&/^[a-z][a-z0-9-]{0,63}$/u.test(value);
+const inFolder=(path,folder)=>folder===''?!path.includes('/'):path.startsWith(folder+'/');
+const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
+const readable=(resources,folder)=>folder==='info'||folder==='cinematics'&&resources.includes('assembly')||
+ resources.includes(folder)&&!['project','assembly'].includes(folder);
+const manifestPath=folder=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder});
+const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
 const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
 
-function viewerPullSource(remote,sourceParallelism){
+function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders}={}){
  const rows=new Map();
  const chunkSlot=shareFileTransferSlot(sourceParallelism);
  let manifest,comparisonCount=0;
@@ -19,9 +27,16 @@ function viewerPullSource(remote,sourceParallelism){
   if(name==='npc_project_folders_list')return {projects:[scope]};
   require(args.scope===scope);
   if(name==='npc_folders_compare'){
-   const r=await remote('/api/viewer/manifest');require(r.status===200);
-   const source=validateMirrorManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes)));
+   require(args.folder===folder);
+   const r=await remote(manifestPath(folder));require(r.status===200);
+   const source=validateMirrorManifest(decode(r));
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
+   if(folder!==undefined){
+    if(source.resources.length!==resources.length||!resources.every(r=>source.resources.includes(r)))
+     throw Error('VIEWER_FOLDER_GRANTS_CHANGED');
+    require(source.files.every(row=>inFolder(row.path,folder)));
+    if(folder==='')source.files=source.files.filter(row=>canonicalHeaders?.get(row.path)!==row.sha256);
+   }
    const allowed=new Set(source.resources), inventory=new Map(source.files.map(item=>[item.path,item]));
    if(comparisonCount++===0){
     manifest=source;
@@ -53,8 +68,52 @@ function viewerPullSource(remote,sourceParallelism){
  return {pds,rows,get manifest(){return manifest;}};
 }
 
-export async function pullSpaceToObject({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{}}){
- const source=viewerPullSource(remote,sourceParallelism);
+export async function pullSpaceToObject(options){
+ if(!options.folderMode)return pullObjectSlice(options);
+ const {replica,remote,signal,onManifest=()=>{},sleep=pause}=options;
+ const endpoint='/api/viewer/manifest?layout=folder-list';
+ const response=await remote(endpoint,{signal});
+ // Prior hosted readers reject optional manifest layouts. Only explicit old
+ // protocol signals may fall back; access failures and malformed pages do not.
+ if(response.status===400||response.status===404)return pullObjectSlice(options);
+ require(response.status===200);
+ const index=decode(response);
+ if(Array.isArray(index.files)&&!Object.hasOwn(index,'folders'))return pullObjectSlice(options);
+ require(index&&Object.keys(index).sort().join(',')==='folders,projectId,resources'&&index.projectId===scope&&
+  Array.isArray(index.resources)&&index.resources.includes('project')&&index.resources.length<=knownResources.size&&
+  new Set(index.resources).size===index.resources.length&&index.resources.every(r=>knownResources.has(r))&&
+  Array.isArray(index.folders)&&index.folders.length<=64&&new Set(index.folders).size===index.folders.length&&
+  index.folders.every(folder=>folderName(folder)&&readable(index.resources,folder)));
+ const {resources}=index;
+ onManifest({resources});
+ const owned=await replica.call('ngs_file_sync_folders',{scope});
+ require(owned?.scope===scope&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
+ const folders=[...new Set([...index.folders,...owned.folders.filter(folder=>readable(resources,folder))])].sort();
+ folders.push(''); // Retire old metadata only after its info/ replacement was committed.
+ const files=[],canonicalHeaders=new Map();
+ let changed=0,removed=0;
+ for(const folder of folders){
+  for(;;){
+   signal?.throwIfAborted();
+   try{
+    const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders});
+    changed+=result.changed;removed+=result.removed;
+    if(result.failed)throw Error('VIEWER_MCP_SYNC_FOLDER_PARTIAL');
+    if(folder==='info')for(const row of result.snapshot.files)canonicalHeaders.set(row.path.slice(5),row.sha256);
+    files.push(...result.snapshot.files);
+    break;
+   }catch(error){
+    signal?.throwIfAborted();
+    if(error?.message==='VIEWER_FOLDER_GRANTS_CHANGED')throw error;
+    await sleep(5000,undefined,{signal});
+   }
+  }
+ }
+ return {ok:true,written:changed,failed:0,files:files.length,removed,changed,
+  snapshot:{projectId:scope,resources,files,version:await replica.checkpoint()}};
+}
+async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders}){
+ const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders});
  const fileSlot=shareFileTransferSlot(parallelism);
  let failed=0,removed=0;
  const ngs=async(name,args)=>{
@@ -70,9 +129,10 @@ export async function pullSpaceToObject({replica,remote,signal,parallelism=viewe
   return result;
  };
  const upload=async(args,body)=>replica.receiveWholeFile(args,body());
- const result=await pushProjectFiles({scope,pds:source.pds,ngs,upload,signal,fileSlot,parallelism,onFileError});
+ const result=await pushProjectFiles({scope,folder,pds:source.pds,ngs,upload,signal,fileSlot,parallelism,onFileError});
  if(result.failed)return {...result,files:source.manifest.files.length,removed:0,changed:result.written,snapshot:null};
- const inventory=new Map((await replica.list()).map(row=>[row.path,row.sha256]));
+ const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''});
+ const inventory=new Map(rows.map(row=>[row.path,row.sha256]));
  require(source.manifest.files.every(row=>inventory.get(row.path)===row.sha256));
  const allowed=new Set(source.manifest.resources);
  require([...inventory.keys()].every(path=>!allowed.has(replicaPathResource(path))||source.rows.has(path)));

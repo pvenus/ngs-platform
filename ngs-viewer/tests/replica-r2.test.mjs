@@ -48,3 +48,76 @@ test('fresh Viewer uses real Miniflare and protects old paths if a move download
  assert.ok(await replica.atVersion(first.snapshot.version).head('cinematics/sources/old.png'));
  assert.deepEqual((await readdir(root)).sort(),['miniflare-replica']);
 });
+
+test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existing and fresh R2 stores without a full list',{skip:!installed},async t=>{
+ const {spaceViewerResponse}=await import('../../space-hosting/overlay/build/space-viewer-export.mjs');
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-folder-r2-'));
+ const [old,existing,fresh]=await Promise.all(['old','existing','fresh'].map(name=>openViewerReplica(join(sandbox,name),{create:true})));
+ t.after(async()=>{try{await Promise.all([old,existing,fresh].map(x=>x.close()));}finally{await rm(sandbox,{recursive:true,force:true});}});
+ const actor={'oai-authenticated-user-id':'team-editor','oai-authenticated-user-email':'team@sample.test'};
+ const origin='https://binari.example.test',body=Buffer.from('{"title":"비나리"}');
+ const icon=Buffer.from([137,80,78,71,13,10,26,10,1]);
+ const version=new Map([['project.json',body],['icon.png',icon],['cinematics/scenes/here/data.txt',Buffer.from('data')]]);
+ const head=key=>{const bytes=version.get(key);return bytes?{size:bytes.length,etag:digest(bytes),customMetadata:{sha256:digest(bytes)}}:null;};
+ let full=0,seen=[],fault,retireAfterDiscovery=false;
+ const source={
+  call:(name,args)=>{
+   assert.equal(name,'ngs_file_sync_folders');assert.deepEqual(args,{scope:'binari'});
+   const folders=[...new Set([...version.keys()].filter(p=>p.includes('/')).map(p=>p.split('/')[0]))];
+   if(retireAfterDiscovery){
+    retireAfterDiscovery=false;
+    version.delete('project.json');version.delete('icon.png');
+    version.set('info/project.json',body);version.set('info/icon.png',icon);
+   }
+   return {scope:'binari',folders};
+  },
+  listWithSizes:async folder=>{
+   if(folder===undefined)full++;
+   return [...version].filter(([path])=>!folder||path.startsWith(folder+'/')).map(([path,data])=>({path,size:data.length,sha256:digest(data)}));
+  },
+  head,get:async (path,{range:{offset,length}})=>{
+   const bytes=version.get(path);
+   return {...head(path),body:new Response(bytes.subarray(offset,offset+length)).body};
+  }
+ };
+ const remote=async path=>{
+  const u=new URL(path,origin);
+  if(u.searchParams.get('layout')==='folder')seen.push(u.searchParams.get('folder'));
+  if(u.searchParams.get('path')===fault)return {status:503};
+  const response=await spaceViewerResponse(new Request(u,{headers:actor}),{replica:source,authorizeParticipant:async()=>true,authorizeResource:async(_,__,resource)=>resource==='cinematics'});
+  return {status:response.status,bytes:Buffer.from(await response.arrayBuffer()),fileSize:response.headers.get('x-ngs-file-size'),
+   fileSha256:response.headers.get('x-ngs-file-sha256'),fileOffset:response.headers.get('x-ngs-file-offset')};
+ };
+ const legacyRemote=async path=>{
+  const out=await remote(path);
+  if(path==='/api/viewer/manifest')assert.ok(JSON.parse(out.bytes).files.every(row=>!row.path.startsWith('info/')));
+  return out;
+ };
+ const use=(replica,folderMode,api=remote)=>pullSpaceToObject({replica,remote:api,folderMode,parallelism:1,
+  sleep:async()=>{assert.equal(fault,'info/project.json');assert.ok(await replica.head('project.json'));fault=undefined;}});
+ const project=async (replica,snapshot)=>(await (await localProjection({snapshot,url:new URL('http://127.0.0.1/api/project-folders'),method:'GET',replica})).json()).projects[0];
+ const previous=await use(existing.replica,true);
+ assert.equal((await project(existing.replica,previous.snapshot)).name,'비나리');
+ assert.equal(full,0);
+ // Canonical move precisely between folder discovery and the root pass.
+ retireAfterDiscovery=true;
+ const midway=await use(existing.replica,true);
+ assert.equal((await project(existing.replica,midway.snapshot)).name,'비나리');
+ assert.ok(await existing.replica.head('project.json'));
+ assert.equal(await existing.replica.head('info/project.json'),null);
+ // A failed new-header download retries the same folder and doesn't retire aliases prematurely.
+ fault='info/project.json';seen=[];
+ const migrated=await use(existing.replica,true);
+ assert.equal((await project(existing.replica,migrated.snapshot)).name,'비나리');
+ assert.equal(await existing.replica.head('project.json'),null);
+ assert.ok(await existing.replica.head('info/project.json'));
+ assert.deepEqual(seen,['cinematics','info','info','','']);
+ const freshModern=await use(fresh.replica,true);
+ assert.equal((await project(fresh.replica,freshModern.snapshot)).name,'비나리');
+ assert.equal(await fresh.replica.head('project.json'),null);
+ assert.equal(full,0);
+ const freshOld=await use(old.replica,false,legacyRemote);
+ assert.ok(await old.replica.head('project.json'));
+ assert.equal((await project(old.replica,freshOld.snapshot)).name,'비나리');
+ assert.ok(full>0);
+});

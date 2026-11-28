@@ -676,5 +676,5 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return await close(name,args.syncId);
  }
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
- return {checkpoint,call,list:scope=>list(scope),listWithSizes:scope=>list(scope,true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ return {checkpoint,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:scope=>list(scope,true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

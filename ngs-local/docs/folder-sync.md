@@ -22,8 +22,15 @@ A sender pass:
    immediately, never concurrently with the preceding round for that destination.
 
 No new project-wide file count cap is used for this folder mode. The existing
-wire/body limits still apply independently to each folder. The Viewer pull
-manifest format remains unchanged; it recognizes the new `info/` paths.
+wire/body limits still apply independently to each folder. The R2 Viewer
+discovers a shallow granted folder index from Space, then compares just
+one folder at a time using the same serial schedule. It commits a new
+browser-facing snapshot only after completing the scoped pass. Old Viewer
+installations keep their existing wire contract: newer Space presents virtual
+root-header aliases backed by the exact `info/` object and SHA. The current
+Viewer removes those aliases only after confirming the matching canonical
+`info/` copies in its R2 mirror; the Space snapshot/manifest need not be
+atomically updated across the migration.
 
 ## Staged migration
 
@@ -31,8 +38,9 @@ Deploy compatible readers and the scoped PDS/receiver before enabling the
 sender. `NGS_FILE_SYNC_FOLDER_MODE=1` opts in Local, and the separate
 `NGS_SPACE_FILE_SYNC_FOLDER_MODE=1` opts in Space after its own rollout.
 Validate an unchanged second sweep transfers no bytes and a removed folder
-only clears its own verified replica copies. Leave Viewer distribution and
-canonical data unchanged while the new readers are being checked.
+only clears its own verified replica copies. Deploy Space before promoting
+a Viewer with scoped manifest support; the prior Space response remains a
+read-compatible fallback when explicitly reported as unsupported.
 
 When authorized to move real data, retain an independent recovery copy of the
 root metadata and compare both file digests; publish the `info/` pair first.
