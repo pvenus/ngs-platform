@@ -151,7 +151,7 @@ test('unchanged PDS MCP pushes changed files, confirms recoverable removals, and
    };
    const pass=()=>syncFolderPass({scope,pds:scopedPds,ngs:scopedNgs,upload,push:pushProjectFiles,
     sleep:()=>assert.fail('no scripted retry'),onError:(_s,e)=>{throw e;}});
-   assert.deepEqual(await pass(),{written:2,failed:0});
+   assert.deepEqual(await pass(),{written:2,failed:0,completedFolders:5});
    assert.deepEqual(folders,['audio','info','obsolete-folder','props','']);
    assert.ok(changes.every(f=>folders.includes(f)));
    assert.equal(await store.head(abandoned),null);
@@ -159,7 +159,7 @@ test('unchanged PDS MCP pushes changed files, confirms recoverable removals, and
    const catalog=await(await fetch(web+'/api/project-folders',{headers:{cookie:session.headers.get('set-cookie').split(';')[0]}})).json();
    assert.equal(catalog.projects[0].name,'비나리 테스트');
    const before=chunks;
-   assert.deepEqual(await pass(),{written:0,failed:0});
+   assert.deepEqual(await pass(),{written:0,failed:0,completedFolders:5});
    assert.equal(chunks,before);
 
   }finally{

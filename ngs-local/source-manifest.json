@@ -169,7 +169,7 @@
     "sites/npcgen/tests/npc-motion-selection.mjs": "a3ff74566de34fec24f3fd1faccc4eb41cc7d38deefb79ad11f9337131073656",
     "sites/npcgen/tests/npc-roster-state-browser.mjs": "a33db63eaf52fc33f3eff3a5a345358f423b6f813317ef6540cca2810f96a554",
     "sites/npcgen/tests/pds-mcp-file-sync.mjs": "be324785f62ef5da9c68085db35032052fe3f4c8f7a556001ce17a204000e36a",
-    "sites/npcgen/tests/pds-ngs-push-e2e.mjs": "d57aaa90197edb6a963472a1f4ebf31697133c59d1d6ccce99bdbf26d92f2848",
+    "sites/npcgen/tests/pds-ngs-push-e2e.mjs": "47827b3f7a52877575c6b64f0037428c8d93440ebe2b13a8a540765c9d2fc9f0",
     "sites/npcgen/tests/private-lan-http.mjs": "ad48227b6941cc7437de41ae57aa25fbaad9a433fb1c0514f956250c75198ad6",
     "sites/npcgen/tests/prop-candle-chroma.mjs": "d62e0bf7275508e3640c34a86a08dae96fd26386dfdcd3c8781301ee8996e738",
     "sites/npcgen/tests/prop-package-contract.mjs": "e0f5795e9b883f3053e2a792732213fbc143a04f0978c5fefd12683b87ef9050",
