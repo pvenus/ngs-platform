@@ -173,7 +173,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function list(scope='',includeSize=false,rootOnly=false){
   ready();
-  if(scope!==''&&!pathOK(scope))need(false);
+  if(scope!==''&&(!pathOK(scope)||rootOnly))need(false);
   const subtree=scope?scope+'/':'',high=scope?scope+'0':'';
   let cursor;
   const files=new Map();
@@ -189,10 +189,13 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(!page.truncated)break;
    if(!page.cursor||cursor===page.cursor)unavailable();cursor=page.cursor;
   }while(true);
-  // Apply historical deletes as overrides, but do not cap the project by the number of recorded paths.
-  const published=await all(`SELECT v.path,v.sha256,v.object_key,v.size FROM ${entries} v
-   JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':rootOnly?"AND instr(path,'/')=0":''} GROUP BY path) x
-    ON v.path=x.path AND v.version=x.newest`,readVersion??Number.MAX_SAFE_INTEGER,...(scope?[subtree,high]:[]));
+  // Apply historical deletes as overrides. The legacy direct-file pass
+  // skips whole subtrees with indexed seeks instead of scanning the project.
+  const published=rootOnly?
+   (await Promise.all((await shallowPaths()).filter(path=>!path.includes('/')).map(current))).filter(Boolean):
+   await all(`SELECT v.path,v.sha256,v.object_key,v.size FROM ${entries} v
+    JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':''} GROUP BY path) x
+     ON v.path=x.path AND v.version=x.newest`,readVersion??Number.MAX_SAFE_INTEGER,...(scope?[subtree,high]:[]));
   for(const row of published){
    if(!pathOK(row.path)||!row.path.startsWith(subtree)||!hash(row.sha256))unavailable();
    if(row.object_key){
@@ -266,6 +269,20 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(fenced){await settleProgress(sync_id,false);await clearPassTransfers(sync_id);}
   }
  }
+ async function shallowPaths(){
+  // The representative for a folder can be any indexed path in it, including
+  // an old tombstone. Skip to the first path outside that folder each time.
+  const rows=await all(`SELECT path FROM (WITH RECURSIVE roots(path) AS (
+    SELECT (SELECT min(path) FROM ${entries})
+    UNION ALL
+    SELECT (SELECT min(v.path) FROM ${entries} v WHERE v.path>=
+     CASE WHEN instr(roots.path,'/')>0 THEN substr(roots.path,1,instr(roots.path,'/')-1)||'0'
+      ELSE roots.path||char(0) END) FROM roots WHERE roots.path IS NOT NULL
+    LIMIT ${maxPaths+2}
+   ) SELECT path FROM roots WHERE path IS NOT NULL)`);
+  if(rows.length>maxPaths||rows.some(({path})=>!pathOK(path)))unavailable();
+  return rows.map(({path})=>path);
+ }
  async function topFolders(args){
   need(exact(args,'scope')&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const names=new Set();
@@ -282,21 +299,10 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(!page.truncated)break;
    if(!page.cursor||page.cursor===cursor)unavailable();cursor=page.cursor;
   }while(true);
-  // Jump from one top-level prefix to the next via the path index. Deleted
-  // historical folders may still appear, which is safe for a scoped compare.
-  const rows=await all(`SELECT name FROM (
-   WITH RECURSIVE roots(path) AS (
-    SELECT (SELECT min(path) FROM ${entries})
-    UNION ALL
-    SELECT (SELECT min(v.path) FROM ${entries} v WHERE v.path>=
-     CASE WHEN instr(roots.path,'/')>0 THEN substr(roots.path,1,instr(roots.path,'/')-1)||'0'
-      ELSE roots.path||char(0) END) FROM roots WHERE roots.path IS NOT NULL
-    LIMIT ${maxPaths+1}
-   )
-   SELECT substr(path,1,instr(path,'/')-1) AS name FROM roots WHERE instr(path,'/')>0
-  )`);
-  if(rows.length>maxPaths)unavailable();
-  for(const {name} of rows){if(!pathOK(name)||name.includes('/'))unavailable();names.add(name);}
+  for(const path of await shallowPaths()){
+   const slash=path.indexOf('/');
+   if(slash>=0)names.add(path.slice(0,slash));
+  }
   return {scope:project,folders:[...names].sort()};
  }
  async function start(args){
