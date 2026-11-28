@@ -194,6 +194,16 @@ test('prop-style scene controls create a single original and add only versions o
  assert.equal(submissions.length,1);
  assert.equal(submissions[0].requestType,'cinematic.source.generate');
  assert.equal(submissions[0].payload.title,'새 장면');
+ const toolbar=await mount({source:sourceSha256,panel:'animations',item:id,deleteItem:async()=>{}});
+ assert.deepEqual(walk(toolbar.tools,x=>x.attrs['aria-label']).map(x=>x.attrs['aria-label']),
+  ['시네마틱 원본 생성','목록 편집','목록 새로고침']);
+ const refresh=walk(toolbar.tools,x=>x.attrs['aria-label']==='목록 새로고침')[0];
+ assert.equal(refresh.tag,'a');assert.equal(refresh.children[0].attrs['aria-hidden'],'true');
+ const refreshQuery=new URL(refresh.href,'http://localhost').searchParams;
+ assert.equal(refreshQuery.get('cineSource'),sourceSha256);
+ assert.equal(refreshQuery.get('cineTab'),'animations');
+ assert.equal(refreshQuery.get('item'),id);
+ assert.equal(walk(toolbar.detail,x=>x.attrs['aria-label']==='목록 새로고침').length,0);
  const basic=await mount({source:sourceSha256,panel:'source'});
  assert.equal(walk(basic.detail,x=>x.tag==='img').length,1);
  assert.match(walk(basic.detail,x=>x.tag==='img')[0].src,new RegExp(sourceSha256));

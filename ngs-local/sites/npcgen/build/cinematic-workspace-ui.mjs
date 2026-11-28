@@ -13,6 +13,14 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const make=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(css)el.className=css;return el;};
 const url=(projectId,values={})=>cinematicPath+'?'+new URLSearchParams({projectId,...values});
 const short=id=>id.slice(-10);
+const toolbarIcon=(control,label,shape)=>{
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
+ path.setAttribute('d',shape);svg.append(path);control.append(svg);
+ control.setAttribute('aria-label',label);control.title=label;
+ return control;
+};
+
 const statusLine=()=>{const p=make('p',null,'meta');p.setAttribute('role','status');return p;};
 const labeled=(name,input)=>{const l=make('label',name,'prop-form-field');l.append(input);return l;};
 const action=(name,onclick,signal,css='prop-control')=>{const b=make('button',name,css);b.type='button';b.addEventListener('click',onclick,{signal});return b;};
@@ -132,29 +140,30 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  const sequences=selected?.sequences??[],clips=selected?.clips??[], currentSource=selected?.sourceSha256;
  const tab=panel==='animations'||sequences.includes(item)||clips.includes(item)?'animations':'source';
  const go=(options={})=>navigate({cineSource:currentSource,cineTab:tab,...options});
- items.parentElement.classList.add('npc-roster-list','prop-roster');
+ items.parentElement.classList.add('npc-roster-list','prop-roster','cinematic-source-roster');
  detail.classList.add('npc-detail','prop-detail','cinematic-detail');
  const notice=statusLine();notice.classList.add('prop-request-status');
  if(sourceEnabled&&typeof submit==='function'){
   const send=queueAction(submit,cinematicSourceGenerateType);
-  const add=action('+',()=>{
+  const add=action(null,()=>{
    const title=make('input'),prompt=make('textarea');title.maxLength=120;prompt.maxLength=1000;prompt.rows=5;
    requestForm(detail,{caption:'새 시네마틱 원본 생성',signal,send,notice,isValid:validCinematicSourceGenerate,
     makePayload:()=>({schemaVersion:cinematicSourceGenerateSchema,projectId,title:title.value.trim(),prompt:prompt.value.trim()}),
     body:form=>form.append(make('p','새 장면을 2:1로 요청해요. 다른 비율로 나오면 원본을 보존하고, 자르기 후처리를 별도로 요청할 수 있어요.','meta'),
      labeled('장면 이름',title),labeled('이미지 연출 지시',prompt))});
    title.focus();
-  },signal,'npc-one-stop-trigger');
-  add.setAttribute('aria-label','시네마틱 원본 생성');add.title='시네마틱 원본 생성';
-  tools.replaceChildren(add);tools.hidden=false;
+  },signal,'prop-control cinematic-toolbar-icon');
+  tools.replaceChildren(toolbarIcon(add,'시네마틱 원본 생성','M12 5v14M5 12h14'));tools.hidden=false;
  }
  const edit=mountCatalogRosterEdit({items,tools,deleteItem,signal});
  mountSourceRoster({items,scenes,selected,go,projectId,signal,edit,legacyDeleteEnabled});
+ const refresh=toolbarIcon(make('a',null,'prop-control cinematic-toolbar-icon'),'목록 새로고침',
+  'M20 4v5h-5m5 0a8 8 0 1 0 .5 5');
+ refresh.href=go(selected&&item?{item}:{});
+ tools.classList.add('cinematic-scene-toolbar');tools.append(refresh);tools.hidden=false;
  const heading=make('header',null,'npc-detail-heading prop-detail-heading');
- const title=make('div',null,'prop-identity'),actions=make('div',null,'prop-actions');
- heading.append(title,actions);
- const refresh=make('a','목록 새로고침','prop-control cinematic-refresh');
- refresh.href=go(selected&&item?{item}:{});actions.append(refresh);
+ const title=make('div',null,'prop-identity');
+ heading.append(title);
  const body=make('section',null,'npc-tab-panel prop-tab-panel');
  body.append(notice);
  if(!selected){

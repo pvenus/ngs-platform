@@ -352,7 +352,11 @@ ul{padding:0;list-style:none}
 .prop-animation-preview>span{border:1px solid var(--border);border-radius:9px;overflow:hidden;background:repeating-conic-gradient(#f2f2ec 0% 25%,#fffdf8 0% 50%) 50%/20px 20px}
 @media(max-width:540px){.prop-workspace-dialog{width:calc(100vw - 16px);padding:12px}}
 
-.cinematic-refresh{display:inline-flex;align-items:center;text-decoration:none;box-sizing:border-box}
+.cinematic-source-roster .concept-category-heading{justify-content:space-between}
+.cinematic-scene-toolbar{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:6px;margin-inline-start:auto}
+.cinematic-scene-toolbar>.catalog-roster-edit-tools{display:contents}
+.cinematic-scene-toolbar .prop-animation-delete{order:1}
+.cinematic-toolbar-icon{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;padding:0;text-decoration:none;box-sizing:border-box}
 .prop-workspace-dialog.cinematic-crop-dialog{width:max-content;max-width:calc(100vw - 2rem)}
 .cinematic-crop-viewport{max-width:100%;max-height:max(10rem,calc(100dvh - 15rem));overflow:auto;overscroll-behavior:contain}
 .cinematic-crop-frame{position:relative;overflow:hidden}
