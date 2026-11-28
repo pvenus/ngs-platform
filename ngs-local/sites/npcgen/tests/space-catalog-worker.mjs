@@ -10,9 +10,9 @@ const sha=createHash('sha256').update(data).digest('hex');
 const output={projects:[{projectId:'binari',name:'비나리',iconUrl:null,needsRefresh:false}]};
 const fixture=()=>({
  async discover(){return {projects:['hidden-project','binari']};},
- async compare(scope,files,{folder}){
-  assert.equal(scope,'binari');assert.deepEqual(files,[]);assert.equal(folder,'info');
-  return {scope,groups:[{folder:'info',files:[{path:'info/project.json',sha256:sha,size:data.length}]}]};
+ async compare(scope,files,{folder,includeDeleted}){
+  assert.equal(scope,'binari');assert.deepEqual(files,[]);assert.equal(folder,'info');assert.equal(includeDeleted,true);
+  return {scope,groups:[{folder:'info',files:[{path:'info/project.json',sha256:sha,size:data.length}]}],deleted:[]};
  },
  file(scope,path,digest,size){
   assert.deepEqual([scope,path,digest,size],['binari','info/project.json',sha,data.length]);
@@ -44,6 +44,17 @@ test('no ack for stale source, invalid pending ids or failed delivery',async()=>
   {requests:[{requestId}]}:{requestId:'other',status:'delivered'}});
  assert.deepEqual(await unmatched.pollOnce(),{delivered:0,pending:1});
 });
+test('pre-migration legacy metadata falls back after a confirmed missing info folder',async()=>{
+ const pds=fixture(),requested=[];
+ pds.compare=async(scope,files,{folder,includeDeleted})=>{
+  assert.equal(includeDeleted,true);assert.deepEqual(files,[]);requested.push(folder);
+  return {scope,groups:folder?[]:[{folder:'',files:[{path:'project.json',sha256:sha,size:data.length}]}],deleted:[]};
+ };
+ pds.file=(scope,path)=>{assert.equal(path,'project.json');return {body:new Blob([data]).stream()};};
+ assert.deepEqual(await readBinariCatalog(pds),output);
+ assert.deepEqual(requested,['info','']);
+});
+
 test('absence comes only from successful authoritative discovery',async()=>{
  assert.deepEqual(await readBinariCatalog({discover:async()=>({projects:['other']})}),{projects:[]});
  await assert.rejects(readBinariCatalog({discover:async()=>{throw Error('offline');}}),/offline/);

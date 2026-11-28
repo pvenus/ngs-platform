@@ -19,8 +19,9 @@ export async function readBinariCatalog(pds=createFolderMcpClient({call:loopback
   new Set(list.projects).size!==list.projects.length)throw fail();
  if(!list.projects.includes(projectId))return {projects:[]};
  const readMetadata=async(folder,name)=>{
-  const inventory=await pds.compare(projectId,[],{folder});
-  if(!exact(inventory,['scope','groups'])||inventory.scope!==projectId||!Array.isArray(inventory.groups)||inventory.groups.length>1)throw fail();
+  const inventory=await pds.compare(projectId,[],{folder,includeDeleted:true});
+  if(!exact(inventory,['scope','groups','deleted'])||inventory.scope!==projectId||!Array.isArray(inventory.deleted)||
+   inventory.deleted.length||!Array.isArray(inventory.groups)||inventory.groups.length>1)throw fail();
   if(!inventory.groups.length)return [];
   const [group]=inventory.groups;
   if(!exact(group,['folder','files'])||group.folder!==folder||!Array.isArray(group.files))throw fail();
