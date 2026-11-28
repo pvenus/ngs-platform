@@ -125,7 +125,7 @@
     "sites/npcgen/build/ui-workspace.mjs": "59c7aae11bff284717235397b3a9d65ef09db6a7fb51998bdb6a1eebc2b3e5ca",
     "sites/npcgen/build/well-assembly-ui.mjs": "29971356606280640969b23c1817576d276bec58a77ac1cd66b4d3352c6547d2",
     "sites/npcgen/build/well-puzzle-demo.mjs": "0c2fcbd8c60c983d6671ff5abeb3ab4ee4fb15383bd15d075248787b313d7982",
-    "sites/npcgen/build/workspace-map-assembly-admission.mjs": "bdf5ea9b48a449f86c36de64fcae7750bca966e27e58a25e0d240a81dcc7fbf0",
+    "sites/npcgen/build/workspace-map-assembly-admission.mjs": "941aba85d6358614923d56b2294fbb944fe5dbba98b61f0ba614da727732bc83",
     "sites/npcgen/build/workspace-read-registry.mjs": "c838cd8ac2aa152470acb8394ebc48f4512a669d6791f0a0d35b330747cf8f29",
     "sites/npcgen/build/workspace-read-storage.mjs": "3939889d63eb5b912fe61cd4c719cb5770a1477c9dfd22842eea5d121ef2c9fd",
     "sites/npcgen/build/workspace-release-capabilities.mjs": "97f051cf68d7c24eb04f96c8ebf17f2d78a7e946f8279e522bc6fd27192f3f56",

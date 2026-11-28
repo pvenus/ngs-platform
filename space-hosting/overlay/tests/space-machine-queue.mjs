@@ -644,3 +644,53 @@ test('C# proof requests enter the formal hosted queue when the release provides 
  assert.equal(response.status,202,JSON.stringify((await response.clone().json())));
  assert.deepEqual((await new SpaceRequestQueue(db).get({queueId:(await response.json()).queueId})).payload,c.payload);
 });
+
+test('Space browser and Viewer title creation and revision update deliver exact title DTO to RS machine transit',async t=>{
+ const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
+ const {admitSpaceMapAssembly}=await import('../build/space-map-assembly.mjs');
+ const {titleType,titleDefaults,titleUpdateRoot}=await import('../ngs-local/sites/npcgen/build/title-contract.mjs');
+ const db=store(t),identity=headers('viewer'),other=headers('non-team');
+ const grant=async u=>u.userId==='viewer'?{projectId:'binari',role:'viewer'}:null;
+ const options={db,secret:token,replicaReads:true,workspaceReady:true,
+  authorize:async()=>true,authorizeWrite:async u=>u.userId==='viewer',mapAssemblyGrant:grant,
+  admitMapAssembly:async(_u,c)=>admitSpaceMapAssembly({command:c,read:()=>assert.fail('title uses canonical PDS pins')})};
+ const browser=(...args)=>browserQueueResponse(request(...args),options);
+ const session=await (await browser('/__npcgen_session','GET',identity)).json();
+ assert.equal(session.fileUpdateEnabled,true);
+ const send=(h,command)=>browser('/api/requests','POST',{...h,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,
+  'X-NPCGen-Frontend-Context':session.contextId},command);
+ const viewer=(h,command)=>spaceViewerMcpResponse(request('/mcp','POST',h,
+  {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'ngs_viewer_request_submit',arguments:{command}}}),{
+   authorizeParticipant:async u=>u.userId==='viewer',
+   requestQueue:(url,h,c)=>send(h,c),
+  });
+ const id=n=>'request.official.'+n.repeat(64);
+ const content=titleDefaults();
+ Object.assign(content,{displayName:'비나리 타이틀'});content.background.sequence={id:id('b'),sha256:'a'.repeat(64)};
+ content.background.framePercent=0;
+ const create={requestType:titleType,idempotencyKey:'title-create',payload:{schemaVersion:'ngs.title-generate.v1',
+  projectId:'binari',title:content.displayName,intent:'게임 시작 화면',content}};
+ const update={requestType:'file.update',idempotencyKey:'title-update',payload:{schemaVersion:'ngs.file-update.v1',projectId:'binari',
+  target:{root:titleUpdateRoot,path:id('c'),kind:'metadata'},expected:{revision:1,officialRequestId:id('c')},
+  content:{...content,background:{...content.background,framePercent:30}}}};
+ const malformed={...create,payload:{...create.payload,intent:''}};
+ const denied=await send(identity,malformed);assert.equal(denied.status,400);
+ assert.deepEqual(await denied.json(),{error:'NGS_TITLE_GENERATE_PAYLOAD_INVALID'});
+ assert.equal((await send(other,create)).status,403);
+ assert.equal((await (await viewer(other,create)).json()).result.structuredContent.status,403);
+ const machine=async queueId=>{
+  const req=request('/api/space-machine-mcp','POST',{'X-NGS-Machine-Token':token},
+   {jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'space_requests_get',arguments:{queueId}}});
+  const result=await (await machineResponse(req,options)).json();
+  assert.equal(result.result.isError,false);return result.result.structuredContent;
+ };
+ for(const command of [create,update]){
+  const web=await send(identity,command);assert.equal(web.status,202);
+  const w=await web.json();
+  const bridge=await (await viewer(identity,{...command,idempotencyKey:command.idempotencyKey+'-viewer'})).json();
+  assert.equal(bridge.result.structuredContent.status,202);
+  for(const queueId of [w.queueId,bridge.result.structuredContent.data.queueId]){
+   assert.deepEqual(await machine(queueId),{queueId,idempotencyKey:queueId,requestType:command.requestType,payload:command.payload});
+  }
+ }
+});

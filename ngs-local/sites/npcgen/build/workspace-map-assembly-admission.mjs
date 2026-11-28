@@ -28,7 +28,7 @@ export function validWorkspaceMapAssemblyCommand(type,payload){
 const need=(okay,status,code)=>{if(!okay)throw Object.assign(Error(code),{status});};
 export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=false}){
  const type=command.requestType,p=command.payload;
- need(validWorkspaceMapAssemblyCommand(type,p),400,type===fileUpdateType?'NGS_FILE_UPDATE_PAYLOAD_INVALID':
+ need(validWorkspaceMapAssemblyCommand(type,p),400,type===titleType?'NGS_TITLE_GENERATE_PAYLOAD_INVALID':type===fileUpdateType?'NGS_FILE_UPDATE_PAYLOAD_INVALID':
   mapTypes.includes(type)?'NGS_MAP_PAYLOAD_INVALID':assemblyTypes.includes(type)?'NGS_ASSEMBLY_PAYLOAD_INVALID':'NGS_FILE_DELETE_PAYLOAD_INVALID');
  need(p.schemaVersion!=='ngs.assembly-generate.v4'||puzzleProofReady===true,503,'PUZZLE_CSHARP_NOT_READY');
  // Deletes are bound to an exact protected root, directory, revision and
