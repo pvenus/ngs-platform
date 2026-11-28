@@ -35,7 +35,10 @@ namespace Ngs.Editor.Title
         [Serializable] sealed class UnityBgm { public string file; }
         [Serializable] sealed class UnityButton { public string action,png; }
         [Serializable] sealed class Timeline { public NativeSequence sequence; }
-        [Serializable] sealed class NativeSequence { public string schemaVersion,officialRequestId;public int frameCount,masterFps;public NativeFrame[] frames; }
+        [Serializable] sealed class NativeSequence { public string schemaVersion,officialRequestId;public int frameCount,masterFps;public NativeFrame[] frames;public NativePlayback playback; }
+        [Serializable] sealed class NativePlayback { public int durationFrames;public Speed[] speedCurve;public CameraKey[] cameraCurve; }
+        [Serializable] sealed class Speed { public int frame;public double rate; }
+        [Serializable] sealed class CameraKey { public int frame;public double zoom,x,y; }
         [Serializable] sealed class NativeFrame { public int index;public long bytes;public string sha256; }
 
         string package,receipt;
@@ -84,9 +87,10 @@ namespace Ngs.Editor.Title
             return bytes;
         }
         static T Parse<T>(byte[] bytes) where T:class => JsonUtility.FromJson<T>(Utf8.GetString(bytes))??throw new InvalidDataException("패키지 JSON 형식이 올바르지 않습니다.");
+        static bool HasPin(Pin p)=>p!=null&&(!string.IsNullOrEmpty(p.id)||!string.IsNullOrEmpty(p.sha256));
         static void PinAt(Dictionary<string,Entry> hashes,string path,Pin pin,HashSet<string> required)
         {
-            if(pin==null)return;
+            if(!HasPin(pin))return;
             Need(pin.sha256!=null&&Sha.IsMatch(pin.sha256)&&hashes.TryGetValue(path,out var e)&&e.sha256==pin.sha256);
             required.Add(path);
         }
@@ -136,7 +140,8 @@ namespace Ngs.Editor.Title
                  Hash(Utf8.GetBytes(packedManifest.Substring(prefix.Length,packedManifest.Length-prefix.Length-1)))==content.background.sequence.sha256);
             var native=Parse<Timeline>(bytes[Sequence]).sequence;
             Need(native!=null&&native.schemaVersion=="ngs.cinematic-sequence-result.v1"&&native.officialRequestId==content.background.sequence.id&&
-                native.masterFps==24&&native.frameCount>=1&&native.frameCount<=96&&native.frames?.Length==native.frameCount);
+                native.masterFps==24&&native.frameCount>=1&&native.frameCount<=96&&native.frames?.Length==native.frameCount&&
+                native.playback?.speedCurve?.Length>0&&native.playback.durationFrames>0);
             for(int i=0;i<native.frameCount;i++)
             {
                 var f=native.frames[i];string name=Loop+"/"+i.ToString("D4",System.Globalization.CultureInfo.InvariantCulture)+".png";
@@ -144,17 +149,22 @@ namespace Ngs.Editor.Title
                 require.Add(name);
             }
             PinAt(check,Logo,content.logo,require);PinAt(check,Audio,content.bgm?.asset,require);
-            Need((content.logo==null?string.IsNullOrEmpty(meta.logoPng):meta.logoPng==Logo)&&
-                (content.bgm==null?string.IsNullOrEmpty(meta.bgm?.file):content.bgm.asset!=null&&meta.bgm?.file==Audio));
+            Need((!HasPin(content.logo)?string.IsNullOrEmpty(meta.logoPng):meta.logoPng==Logo)&&
+                (!HasPin(content.bgm?.asset)?string.IsNullOrEmpty(meta.bgm?.file):meta.bgm?.file==Audio));
             Need(meta.buttons?.Length==content.buttons?.Length&&meta.buttons!=null&&meta.buttons.Length>=1&&meta.buttons.Length<=2);
             for(int i=0;i<meta.buttons.Length;i++)
             {
                 var button=content.buttons[i];string action=i==0?"enter":"quit",art="Art/"+action+".png";
                 Need(button?.action==action&&meta.buttons[i]?.action==action&&
-                    (button.asset==null?string.IsNullOrEmpty(meta.buttons[i].png):meta.buttons[i].png==art));
+                    (!HasPin(button.asset)?string.IsNullOrEmpty(meta.buttons[i].png):meta.buttons[i].png==art));
                 PinAt(check,art,button.asset,require);
             }
             Need(require.SetEquals(bytes.Keys));
+            // JsonUtility materializes a default object for an absent inline field.
+            // Write the pinned playback explicitly for older PngFolderClip readers
+            // that prefer the wrapper field; values come only from the verified manifest.
+            bytes[Sequence]=Utf8.GetBytes(packedManifest.Substring(0,packedManifest.Length-1)+
+                ",\"playback\":"+JsonUtility.ToJson(native.playback)+"}");
             if(!AssetDatabase.IsValidFolder("Assets/NGS"))AssetDatabase.CreateFolder("Assets","NGS");
             if(!AssetDatabase.IsValidFolder(Root))AssetDatabase.CreateFolder("Assets/NGS","ImportedTitles");
             foreach(var node in new[]{"Assets","Assets/NGS",Root})Need((File.GetAttributes(node)&FileAttributes.ReparsePoint)==0);
