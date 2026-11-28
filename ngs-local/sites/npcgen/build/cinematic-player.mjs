@@ -191,3 +191,74 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
   range.max=String(playback.durationFrames-1);tick=Math.min(tick,playback.durationFrames-1);paint(tick);
  },{signal,onSaveRequest});
 }
+
+/** A native-frame loop with a dimension-preserving, keyboard-accessible inspector. */
+export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,signal}){
+ const d=parent.ownerDocument,make=(tag,cls,text)=>{const n=d.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
+ const trigger=make('button','cinematic-preview-trigger');trigger.type='button';trigger.disabled=true;
+ trigger.setAttribute('aria-label','원본 크기 애니메이션 보기');trigger.setAttribute('aria-haspopup','dialog');
+ const canvas=()=>{const c=make('canvas');c.width=manifest.width;c.height=manifest.height;return c;};
+ const preview=canvas();trigger.append(preview);parent.append(trigger);
+ const frames=await loadImages(manifest.frames.map(f=>frameUrl(f.index)),signal);
+ signal.throwIfAborted();
+ const main=preview.getContext('2d',{alpha:false});
+ let index=0,handle=null,anchor=null,base=0,inspector=null;
+ function paint(){
+  if(inspector){
+   inspector.ctx.drawImage(frames[index],0,0);inspector.count.textContent=(index+1)+' / '+frames.length;
+   inspector.range.value=String(index+1);
+  }else main.drawImage(frames[index],0,0);
+ }
+ function stop(){
+  if(handle!==null)cancelAnimationFrame(handle);
+  handle=null;anchor=null;
+ }
+ function tick(now){
+  if(signal.aborted)return stop();
+  if(anchor===null)anchor=now;
+  const next=(base+Math.floor((now-anchor)*manifest.masterFps/1000))%frames.length;
+  if(next!==index){index=next;paint();}
+  handle=requestAnimationFrame(tick);
+ }
+ function play(){if(handle===null){anchor=null;base=index;handle=requestAnimationFrame(tick);}}
+ function toggleIcon(button,playing){
+  const label=playing?'일시 정지':'재생',ns='http://www.w3.org/2000/svg';
+  const svg=d.createElementNS(ns,'svg'),path=d.createElementNS(ns,'path');
+  svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('width','17');svg.setAttribute('height','17');svg.setAttribute('fill','currentColor');
+  path.setAttribute('d',playing?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z');
+  svg.append(path);button.replaceChildren(svg);button.setAttribute('aria-label',label);button.title=label;
+ }
+ function open(){
+  if(inspector||signal.aborted)return;
+  const dialog=make('dialog','prop-workspace-dialog cinematic-frame-dialog');
+  dialog.setAttribute('aria-label','원본 크기 애니메이션');
+  const count=make('p','cinematic-frame-count');
+  count.setAttribute('aria-label','재생 프레임 / 전체 프레임');
+  const viewport=make('div','cinematic-frame-viewport'),frame=canvas();
+  viewport.tabIndex=0;viewport.setAttribute('role','region');viewport.setAttribute('aria-label','원본 크기 프레임');
+  viewport.append(frame);
+  const controls=make('div','cinematic-frame-controls');
+  const toggle=make('button','prop-control category-roster-icon');toggle.type='button';
+  const range=make('input','cinematic-frame-progress');range.type='range';range.min='1';range.max=String(frames.length);range.step='1';
+  range.setAttribute('aria-label','재생 프레임');
+  const close=make('button','prop-control category-roster-icon cinematic-frame-close','×');close.type='button';close.setAttribute('aria-label','닫기');
+  dialog.append(count,viewport,controls,close);controls.append(toggle,range);parent.append(dialog);
+  inspector={dialog,count,range,ctx:frame.getContext('2d',{alpha:false})};
+  toggleIcon(toggle,true);paint();
+  toggle.addEventListener('click',()=>{
+   if(handle===null)play();else stop();
+   toggleIcon(toggle,handle!==null);
+  },{signal});
+  range.addEventListener('input',()=>{stop();index=Number(range.value)-1;paint();toggleIcon(toggle,false);},{signal});
+  close.addEventListener('click',()=>dialog.close(),{signal});
+  dialog.addEventListener('close',()=>{
+   dialog.remove();inspector=null;
+   if(!signal.aborted){paint();play();trigger.focus();}
+  },{once:true});
+  dialog.showModal();
+ }
+ trigger.addEventListener('click',open,{signal});
+ signal.addEventListener('abort',()=>{stop();inspector?.dialog.close();},{once:true});
+ trigger.disabled=false;paint();play();
+}

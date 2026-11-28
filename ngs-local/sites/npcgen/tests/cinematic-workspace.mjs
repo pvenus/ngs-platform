@@ -291,12 +291,12 @@ test('prop-style scene controls create a single original and add only versions o
     officialRequestId:id,sourceSha256,title:'처마의 종',width:512,height:256,masterFps:24,frameCount:45,
     frames:Array.from({length:45},(_,index)=>({index,bytes:png.length,sha256:sourceSha256})),playback:rawPlayback}};
  }});
- assert.equal(walk(picked.detail,x=>x.textContent==='업스케일링').length,0);
+ assert.equal(walk(picked.detail,x=>x.attrs['aria-label']==='업스케일링 요청').length,0);
  const selectedLink=walk(picked.detail,x=>x.className?.split(' ').includes('cinematic-animation-select'))[0];
  assert.match(selectedLink.className,/(^| )request-item( |$)/);
  selectedLink.click();assert.equal(selectedLink.attrs['aria-current'],'page');
  await Promise.resolve();
- const upscale=walk(picked.detail,x=>x.textContent==='업스케일링')[0];
+ const upscale=walk(picked.detail,x=>x.attrs['aria-label']==='업스케일링 요청')[0];
  assert.ok(upscale);
  assert.equal(upscale.parentElement.parentElement.parentElement.className,'prop-surface cinematic-animation-preview');
 
@@ -403,4 +403,47 @@ test('crop direction only follows excess axis and produces exact half-open 2:1 p
    assert.equal(validCinematicCrop({...p,right:9999}),false);
   }
  }
+});
+
+test('native detail loops without controls; its inspector reuses original-size frames and supports seeking',async t=>{
+ const {mountNativeCinematicPreview}=await import('../build/cinematic-player.mjs');
+ let serial=0;const draws=[],scheduled=new Map();
+ const originals=Object.fromEntries(['Image','requestAnimationFrame','cancelAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+ const restore=()=>{for(const [k,v] of Object.entries(originals)){if(v)Object.defineProperty(globalThis,k,v);else delete globalThis[k];}};
+ t.after(restore);
+ Object.assign(globalThis,{Image:class{async decode(){}},
+  requestAnimationFrame:fn=>{scheduled.set(++serial,fn);return serial;},
+  cancelAnimationFrame:n=>scheduled.delete(n)});
+ class Element{
+  constructor(tag){this.tag=tag;this.ownerDocument=doc;this.children=[];this.events={};this.attrs={};}
+  append(...nodes){this.children.push(...nodes);for(const node of nodes)node.parent=this;}
+  replaceChildren(...nodes){this.children=[];this.append(...nodes);}
+  setAttribute(k,v){this.attrs[k]=v;}
+  addEventListener(k,fn){this.events[k]=fn;}
+  showModal(){this.open=true;}
+  close(){if(this.open){this.open=false;this.events.close();}}
+  focus(){}
+  remove(){this.parent.children=this.parent.children.filter(x=>x!==this);}
+  getContext(){return {drawImage:image=>draws.push([this,image.src])};}
+ }
+ const doc={createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t)};
+ const step=ms=>{assert.equal(scheduled.size,1);const fn=scheduled.values().next().value;scheduled.clear();fn(ms);};
+ const parent=new Element('div'),ac=new AbortController();
+ await mountNativeCinematicPreview(parent,{manifest:{width:512,height:256,masterFps:24,frames:[{index:0},{index:1},{index:2}]},
+  frameUrl:i=>'/frame/'+i,signal:ac.signal});
+ assert.deepEqual(parent.children.map(x=>x.tag),['button']);
+ const [trigger]=parent.children,preview=trigger.children[0];
+ assert.equal(trigger.attrs['aria-haspopup'],'dialog');
+ step(0);step(43);step(84);step(126);
+ assert.deepEqual(draws.map(([c,src])=>[c===preview,src]),[0,1,2,0].map(i=>[true,'/frame/'+i]));
+ trigger.events.click();
+ const [,dialog]=parent.children,[count,viewport,controls]=dialog.children,[toggle,progress]=controls.children;
+ assert.deepEqual([viewport.children[0].width,viewport.children[0].height],[512,256]);
+ assert.equal(count.textContent,'1 / 3');
+ assert.equal(toggle.attrs['aria-label'],'일시 정지');assert.equal(toggle.children[0].tag,'svg');
+ progress.value='3';progress.events.input();assert.equal(count.textContent,'3 / 3');
+ assert.equal(toggle.attrs['aria-label'],'재생');assert.equal(scheduled.size,0);
+ toggle.events.click();assert.equal(scheduled.size,1);
+ dialog.close();assert.equal(parent.children.length,1);assert.equal(scheduled.size,1);
+ ac.abort();assert.equal(scheduled.size,0);
 });

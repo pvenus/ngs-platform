@@ -1,13 +1,13 @@
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogRosterEdit,mountCategoryRosterToolbar} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
-import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,nativeCinematicPlayback,
+import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
  backgroundPath,backgroundSourceType,backgroundSourceSchema,backgroundFields,validBackgroundRequest,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
  validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
-import {mountCinematicPlayer} from './cinematic-player.mjs';
+import {mountCinematicPlayer,mountNativeCinematicPreview} from './cinematic-player.mjs';
 import {mountPlayableBackground} from './background-playback.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const make=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(css)el.className=css;return el;};
@@ -240,7 +240,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   viewer=make('section',null,'prop-surface cinematic-animation-preview');
  const bar=make('div',null,'prop-panel-heading'),listTools=make('div',null,'prop-actions'),playerTools=make('div',null,'prop-actions'),
   playerHeading=make('h4','재생 미리보기','npc-media-heading'),player=make('div',null,'cinematic-inline-player'),
-  playerBar=make('div',null,'prop-panel-heading');
+  playerBar=make('div',null,'prop-panel-heading cinematic-preview-heading');
  bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar);
  playerBar.append(playerHeading,playerTools);viewer.append(playerBar,player);
  split.append(list,viewer);body.append(split);
@@ -265,7 +265,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  const editAnimations=mountCatalogRosterEdit({items:rows,tools:listTools,modalOwner:detail,signal,
   deleteItem:typeof deleteAnimation==='function'&&folders.size?row=>deleteAnimation({...row,sourceSha256:currentSource}):undefined,
   deleteMessage:'선택한 애니메이션 폴더만 삭제해요. 장면 원본과 선택하지 않은 버전은 그대로예요.'});
- function select(id,legacy=false,autoplay=false){
+ function select(id,legacy=false){
   activeAbort?.abort();
   const ac=new AbortController();activeAbort=ac;if(signal.aborted)ac.abort();
   for(const [itemId,link] of rowLinks)link.setAttribute('aria-current',id===itemId?'page':'false');
@@ -275,10 +275,10 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
    const video=make('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=url(projectId,{clip:id,video:'1'});
    video.setAttribute('aria-label',labelFor(id,true));player.replaceChildren(video);return;
   }
-  void openFrames(id,ac,autoplay);
+  void openFrames(id,ac);
  }
  signal.addEventListener('abort',()=>activeAbort?.abort(),{once:true});
- async function openFrames(id,ac,autoplay){
+ async function openFrames(id,ac){
   try{
    const {sequence,revision,playback}=await request(url(projectId,{sequence:id}));
    if(ac.signal.aborted)return;
@@ -286,16 +286,15 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
     throw Error('CINEMATIC_SEQUENCE_INVALID');
    if(upscaleEnabled&&!sequence.upscale&&typeof submit==='function'&&Number.isSafeInteger(revision)&&validCinematicPlayback(playback)){
     const payload={schemaVersion:cinematicUpscaleSchema,projectId,sequenceId:id,sourceSha256:currentSource,expectedRevision:revision,playback};
-    if(validCinematicUpscale(payload))playerTools.append(action('업스케일링',()=>{
+    if(validCinematicUpscale(payload))playerTools.append(toolbarIcon(action(null,()=>{
      if(ac.signal.aborted)return;
      requestForm(detail,{caption:'시네마틱 2× 업스케일링',signal:ac.signal,send:queueAction(submit,cinematicUpscaleType),notice,
       isValid:validCinematicUpscale,makePayload:()=>payload,
       body:form=>form.append(make('p','선택한 프레임으로 2× 버전을 만들어요. 원본은 바꾸지 않아요.','meta'))});
-    },ac.signal));
+    },ac.signal,'prop-control category-roster-icon'),'업스케일링 요청','M12 17V4m-5 5 5-5 5 5M5 16v4h14v-4'));
    }
    player.replaceChildren();
-   await mountCinematicPlayer(player,{manifest:{...sequence,playback:nativeCinematicPlayback(sequence.frameCount)},
-    frameUrl:i=>url(projectId,{sequence:id,frame:i}),signal:ac.signal,edit:false,autoplay});
+   await mountNativeCinematicPreview(player,{manifest:sequence,frameUrl:i=>url(projectId,{sequence:id,frame:i}),signal:ac.signal});
   }catch{if(!ac.signal.aborted)player.replaceChildren(make('p','이 버전을 재생할 수 없어요. 사본 상태를 확인해 주세요.','meta error'));}
  }
  for(const [id,legacy] of [...sequences.map(id=>[id,false]),...clips.map(id=>[id,true])]){
@@ -304,7 +303,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   const text=make('span',null,'cinematic-row-label');text.append(make('strong',label),make('span',legacy?'기존 MP4':enhanced.has(id)?'2× 업스케일':'PNG 프레임','meta'));
   link.append(text);link.addEventListener('click',event=>{
    if(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-   event.preventDefault?.();select(id,legacy,true);
+   event.preventDefault?.();select(id,legacy);
   },{signal});
   row.append(link);rows.append(row);
   if(!legacy&&folders.has(id))editAnimations?.decorate(row,id,label,{sourceSha256:currentSource,sceneFolder:folders.get(id)});
