@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,nativeCinematicPlayback,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
@@ -87,8 +87,9 @@ function mountSourceRoster({items,scenes,selected,go,projectId,signal,area='cine
  let previousSearch='';
  if(background&&typeof saved.query!=='string')try{previousSearch=globalThis.sessionStorage.getItem('ngs.background.search:'+projectId)??'';}catch{}
  query.value=(typeof saved.query==='string'?saved.query:previousSearch).slice(0,120);
- const label=make('label',background?'배경 검색':'장면 검색','npc-search-label');label.htmlFor=query.id;
- items.before(label,query);
+ const label=background?make('label','배경 검색','npc-search-label'):null;
+ if(label){label.htmlFor=query.id;items.before(label,query);}
+ else{query.setAttribute('aria-label','장면 검색');items.before(query);}
  const rows=new Map();
  const y=node=>node.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
  function state(){
@@ -126,7 +127,7 @@ function mountSourceRoster({items,scenes,selected,go,projectId,signal,area='cine
  query.addEventListener('input',()=>{render();remember();},{signal});
  items.addEventListener('scroll',remember,{passive:true,signal});
  globalThis.addEventListener?.('pagehide',remember,{signal});
- signal.addEventListener('abort',()=>{remember();label.remove();query.remove();},{once:true});
+ signal.addEventListener('abort',()=>{remember();label?.remove();query.remove();},{once:true});
 }
 export async function mountCinematicWorkspace({items,detail,tools,request,submit,projectId,item,source,panel,navigate,signal,
  enabled,upscaleEnabled=false,sourceEnabled=false,cropEnabled=false,deleteItem,deleteAnimation,legacyDeleteEnabled=false}){
@@ -143,6 +144,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  items.parentElement.classList.add('npc-roster-list','prop-roster','cinematic-source-roster');
  detail.classList.add('npc-detail','prop-detail','cinematic-detail');
  const notice=statusLine();notice.classList.add('prop-request-status');
+ const toolbar=mountCategoryRosterToolbar(tools);
  if(sourceEnabled&&typeof submit==='function'){
   const send=queueAction(submit,cinematicSourceGenerateType);
   const add=action(null,()=>{
@@ -152,15 +154,15 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
     body:form=>form.append(make('p','새 장면을 2:1로 요청해요. 다른 비율로 나오면 원본을 보존하고, 자르기 후처리를 별도로 요청할 수 있어요.','meta'),
      labeled('장면 이름',title),labeled('이미지 연출 지시',prompt))});
    title.focus();
-  },signal,'prop-control cinematic-toolbar-icon');
-  tools.replaceChildren(toolbarIcon(add,'시네마틱 원본 생성','M12 5v14M5 12h14'));tools.hidden=false;
+  },signal,'npc-one-stop-trigger');
+  toolbar.actions.append(toolbarIcon(add,'시네마틱 원본 생성','M12 5v14M5 12h14'));
  }
- const edit=mountCatalogRosterEdit({items,tools,deleteItem,signal});
+ const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem,signal});
  mountSourceRoster({items,scenes,selected,go,projectId,signal,edit,legacyDeleteEnabled});
- const refresh=toolbarIcon(make('a',null,'prop-control cinematic-toolbar-icon'),'목록 새로고침',
+ const refresh=toolbarIcon(make('a',null,'prop-control category-roster-icon'),'목록 새로고침',
   'M20 4v5h-5m5 0a8 8 0 1 0 .5 5');
  refresh.href=go(selected&&item?{item}:{});
- tools.classList.add('cinematic-scene-toolbar');tools.append(refresh);tools.hidden=false;
+ toolbar.actions.append(refresh);
  const heading=make('header',null,'npc-detail-heading prop-detail-heading');
  const title=make('div',null,'prop-identity');
  heading.append(title);

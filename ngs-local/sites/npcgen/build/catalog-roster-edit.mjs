@@ -10,7 +10,17 @@ export async function submitCatalogSelections(rows,submitOne){
  return {accepted,failed};
 }
 
-export function mountCatalogRosterEdit({items,tools,modalOwner=items.parentElement,deleteItem,signal,deleteMessage}){
+/** Top-level catalog action row. Nested rosters keep their compact action group. */
+export function mountCategoryRosterToolbar(tools){
+ const doc=tools.ownerDocument;
+ const destructive=el(doc,'span','category-roster-delete'),actions=el(doc,'span','category-roster-actions');
+ tools.classList.add('category-roster-toolbar');
+ tools.replaceChildren(destructive,actions);
+ tools.hidden=false;
+ return {destructive,actions};
+}
+
+export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,signal,deleteMessage}){
  if(typeof deleteItem!=='function'||!tools||!modalOwner||signal.aborted)return null;
  const doc=items.ownerDocument,selected=new Map(),boxes=new Map();
  let active=false,busy=false,opened=null;
@@ -25,7 +35,7 @@ export function mountCatalogRosterEdit({items,tools,modalOwner=items.parentEleme
  path.setAttribute('d','M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z');icon.append(path);toggle.append(icon);
  const remove=create('button','prop-control prop-animation-delete');remove.type='button';remove.hidden=true;
  const notice=create('p','meta catalog-roster-edit-status');notice.hidden=true;notice.setAttribute('role','status');
- controls.append(toggle,remove);tools.append(controls);tools.hidden=false;items.before(notice);
+ controls.append(toggle);(deleteTools??controls).append(remove);tools.append(controls);tools.hidden=false;items.before(notice);
 
  function refresh(){
   toggle.setAttribute('aria-pressed',String(active));toggle.disabled=busy;remove.hidden=!active;remove.disabled=busy||!selected.size;
@@ -74,6 +84,6 @@ export function mountCatalogRosterEdit({items,tools,modalOwner=items.parentEleme
   },{signal});
   dialog.showModal();cancel.focus();
  },{signal});
- signal.addEventListener('abort',()=>{opened?.close();controls.remove();notice.remove();boxes.clear();},{once:true});
+ signal.addEventListener('abort',()=>{opened?.close();controls.remove();remove.remove();notice.remove();boxes.clear();},{once:true});
  return {decorate,refresh};
 }

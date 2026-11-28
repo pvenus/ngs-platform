@@ -186,7 +186,7 @@ test('prop-style scene controls create a single original and add only versions o
  assert.match(overview.items.parentElement.className,/npc-roster-list/);
  assert.equal(walk(overview.items,x=>x.tag==='strong')[0].textContent,'빈 문턱');
  assert.equal(walk(overview.detail,x=>x.tag==='form').length,0);
- overview.tools.children[0].click();
+ walk(overview.tools,x=>x.attrs['aria-label']==='시네마틱 원본 생성')[0].click();
  const create=walk(overview.detail,x=>x.tag==='form')[0];
  walk(create,x=>x.tag==='input')[0].value='새 장면';
  walk(create,x=>x.tag==='textarea')[0].value='한 장의 풍경';
@@ -197,6 +197,16 @@ test('prop-style scene controls create a single original and add only versions o
  const toolbar=await mount({source:sourceSha256,panel:'animations',item:id,deleteItem:async()=>{}});
  assert.deepEqual(walk(toolbar.tools,x=>x.attrs['aria-label']).map(x=>x.attrs['aria-label']),
   ['시네마틱 원본 생성','목록 편집','목록 새로고침']);
+ const [left,right]=toolbar.tools.children;
+ assert.equal(left.className,'category-roster-delete');
+ assert.equal(right.className,'category-roster-actions');
+ const plus=right.children[0];assert.equal(plus.className,'npc-one-stop-trigger');
+ assert.equal(left.children[0].textContent,'선택 삭제');assert.equal(left.children[0].hidden,true);
+ walk(right,x=>x.attrs['aria-label']==='목록 편집')[0].click();
+ assert.equal(left.children[0].hidden,false);assert.equal(left.children[0].disabled,true);
+ assert.equal(walk(toolbar.items.parentElement,x=>x.tag==='label'&&x.textContent==='장면 검색').length,0);
+ const search=walk(toolbar.items.parentElement,x=>x.type==='search')[0];
+ assert.equal(search.attrs['aria-label'],'장면 검색');
  const refresh=walk(toolbar.tools,x=>x.attrs['aria-label']==='목록 새로고침')[0];
  assert.equal(refresh.tag,'a');assert.equal(refresh.children[0].attrs['aria-hidden'],'true');
  const refreshQuery=new URL(refresh.href,'http://localhost').searchParams;
