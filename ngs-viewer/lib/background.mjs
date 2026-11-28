@@ -32,7 +32,8 @@ export function backgroundViewerSync({mirror,replica,remote,intervalMs=60_000,no
     signal.throwIfAborted();
     const verified=replica?result.snapshot:mirror.snapshot();
     if(verified){granted=verified.resources;onSnapshot(verified);}
-    onState({state:'completed',files:result.files,changed:result.changed,failed:result.failed,removed:result.removed});
+    onState({state:'completed',files:result.files,changed:result.changed,failed:result.failed,removed:result.removed,
+     ...(result.syncMode?{syncMode:result.syncMode,completedFolders:result.completedFolders}:{})});
    }catch(e){
     if(closed)return;
     onState({state:'failed',error:signal.reason?.message==='VIEWER_SPACE_SIGN_IN_REQUIRED'?

@@ -19,7 +19,7 @@ const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
 
-function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders}={}){
+function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest}={}){
  const rows=new Map();
  const chunkSlot=shareFileTransferSlot(sourceParallelism);
  let manifest,comparisonCount=0;
@@ -32,8 +32,10 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
    const source=validateMirrorManifest(decode(r));
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
    if(folder!==undefined){
-    if(source.resources.length!==resources.length||!resources.every(r=>source.resources.includes(r)))
+    if(source.resources.length!==resources.length||!resources.every(r=>source.resources.includes(r))){
+     onManifest({resources:source.resources});
      throw Error('VIEWER_FOLDER_GRANTS_CHANGED');
+    }
     require(source.files.every(row=>inFolder(row.path,folder)));
     if(folder==='')source.files=source.files.filter(row=>canonicalHeaders?.get(row.path)!==row.sha256);
    }
@@ -109,11 +111,11 @@ export async function pullSpaceToObject(options){
    }
   }
  }
- return {ok:true,written:changed,failed:0,files:files.length,removed,changed,
+ return {ok:true,written:changed,failed:0,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
   snapshot:{projectId:scope,resources,files,version:await replica.checkpoint()}};
 }
 async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders}){
- const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders});
+ const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest});
  const fileSlot=shareFileTransferSlot(parallelism);
  let failed=0,removed=0;
  const ngs=async(name,args)=>{

@@ -113,6 +113,8 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  assert.ok(await existing.replica.head('info/project.json'));
  assert.deepEqual(seen,['cinematics','info','info','','']);
  const freshModern=await use(fresh.replica,true);
+ assert.equal(freshModern.syncMode,'folders');
+ assert.equal(freshModern.completedFolders,3);
  assert.equal((await project(fresh.replica,freshModern.snapshot)).name,'비나리');
  assert.equal(await fresh.replica.head('project.json'),null);
  assert.equal(full,0);
