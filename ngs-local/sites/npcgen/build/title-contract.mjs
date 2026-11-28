@@ -78,3 +78,11 @@ export function titleFrameTicks(input,count,percent){
  for(let i=0;i<slots;i++)chosen.add(middle[Math.floor(((i+1)*(middle.length+1)+Math.floor((slots+1)/2))/(slots+1))-1]);
  let last=ticks[0];return ticks.map(f=>chosen.has(f)?last=f:last);
 }
+
+/** Entry framing is immediate when a different fit is configured for zero seconds. */
+export function titleEntryFraming({fit,entryFit=fit,entryFitSeconds=0,entryFitCurve},elapsedSeconds,entered){
+ if(!entered||entryFit===fit)return {ratio:0,waiting:false};
+ if(entryFitSeconds===0)return {ratio:1,waiting:false};
+ const x=Math.max(0,Math.min(1,elapsedSeconds/entryFitSeconds));
+ return {ratio:entryFitCurve==='smooth'?x*x*(3-2*x):x,waiting:x<1};
+}

@@ -1,4 +1,4 @@
-import {titleDefaults,titleFrameTicks,titlePath,titleType,titleGenerateSchema,titleUpdateRoot,officialTitleId,titleHash,validTitleMeta,validTitleGenerate,validTitlePublication} from './title-contract.mjs';
+import {titleDefaults,titleEntryFraming,titleFrameTicks,titlePath,titleType,titleGenerateSchema,titleUpdateRoot,officialTitleId,titleHash,validTitleMeta,validTitleGenerate,validTitlePublication} from './title-contract.mjs';
 import {downloadTitlePackage,titleUrls} from './title-package.mjs';
 import {compileCinematicTimeline} from './cinematic-timeline.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
@@ -101,7 +101,7 @@ function stagePreview(host,content,sequence,signal){
  const buttons=content.buttons.map(row=>{
   const a=artNode(row.asset,row.text,row.typography,titleUrls.ui);
   const control=button(a.image?'':row.text,()=>{if(row.action==='enter'&&phase==='loop'){entered=performance.now();
-   if(content.background.entryFitSeconds>0&&content.background.fit!==content.background.entryFit)phase='framing';
+   if(titleEntryFraming(content.background,0,true).waiting)phase='framing';
    else {phase='fade';fadeAt=entered;}
   }else if(row.action==='quit')stop();});
   control.setAttribute('aria-label',row.text);
@@ -134,9 +134,10 @@ function stagePreview(host,content,sequence,signal){
  }
  function paint(now){
   const elapsed=Math.max(0,(now-start)/1000),fromClick=Math.max(0,(now-entered)/1000);
-  if(phase==='framing'&&fromClick>=timing.entryFitSeconds){phase='fade';fadeAt=now;}
   const afterEntry=phase==='framing'||phase==='fade';
-  const frameRatio=afterEntry&&timing.entryFit!==timing.fit&&timing.entryFitSeconds>0?ease(fromClick,timing.entryFitSeconds,timing.entryFitCurve):0;
+  const framing=titleEntryFraming(timing,fromClick,afterEntry);
+  if(phase==='framing'&&!framing.waiting){phase='fade';fadeAt=now;}
+  const frameRatio=framing.ratio;
   const light=phase==='fade'?1-ease((now-fadeAt)/1000,timing.fadeSeconds,content.closing.fadeCurve):ease(elapsed,content.opening.fadeSeconds,content.opening.fadeCurve);
   const hud=afterEntry?1-ease(fromClick,content.closing.hudHideSeconds,content.closing.hudHideCurve):
    elapsed<content.opening.fadeSeconds?0:ease(elapsed-content.opening.fadeSeconds,content.opening.hudRevealSeconds,content.opening.hudRevealCurve);
@@ -228,7 +229,7 @@ function formFor({detail,existing,resources,request,submit,signal}){
  const playback=group(media,'프레이밍과 재생 속도');
  const fit=field(playback,'시작 화면 맞춤',select(Object.entries(phases),b.fit));
  const entryFit=field(playback,'들어가기 후 화면 맞춤',select(Object.entries(phases),b.entryFit));
- const entryFitSeconds=num(playback,'화면 맞춤 전환(초)',b.entryFitSeconds,0,20);
+ const entryFitSeconds=num(playback,'화면 맞춤 전환(초) · 0은 즉시',b.entryFitSeconds,0,20);
  const entryFitCurve=field(playback,'화면 맞춤 곡선',select(speedCurves,b.entryFitCurve));
  const loopSpeed=num(playback,'루프 재생 속도',b.loopSpeed,.05,8);
  const fadeSeconds=num(playback,'화면·음악 페이드아웃(초)',b.fadeSeconds,0,20);

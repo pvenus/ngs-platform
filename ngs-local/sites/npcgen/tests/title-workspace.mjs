@@ -4,7 +4,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {titleDefaults,titleFrameTicks,titleType,titlePath,validTitleGenerate,validTitleMeta,validTitlePublication} from '../build/title-contract.mjs';
+import {titleDefaults,titleEntryFraming,titleFrameTicks,titleType,titlePath,validTitleGenerate,validTitleMeta,validTitlePublication} from '../build/title-contract.mjs';
 import {validWorkspaceMapAssemblyCommand,admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {dispatchWorkspaceRead} from '../build/workspace-read-registry.mjs';
 import {downloadTitlePackage,titleUrls} from '../build/title-package.mjs';
@@ -67,4 +67,17 @@ with ZipFile(sys.argv[1]) as z:
  print(m["id"])`,zip,manifest]).toString();
  assert.match(unpack,/^title-9{32}/);
  await assert.rejects(()=>downloadTitlePackage(row,{request,read:async()=>enc.encode('other')}),/PIN_CHANGED/);
+});
+
+test('entry fit supports immediate and three-second transitions but never waits for identical or omitted fit',()=>{
+ const instant={fit:'cover',entryFit:'contain',entryFitSeconds:0,entryFitCurve:'smooth'};
+ const tween={...instant,entryFitSeconds:3};
+ assert.deepEqual(titleEntryFraming(instant,0,false),{ratio:0,waiting:false});
+ assert.deepEqual(titleEntryFraming(instant,0,true),{ratio:1,waiting:false});
+ assert.deepEqual(titleEntryFraming(instant,1,true),{ratio:1,waiting:false});
+ assert.deepEqual(titleEntryFraming(tween,0,true),{ratio:0,waiting:true});
+ assert.deepEqual(titleEntryFraming(tween,1.5,true),{ratio:.5,waiting:true});
+ assert.deepEqual(titleEntryFraming(tween,3,true),{ratio:1,waiting:false});
+ assert.deepEqual(titleEntryFraming({...tween,entryFit:'cover'},0,true),{ratio:0,waiting:false});
+ assert.deepEqual(titleEntryFraming({fit:'cover',entryFitSeconds:3},0,true),{ratio:0,waiting:false});
 });
