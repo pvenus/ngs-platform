@@ -202,7 +202,7 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
  const frames=await loadImages(manifest.frames.map(f=>frameUrl(f.index)),signal);
  signal.throwIfAborted();
  const main=preview.getContext('2d',{alpha:false});
- let index=0,handle=null,anchor=null,base=0,inspector=null;
+ let index=0,phase=0,handle=null,anchor=null,base=0,inspector=null,pingPong=false;
  function paint(){
   if(inspector){
    inspector.ctx.drawImage(frames[index],0,0);inspector.count.textContent=(index+1)+' / '+frames.length;
@@ -216,11 +216,13 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
  function tick(now){
   if(signal.aborted)return stop();
   if(anchor===null)anchor=now;
-  const next=(base+Math.floor((now-anchor)*manifest.masterFps/1000))%frames.length;
+  const span=pingPong?Math.max(1,2*frames.length-2):frames.length;
+  phase=(base+Math.floor((now-anchor)*manifest.masterFps/1000))%span;
+  const next=pingPong?backgroundLoopFrame(phase,frames.length,1):phase;
   if(next!==index){index=next;paint();}
   handle=requestAnimationFrame(tick);
  }
- function play(){if(handle===null){anchor=null;base=index;handle=requestAnimationFrame(tick);}}
+ function play(){if(handle===null){anchor=null;base=phase;handle=requestAnimationFrame(tick);}}
  function toggleIcon(button,playing){
   const label=playing?'일시 정지':'재생',ns='http://www.w3.org/2000/svg';
   const svg=d.createElementNS(ns,'svg'),path=d.createElementNS(ns,'path');
@@ -250,7 +252,7 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
    if(handle===null)play();else stop();
    toggleIcon(toggle,handle!==null);
   },{signal});
-  range.addEventListener('input',()=>{stop();index=Number(range.value)-1;paint();toggleIcon(toggle,false);},{signal});
+  range.addEventListener('input',()=>{stop();phase=index=Number(range.value)-1;paint();toggleIcon(toggle,false);},{signal});
   close.addEventListener('click',()=>dialog.close(),{signal});
   dialog.addEventListener('close',()=>{
    dialog.remove();inspector=null;
@@ -261,4 +263,9 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
  trigger.addEventListener('click',open,{signal});
  signal.addEventListener('abort',()=>{stop();inspector?.dialog.close();},{once:true});
  trigger.disabled=false;paint();play();
+ return {setPingPong(value){
+  const on=value===true;if(on===pingPong||signal.aborted)return;
+  const running=handle!==null;stop();pingPong=on;phase=index;
+  if(running)play();
+ }};
 }

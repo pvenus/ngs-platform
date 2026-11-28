@@ -441,13 +441,17 @@ test('native detail loops without controls; its inspector reuses original-size f
  const doc={createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t)};
  const step=ms=>{assert.equal(scheduled.size,1);const fn=scheduled.values().next().value;scheduled.clear();fn(ms);};
  const parent=new Element('div'),ac=new AbortController();
- await mountNativeCinematicPreview(parent,{manifest:{width:512,height:256,masterFps:24,frames:[{index:0},{index:1},{index:2}]},
+ const playback=await mountNativeCinematicPreview(parent,{manifest:{width:512,height:256,masterFps:24,frames:[{index:0},{index:1},{index:2}]},
   frameUrl:i=>'/frame/'+i,signal:ac.signal});
  assert.deepEqual(parent.children.map(x=>x.tag),['button']);
  const [trigger]=parent.children,preview=trigger.children[0];
  assert.equal(trigger.attrs['aria-haspopup'],'dialog');
  step(0);step(43);step(84);step(126);
  assert.deepEqual(draws.map(([c,src])=>[c===preview,src]),[0,1,2,0].map(i=>[true,'/frame/'+i]));
+ playback.setPingPong(true);
+ step(200);step(243);step(284);step(326);step(367);
+ assert.deepEqual(draws.slice(-4).map(([,src])=>src),[1,2,1,0].map(i=>'/frame/'+i));
+ playback.setPingPong(false);
  trigger.events.click();
  const [,dialog]=parent.children,[count,viewport,controls]=dialog.children,[toggle,progress]=controls.children;
  assert.deepEqual([viewport.children[0].width,viewport.children[0].height],[512,256]);

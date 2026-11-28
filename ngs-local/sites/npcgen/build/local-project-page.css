@@ -671,3 +671,5 @@ ul{padding:0;list-style:none}
 .cinematic-frame-dialog .cinematic-frame-close{position:absolute;top:10px;right:12px}
 .cinematic-animation-search{margin-top:8px}
 .cinematic-versions>li[hidden]{display:none}
+.cinematic-preview-leading{display:flex;align-items:center;gap:8px;min-width:0}
+.cinematic-ping-pong[aria-pressed=true]{background:var(--secondary);border-color:var(--primary);color:var(--primary)}

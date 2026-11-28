@@ -240,13 +240,13 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   viewer=make('section',null,'prop-surface cinematic-animation-preview');
  const bar=make('div',null,'concept-category-heading'),listTools=make('div'),playerTools=make('div',null,'prop-actions'),
   playerHeading=make('h4','재생 미리보기','npc-media-heading'),player=make('div',null,'cinematic-inline-player'),
-  playerBar=make('div',null,'prop-panel-heading cinematic-preview-heading');
+  playerBar=make('div',null,'prop-panel-heading cinematic-preview-heading'),playerLeading=make('div',null,'cinematic-preview-leading');
  const animatedToolbar=mountCategoryRosterToolbar(listTools);
  const searchAnimation=make('input',null,'npc-search cinematic-animation-search');
  searchAnimation.type='search';searchAnimation.maxLength=120;searchAnimation.placeholder='애니메이션 이름 검색';
  searchAnimation.setAttribute('aria-label','애니메이션 검색');
  bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar,searchAnimation);
- playerBar.append(playerHeading,playerTools);viewer.append(playerBar,player);
+ playerLeading.append(playerHeading);playerBar.append(playerLeading,playerTools);viewer.append(playerBar,player);
  split.append(list,viewer);body.append(split);
  if(enabled&&typeof submit==='function'){
   const add=action(null,()=>{
@@ -274,7 +274,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   activeAbort?.abort();
   const ac=new AbortController();activeAbort=ac;if(signal.aborted)ac.abort();
   for(const [itemId,link] of rowLinks)link.setAttribute('aria-current',id===itemId?'page':'false');
-  playerHeading.textContent=labelFor(id,legacy);playerTools.replaceChildren();
+  playerHeading.textContent=labelFor(id,legacy);playerLeading.replaceChildren(playerHeading);playerTools.replaceChildren();
   player.replaceChildren(make('p','재생할 프레임을 확인하고 있어요.','meta'));
   if(legacy){
    const video=make('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=url(projectId,{clip:id,video:'1'});
@@ -299,7 +299,13 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
     },ac.signal,'prop-control category-roster-icon'),'업스케일링 요청','M12 17V4m-5 5 5-5 5 5M5 16v4h14v-4'));
    }
    player.replaceChildren();
-   await mountNativeCinematicPreview(player,{manifest:sequence,frameUrl:i=>url(projectId,{sequence:id,frame:i}),signal:ac.signal});
+   const preview=await mountNativeCinematicPreview(player,{manifest:sequence,frameUrl:i=>url(projectId,{sequence:id,frame:i}),signal:ac.signal});
+   if(ac.signal.aborted||sequence.frameCount<2)return;
+   let pingPong=false;
+   const toggle=toolbarIcon(action(null,()=>{
+    pingPong=!pingPong;preview.setPingPong(pingPong);toggle.setAttribute('aria-pressed',String(pingPong));
+   },ac.signal,'prop-control category-roster-icon cinematic-ping-pong'),'왕복 재생','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4');
+   toggle.setAttribute('aria-pressed','false');playerLeading.replaceChildren(toggle,playerHeading);
   }catch{if(!ac.signal.aborted)player.replaceChildren(make('p','이 버전을 재생할 수 없어요. 사본 상태를 확인해 주세요.','meta error'));}
  }
  for(const [id,legacy] of [...sequences.map(id=>[id,false]),...clips.map(id=>[id,true])]){
