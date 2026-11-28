@@ -130,10 +130,11 @@ async function sceneList(p,sources,clips,sequences,sequenceTimes,details=false){
   .map(s=>({...s,sequences:s.sequences.sort(newest(sequenceTimes)),clips:s.clips.sort(newest(clipTimes))}));
 }
 export async function cinematicWorkspaceRead({query,openProject,authorize}){
- if(!params(query,['projectId','source','sourceInfo','clip','video','sequence','frame','grouped'])||query.get('projectId')!=='binari')
+ if(!params(query,['projectId','source','sourceInfo','clip','video','sequence','frame','grouped','pin'])||query.get('projectId')!=='binari')
   throw failure('CINEMATIC_QUERY_INVALID',400);
  const sha=query.get('source'),id=query.get('clip'),video=query.get('video'),
-  sequenceId=query.get('sequence'),frame=query.get('frame'),sourceInfo=query.get('sourceInfo'),grouped=query.get('grouped');
+  sequenceId=query.get('sequence'),frame=query.get('frame'),sourceInfo=query.get('sourceInfo'),grouped=query.get('grouped'),pin=query.get('pin');
+ if(pin!==null&&(pin!=='1'||sequenceId===null||frame!==null||query.size!==3))throw failure('CINEMATIC_QUERY_INVALID',400);
  if(grouped!==null&&(!['1','2'].includes(grouped)||query.size!==2))throw failure('CINEMATIC_QUERY_INVALID',400);
  if(sourceInfo!==null&&(!['1','2'].includes(sourceInfo)||sha===null))throw failure('CINEMATIC_QUERY_INVALID',400);
  if(sequenceId!==null&&(!cinematicId(sequenceId)||sha!==null||id!==null||video!==null)||
@@ -146,6 +147,16 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
  if(sequenceId!==null){
   const state=await getSequence(p,sequenceId,{timeline:frame===null});
   if(!state)throw missing();
+  if(pin!==null){
+   const {root}=await resultRoot(p,'sequences',sequenceId);
+   const bytes=await p.readBytes(root+'/'+sequenceId+'/manifest.json',nativeMetadataLimit);
+   if(!bytes)throw missing();
+   let sequence,manifest;
+   try{manifest=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);sequence=JSON.parse(manifest);}catch{throw replicaUnavailable();}
+   if(!validCinematicSequenceResult(sequence)||sequence.officialRequestId!==sequenceId||
+      sequence.sourceSha256!==state.sequence.sourceSha256)throw replicaUnavailable();
+   return {json:{sequence,sha256:await hashReplicaBytes(bytes),manifest}};
+  }
   if(frame===null)return {json:state};
   const selected=state.sequence.frames[Number(frame)];
   if(!selected)throw missing();

@@ -1,3 +1,4 @@
+import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType} from './file-update-envelope.mjs';
 import {assemblyTypes} from './assembly-contract.mjs';
 // Accept the reference-rendered spirit-v2 pipeline as well as frozen spirit-v1 queue rows.
@@ -24,7 +25,7 @@ import {mapTypes} from './map-contract.mjs';
 import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admission.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType,fileDeleteType]);
-const kinds=new Set([...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+const kinds=new Set([titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -33,7 +34,7 @@ const falseReceipt=()=>Error('NGS_RS_RECEIPT_UNCONFIRMED');
 const localUnavailable=()=>Error('NGS_RS_MCP_UNAVAILABLE');
 const invalid=()=>Error('NGS_REQUEST_QUEUE_RESPONSE_INVALID');
 const definitive=new Map([
- ['NGS_FILE_UPDATE_PAYLOAD_INVALID',400],['NGS_MAP_PAYLOAD_INVALID',400],['NGS_CINEMATIC_PAYLOAD_INVALID',400],['CINEMATIC_PLAYBACK_REVISION_CONFLICT',409],['CINEMATIC_SOURCE_NOT_FOUND',404],
+ ['NGS_TITLE_GENERATE_PAYLOAD_INVALID',400],['NGS_FILE_UPDATE_PAYLOAD_INVALID',400],['NGS_MAP_PAYLOAD_INVALID',400],['NGS_CINEMATIC_PAYLOAD_INVALID',400],['CINEMATIC_PLAYBACK_REVISION_CONFLICT',409],['CINEMATIC_SOURCE_NOT_FOUND',404],
  ['REQUEST_SUBMIT_INVALID',400],['NGS_ONE_STOP_PAYLOAD_INVALID',400],['NGS_NPC_ANIMATION_REGENERATE_PAYLOAD_INVALID',400],['NGS_NPC_PORTRAIT_REGENERATE_PAYLOAD_INVALID',400],['NPC_PORTRAIT_EDIT_TARGET_NOT_FOUND',404],['NPC_PORTRAIT_EDIT_SOURCE_NOT_FOUND',409],['NGS_CONCEPT_CATEGORY_PAYLOAD_INVALID',400],
  ['NGS_NPC_PLANNING_ADD_PAYLOAD_INVALID',400],['NGS_NPC_PLANNING_UPDATE_PAYLOAD_INVALID',400],
  ['NGS_AUDIO_GENERATE_PAYLOAD_INVALID',400],['NGS_AUDIO_DELETE_PAYLOAD_INVALID',400],
@@ -97,6 +98,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
+      (row.requestType===titleType&&!validTitleGenerate(row.payload))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
       (row.requestType===backgroundSourceType&&!validBackgroundRequest(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||

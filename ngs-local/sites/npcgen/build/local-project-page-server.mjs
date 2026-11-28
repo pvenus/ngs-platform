@@ -1,5 +1,6 @@
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
 import {workspaceReleaseCapabilities as released} from './workspace-release-capabilities.mjs';
+import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,fileUpdatePds} from './file-update-envelope.mjs';
 import {admitWorkspaceMapAssembly} from './workspace-map-assembly-admission.mjs';
 import {assemblyTypes,assemblyPath,assemblyPds,assemblyCapability} from './assembly-contract.mjs';
@@ -52,7 +53,7 @@ const assets=new Map([
  ['/prop-package-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-package-contract.mjs',import.meta.url)]],
  ['/cinematic-sequence-contract.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-sequence-contract.mjs',import.meta.url)]],
  ['/cinematic-timeline.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-timeline.mjs',import.meta.url)]],
- ...['ui-asset-contract.mjs','ui-workspace-ui.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
+ ...['ui-asset-contract.mjs','ui-workspace-ui.mjs','title-contract.mjs','title-package.mjs','title-workspace-ui.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ...['file-update-envelope.mjs','map-contract.mjs','map-workspace-ui.mjs','map-warp.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ...['puzzle-state-runtime.mjs','well-puzzle-demo.mjs','well-assembly-ui.mjs','assembly-contract.mjs','assembly-catalog-ui.mjs','assembly-sprite-layout.mjs','assembly-actor.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ['/background-playback.mjs',['text/javascript; charset=utf-8',new URL('./background-playback.mjs',import.meta.url)]],
@@ -350,6 +351,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
+    if(command.requestType===titleType&&!validTitleGenerate(command.payload))throw failure('NGS_TITLE_GENERATE_PAYLOAD_INVALID',400);
+    if(command.requestType===titleType&&!await fileUpdateReady())throw failure('TITLE_WORKFLOW_UNAVAILABLE',404);
     if(Object.hasOwn(uiSchemas,command.requestType)&&!validUiRequest(command.requestType,command.payload))throw failure('NGS_UI_PAYLOAD_INVALID',400);
     if(Object.hasOwn(cinematicReads,command.requestType)){
      if(!await activeCinematic(command.requestType))throw failure('CINEMATIC_GENERATION_UNAVAILABLE',404);

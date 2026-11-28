@@ -1,3 +1,4 @@
+import {titleUpdateRoot,officialTitleId,validTitleMeta} from './title-contract.mjs';
 import {puzzleList} from './assembly-contract.mjs';
 import {mapFields, mapCanonical, mapText, officialId, validMapGraph} from './map-contract.mjs';
 
@@ -10,6 +11,7 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 
 // Adapters own content validation. Never accept arbitrary filesystem paths or partial patches.
 const targets=Object.freeze({
+ [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/ui/titles/'+id+'/revisions/'+revision+'.json'},
  [assemblyUpdateRoot]:{
   id:officialId,
   content:v=>mapFields(v,['title','mapId','puzzles'])&&mapText(v.title,100)&&officialId(v.mapId)&&puzzleList(v.puzzles),
