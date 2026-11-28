@@ -268,7 +268,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  function select(id,legacy=false,autoplay=false){
   activeAbort?.abort();
   const ac=new AbortController();activeAbort=ac;if(signal.aborted)ac.abort();
-  for(const [itemId,link] of rowLinks)link.setAttribute('aria-current',String(id===itemId));
+  for(const [itemId,link] of rowLinks)link.setAttribute('aria-current',id===itemId?'page':'false');
   playerHeading.textContent=labelFor(id,legacy);playerTools.replaceChildren();
   player.replaceChildren(make('p','재생할 프레임을 확인하고 있어요.','meta'));
   if(legacy){
@@ -299,7 +299,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   }catch{if(!ac.signal.aborted)player.replaceChildren(make('p','이 버전을 재생할 수 없어요. 사본 상태를 확인해 주세요.','meta error'));}
  }
  for(const [id,legacy] of [...sequences.map(id=>[id,false]),...clips.map(id=>[id,true])]){
-  const row=make('li',null,'cinematic-version'),link=make('a',null,'cinematic-animation-select'),label=labelFor(id,legacy);
+  const row=make('li',null,'cinematic-version'),link=make('a',null,'request-item npc-roster-entry cinematic-animation-select'),label=labelFor(id,legacy);
   link.href=go({cineTab:'animations',item:id});link.setAttribute('aria-current','false');rowLinks.set(id,link);
   const text=make('span',null,'cinematic-row-label');text.append(make('strong',label),make('span',legacy?'기존 MP4':enhanced.has(id)?'2× 업스케일':'PNG 프레임','meta'));
   link.append(text);link.addEventListener('click',event=>{

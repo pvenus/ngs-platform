@@ -292,7 +292,9 @@ test('prop-style scene controls create a single original and add only versions o
     frames:Array.from({length:45},(_,index)=>({index,bytes:png.length,sha256:sourceSha256})),playback:rawPlayback}};
  }});
  assert.equal(walk(picked.detail,x=>x.textContent==='업스케일링').length,0);
- walk(picked.detail,x=>x.className==='cinematic-animation-select')[0].click();
+ const selectedLink=walk(picked.detail,x=>x.className?.split(' ').includes('cinematic-animation-select'))[0];
+ assert.match(selectedLink.className,/(^| )request-item( |$)/);
+ selectedLink.click();assert.equal(selectedLink.attrs['aria-current'],'page');
  await Promise.resolve();
  const upscale=walk(picked.detail,x=>x.textContent==='업스케일링')[0];
  assert.ok(upscale);
