@@ -3,7 +3,12 @@ import {downloadTitlePackage,titleUrls} from './title-package.mjs';
 import {compileCinematicTimeline} from './cinematic-timeline.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
-const make=(tag,text,css)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(css)n.style.cssText=css;return n;};
+const style=(node,css)=>{
+ for(const declaration of css.split(';')){
+  const colon=declaration.indexOf(':');if(colon!==-1)node.style.setProperty(declaration.slice(0,colon),declaration.slice(colon+1));
+ }
+};
+const make=(tag,text,css)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(css)style(n,css);return n;};
 const button=(label,fn)=>{const node=make('button',label);node.type='button';node.addEventListener('click',fn);return node;};
 const query=(path,options={})=>path+'?'+new URLSearchParams({projectId:'binari',...options});
 const cast=n=>Number(n.value);
@@ -100,7 +105,7 @@ function stagePreview(host,content,sequence,signal){
    else {phase='fade';fadeAt=entered;}
   }else if(row.action==='quit')stop();});
   control.setAttribute('aria-label',row.text);
-  control.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;color:transparent;'+(a.image?'background:transparent':'opacity:.2');
+  style(control,'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;color:transparent;'+(a.image?'background:transparent':'opacity:.2'));
   a.box.append(control);return {...a,control};
  });
  const audio=content.bgm?new Audio(titleUrls.audio(content.bgm.asset)):null;
