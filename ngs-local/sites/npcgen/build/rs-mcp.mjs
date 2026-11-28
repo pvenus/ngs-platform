@@ -14,7 +14,7 @@ import {createSpaceMachineMcp,spaceMachineConfiguration} from './space-machine-m
 const rsTool='request_submit',spaceRsTool='request_submit_space';
 const projectId='binari',limit=16;
 const storedStatuses=new Set(['registered','planned','completed','failed','cancelled']);
-import {cinematicNewTypes,backgroundSourceType,backgroundPixelType,backgroundAnimationType,backgroundAnimationSchema,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest} from './cinematic-sequence-contract.mjs';
+import {cinematicNewTypes,cinematicUpscaleType,validCinematicUpscale,backgroundSourceType,backgroundPixelType,backgroundAnimationType,backgroundAnimationSchema,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest} from './cinematic-sequence-contract.mjs';
 import {cinematicType} from './cinematic-contract.mjs';
 import {propTypes} from './prop-workspace-contract.mjs';
 // Release together with map-contract.mjs: the relay checks map.generate v2 stage
@@ -95,6 +95,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
   for(const row of rows){
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
+      (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
       (row.requestType===backgroundSourceType&&!validBackgroundRequest(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
        row.payload.playback.durationFrames===84&&row.payload.schemaVersion!==backgroundAnimationSchema))||
