@@ -187,11 +187,10 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(!page.truncated)break;
    if(!page.cursor||cursor===page.cursor)unavailable();cursor=page.cursor;
   }while(true);
+  // Apply historical deletes as overrides, but do not cap the project by the number of recorded paths.
   const published=await all(`SELECT v.path,v.sha256,v.object_key,v.size FROM ${entries} v
    JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':''} GROUP BY path) x
-    ON v.path=x.path AND v.version=x.newest
-   LIMIT ${maxPaths+1}`,readVersion??Number.MAX_SAFE_INTEGER,...(scope?[subtree,high]:[]));
-  if(published.length>maxPaths)unavailable();
+    ON v.path=x.path AND v.version=x.newest`,readVersion??Number.MAX_SAFE_INTEGER,...(scope?[subtree,high]:[]));
   for(const row of published){
    if(!pathOK(row.path)||!row.path.startsWith(subtree)||!hash(row.sha256))unavailable();
    if(row.object_key){
@@ -200,7 +199,6 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    }else files.delete(row.path);
   }
   let bytes=2;
-  if(files.size>maxPaths)unavailable();
   return [...files].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([path,{sha256,size}])=>{
    const item=includeSize?{path,sha256,size}:{path,sha256};bytes+=encoder.encode(JSON.stringify(item)).length+1;
    if(bytes>maxInventoryBytes)unavailable();return item;

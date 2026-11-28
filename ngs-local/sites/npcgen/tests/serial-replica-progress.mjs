@@ -58,6 +58,21 @@ test('serial planned progress, exact current basename and durable results under 
  await begin(2);clock+=3600001;
  assert.deepEqual(await core.progress(),{state:'failed',fileName:null,percent:null,completed:0,total:2,failed:2});
 });
+test('replica inventory accepts over 32768 recorded paths and still hides deleted legacy files',async t=>{
+ const db=openReplicaSqlite({filename:':memory:'});t.after(()=>db.close());
+ const digest='a'.repeat(64),removed='project/retired-00001.png',live='project/current.png';
+ await db.prepare(`INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id)
+  WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<32771)
+  SELECT printf('project/retired-%05d.png',i),?,NULL,0,'old' FROM n`).bind(digest).run();
+ await db.prepare(`INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id)
+  VALUES(?,?,?,4,'old')`).bind(live,digest,'current-version').run();
+ const bucket={async list(){return {objects:[{key:'ngs-replica/v1/binari/files/'+removed,size:4,etag:digest,customMetadata:{sha256:digest}}],truncated:false};}};
+ const core=createObjectReplica({db,bucket});
+ const pass=await core.call(tool('begin'),{scope:'binari'});
+ assert.deepEqual(pass.files,[{path:live,sha256:digest}]);
+ assert.deepEqual(await core.call(tool('abort'),{syncId:pass.syncId}),{ok:true});
+});
+
 async function listen(t,server){
  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
  t.after(()=>new Promise(ok=>server.close(ok)));return 'http://127.0.0.1:'+server.address().port;
