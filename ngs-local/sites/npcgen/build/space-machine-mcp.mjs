@@ -5,7 +5,7 @@ import {createRawFileUpload,spaceFileSyncRawUrl} from './file-sync-raw-client.mj
 export const SPACE_SITE_MCP_URL='https://vinus-npcgen.park-venus0518.chatgpt.site/api/space-machine-mcp';
 const protocol='2026-07-28';
 export const queueTools=Object.freeze(['space_requests_pending','space_requests_ack','space_requests_get']);
-export const fileTools=Object.freeze(['ngs_file_sync_begin','ngs_file_sync_file_reset','ngs_file_sync_plan','ngs_file_sync_file_failed','ngs_file_sync_remove','ngs_file_sync_finish','ngs_file_sync_abort']);
+export const fileTools=Object.freeze(['ngs_file_sync_folders','ngs_file_sync_begin','ngs_file_sync_file_reset','ngs_file_sync_plan','ngs_file_sync_file_failed','ngs_file_sync_remove','ngs_file_sync_finish','ngs_file_sync_abort']);
 const tools=new Set([...queueTools,...fileTools]);
 const fileErrors=new Map([
  ['NGS_FILE_SYNC_INVALID',400],['NGS_FILE_SYNC_SCOPE_DENIED',403],['NGS_FILE_SYNC_TOOL_UNKNOWN',404],

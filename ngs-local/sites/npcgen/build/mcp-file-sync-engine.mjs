@@ -16,29 +16,32 @@ const invalid=()=>Error('PDS_NGS_FILE_SYNC_INVALID');
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===keys;
 const pathWithin=(scope,path)=>validFolderPath(path)&&validFolderPath(scope+'/'+path);
 const digestOk=value=>typeof value==='string'&&hash.test(value);
+const topFolder=folder=>typeof folder==='string'&&folder!==''&&!folder.includes('/')&&validFolderPath(folder);
+const inFolder=(path,folder)=>folder===undefined||(folder===''?!path.includes('/'):path.startsWith(folder+'/'));
 
-function inventory(value,scope){
+function inventory(value,scope,folder){
  if(!exact(value,'files,inventoryAt,scope,syncId')||!id.test(value.syncId??'')||value.scope!==scope||
   !Number.isSafeInteger(value.inventoryAt)||value.inventoryAt<0||!Array.isArray(value.files)||value.files.length>maxEntries)throw invalid();
  const found=new Map();
  for(const row of value.files){
-  if(!exact(row,'path,sha256')||!pathWithin(scope,row.path)||!digestOk(row.sha256)||found.has(row.path))throw invalid();
+  if(!exact(row,'path,sha256')||(!pathWithin(scope,row.path)||!inFolder(row.path,folder))||!digestOk(row.sha256)||found.has(row.path))throw invalid();
   found.set(row.path,row.sha256);
  }
  return found;
 }
 
-function changes(value,scope,previous){
+function changes(value,scope,previous,folder){
  if(!exact(value,'deleted,groups,scope')||value.scope!==scope||
   !Array.isArray(value.groups)||!Array.isArray(value.deleted))throw invalid();
  const files=[],found=new Set(),folders=new Set();
  for(const group of value.groups){
   if(!exact(group,'files,folder')||typeof group.folder!=='string'||
    group.folder!==''&&(!validFolderPath(group.folder)||group.folder.includes('/'))||folders.has(group.folder)||
+   folder!==undefined&&group.folder!==folder||
    !Array.isArray(group.files)||group.files.length===0)throw invalid();
   folders.add(group.folder);
   for(const row of group.files){
-   if(!exact(row,'path,sha256,size')||!pathWithin(scope,row.path)||!digestOk(row.sha256)||
+   if(!exact(row,'path,sha256,size')||(!pathWithin(scope,row.path)||!inFolder(row.path,folder))||!digestOk(row.sha256)||
     !Number.isSafeInteger(row.size)||row.size<0||found.has(row.path)||
     (row.path.includes('/')?row.path.split('/')[0]:'')!==group.folder||
     previous.get(row.path)===row.sha256||files.length>=maxEntries)throw invalid();
@@ -47,7 +50,7 @@ function changes(value,scope,previous){
  }
  const deleted=[];
  for(const row of value.deleted){
-  if(!exact(row,'path,sha256')||!pathWithin(scope,row.path)||!digestOk(row.sha256)||found.has(row.path)||
+  if(!exact(row,'path,sha256')||(!pathWithin(scope,row.path)||!inFolder(row.path,folder))||!digestOk(row.sha256)||found.has(row.path)||
    previous.get(row.path)!==row.sha256||files.length+deleted.length>=maxEntries)throw invalid();
   found.add(row.path);deleted.push(row);
  }
@@ -89,15 +92,16 @@ async function control(ngs,name,args){
  if(!exact(reply,'ok')||reply.ok!==true)throw invalid();
 }
 
-async function pushDestination({scope,pds,ngs,upload,signal,fileSlot=direct,destination='local',parallelism=1,onFileError=()=>{},spoolRoot}){
- if(typeof scope!=='string'||!project.test(scope)||typeof fileSlot!=='function'||typeof upload!=='function'||
+async function pushDestination({scope,folder,pds,ngs,upload,signal,fileSlot=direct,destination='local',parallelism=1,onFileError=()=>{},spoolRoot}){
+ if(typeof scope!=='string'||!project.test(scope)||folder!==undefined&&folder!==''&&!topFolder(folder)||typeof fileSlot!=='function'||typeof upload!=='function'||
     !['local','space'].includes(destination)||!Number.isInteger(parallelism)||parallelism<1||parallelism>maxActiveFiles)throw invalid();
  let syncId;
  try{
-  const start=await ngs('ngs_file_sync_begin',{scope},{limit:48*1024*1024});
+  const span=folder===undefined?{}:{folder};
+  const start=await ngs('ngs_file_sync_begin',{scope,...span},{limit:48*1024*1024});
   if(id.test(start?.syncId??''))syncId=start.syncId;
-  const previous=inventory(start,scope);
-  const {files,deleted}=changes(await pds.compare(scope,start.files,{includeDeleted:true}),scope,previous);
+  const previous=inventory(start,scope,folder);
+  const {files,deleted}=changes(await pds.compare(scope,start.files,{includeDeleted:true,...span}),scope,previous,folder);
   await control(ngs,'plan',{syncId,totalFiles:files.length});
   let failed=0;
   await runFiles(files,parallelism,fileSlot,destination,signal,async row=>{
@@ -148,7 +152,7 @@ async function pushDestination({scope,pds,ngs,upload,signal,fileSlot=direct,dest
   if(deleted.length){
    // Canonical source may have restored a file while changed files were being sent.
    const candidates=new Map(deleted.map(row=>[row.path,row.sha256]));
-   const confirmed=changes(await pds.compare(scope,deleted,{includeDeleted:true}),scope,candidates).deleted;
+   const confirmed=changes(await pds.compare(scope,deleted,{includeDeleted:true,...span}),scope,candidates,folder).deleted;
    if(confirmed.length!==deleted.length)throw Error('PDS_NGS_FILE_SYNC_TOMBSTONE_CHANGED');
    for(const row of deleted){
     const reply=await ngs('ngs_file_sync_remove',{syncId,...row});

@@ -15,9 +15,10 @@ function decodedBase64(encoded){
 
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
- async function compare(scope,files,{includeDeleted=false}={}){
+ const folders=scope=>call('npc_project_sync_folders',{scope});
+ async function compare(scope,files,{includeDeleted=false,folder}={}){
   if(typeof includeDeleted!=='boolean')throw rpcError();
-  const params={scope,files,...(includeDeleted?{includeDeleted:true}:{})};
+  const params={scope,files,...(includeDeleted?{includeDeleted:true}:{}),...(folder===undefined?{}:{folder})};
   if(files.length>maxEntries||new TextEncoder().encode(JSON.stringify(params)).byteLength>maxManifest)throw rpcError();
   return call('npc_folders_compare',params,{limit:responseBytes});
  }
@@ -39,5 +40,5 @@ export function createFolderMcpClient({call}){
   },{highWaterMark:0});
   return {headers:{get:name=>name==='content-length'?String(size):null},body};
  }
- return {discover,compare,file};
+ return {discover,folders,compare,file};
 }

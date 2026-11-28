@@ -35,3 +35,14 @@ test('symlinked project folders cannot republish outside replica files',t=>{
  const store=createLocalProjectFolders({root});
  assert.throws(()=>store.list(()=>true),/PROJECT_FOLDERS_UNAVAILABLE/);
 });
+
+
+test('info is canonical and the project remains readable when its root contains only directories',t=>{
+ const root=setup(t);
+ mkdirSync(join(root,'binari','info'),{recursive:true,mode:0o700});
+ writeFileSync(join(root,'binari','info','project.json'),'{"name":"폴더 비나리"}',{mode:0o600});
+ writeFileSync(join(root,'binari','info','icon.png'),icon,{mode:0o600});
+ const store=createLocalProjectFolders({root});
+ assert.equal(store.list(()=>true)[0].name,'폴더 비나리');
+ assert.deepEqual(store.icon('binari',hash),icon);
+});

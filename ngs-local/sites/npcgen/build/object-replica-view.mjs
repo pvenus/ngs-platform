@@ -35,22 +35,23 @@ async function recordObject(replica,path,maximum=metadataLimit){
  return result;
 }
 export async function projectRow(replica){
- const metadata=await recordObject(replica,'project.json');
+ const metadata=await recordObject(replica,'info/project.json')??await recordObject(replica,'project.json');
  if(!metadata)return null;
  const label=[metadata.name,metadata.displayName,metadata.title].find(v=>typeof v==='string'&&v.trim())?.trim();
  const name=label&&label.isWellFormed()&&label.length<=120&&!/[\u0000-\u001f\u007f-\u009f]/u.test(label)?label:projectId;
- const art=await replica.head('icon.png');
+ const art=await replica.head('info/icon.png')??await replica.head('icon.png');
  const safeArt=art&&integers(art.size,8,iconLimit)&&digest(art.customMetadata?.sha256);
  return {projectId,name,iconUrl:safeArt?iconUrl(art):null,needsRefresh:false};
 }
 export async function projectIcon(request,replica,q){
  const sha256=q.get('sha256');
  need(exactKeys(q,'projectId,sha256')&&digest(sha256),400,'PROJECT_FOLDER_ICON_QUERY_INVALID');
- const meta=await replica.head('icon.png');
+ let path='info/icon.png',meta=await replica.head(path);
+ if(!meta){path='icon.png';meta=await replica.head(path);}
  need(meta?.customMetadata.sha256===sha256&&integers(meta.size,8,iconLimit),404,'PROJECT_FOLDER_ICON_NOT_FOUND');
  const responseHeaders={...binaryHeaders,'Content-Type':'image/png','Content-Length':String(meta.size)};
  if(request.method==='HEAD')return new Response(null,{headers:responseHeaders});
- const file=await replica.get('icon.png',{onlyIf:{etagMatches:meta.etag}});
+ const file=await replica.get(path,{onlyIf:{etagMatches:meta.etag}});
  need(proof(file,sha256,meta.size),404,'PROJECT_FOLDER_ICON_NOT_FOUND');
  const body=new Uint8Array(await file.arrayBuffer());
  need(body.length===meta.size&&matches(body,signature),503,'SPACE_REPLICA_VIEW_UNAVAILABLE');

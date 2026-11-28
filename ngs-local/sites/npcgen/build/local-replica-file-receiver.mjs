@@ -119,9 +119,11 @@ export function createLocalFileSyncReceiver({root,projects,now=()=>performance.n
     if(f.fd===null||live?.pin!==f.before?.pin)stale();
     const dest=join(root,s.scope,path),folder=owned(s.scope,path,true);
     if(!folder)stale();
-    const header=path==='project.json'||path==='icon.png';
-    if(header&&size>(path==='project.json'?64*1024:2*1024*1024))fail('NGS_FILE_SYNC_CONTENT_MISMATCH',409);
-    if(header)fs.validateProjectFolderFile(path,readFileSync(f.temp));
+    const header=path.replace(/^info\//u,'');
+    if(header==='project.json'||header==='icon.png'){
+     if(size>(header==='project.json'?64*1024:2*1024*1024))fail('NGS_FILE_SYNC_CONTENT_MISMATCH',409);
+     fs.validateProjectFolderFile(header,readFileSync(f.temp));
+    }
     fsyncSync(f.fd);closeSync(f.fd);f.fd=null;
     if(owned(s.scope,path)!==folder||fs.pin(fs.checkedFile(dest))!==(f.before?.pin??null))stale();
     renameSync(f.temp,dest);f.temp=null;s.written++;

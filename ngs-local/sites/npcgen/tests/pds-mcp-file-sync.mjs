@@ -248,3 +248,38 @@ test('slot admission preserves each destination FIFO and rotates when both have 
  assert.deepEqual(events,['s1','l1','s2','l2']);
  two.resolve();await worker;
 });
+
+
+test('folder sweeps never overlap: retry within the same sweep, wait only for the remainder of the minute',async()=>{
+ const controller=new AbortController();let clock=0,round=0,failed=false;
+ const starts=[],paths=[],pauses=[];
+ await watchPdsMcpFileSync({projects:[scope],folderMode:true,signal:controller.signal,now:()=>clock,
+  pds:{discover:async()=>{starts.push(clock);round++;return {projects:[scope]};},folders:async()=>({scope,folders:['props','audio','info']})},
+  ngs:async(name)=>{assert.equal(name,'ngs_file_sync_folders');return {scope,folders:['old-folder','audio']};},
+  upload:async()=>assert.fail(),push:async({folder})=>{
+   paths.push([round,folder]);
+   if(round===1&&folder==='audio'&&!failed){failed=true;return {written:0,failed:1};}
+   clock+=round===1&&folder==='props'?70_000:200;
+   return {written:0,failed:0};
+  },
+  sleep:async ms=>{pauses.push(ms);clock+=ms;},
+  onError:(s,e,folder)=>{assert.equal(s,scope);assert.equal(folder,'audio');assert.equal(e.message,'PDS_NGS_FILE_SYNC_FOLDER_PARTIAL');},
+  onResult:()=>{if(round===3)controller.abort();}});
+ assert.deepEqual(starts,[0,75_800,135_800]);
+ assert.deepEqual(paths.filter(([round])=>round===1).map(([,folder])=>folder),['audio','audio','info','old-folder','props','']);
+ assert.deepEqual(pauses,[5000,59000]);
+});
+test('folder compare and confirmation reject a sibling path even from a trusted response',async()=>{
+ const a='a'.repeat(64),events=[];
+ await assert.rejects(pushProjectFiles({scope,folder:'info',upload:()=>assert.fail('must not transfer sibling'),
+  ngs:async(name,args)=>{
+   events.push(name);
+   if(name==='ngs_file_sync_begin'){assert.equal(args.folder,'info');return receipt(scope,[{path:'info/icon.png',sha256:a}]);}
+   assert.equal(name,'ngs_file_sync_abort');return {ok:true};
+  },
+  pds:{compare:async(s,files,opts)=>{
+   assert.equal(s,scope);assert.equal(opts.folder,'info');assert.equal(files[0].path,'info/icon.png');
+   return {scope,groups:[],deleted:[{path:'audio/a.mp3',sha256:a}]};
+  }}}),/PDS_NGS_FILE_SYNC_INVALID/);
+ assert.deepEqual(events,['ngs_file_sync_begin','ngs_file_sync_abort']);
+});

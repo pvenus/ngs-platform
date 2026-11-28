@@ -10,13 +10,12 @@ const sha=createHash('sha256').update(data).digest('hex');
 const output={projects:[{projectId:'binari',name:'비나리',iconUrl:null,needsRefresh:false}]};
 const fixture=()=>({
  async discover(){return {projects:['hidden-project','binari']};},
- async compare(scope,files){
-  assert.equal(scope,'binari');assert.deepEqual(files,[]);
-  return {scope,groups:[{folder:'',files:[{path:'project.json',sha256:sha,size:data.length}]},
-   {folder:'npcs',files:[{path:'private.json',sha256:sha,size:16}]}]};
+ async compare(scope,files,{folder}){
+  assert.equal(scope,'binari');assert.deepEqual(files,[]);assert.equal(folder,'info');
+  return {scope,groups:[{folder:'info',files:[{path:'info/project.json',sha256:sha,size:data.length}]}]};
  },
  file(scope,path,digest,size){
-  assert.deepEqual([scope,path,digest,size],['binari','project.json',sha,data.length]);
+  assert.deepEqual([scope,path,digest,size],['binari','info/project.json',sha,data.length]);
   return {body:new Blob([data]).stream()};
  }
 });

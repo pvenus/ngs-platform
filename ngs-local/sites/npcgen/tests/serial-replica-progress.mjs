@@ -73,6 +73,25 @@ test('replica inventory accepts over 32768 recorded paths and still hides delete
  assert.deepEqual(await core.call(tool('abort'),{syncId:pass.syncId}),{ok:true});
 });
 
+test('folder discovery jumps through indexed prefixes and scoped begin never requests a sibling inventory',async t=>{
+ const db=openReplicaSqlite({filename:':memory:'});t.after(()=>db.close());
+ const digest='b'.repeat(64),prefix='ngs-replica/v1/binari/files/',calls=[];
+ for(const path of ['cinematics/one/one.png','cinematics/two/two.png','concept/a','info/project.json','project.json'])
+  await db.prepare(`INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id)
+   VALUES(?,?,?,2,'seed')`).bind(path,digest,'version/'+path).run();
+ const bucket={async list(opts){calls.push(opts);return {objects:[],truncated:false,delimitedPrefixes:[prefix+'audio/']};}};
+ const core=createObjectReplica({db,bucket});
+ assert.deepEqual(await core.call(tool('folders'),{scope:'binari'}),{scope:'binari',folders:['audio','cinematics','concept','info']});
+ assert.equal(calls.at(-1).delimiter,'/');assert.equal(calls.at(-1).include,undefined);
+ const folder=await core.call(tool('begin'),{scope:'binari',folder:'info'});
+ assert.deepEqual(folder.files,[{path:'info/project.json',sha256:digest}]);
+ assert.equal(calls.at(-1).prefix,prefix+'info/');
+ const root=await core.call(tool('begin'),{scope:'binari',folder:''});
+ assert.deepEqual(root.files,[{path:'project.json',sha256:digest}]);assert.equal(calls.at(-1).delimiter,'/');
+ for(const pass of [folder,root])await core.call(tool('abort'),{syncId:pass.syncId});
+ await assert.rejects(core.call(tool('begin'),{scope:'binari',folder:'info/sub'}),{status:403});
+});
+
 async function listen(t,server){
  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
  t.after(()=>new Promise(ok=>server.close(ok)));return 'http://127.0.0.1:'+server.address().port;

@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createHash} from 'node:crypto';
 import {createInterface} from 'node:readline';
-import {mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createFolderMcpClient} from '../build/folder-mcp-client.mjs';
@@ -12,7 +12,7 @@ import {loopbackJsonMCP} from '../build/folder-mcp-loopback.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
 import {createObjectReplica,objectReplicaSyncTools} from '../build/object-replica.mjs';
 import {openReplicaSqlite} from '../build/replica-sqlite.mjs';
-import {pushProjectFiles} from '../build/pds-mcp-file-sync.mjs';
+import {pushProjectFiles,syncFolderPass} from '../build/pds-mcp-file-sync.mjs';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -133,6 +133,35 @@ test('unchanged PDS MCP pushes changed files, confirms recoverable removals, and
    const session=await fetch(web+'/__npcgen_session');
    const local=await(await fetch(web+'/api/project-folders',{headers:{cookie:session.headers.get('set-cookie').split(';')[0]}})).json();
    assert.equal(local.projects[0].name,'비나리 테스트');
+   // Rehearse moving project metadata with the actual PDS and Local receiver.
+   // Upload the new canonical location before tombstoning the old root copy.
+   const project=join(canonical,'binari');
+   mkdirSync(join(project,'info'),{mode:0o700});
+   renameSync(join(project,'project.json'),join(project,'info','project.json'));
+   mkdirSync(join(project,'props'),{mode:0o700});
+   writeFileSync(join(project,'props','unchanged.txt'),'stable', {mode:0o600});
+   const abandoned='obsolete-folder/old.txt';
+   await seed(abandoned,Buffer.from('known earlier'));
+   const folders=[],changes=[];
+   const scopedPds={...pds,async compare(s,files,opts){assert.equal(typeof opts.folder,'string');changes.push(opts.folder);return pds.compare(s,files,opts);}};
+   const scopedNgs=async(name,args,...rest)=>{
+    if(name==='ngs_file_sync_begin')folders.push(args.folder);
+    if(name==='ngs_file_sync_remove'&&args.path==='project.json')assert.ok(await store.head('info/project.json'));
+    return ngs(name,args,...rest);
+   };
+   const pass=()=>syncFolderPass({scope,pds:scopedPds,ngs:scopedNgs,upload,push:pushProjectFiles,
+    sleep:()=>assert.fail('no scripted retry'),onError:(_s,e)=>{throw e;}});
+   assert.deepEqual(await pass(),{written:2,failed:0});
+   assert.deepEqual(folders,['audio','info','obsolete-folder','props','']);
+   assert.ok(changes.every(f=>folders.includes(f)));
+   assert.equal(await store.head(abandoned),null);
+   assert.equal(await store.head('project.json'),null);
+   const catalog=await(await fetch(web+'/api/project-folders',{headers:{cookie:session.headers.get('set-cookie').split(';')[0]}})).json();
+   assert.equal(catalog.projects[0].name,'비나리 테스트');
+   const before=chunks;
+   assert.deepEqual(await pass(),{written:0,failed:0});
+   assert.equal(chunks,before);
+
   }finally{
    await Promise.all(servers.reverse().map(server=>new Promise(resolve=>server.close(resolve))));
    ready.close();py.kill();await exited.catch(()=>{});

@@ -49,12 +49,17 @@ export function createLocalProjectFolders({root=join(homedir(),'Workspaces','NGS
   if(!validProjectId(id))throw unavailable();
   return directory(root)?directory(join(root,id)):null;
  };
+ function readInfo(dir,name){
+  if(!dir)return null;
+  const info=directory(join(dir,'info'));
+  return (info&&read(join(info,name)))??read(join(dir,name));
+ }
  function summary(projectId,dir){
-  const bytes=dir&&read(join(dir,'project.json'));
+  const bytes=readInfo(dir,'project.json');
   if(!bytes)return null;
   const data=validateProjectFolderFile('project.json',bytes);
   const name=[data.name,data.displayName,data.title].find(v=>typeof v==='string'&&v.trim())?.trim()??projectId;
-  const icon=read(join(dir,'icon.png'));
+  const icon=readInfo(dir,'icon.png');
   if(icon)validateProjectFolderFile('icon.png',icon);
   const iconUrl=icon?'/api/project-folders/icon?'+new URLSearchParams({projectId,sha256:sha256(icon)}):null;
   return {projectId,name,iconUrl,needsRefresh:false};
@@ -65,7 +70,7 @@ export function createLocalProjectFolders({root=join(homedir(),'Workspaces','NGS
    .map(id=>summary(id,folder(id))).filter(Boolean);
  }
  function icon(projectId,hash){
-  const dir=folder(projectId),bytes=dir&&read(join(dir,'icon.png'));
+  const dir=folder(projectId),bytes=readInfo(dir,'icon.png');
   if(!bytes||sha256(bytes)!==hash)return null;
   validateProjectFolderFile('icon.png',bytes);
   return bytes;

@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {createFolderMcpClient} from './folder-mcp-client.mjs';
 import {DEFAULT_PROJECT_FOLDER_MCP_URL,loopbackJsonMCP} from './folder-mcp-loopback.mjs';
 import {createSpaceMachineMcp,createSpaceFileSyncUpload,spaceMachineConfiguration,fileTools} from './space-machine-mcp.mjs';
+import {validFolderPath} from './local-recursive-folders.mjs';
 import {createLoopbackFileUpload} from './file-sync-raw-client.mjs';
 
 import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot} from './mcp-file-sync-engine.mjs';
@@ -45,10 +46,46 @@ function senderPds(pdsUrl,signal){
  }))});
 }
 
+function folderNames(value,scope){
+ if(!exact(value,'folders,scope')||value.scope!==scope||!Array.isArray(value.folders)||
+  value.folders.length>maxEntries||new Set(value.folders).size!==value.folders.length||
+  !value.folders.every(n=>typeof n==='string'&&n!==''&&!n.includes('/')&&validFolderPath(n)))throw invalid();
+ return value.folders;
+}
+async function retryRemaining(job,{scope,folder,onError,sleep,signal}){
+ while(!signal?.aborted){
+  try{return await job();}
+  catch(error){
+   if(signal?.aborted)return;
+   onError(scope,error,folder);
+   try{await sleep(5000,undefined,{signal});}
+   catch(e){if(signal?.aborted)return;throw e;}
+  }
+ }
+}
+export async function syncFolderPass({scope,pds,ngs,push,signal,sleep,onError,...options}){
+ const retry=(job,folder)=>retryRemaining(job,{scope,folder,onError,sleep,signal});
+ const folders=await retry(async()=>{
+  const [source,destination]=await Promise.all([pds.folders(scope),ngs('ngs_file_sync_folders',{scope})]);
+  return [...[...new Set([...folderNames(source,scope),...folderNames(destination,scope)])].sort(),''];
+ });
+ let written=0;
+ for(const folder of folders??[]){
+  if(signal?.aborted)break;
+  const result=await retry(async()=>{
+   const report=await push({scope,folder,pds,ngs,signal,...options});
+   if(report.failed){written+=report.written;throw Error('PDS_NGS_FILE_SYNC_FOLDER_PARTIAL');}
+   return report;
+  },folder);
+  written+=result?.written??0;
+ }
+ return {written,failed:0};
+}
+
 /** Repeat, using discovery only within the configured canonical project allowlist. */
 export async function watchPdsMcpFileSync({
  projects,pdsUrl=DEFAULT_PROJECT_FOLDER_MCP_URL,ngsUrl,
- now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onFileError,push=pushProjectFiles,
+ now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onFileError,push=pushProjectFiles,folderMode=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal}),
  upload=ngsUrl?createLoopbackFileUpload(ngsUrl,{signal}):undefined,
@@ -64,15 +101,25 @@ export async function watchPdsMcpFileSync({
   if(signal?.aborted)return;
   lastStarted=now();
   try{
-   const result=await pds.discover();
-   if(!exact(result,'projects')||!Array.isArray(result.projects)||result.projects.length>maxEntries||
-    result.projects.some(item=>typeof item!=='string'||!project.test(item))||
-    new Set(result.projects).size!==result.projects.length)throw invalid();
-   const discovered=new Set(result.projects);
+   const discover=async()=>{
+    const result=await pds.discover();
+    if(!exact(result,'projects')||!Array.isArray(result.projects)||result.projects.length>maxEntries||
+     result.projects.some(item=>typeof item!=='string'||!project.test(item))||
+     new Set(result.projects).size!==result.projects.length)throw invalid();
+    const visible=new Set(result.projects);
+    if(folderMode&&!projects.every(id=>visible.has(id)))throw Error('PDS_NGS_FILE_SYNC_PROJECT_UNAVAILABLE');
+    return visible;
+   };
+   const discovered=folderMode?await retryRemaining(discover,{scope:null,onError,sleep,signal}):await discover();
+   if(signal?.aborted)return;
    for(const scope of projects){
     if(signal?.aborted)return;
     if(!discovered.has(scope))continue;
-    try{onResult(scope,await push({scope,pds,ngs,upload,signal,fileSlot,parallelism,onFileError}));}
+    const opts={scope,pds,ngs,upload,signal,fileSlot,parallelism,onFileError};
+    try{
+     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError}):await push(opts);
+     if(!signal?.aborted)onResult(scope,result);
+    }
     catch(error){if(!signal?.aborted)onError(scope,error);}
    }
   }catch(error){if(!signal?.aborted)onError(null,error);}
@@ -94,7 +141,7 @@ function reportFileLoop(destination){
  return {
   onResult:(scope,{written,failed=0})=>console.log(JSON.stringify({event:failed?'pds_ngs_file_sync_partial':'pds_ngs_file_sync_complete',
    ...hosted,scope,written,...(failed?{failed}:{})})),
-  onError:(scope,error)=>console.error(JSON.stringify({event:'pds_ngs_file_sync_failed',...hosted,scope,error:publicError(error)})),
+  onError:(scope,error,folder)=>console.error(JSON.stringify({event:'pds_ngs_file_sync_failed',...hosted,scope,...(folder===undefined?{}:{folder}),error:publicError(error)})),
   onFileError:(scope,row,error,attempts)=>console.error(JSON.stringify({event:'pds_ngs_file_item_failed',...hosted,scope,
    fileKey:createHash('sha256').update(row.path).digest('hex'),attempts,error:publicError(error)})),
  };
@@ -114,11 +161,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    const config={...spaceMachineConfiguration(),signal};
    const ngs=createSpaceFileSyncDestination(config),upload=createSpaceFileSyncUpload(config);
    space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:pushSpaceProjectFiles,
-    ...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
+    folderMode:process.env.NGS_SPACE_FILE_SYNC_FOLDER_MODE==='1',...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
   }catch{reportFileLoop('space').onError(null,Error('NGS_SPACE_MACHINE_CONFIGURATION_REQUIRED'));}
  }
  try{
   await watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,ngsUrl:NGS_FILE_SYNC_MCP_URL,projects:NGS_FILE_SYNC_PROJECTS?.split(','),
-   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,...reportFileLoop('local')});
+   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',...reportFileLoop('local')});
  }finally{controller.abort();await space;health.stop();}
 }

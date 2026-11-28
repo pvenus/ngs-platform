@@ -107,10 +107,10 @@ export function createS3ReplicaBucket({client,commands,bucketName}={}){
   if(!etag(value?.ETag))throw unavailable();
   return {etag:value.ETag,size:length,customMetadata:meta??{}};
  }
- async function list({prefix='',limit=1000,include=[],cursor}={}){
+ async function list({prefix='',limit=1000,include=[],cursor,delimiter}={}){
   if(!keyValid(prefix,0)||!int(limit,1,1000)||!Array.isArray(include)||include.some(v=>v!=='customMetadata')||
-     cursor!==undefined&&(typeof cursor!=='string'||!cursor.length||cursor.length>8192))throw invalid();
-  const reply=await call('ListObjectsV2',{Prefix:prefix,MaxKeys:limit,ContinuationToken:cursor});
+     delimiter!==undefined&&delimiter!=='/'||cursor!==undefined&&(typeof cursor!=='string'||!cursor.length||cursor.length>8192))throw invalid();
+  const reply=await call('ListObjectsV2',{Prefix:prefix,MaxKeys:limit,ContinuationToken:cursor,...(delimiter?{Delimiter:delimiter}:{})});
   const rows=reply.Contents??[];
   if(!Array.isArray(rows)||rows.length>limit||rows.some(r=>!keyValid(r.Key)||!r.Key.startsWith(prefix)||!etag(r.ETag)||!int(r.Size)))throw unavailable();
   const objects=rows.map(row=>({key:row.Key,size:row.Size,etag:row.ETag}));
@@ -127,7 +127,9 @@ export function createS3ReplicaBucket({client,commands,bucketName}={}){
   }
   const truncated=reply.IsTruncated===true;
   if(truncated&&(typeof reply.NextContinuationToken!=='string'||!reply.NextContinuationToken||reply.NextContinuationToken===cursor))throw unavailable();
-  return {objects,truncated,...(truncated?{cursor:reply.NextContinuationToken}:{})};
+  const prefixes=reply.CommonPrefixes??[];
+  if(!Array.isArray(prefixes)||prefixes.length>limit||prefixes.some(r=>!keyValid(r.Prefix)||!r.Prefix.startsWith(prefix)||!r.Prefix.endsWith('/')))throw unavailable();
+  return {objects,truncated,...(delimiter?{delimitedPrefixes:prefixes.map(r=>r.Prefix)}:{}),...(truncated?{cursor:reply.NextContinuationToken}:{})};
  }
  async function remove(key){
   if(!Array.isArray(key)){await call('DeleteObject',K(key));return;}

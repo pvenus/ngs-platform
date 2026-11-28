@@ -18,18 +18,23 @@ export async function readBinariCatalog(pds=createFolderMcpClient({call:loopback
  if(!exact(list,['projects'])||!Array.isArray(list.projects)||list.projects.some(v=>!validProjectId(v))||
   new Set(list.projects).size!==list.projects.length)throw fail();
  if(!list.projects.includes(projectId))return {projects:[]};
- const inventory=await pds.compare(projectId,[]);
- if(!exact(inventory,['scope','groups'])||inventory.scope!==projectId||!Array.isArray(inventory.groups))throw fail();
- const roots=inventory.groups.filter(row=>row?.folder==='');
- if(roots.length!==1||!exact(roots[0],['folder','files'])||!Array.isArray(roots[0].files))throw fail();
- const records=roots[0].files.filter(row=>row?.path==='project.json');
+ const readMetadata=async(folder,name)=>{
+  const inventory=await pds.compare(projectId,[],{folder});
+  if(!exact(inventory,['scope','groups'])||inventory.scope!==projectId||!Array.isArray(inventory.groups)||inventory.groups.length>1)throw fail();
+  if(!inventory.groups.length)return [];
+  const [group]=inventory.groups;
+  if(!exact(group,['folder','files'])||group.folder!==folder||!Array.isArray(group.files))throw fail();
+  return group.files.filter(row=>row?.path===name);
+ };
+ let records=await readMetadata('info','info/project.json');
+ if(!records.length)records=await readMetadata('','project.json');
  if(records.length!==1||!exact(records[0],['path','sha256','size'])||!hash(records[0].sha256)||
   !Number.isSafeInteger(records[0].size)||records[0].size<1||records[0].size>maxBytes)throw fail();
  const pin=records[0];
  const file=pds.file(projectId,pin.path,pin.sha256,pin.size);
  const content=Buffer.from(await new Response(file.body).arrayBuffer());
  if(content.length!==pin.size||createHash('sha256').update(content).digest('hex')!==pin.sha256)throw fail();
- const metadata=validateProjectFolderFile(pin.path,content);
+ const metadata=validateProjectFolderFile('project.json',content);
  const name=[metadata.name,metadata.displayName,metadata.title].find(v=>typeof v==='string'&&v.trim())?.trim()??projectId;
  if(!nameOK(name))throw fail();
  return {projects:[{projectId,name,iconUrl:null,needsRefresh:false}]};

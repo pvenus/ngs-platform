@@ -17,7 +17,7 @@ const encoder=new TextEncoder();
 
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
- if(path==='project.json'||path==='icon.png')return 'project';
+ if(['info/project.json','info/icon.png','project.json','icon.png'].includes(path))return 'project';
  const parts=path.split('/');
  if(parts.length<2||parts.length>64||parts.some(part=>!part||part.startsWith('.')||encoder.encode(part).length>255||
   /[\\\u0000-\u001f\u007f]/u.test(part)))return null;

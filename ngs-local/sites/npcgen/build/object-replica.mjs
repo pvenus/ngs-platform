@@ -25,10 +25,12 @@ const badOffset=()=>need(false,409,'NGS_FILE_SYNC_OFFSET_INVALID');
 const unavailable=()=>need(false,503,'NGS_FILE_SYNC_UNAVAILABLE');
 const string={type:'string'},integer={type:'integer',minimum:0,maximum:nativeObjectMaximum};
 const tool=(name,description,properties)=>({name,description,inputSchema:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}});
-const begin='ngs_file_sync_begin',chunk='ngs_file_sync_file_chunk',reset='ngs_file_sync_file_reset',
+const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs_file_sync_file_chunk',reset='ngs_file_sync_file_reset',
  remove='ngs_file_sync_remove',finish='ngs_file_sync_finish',abort='ngs_file_sync_abort';
 export const objectReplicaSyncTools=Object.freeze([
- tool(begin,'Open a Binari replica sync pass and read the digest inventory.',{scope:{const:project}}),
+ {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
+ tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project}}),
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -50,10 +52,11 @@ function verifiedMeta(o){
  if(o&&!(hash(o.customMetadata?.sha256)&&typeof o.etag==='string'&&safeInt(o.size,0,nativeObjectMaximum)))unavailable();
  return o;
 }
-const headerBound=path=>path==='project.json'?64*1024:path==='icon.png'?2*chunkSize:nativeObjectMaximum;
+const projectInfoName=path=>path==='info/project.json'||path==='project.json'?'project.json':path==='info/icon.png'||path==='icon.png'?'icon.png':null;
+const headerBound=path=>projectInfoName(path)==='project.json'?64*1024:projectInfoName(path)==='icon.png'?2*chunkSize:nativeObjectMaximum;
 function headerCheck(path,first){
- if(path==='icon.png'&&![137,80,78,71,13,10,26,10].every((v,i)=>first[i]===v))content();
- if(path==='project.json'){
+ if(projectInfoName(path)==='icon.png'&&![137,80,78,71,13,10,26,10].every((v,i)=>first[i]===v))content();
+ if(projectInfoName(path)==='project.json'){
   let value;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(first));}catch{content();}
   if(!value||typeof value!=='object'||Array.isArray(value))content();
  }
@@ -168,19 +171,18 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   }
   return bytes;
  }
- async function list(scope='',includeSize=false){
+ async function list(scope='',includeSize=false,rootOnly=false){
   ready();
   if(scope!==''&&!pathOK(scope))need(false);
-  // Browser adapters may request one folder prefix. The machine begin
-  // contract still calls list() with no filter and sees the full inventory.
   const subtree=scope?scope+'/':'',high=scope?scope+'0':'';
   let cursor;
   const files=new Map();
   do{
-   const page=await bucket.list({prefix:legacy+subtree,limit:1000,include:['customMetadata'],cursor});
+   const page=await bucket.list({prefix:legacy+subtree,limit:1000,include:['customMetadata'],cursor,...(rootOnly?{delimiter:'/'}:{})});
    for(const item of page.objects){
     const path=item.key.slice(legacy.length);
     if(!item.key.startsWith(legacy+subtree)||!pathOK(path))unavailable();
+    if(rootOnly&&path.includes('/'))continue;
     verifiedMeta(item);
     if(item.customMetadata.removed!=='1')files.set(path,{sha256:item.customMetadata.sha256,size:item.size});
    }
@@ -189,7 +191,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   }while(true);
   // Apply historical deletes as overrides, but do not cap the project by the number of recorded paths.
   const published=await all(`SELECT v.path,v.sha256,v.object_key,v.size FROM ${entries} v
-   JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':''} GROUP BY path) x
+   JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':rootOnly?"AND instr(path,'/')=0":''} GROUP BY path) x
     ON v.path=x.path AND v.version=x.newest`,readVersion??Number.MAX_SAFE_INTEGER,...(scope?[subtree,high]:[]));
   for(const row of published){
    if(!pathOK(row.path)||!row.path.startsWith(subtree)||!hash(row.sha256))unavailable();
@@ -264,14 +266,48 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(fenced){await settleProgress(sync_id,false);await clearPassTransfers(sync_id);}
   }
  }
- async function start(args){
+ async function topFolders(args){
   need(exact(args,'scope')&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
+  const names=new Set();
+  // Only directory prefixes are needed from original R2 entries, never object hashes.
+  let cursor;
+  do{
+   const page=await bucket.list({prefix:legacy,delimiter:'/',limit:1000,cursor});
+   for(const full of page.delimitedPrefixes??[]){
+    if(typeof full!=='string'||!full.startsWith(legacy)||!full.endsWith('/'))unavailable();
+    const name=full.slice(legacy.length,-1);
+    if(!pathOK(name)||name.includes('/'))unavailable();
+    names.add(name);
+   }
+   if(!page.truncated)break;
+   if(!page.cursor||page.cursor===cursor)unavailable();cursor=page.cursor;
+  }while(true);
+  // Jump from one top-level prefix to the next via the path index. Deleted
+  // historical folders may still appear, which is safe for a scoped compare.
+  const rows=await all(`SELECT name FROM (
+   WITH RECURSIVE roots(path) AS (
+    SELECT (SELECT min(path) FROM ${entries})
+    UNION ALL
+    SELECT (SELECT min(v.path) FROM ${entries} v WHERE v.path>=
+     CASE WHEN instr(roots.path,'/')>0 THEN substr(roots.path,1,instr(roots.path,'/')-1)||'0'
+      ELSE roots.path||char(0) END) FROM roots WHERE roots.path IS NOT NULL
+    LIMIT ${maxPaths+1}
+   )
+   SELECT substr(path,1,instr(path,'/')-1) AS name FROM roots WHERE instr(path,'/')>0
+  )`);
+  if(rows.length>maxPaths)unavailable();
+  for(const {name} of rows){if(!pathOK(name)||name.includes('/'))unavailable();names.add(name);}
+  return {scope:project,folders:[...names].sort()};
+ }
+ async function start(args){
+  need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&
+   (args.folder===undefined||args.folder===''||pathOK(args.folder)&&!args.folder.includes('/')),403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const syncId='ngs.sync.'+makeId(),inventoryAt=now();
   await run(`INSERT INTO ${passes}(sync_id,baseline,expiry) VALUES(?,(SELECT COALESCE(MAX(version),0) FROM ${entries}),?)`,syncId,inventoryAt+inactivity);
   try{
    await collectExpired();
-   const files=await list();
-   await audioIndex.backfill(files,head,get);
+   const files=await list(args.folder??'',false,args.folder==='');
+   if(args.folder===undefined||args.folder==='audio')await audioIndex.backfill(files,head,get);
    return {syncId,scope:project,inventoryAt,files};
   }
   catch(e){await run(`DELETE FROM ${passes} WHERE sync_id=?`,syncId);throw e;}
@@ -350,7 +386,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    length+=bytes.length;if(length>f.size)content();hasher.update(bytes);
   }
   if(length!==f.size||hasher.digest('hex')!==f.sha256)content();
-  if(f.path==='icon.png')headerCheck(f.path,initial??new Uint8Array());
+  if(projectInfoName(f.path)==='icon.png')headerCheck(f.path,initial??new Uint8Array());
  }
  const progressCapacity=`(NOT EXISTS(SELECT 1 FROM ${progressRows} WHERE sync_id=?)
    OR EXISTS(SELECT 1 FROM ${progressRows} WHERE sync_id=? AND state='syncing' AND completed+failed<total)
@@ -478,7 +514,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const reader=body.getReader();
   const digest=createHash('sha256');
   const audioMetadata=audioIndexPath(path)?.[2]==='metadata.json';
-  const header=new Uint8Array(path==='project.json'||audioMetadata&&size<=audioSummaryLimit?size:path==='icon.png'?Math.min(8,size):0);
+  const header=new Uint8Array(projectInfoName(path)==='project.json'||audioMetadata&&size<=audioSummaryLimit?size:projectInfoName(path)==='icon.png'?Math.min(8,size):0);
   let seen=0,checked=now(),checkpoint=0,validationError;
   async function progressBytes(){
    if(!transferRow||seen>=size||seen-checkpoint<chunkSize||now()-checked<1000)return;
@@ -627,6 +663,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  async function call(name,args){
   ready();need(readVersion===null);need(names.has(name),404,'NGS_FILE_SYNC_TOOL_UNKNOWN');
   if(name===begin)return await start(args);
+  if(name===foldersTool)return await topFolders(args);
   need(syncOK(args?.syncId));
   const session=await loadSession(args.syncId);
   await run(`UPDATE ${passes} SET expiry=? WHERE sync_id=? AND expiry>?`,now()+inactivity,args.syncId,now());
