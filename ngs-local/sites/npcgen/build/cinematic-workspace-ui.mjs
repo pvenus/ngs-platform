@@ -238,14 +238,18 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  }
  const split=make('section',null,'cinematic-animation-split'),list=make('section',null,'prop-surface cinematic-animation-list'),
   viewer=make('section',null,'prop-surface cinematic-animation-preview');
- const bar=make('div',null,'prop-panel-heading'),listTools=make('div',null,'prop-actions'),playerTools=make('div',null,'prop-actions'),
+ const bar=make('div',null,'concept-category-heading'),listTools=make('div'),playerTools=make('div',null,'prop-actions'),
   playerHeading=make('h4','재생 미리보기','npc-media-heading'),player=make('div',null,'cinematic-inline-player'),
   playerBar=make('div',null,'prop-panel-heading cinematic-preview-heading');
- bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar);
+ const animatedToolbar=mountCategoryRosterToolbar(listTools);
+ const searchAnimation=make('input',null,'npc-search cinematic-animation-search');
+ searchAnimation.type='search';searchAnimation.maxLength=120;searchAnimation.placeholder='애니메이션 이름 검색';
+ searchAnimation.setAttribute('aria-label','애니메이션 검색');
+ bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar,searchAnimation);
  playerBar.append(playerHeading,playerTools);viewer.append(playerBar,player);
  split.append(list,viewer);body.append(split);
  if(enabled&&typeof submit==='function'){
-  const add=action('+',()=>{
+  const add=action(null,()=>{
    const name=make('input'),motion=make('textarea');name.maxLength=120;name.required=true;motion.rows=5;motion.maxLength=1000;
    requestForm(detail,{caption:'애니메이션 추가',signal,send:queueAction(submit,cinematicSequenceType),notice,isValid:validCinematicSequencePayload,
     makePayload:()=>({schemaVersion:cinematicSequenceNamedSchema,projectId,sourceSha256:currentSource,title:name.value.trim(),motionPrompt:motion.value.trim()}),
@@ -253,18 +257,19 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
      labeled('애니메이션 제목',name),labeled('움직임·연출 지시',motion))});
    name.focus();
   },signal,'npc-one-stop-trigger');
-  add.setAttribute('aria-label','애니메이션 추가');add.title='애니메이션 추가';listTools.append(add);
+  animatedToolbar.actions.append(toolbarIcon(add,'애니메이션 추가','M12 5v14M5 12h14'));
  }
  const rows=make('ul',null,'prop-animation-list cinematic-versions');list.append(rows);
  if(!sequences.length&&!clips.length)rows.append(make('li','아직 생성된 애니메이션이 없습니다.','meta'));
  const titles=selected?.animationTitles??{},folders=new Map(Object.entries(selected?.animationFolders??{}).filter(([id,kind])=>sequences.includes(id)&&typeof kind==='boolean'));
  let activeAbort;
- const rowLinks=new Map();
+ const rowLinks=new Map(),searchable=[];
  const labelFor=(id,legacy=false)=>typeof titles[id]==='string'&&titles[id].trim()?titles[id]:
   (legacy?'기존 MP4 ':'PNG ')+short(id);
- const editAnimations=mountCatalogRosterEdit({items:rows,tools:listTools,modalOwner:detail,signal,
+ const editAnimations=mountCatalogRosterEdit({items:rows,tools:animatedToolbar.actions,deleteTools:animatedToolbar.destructive,modalOwner:detail,signal,
   deleteItem:typeof deleteAnimation==='function'&&folders.size?row=>deleteAnimation({...row,sourceSha256:currentSource}):undefined,
   deleteMessage:'선택한 애니메이션 폴더만 삭제해요. 장면 원본과 선택하지 않은 버전은 그대로예요.'});
+ listTools.hidden=!(enabled&&typeof submit==='function'||editAnimations);
  function select(id,legacy=false){
   activeAbort?.abort();
   const ac=new AbortController();activeAbort=ac;if(signal.aborted)ac.abort();
@@ -305,8 +310,16 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
    if(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
    event.preventDefault?.();select(id,legacy);
   },{signal});
-  row.append(link);rows.append(row);
+  row.append(link);rows.append(row);searchable.push({row,label:normalizeSearch(label)});
   if(!legacy&&folders.has(id))editAnimations?.decorate(row,id,label,{sourceSha256:currentSource,sceneFolder:folders.get(id)});
+ }
+ if(searchable.length){
+  const empty=make('li','검색 결과가 없습니다.','meta');empty.hidden=true;rows.append(empty);
+  searchAnimation.addEventListener('input',()=>{
+   const words=normalizeSearch(searchAnimation.value).split(/\s+/u).filter(Boolean);
+   for(const {row,label} of searchable)row.hidden=!words.every(word=>label.includes(word));
+   empty.hidden=searchable.some(({row})=>!row.hidden);
+  },{signal});
  }
  if(sequences.includes(item)||clips.includes(item))select(item,clips.includes(item));
  else player.append(make('p','왼쪽 목록에서 애니메이션을 선택하세요.','meta'));
