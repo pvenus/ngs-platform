@@ -206,3 +206,16 @@ export function conceptMarkdown(source){
  if(!source.trim())article.append(node('p','meta','게시된 마크다운 본문이 비어 있습니다.'));
  return article;
 }
+
+
+// Filex appends newly added sections to its authoritative list and preserves
+// that order on edits. Reverse the publication order only for this display.
+export function conceptRosterPage(items,query='',requestedPage=null,selected=null){
+ const term=query.trim().normalize('NFC').toLocaleLowerCase(),pageSize=25;
+ const matching=(items??[]).filter(row=>!term||String(row.label).normalize('NFC').toLocaleLowerCase().includes(term)).reverse();
+ const total=Math.max(1,Math.ceil(matching.length/pageSize));
+ const selectedIndex=matching.findIndex(row=>row.id===selected);
+ const preferred=requestedPage??(selectedIndex<0?1:Math.floor(selectedIndex/pageSize)+1);
+ const number=Math.min(total,Math.max(1,preferred));
+ return {number,total,rows:matching.slice((number-1)*pageSize,number*pageSize)};
+}

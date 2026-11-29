@@ -375,6 +375,9 @@ ul{padding:0;list-style:none}
 .category-roster-import .category-roster-button{padding:4px 6px;white-space:nowrap}
 .category-roster-toolbar .catalog-roster-edit-tools{gap:0}
 .npc-search.category-roster-search{display:block;margin:8px 0 0;font-family:inherit}
+.concept-roster-pager:not([hidden]){display:flex;justify-content:center;align-items:center;gap:8px;margin:6px 0}
+.concept-roster-pager button{padding:3px 8px}
+.concept-roster-pager output{font-size:.8rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .prop-workspace-dialog.cinematic-crop-dialog{width:max-content;max-width:calc(100vw - 2rem)}
 .cinematic-crop-viewport{max-width:100%;max-height:max(10rem,calc(100dvh - 15rem));overflow:auto;overscroll-behavior:contain}
 .cinematic-crop-frame{position:relative;overflow:hidden}

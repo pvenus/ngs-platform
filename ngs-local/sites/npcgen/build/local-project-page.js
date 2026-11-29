@@ -9,7 +9,7 @@ import {mountCinematicWorkspace,mountBackgroundWorkspace} from './cinematic-work
 import {cinematicType} from './cinematic-contract.mjs';
 import {mountPropWorkspace} from './prop-workspace-ui.mjs';
 import {validPropActions,propAnimationRemoveType,propAnimationRemoveSchema} from './prop-workspace-contract.mjs';
-import {conceptDetailOperations,conceptMarkdown,createConceptCategoryActions,syncConceptDetail} from './local-concept-category-ui.mjs';
+import {conceptRosterPage,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions,syncConceptDetail} from './local-concept-category-ui.mjs';
 import {audioIndex,mountAudioEffects,followAcceptedAudioResult,followDeletedAudioResults,mountAudioWorkspace,readAudioSoundConcepts,refreshAudioResults,showAudioResults} from './local-audio-workspace.mjs';
 import {loadNpcFolder} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
@@ -510,7 +510,9 @@ async function loadWorkspace(search){
  let conceptActions=null,motionSubmit;
  const supported=(area,enabled)=>enabled&&(!['audio','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
- document.querySelector('#items-title').textContent=tab==='audio'&&supported(tab,enabled)?'음원 종류':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
+ const itemsTitle=document.querySelector('#items-title');
+ itemsTitle.hidden=tab==='concept';
+ itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='audio'&&supported(tab,enabled)?'음원 종류':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('npc-folder-workspace',['npcs','props','cinematic','resources','maps','production','ui','title'].includes(tab));
  document.querySelector('#project-home').hidden=true;
@@ -656,7 +658,29 @@ async function loadWorkspace(search){
    }catch{if(!signal.aborted)view.replaceChildren(nodeOf('p','meta error','파일을 읽지 못했습니다.'));}
   }
  }
- let genericQuery,genericRows=[];
+ let genericQuery,genericRows=[],conceptPager,conceptPage=null;
+ function renderGenericList(){
+  if(tab!=='concept'){renderList(genericRows,genericQuery?.value);return;}
+  const page=conceptRosterPage(genericRows,genericQuery?.value,conceptPage,item);
+  conceptPage=page.number;
+  renderList(page.rows,genericQuery?.value);
+  conceptPager.hidden=page.rows.length===0;
+  const previous=conceptPager.querySelector('[data-page="previous"]');
+  const next=conceptPager.querySelector('[data-page="next"]');
+  previous.disabled=page.number<=1;next.disabled=page.number>=page.total;
+  conceptPager.querySelector('output').textContent=page.number+' / '+page.total;
+ }
+ function mountConceptPager(){
+  const bar=nodeOf('nav','concept-roster-pager');bar.hidden=true;bar.setAttribute('aria-label','마스터 컨셉 페이지');
+  const control=(name,text,delta)=>{
+   const b=nodeOf('button','category-roster-button',text);b.type='button';b.dataset.page=name;
+   b.addEventListener('click',()=>{conceptPage+=delta;renderGenericList();},{signal});return b;
+  };
+  const number=nodeOf('output');number.setAttribute('aria-live','polite');
+  bar.append(control('previous','이전',-1),number,control('next','다음',1));
+  items.before(bar);signal.addEventListener('abort',()=>bar.remove(),{once:true});
+  return bar;
+ }
  async function displayWorkspace(data){
   if(signal.aborted)return;
   genericRows=data.items;
@@ -670,13 +694,15 @@ async function loadWorkspace(search){
     const key='ngs:catalog-search:'+projectId+':'+tab;
     try{genericQuery.value=sessionStorage.getItem(key)??'';}catch{}
     mountCategorySearch(items,genericQuery,label+' 검색',signal);
+    if(tab==='concept')conceptPager=mountConceptPager();
     genericQuery.addEventListener('input',()=>{
      try{sessionStorage.setItem(key,genericQuery.value);}catch{}
-     renderList(genericRows,genericQuery.value);
+     if(tab==='concept')conceptPage=1;
+     renderGenericList();
     },{signal});
    }
   }
-  renderList(genericRows,genericQuery?.value);
+  renderGenericList();
   await renderDetail(data);
  }
  async function readWorkspace(){
