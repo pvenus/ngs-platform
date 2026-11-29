@@ -154,3 +154,72 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
  }
 });
+
+test('NPC portrait entry page shares the media list, keeps representative intact and submits only pinned selected groups',{skip:!browser},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'npc-portrait-media-'));
+ t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
+ <main id="workspace"><h2 class="project-content-heading">NPC</h2><aside><h3>목록</h3><span id="tools"></span><ul id="items"></ul></aside>
+ <section id="detail"></section></main><p id="result">running</p>
+ <script type="module">
+ import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
+ const el=id=>document.getElementById(id), control=new AbortController(), sent=[];
+ const check=(x,m)=>{if(!x)throw Error(m);};
+ const ref=(pose,referenceType,direction='center')=>({posePreset:pose,referenceType,direction,
+  portraitName:pose==='named-calm'?'마음 가다듬기':undefined,production:pose==='named-calm',
+  url:'/api/npc-workspace?media='+[pose,referenceType,direction].join('-')});
+ const npc={id:'npc.test-1',name:'서진',creationTaskId:'creation-1'};
+ const portraits=[ref('representative','portrait'),ref('idle','portrait'),ref('idle','quarter'),ref('named-calm','portrait'),
+  ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n')];
+ const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
+  {id:'standard-idle',sha256:'b'.repeat(64),name:'아이들'},{id:'named-calm',sha256:'c'.repeat(64),name:'마음 가다듬기'}];
+ const read=async url=>new URL(url,location.origin).searchParams.has('npcId')?
+  {npc,npcs:[npc],planning:[],portraits,eightWayReferences:refs}:{npcs:[npc]};
+ const until=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('timeout');};
+ try{
+  await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:control.signal,request:read,
+   note:()=>{},items:el('items'),detail:el('detail'),workspace:el('workspace'),listTools:el('tools'),
+   submitOneStop:async()=>{throw Error('unexpected create request');},namedPortraitRequests:true,
+   deletePortrait:async target=>{sent.push(target);}});
+  const split=el('detail').querySelector('[data-catalog-media="npc-portraits"]'),
+   viewer=split.querySelector('.cinematic-animation-preview'),list=split.querySelector('.cinematic-animation-list');
+  check(split.children[0]===list&&split.children[1]===viewer,'media columns not shared');
+  check(viewer.querySelectorAll('.npc-portrait-representative img').length===1&&!viewer.querySelector('.npc-portrait-reference')
+   &&!viewer.querySelector('[data-direction]'),'representative should show one intact original');
+  check(list.querySelector('[aria-label="포트레이트 추가"] svg'),'standard plus control missing');
+  list.querySelector('[aria-label="목록 편집"]').click();
+  const locked=list.querySelector('[aria-label="대표 선택"]');
+  check(locked?.disabled&&!locked.hidden,'representative can never be checked');
+  locked.click();
+  check(list.querySelector('.category-roster-delete button').disabled,'representative unexpectedly became deletable');
+  list.querySelector('[data-pose-preset="named-calm"]').click();
+  const grid=viewer.querySelector('.npc-portrait-compass'),picker=viewer.querySelector('select');
+  check(grid.children.length===9&&getComputedStyle(grid).gridTemplateColumns.split(' ').length===3,'named portrait is not 3×3');
+  check([...picker.options].map(x=>x.value).join(',')==='portrait,quarter,pixel','variant choices incorrect');
+  picker.value='pixel';picker.dispatchEvent(new Event('change'));
+  check(grid.dataset.referenceType==='pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('pixel-n'),'pixel variant not applied');
+  list.querySelector('[aria-label="마음 가다듬기 선택"]').click();
+  list.querySelector('.category-roster-delete button').click();
+  check(!sent.length,'delete submitted before confirmation');
+  viewer.closest('[role="tabpanel"]').querySelector('dialog .prop-animation-delete').click();
+  await until(()=>sent.length===1);
+  check(sent[0].npcId===npc.id&&sent[0].sourceId==='named-calm'&&sent[0].sourceSha256==='c'.repeat(64),'delete identity or SHA not pinned');
+  check(list.querySelector('[data-pose-preset="named-calm"]'),'pending deletion hid a published row');
+  el('result').textContent='PASS';
+ }catch(e){el('result').textContent=e.message;}finally{control.abort();}
+ </script>`;
+ const server=createServer((req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
+  if(url.pathname==='/api/npc-workspace'){
+   res.setHeader('Content-Type','image/png');res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+VrS4AAAAASUVORK5CYII=','base64'));return;
+  }
+  res.setHeader('Content-Type',url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');
+  createReadStream(new URL('../build'+url.pathname,import.meta.url)).on('error',()=>res.end()).pipe(res);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+ const url='http://127.0.0.1:'+server.address().port+'/?projectId=binari&catalogArea=npcs&item=npc.test-1&npcTab=portraits';
+ const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
+  '--user-data-dir='+profile,'--virtual-time-budget=4000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
+ assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+});

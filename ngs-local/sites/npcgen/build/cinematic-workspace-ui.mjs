@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
+import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
@@ -259,15 +259,11 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
    }).catch(()=>{});
    body.append(card);return;
   }
-  const split=make('section',null,'cinematic-animation-split'),list=make('section',null,'prop-surface cinematic-animation-list'),
-   viewer=make('section',null,'prop-surface cinematic-animation-preview');
-  const bar=make('div',null,'concept-category-heading'),listTools=make('div'),playerTools=make('div',null,'prop-actions'),
+  const {viewer,tools:listTools,rows}=mountCatalogMediaSplit(body,{title:'애니메이션'});
+  const playerTools=make('div',null,'prop-actions'),
    playerHeading=make('h4','재생 미리보기','npc-media-heading'),player=make('div',null,'cinematic-inline-player'),
    playerBar=make('div',null,'prop-panel-heading cinematic-preview-heading'),playerLeading=make('div',null,'cinematic-preview-leading');
-  bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar);
   playerLeading.append(playerHeading);playerBar.append(playerLeading,playerTools);viewer.append(playerBar,player);
-  split.append(list,viewer);body.append(split);
-  const rows=make('ul',null,'prop-animation-list cinematic-versions');list.append(rows);
   const titles=selected?.animationTitles??{},folders=new Map(Object.entries(selected?.animationFolders??{}).filter(([id,kind])=>sequences.includes(id)&&typeof kind==='boolean'));
   let activeAbort;
   const rowLinks=new Map();

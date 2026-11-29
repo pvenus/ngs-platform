@@ -117,6 +117,19 @@ export function mountCategoryRosterToolbar(tools){
  return {destructive,actions};
 }
 
+/** Shared media list/detail structure. Category code mounts controls and renders media. */
+export function mountCatalogMediaSplit(owner,{title,kind='cinematic-animation'}){
+ const doc=owner.ownerDocument,split=el(doc,'section','cinematic-animation-split'),
+  list=el(doc,'section','prop-surface cinematic-animation-list'),
+  viewer=el(doc,'section','prop-surface cinematic-animation-preview');
+ split.dataset.catalogMedia=kind;
+ const bar=el(doc,'div','concept-category-heading'),tools=el(doc,'div'),
+  rows=el(doc,'ul','prop-animation-list cinematic-versions');
+ bar.append(el(doc,'h4','npc-media-heading',title),tools);list.append(bar,rows);
+ split.append(list,viewer);owner.append(split);
+ return {split,list,viewer,tools,rows};
+}
+
 /** Standard list shell. Category adapters supply data and authorized actions only. */
 export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchId,searchKey,searchMaxLength=120,paged=true,
  onChange,create,createLabel,refresh,refreshHref,deleteItem,canDelete,modalOwner,confirmDelete=false,deleteMessage}){
