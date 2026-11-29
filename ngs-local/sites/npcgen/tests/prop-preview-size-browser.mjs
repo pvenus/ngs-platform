@@ -53,7 +53,7 @@ test('prop preview uses a shared scale on wide and narrow layouts',{skip:!proces
  for(let i=0;i<25&&detailReads!==2;i++)await new Promise(r=>setTimeout(r,1));
  assert(search===el('prop-search')&&listReads===2&&detailReads===2&&Math.abs(root.scrollTop-top)<1,'refresh did not preserve scroll and read replica');
  controller.abort();controller=new AbortController();await mount();
- assert(el('prop-search').value==='촛대 CANDLE'&&Math.abs(root.scrollTop-top)<1,'query or scroll lost on remount');
+ assert(el('prop-search').value==='촛대 CANDLE'&&el('items').scrollTop===0,'query lost or inner scroll restored on remount');
  setSearch('no such prop');
  assert(el('items').textContent==='검색 결과가 없습니다.','empty search message');
  setSearch('');

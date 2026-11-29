@@ -172,7 +172,7 @@
     "sites/npcgen/tests/private-lan-http.mjs": "ad48227b6941cc7437de41ae57aa25fbaad9a433fb1c0514f956250c75198ad6",
     "sites/npcgen/tests/prop-candle-chroma.mjs": "d62e0bf7275508e3640c34a86a08dae96fd26386dfdcd3c8781301ee8996e738",
     "sites/npcgen/tests/prop-package-contract.mjs": "e0f5795e9b883f3053e2a792732213fbc143a04f0978c5fefd12683b87ef9050",
-    "sites/npcgen/tests/prop-preview-size-browser.mjs": "ce5540e291677122decb5fe51d6f8b276db0832659904f30a14cff76ed80c570",
+    "sites/npcgen/tests/prop-preview-size-browser.mjs": "d2f8dac382f3643f2b35541853bfdc01a25a087ee78103f503083c334dcd7e17",
     "sites/npcgen/tests/prop-scale-placement.mjs": "83b3a7893c4ae3c9aba1c104b12914edb7c51930197b84e45149d1250a10d1b1",
     "sites/npcgen/tests/prop-workspace.mjs": "b82bb9081bb51f29a1feeb0ec0b4a97c24a514635e6d254c3bf39383d552e9fb",
     "sites/npcgen/tests/puzzle-core-release.mjs": "3d07bdef5a6cb71096d1d13d6482d7467c3cab21e04c750d976506040f0f9194",
