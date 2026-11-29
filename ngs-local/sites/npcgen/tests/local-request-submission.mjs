@@ -44,7 +44,8 @@ test('generic POST queues exactly one request behind local auth; no direct RS or
  const npcDir=join(root,'binari','npcs','npc.ch1_dajeong');
  mkdirSync(npcDir,{recursive:true,mode:0o700});
  writeFileSync(join(npcDir,'metadata.json'),JSON.stringify({id:'npc.ch1_dajeong',name:'다정',chapters:['chapter01']}),{mode:0o600});
- writeFileSync(join(root,'binari','npcs','metadata.json'),JSON.stringify({actId:'story.main.act01',characterOrder:['npc.ch1_dajeong']}),{mode:0o600});
+ mkdirSync(join(root,'binari','npcs','meta'),{recursive:true,mode:0o700});
+ writeFileSync(join(root,'binari','npcs','meta','content.json'),JSON.stringify({actId:'story.main.act01',characterOrder:['npc.ch1_dajeong']}),{mode:0o600});
  const npcReplace={...draft,idempotencyKey:'replace-existing',payload:{...draft.payload,
   schemaVersion:'ngs.npc-one-stop.replace.v1',character:{...draft.payload.character,npcId:'npc.ch1_dajeong',slug:'ch1_dajeong'}}};
  const beforeReplace=queue.list().requests.length;

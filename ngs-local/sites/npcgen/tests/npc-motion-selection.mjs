@@ -155,7 +155,8 @@ test('Local browser queue checks request shape without resolving NPC or preset r
  await mkdir(npcPath,{mode:0o700,recursive:true});
  await mkdir(legacyPath,{mode:0o700,recursive:true});
  await writeFile(join(legacyPath,'metadata.json'),JSON.stringify({id:'character.seojin',name:'서진'}),{mode:0o600});
- await writeFile(join(project,'npcs','metadata.json'),JSON.stringify({characterOrder:['npc.ch1_dajeong','character.seojin']}),{mode:0o600});
+ await mkdir(join(project,'npcs','meta'),{mode:0o700,recursive:true});
+ await writeFile(join(project,'npcs','meta','content.json'),JSON.stringify({characterOrder:['npc.ch1_dajeong','character.seojin']}),{mode:0o600});
  await writeFile(join(npcPath,'metadata.json'),JSON.stringify({id:'npc.ch1_dajeong',name:'다정'}),{mode:0o600});
  const res=await fetch(origin+'/api/project-workspace?projectId=binari&tab=motion-presets&view=selection',{headers:{cookie}});
  assert.equal(res.status,200);
