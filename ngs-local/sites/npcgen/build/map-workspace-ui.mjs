@@ -4,7 +4,7 @@ import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edi
 import {orderedMapChain} from './map-warp.mjs';
 import {mountAssemblyActor,rearAvatar} from './assembly-actor.mjs';
 import {decorationsLoader,decorationBox,paintDecoration,renderMapDecorations,decorationZOrder,propImageVariantArt,propPlacementScaleOptions,defaultPropPlacementScale,missingDecorationImage} from './assembly-sprite-layout.mjs';
-import {hashBrowserMap,validMapPerspective} from './map-contract.mjs';
+import {hashBrowserMap,validMapPerspective,mapBackgroundArt} from './map-contract.mjs';
 import {mapTypes,mapGenerateDecorSchema,backgroundId,validMapGraph,validMapState,validMapRequest,mapRect,mapPoint,mapCanonical,maxMapColliders,mapColliderShape,mapColliderRotation,mapDecorationRotation,validPropZOrder,propZMin,propZMax,mapDecorPinKey,mapDecorPropPin,maxMapDecorations,maxMapDecorationCandidates} from './map-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -110,7 +110,7 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  if(published&&!validMapState(published))throw Error('MAP_READ_INVALID');
  const maps=[...listed],listOwners=items.parentElement;
  listOwners?.classList.add('npc-roster-list','prop-roster');detail.classList?.add('npc-detail','prop-detail');
- const assets=new Map(backgrounds.filter(b=>backgroundId(b.backgroundId)&&!b.title.endsWith(' · 시네마틱 원본')).map(b=>[b.backgroundId,b]));
+ const assets=new Map(backgrounds.filter(b=>backgroundId(b.backgroundId)&&(Object.hasOwn(b,'variants')||!b.title.endsWith(' · 시네마틱 원본'))).map(b=>[b.backgroundId,b]));
  const opener=button('+',openNew,'npc-one-stop-trigger');
  opener.setAttribute('aria-label','새 맵');opener.title='새 맵';opener.disabled=!enabled||!submit;
  let modal=null,editor=null,editorAbort=null;
@@ -351,7 +351,10 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
     picture.onclick=ev=>activate(ev.detail===0?{x:500,y:500}:locate(ev,box));
     box.append(picture);
    }
-   const img=el('img');img.src=imageUrl(asset);img.alt=r.name;img.draggable=false;img.width=asset.width;img.height=asset.height;
+   const img=el('img'),art=mapBackgroundArt(asset,r.imageSha256);
+   if(art?.normal)img.src=imageUrl(art.normal);
+   else {img.style.visibility='hidden';box.style.aspectRatio=asset.width+'/'+asset.height;}
+   img.alt=r.name;img.draggable=false;img.width=asset.width;img.height=asset.height;
    picture.append(img);parent.append(box);return box;
   }
   function dragControl(control,box,initial,adjust,paint,commit){
@@ -690,7 +693,8 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    if(box){
     box.className+=' map-decoration-canvas';
     const img=box.querySelector('img'),back=assets.get(current.backgroundId);
-    if(decorPreview&&back?.cinematic?.sha256)img.src=imageUrl(back.cinematic);
+    const art=mapBackgroundArt(back,current.imageSha256),visible=decorPreview?art?.spiritual:art?.normal;
+    if(visible){img.src=imageUrl(visible);img.style.visibility='';}
     const markers=el('div',undefined,'map-decoration-layer');box.append(markers);
     const size={id:current.id,width:back.width,height:back.height};
     const paint=()=>{
@@ -1102,7 +1106,10 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    if(box&&mode==='play'){
     const picture=box.querySelector('img'),overlay=el('div'),decorLayer=el('div',undefined,'map-decoration-layer'),pos=el('p',undefined,'map-position'),hint=el('p');
     overlay.style.cssText='position:absolute;inset:0;pointer-events:none';box.append(decorLayer,overlay);view.append(hint,pos);
-    if((plan.decorations??[]).length){
+    if((plan.decorations??[]).length||plan.regions.some(r=>{
+     const art=mapBackgroundArt(assets.get(r.backgroundId),r.imageSha256);
+     return art?.spiritual&&art.spiritual.sha256!==art.normal?.sha256;
+    })){
      const sight=button('서진 능력 · OFF',()=>{warpSight=!warpSight;sight.textContent='서진 능력 · '+(warpSight?'ON':'OFF');sight.setAttribute('aria-pressed',String(warpSight));show(active);box.focus({preventScroll:true});});
      sight.setAttribute('aria-pressed','false');head.append(sight);
     }
@@ -1110,7 +1117,10 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
     const show=(id,edge)=>{
      active=id;box.dataset.regionId=id;
      const r=playRegion(id),asset=assets.get(r.backgroundId);
-     picture.src=imageUrl(warpSight&&asset.cinematic?.sha256?asset.cinematic:asset);
+     const art=mapBackgroundArt(asset,r.imageSha256),visible=warpSight?art?.spiritual:art?.normal;
+     if(visible)picture.src=imageUrl(visible);else picture.removeAttribute('src');
+     picture.style.visibility=visible?'':'hidden';
+     box.style.aspectRatio=visible?'':asset.width+'/'+asset.height;
      drawDecorArt(decorLayer,plan.decorations??[],r,warpSight);picture.alt=r.name;picture.width=asset.width;picture.height=asset.height;
      heading.textContent=(plan.regions.findIndex(r=>r.id===id)+1)+' / '+plan.regions.length+' · '+title(id);
      box.setAttribute('aria-label',r.name+' 워프 플레이 · WASD로 이동');

@@ -363,14 +363,14 @@ test('Local relay hands over the exact saved perspective graph in a formal file 
 });
 
 test('Space relay forwards both background workflows as verified tickets',async()=>{
- const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt}=
+ const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,priorBackgroundAnimationSchema,backgroundLoopPrompt}=
   await import('../build/cinematic-sequence-contract.mjs');
  const {backgroundLoopPlayback}=await import('../build/cinematic-timeline.mjs');
  const p='a'.repeat(64),projectId='binari';
  const payloads=[
   [backgroundPixelType,{schemaVersion:backgroundPixelSchema,projectId,title:'뜰',timeOfDay:'밤',season:'가을',
    mood:'스산함',color:'먹색',location:'대문',requirements:'마당 확보',additionalNotes:''}],
-  [backgroundAnimationType,{schemaVersion:backgroundAnimationSchema,projectId,backgroundSha256:p,references:{pixel:p,cinematic:'b'.repeat(64)},
+  [backgroundAnimationType,{schemaVersion:priorBackgroundAnimationSchema,projectId,backgroundSha256:p,references:{pixel:p,cinematic:'b'.repeat(64)},
    motionPrompt:backgroundLoopPrompt('바람'),playback:backgroundLoopPlayback()}]
  ];
  const rows=payloads.map(([requestType,payload])=>{

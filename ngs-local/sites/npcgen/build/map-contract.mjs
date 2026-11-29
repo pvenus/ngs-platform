@@ -12,6 +12,17 @@ export const mapPds='/v1/maps/ownership/workflow-map',mapCapability='workflow.ma
 export const officialId=v=>typeof v==='string'&&/^request\.official\.[a-f0-9]{64}$/.test(v);
 export const backgroundId=v=>typeof v==='string'&&/^background\.[a-f0-9]{64}$/.test(v);
 export const backgroundIdFromRequest=v=>officialId(v)?'background.'+v.slice(-64):null;
+const usableBackgroundImage=image=>typeof image?.sha256==='string'&&/^[a-f0-9]{64}$/.test(image.sha256)&&image.width>0&&image.height>0;
+export function mapBackgroundArt(asset,pin=asset?.sha256){
+ const modern=asset!=null&&Object.hasOwn(asset,'variants');
+ const pixel=modern?asset.variants?.pixel:asset?.pixel;
+ const spiritual=modern?asset.variants?.spiritual:asset?.cinematic;
+ const pinned=[asset,pixel,spiritual,...(modern?[asset.variants?.original]:[])].find(image=>image?.sha256===pin&&usableBackgroundImage(image));
+ if(!pinned)return null;
+ const normal=usableBackgroundImage(pixel)?pixel:modern?null:pinned;
+ return {pinned,normal,spiritual:usableBackgroundImage(spiritual)?spiritual:normal};
+}
+
 export const mapFields=(v,ks)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k));
 export const mapText=(v,max)=>typeof v==='string'&&v===v.trim()&&v.length>0&&v.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v);
 export const mapPoint=v=>mapFields(v,['x','y'])&&['x','y'].every(k=>Number.isInteger(v[k])&&v[k]>=0&&v[k]<=1000);

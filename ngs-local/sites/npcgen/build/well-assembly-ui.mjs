@@ -4,7 +4,7 @@ import {assemblySpriteBox,applyAssemblySpriteBox,exactScale,scaleOf,imageSize,de
 import {assemblyReachable,bowlStates,validPortalConditions} from './assembly-contract.mjs';
 import {backgroundQhdWidth,backgroundQhdHeight} from './cinematic-sequence-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
-import {validMapState,validPropZOrder,propZMin,propZMax,mapDecorPinKey,validImageScalePercent} from './map-contract.mjs';
+import {validMapState,validPropZOrder,propZMin,propZMax,mapDecorPinKey,validImageScalePercent,mapBackgroundArt} from './map-contract.mjs';
 import {wellDemoId,wellDemoTitle,wellAssemblySlots,mountWellPuzzleDemo,spiritDemoId,spiritDemoTitle,mountSpiritManifestation,prepareWellPuzzle} from './well-puzzle-demo.mjs';
 
 const slots=Object.entries(wellAssemblySlots),spiritSlots=[['spirit','영물']],allSlots=[...slots,...spiritSlots];
@@ -18,7 +18,6 @@ const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value)n.textCo
 const field=(title,input)=>{const row=el('label',title,'prop-form-field');row.append(input);return row;};
 const option=(id,title)=>{const n=el('option',title);n.value=id;return n;};
 const control=title=>{const n=el('button',title,'prop-control');n.type='button';return n;};
-const sha=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 const safeMedia=url=>typeof url==='string'&&url.startsWith('/api/prop-workspace?');
 const viewPoint=p=>['x','y'].every(axis=>Number.isInteger(p?.[axis])&&p[axis]>=10&&p[axis]<=90);
 const stateKey='ngs:map-rehearsal:v2:';
@@ -53,13 +52,12 @@ export function assemblyApplyFailure(code,status){
 function mapRehearsalRegions(map,backgrounds){
  const byBackground=new Map(backgrounds.map(x=>[x.backgroundId,x]));
  return map.graph.regions.map(region=>{
-  const asset=byBackground.get(region.backgroundId);
-  const lane=[asset,asset?.pixel,asset?.cinematic].find(p=>p?.sha256===region.imageSha256);
-  if(!lane||!sha(lane.sha256)||!(lane.width>0&&lane.height>0))return {id:region.id,name:region.name,width:backgroundQhdWidth,height:backgroundQhdHeight};
-  const url=entry=>sha(entry?.sha256)&&entry.width>0&&entry.height>0
-   ? '/api/background-workspace?'+new URLSearchParams({projectId:map.projectId,image:entry.sha256}) : undefined;
-  const src=url(lane);
-  return {id:region.id,name:region.name,width:lane.width,height:lane.height,src,pixelSrc:url(asset.pixel)??src,spiritSrc:url(asset.cinematic)??src};
+  const art=mapBackgroundArt(byBackground.get(region.backgroundId),region.imageSha256);
+  if(!art)return {id:region.id,name:region.name,width:backgroundQhdWidth,height:backgroundQhdHeight};
+  const {pinned,normal,spiritual}=art;
+  const url=entry=>entry?'/api/background-workspace?'+new URLSearchParams({projectId:map.projectId,image:entry.sha256}):undefined;
+  const src=url(normal);
+  return {id:region.id,name:region.name,width:pinned.width,height:pinned.height,src,pixelSrc:src,spiritSrc:url(spiritual)};
  });
 }
 

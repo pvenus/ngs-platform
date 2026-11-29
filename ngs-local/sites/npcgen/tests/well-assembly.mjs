@@ -80,3 +80,22 @@ test('Assembly sight resolves only published paired background and actual equal-
  assert.equal(a.positions,f.layout);
  assert.equal(a.graph,f.map.graph);
 });
+
+test('Assembly pins new backgrounds without using the raw original in either sight mode',()=>{
+ const f=fixture(),region=f.map.graph.regions[0];
+ const lane=(sha256)=>({sha256,width:1536,height:1024});
+ f.backgrounds[0]={backgroundId:region.backgroundId,...lane(sha('a')),cinematic:lane(sha('d')),
+  variants:{original:lane(sha('a')),pixel:lane(sha('e')),spiritual:lane(sha('f'))}};
+ const art=buildWellRehearsal(f).regions[0];
+ assert.match(art.src,new RegExp(sha('e')));
+ assert.match(art.pixelSrc,new RegExp(sha('e')));
+ assert.match(art.spiritSrc,new RegExp(sha('f')));
+ delete f.backgrounds[0].variants.spiritual;
+ const fallback=buildWellRehearsal(f).regions[0];
+ assert.equal(fallback.spiritSrc,fallback.pixelSrc);
+ delete f.backgrounds[0].variants.pixel;
+ const missing=buildWellRehearsal(f).regions[0];
+ assert.equal(missing.src,undefined);
+ assert.equal(missing.spiritSrc,undefined);
+ assert.equal(missing.width,1536);
+});

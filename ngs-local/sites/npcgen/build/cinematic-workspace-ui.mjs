@@ -3,7 +3,7 @@ import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setC
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
- backgroundPath,backgroundSourceType,backgroundSourceSchema,backgroundFields,validBackgroundRequest,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
+ backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
  validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
@@ -195,7 +195,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   const badges=make('div',null,'npc-character-badges');badges.append(make('span','원본 1장'),make('span','애니메이션 '+(sequences.length+clips.length)+'개'));
   title.append(make('h3',sceneLabel(selected)),badges);
   const tabs=make('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','시네마틱 상세 영역');
-  const options=[['source','원본 이미지'],['animations','애니메이션']];
+  const options=[['source','배경 이미지'],['animations','애니메이션']];
   const links=options.map(([key,name],i)=>{
    const a=make('a',name);a.id='cinematic-tab-'+key;a.href=go({cineTab:key});
    a.setAttribute('role','tab');a.setAttribute('aria-controls','cinematic-tab-panel');a.setAttribute('aria-selected',String(key===tab));a.tabIndex=key===tab?0:-1;
@@ -366,7 +366,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  }
  let rows=await readRows();
  if(routeSignal.aborted)return;
- const find=id=>rows.find(x=>x.sha256===id||x.original?.sha256===id||x.cinematic?.sha256===id||x.spiritual?.sha256===id||x.draftAlias===id);
+ const find=id=>rows.find(x=>x.sha256===id||x.original?.sha256===id||x.cinematic?.sha256===id||x.spiritual?.sha256===id||x.variants?.spiritual?.sha256===id||x.draftAlias===id);
  const groupedScene=row=>Boolean(row?.original||row?.spiritual||row&&Object.hasOwn(row,'variants'));
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
  const rosterUrl=id=>navigate({item:id,cineTab:panel==='animations'?'animations':'source'});
@@ -380,18 +380,18 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
    if(entry?.cinematic)await deleteItem({id:entry.cinematic.sha256,expected:{sourceRequestId:entry.cinematic.officialRequestId}});
    await deleteItem(row);
   }),
-  create:(enabled||pixelEnabled)&&submit?()=>action(null,()=>{
+  create:pixelEnabled&&submit?()=>action(null,()=>{
    const inputs={},reference=make('select'),examples={title:'예: 의식 전의 한옥 안채',timeOfDay:'예: 해가 진 직후',season:'예: 늦가을',
     mood:'예: 고요하지만 불길한 기운',color:'예: 먹색, 바랜 목재색, 옅은 등불색',
     location:'예: 한옥 안채에서 마당을 바라보는 구도',requirements:'예: 마루와 문턱이 분명하고 가운데에 이동 공간 확보',
     additionalNotes:'예: 바닥에 비친 부드러운 그림자'};
-   requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,pixelEnabled?backgroundPixelType:backgroundSourceType),
-    makePayload:()=>({schemaVersion:pixelEnabled?backgroundPixelSchema:backgroundSourceSchema,projectId,...Object.fromEntries(
+   requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,backgroundPixelType),
+    makePayload:()=>({schemaVersion:backgroundPixelSchema,projectId,...Object.fromEntries(
      backgroundFields.map(([field])=>[field,inputs[field]?.value.trim()??''])),
-     ...(pixelEnabled&&reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:pixelEnabled?validBackgroundPixelRequest:validBackgroundRequest,
+     ...(reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:validBackgroundPixelRequest,
     body(form){
-     form.append(make('p',pixelEnabled?'새 배경은 원본, 일반 픽셀, 영적 시야 이미지로 제작해요. 기존 이미지는 바뀌지 않아요.':'새 배경 이미지 기준: 2560 × 1440 (16:9). 기존 이미지는 바뀌지 않아요.','meta'));
-     if(pixelEnabled){
+     form.append(make('p','새 배경은 2560 × 1440 (16:9)로 만들고, 일반 픽셀과 영적 시야 이미지만 화면에 표시해요. 기존 이미지는 바뀌지 않아요.','meta'));
+     {
       const blank=make('option','참조 없이 생성');blank.value='';reference.append(blank);
       const sources=new Set();
       for(const row of rows){
@@ -403,7 +403,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
      }
      for(const [field,label,maximum] of backgroundFields){
       const input=make(maximum>500?'textarea':'input');
-      input.name=field;input.maxLength=pixelEnabled&&field==='title'?105:maximum;input.required=field!=='additionalNotes';input.placeholder=examples[field];
+      input.name=field;input.maxLength=field==='title'?105:maximum;input.required=field!=='additionalNotes';input.placeholder=examples[field];
       if(maximum>500)input.rows=3;
       inputs[field]=input;form.append(labeled(label,input));
      }
@@ -479,7 +479,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   detail.replaceChildren(make('h3','배경 설계'),notice,make('p',(enabled||pixelEnabled)?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
   return;
  }
- const pages=[['source','원본 이미지'],['animations','애니메이션']];
+ const pages=[['source','배경 이미지'],['animations','애니메이션']];
  const active=pages.some(([key])=>panel===key)?panel:'source',go=key=>navigate({item:selected.sha256,cineTab:key});
  const header=make('header',null,'npc-detail-heading prop-detail-heading');
  header.append(make('h3',selected.displayTitle??selected.title));
@@ -550,7 +550,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   items:animationRows,tools:animationTools,modalOwner:detail,signal,refresh,
   searchId:'background-animation-search',searchKey:'ngs:background-animation-search:'+projectId+':'+selected.sha256,
   searchLabel:'애니메이션 검색',createLabel:'배경 애니메이션 추가',onChange:draw,
-  create:animationEnabled&&submit&&available.length?()=>action(null,()=>{
+  create:animationEnabled&&submit&&selected.variants&&available.length?()=>action(null,()=>{
    const motion=make('textarea');motion.maxLength=650;motion.rows=5;motion.required=true;
    const choices=new Map(),playback=backgroundLoopPlayback();
    requestForm(detail,{caption:'배경 애니메이션 생성',signal,notice,send:queueAction(submit,backgroundAnimationType),

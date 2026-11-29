@@ -119,6 +119,9 @@ test('Warp preview reaches the last room, starts over twice, then closes and cle
    {id:'right-wall',regionId:'r2',rect:{x:111,y:320,width:90,height:130}}]};
  const state={schemaVersion:'ngs.map-metadata.v1',projectId:'binari',mapId,revision:1,updatedAt:1,officialRequestId:mapId,graph:twoRoom};
  const backgrounds=twoRoom.regions.map(r=>({backgroundId:r.backgroundId,sha256:r.imageSha256,title:r.name,width:1000,height:1000}));
+ const lane=hex=>({sha256:hex.repeat(64),width:1000,height:1000});
+ backgrounds[0].variants={original:{...lane('1')},pixel:lane('d'),spiritual:lane('e')};
+ backgrounds[0].cinematic=lane('f');
  const signal=new AbortController(),detail=new Element('div'),items=new Element('div'),tools=new Element('div');
  await mountMapWorkspace({items,detail,tools,projectId:'binari',item:mapId,enabled:true,navigate:()=>'/map',signal:signal.signal,
   storage:{getItem(){return null;},setItem(){assert.fail('playback must not write a map draft');}},
@@ -149,7 +152,14 @@ test('Warp preview reaches the last room, starts over twice, then closes and cle
   assert.notEqual(at.textContent,'발 위치: 250, 240','actor still moves in a dead-end room');
   dispatch(oldCanvas,'keyup',{key:'ArrowDown',code:'ArrowDown'});
  };
- start();reachLast('keyboard');find('처음부터 다시').onclick();reachLast('pointer');
+ start();
+ const background=()=>canvas().querySelector('img');
+ assert.match(background().src,new RegExp('d'.repeat(64)));
+ find('서진 능력 · OFF').onclick();
+ assert.match(background().src,new RegExp('e'.repeat(64)));
+ find('서진 능력 · ON').onclick();
+ assert.match(background().src,new RegExp('d'.repeat(64)));
+ reachLast('keyboard');find('처음부터 다시').onclick();reachLast('pointer');
  find('플레이 닫기').onclick();assert.equal(frames.size,0);assert.equal(dom.focused,find('워프 플레이'));
  start();const liveCanvas=canvas();dispatch(liveCanvas,'keydown',{key:'d',code:'KeyD'});assert.equal(frames.size,1);
  const playView=detail.descendants().find(n=>n.className==='map-play-layout');

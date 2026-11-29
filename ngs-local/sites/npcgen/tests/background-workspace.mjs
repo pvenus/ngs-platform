@@ -74,9 +74,9 @@ test('background create dialog marks each required field and submits optional no
  try{
  let received,max=0;
  const saved=[];
- const backgrounds=[1,2,3].map(n=>({title:'장면 '+n,sha256:String(n).repeat(64),width:1536,height:1024}));
+ const backgrounds=[1,2,3].map(n=>({title:'장면 '+n,officialRequestId:'request.official.'+String(n).repeat(64),sha256:String(n).repeat(64),width:1536,height:1024}));
  await mountBackgroundWorkspace({items:id('items'),detail:id('detail'),tools:id('tools'),projectId:'binari',
-  signal:new AbortController().signal,request:async()=>({backgrounds}),navigate:()=>'',enabled:true,
+  signal:new AbortController().signal,request:async()=>({backgrounds}),navigate:()=>'',pixelEnabled:true,
   deleteItem:async row=>{saved.push(row.title);},submit:async req=>{
    received=req;max++;return Response.json({status:'queued',queueId:'ngs.local.a82bf7f5-c880-49e5-b490-3712b02eef72'},{status:202});}});
  const search=id('background-search');
@@ -94,7 +94,7 @@ test('background create dialog marks each required field and submits optional no
  assert(!button.disabled&&!form.elements.namedItem('additionalNotes').required,'optional field blocked');
  form.requestSubmit();
  await new Promise(r=>setTimeout(r,20));
- assert(max===1&&received.requestType==='background.source.generate'&&received.payload.additionalNotes===''&&received.payload.location==='안채','wrong request');
+ assert(max===1&&received.requestType==='background.pixel.workflow'&&received.payload.additionalNotes===''&&received.payload.location==='안채','wrong request');
  const modify=document.querySelector('[aria-label="목록 편집"]'),checks=[...id('items').querySelectorAll('input[type=checkbox]')];
  assert(modify.textContent===''&&modify.querySelector('svg')&&checks.every(x=>x.hidden),'icon or hidden state wrong');
  modify.click();
@@ -132,7 +132,7 @@ test('background create dialog marks each required field and submits optional no
 });
 
 test('one gallery item owns both published stills, never the draft, and accepts one paired animation request',async t=>{
- const {backgroundAnimationType:type,backgroundAnimationSchema:schema}=await import('../build/cinematic-sequence-contract.mjs');
+ const {backgroundAnimationType:type,priorBackgroundAnimationSchema:schema}=await import('../build/cinematic-sequence-contract.mjs');
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-animation-'));t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
  mkdirSync(folder,{mode:0o700,recursive:true});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
@@ -218,7 +218,7 @@ test('background preview and shared roster use only gameplay variants in Chromiu
  const pr='request.official.'+'c'.repeat(64),co='request.official.'+'d'.repeat(64),px='request.official.'+'e'.repeat(64);
  const refs={spiritual:{id:co,sourceSha256:spiritual.sha256},pixel:{id:px,sourceSha256:pixel.sha256}};
  const playback={durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]};
- const backgrounds=[{...pixel,displayTitle:'안뜰',original,spiritual,pixel}];
+ const backgrounds=[{...pixel,displayTitle:'안뜰',variants:{spiritual,pixel}}];
  const sent=[];let groupLoads=0;
  // One decoded fixture pixel suffices for testing the player DOM and its frame URL contract.
  const sample=document.createElement('img');
@@ -370,4 +370,49 @@ test('workspace imports exact QHD source bytes without using the legacy 8 MiB ca
    head:async path=>({size:files.get(path).length})})});
  assert.equal((await read(good[0])).bytes,png);
  await assert.rejects(read(bad[0]),{status:503});
+});
+
+test('modern sources publish one paired item and cannot serve or animate original or draft',async t=>{
+ const {backgroundAnimationSchema,backgroundAnimationType,backgroundVariantSchema,backgroundLoopPrompt}=
+  await import('../build/cinematic-sequence-contract.mjs');
+ const temp=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-variants-'));t.after(()=>rmSync(temp,{recursive:true,force:true}));
+ const root=join(temp,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
+ mkdirSync(folder,{recursive:true,mode:0o700});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
+ const hash=value=>createHash('sha256').update(value).digest('hex');
+ const oid='request.official.'+'e'.repeat(64);
+ const publish=(variant,key,sourceSha256,parentRequestId=oid)=>{
+  const bytes=Buffer.alloc(80,variant+parentRequestId.slice(-1)),sha256=hash(bytes);
+  const officialRequestId=key?'request.official.'+hash(JSON.stringify([parentRequestId,key])):parentRequestId;
+  const value={schemaVersion:backgroundVariantSchema,projectId:'binari',officialRequestId,title:'안뜰',sha256,bytes:bytes.length,
+   width:1536,height:1024,variant,parentRequestId,sourceSha256};
+  writeFileSync(join(folder,sha256+'.json'),JSON.stringify(value),{mode:0o600});
+  writeFileSync(join(folder,sha256+'.png'),bytes,{mode:0o600});return sha256;
+ };
+ const original=publish('original','background_original',null);
+ const spiritual=publish('spiritual','background_spiritual',original);
+ const draft=publish('pixel-draft','background_pixel_generate',original);
+ const pixel=publish('pixel',null,draft);
+ const foreign=publish('spiritual','background_spiritual',original,'request.official.'+'f'.repeat(64));
+ const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,
+  requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const origin='http://127.0.0.1:'+server.address().port,api=origin+backgroundPath+'?projectId=binari';
+ const session=await fetch(origin+'/__npcgen_session'),{csrfToken,contextId}=await session.json(),cookie=session.headers.get('set-cookie').split(';')[0];
+ const headers={cookie,origin,'content-type':'application/json','x-npcgen-csrf':csrfToken,'x-npcgen-frontend-context':contextId};
+ const data=await (await fetch(api,{headers})).json();
+ assert.equal(data.backgrounds.length,1);
+ assert.deepEqual(Object.fromEntries(Object.entries(data.backgrounds[0].variants).map(([k,v])=>[k,v.sha256])),{pixel,spiritual});
+ assert.ok(!JSON.stringify(data).includes(original)&&!JSON.stringify(data).includes(draft));
+ for(const [id,status] of [[original,404],[draft,404],[pixel,200],[spiritual,200]])
+  assert.equal((await fetch(api+'&image='+id,{headers})).status,status);
+ const refs={pixel,spiritual};
+ const post=(references,backgroundSha256=pixel)=>fetch(origin+'/api/requests',{method:'POST',headers,
+  body:JSON.stringify({requestType:backgroundAnimationType,idempotencyKey:'test-modern-bg',payload:{projectId:'binari',
+  schemaVersion:backgroundAnimationSchema,backgroundSha256,references,motionPrompt:backgroundLoopPrompt('Leaves move gently.'),
+  playback:{durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]}}})});
+ assert.equal((await post({spiritual:original})).status,404);
+ assert.equal((await post({spiritual:foreign})).status,404);
+ assert.equal((await post({pixel:pixel},draft)).status,404);
+ assert.equal((await post(refs)).status,202);
+ assert.deepEqual(jobs.map(x=>x.payload.references),[refs]);
 });

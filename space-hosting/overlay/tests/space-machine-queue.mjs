@@ -530,7 +530,7 @@ test('map/assembly admission uses replica pins and keeps title, revision and rea
 
 test('Space browser and Viewer MCP share background generation and animation admission',async t=>{
  const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
- const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation}=
+ const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,priorBackgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation}=
   await import('../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs');
  const {backgroundLoopPlayback}=await import('../ngs-local/sites/npcgen/build/cinematic-timeline.mjs');
  const db=store(t),seen=[],a=headers('a');
@@ -584,7 +584,7 @@ test('Space browser and Viewer MCP share background generation and animation adm
  const inputs=[
   {requestType:backgroundPixelType,idempotencyKey:'full-background',payload:{schemaVersion:backgroundPixelSchema,projectId,
    title:'뜰',timeOfDay:'밤',season:'가을',mood:'스산함',color:'먹색',location:'대문',requirements:'마당 확보',additionalNotes:''}},
-  {requestType:backgroundAnimationType,idempotencyKey:'loop-background',payload:{schemaVersion:backgroundAnimationSchema,projectId,
+  {requestType:backgroundAnimationType,idempotencyKey:'loop-background',payload:{schemaVersion:priorBackgroundAnimationSchema,projectId,
    backgroundSha256:pixel,references:{pixel,cinematic:'b'.repeat(64)},motionPrompt:backgroundLoopPrompt('바람'),playback:backgroundLoopPlayback()}}
  ];
  const auth={...a,Origin:origin,'X-NPCGen-Csrf':on.csrfToken,'X-NPCGen-Frontend-Context':on.contextId};

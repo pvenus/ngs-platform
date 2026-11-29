@@ -1,4 +1,4 @@
-import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
+import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundVariantSchema,backgroundVariantVisible,backgroundAnimationSchema,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {backgroundIdFromRequest} from './map-contract.mjs';
 import {validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicHash,cinematicId} from './cinematic-contract.mjs';
@@ -33,7 +33,7 @@ async function record(p,sha,catalog){
   if(catalog)throw replicaUnavailable();
   return null;
  }
- return {...row,backgroundId:backgroundIdFromRequest(row.officialRequestId),modifiedAtMs:Number.isSafeInteger(meta.modifiedAtMs)?meta.modifiedAtMs:0};
+ return {...row,backgroundId:backgroundIdFromRequest(row.parentRequestId??row.officialRequestId),modifiedAtMs:Number.isSafeInteger(meta.modifiedAtMs)?meta.modifiedAtMs:0};
 }
 const encode=value=>new TextEncoder().encode(JSON.stringify(value));
 const publicationId=async(id,key)=>'request.official.'+await hashReplicaBytes(encode([id,key]));
@@ -42,7 +42,24 @@ function publicBackgrounds(rows,pairs=true){
  const originals=new Set(rows.flatMap(row=>row.cinematic?[row.cinematic.sha256]:[]));
  return rows.filter(row=>!row.title.endsWith(suffix.draft)&&(!pairs||!originals.has(row.sha256)));
 }
+const modernBackground=row=>row?.schemaVersion===backgroundVariantSchema;
+const publicVariant=row=>({sha256:row.sha256,width:row.width,height:row.height});
 export async function projectBackgrounds(rows){
+ const sourceRows=rows.filter(modernBackground),families=new Map();
+ for(const row of sourceRows){
+  if(!backgroundVariantVisible(row))continue;
+  const family=families.get(row.parentRequestId)??{};
+  if(family[row.variant]&&family[row.variant].sha256!==row.sha256)throw replicaUnavailable();
+  family[row.variant]=row;families.set(row.parentRequestId,family);
+ }
+ const modern=[];
+ for(const {spiritual,pixel} of families.values()){
+  if(!spiritual||!pixel)continue;
+  const safe=({sourceSha256,...rest})=>rest;
+  modern.push({...safe(pixel),displayTitle:pixel.title.replace(/ · 픽셀 보정$/u,''),
+   variants:{pixel:publicVariant(pixel),spiritual:publicVariant(spiritual)}});
+ }
+ rows=rows.filter(row=>!modernBackground(row));
  const byRequest=new Map(rows.map(row=>[row.officialRequestId,row]));
  const paired=await Promise.all(rows.map(async row=>{
   if(!row.title.endsWith(suffix.final))return row;
@@ -52,7 +69,7 @@ export async function projectBackgrounds(rows){
   return {...row,displayTitle:title,cinematic:original?.title===title+suffix.original?original:null,
    draftAlias:draft?.title===title+suffix.draft?draft.sha256:null,pixel:row};
  }));
- return publicBackgrounds(paired);
+ return [...publicBackgrounds(paired),...modern].sort((a,b)=>b.modifiedAtMs-a.modifiedAtMs||a.title.localeCompare(b.title,'ko')||a.sha256.localeCompare(b.sha256));
 }
 async function allBackgrounds(p,catalog){
  let ids=catalog?.itemIds;
@@ -65,10 +82,24 @@ async function allBackgrounds(p,catalog){
  for(let i=0;i<ids.length;i+=12)backgrounds.push(...(await Promise.all(ids.slice(i,i+12).map(id=>record(p,id,catalog)))).filter(Boolean));
  return backgrounds.sort((a,b)=>b.modifiedAtMs-a.modifiedAtMs||a.title.localeCompare(b.title,'ko')||a.sha256.localeCompare(b.sha256));
 }
+export async function admitBackgroundSceneReference(p,sha){
+ const row=await record(p,sha,await readBackgroundCatalog(p));
+ if(!row||!backgroundVariantVisible(row)||row.title.endsWith(suffix.draft))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+}
 export async function admitBackgroundReferences(p,payload){
  const catalog=await readBackgroundCatalog(p);
  const row=await record(p,payload.backgroundSha256,catalog);
  if(!row||row.title.endsWith(suffix.draft))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+ if(payload.schemaVersion===backgroundAnimationSchema){
+  if(!modernBackground(row)||!backgroundVariantVisible(row))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+  for(const [variant,sha] of Object.entries(payload.references)){
+   const linked=sha===row.sha256?row:await record(p,sha,catalog);
+   if(!modernBackground(linked)||linked.parentRequestId!==row.parentRequestId||linked.variant!==variant)
+    throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+  }
+  return;
+ }
+ if(modernBackground(row))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
  const {cinematic,pixel}=payload.references;
  if(row.title.endsWith(suffix.final)){
   if(pixel&&pixel!==row.sha256)throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
@@ -114,9 +145,9 @@ export async function backgroundWorkspaceRead({query,openProject,authorize}){
  const p=await openProject(projectId);
  if(!p)throw replicaUnavailable();
  const catalog=await readBackgroundCatalog(p);
- if(groups!==null){if(!await record(p,groups,catalog))throw failure('BACKGROUND_NOT_FOUND',404);return {json:{groups:await readGroups(p,groups)}};}
+ if(groups!==null){const row=await record(p,groups,catalog);if(!row||!backgroundVariantVisible(row))throw failure('BACKGROUND_NOT_FOUND',404);return {json:{groups:await readGroups(p,groups)}};}
  if(image!==null){
-  const m=await record(p,image,catalog);if(!m)throw failure('BACKGROUND_NOT_FOUND',404);
+  const m=await record(p,image,catalog);if(!m||!backgroundVariantVisible(m))throw failure('BACKGROUND_NOT_FOUND',404);
   const bytes=await p.readBytes(sourcePath(image,catalog,'png'),backgroundSourceByteLimit(m.width,m.height));
   if(!bytes||bytes.length!==m.bytes||await hashReplicaBytes(bytes)!==image)throw replicaUnavailable();
   if(isBackgroundQhd(m.width,m.height)){
