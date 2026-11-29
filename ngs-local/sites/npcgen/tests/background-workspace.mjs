@@ -325,3 +325,29 @@ test('background two-track comparison uses one submission and a shared timeline 
   {timeout:25000,maxBuffer:1024*1024});
  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
 });
+
+test('workspace imports exact QHD source bytes without using the legacy 8 MiB cap',async()=>{
+ const {backgroundWorkspaceRead}=await import('../build/background-workspace.mjs');
+ const {backgroundResultSchema}=await import('../build/cinematic-sequence-contract.mjs');
+ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const png=Buffer.alloc(9*1024*1024);
+ png.write('89504e470d0a1a0a','hex');png.write('IHDR',12);png.writeUInt32BE(2560,16);png.writeUInt32BE(1440,20);
+ const root='cinematics/backgrounds',files=new Map();
+ const add=(bytes,dimensions)=>{
+  const id=sha(bytes),body=Buffer.from(JSON.stringify({schemaVersion:backgroundResultSchema,projectId:'binari',
+   officialRequestId:'request.official.'+'c'.repeat(64),title:'16:9 배경',sha256:id,bytes:bytes.length,width:dimensions[0],height:dimensions[1]}));
+  files.set(root+'/'+id+'/source.png',bytes);files.set(root+'/'+id+'/source.json',body);
+  return [id,{sha256:sha(body)}];
+ };
+ const good=add(png,[2560,1440]),badPng=Buffer.from(png);
+ badPng.writeUInt32BE(1280,16);
+ const bad=add(badPng,[2560,1440]);
+ files.set(root+'/meta/content.json',Buffer.from(JSON.stringify({schemaVersion:'ngs.background-folder-catalog.v1',
+  itemIds:[good[0],bad[0]],entries:Object.fromEntries([good,bad])})));
+ const read=image=>backgroundWorkspaceRead({query:new URLSearchParams({projectId:'binari',image}),authorize:()=>true,
+  openProject:()=>({readBytes:async(path,max)=>{const bytes=files.get(path)??null;
+    assert.ok(bytes===null||bytes.length<=max);return bytes;},
+   head:async path=>({size:files.get(path).length})})});
+ assert.equal((await read(good[0])).bytes,png);
+ await assert.rejects(read(bad[0]),{status:503});
+});

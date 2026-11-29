@@ -389,6 +389,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
     makePayload:()=>({schemaVersion:pixelEnabled?backgroundPixelSchema:backgroundSourceSchema,projectId,...Object.fromEntries(
      backgroundFields.map(([field])=>[field,inputs[field]?.value.trim()??'']))}),isValid:pixelEnabled?validBackgroundPixelRequest:validBackgroundRequest,
     body(form){
+     form.append(make('p','새 배경 이미지 기준: 2560 × 1440 (16:9). 기존 이미지는 바뀌지 않아요.','meta'));
      for(const [field,label,maximum] of backgroundFields){
       const input=make(maximum>500?'textarea':'input');
       input.name=field;input.maxLength=pixelEnabled&&field==='title'?105:maximum;input.required=field!=='additionalNotes';input.placeholder=examples[field];
@@ -544,7 +545,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
       const check=make('input');check.type='checkbox';check.checked=true;choices.set(variant,check);
       fields.append(labeled(labels[variant],check));
      }
-     form.append(fields,make('p','배경은 멈추지 않는 루프만 생성해요. 두 원본을 고르면 같은 움직임으로 한 번에 요청할 수 있어요.','meta'),
+     form.append(fields,make('p','배경은 16:9 반복 애니메이션으로 제작해요. 두 원본을 고르면 같은 움직임으로 한 번에 요청할 수 있어요.','meta'),
       labeled('반복해서 움직일 요소와 방식',motion));
     }});
    motion.focus();

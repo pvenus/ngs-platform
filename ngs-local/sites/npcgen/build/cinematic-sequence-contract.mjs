@@ -12,6 +12,9 @@ export const nativeCinematicPlayback=count=>({durationFrames:count,speedCurve:[{
 export const cinematicSequenceResultSchema='ngs.cinematic-sequence-result.v1';
 export const cinematicSequencePrefix='cinematics/sequences';
 export const cinematicSequenceFrameLimit=4*1024*1024;
+export const backgroundQhdWidth=2560,backgroundQhdHeight=1440,backgroundQhdPngLimit=16*1024*1024;
+export const isBackgroundQhd=(width,height)=>width===backgroundQhdWidth&&height===backgroundQhdHeight;
+export const sequenceFrameByteLimit=sequence=>sequence?.group&&sequence.upscale?.finalGeometry?backgroundQhdPngLimit:cinematicSequenceFrameLimit;
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 export function validCinematicSequencePayload(p){
  if(p?.schemaVersion===cinematicSequenceNamedSchema)
@@ -32,17 +35,21 @@ export function validCinematicSequenceResult(m){
  const count=compact?8:45,reduced=compact&&m.group?.variant==='pixel';
  const hasCorrection=Object.hasOwn(u??{},'pixelCorrection'),c=u?.pixelCorrection;
  const derived=upscale&&!grouped;
- const dimensions=upscale?(grouped||cinematicId(u?.sourceSequenceId)&&u.sourceSequenceId!==m.officialRequestId)&&exact(u,['model','scale','sourceWidth','sourceHeight',...(derived?['sourceSequenceId']:[]),...(hasCorrection?['pixelCorrection']:[])])&&
+ const final=Object.hasOwn(u??{},'finalGeometry'),output=u?.finalGeometry;
+ const finalized=compact&&u?.sourceWidth===512&&u?.sourceHeight===288&&
+  exact(output,['method','width','height'])&&output.method==='uniform-resize-v1'&&
+  isBackgroundQhd(output.width,output.height)&&m.width===output.width&&m.height===output.height;
+ const dimensions=upscale?(grouped||cinematicId(u?.sourceSequenceId)&&u.sourceSequenceId!==m.officialRequestId)&&exact(u,['model','scale','sourceWidth','sourceHeight',...(derived?['sourceSequenceId']:[]),...(hasCorrection?['pixelCorrection']:[]),...(final?['finalGeometry']:[])])&&
   (!reduced||hasCorrection)&&
   (!hasCorrection||m.group?.variant==='pixel'&&exact(c,['method','upscaledFramesSha256',...(reduced?['downscale']:[])])&&
    c.method==='reference-palette-v1'&&cinematicHash(c.upscaledFramesSha256)&&(!reduced||c.downscale===2))&&
   u.model==='seedvr2-7b-fp16'&&u.scale===2&&baseSize(u.sourceWidth)&&baseSize(u.sourceHeight)&&
-  m.width===u.sourceWidth*(reduced?1:2)&&m.height===u.sourceHeight*(reduced?1:2):[m?.width,m?.height].every(baseSize);
+  (final?finalized:m.width===u.sourceWidth*(reduced?1:2)&&m.height===u.sourceHeight*(reduced?1:2)):[m?.width,m?.height].every(baseSize);
  return exact(m,fields)&&(!grouped||validBackgroundAnimationGroup(m.group))&&
   m.schemaVersion===cinematicSequenceResultSchema&&m.projectId==='binari'&&cinematicId(m.officialRequestId)&&cinematicHash(m.sourceSha256)&&
   dimensions&&m.masterFps===MASTER_FPS&&
   (!compact||upscale)&&m.frameCount===count&&Array.isArray(m.frames)&&m.frames.length===m.frameCount&&
-  m.frames.every((f,i)=>exact(f,['index','sha256','bytes'])&&f.index===i&&cinematicHash(f.sha256)&&Number.isSafeInteger(f.bytes)&&f.bytes>=57&&f.bytes<=cinematicSequenceFrameLimit)&&
+  m.frames.every((f,i)=>exact(f,['index','sha256','bytes'])&&f.index===i&&cinematicHash(f.sha256)&&Number.isSafeInteger(f.bytes)&&f.bytes>=57&&f.bytes<=sequenceFrameByteLimit(m))&&
   m.frames.reduce((a,b)=>a+b.bytes,0)<=(upscale?128:64)*1024*1024&&validCinematicPlayback(m.playback);
 }
 export const cinematicSequenceFramePath=(id,i)=>cinematicSequencePrefix+'/'+id+'/frames/'+String(i).padStart(4,'0')+'.png';
@@ -112,7 +119,11 @@ export const backgroundPixelType='background.pixel.workflow';
 export const backgroundPixelSchema='ngs.background-pixel-workflow.v1';
 export const validBackgroundPixelRequest=p=>p?.schemaVersion===backgroundPixelSchema&&typeof p.title==='string'&&
  [...p.title].length<=105&&validBackgroundRequest({...p,schemaVersion:backgroundSourceSchema});
-export const validBackgroundResult=p=>p?.schemaVersion===backgroundResultSchema&&p.width===1536&&p.height===1024&&validCinematicSourceResult({...p,schemaVersion:cinematicSourceResultSchema});
+export const backgroundSourceByteLimit=(width,height)=>isBackgroundQhd(width,height)?backgroundQhdPngLimit:8*1024*1024;
+export const validBackgroundResult=p=>exact(p,['schemaVersion','projectId','officialRequestId','title','sha256','bytes','width','height'])&&
+ p.schemaVersion===backgroundResultSchema&&p.projectId==='binari'&&cinematicId(p.officialRequestId)&&boundedText(p.title,480,120)&&
+ cinematicHash(p.sha256)&&Number.isSafeInteger(p.bytes)&&p.bytes>=57&&p.bytes<=backgroundSourceByteLimit(p.width,p.height)&&
+ (isBackgroundQhd(p.width,p.height)||p.width===1536&&p.height===1024);
 export const backgroundAnimationType='background.animation.workflow',backgroundAnimationSchema='ngs.background-animation-workflow.v2';
 const legacyBackgroundAnimationSchema='ngs.background-animation-workflow.v1';
 export const backgroundLoopInstruction='Continuous seamless ambient loop, static camera.';

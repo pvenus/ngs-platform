@@ -2,6 +2,7 @@ import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
 import {assemblySpriteBox,applyAssemblySpriteBox,exactScale,scaleOf,imageSize,decorationArt,decorationsLoader,renderMapDecorations,paintPropDepth,puzzleZOrder,propImageVariantArt,propPlacementScaleOptions,defaultPropPlacementScale} from './assembly-sprite-layout.mjs';
 import {assemblyReachable,bowlStates,validPortalConditions} from './assembly-contract.mjs';
+import {backgroundQhdWidth,backgroundQhdHeight} from './cinematic-sequence-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {validMapState,validPropZOrder,propZMin,propZMax,mapDecorPinKey,validImageScalePercent} from './map-contract.mjs';
 import {wellDemoId,wellDemoTitle,wellAssemblySlots,mountWellPuzzleDemo,spiritDemoId,spiritDemoTitle,mountSpiritManifestation,prepareWellPuzzle} from './well-puzzle-demo.mjs';
@@ -54,7 +55,7 @@ function mapRehearsalRegions(map,backgrounds){
  return map.graph.regions.map(region=>{
   const asset=byBackground.get(region.backgroundId);
   const lane=[asset,asset?.pixel,asset?.cinematic].find(p=>p?.sha256===region.imageSha256);
-  if(!lane||!sha(lane.sha256)||!(lane.width>0&&lane.height>0))return {id:region.id,name:region.name,width:1536,height:1024};
+  if(!lane||!sha(lane.sha256)||!(lane.width>0&&lane.height>0))return {id:region.id,name:region.name,width:backgroundQhdWidth,height:backgroundQhdHeight};
   const url=entry=>sha(entry?.sha256)&&entry.width>0&&entry.height>0
    ? '/api/background-workspace?'+new URLSearchParams({projectId:map.projectId,image:entry.sha256}) : undefined;
   const src=url(lane);

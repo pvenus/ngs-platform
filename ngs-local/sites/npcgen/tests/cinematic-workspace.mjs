@@ -361,13 +361,17 @@ test('scene-folder writes resolve through the common Local, Space and Viewer pro
  await assert.rejects(read({sequence:id}),{status:404});
 });
 
-test('wide cinematic source and legacy cinematic source coexist; background stays 3:2',async()=>{
+test('cinematic source and its legacy imagery stay readable; background accepts legacy or native 16:9 QHD',async()=>{
  const {validCinematicSourceResult,validBackgroundResult}=await import('../build/cinematic-sequence-contract.mjs');
  const still={schemaVersion:'ngs.cinematic-source-result.v1',projectId:'binari',officialRequestId:id,title:'장면',sha256:'f'.repeat(64),bytes:60,width:1536,height:768};
  assert.ok(validCinematicSourceResult(still));
  assert.ok(validCinematicSourceResult({...still,height:1024}));
  assert.ok(!validBackgroundResult({...still,schemaVersion:'ngs.background-source-result.v1'}));
  assert.ok(validBackgroundResult({...still,schemaVersion:'ngs.background-source-result.v1',height:1024}));
+ assert.ok(validBackgroundResult({...still,schemaVersion:'ngs.background-source-result.v1',width:2560,height:1440,bytes:12*1024*1024}));
+ assert.ok(!validBackgroundResult({...still,schemaVersion:'ngs.background-source-result.v1',width:2559,height:1440}));
+ assert.ok(!validBackgroundResult({...still,schemaVersion:'ngs.background-source-result.v1',height:1024,bytes:12*1024*1024}));
+ assert.ok(!validCinematicSourceResult({...still,width:2560,height:1440,bytes:12*1024*1024}));
 });
 
 test('upscale submits an exact formal request and exposes separate 2× row in the original scene',async t=>{
@@ -523,4 +527,35 @@ test('canonical catalog resolves pinned sequence and grouped playback without le
  await assert.rejects(read('sequence='+backgroundId),{status:503});
  json('cinematics/meta/content.json',{...catalog,sequenceLocations:{...catalog.sequenceLocations,'../bad':{kind:'scene',sourceSha256:source}}});
  await assert.rejects(read('sequence='+sceneId),{status:503});
+});
+
+test('only compact grouped background frames publish QHD, and large QHD PNGs remain readable',async()=>{
+ const {validCinematicSequenceResult}=await import('../build/cinematic-sequence-contract.mjs');
+ const {backgroundLoopPlayback}=await import('../build/cinematic-timeline.mjs');
+ const root='cinematics/backgrounds/sequences/'+id;
+ const frame=Buffer.alloc(5*1024*1024);png.copy(frame,0,0,24);frame.writeUInt32BE(2560,16);frame.writeUInt32BE(1440,20);
+ const manifest={schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:id,sourceSha256,
+  width:2560,height:1440,masterFps:24,frameCount:8,playback:backgroundLoopPlayback(),
+  frames:Array.from({length:8},(_,index)=>({index,sha256:sha(frame),bytes:frame.length})),
+  group:{requestId:'request.official.'+'b'.repeat(64),variant:'cinematic',backgroundSha256:sourceSha256},
+  upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:288,finalGeometry:{method:'uniform-resize-v1',width:2560,height:1440}}};
+ assert.ok(validCinematicSequenceResult(manifest));
+ const pixel={...manifest,group:{...manifest.group,variant:'pixel'},upscale:{...manifest.upscale,pixelCorrection:{
+  method:'reference-palette-v1',upscaledFramesSha256:'f'.repeat(64),downscale:2}}};
+ assert.ok(validCinematicSequenceResult(pixel));
+ assert.ok(!validCinematicSequenceResult({...manifest,width:2559}));
+ assert.ok(!validCinematicSequenceResult({...manifest,playback:{...manifest.playback,durationFrames:264}}));
+ assert.ok(!validCinematicSequenceResult({...manifest,upscale:{...manifest.upscale,sourceHeight:320}}));
+ assert.ok(!validCinematicSequenceResult({...manifest,frames:manifest.frames.map((f,i)=>i?f:{...f,bytes:16*1024*1024+1})}));
+ const {group,...ungrouped}=manifest;
+ assert.ok(!validCinematicSequenceResult({...ungrouped,upscale:{...manifest.upscale,sourceSequenceId:group.requestId}}));
+ const files=new Map([
+  ['cinematics/meta/content.json',Buffer.from(JSON.stringify({schemaVersion:'ngs.cinematic-folder-catalog.v1',
+   sequenceLocations:{[id]:{kind:'background',sourceSha256}},resultLocations:{},archiveSequenceIds:[]}))],
+  [root+'/manifest.json',Buffer.from(JSON.stringify(manifest))],[root+'/frames/0000.png',frame],
+ ]);
+ const result=await cinematicWorkspaceRead({query:new URLSearchParams({projectId:'binari',sequence:id,frame:'0'}),
+  authorize:()=>true,openProject:()=>({readBytes:async(path,max)=>{const bytes=files.get(path)??null;
+   assert.ok(bytes===null||bytes.length<=max);return bytes;}})});
+ assert.equal(result.bytes,frame);
 });

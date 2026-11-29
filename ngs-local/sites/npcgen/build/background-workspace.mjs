@@ -1,7 +1,7 @@
-import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
+import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {backgroundIdFromRequest} from './map-contract.mjs';
 import {validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
-import {cinematicHash,cinematicId,maxCinematicBytes} from './cinematic-contract.mjs';
+import {cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 const root='cinematics/backgrounds',failure=(message,status)=>Object.assign(Error(message),{status});
 async function readBackgroundCatalog(p){
@@ -117,8 +117,13 @@ export async function backgroundWorkspaceRead({query,openProject,authorize}){
  if(groups!==null){if(!await record(p,groups,catalog))throw failure('BACKGROUND_NOT_FOUND',404);return {json:{groups:await readGroups(p,groups)}};}
  if(image!==null){
   const m=await record(p,image,catalog);if(!m)throw failure('BACKGROUND_NOT_FOUND',404);
-  const bytes=await p.readBytes(sourcePath(image,catalog,'png'),maxCinematicBytes);
+  const bytes=await p.readBytes(sourcePath(image,catalog,'png'),backgroundSourceByteLimit(m.width,m.height));
   if(!bytes||bytes.length!==m.bytes||await hashReplicaBytes(bytes)!==image)throw replicaUnavailable();
+  if(isBackgroundQhd(m.width,m.height)){
+   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+   if(view.getUint32(0)!==0x89504e47||view.getUint32(4)!==0x0d0a1a0a||view.getUint32(12)!==0x49484452||
+      view.getUint32(16)!==m.width||view.getUint32(20)!==m.height)throw replicaUnavailable();
+  }
   return {bytes,mime:'image/png'};
  }
  const backgrounds=await projectBackgrounds(await allBackgrounds(p,catalog));

@@ -1,4 +1,4 @@
-import {cinematicUpscaleType,validCinematicUpscale,cinematicSequencePrefix,cinematicSequenceFramePath,cinematicSequenceFrameLimit,cinematicSequenceType,cinematicPlaybackUpdateType,
+import {cinematicUpscaleType,validCinematicUpscale,cinematicSequencePrefix,cinematicSequenceFramePath,sequenceFrameByteLimit,cinematicSequenceType,cinematicPlaybackUpdateType,
  validCinematicSequencePayload,validCinematicSequenceResult,validCinematicPlaybackUpdate,validCinematicPlaybackState,
  cinematicCropType,validCinematicCrop,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSequencesRemoveType,cinematicArchivePath,validCinematicSourceGenerate,validCinematicSourceResult,
  validCinematicSequencesRemove,validCinematicArchive,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
@@ -181,7 +181,7 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
   if(!selected)throw missing();
   const {root}=await resultRoot(p,'sequences',sequenceId,catalog);
   const path=cinematicSequenceFramePath(sequenceId,selected.index).replace(cinematicSequencePrefix,root);
-  const bytes=await p.readBytes(path,cinematicSequenceFrameLimit);
+  const bytes=await p.readBytes(path,sequenceFrameByteLimit(state.sequence));
   if(!bytes)throw missing();
   const ihdr=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   if(bytes.length!==selected.bytes||!pngMagic.every((n,i)=>n===bytes[i])||ihdr.getUint32(16)!==state.sequence.width||
