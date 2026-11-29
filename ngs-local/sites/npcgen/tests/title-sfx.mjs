@@ -34,6 +34,23 @@ test('formal effect request is distinct from BGM and rejected outside supported 
  assert.equal(audioEffectSummary({...metadata,kind:'bgm'},effectId),null);
 });
 
+test('trimmed effects below 250 ms remain visible without weakening legacy validation',async()=>{
+ const id2=id('f'),folder='audio/effect/'+id2+'/',bytes=wave.subarray(0,44+800);
+ const audio={...metadata.audio,bytes:bytes.length,frames:400,durationSeconds:.05,sha256:hash(bytes)};
+ const trimmed={...metadata,audio,officialRequestId:id2,
+  taskId:'workflow.task.'+hash(JSON.stringify([id2,'audio_effect_trim'])),durationSeconds:1};
+ assert.equal(audioEffectSummary({...trimmed,taskId:'workflow.task.'+hash(JSON.stringify([id2,'audio_effect_generate']))},id2),null);
+ assert.equal(audioEffectSummary(trimmed,id2).durationSeconds,.05);
+ fixtures.set(folder+'metadata.json',Buffer.from(JSON.stringify(trimmed)));fixtures.set(folder+'audio.wav',bytes);
+ try{
+  const out=await playlist(replica,new URLSearchParams('projectId=binari&kind=effect'));
+  assert.equal(out.results.find(r=>r.id===id2).durationSeconds,.05);
+  const u=titleUrls.effect({id:id2,sha256:audio.sha256});
+  const result=await audioFile(new Request('http://localhost'+u),replica,new URL(u,'http://localhost').searchParams);
+  assert.equal(hash(Buffer.from(await result.arrayBuffer())),audio.sha256);
+ }finally{fixtures.delete(folder+'metadata.json');fixtures.delete(folder+'audio.wav');readScopes.length=0;}
+});
+
 test('effect read is scoped to audio/effect and cannot resolve the same ID without the typed query or with a wrong pin',async()=>{
  const list=await playlist(replica,new URLSearchParams('projectId=binari&kind=effect'));
  assert.deepEqual(readScopes,['audio/effect']);

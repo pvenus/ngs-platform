@@ -18,14 +18,16 @@ const scopeId=(path,id)=>path.startsWith('audio/bgm/')?'bgm/'+id:id;
 const folderFromKey=id=>id.startsWith('bgm/')?bgmFolder(id.slice(4)):bgmLegacyFolder(id);
 export function audioEffectSummary(meta,id){
  const a=meta?.audio,shaOK=x=>typeof x==='string'&&sha.test(x);
+ const trimmed=meta?.taskId==='workflow.task.'+digest(JSON.stringify([id,'audio_effect_trim']));
  if(!audioOfficialId.test(id)||!meta||Object.keys(meta).sort().join(',')!=='audio,durationSeconds,generatedAt,kind,officialRequestId,payloadSha256,projectId,schemaVersion,taskId,title'||
     meta.schemaVersion!=='workflow.audio-result.v1'||meta.projectId!=='binari'||meta.kind!=='effect'||meta.officialRequestId!==id||
-    meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,'audio_effect_generate']))||!shaOK(meta.payloadSha256)||!fits(meta.generatedAt,1,Number.MAX_SAFE_INTEGER)||
+    (!trimmed&&meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,'audio_effect_generate'])))||!shaOK(meta.payloadSha256)||!fits(meta.generatedAt,1,Number.MAX_SAFE_INTEGER)||
     typeof meta.title!=='string'||!meta.title.isWellFormed()||meta.title.trim()!==meta.title||![...meta.title].length||[...meta.title].length>120||
     !a||Object.keys(a).sort().join(',')!=='bitsPerSample,bytes,channels,durationSeconds,frames,mimeType,path,sampleRate,sha256'||
     a.path!=='audio.wav'||a.mimeType!=='audio/wav'||!shaOK(a.sha256)||!([1,2].includes(a.channels))||a.bitsPerSample!==16||
     !fits(a.sampleRate,8000,96000)||!fits(a.frames,1,a.sampleRate*8)||a.bytes!==44+a.frames*a.channels*2||
-    a.durationSeconds!==a.frames/a.sampleRate||a.durationSeconds<.25||meta.durationSeconds!==a.durationSeconds)return null;
+    a.durationSeconds!==a.frames/a.sampleRate||(trimmed?!(typeof meta.durationSeconds==='number'&&meta.durationSeconds>=.25&&meta.durationSeconds<=8&&
+     a.durationSeconds<=meta.durationSeconds+.025):a.durationSeconds<.25||meta.durationSeconds!==a.durationSeconds))return null;
  return {id,title:meta.title,sha256:a.sha256,bytes:a.bytes,durationSeconds:a.durationSeconds};
 }
 export function audioEffectResult({id,title,sha256,durationSeconds}){
