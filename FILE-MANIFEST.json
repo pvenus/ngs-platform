@@ -1512,8 +1512,8 @@
       "sha256": "1e50a46b60902602ac2b1afec66a0f5377e7e649e582d9c29fb2989a1e042f7b"
     },
     "space-hosting/overlay/tests/space-machine-queue.mjs": {
-      "bytes": 47931,
-      "sha256": "c28536e8fa697b213f896846983040ae471b104f441ecceec1a19aa62b5573c9"
+      "bytes": 54467,
+      "sha256": "d9b773bd7e2208c51a345f58f90429f3153eef4beace23afb4972c33abe188ab"
     },
     "ngs-local/sites/npcgen/build/cinematic-workspace-ui.mjs": {
       "bytes": 44343,
