@@ -170,6 +170,7 @@
     "sites/npcgen/tests/map-warp.mjs": "e38f8755b6431678bc30b9d19c9e8d4550c9cbfea4eaa11d022519a95c9cebc6",
     "sites/npcgen/tests/motion-preset-convert-2d.mjs": "dfbe2053a1a7cbb10f066f223f54e32933e8ac9c309615c34afade676eacbcd8",
     "sites/npcgen/tests/npc-motion-selection.mjs": "6704dc07519c07b12c4907bda90906526278bb661c79ddec171401d595d8789a",
+    "sites/npcgen/tests/npc-planning-split-browser.mjs": "5f239db9dd77d97a5ce07ad6bd5ce66b4613a755025e4732ac9e9ea0735e5b88",
     "sites/npcgen/tests/npc-roster-state-browser.mjs": "bba61bb7f0e0e48bf2c364c7d5e02e391fa731c126eb0b77516d6e3d555c690b",
     "sites/npcgen/tests/pds-mcp-file-sync.mjs": "be182b996bf5ed1538451fd4ae9a46e86620d585f42c65c5825660c6bd808620",
     "sites/npcgen/tests/pds-ngs-push-e2e.mjs": "47827b3f7a52877575c6b64f0037428c8d93440ebe2b13a8a540765c9d2fc9f0",
