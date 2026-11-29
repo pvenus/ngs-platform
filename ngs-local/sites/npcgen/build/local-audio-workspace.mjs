@@ -1,3 +1,4 @@
+import {styleCategoryCreate,styleCategoryEdit,styleCategoryRefresh} from './catalog-roster-edit.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 export const audioEffectType='audio.effect.generate',audioEffectSchema='ngs.audio-effect-generate.v1';
@@ -147,12 +148,15 @@ function makePlaylist(container,signal,{request,refresh,submitDelete,onDeleteAcc
  const list=node('ol','audio-results-list'),empty=node('p','meta','아직 게시된 BGM이 없습니다.');
  const actions=node('div','audio-playlist-actions'),playSelected=node('button','concept-category-trigger','선택 재생');
  const selectAll=node('button','concept-category-trigger','현재 페이지 전체 선택'),selectionCount=node('span','meta');
+ const edit=styleCategoryEdit(node('button','concept-category-trigger'));
+ edit.type='button';edit.title='목록 편집 · 재생·삭제할 곡 선택';
+ for(const button of [playSelected,selectAll])button.classList.add('category-roster-button');
  const nav=node('nav','audio-playlist-pages'),previous=node('button','concept-category-trigger','이전'),
   pageStatus=node('span','meta'),next=node('button','concept-category-trigger','다음');
- for(const button of [playSelected,selectAll,previous,next])button.type='button';
- playSelected.disabled=true;actions.append(playSelected,selectAll,selectionCount);actions.hidden=true;
+ for(const button of [playSelected,selectAll,previous,next]){button.type='button';button.classList.add('category-roster-button');}
+ playSelected.disabled=true;actions.append(edit,playSelected,selectAll,selectionCount);actions.hidden=true;
  if(refresh){
-  const reload=node('button','concept-category-trigger','목록 새로고침');
+  const reload=styleCategoryRefresh(node('button','concept-category-trigger'));
   reload.type='button';reload.addEventListener('click',async()=>{
    if(signal?.aborted||reload.disabled)return;
    reload.disabled=true;try{await refresh();}finally{reload.disabled=false;}
@@ -170,10 +174,10 @@ function makePlaylist(container,signal,{request,refresh,submitDelete,onDeleteAcc
  error.setAttribute('role','status');now.append(label,player,error);
  container.replaceChildren(now,actions,head,list,nav,empty);
  const checked=new Set();
- let selected=null,allRows=new Map(),activeButtons=new Map(),page=0,queued=[],playAttempt=0,deleting=false;
+ let editing=false,selected=null,allRows=new Map(),activeButtons=new Map(),page=0,queued=[],playAttempt=0,deleting=false;
  const separations=new Map();
  let pages=[],epoch=0,loading=false,firstSignature=null,pageError='';
- const deletions=new Map(),deleteButton=node('button','concept-category-trigger audio-delete','선택 삭제 요청'),
+ const deletions=new Map(),deleteButton=node('button','concept-category-trigger audio-delete category-roster-button','선택 삭제'),
   deleteSummary=node('p','meta'),dialog=node('dialog','npc-one-stop-dialog audio-dialog'),
   heading=node('h2','','선택한 BGM 삭제'),description=node('p'),targets=node('ul'),
   footer=node('div','audio-delete-actions'),cancel=node('button','','취소'),confirm=node('button','audio-delete','삭제 요청');
@@ -185,13 +189,22 @@ function makePlaylist(container,signal,{request,refresh,submitDelete,onDeleteAcc
   });
  };
  const updateSelection=()=>{
-  playSelected.disabled=checked.size===0;
+  edit.disabled=deleting;
+  edit.setAttribute('aria-pressed',String(editing));
+  playSelected.hidden=selectAll.hidden=selectionCount.hidden=deleteButton.hidden=!editing;
+  playSelected.disabled=deleting||checked.size===0;
   const current=pages[page]?.rows??[];
-  selectAll.disabled=!current.length;
+  selectAll.disabled=deleting||!current.length;
   selectAll.textContent=current.length&&current.every(({row})=>checked.has(row.url))?'현재 페이지 선택 해제':'현재 페이지 전체 선택';
   selectionCount.textContent=checked.size+'곡 선택';
-  deleteButton.disabled=deleting||candidates().length===0;
+  deleteButton.disabled=!editing||deleting||candidates().length===0;
  };
+ edit.addEventListener('click',()=>{
+  if(signal?.aborted||deleting)return;
+  editing=!editing;if(!editing)checked.clear();
+  updateSelection();paint();
+ });
+ updateSelection();
  if(submitDelete){
   let confirmed=[];
   deleteButton.type=cancel.type=confirm.type='button';deleteButton.disabled=true;
@@ -236,8 +249,10 @@ function makePlaylist(container,signal,{request,refresh,submitDelete,onDeleteAcc
    deleteSummary.textContent=['삭제 요청 저장 '+stats.registered+'곡',stats.rejected?'접수 실패 '+stats.rejected+'곡':'',
     stats.uncertain?'접수 확인 필요 '+stats.uncertain+'곡':''].filter(Boolean).join(' · ')+
     (stats.registered?' · 파일 동기화 후 목록에서 사라집니다.':'');
-   updateSelection();
-   if(!deleteButton.disabled)deleteButton.focus();
+   if(!stats.rejected&&!stats.uncertain&&!checked.size)editing=false;
+   updateSelection();paint();
+   if(!editing)edit.focus();
+   else if(!deleteButton.disabled)deleteButton.focus();
    else if(!playSelected.disabled)playSelected.focus();
    else if(!selectAll.disabled)selectAll.focus();
    if(accepted.length)onDeleteAccepted(accepted);
@@ -305,7 +320,7 @@ function makePlaylist(container,signal,{request,refresh,submitDelete,onDeleteAcc
      uncertain:'접수 확인 필요'}[state]??'';
     separateStatus.hidden=!separateStatus.textContent;
    }
-   check.checked=checked.has(url);
+   check.checked=checked.has(url);check.hidden=!editing;check.disabled=deleting;
   }
  }
  for(const event of ['playing','play','pause'])player.addEventListener(event,paint);
@@ -336,8 +351,8 @@ function makePlaylist(container,signal,{request,refresh,submitDelete,onDeleteAcc
   const nextButtons=new Map(),entries=[];
   for(const {row,audioId} of rows){
    const item=node('li','audio-result'+(submitSeparation?' audio-with-separation':'')),button=node('button','audio-play', '▶'),check=node('input','audio-select');
-   check.type='checkbox';check.checked=checked.has(row.url);check.setAttribute('aria-label',row.title+' 선택');
-   check.addEventListener('change',()=>{if(check.checked)checked.add(row.url);else checked.delete(row.url);updateSelection();});
+   check.type='checkbox';check.hidden=!editing;check.checked=checked.has(row.url);check.setAttribute('aria-label',row.title+' 선택');
+   check.addEventListener('change',()=>{if(!editing||deleting)return;if(check.checked)checked.add(row.url);else checked.delete(row.url);updateSelection();});
    button.type='button';button.addEventListener('click',()=>select(row));
    const title=node('button','audio-track-title',row.title);
    title.type='button';title.addEventListener('click',()=>select(row));
@@ -513,7 +528,7 @@ export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signa
  const resultList=node('section','audio-results');
  resultList.setAttribute('aria-label','게시된 BGM');
  const toolbar=node('div','audio-playlist-toolbar'),title=node('h3','','BGM');
- const open=node('button','concept-category-trigger audio-add','+');open.type='button';
+ const open=styleCategoryCreate(node('button','concept-category-trigger audio-add'),'BGM 생성 요청');open.type='button';
  open.setAttribute('aria-label','BGM 생성 요청');open.setAttribute('aria-haspopup','dialog');open.title='BGM 생성 요청';
  open.disabled=typeof submit!=='function';toolbar.append(title,open);
  detail.replaceChildren(toolbar);

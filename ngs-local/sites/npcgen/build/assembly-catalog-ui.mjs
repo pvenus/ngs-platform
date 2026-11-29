@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {assemblyPath,assemblyPuzzleType,spiritPuzzleType,validAssemblyRequest} from './assembly-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {decorationArt} from './assembly-sprite-layout.mjs';
@@ -15,11 +15,11 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
  if(signal.aborted)return;
  if(!Array.isArray(assemblies)||!Array.isArray(maps))throw Error('ASSEMBLY_CATALOG');
  const search=el('input',null,'npc-search');search.id='assembly-search';search.type='search';search.maxLength=120;search.placeholder='조립 이름 검색';
- const label=el('label','조립 검색','npc-search-label');label.htmlFor=search.id;
  items.parentElement.classList.add('npc-roster-list');
  const storageKey='ngs:assembly-search:'+projectId;
  try{search.value=sessionStorage.getItem(storageKey)??'';}catch{}
- items.before(label,search);
+ mountCategorySearch(items,search,'조립 검색',signal);
+ const toolbar=mountCategoryRosterToolbar(tools);
  let edit;
  function draw(){
   const text=keyOf(search.value);
@@ -33,12 +33,12 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
   edit?.refresh();items.scrollTop=top;
  }
  search.addEventListener('input',()=>{try{sessionStorage.setItem(storageKey,search.value);}catch{}draw();},{signal});
- signal.addEventListener('abort',()=>{label.remove();search.remove();},{once:true});draw();
+ draw();
  const info=el('p',null,'meta');info.setAttribute('role','status');
  if(submit){
   const create=el('button','+','npc-one-stop-trigger');create.type='button';create.title='정식 조립 생성';create.setAttribute('aria-label',create.title);
   create.disabled=!maps.length;
-  tools.replaceChildren(create);tools.hidden=false;
+  toolbar.actions.append(styleCategoryCreate(create,create.title));
   create.addEventListener('click',()=>{
    const dialog=el('dialog',null,'prop-workspace-dialog'),form=el('form'),title=el('input'),map=el('select'),intent=el('textarea'),error=el('p',null,'meta');
    title.required=true;title.maxLength=100;title.placeholder='예: 굿터 · 물 올리기';
@@ -128,7 +128,7 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
  }
  if(deleteItem){
   const pending=new Set();let polling=false;
-  edit=mountCatalogRosterEdit({items,tools,signal,deleteItem:async row=>{await deleteItem(row);pending.add(row.id);},
+  edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,signal,deleteItem:async row=>{await deleteItem(row);pending.add(row.id);},
    deleteMessage:'선택한 조립본만 삭제해요. 연결한 맵과 프랍은 남습니다. 조립본마다 정식 삭제 요청 1건을 보내요.'});
   draw();
   const timer=setInterval(async()=>{
@@ -143,6 +143,7 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
   },3000);
   signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
  }
+ appendCategoryRefresh(toolbar.actions,navigate(item?{item,assemblyTab:panel}:{}));
  if(!item){
   detail.replaceChildren(el('h3','조립·플레이'),el('p',submit?'왼쪽 목록에서 게시된 조립본을 열거나 +로 새 조립을 요청하세요.':'정식 조립 요청 기능의 연결을 확인하는 중이에요.','meta'),info);
   return;

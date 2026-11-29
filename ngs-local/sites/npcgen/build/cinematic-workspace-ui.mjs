@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
@@ -87,9 +87,7 @@ function mountSourceRoster({items,scenes,selected,go,projectId,signal,area='cine
  let previousSearch='';
  if(background&&typeof saved.query!=='string')try{previousSearch=globalThis.sessionStorage.getItem('ngs.background.search:'+projectId)??'';}catch{}
  query.value=(typeof saved.query==='string'?saved.query:previousSearch).slice(0,120);
- const label=background?make('label','배경 검색','npc-search-label'):null;
- if(label){label.htmlFor=query.id;items.before(label,query);}
- else{query.setAttribute('aria-label','장면 검색');items.before(query);}
+ mountCategorySearch(items,query,background?'배경 검색':'장면 검색',signal);
  const rows=new Map();
  const y=node=>node.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
  function state(){
@@ -127,7 +125,7 @@ function mountSourceRoster({items,scenes,selected,go,projectId,signal,area='cine
  query.addEventListener('input',()=>{render();remember();},{signal});
  items.addEventListener('scroll',remember,{passive:true,signal});
  globalThis.addEventListener?.('pagehide',remember,{signal});
- signal.addEventListener('abort',()=>{remember();label?.remove();query.remove();},{once:true});
+ signal.addEventListener('abort',remember,{once:true});
 }
 export async function mountCinematicWorkspace({items,detail,tools,request,submit,projectId,item,source,panel,navigate,signal,
  enabled,upscaleEnabled=false,sourceEnabled=false,cropEnabled=false,deleteItem,deleteAnimation,legacyDeleteEnabled=false}){
@@ -155,14 +153,11 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
      labeled('장면 이름',title),labeled('이미지 연출 지시',prompt))});
    title.focus();
   },signal,'npc-one-stop-trigger');
-  toolbar.actions.append(toolbarIcon(add,'시네마틱 원본 생성','M12 5v14M5 12h14'));
+  toolbar.actions.append(styleCategoryCreate(add,'시네마틱 원본 생성'));
  }
  const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem,signal});
  mountSourceRoster({items,scenes,selected,go,projectId,signal,edit,legacyDeleteEnabled});
- const refresh=toolbarIcon(make('a',null,'prop-control category-roster-icon'),'목록 새로고침',
-  'M20 4v5h-5m5 0a8 8 0 1 0 .5 5');
- refresh.href=go(selected&&item?{item}:{});
- toolbar.actions.append(refresh);
+ appendCategoryRefresh(toolbar.actions,go(selected&&item?{item}:{}));
  const heading=make('header',null,'npc-detail-heading prop-detail-heading');
  const title=make('div',null,'prop-identity');
  heading.append(title);
@@ -244,8 +239,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  const animatedToolbar=mountCategoryRosterToolbar(listTools);
  const searchAnimation=make('input',null,'npc-search cinematic-animation-search');
  searchAnimation.type='search';searchAnimation.maxLength=120;searchAnimation.placeholder='애니메이션 이름 검색';
- searchAnimation.setAttribute('aria-label','애니메이션 검색');
- bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar,searchAnimation);
+ bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar);
  playerLeading.append(playerHeading);playerBar.append(playerLeading,playerTools);viewer.append(playerBar,player);
  split.append(list,viewer);body.append(split);
  if(enabled&&typeof submit==='function'){
@@ -257,9 +251,10 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
      labeled('애니메이션 제목',name),labeled('움직임·연출 지시',motion))});
    name.focus();
   },signal,'npc-one-stop-trigger');
-  animatedToolbar.actions.append(toolbarIcon(add,'애니메이션 추가','M12 5v14M5 12h14'));
+  animatedToolbar.actions.append(styleCategoryCreate(add,'애니메이션 추가'));
  }
  const rows=make('ul',null,'prop-animation-list cinematic-versions');list.append(rows);
+ mountCategorySearch(rows,searchAnimation,'애니메이션 검색',signal);
  if(!sequences.length&&!clips.length)rows.append(make('li','아직 생성된 애니메이션이 없습니다.','meta'));
  const titles=selected?.animationTitles??{},folders=new Map(Object.entries(selected?.animationFolders??{}).filter(([id,kind])=>sequences.includes(id)&&typeof kind==='boolean'));
  let activeAbort;
@@ -269,8 +264,11 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  const editAnimations=mountCatalogRosterEdit({items:rows,tools:animatedToolbar.actions,deleteTools:animatedToolbar.destructive,modalOwner:detail,signal,
   deleteItem:typeof deleteAnimation==='function'&&folders.size?row=>deleteAnimation({...row,sourceSha256:currentSource}):undefined,
   deleteMessage:'선택한 애니메이션 폴더만 삭제해요. 장면 원본과 선택하지 않은 버전은 그대로예요.'});
- listTools.hidden=!(enabled&&typeof submit==='function'||editAnimations);
+ const searchKey='ngs:cinematic-animation-search:v1:'+projectId+':'+currentSource;
+ try{searchAnimation.value=(globalThis.sessionStorage.getItem(searchKey)??'').slice(0,120);}catch{}
+ const refreshAnimations=appendCategoryRefresh(animatedToolbar.actions,go({cineTab:'animations',...(item?{item}:{})}));
  function select(id,legacy=false){
+  refreshAnimations.setAttribute('href',go({cineTab:'animations',item:id}));
   activeAbort?.abort();
   const ac=new AbortController();activeAbort=ac;if(signal.aborted)ac.abort();
   for(const [itemId,link] of rowLinks)link.setAttribute('aria-current',id===itemId?'page':'false');
@@ -321,10 +319,15 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  }
  if(searchable.length){
   const empty=make('li','검색 결과가 없습니다.','meta');empty.hidden=true;rows.append(empty);
-  searchAnimation.addEventListener('input',()=>{
+  const filterAnimations=()=>{
    const words=normalizeSearch(searchAnimation.value).split(/\s+/u).filter(Boolean);
    for(const {row,label} of searchable)row.hidden=!words.every(word=>label.includes(word));
    empty.hidden=searchable.some(({row})=>!row.hidden);
+  };
+  filterAnimations();
+  searchAnimation.addEventListener('input',()=>{
+   try{globalThis.sessionStorage.setItem(searchKey,searchAnimation.value);}catch{}
+   filterAnimations();
   },{signal});
  }
  if(sequences.includes(item)||clips.includes(item))select(item,clips.includes(item));
@@ -335,6 +338,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
  const notice=statusLine();
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
+ const toolbar=mountCategoryRosterToolbar(tools);
  if((enabled||pixelEnabled)&&submit){
   function trigger(pixel){
    const caption=pixel?'배경 원본 + 픽셀 제작 요청':'배경 생성 요청';
@@ -357,16 +361,17 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   },signal,'npc-one-stop-trigger');
    add.setAttribute('aria-label',caption);add.title=caption;return add;
   }
-  tools.replaceChildren(trigger(Boolean(pixelEnabled)));tools.hidden=false;
+  const add=trigger(Boolean(pixelEnabled));toolbar.actions.append(styleCategoryCreate(add,add.title));
  }
  const payload=await request(url({}));if(signal.aborted)return;
  const rows=Array.isArray(payload.backgrounds)?payload.backgrounds:[];
  const selected=rows.find(x=>x.sha256===item||x.cinematic?.sha256===item||x.draftAlias===item);
- const edit=mountCatalogRosterEdit({items,tools,deleteItem:deleteItem&& (async row=>{
+ const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem:deleteItem&& (async row=>{
   const entry=rows.find(x=>x.sha256===row.id);
   if(entry?.cinematic)await deleteItem({id:entry.cinematic.sha256,expected:{sourceRequestId:entry.cinematic.officialRequestId}});
   await deleteItem(row);
  }),signal});
+ appendCategoryRefresh(toolbar.actions,navigate({cineTab:panel==='animations'?'animations':'source',...(item?{item}:{})}));
  mountSourceRoster({items,scenes:rows,selected,go:options=>navigate({cineTab:panel==='animations'?'animations':'source',...options}),projectId,signal,area:'background',edit});
  if(!selected){
   detail.replaceChildren(make('h3','배경 설계'),notice,make('p',(enabled||pixelEnabled)?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));

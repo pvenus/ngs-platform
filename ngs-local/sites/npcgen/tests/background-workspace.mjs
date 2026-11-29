@@ -81,8 +81,8 @@ test('background create dialog marks each required field and submits optional no
    received=req;max++;return Response.json({status:'queued',queueId:'ngs.local.a82bf7f5-c880-49e5-b490-3712b02eef72'},{status:202});}});
  const search=id('background-search');
  assert(search?.matches('input.npc-search[type=search]'),'shared search missing');
- assert(search.nextElementSibling===id('items'),'search not above the roster');
- assert(document.querySelector('label[for=background-search]')?.textContent==='배경 검색','search has no accessible label');
+ assert(search.nextElementSibling?.classList.contains('catalog-roster-edit-status')&&search.nextElementSibling.nextElementSibling===id('items'),'search not above the roster');
+ assert(search.getAttribute('aria-label')==='배경 검색'&&!document.querySelector('label[for=background-search]'),'search accessible label or duplicate visible label');
  document.querySelector('[aria-label="배경 생성 요청"]').click();
  const form=document.querySelector('dialog form'),button=form.querySelector('button[type=submit]');
  assert(button.disabled,'required gate missing');

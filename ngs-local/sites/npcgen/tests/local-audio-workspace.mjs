@@ -98,8 +98,9 @@ function installDOM(t){
  class Element{
   constructor(tag){
    this.tagName=tag;this.children=[];this.attrs={};this.events={};this.value='';this.open=false;this.paused=true;
-   this.classes=new Set();this.classList={toggle:(key,yes)=>yes?this.classes.add(key):this.classes.delete(key)};
+   this.classes=new Set();this.classList={add:(...keys)=>keys.forEach(key=>this.classes.add(key)),toggle:(key,yes)=>yes?this.classes.add(key):this.classes.delete(key)};
   }
+  get ownerDocument(){return globalThis.document;}
   append(...children){this.children.push(...children);}
   replaceChildren(...children){this.children=children;}
   setAttribute(k,v){this.attrs[k]=v;}
@@ -130,7 +131,7 @@ test('standalone playlist keeps BGM, opens a modal only on +, and uses standard 
  const label=name=>detail.all('form')[0].all('label').find(x=>x.textContent===name);
  assert.equal(buttons[0].attrs['aria-pressed'],'true');assert.equal(buttons[0].disabled,false);
  assert.equal(buttons[1].disabled,true);assert.equal(buttons[2].disabled,true);
- const dialog=detail.all('dialog')[0],open=detail.all('button').find(button=>button.textContent==='+');
+ const dialog=detail.all('dialog')[0],open=detail.all('button').find(button=>button.attrs['aria-label']==='BGM 생성 요청');
  assert.equal(dialog.open,false);assert.equal(open.attrs['aria-haspopup'],'dialog');
  open.events.click();assert.equal(dialog.open,true);
  assert.equal(document.activeElement,label('제목').children[0]);
@@ -164,7 +165,7 @@ test('the hosted audio dialog does not offer or submit the local 60-second targe
  const Element=installDOM(t),items=new Element('ul'),detail=new Element('main'),sent=[];
  mountAudioWorkspace({items,detail,concepts:[concept],signal:new AbortController().signal,allowFullLength:false,
   submit:async command=>{sent.push(command);return Response.json(receipt,{status:201});}});
- const open=detail.all('button').find(b=>b.textContent==='+');
+ const open=detail.all('button').find(b=>b.attrs['aria-label']==='BGM 생성 요청');
  await open.events.click();
  const [form]=detail.all('form');
  const label=name=>form.all('label').find(x=>x.textContent===name);
@@ -199,7 +200,7 @@ test('direct sound works without master categories and vocal toggles never leak 
  const Element=installDOM(t),items=new Element('ul'),detail=new Element('main'),sent=[];
  mountAudioWorkspace({items,detail,signal:new AbortController().signal,loadConcepts:async()=>[],
   submit:async command=>{sent.push(command.payload);return Response.json(receipt,{status:201});}});
- const open=detail.all('button').find(b=>b.textContent==='+'),form=detail.all('form')[0];
+ const open=detail.all('button').find(b=>b.attrs['aria-label']==='BGM 생성 요청'),form=detail.all('form')[0];
  const label=name=>form.all('label').find(x=>x.textContent===name);
  const input=name=>label(name).children[0];
  const change=(name,key,val)=>{const control=input(name);control[key]=val;control.events.change();};
@@ -233,7 +234,7 @@ test('direct sound can submit while optional master discovery is unresolved',asy
  let finish;const lookup=new Promise(resolve=>{finish=resolve;});
  mountAudioWorkspace({items,detail,signal:new AbortController().signal,loadConcepts:()=>lookup,
   submit:async command=>{sent.push(command.payload);return Response.json(receipt,{status:201});}});
- const pending=detail.all('button').find(b=>b.textContent==='+').events.click();
+ const pending=detail.all('button').find(b=>b.attrs['aria-label']==='BGM 생성 요청').events.click();
  const form=detail.all('form')[0];
  assert.equal(!!form.hidden,false);
  const get=name=>form.all('label').find(x=>x.textContent===name).children[0];
@@ -272,8 +273,12 @@ test('playlist displays one row per song and uses a single player without interr
  assert.equal(host.all('li').length,2);
  assert.equal(host.all('audio')[0],player);assert.equal(player.paused,false);
  trackButton(1,0).events.click();assert.equal(player.paused,true);
+ assert.ok(host.all('input').every(x=>x.hidden));
+ const edit=host.all('button').find(x=>x.attrs['aria-label']==='목록 편집');
+ edit.events.click();assert.equal(edit.attrs['aria-pressed'],'true');
+ assert.ok(host.all('input').every(x=>!x.hidden));
  for(const check of host.all('input')){check.checked=true;check.events.change();}
- const playSelection=host.all('button')[0];
+ const playSelection=host.all('button').find(x=>x.textContent==='선택 재생');
  assert.equal(playSelection.disabled,false);
  playSelection.events.click();assert.equal(player.src,first.url);
  player.ended=true;player.events.ended();assert.equal(player.src,second.url);
@@ -294,16 +299,20 @@ test('selected deletes confirm the precise count, submit separately, and do not 
   if(calls.length===3)return Response.json({error:'PROJECT_OR_RESOURCE_DENIED'},{status:403});
   return Response.json(receipt,{status:201});
  },onDeleteAccepted:ids=>accepted.push(ids)});
+ const edit=root.all('button').find(x=>x.attrs['aria-label']==='목록 편집');
+ assert.ok(root.all('input').every(x=>x.hidden));edit.events.click();
+ assert.ok(root.all('input').every(x=>!x.hidden));
+ edit.events.click();assert.ok(root.all('input').every(x=>x.hidden));edit.events.click();
  for(const checkbox of root.all('input')){checkbox.checked=true;checkbox.events.change();}
  const dialog=root.all('dialog')[0],button=title=>root.all('button').find(b=>b.textContent===title);
  const statuses=()=>root.all('span').filter(x=>x.className==='audio-delete-status').map(x=>x.textContent);
- button('선택 삭제 요청').events.click();
+ button('선택 삭제').events.click();
  assert.equal(dialog.open,true);
  assert.match(dialog.all('p')[0].textContent,/3곡/);
  assert.deepEqual(dialog.all('li').map(x=>x.textContent),['곡 1','곡 2','곡 3']);
  assert.equal(calls.length,0);
  button('취소').events.click();assert.equal(calls.length,0);
- button('선택 삭제 요청').events.click();
+ button('선택 삭제').events.click();
  await button('삭제 요청').events.click();
  assert.deepEqual(calls.map(x=>x.payload.officialRequestId),['a','b','c'].map(audioId));
  assert.ok(calls.every(x=>x.requestType==='audio.delete'&&x.payload.schemaVersion==='ngs.audio-delete.v1'&&x.payload.projectId==='binari'));
@@ -311,7 +320,7 @@ test('selected deletes confirm the precise count, submit separately, and do not 
  assert.deepEqual(statuses(),['삭제 요청 저장됨','접수 확인 필요','삭제 접수 실패']);
  assert.deepEqual(accepted,[[audioId('a')]]);
  assert.equal(root.all('ol')[0].all('li').length,3);
- button('선택 삭제 요청').events.click();await button('삭제 요청').events.click();
+ button('선택 삭제').events.click();await button('삭제 요청').events.click();
  assert.deepEqual(calls.map(x=>x.payload.officialRequestId),['a','b','c','b','c'].map(audioId));
  assert.equal(calls[3].idempotencyKey,calls[1].idempotencyKey);
  assert.notEqual(calls[4].idempotencyKey,calls[2].idempotencyKey);
@@ -336,6 +345,7 @@ test('fetches cursor pages on demand, caches history and deletes only chosen tra
  const next=button('다음'),previous=button('이전');
  assert.deepEqual(reads,[]);
  assert.equal(items().length,30);
+ root.all('button').find(x=>x.attrs['aria-label']==='목록 편집').events.click();
  const mark=check=>{check.checked=true;check.events.change();};
  mark(marks()[29]);await next.events.click();
  assert.equal(reads.length,1);
@@ -349,7 +359,7 @@ test('fetches cursor pages on demand, caches history and deletes only chosen tra
  button('선택 재생').events.click();
  const player=root.all('audio')[0];assert.equal(player.src,rows[29].url);
  player.ended=true;player.events.ended();assert.equal(player.src,rows[60].url);
- button('선택 삭제 요청').events.click();
+ button('선택 삭제').events.click();
  assert.deepEqual(root.all('dialog')[0].all('li').map(x=>x.textContent),['곡 30','곡 61']);
  await button('삭제 요청').events.click();
  assert.deepEqual(calls.map(x=>x.payload.officialRequestId),[rows[29],rows[60]].map(r=>new URL(r.url,'https://example.test').searchParams.get('id')));

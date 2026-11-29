@@ -174,13 +174,13 @@ function npcRegenerateIcon(){
  icon.append(path);return icon;
 }
 
-export function mountNpcOneStop(owner,{submit,request,signal,replaceNpc,modalOwner=owner,poseSelectionV2Enabled=false,basic=false,newVersion=false}){
+export function mountNpcOneStop(owner,{submit,request,signal,replaceNpc,modalOwner=owner,poseSelectionV2Enabled=false,basic=false,newVersion=false,rosterTools=null}){
  const target=replaceNpc===undefined?null:npcReplacementTarget(replaceNpc);
  if(replaceNpc!==undefined&&!target)return null;
  const action=target?'종합 재생성':newVersion?'새 버전 생성':basic?'기본 생성':'종합 생성',titleText='NPC '+action;
  const headingId=target?'npc-one-stop-replace-heading':newVersion?'npc-one-stop-version-heading':'npc-one-stop-heading';
- let bar=owner;
- if(!target&&!newVersion){
+ let bar=rosterTools??owner;
+ if(!target&&!newVersion&&!rosterTools){
   const title=owner.querySelector('h3');
   bar=owner.querySelector('.npc-one-stop-roster-heading');
   if(!bar){bar=node('div','npc-one-stop-roster-heading');title.before(bar);bar.append(title);}

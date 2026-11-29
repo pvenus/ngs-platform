@@ -1,3 +1,4 @@
+import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {titleDefaults,titleEntryFraming,titleFrameTicks,titlePath,titleType,titleGenerateSchema,titleUpdateRoot,officialTitleId,titleHash,validTitleMeta,validTitleGenerate,validTitlePublication} from './title-contract.mjs';
 import {downloadTitlePackage,titleUrls} from './title-package.mjs';
 import {compileCinematicTimeline} from './cinematic-timeline.mjs';
@@ -297,14 +298,15 @@ export async function mountTitleWorkspace({items,detail,tools,request,submit,pro
  const start=await request(query(titlePath));if(signal.aborted)return;
  const status=make('p');status.dataset.titleStatus='';status.setAttribute('role','status');
  const search=make('input');search.type='search';search.placeholder='타이틀 검색';search.setAttribute('aria-label','타이틀 검색');
- const toolbar=[search,button('새로고침',()=>location.reload())];
+ const toolbar=mountCategoryRosterToolbar(tools);
+ mountCategorySearch(items,search,'타이틀 검색',signal);
  async function create(existing){
   try{status.textContent='게시 리소스를 읽는 중…';const resources=await options(request,existing?.content);
    if(signal.aborted)return;status.textContent='';formFor({detail,existing,resources,request,submit,signal});}
   catch{status.textContent='게시 리소스를 읽지 못했습니다.';}
  }
- if(submit)toolbar.push(button('+ 타이틀 제작',()=>create(null)));
- tools.hidden=false;tools.replaceChildren(...toolbar);
+ if(submit)toolbar.actions.append(styleCategoryCreate(button('',()=>create(null)),'타이틀 제작'));
+ appendCategoryRefresh(toolbar.actions,navigate(item?{item}:{}));
  function render(){
   const rows=(start.titles??[]).filter(t=>officialTitleId(t.id)&&t.displayName.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
   items.replaceChildren(...rows.map(row=>{const li=make('li'),a=make('a',row.displayName+' · v'+row.revision);a.className='request-item';

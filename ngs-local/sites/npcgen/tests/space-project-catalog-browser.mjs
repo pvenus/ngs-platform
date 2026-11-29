@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {refreshAudioResults} from '../build/local-audio-workspace.mjs';
 import {motionPresetConvertType} from '../build/motion-preset-convert-2d.mjs';
+import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from '../build/catalog-roster-edit.mjs';
 import {cinematicType} from '../build/cinematic-contract.mjs';
 
 const source=readFileSync(new URL('../build/local-project-page.js',import.meta.url),'utf8')
@@ -15,7 +16,7 @@ const pending=()=>Response.json({requestId,status:'pending'},{status:202});
 const ready=(projects=[project])=>Response.json({requestId,status:'ready',projects});
 function dom(){
  const selectors=new Map(),events=new Map();
- return {children:[],attrs:{},dataset:{},textContent:'',hidden:false,className:'',classList:{remove(){},toggle(){}},
+ return {children:[],attrs:{},dataset:{},textContent:'',hidden:false,className:'',classList:{add(){},remove(){},toggle(){}},before(){},
   append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},
   insertBefore(node,existing){const i=this.children.indexOf(node);if(i!==-1)this.children.splice(i,1);
    const at=this.children.indexOf(existing);if(at===-1)this.children.push(node);else this.children.splice(at,0,node);},
@@ -25,14 +26,14 @@ function dom(){
  };
 }
 function browser(handler,search='',extra={},progressEnabled=false){
- const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,dom());return nodes.get(id);};
+ const nodes=new Map(),newNode=()=>Object.assign(dom(),{ownerDocument:document}),node=id=>{if(!nodes.has(id))nodes.set(id,newNode());return nodes.get(id);};
  const calls=[],events=new Map(),syncTimer=new Map();
  let sequence=0;
  const document={querySelector:id=>!progressEnabled&&id.endsWith('-sync-progress')?null:node(id),
-  documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:()=>dom(),createElementNS:()=>dom(),
+  documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:newNode,createElementNS:newNode,
   hidden:false,addEventListener(name,fn,opts){events.set(name,{fn,signal:opts?.signal});}};
  const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,
-  mountAudioWorkspace:()=>dom(),showAudioResults:()=>{},refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
+  mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioWorkspace:()=>dom(),showAudioResults:()=>{},refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
   setTimeout:(fn,ms)=>{
    if(ms===2500){const id=++sequence;syncTimer.set(id,fn);return id;}
    return setTimeout(fn,ms===2000?ms:0);
@@ -240,7 +241,7 @@ test('Space ready concept and 8-direction motion use the same shared project-det
   throw Error('unexpected '+url);
  },'',{conceptMarkdown:body=>({renderedMarkdown:body})});
  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=concept&item=world'));
- assert.equal(app.node('#concept-category-tools').hidden,true);
+ assert.equal(app.node('#concept-category-tools').hidden,false);
  assert.equal(app.node('#workspace-detail').children[2].children[0].renderedMarkdown,'# 세계관');
  assert.ok(reads.some(url=>url.includes('tab=concept&item=world&file=')));
  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=motion-presets&item=idle'));

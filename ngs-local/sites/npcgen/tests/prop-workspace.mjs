@@ -169,7 +169,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   showModal(){this.open=true;}
   close(){this.open=false;this.events.close?.({});}
  }
- const document={createElement:tag=>new Element(tag),body:new Element('body')};
+ const document={createElement:tag=>Object.assign(new Element(tag),{ownerDocument:document}),createElementNS:(_,tag)=>document.createElement(tag),body:new Element('body')};
  const own=Object.getOwnPropertyDescriptor(globalThis,'document'),stored=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage'),memory=new Map();
  Object.defineProperty(globalThis,'sessionStorage',{value:{getItem:key=>memory.get(key),setItem:(key,value)=>memory.set(key,value)},configurable:true});
  Object.defineProperty(globalThis,'document',{value:document,configurable:true});
@@ -179,7 +179,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   const first=body.json.prop.animations[0],second={...first,id:'flame-flicker',title:'불꽃 떨림'};
   const walk=(el,keep)=>[...(keep(el)?[el]:[]),...el.children.flatMap(child=>walk(child,keep))];
   async function mount(props={},published=[first,second]){
-   const pane=new Element('aside'),items=new Element('ul'),detail=new Element('article'),tools=new Element('span');
+   const pane=document.createElement('aside'),items=document.createElement('ul'),detail=document.createElement('article'),tools=document.createElement('span');
    const controller=new AbortController();pane.append(items);
    await mountPropWorkspace({items,detail,tools,item:propId,navigate:values=>'/?'+new URLSearchParams(
     {projectId:'binari',catalogArea:'props',...values}),submit:()=>assert.fail('visual navigation must not submit'),
@@ -193,8 +193,12 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   assert.match(row.className,/request-item npc-roster-entry/);
   assert.equal(row.attributes['aria-current'],'page');
   assert.deepEqual(row.children.map(x=>[x.tag,x.textContent]),[['strong',pointer.title],['span',propId]]);
-  assert.equal(basic.tools.children[0].attributes['aria-label'],'프랍 생성');
-  assert.match(basic.tools.children[0].className,/npc-one-stop-trigger/);
+  const add=walk(basic.tools,x=>x.attributes['aria-label']==='프랍 생성')[0];
+  assert.match(add.className,/category-roster-create/);
+  const listSearch=walk(basic.items.parentElement,x=>x.attributes['aria-label']==='프랍 검색')[0];
+  assert.match(listSearch.className,/category-roster-search/);
+  const refresh=walk(basic.tools,x=>x.attributes['aria-label']==='목록 새로고침')[0];
+  assert.equal(new URL(refresh.attributes.href,'https://fixture').searchParams.get('item'),propId);
   assert.deepEqual(walk(basic.detail,x=>x.attributes.role==='tab').map(x=>[x.textContent,x.attributes['aria-selected']]),
    [['기본 정보','true'],['애니메이션','false']]);
   const stills=walk(basic.detail,x=>x.tag==='img');
@@ -244,7 +248,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
    request:async path=>path.includes('view=design')?{designContextSha256:pin}:path.includes('propId=')?{prop:body.json.prop}:{props:[pointer]},
    submit:async request=>{submissions.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});},
   });
-  modalFixture.tools.children[0].click();
+  walk(modalFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
   let modal=document.body.children[0];
   const [refSelect]=walk(modal,x=>x.tag==='select');
   assert.deepEqual(refSelect.children.map(x=>x.value),['',propId]);
@@ -255,7 +259,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   assert.deepEqual(submissions[0].payload.reference,{propId,revision:pointer.revision,sha256:pointer.sha256});
   assert.equal(submissions[0].payload.propId,'new-bell-prop');
   assert.equal(submissions[0].payload.presentationProfile,'spirit-v2');
-  modalFixture.tools.children[0].click();
+  walk(modalFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
   modal=document.body.children[0];
   walk(modal,x=>x.tag==='input')[0].value='unreferenced-prop';
   walk(modal,x=>x.tag==='textarea')[0].value='새 등롱';
@@ -267,7 +271,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
    path.includes('propId=')?{prop:{...body.json.prop,scaleVariants:publishedScales.map(scalePercent=>({scalePercent,pixel:newMedia.pixel,spirit:newMedia.spirit}))}}:{props:[pointer]},
    actions:['generate','scale'],
    submit:async request=>{scaleRequests.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});}});
-  scaleFixture.tools.children[0].click();
+  walk(scaleFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
   modal=document.body.children[0];
   let scales=walk(modal,el=>el.type==='checkbox');
   assert.deepEqual(scales.map(x=>Number(x.value)),[100,90,80,70,60,50,40,30,20,10,5]);
@@ -352,7 +356,10 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   const select=get('button','전체 선택'),remove=get('button','선택 삭제 요청'),confirm=get('button','삭제 요청'),cancel=get('button','취소');
   const boxes=walk(removable.detail,x=>x.type==='checkbox');
   assert.deepEqual(boxes.map(x=>x.attributes['aria-label']),['점화 선택','불꽃 떨림 선택']);
-  assert.equal(remove.disabled,true);
+  assert.equal(remove.disabled,true);assert.equal(remove.hidden,true);
+  assert.ok(boxes.every(x=>x.hidden));
+  const adjust=walk(removable.detail,x=>x.attributes['aria-label']==='목록 편집')[0];
+  adjust.click();assert.ok(boxes.every(x=>!x.hidden));
   select.click();assert.equal(select.textContent,'전체 선택 해제');
   assert.deepEqual(boxes.map(x=>x.checked),[true,true]);
   select.click();assert.deepEqual(boxes.map(x=>x.checked),[false,false]);
@@ -370,7 +377,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   releasePending({accepted:true});await queued;
   const visible=walk(removable.detail,x=>x.tag==='ul'&&x.attributes['aria-label']==='프랍 애니메이션 목록')[0];
   assert.equal(visible.children.length,2);
-  assert.deepEqual(boxes.map(x=>x.checked),[false,false]);
+  assert.deepEqual(boxes.map(x=>x.checked),[false,false]);assert.ok(boxes.every(x=>x.hidden));
   assert.equal(walk(removable.detail,x=>x.textContent==='삭제 요청됨'&&x.hidden===false).length,2);
   assert.match(walk(removable.detail,x=>x.className==='meta prop-request-status')[0].textContent,/파일 동기화 후/);
   const allowed=await mount({propTab:'animation',actions:['generate','regenerate','animation']});

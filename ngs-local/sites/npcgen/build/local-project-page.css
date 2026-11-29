@@ -341,24 +341,40 @@ ul{padding:0;list-style:none}
 .prop-animation-selection{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
 .prop-animation-list{display:grid;gap:6px;list-style:none;padding:0;margin:0}
 .prop-animation-row{display:grid;grid-template-columns:auto minmax(96px,.35fr) minmax(0,1fr);align-items:start;gap:10px;padding:8px;border:1px solid var(--border);border-radius:9px}
+.prop-animation-row:not(:has(input:not([hidden]))){grid-template-columns:minmax(96px,.35fr) minmax(0,1fr)}
 .prop-animation-row-current{border-color:var(--primary)}
 .prop-animation-row input{margin:7px 0 0}
 .prop-animation-row-title{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;color:inherit}
 .prop-animation-row-preview{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
 .prop-animation-delete:not(:disabled){color:var(--destructive,#a22727)}
-@media(max-width:460px){.prop-animation-row{grid-template-columns:auto minmax(0,1fr)}.prop-animation-row-preview{grid-column:2}}
+@media(max-width:460px){.prop-animation-row{grid-template-columns:auto minmax(0,1fr)}.prop-animation-row-preview{grid-column:2}.prop-animation-row:not(:has(input:not([hidden]))){grid-template-columns:minmax(0,1fr)}.prop-animation-row:not(:has(input:not([hidden]))) .prop-animation-row-preview{grid-column:1}}
 .prop-animation-preview{display:grid;align-content:start;gap:6px;min-width:0}
 .prop-animation-preview>span:empty{display:none}
 .prop-animation-preview>span{border:1px solid var(--border);border-radius:9px;overflow:hidden;background:repeating-conic-gradient(#f2f2ec 0% 25%,#fffdf8 0% 50%) 50%/20px 20px}
 @media(max-width:540px){.prop-workspace-dialog{width:calc(100vw - 16px);padding:12px}}
 
 .concept-category-heading:has(>.category-roster-toolbar:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr)}
-.category-roster-toolbar:not([hidden]){display:flex;justify-content:space-between;align-items:center;gap:6px}
-.category-roster-actions{display:flex;align-items:center;gap:6px;margin-inline-start:auto;flex:none}
-.category-roster-delete>[hidden]{display:none}
-.category-roster-delete .prop-animation-delete{white-space:nowrap;font-size:.75rem;padding-inline:6px}
+.category-roster-toolbar:not([hidden]){display:flex;justify-content:space-between;align-items:center;gap:4px;min-width:0}
+.category-roster-actions{display:flex;align-items:center;gap:4px;margin-inline-start:auto;flex:none}
+.category-roster-delete{min-width:0}
+.category-roster-button{min-width:0;min-height:32px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--primary);font-family:inherit;font-weight:650;font-size:.8rem;line-height:1.25;cursor:pointer}
+.category-roster-button:hover:not(:disabled),
+.category-roster-button[aria-pressed=true]{background:var(--secondary);border-color:var(--primary)}
+.category-roster-button:disabled{opacity:.52;cursor:not-allowed}
+.category-roster-button.category-roster-create{background:#153f30;color:var(--card);border-color:#b88d3c}
+.category-roster-button.category-roster-create:hover:not(:disabled){background:#245442}
+.category-roster-delete .category-roster-button{color:var(--destructive);padding:3px 5px;overflow-wrap:anywhere}
 .category-roster-icon{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;padding:0;text-decoration:none;box-sizing:border-box}
-.cinematic-source-roster>.cinematic-search{margin-top:8px}
+:is(.category-roster-toolbar,.audio-playlist-actions,.prop-animation-selection) .category-roster-icon{width:32px;height:32px;padding:0}
+.audio-playlist-toolbar .category-roster-create{width:32px;height:32px}
+.audio-result>.audio-play{grid-column:2}
+.audio-delete.category-roster-button{color:var(--destructive);padding-inline:7px}
+.category-roster-filters{display:flex;gap:4px;align-items:center;margin-top:6px}
+.category-roster-filters select{min-width:0}
+.category-roster-import{flex:none}
+.category-roster-import .category-roster-button{padding:4px 6px;white-space:nowrap}
+.category-roster-toolbar .catalog-roster-edit-tools{gap:0}
+.npc-search.category-roster-search{display:block;margin:8px 0 0;font-family:inherit}
 .prop-workspace-dialog.cinematic-crop-dialog{width:max-content;max-width:calc(100vw - 2rem)}
 .cinematic-crop-viewport{max-width:100%;max-height:max(10rem,calc(100dvh - 15rem));overflow:auto;overscroll-behavior:contain}
 .cinematic-crop-frame{position:relative;overflow:hidden}

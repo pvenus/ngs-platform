@@ -1,7 +1,7 @@
 # Catalog roster edit mode
 
-The background, cinematic, prop and NPC rosters share one edit icon, separate row
-checkboxes, and a confirmation dialog. Checkboxes are hidden until edit mode.
+Cinematic scenes and their animation lists, background, props, NPC, maps, and assembly share one toolbar, row checkboxes, and a confirmation dialog.
+The left slot shows selected deletion only in edit mode. The right slot orders green create, edit and refresh icons, with an accessible label on each. The search input belongs on the next line without a duplicate visible label. Refresh rereads the published catalog, not the PDS sync queue. Checkboxes are hidden until edit mode.
 Selecting a checkbox does not navigate, and submitting a deletion does not
 remove a row optimistically. Once the canonical deletion is published and
 replicated, a normal list refresh removes its entry. A partial intake failure
@@ -11,8 +11,9 @@ The controller accepts a `deleteItem({id,title})` function from its authorized
 workspace. It does not accept paths from the user or infer what to delete. Only
 mount the controls when the folder deletion route for this type is truly ready.
 The read path, search state and normal selection are unchanged in read-only
-sessions. The background search uses the same label, input classes, layout,
-tokenization and scroll-anchor persistence as cinematic search.
+sessions. Background and cinematic scene search still use the same tokenization and scroll-anchor persistence.
+
+Do not invent delete or create capabilities to make a toolbar look complete. UI and title have no existing selection-delete flow; master concept uses grouped documents and detail operations; motion presets use detail conversion; the puzzle list comprises built-in demos. Standardize the supported catalog controls without replacing their detail actions. The audio layout keeps generation by category and track actions in the playlist; its selection controls appear only after edit, and the same checkboxes support both selection playback and deletion. Prop animation keeps its existing atomic batch request and shows checkboxes only after edit.
 
 ## Physical scope
 

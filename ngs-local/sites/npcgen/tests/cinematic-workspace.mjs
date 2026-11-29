@@ -200,7 +200,7 @@ test('prop-style scene controls create a single original and add only versions o
  const [left,right]=toolbar.tools.children;
  assert.equal(left.className,'category-roster-delete');
  assert.equal(right.className,'category-roster-actions');
- const plus=right.children[0];assert.equal(plus.className,'npc-one-stop-trigger');
+ const plus=right.children[0];assert.match(plus.className,/category-roster-create/);
  assert.equal(left.children[0].textContent,'선택 삭제');assert.equal(left.children[0].hidden,true);
  walk(right,x=>x.attrs['aria-label']==='목록 편집')[0].click();
  assert.equal(left.children[0].hidden,false);assert.equal(left.children[0].disabled,true);
@@ -209,11 +209,17 @@ test('prop-style scene controls create a single original and add only versions o
  assert.equal(search.attrs['aria-label'],'장면 검색');
  const refresh=walk(toolbar.tools,x=>x.attrs['aria-label']==='목록 새로고침')[0];
  assert.equal(refresh.tag,'a');assert.equal(refresh.children[0].attrs['aria-hidden'],'true');
- const refreshQuery=new URL(refresh.href,'http://localhost').searchParams;
+ const refreshQuery=new URL(refresh.attrs.href,'http://localhost').searchParams;
  assert.equal(refreshQuery.get('cineSource'),sourceSha256);
  assert.equal(refreshQuery.get('cineTab'),'animations');
  assert.equal(refreshQuery.get('item'),id);
- assert.equal(walk(toolbar.detail,x=>x.attrs['aria-label']==='목록 새로고침').length,0);
+ const nestedRefresh=walk(toolbar.detail,x=>x.attrs['aria-label']==='목록 새로고침');
+ assert.equal(nestedRefresh.length,1);
+ assert.equal(new URL(nestedRefresh[0].attrs.href,'http://localhost').searchParams.get('item'),id);
+ const listSearch=walk(toolbar.detail,x=>x.attrs['aria-label']==='애니메이션 검색')[0];
+ assert.match(listSearch.className,/category-roster-search/);
+ assert.equal(listSearch.parentElement.children[1],listSearch);
+ assert.equal(listSearch.parentElement.children[0].children[0].textContent,'애니메이션');
  const basic=await mount({source:sourceSha256,panel:'source'});
  assert.equal(walk(basic.detail,x=>x.tag==='img').length,1);
  assert.match(walk(basic.detail,x=>x.tag==='img')[0].src,new RegExp(sourceSha256));
@@ -269,7 +275,7 @@ test('prop-style scene controls create a single original and add only versions o
  animationSearch.value='';animationSearch.events.input();
  assert.deepEqual(animationRows.map(x=>x.hidden),[false,false]);
  const modify=walk(rightActions,x=>x.attrs['aria-label']==='목록 편집')[0];modify.click();
- assert.equal(walk(rightActions,x=>x.attrs['aria-label']==='애니메이션 추가')[0].className,'npc-one-stop-trigger');
+ assert.match(walk(rightActions,x=>x.attrs['aria-label']==='애니메이션 추가')[0].className,/category-roster-create/);
  assert.equal(leftActions.children[0].textContent,'선택 삭제');
  assert.ok(boxes.every(x=>!x.hidden));
  const remove=walk(versions.detail,x=>x.textContent==='선택 삭제')[0];assert.ok(remove.disabled);

@@ -10,7 +10,49 @@ export async function submitCatalogSelections(rows,submitOne){
  return {accepted,failed};
 }
 
-/** Top-level catalog action row. Nested rosters keep their compact action group. */
+const icons=Object.freeze({
+ create:'M12 5v14M5 12h14',
+ edit:'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',
+ refresh:'M20 4v5h-5m5 0a8 8 0 1 0 .5 5',
+});
+function decorateIcon(control,label,shape){
+ const doc=control.ownerDocument,ns='http://www.w3.org/2000/svg';
+ const icon=doc.createElementNS(ns,'svg'),path=doc.createElementNS(ns,'path');
+ for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'17',height:'17',fill:'none',stroke:'currentColor',
+  'stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(key,value);
+ path.setAttribute('d',shape);icon.append(path);control.replaceChildren(icon);
+ control.setAttribute('aria-label',label);control.title=label;
+ return control;
+}
+export function styleCategoryCreate(control,label){
+ control.classList.add('category-roster-button','category-roster-icon','category-roster-create');
+ return decorateIcon(control,label,icons.create);
+}
+export function styleCategoryEdit(control){
+ control.classList.add('category-roster-button','category-roster-icon');
+ control.setAttribute('aria-pressed','false');
+ return decorateIcon(control,'목록 편집',icons.edit);
+}
+export function styleCategoryRefresh(control){
+ control.classList.add('category-roster-button','category-roster-icon');
+ return decorateIcon(control,'목록 새로고침',icons.refresh);
+}
+export function appendCategoryRefresh(tools,href){
+ const control=el(tools.ownerDocument,'a');
+ control.setAttribute('href',href);
+ tools.append(styleCategoryRefresh(control));
+ return control;
+}
+export function mountCategorySearch(items,query,label,signal){
+ query.classList.add('npc-search','category-roster-search');
+ query.setAttribute('aria-label',label);
+ const previous=items.previousElementSibling;
+ (previous?.classList.contains('catalog-roster-edit-status')?previous:items).before(query);
+ signal?.addEventListener('abort',()=>query.remove(),{once:true});
+ return query;
+}
+
+/** Top-level catalog action row. Nested rosters opt in without changing delete rules. */
 export function mountCategoryRosterToolbar(tools){
  const doc=tools.ownerDocument;
  const destructive=el(doc,'span','category-roster-delete'),actions=el(doc,'span','category-roster-actions');
@@ -27,13 +69,9 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
  const create=(...args)=>el(doc,...args);
  const controls=create('span','catalog-roster-edit-tools');
  const toggle=create('button','prop-control catalog-roster-edit-trigger');toggle.type='button';
- const aria='목록 편집';toggle.title=aria;toggle.setAttribute('aria-label',aria);toggle.setAttribute('aria-pressed','false');
- const ns='http://www.w3.org/2000/svg',icon=doc.createElementNS(ns,'svg'),path=doc.createElementNS(ns,'path');
- icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','17');icon.setAttribute('height','17');
- icon.setAttribute('aria-hidden','true');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');
- icon.setAttribute('stroke-width','1.8');icon.setAttribute('stroke-linecap','round');icon.setAttribute('stroke-linejoin','round');
- path.setAttribute('d','M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z');icon.append(path);toggle.append(icon);
- const remove=create('button','prop-control prop-animation-delete');remove.type='button';remove.hidden=true;
+ if(deleteTools)styleCategoryEdit(toggle);
+ else{decorateIcon(toggle,'목록 편집',icons.edit);toggle.setAttribute('aria-pressed','false');}
+ const remove=create('button','prop-control prop-animation-delete');remove.type='button';remove.hidden=true;if(deleteTools)remove.classList.add('category-roster-button');
  const notice=create('p','meta catalog-roster-edit-status');notice.hidden=true;notice.setAttribute('role','status');
  controls.append(toggle);(deleteTools??controls).append(remove);tools.append(controls);tools.hidden=false;items.before(notice);
 

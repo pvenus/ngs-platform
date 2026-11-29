@@ -40,7 +40,11 @@ test('a normal move outside the portal does not warp',()=>{
 
 function fakeDom(t){
  class Element extends EventTarget{
-  constructor(tag){super();this.tag=tag;this.children=[];this.attrs={};this.style={};this.dataset={};}
+  constructor(tag){super();this.tag=tag;this.children=[];this.attrs={};this.style={};this.dataset={};
+   this.classList={add:(...names)=>{this.className=[this.className,...names].filter(Boolean).join(' ');},remove(){}};
+  }
+  get ownerDocument(){return globalThis.document;}
+  before(...nodes){if(this.parent){for(const n of nodes)n.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this),0,...nodes);}}
   append(...children){for(const child of children){child.remove();child.parent=this;this.children.push(child);}}
   replaceChildren(...children){for(const x of this.children)x.parent=null;this.children=[];this.append(...children);}
   remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null;}}
@@ -73,7 +77,7 @@ test('New Map uses one modal, retains a closed draft, and never submits from ope
  const data={getItem:k=>draft.get(k),setItem:(k,v)=>draft.set(k,v)};
  await mountMapWorkspace({items,detail,tools,projectId:'binari',enabled:true,navigate:()=>'/map',signal:signal.signal,storage:data,
   request:async url=>url.includes('background')?{backgrounds:[]}:{maps:[]},submit:async()=>{requests++;}});
- const root=[...detail.children],opener=tools.children[0];
+ const root=[...detail.children],opener=tools.descendants().find(n=>n.attrs['aria-label']==='새 맵');
  assert.equal(opener.attrs['aria-label'],'새 맵');
  assert.equal(body.children.length,0);
  opener.onclick();opener.onclick();
@@ -315,7 +319,7 @@ test('new map form requires explicit start and collision policy and sends groupe
   getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
   request:async path=>path.includes('background')?{backgrounds}:{maps:[]},
   submit:async packet=>{posts.push(packet);return Response.json({status:'queued',queueId:'ngs.local.15d60410-3f24-480d-9072-cd51f3d2a006'},{status:202});}});
- tools.children[0].onclick();
+ tools.descendants().find(n=>n.attrs['aria-label']==='새 맵').onclick();
  const find=label=>body.descendants().find(n=>n.textContent===label);
  const field=label=>find(label).children[0];
  const change=(label,value,event='onchange')=>{const input=field(label);input.value=value;input[event]();};

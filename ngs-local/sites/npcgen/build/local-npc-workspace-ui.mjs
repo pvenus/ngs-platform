@@ -1,4 +1,4 @@
-import {mountCatalogRosterEdit} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
 import {animationRegenerateType,motionSelectionOf,npcAnimationRegenerateRequest,
@@ -459,9 +459,21 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
  listPane.classList.add('npc-roster-list');
  detail.classList.add('npc-detail');
  listPane.querySelector('h3').textContent='NPC';
- const edit=mountCatalogRosterEdit({items,tools:listTools,modalOwner:workspace,deleteItem,signal});
- if(projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function')
-  mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true});
+ const toolbar=mountCategoryRosterToolbar(listTools);
+ if(projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'){
+  const add=mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:toolbar.actions});
+  if(add)styleCategoryCreate(add,add.title);
+ }
+ const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,deleteItem,signal});
+ const refreshControl=appendCategoryRefresh(toolbar.actions,location.href);
+ let refreshBusy=false;
+ refreshControl.addEventListener('click',async event=>{
+  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();if(refreshBusy)return;
+  refreshBusy=true;refreshControl.setAttribute('aria-busy','true');
+  try{await refreshRoster();}catch{if(!signal.aborted)note('NPC 목록을 갱신하지 못했습니다.',true);}
+  finally{refreshBusy=false;refreshControl.removeAttribute('aria-busy');}
+ },{signal});
  const heading=workspace.querySelector('.project-content-heading');
  workspace.querySelector('.npc-hierarchy-nav')?.remove();
  listPane.querySelector('.npc-search-label')?.remove();
@@ -470,8 +482,7 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
  heading.after(hierarchy);
  const query=nodeOf('input','npc-search');
  query.type='search';query.id='npc-search';query.placeholder='이름이나 역할 검색';
- const control=nodeOf('label','npc-search-label','인물 검색');control.htmlFor=query.id;
- items.before(control,query);
+ mountCategorySearch(items,query,'인물 검색',signal);
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
  const chapter=search.get('npcChapter')??'all';
  let selected='',disposeMedia=()=>{},replacementAction=null;

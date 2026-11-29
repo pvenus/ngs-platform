@@ -1,6 +1,6 @@
 import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,mapUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
-import {mountCatalogRosterEdit} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {orderedMapChain} from './map-warp.mjs';
 import {mountAssemblyActor,rearAvatar} from './assembly-actor.mjs';
 import {decorationsLoader,decorationBox,paintDecoration,renderMapDecorations,decorationZOrder,propImageVariantArt,propPlacementScaleOptions,defaultPropPlacementScale,missingDecorationImage} from './assembly-sprite-layout.mjs';
@@ -114,15 +114,16 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  const opener=button('+',openNew,'npc-one-stop-trigger');
  opener.setAttribute('aria-label','새 맵');opener.title='새 맵';opener.disabled=!enabled||!submit;
  let modal=null,editor=null,editorAbort=null;
- tools.replaceChildren(opener);tools.hidden=false;
- const edit=signal&&mountCatalogRosterEdit({items,tools,deleteItem,signal});
+ const toolbar=mountCategoryRosterToolbar(tools);
+ toolbar.actions.append(styleCategoryCreate(opener,'새 맵'));
+ const edit=signal&&mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem,signal});
+ appendCategoryRefresh(toolbar.actions,navigate(item?{item}:{}));
  const roKey='ngs:map-roster:v1:'+projectId,search=el('input',undefined,'npc-search cinematic-search');
  let rosterState={};
  try{rosterState=JSON.parse(storage.getItem(roKey))??{};}catch{}
  search.type='search';search.id='map-search';search.maxLength=120;search.placeholder='맵 이름 검색';
  search.value=typeof rosterState.query==='string'?rosterState.query.slice(0,120):'';
- const searchLabel=el('label','맵 검색','npc-search-label');searchLabel.htmlFor=search.id;
- items.before?.(searchLabel,search);
+ mountCategorySearch(items,search,'맵 검색',signal);
  const remember=()=>{try{storage.setItem(roKey,JSON.stringify({query:search.value,top:Number(items.scrollTop)||0}));}catch{}};
  const normalize=v=>v.normalize('NFC').trim().toLocaleLowerCase();
  function renderRoster(top){
@@ -147,7 +148,7 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  showDetail();
  let refreshing=false,timer=null;
  if(signal){
-  signal.addEventListener('abort',()=>{clearInterval(timer);editorAbort?.abort();remember();searchLabel.remove();search.remove();
+  signal.addEventListener('abort',()=>{clearInterval(timer);editorAbort?.abort();remember();
    detail.classList?.remove('npc-detail','prop-detail');listOwners?.classList.remove('npc-roster-list','prop-roster');},{once:true});
   timer=setInterval(async()=>{
    if(refreshing||signal.aborted||globalThis.document?.hidden)return;

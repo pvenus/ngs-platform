@@ -1,3 +1,4 @@
+import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
 import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
@@ -553,14 +554,15 @@ async function loadWorkspace(search){
    art.replaceChildren(image);
   }else art.textContent=row.name.slice(0,2);
  }
- function renderList(rows){
-  const list=[];
+ function renderList(rows,query=''){
+  const list=[],term=query.trim().normalize('NFC').toLocaleLowerCase();
   for(const row of rows??[]){
+   if(term&&!String(row.label).normalize('NFC').toLocaleLowerCase().includes(term))continue;
    const entry=nodeOf('li'),link=nodeOf('a','request-item',row.label);
    link.href=next({item:row.id});if(item===row.id)link.setAttribute('aria-current','page');
    entry.append(link);list.push(entry);
   }
-  if(!list.length)list.push(nodeOf('li','meta','게시된 항목이 없습니다.'));
+  if(!list.length)list.push(nodeOf('li','meta',term?'검색 결과가 없습니다.':'게시된 항목이 없습니다.'));
   items.replaceChildren(...list);
  }
  function renderMotionPreset(selected,preset,itemRows){
@@ -654,10 +656,27 @@ async function loadWorkspace(search){
    }catch{if(!signal.aborted)view.replaceChildren(nodeOf('p','meta error','파일을 읽지 못했습니다.'));}
   }
  }
+ let genericQuery,genericRows=[];
  async function displayWorkspace(data){
   if(signal.aborted)return;
-  renderList(data.items);
-  if(conceptActions){listToolbar.replaceChildren(conceptActions.trigger('add',{groups:data.groups??[]}));listToolbar.hidden=false;}
+  genericRows=data.items;
+  if(['concept','motion-presets'].includes(tab)){
+   const toolbar=mountCategoryRosterToolbar(listToolbar);
+   if(conceptActions)toolbar.actions.append(styleCategoryCreate(conceptActions.trigger('add',{groups:data.groups??[]}),'마스터 컨셉 추가'));
+   appendCategoryRefresh(toolbar.actions,next({item,file}));
+   if(!genericQuery){
+    genericQuery=nodeOf('input');genericQuery.type='search';genericQuery.maxLength=120;
+    genericQuery.placeholder=label+' 검색';
+    const key='ngs:catalog-search:'+projectId+':'+tab;
+    try{genericQuery.value=sessionStorage.getItem(key)??'';}catch{}
+    mountCategorySearch(items,genericQuery,label+' 검색',signal);
+    genericQuery.addEventListener('input',()=>{
+     try{sessionStorage.setItem(key,genericQuery.value);}catch{}
+     renderList(genericRows,genericQuery.value);
+    },{signal});
+   }
+  }
+  renderList(genericRows,genericQuery?.value);
   await renderDetail(data);
  }
  async function readWorkspace(){
@@ -766,10 +785,11 @@ async function loadWorkspace(search){
    items.parentElement.classList.add('npc-roster-list');
    detail.classList.add('npc-detail','puzzle-detail');
    const search=nodeOf('input','npc-search');search.id='puzzle-search';search.type='search';search.placeholder='퍼즐 이름 검색';search.maxLength=120;
-   const searchLabel=nodeOf('label','npc-search-label','퍼즐 검색');searchLabel.htmlFor=search.id;
+   const toolbar=mountCategoryRosterToolbar(listToolbar);
+   appendCategoryRefresh(toolbar.actions,next(item?{item}:{}));
    const searchKey='ngs:puzzle-search:'+projectId;
    try{search.value=sessionStorage.getItem(searchKey)??'';}catch{}
-   items.before(searchLabel,search);
+   mountCategorySearch(items,search,'퍼즐 검색',signal);
    const draw=()=>{
     const term=search.value.trim().normalize('NFC').toLocaleLowerCase();
     const rows=choices.filter(([,title])=>title.normalize('NFC').toLocaleLowerCase().includes(term)).map(([key,name,badge])=>{
@@ -780,7 +800,7 @@ async function loadWorkspace(search){
     items.replaceChildren(...(rows.length?rows:[nodeOf('li','meta',term?'검색 결과가 없습니다.':'등록된 퍼즐이 없어요.')]));
    };
    search.addEventListener('input',()=>{try{sessionStorage.setItem(searchKey,search.value);}catch{}draw();},{signal});
-   signal.addEventListener('abort',()=>{search.remove();searchLabel.remove();},{once:true});draw();
+   draw();
    const current=choices.find(([key])=>key===item);
    const header=nodeOf('header','npc-detail-heading'),identity=nodeOf('div','prop-identity');
    identity.append(nodeOf('h3','',current?.[1]??'퍼즐 설계'));

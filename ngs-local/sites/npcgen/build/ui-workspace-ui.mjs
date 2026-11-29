@@ -1,3 +1,4 @@
+import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {uiPath,uiGenerate,uiImport,uiSchemas,uiKind,uiMaxPng,validUiRequest} from './ui-asset-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -22,7 +23,12 @@ export async function mountUiWorkspace({items,detail,tools,projectId,item,reques
   }),...(rows.length?[]:[e('li','게시된 UI 리소스가 없습니다.','meta')]));
  }
  search.addEventListener('input',render);type.addEventListener('change',render);render();
- tools.hidden=false;tools.replaceChildren(search,type);
+ const toolbar=mountCategoryRosterToolbar(tools);
+ mountCategorySearch(items,search,'UI 이름 검색',signal);
+ const filters=e('div',undefined,'category-roster-filters');
+ type.classList.add('npc-search');filters.append(type);items.before(filters);
+ signal.addEventListener('abort',()=>filters.remove(),{once:true});
+ const goRefresh=()=>appendCategoryRefresh(toolbar.actions,navigate(item?{item}:{}));
  const row=assets.find(a=>a.id===item);
  if(row){
   const safeUrl=get({id:row.id,sha256:row.sha256});
@@ -30,7 +36,7 @@ export async function mountUiWorkspace({items,detail,tools,projectId,item,reques
   const download=e('a','PNG 다운로드');download.href=safeUrl;download.download=row.kind+'.png';
   detail.replaceChildren(e('h3',row.title),e('p',label(row.kind)+' · '+row.width+' × '+row.height+' · '+(row.origin==='manual'?'수동 등록':'ImageGen'),'meta'),image,download,status);
  }else detail.replaceChildren(e('h3','UI 제작'),e('p','타이틀 로고와 버튼을 개별 투명 PNG 리소스로 관리합니다.','meta'),status);
- if(!submit)return;
+ if(!submit){goRefresh();return;}
  const show=manual=>{
   const dialog=e('dialog');const form=e('form');form.append(e('h3',manual?'UI PNG 수동 등록':'UI 이미지 생성 요청'));
   const kind=e('select');for(const v of ['logo','button']){const o=e('option',label(v));o.value=v;kind.append(o);}
@@ -67,6 +73,10 @@ export async function mountUiWorkspace({items,detail,tools,projectId,item,reques
   });
   dialog.showModal();title.focus();
  };
- tools.append(btn('+ 생성 요청',()=>show(false)));
- if(stage)tools.append(btn('PNG 등록',()=>show(true)));
+ toolbar.actions.append(styleCategoryCreate(btn('',()=>show(false)),'UI 이미지 생성'));
+ goRefresh();
+ if(stage){
+  const slot=e('span',undefined,'category-roster-import'),upload=btn('PNG 등록',()=>show(true));
+  upload.classList.add('category-roster-button');slot.append(upload);filters.append(slot);
+ }
 }

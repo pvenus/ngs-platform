@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,styleCategoryEdit} from './catalog-roster-edit.mjs';
 import {propPayload,propTypes,propSpiritProfile,propWorkspacePath,propSlug,propScalePercents,validPropGenerateReference,validPropPayload} from './prop-workspace-contract.mjs';
 import {propPackageMediaLimit} from './prop-package-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -103,11 +103,10 @@ function animationPreview(clip,lane,signal){
 function mountPropRoster({items,rows,item,sectionUrl,edit,signal}){
  const storageKey='ngs:prop-roster:v1:binari',search=node('input',null,'npc-search');
  search.type='search';search.id='prop-search';search.placeholder='프랍 이름 또는 ID 검색';search.maxLength=120;
- const label=node('label','프랍 검색','npc-search-label');label.htmlFor=search.id;
  let saved;
  try{saved=globalThis.sessionStorage.getItem(storageKey);saved=saved?JSON.parse(saved):null;}catch{}
  search.value=typeof saved?.query==='string'?saved.query.slice(0,120):'';
- items.before(label,search);
+ mountCategorySearch(items,search,'프랍 검색',signal);
  const visible=new Map();
  const normalize=text=>String(text??'').normalize('NFC').toLocaleLowerCase();
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
@@ -142,7 +141,7 @@ function mountPropRoster({items,rows,item,sectionUrl,edit,signal}){
  search.addEventListener('input',()=>{render();remember();},{signal});
  items.addEventListener('scroll',remember,{passive:true,signal});
  globalThis.addEventListener?.('pagehide',remember,{signal});
- signal.addEventListener('abort',()=>{remember();label.remove();search.remove();},{once:true});
+ signal.addEventListener('abort',()=>{remember();},{once:true});
 }
 
 export async function mountPropWorkspace({items,detail,tools,item,propTab,propAnimation,navigate,request,submit,removeAnimations,actions=[],signal,deleteItem}){
@@ -156,12 +155,14 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  const data=await request(api({}));
  if(signal?.aborted)return;
  if(!Array.isArray(data?.props))throw Error('PROP_WORKSPACE_INVALID');
+ const toolbar=mountCategoryRosterToolbar(tools);
  if(can('generate')){
   const add=node('button','+','npc-one-stop-trigger');add.type='button';
   add.setAttribute('aria-label','프랍 생성');add.title='프랍 생성';
-  add.addEventListener('click',()=>open('generate'));tools.replaceChildren(add);tools.hidden=false;
+  add.addEventListener('click',()=>open('generate'));toolbar.actions.append(styleCategoryCreate(add,'프랍 생성'));
  }
- const edit=mountCatalogRosterEdit({items,tools,deleteItem,signal});
+ const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem,signal});
+ appendCategoryRefresh(toolbar.actions,sectionUrl(item??'',tab,propAnimation));
  const rows=data.props;
  mountPropRoster({items,rows,item,sectionUrl,edit,signal});
  if(!item||!propSlug(item)||!rows.some(row=>row.propId===item)){
@@ -320,28 +321,38 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   list.setAttribute('aria-label','프랍 애니메이션 목록');
   const all=node('button','전체 선택','prop-control'),remove=node('button','선택 삭제 요청','prop-control prop-animation-delete');
   const count=node('span',null,'meta');count.setAttribute('role','status');
-  all.type=remove.type='button';
-  controls.append(all,remove,count);panel.append(controls,list);
+  const editable=styleCategoryEdit(node('button',null,'prop-control'));
+  all.type=remove.type=editable.type='button';
+  all.classList.add('category-roster-button');remove.classList.add('category-roster-button');
+  controls.append(editable,remove,all,count);panel.append(controls,list);
   const checked=new Set(),queued=new Set(),rows=new Map();
   const removable=typeof removeAnimations==='function';
-  let deleting=false;
+  let deleting=false,editing=false;
+  editable.hidden=!removable;
   function update(){
    const selectable=clips.filter(x=>!queued.has(x.id));
+   editable.disabled=deleting;
+   editable.setAttribute('aria-pressed',String(editing));
+   all.hidden=remove.hidden=count.hidden=!editing;
    all.disabled=deleting||selectable.length===0;
    all.textContent=selectable.length&&selectable.every(x=>checked.has(x.id))?'전체 선택 해제':'전체 선택';
-   remove.disabled=!removable||deleting||checked.size===0||checked.size>30;
+   remove.disabled=!editing||!removable||deleting||checked.size===0||checked.size>30;
    count.textContent=checked.size+'개 선택'+(checked.size>30?' · 한 번에 30개까지 제거할 수 있습니다.':'');
    for(const [id,{check,badge}] of rows){
-    check.checked=checked.has(id);check.disabled=deleting||queued.has(id);
+    check.hidden=!editing;check.checked=checked.has(id);check.disabled=deleting||queued.has(id);
     badge.hidden=!queued.has(id);
    }
   }
-  if(!removable)remove.title='현재 삭제 요청을 접수할 수 없습니다.';
+  editable.addEventListener('click',()=>{
+   if(!removable||deleting||signal?.aborted)return;
+   editing=!editing;if(!editing)checked.clear();
+   update();
+  });
   for(const clip of clips){
    const row=node('li',null,'prop-animation-row'),check=node('input'),link=node('a',null,'prop-animation-row-title');
    check.type='checkbox';check.setAttribute('aria-label',clip.title+' 선택');
    check.addEventListener('change',()=>{
-    if(deleting||queued.has(clip.id)||signal?.aborted)return;
+    if(!editing||deleting||queued.has(clip.id)||signal?.aborted)return;
     if(check.checked)checked.add(clip.id);else checked.delete(clip.id);
     update();
    });
@@ -355,7 +366,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    row.append(check,link,pair);list.append(row);rows.set(clip.id,{check,badge});
   }
   all.addEventListener('click',()=>{
-   if(signal?.aborted||all.disabled)return;
+   if(!editing||signal?.aborted||all.disabled)return;
    const active=clips.filter(x=>!queued.has(x.id)),clear=active.every(x=>checked.has(x.id));
    for(const {id} of active){if(clear)checked.delete(id);else checked.add(id);}
    update();
@@ -390,12 +401,13 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     if(signal?.aborted)return;
     if(result?.accepted!==true)throw Error('PROP_ANIMATION_DELETE_NOT_CONFIRMED');
     for(const id of animationIds){queued.add(id);checked.delete(id);}
+    if(!checked.size)editing=false;
     pageStatus.textContent=animationIds.length+'개 삭제 요청을 접수했습니다. 파일 동기화 후 목록에 반영됩니다.';
    }catch{
     if(!signal?.aborted)pageStatus.textContent='삭제 요청 접수를 확인하지 못했습니다. 애니메이션 목록은 그대로입니다.';
    }finally{
     deleting=false;
-    if(!signal?.aborted){update();if(!remove.disabled)remove.focus();else if(!all.disabled)all.focus();}
+    if(!signal?.aborted){update();if(!editing)editable.focus();else if(!remove.disabled)remove.focus();else if(!all.disabled)all.focus();}
    }
   });
  }
