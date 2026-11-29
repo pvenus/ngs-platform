@@ -195,7 +195,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   const badges=make('div',null,'npc-character-badges');badges.append(make('span','원본 1장'),make('span','애니메이션 '+(sequences.length+clips.length)+'개'));
   title.append(make('h3',sceneLabel(selected)),badges);
   const tabs=make('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','시네마틱 상세 영역');
-  const options=[['source','배경 이미지'],['animations','애니메이션']];
+  const options=[['source','원본 이미지'],['animations','애니메이션']];
   const links=options.map(([key,name],i)=>{
    const a=make('a',name);a.id='cinematic-tab-'+key;a.href=go({cineTab:key});
    a.setAttribute('role','tab');a.setAttribute('aria-controls','cinematic-tab-panel');a.setAttribute('aria-selected',String(key===tab));a.tabIndex=key===tab?0:-1;
