@@ -107,10 +107,10 @@ function authoredValue(value,depth=0){
 }
 
 export const npcPortraitCompass=Object.freeze(['nw','n','ne','w','center','e','sw','s','se']);
-const portraitReferenceLabels={portrait:'원본','pixel-source':'픽셀 처리용 원본',pixel:'픽셀'};
+const portraitReferenceLabels={portrait:'원본',quarter:'원본 축소','pixel-source':'픽셀 처리용 원본',pixel:'픽셀 후처리'};
 const portraitPoseLabels={representative:'대표',idle:'아이들',combat:'전투'};
 const portraitOrder=['representative','idle','combat'];
-const portraitReferenceOrder=['portrait','pixel-source','pixel'];
+const portraitReferenceOrder=['portrait','quarter','pixel-source','pixel'];
 
 export function groupNpcPortraits(assets){
  const folders=new Map();
@@ -130,10 +130,11 @@ export function groupNpcPortraits(assets){
   const original=folders.get(pose),name=original.get('portrait')?.get('center')?.portraitName,references=portraitReferenceOrder.filter(ref=>original.has(ref))
    .map(ref=>({type:ref,cells:original.get(ref)}));
   const visible=pose==='representative'?references.filter(ref=>ref.type==='portrait'):references;
+  const production=visible.some(ref=>[...ref.cells.values()].some(asset=>asset.production));
   const pixel=visible.find(ref=>ref.type==='pixel');
   const raw=visible.find(ref=>ref.type==='portrait');
-  return {pose,...(name?{name}:{}),defaultReference:pose==='representative'?'portrait':(pixel??raw??visible[0]).type,
-          references:visible,pixelAvailable:pose!=='representative'&&Boolean(pixel)};
+  return {pose,...(name?{name}:{}),defaultReference:pose==='representative'||production?'portrait':(pixel??raw??visible[0]).type,
+          references:visible,production,pixelAvailable:pose!=='representative'&&Boolean(pixel)};
 
  });
 }
@@ -240,7 +241,7 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false}={}){
- const folders=groupNpcPortraits((data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait')));
+ const folders=groupNpcPortraits((data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true)));
  const row=nodeOf('div','npc-one-stop-roster-heading');
  const tabs=nodeOf('div','npc-portrait-pose-tabs');
  if(portraitActions){
@@ -275,7 +276,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
  function select(index,moveFocus=false){
   if(index===current){if(moveFocus)buttons[index].focus();return;}
   current=index;
-  const {pose,name,references,defaultReference,pixelAvailable}=folders[index];
+  const {pose,name,references,defaultReference,pixelAvailable,production}=folders[index];
   poses.set(data.npc.id,pose);
   buttons.forEach((button,i)=>{
    button.setAttribute('aria-selected',String(i===index));button.tabIndex=i===index?0:-1;
@@ -326,12 +327,13 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   }
   const prior=variants.get(preferenceKey);
   const selected=references.some(ref=>ref.type===prior)?prior:defaultReference;
-  if(references.length>1){
+  if(references.length>1||production){
    const picker=nodeOf('select','npc-portrait-reference');
    picker.setAttribute('aria-label',folderLabel+' 포트레이트 형식');
-   for(const ref of references){
-    const label=portraitReferenceLabels[ref.type]+(!pixelAvailable?' · 픽셀 미게시':'');
-    const option=nodeOf('option','',label);option.value=ref.type;picker.append(option);
+   const options=production?['portrait','quarter','pixel']:references.map(ref=>ref.type);
+   for(const type of options){
+    const available=references.some(ref=>ref.type===type),label=portraitReferenceLabels[type]+(available?'':' · 미게시');
+    const option=nodeOf('option','',label);option.value=type;option.disabled=!available;picker.append(option);
    }
    picker.value=selected;picker.addEventListener('change',()=>show(picker.value));header.append(picker);
   }else{

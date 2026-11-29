@@ -113,7 +113,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v4';
+const detailCacheView='npc-workspace.native-dynamic.v5';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -254,6 +254,14 @@ function eightPicture(npc,source,d){
  if(!center||item?.sourceSha256!==center.asset.slice(0,64)||!mediaAsset(item?.assetId,'.png'))return null;
  return {asset:item.assetId,path:'npcs/'+npc.id+'/assets/portraits/eight-way/'+source+'/'+d+'.png',ext:'.png'};
 }
+const productionVariants={original:'portrait',quarter:'quarter',pixel:'pixel'};
+function productionPicture(npc,key,d,stage){
+ if(!['center',...direction].includes(d)||!Object.hasOwn(productionVariants,stage))return null;
+ const center=namedPicture(npc,key),item=npc.portraitProduction?.[key]?.[d]?.[stage];
+ if(!center||!item?.officialRequestId||item.officialRequestId!==npc.namedPortraits[key].officialRequestId||
+     !mediaAsset(item.assetId,'.png')||!Number.isSafeInteger(item.width)||!Number.isSafeInteger(item.height))return null;
+ return {asset:item.assetId,path:'npcs/'+npc.id+'/assets/portraits/production/'+key+'/'+d+'/'+stage+'.png',ext:'.png',width:item.width,height:item.height};
+}
 async function detail(project,npc,markPartial){
  const np=npc.id,[planning,materialized]=await Promise.all([planningDocuments(project,npc,markPartial),mediaInventory(project,np)]);
  const portraits=[],portraitReferences=[],eightWayReferences=[];
@@ -264,7 +272,15 @@ async function detail(project,npc,markPartial){
   portraitReferences.push(reference);
   eightWayReferences.push({id:'named-'+key,name:reference.name,sha256:binding.asset.slice(0,64)});
   portraits.push({id:locator,label:binding.name,posePreset:'named-'+key,portraitKey:key,portraitName:binding.name,
-   referenceType:'portrait',direction:'center',url:reference.url});
+   referenceType:'portrait',direction:'center',production:Object.hasOwn(npc.portraitProduction??{},key),url:reference.url});
+  for(const d of ['center',...direction])for(const [stage,ref] of Object.entries(productionVariants)){
+   const produced=productionPicture(npc,key,d,stage);
+   if(!produced)continue;
+   if(!materialized(produced)){markPartial();continue;}
+   const short=['portrait-production',key,d,stage].join('/');
+   portraits.push({id:short,label:binding.name,posePreset:'named-'+key,portraitKey:key,portraitName:binding.name,
+    referenceType:ref,direction:d,production:true,width:produced.width,height:produced.height,url:url(np,short,produced)});
+  }
  }
  for(const pos of pose)for(const ref of Object.keys(portraitSlots)){
   const locator=['portrait',pos,ref].join('/');
@@ -320,6 +336,7 @@ async function detail(project,npc,markPartial){
 async function media(project,npc,locator,sha256,mediaCache=false){
  const fields=locator.split('/'),[kind,pos,a,b,c,d]=fields;
  let source;
+ if(kind==='portrait-production'&&fields.length===4)source=productionPicture(npc,pos,a,b);
  if(kind==='eight-way'&&fields.length===3)source=eightPicture(npc,pos,a);
  if(kind==='named-portrait'&&fields.length===2)source=namedPicture(npc,pos);
  if(kind==='portrait'&&fields.length===3)source=picture(npc,pos,a);

@@ -1,3 +1,4 @@
+import {productionSchema} from './portrait-production-contract.mjs';
 import {eightSchema,eightType,validateEight} from './portrait-eight-contract.mjs';
 import {namedPortraitSchema,namedPortraitType,namedPortraitKeyPattern,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
@@ -26,7 +27,7 @@ export function namedPortraitAction(data,owner,submit,intakes){
   name.maxLength=100;name.placeholder='예: 전투';
   key.maxLength=48;key.pattern=namedPortraitKeyPattern.slice(1,-1);key.placeholder='예: combat';key.autocapitalize='off';key.spellcheck=false;
   requirements.maxLength=3500;requirements.rows=6;requirements.placeholder='예: 대표 이미지의 복장을 유지하되 검을 낮게 들고 방어 자세를 취합니다.';
-  const note=el('p','기획 문서를 먼저 만들고, 그 기획으로 이미지 한 장을 생성합니다. 기존 포트레이트는 바뀌지 않아요.');
+  const note=el('p','기획 문서와 원본 9장을 만들고, ¼ 축소와 픽셀 후처리까지 이어서 요청합니다. 기존 포트레이트는 바뀌지 않아요.');
   note.className='meta';
   const notice=el('p');notice.className='meta';notice.setAttribute('role','status');
   const send=el('button','생성 요청'),cancel=el('button','닫기');
@@ -43,7 +44,7 @@ export function namedPortraitAction(data,owner,submit,intakes){
   modal.append(title,form);owner.append(modal);modal.showModal();controls();
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(pending||intake.accepted)return;
-   const payload={projectId:'binari',schemaVersion:namedPortraitSchema,npcId,name:name.value.trim(),key:key.value.trim(),requirements:requirements.value.trim()};
+   const payload={projectId:'binari',schemaVersion:productionSchema,npcId,name:name.value.trim(),key:key.value.trim(),requirements:requirements.value.trim()};
    if(!intake.waitingConfirmation){
     try{validateNamedPortrait(payload);}
     catch{notice.textContent='이름과 요청 사항을 입력하고 폴더 키에는 영문 소문자, 숫자, 하이픈 또는 밑줄만 사용해 주세요.';return;}

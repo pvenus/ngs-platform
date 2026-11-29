@@ -65,6 +65,7 @@ const assets=new Map([
  ['/cinematic-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-workspace-ui.mjs',import.meta.url)]],
  ['/prop-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-ui.mjs',import.meta.url)]],
  ['/prop-workspace-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-contract.mjs',import.meta.url)]],
+ ['/portrait-production-contract.mjs', ['text/javascript; charset=utf-8', new URL('./portrait-production-contract.mjs',import.meta.url)]],
  ['/portrait-eight-contract.mjs', ['text/javascript; charset=utf-8', new URL('./portrait-eight-contract.mjs',import.meta.url)]],
  ['/named-portrait-ui.mjs', ['text/javascript; charset=utf-8', new URL('./named-portrait-ui.mjs',import.meta.url)]],
  ['/named-portrait-contract.mjs', ['text/javascript; charset=utf-8', new URL('./named-portrait-contract.mjs',import.meta.url)]],
