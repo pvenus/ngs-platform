@@ -51,6 +51,8 @@ ul{padding:0;list-style:none}
 .project-main-content{min-width:0}
 .project-content-heading{margin:4px 0 16px}
 .project-content-heading h2{font-size:1.8rem;letter-spacing:-.03em}
+/* Keep the viewport inset stable when only one of the two details scrolls. */
+html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .catalog-roster-workspace .project-content-heading{margin:0}
 .catalog-roster-workspace .project-content-heading>.overline,
 .catalog-roster-workspace .project-content-heading>h2,
