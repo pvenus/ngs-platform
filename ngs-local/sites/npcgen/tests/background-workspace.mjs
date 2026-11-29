@@ -137,8 +137,7 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-animation-'));t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
  mkdirSync(folder,{mode:0o700,recursive:true});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
- const incomplete=publish('original','background_original',null,'request.official.'+'1'.repeat(64));
- const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,readBackgroundPixelReady:async()=>true,
+ const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,
   requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const origin='http://127.0.0.1:'+server.address().port,base=backgroundPath+'?projectId=binari';
