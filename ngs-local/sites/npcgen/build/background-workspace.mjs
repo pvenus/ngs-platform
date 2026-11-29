@@ -83,8 +83,20 @@ async function allBackgrounds(p,catalog){
  return backgrounds.sort((a,b)=>b.modifiedAtMs-a.modifiedAtMs||a.title.localeCompare(b.title,'ko')||a.sha256.localeCompare(b.sha256));
 }
 export async function admitBackgroundSceneReference(p,sha){
- const row=await record(p,sha,await readBackgroundCatalog(p));
- if(!row||!backgroundVariantVisible(row)||row.title.endsWith(suffix.draft))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+ const catalog=await readBackgroundCatalog(p),row=await record(p,sha,catalog);
+ const missing=()=>failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+ if(!row||row.title.endsWith(suffix.draft))throw missing();
+ if(backgroundVariantVisible(row))return;
+ // Permit an exact stored original only for generation. Neither public image
+ // reads nor motion reference selection gain access to hidden variants.
+ const parent=row.parentRequestId;
+ if(row.variant!=='original'||row.officialRequestId!==await publicationId(parent,'background_original'))throw missing();
+ const family=(await allBackgrounds(p,catalog)).filter(v=>modernBackground(v)&&v.parentRequestId===parent);
+ const has=(variant,officialRequestId,sourceSha256)=>family.filter(v=>
+  v.variant===variant&&v.officialRequestId===officialRequestId&&v.sourceSha256===sourceSha256);
+ const spiritual=has('spiritual',await publicationId(parent,'background_spiritual'),sha);
+ const draft=has('pixel-draft',await publicationId(parent,'background_pixel_generate'),sha);
+ if(spiritual.length!==1||draft.length!==1||has('pixel',parent,draft[0].sha256).length!==1)throw missing();
 }
 export async function admitBackgroundReferences(p,payload){
  const catalog=await readBackgroundCatalog(p);

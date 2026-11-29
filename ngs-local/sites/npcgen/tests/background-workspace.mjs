@@ -137,7 +137,8 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-animation-'));t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
  mkdirSync(folder,{mode:0o700,recursive:true});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
- const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,
+ const incomplete=publish('original','background_original',null,'request.official.'+'1'.repeat(64));
+ const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,readBackgroundPixelReady:async()=>true,
   requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const origin='http://127.0.0.1:'+server.address().port,base=backgroundPath+'?projectId=binari';
@@ -374,7 +375,7 @@ test('workspace imports exact QHD source bytes without using the legacy 8 MiB ca
 });
 
 test('modern sources publish one paired item and cannot serve or animate original or draft',async t=>{
- const {backgroundAnimationSchema,backgroundAnimationType,backgroundVariantSchema,backgroundLoopPrompt}=
+ const {backgroundAnimationSchema,backgroundAnimationType,backgroundVariantSchema,backgroundLoopPrompt,backgroundPixelType,backgroundPixelSchema}=
   await import('../build/cinematic-sequence-contract.mjs');
  const temp=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-variants-'));t.after(()=>rmSync(temp,{recursive:true,force:true}));
  const root=join(temp,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
@@ -394,7 +395,8 @@ test('modern sources publish one paired item and cannot serve or animate origina
  const draft=publish('pixel-draft','background_pixel_generate',original);
  const pixel=publish('pixel',null,draft);
  const foreign=publish('spiritual','background_spiritual',original,'request.official.'+'f'.repeat(64));
- const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,
+ const incomplete=publish('original','background_original',null,'request.official.'+'1'.repeat(64));
+ const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,readBackgroundPixelReady:async()=>true,
   requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
  const origin='http://127.0.0.1:'+server.address().port,api=origin+backgroundPath+'?projectId=binari';
@@ -416,4 +418,13 @@ test('modern sources publish one paired item and cannot serve or animate origina
  assert.equal((await post({pixel:pixel},draft)).status,404);
  assert.equal((await post(refs)).status,202);
  assert.deepEqual(jobs.map(x=>x.payload.references),[refs]);
+ const refPost=sourceSceneSha256=>fetch(origin+'/api/requests',{method:'POST',headers,
+  body:JSON.stringify({requestType:backgroundPixelType,idempotencyKey:'test-modern-scene-ref-'+sourceSceneSha256,payload:{
+   projectId:'binari',schemaVersion:backgroundPixelSchema,sourceSceneSha256,title:'다른 시간의 안뜰',
+   timeOfDay:'저녁',season:'가을',mood:'고요',color:'먹색',location:'안뜰',requirements:'같은 장소',additionalNotes:''}})});
+ assert.equal((await refPost(draft)).status,404);
+ assert.equal((await refPost(incomplete)).status,404);
+ assert.equal((await refPost(original)).status,202);
+ assert.equal(jobs.at(-1).payload.sourceSceneSha256,original);
+ assert.equal((await fetch(api+'&image='+original,{headers})).status,404);
 });
