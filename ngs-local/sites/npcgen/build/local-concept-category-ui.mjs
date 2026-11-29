@@ -54,7 +54,7 @@ function failureMessage(error,operation){
 
 // A category's content and its shared visibility/hash index are separate replica scopes.
 export async function syncConceptDetail({projectId,item,post,readIndex,signal}){
- const shared=projectId+'/concept',selectedScope=shared+'/sections/'+item;
+ const root=projectId+'/concept',shared=root+'/meta',selectedScope=root+'/'+item;
  async function sync(scope,accept){
   const delta=await post('compare',{scope});
   if(signal.aborted)return;
