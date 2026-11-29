@@ -172,7 +172,9 @@ test('same prop roster and pinned detail across Local/Space; hosted denies befor
   assert.equal(actual.status,200);
   assert.deepEqual(await actual.json(),local.json);
  }
- assert.ok(touches.length>0&&touches.every(path=>path.startsWith(p+'/')&&!path.includes('/assets/')));
+ assert.ok(touches.includes('props/meta/content.json'));
+ assert.ok(touches.includes(p+'/metadata.json'));
+ assert.ok(touches.every(path=>path==='props/meta/content.json'||(path.startsWith(p+'/')&&!path.includes('/assets/'))));
 });
 
 test('Space map, background and assembly reads remain scoped to their own native resource grant',async t=>{
