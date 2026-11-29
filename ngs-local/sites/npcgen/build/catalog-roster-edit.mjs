@@ -120,6 +120,10 @@ export function mountCategoryRosterToolbar(tools){
 /** Standard list shell. Category adapters supply data and authorized actions only. */
 export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchId,searchKey,searchMaxLength=120,paged=true,
  onChange,create,createLabel,refresh,refreshHref,deleteItem,canDelete,modalOwner,confirmDelete=false,deleteMessage}){
+ if(paged){
+  items.classList.add('category-roster-page-items');
+  signal?.addEventListener('abort',()=>items.classList.remove('category-roster-page-items'),{once:true});
+ }
  const {destructive,actions}=mountCategoryRosterToolbar(tools);
  const add=create?.(actions);
  if(add){
