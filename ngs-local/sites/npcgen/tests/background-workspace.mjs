@@ -242,16 +242,16 @@ test('background preview and shared roster use only gameplay variants in Chromiu
   if(params.has('groups')){groupLoads++;return {groups:[{requestId:pr,variants:refs}]};}
   if(params.has('sequence')){
    const id=params.get('sequence'),variant=id===co?'spiritual':'pixel';
-   return {playback,sequence:{schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:id,
-    sourceSha256:refs[variant].sourceSha256,group:{requestId:pr,variant,backgroundSha256:pixel.sha256},width:1024,height:704,
-    upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:352},
+   return {playback,revision:0,sequence:{schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:id,
+    sourceSha256:refs[variant].sourceSha256,group:{requestId:pr,variant,backgroundSha256:pixel.sha256},width:1024,height:576,
+    upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:288},
     masterFps:24,frameCount:45,frames:Array.from({length:45},(_,index)=>({index,sha256:'f'.repeat(64),bytes:90})),playback}};
   }
   return {backgrounds};
  };
  let abort=new AbortController(),routed;
  const mount=panel=>mountBackgroundWorkspace({items:document.querySelector('#items'),detail:document.querySelector('#detail'),
-  tools:document.querySelector('#tools'),projectId:'binari',item:pixel.sha256,panel,pixelEnabled:true,animationEnabled:true,
+  tools:document.querySelector('#tools'),projectId:'binari',item:pixel.sha256,panel,pixelEnabled:true,animationEnabled:true,animationUpscaleEnabled:true,
   signal:abort.signal,request:call,navigate:options=>{routed=options;return '?'+new URLSearchParams(options);},submit:async req=>{
    sent.push(req);return Response.json({status:'queued',queueId:'ngs.local.a82bf7f5-c880-49e5-b490-3712b02eef72'},{status:202});
   }});
@@ -319,6 +319,12 @@ test('background preview and shared roster use only gameplay variants in Chromiu
   assert(host.querySelectorAll('canvas').length===2&&range&&!range.disabled&&host.querySelectorAll('input[type=range]').length===1,'no shared player');
   range.value=48;range.dispatchEvent(new Event('input',{bubbles:true}));
   assert(host.textContent.includes('2.00초'),'shared clock could not seek');
+  document.querySelector('[aria-label="일반 픽셀 이미지 업스케일링 요청"]').click();
+  document.querySelector('dialog[open] form').requestSubmit();await new Promise(r=>setTimeout(r,25));
+  assert(sent[2]?.requestType==='background.animation.upscale'&&sent[2].payload.schemaVersion==='ngs.background-animation-upscale.v1'&&
+   sent[2].payload.sequenceId===px&&sent[2].payload.sourceSha256===pixel.sha256&&sent[2].payload.expectedRevision===0&&
+   JSON.stringify(sent[2].payload.playback)===JSON.stringify(playback),'upscale request did not preserve exact selected track');
+
   for(const label of ['영적 시야 이미지','일반 픽셀 이미지']){
    [...document.querySelectorAll('#detail button')].find(b=>b.textContent===label+' 확대').click();
    const popup=document.querySelector('dialog.background-media-dialog[open]');
