@@ -1492,12 +1492,12 @@
       "sha256": "217aff3a712360effb528f793f6d52e22932ba6abbccb373d9031469fd8e1694"
     },
     "ngs-local/sites/npcgen/build/local-project-page.js": {
-      "bytes": 51282,
-      "sha256": "4b3f49ee436d06c71b38da41cd0e08a8ecac2592351189956a919316eebe55fc"
+      "bytes": 54531,
+      "sha256": "1fb70d97acc774dd59b7042e69936749650b11cd4ad6e1a3548208bfe8d26ea7"
     },
     "ngs-local/sites/npcgen/build/prop-folder-delete-contract.mjs": {
-      "bytes": 7864,
-      "sha256": "ac9bd0f76312c96c021e3c6a19835ef11a7162c43cf0a1052b59c9167448b492"
+      "bytes": 13206,
+      "sha256": "06346a200d4dfa9e44a903c87041a34a811ab60bd09180a4c1d8101d3fc06a05"
     },
     "ngs-local/sites/npcgen/build/workspace-map-assembly-admission.mjs": {
       "bytes": 4137,
@@ -1516,8 +1516,8 @@
       "sha256": "c28536e8fa697b213f896846983040ae471b104f441ecceec1a19aa62b5573c9"
     },
     "ngs-local/sites/npcgen/build/cinematic-workspace-ui.mjs": {
-      "bytes": 35025,
-      "sha256": "c3dccb2e4ae64df793862ef8918347a5253a319aba4d73ad7f63687136fce20f"
+      "bytes": 44343,
+      "sha256": "2accb66a54c0c15f84691978c4ad7b8d50554cfdfb19e98dc11222df34c402e6"
     },
     "ngs-local/sites/npcgen/build/cinematic-workspace.mjs": {
       "bytes": 14058,

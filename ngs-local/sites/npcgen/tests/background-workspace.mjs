@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
-import {fileDeleteType,backgroundDeletePayloads,validBackgroundFileDelete} from '../build/prop-folder-delete-contract.mjs';
+import {fileDeleteType,backgroundFolderDeletePayload,validBackgroundFolderDelete} from '../build/prop-folder-delete-contract.mjs';
 import {backgroundPath,backgroundSourceSchema,backgroundSourceType,backgroundPixelType,backgroundPixelSchema,backgroundResultSchema,backgroundFields,validBackgroundRequest} from '../build/cinematic-sequence-contract.mjs';
 
 test('Local background workspace requires the six inputs, queues one typed request and reads its published PNG',async t=>{
@@ -42,15 +42,16 @@ test('Local background workspace requires the six inputs, queues one typed reque
  writeFileSync(join(folder,sha256+'.png'),png,{mode:0o600});
  const list=await (await get(base)).json();assert.deepEqual(list.backgrounds.map(x=>x.title),[row.title]);
  assert.deepEqual(Buffer.from(await (await get(base+'&image='+sha256)).arrayBuffer()),png);
- const deletion=backgroundDeletePayloads({id:sha256,expected:{sourceRequestId:row.officialRequestId}});
- assert.equal((await post(deletion[0],fileDeleteType)).status,404);
+ const deletion=backgroundFolderDeletePayload({id:sha256,expected:{sourceRequestId:row.officialRequestId}});
+ assert.equal((await post(deletion,fileDeleteType)).status,404);
  deleteReady=true;
  assert.equal((await (await get('/__npcgen_session')).json()).backgroundDeleteEnabled,true);
- assert.deepEqual(deletion.map(x=>x.target.path),[sha256+'.png',sha256+'.json']);
- assert.ok(deletion.every(validBackgroundFileDelete));
- assert.equal((await post({...deletion[0],target:{...deletion[0].target,path:'../a.png'}},fileDeleteType)).status,400);
- for(const job of deletion)assert.equal((await post(job,fileDeleteType)).status,202);
- assert.deepEqual(jobs.slice(1).map(x=>x.payload),deletion);
+ assert.deepEqual(deletion.target,{root:'canonical-files/binari/cinematics/backgrounds',path:sha256,kind:'directory'});
+ assert.ok(validBackgroundFolderDelete(deletion));
+ assert.equal((await post({...deletion,target:{...deletion.target,path:'../a.png'}},fileDeleteType)).status,400);
+ assert.equal((await post({...deletion,target:{...deletion.target,path:sha256+'.png',kind:'file'}},fileDeleteType)).status,400);
+ assert.equal((await post(deletion,fileDeleteType)).status,202);
+ assert.deepEqual(jobs.slice(1).map(x=>x.payload),[deletion]);
  const chain={...payload,schemaVersion:backgroundPixelSchema};
  assert.equal((await post(chain,backgroundPixelType)).status,404);
  pixelReady=true;

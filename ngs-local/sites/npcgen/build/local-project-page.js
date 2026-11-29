@@ -1,7 +1,7 @@
 import {searchCatalogRoster,mountCatalogRosterLayout,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
-import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,npcAnimationItemDeletePayload,npcPortraitGroupDeletePayload,motionFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload,effectFolderDeletePayload} from './prop-folder-delete-contract.mjs';
+import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,npcAnimationItemDeletePayload,npcPortraitGroupDeletePayload,motionFolderDeletePayload,backgroundFolderDeletePayload,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload,effectFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountTitleWorkspace} from './title-workspace-ui.mjs';
 import {mountUiWorkspace} from './ui-workspace-ui.mjs';
 import {mountCinematicWorkspace,mountBackgroundWorkspace} from './cinematic-workspace-ui.mjs';
@@ -759,11 +759,7 @@ async function loadWorkspace(search){
    return;
   }
   if(tab==='resources'){
-   const deleteItem=session.backgroundDeleteEnabled===true&&submit?async row=>{
-    // Each accepted request owns one physical object. Stable idempotency keys
-    // let the user retry a lost second intake without duplicating the first.
-    for(const payload of backgroundDeletePayloads(row))await submitFolderDelete(submit,payload);
-   }:undefined;
+   const deleteItem=session.backgroundDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,backgroundFolderDeletePayload(row)):undefined;
    await mountBackgroundWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem,
     enabled:session.backgroundSourceEnabled===true,pixelEnabled:session.backgroundPixelEnabled===true,
     panel:search.get('cineTab'),animationEnabled:session.backgroundAnimationEnabled===true});
@@ -781,13 +777,7 @@ async function loadWorkspace(search){
    return;
   }
   if(tab==='cinematic'){
-   const deleteItem=session.cinematicDeleteEnabled===true&&submit?async row=>{
-    const info=await request('/api/cinematic-workspace?'+new URLSearchParams({projectId,source:row.id,sourceInfo:'1'}));
-    if(info.sceneFolder===true)return submitFolderDelete(submit,cinematicSceneDeletePayload(row.id));
-    const query=new URLSearchParams({projectId,sourceSha256:row.id});
-    const inventory=await request('/api/cinematic-delete-inventory?'+query);
-    for(const payload of cinematicDeletePayloads(row.id,inventory))await submitFolderDelete(submit,payload);
-   }:undefined;
+   const deleteItem=session.cinematicDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,cinematicSceneDeletePayload(row.id)):undefined;
    const deleteAnimation=session.cinematicDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,
     cinematicSequenceDeletePayload({sourceSha256:row.sourceSha256,sequenceId:row.id,sceneFolder:row.expected?.sceneFolder})):undefined;
    await mountCinematicWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,source:search.get('cineSource'),panel:search.get('cineTab'),navigate:next,signal,deleteItem,deleteAnimation,enabled:session.cinematicSequenceEnabled===true,upscaleEnabled:session.cinematicUpscaleEnabled===true,sourceEnabled:session.cinematicSourceEnabled===true,cropEnabled:session.cinematicCropEnabled===true,legacyDeleteEnabled:session.cinematicLegacyInventoryEnabled===true});

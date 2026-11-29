@@ -92,17 +92,14 @@ function publishedFolderDelete({id,expected},root,validate,message){
 export const uiFolderDeletePayload=row=>publishedFolderDelete(row,uiDeleteRoot,validUiFolderDelete,'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID');
 export const titleFolderDeletePayload=row=>publishedFolderDelete(row,titleDeleteRoot,validTitleFolderDelete,'NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID');
 export const effectFolderDeletePayload=row=>publishedFolderDelete(row,effectDeleteRoot,validEffectFolderDelete,'NGS_EFFECT_FOLDER_DELETE_PAYLOAD_INVALID');
-export function validBackgroundFileDelete(p){
+export function validBackgroundFolderDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
-  exact(t,['root','path','kind'])&&t.root===backgroundDeleteRoot&&t.kind==='file'&&typeof t.path==='string'&&
-  /^[a-f0-9]{64}\.(?:png|json)$/u.test(t.path)&&exact(e,['sourceRequestId'])&&officialId(e.sourceRequestId);
+  exact(t,['root','path','kind'])&&t.root===backgroundDeleteRoot&&t.kind==='directory'&&propSha(t.path)&&
+  exact(e,['sourceRequestId'])&&officialId(e.sourceRequestId);
 }
-export function backgroundDeletePayloads({id,expected}){
- const payloads=['png','json'].map(ext=>({schemaVersion:fileDeleteSchema,projectId:'binari',
-  target:{root:backgroundDeleteRoot,path:id+'.'+ext,kind:'file'},expected}));
- if(!payloads.every(validBackgroundFileDelete))throw Error('NGS_BACKGROUND_DELETE_PAYLOAD_INVALID');
- return payloads;
+export function backgroundFolderDeletePayload({id,expected}){
+ return publishedFolderDelete({id,expected},backgroundDeleteRoot,validBackgroundFolderDelete,'NGS_BACKGROUND_DELETE_PAYLOAD_INVALID');
 }
 
 export const cinematicDeleteRoot='canonical-files/binari/cinematics';
@@ -169,7 +166,7 @@ export function assemblyFolderDeletePayload({id,expected}){
 }
 
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFileDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p);
+export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFolderDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p);
 
 
 // Use the same protected target and payload classification for each intake.
@@ -181,7 +178,7 @@ const deleteFamilies=new Map([
  [assemblyDeleteRoot,{action:'assemblyDeleteEnabled',valid:validAssemblyFolderDelete,unavailable:'ASSEMBLY_DELETE_UNAVAILABLE',invalid:'NGS_ASSEMBLY_DELETE_PAYLOAD_INVALID'}],
  [mapDeleteRoot,{action:'mapDeleteEnabled',valid:validMapFolderDelete,unavailable:'MAP_DELETE_UNAVAILABLE',invalid:'NGS_MAP_DELETE_PAYLOAD_INVALID'}],
  [cinematicDeleteRoot,{action:'cinematicDeleteEnabled',valid:validCinematicFileDelete,unavailable:'CINEMATIC_DELETE_UNAVAILABLE',invalid:'NGS_CINEMATIC_DELETE_PAYLOAD_INVALID'}],
- [backgroundDeleteRoot,{action:'backgroundDeleteEnabled',valid:validBackgroundFileDelete,unavailable:'BACKGROUND_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_DELETE_PAYLOAD_INVALID'}],
+ [backgroundDeleteRoot,{action:'backgroundDeleteEnabled',valid:validBackgroundFolderDelete,unavailable:'BACKGROUND_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_DELETE_PAYLOAD_INVALID'}],
  [npcAnimationItemDeleteRoot,{action:'npcAnimationItemDeleteEnabled',valid:validNpcAnimationItemDelete,unavailable:'NPC_ANIMATION_ITEM_DELETE_UNAVAILABLE',invalid:'NGS_NPC_ANIMATION_ITEM_DELETE_PAYLOAD_INVALID'}],
  [npcPortraitGroupDeleteRoot,{action:'npcPortraitGroupDeleteEnabled',valid:validNpcPortraitGroupDelete,unavailable:'NPC_PORTRAIT_GROUP_DELETE_UNAVAILABLE',invalid:'NGS_NPC_PORTRAIT_GROUP_DELETE_PAYLOAD_INVALID'}],
  [npcDeleteRoot,{action:'npcFolderDeleteEnabled',valid:validNpcFolderDelete,unavailable:'NPC_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_NPC_FOLDER_DELETE_PAYLOAD_INVALID'}],

@@ -367,19 +367,13 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  let rows=await readRows();
  if(routeSignal.aborted)return;
  const find=id=>rows.find(x=>x.sha256===id||x.original?.sha256===id||x.cinematic?.sha256===id||x.spiritual?.sha256===id||x.variants?.spiritual?.sha256===id||x.draftAlias===id);
- const groupedScene=row=>Boolean(row?.original||row?.spiritual||row&&Object.hasOwn(row,'variants'));
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
  const rosterUrl=id=>navigate({item:id,cineTab:panel==='animations'?'animations':'source'});
  const caption='배경 생성 요청';
  const layout=mountCatalogRosterLayout({items,tools,signal:routeSignal,modalOwner:detail,searchId:'background-search',searchKey,searchLabel:'배경 검색',
   createLabel:caption,onChange:()=>{renderRows();remember();},refresh,confirmDelete:true,
   canDelete:row=>Boolean(row.expected?.sourceRequestId),
-  deleteItem:deleteItem&&(async row=>{
-   const entry=rows.find(x=>x.sha256===row.id);
-   if(groupedScene(entry))throw Error('BACKGROUND_GROUP_DELETE_UNAVAILABLE');
-   if(entry?.cinematic)await deleteItem({id:entry.cinematic.sha256,expected:{sourceRequestId:entry.cinematic.officialRequestId}});
-   await deleteItem(row);
-  }),
+  deleteItem,
   create:pixelEnabled&&submit?()=>action(null,()=>{
    const inputs={},reference=make('select'),examples={title:'예: 의식 전의 한옥 안채',timeOfDay:'예: 해가 진 직후',season:'예: 늦가을',
     mood:'예: 고요하지만 불길한 기운',color:'예: 먹색, 바랜 목재색, 옅은 등불색',
@@ -427,13 +421,12 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   const selected=find(selectedItem)?.sha256;
   const words=layout.query.trim().split(/\s+/u).filter(Boolean);
   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),
-   rows.map(row=>({id:row.sha256,title:sceneLabel(row),sourceRequestId:row.officialRequestId,
-    isTriplet:groupedScene(row)})));
+   rows.map(row=>({id:row.sha256,title:sceneLabel(row),sourceRequestId:row.officialRequestId})));
   const page=layout.page(matches,selected);
   visible.clear();
   const entries=page.map(row=>{
    const pair=layout.row({id:row.id,title:row.title,current:row.id===selected,href:rosterUrl(row.id),
-    expected:row.isTriplet?undefined:{sourceRequestId:row.sourceRequestId}});
+    expected:{sourceRequestId:row.sourceRequestId}});
    pair.link.addEventListener('click',event=>{
     if(event.defaultPrevented||event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
