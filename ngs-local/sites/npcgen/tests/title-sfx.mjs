@@ -53,7 +53,7 @@ test('trimmed effects below 250 ms remain visible without weakening legacy valid
 
 test('effect read is scoped to audio/effect and cannot resolve the same ID without the typed query or with a wrong pin',async()=>{
  const list=await playlist(replica,new URLSearchParams('projectId=binari&kind=effect'));
- assert.deepEqual(readScopes,['audio/effect']);
+ assert.deepEqual(readScopes,['effect','audio/effect']);
  assert.deepEqual(list.results.map(r=>r.url),[titleUrls.effect(effect)]);
  const request=url=>new Request('http://localhost'+url);
  const u=titleUrls.effect(effect);

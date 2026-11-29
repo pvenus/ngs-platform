@@ -40,10 +40,16 @@ test('a normal move outside the portal does not warp',()=>{
 
 function fakeDom(t){
  class Element extends EventTarget{
-  constructor(tag){super();this.tag=tag;this.children=[];this.attrs={};this.style={};this.dataset={};
-   this.classList={add:(...names)=>{this.className=[this.className,...names].filter(Boolean).join(' ');},remove(){}};
+  constructor(tag){super();this.tag=tag;if(tag==='input')this.value='';this.children=[];this.attrs={};this.style={};this.dataset={};
+   const tokens=()=>new Set((this.className??'').split(/\s+/u).filter(Boolean));
+   this.classList={add:(...names)=>{this.className=[...new Set([...tokens(),...names])].join(' ');},
+    remove:(...names)=>{this.className=[...tokens()].filter(x=>!names.includes(x)).join(' ');},
+    contains:name=>tokens().has(name),toggle:(name,force=!tokens().has(name))=>{this.classList[force?'add':'remove'](name);return force;}};
   }
   get ownerDocument(){return globalThis.document;}
+  get parentElement(){return this.parent??null;}
+  get previousElementSibling(){return this.parent?.children[this.parent.children.indexOf(this)-1]??null;}
+  after(...nodes){if(this.parent){for(const n of nodes)n.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this)+1,0,...nodes);}}
   before(...nodes){if(this.parent){for(const n of nodes)n.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this),0,...nodes);}}
   append(...children){for(const child of children){child.remove();child.parent=this;this.children.push(child);}}
   replaceChildren(...children){for(const x of this.children)x.parent=null;this.children=[];this.append(...children);}
