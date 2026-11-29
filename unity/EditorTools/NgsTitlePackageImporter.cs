@@ -19,7 +19,7 @@ namespace Ngs.Editor.Title
         const string ManifestName="package.json",TitleName="title.json",PublishedName="published-title.json";
         const string Loop="Frames/Loop",Sequence=Loop+"/sequence.json",Audio="Art/Bgm.wav",Logo="Art/Logo.png";
         static readonly Regex Official=new Regex(@"\Arequest\.official\.[a-f0-9]{64}\z");
-        static readonly Regex Pattern=new Regex(@"\A(?:title\.json|published-title\.json|Art/(?:Logo\.png|Bgm\.wav|enter\.png|quit\.png)|Frames/Loop/(?:[0-9]{4}\.png|sequence\.json))\z");
+        static readonly Regex Pattern=new Regex(@"\A(?:title\.json|published-title\.json|Art/(?:Logo\.png|Bgm\.wav|(?:enter|quit)\.(?:png|wav))|Frames/Loop/(?:[0-9]{4}\.png|sequence\.json))\z");
         static readonly Regex Sha=new Regex(@"\A[a-f0-9]{64}\z");
         static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
         [Serializable] sealed class Index { public string schemaVersion,publicationId;public long revision;public Entry[] files; }
@@ -29,11 +29,13 @@ namespace Ngs.Editor.Title
         [Serializable] sealed class Movie { public Pin sequence; }
         [Serializable] sealed class Pin { public string id,sha256; }
         [Serializable] sealed class Bgm { public Pin asset; }
-        [Serializable] sealed class Button { public string action;public Pin asset; }
+        [Serializable] sealed class Button { public string action;public Pin asset;public Sound sound; }
+        [Serializable] sealed class Sound { public Pin asset;public float volume; }
         [Serializable] sealed class UnityMeta { public string schemaVersion,id,displayName,logoPng,nextScene;public UnityMovie background;public UnityBgm bgm;public UnityButton[] buttons; }
         [Serializable] sealed class UnityMovie { public string loopFolder; }
         [Serializable] sealed class UnityBgm { public string file; }
-        [Serializable] sealed class UnityButton { public string action,png; }
+        [Serializable] sealed class UnityButton { public string action,png;public UnitySound sound; }
+        [Serializable] sealed class UnitySound { public string file;public float volume; }
         [Serializable] sealed class Timeline { public NativeSequence sequence; }
         [Serializable] sealed class NativeSequence { public string schemaVersion,officialRequestId;public int frameCount,masterFps;public NativeFrame[] frames;public NativePlayback playback; }
         [Serializable] sealed class NativePlayback { public int durationFrames;public Speed[] speedCurve;public CameraKey[] cameraCurve; }
@@ -88,6 +90,7 @@ namespace Ngs.Editor.Title
         }
         static T Parse<T>(byte[] bytes) where T:class => JsonUtility.FromJson<T>(Utf8.GetString(bytes))??throw new InvalidDataException("패키지 JSON 형식이 올바르지 않습니다.");
         static bool HasPin(Pin p)=>p!=null&&(!string.IsNullOrEmpty(p.id)||!string.IsNullOrEmpty(p.sha256));
+        static bool InVolume(float v)=>v>=0&&v<=1;
         static void PinAt(Dictionary<string,Entry> hashes,string path,Pin pin,HashSet<string> required)
         {
             if(!HasPin(pin))return;
@@ -105,7 +108,7 @@ namespace Ngs.Editor.Title
             Index index;
             using(var archive=ZipFile.OpenRead(zipPath))
             {
-                Need(archive.Entries.Count>=5&&archive.Entries.Count<=104&&
+                Need(archive.Entries.Count>=5&&archive.Entries.Count<=106&&
                     archive.Entries.All(e=>e.FullName==ManifestName||Pattern.IsMatch(e.FullName))&&
                     archive.Entries.Select(e=>e.FullName).Distinct(StringComparer.Ordinal).Count()==archive.Entries.Count);
                 index=Parse<Index>(Read(archive.GetEntry(ManifestName),64*1024));
@@ -158,6 +161,16 @@ namespace Ngs.Editor.Title
                 Need(button?.action==action&&meta.buttons[i]?.action==action&&
                     (!HasPin(button.asset)?string.IsNullOrEmpty(meta.buttons[i].png):meta.buttons[i].png==art));
                 PinAt(check,art,button.asset,require);
+                var sound=button.sound;
+                var dto=meta.buttons[i].sound;
+                string soundPath="Art/"+action+".wav";
+                if(HasPin(sound?.asset))
+                {
+                    Need(Official.IsMatch(sound.asset.id??"")&&InVolume(sound.volume)&&
+                         dto?.file==soundPath&&InVolume(dto.volume)&&dto.volume==sound.volume);
+                    PinAt(check,soundPath,sound.asset,require);
+                }
+                else Need(string.IsNullOrEmpty(dto?.file));
             }
             Need(require.SetEquals(bytes.Keys));
             // JsonUtility materializes a default object for an absent inline field.
