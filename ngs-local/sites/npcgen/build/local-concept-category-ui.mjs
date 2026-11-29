@@ -1,3 +1,4 @@
+import {paginateCatalogRoster} from './catalog-roster-edit.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {conceptCategoryRequestType,makeConceptCategoryRequest} from './local-concept-category-contract.mjs';
@@ -208,11 +209,7 @@ export function conceptMarkdown(source){
 // Filex appends newly added sections to its authoritative list and preserves
 // that order on edits. Reverse the publication order only for this display.
 export function conceptRosterPage(items,query='',requestedPage=null,selected=null){
- const term=query.trim().normalize('NFC').toLocaleLowerCase(),pageSize=25;
+ const term=query.trim().normalize('NFC').toLocaleLowerCase();
  const matching=(items??[]).filter(row=>!term||String(row.label).normalize('NFC').toLocaleLowerCase().includes(term)).reverse();
- const total=Math.max(1,Math.ceil(matching.length/pageSize));
- const selectedIndex=matching.findIndex(row=>row.id===selected);
- const preferred=requestedPage??(selectedIndex<0?1:Math.floor(selectedIndex/pageSize)+1);
- const number=Math.min(total,Math.max(1,preferred));
- return {number,total,rows:matching.slice((number-1)*pageSize,number*pageSize)};
+ return paginateCatalogRoster(matching,requestedPage,selected);
 }

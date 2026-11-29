@@ -14,6 +14,8 @@ const icons=Object.freeze({
  create:'M12 5v14M5 12h14',
  edit:'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',
  refresh:'M20 4v5h-5m5 0a8 8 0 1 0 .5 5',
+ previous:'m15 18-6-6 6-6',
+ next:'m9 18 6-6-6-6',
 });
 function decorateIcon(control,label,shape){
  const doc=control.ownerDocument,ns='http://www.w3.org/2000/svg';
@@ -58,6 +60,49 @@ export function mountCategorySearch(items,query,label,signal){
  (previous?.classList.contains('catalog-roster-edit-status')?previous:items).before(query);
  signal?.addEventListener('abort',()=>query.remove(),{once:true});
  return query;
+}
+
+/** Shared list presentation. The category owns the order, labels and destinations. */
+export function setCatalogRosterCurrent(link,current){
+ if(current)link.setAttribute('aria-current','page');
+ else link.removeAttribute('aria-current');
+}
+export function createCatalogRosterRow(doc,{title,subtitle,href,current=false}){
+ const entry=el(doc,'li'),link=el(doc,'a','request-item npc-roster-entry');
+ link.href=href;
+ link.append(el(doc,'strong','',title));
+ if(subtitle)link.append(el(doc,'span','meta',subtitle));
+ setCatalogRosterCurrent(link,current);
+ entry.append(link);
+ return {entry,link};
+}
+
+const rosterPageSize=25;
+export function paginateCatalogRoster(rows,requestedPage=null,selected=null){
+ const total=Math.max(1,Math.ceil(rows.length/rosterPageSize));
+ const index=rows.findIndex(row=>row.id===selected);
+ const preferred=requestedPage??(index<0?1:Math.floor(index/rosterPageSize)+1);
+ const number=Math.min(total,Math.max(1,preferred));
+ return {number,total,rows:rows.slice((number-1)*rosterPageSize,number*rosterPageSize)};
+}
+export function mountCatalogRosterPager(search,{label='목록 페이지',changePage,signal}){
+ const doc=search.ownerDocument,bar=el(doc,'nav','concept-roster-pager'),count=el(doc,'output');
+ bar.hidden=true;bar.setAttribute('aria-label',label);count.setAttribute('aria-live','polite');
+ const control=(direction,name,delta)=>{
+  const button=el(doc,'button','category-roster-button category-roster-icon');
+  button.type='button';button.dataset.page=direction;
+  decorateIcon(button,name,icons[direction]);
+  button.addEventListener('click',()=>changePage(delta),{signal});
+  return button;
+ };
+ const previous=control('previous','이전 페이지',-1),next=control('next','다음 페이지',1);
+ bar.append(previous,count,next);search.after(bar);
+ signal?.addEventListener('abort',()=>bar.remove(),{once:true});
+ return ({number,total,rows})=>{
+  bar.hidden=!rows.length;
+  previous.disabled=number<=1;next.disabled=number>=total;
+  count.textContent=number+' / '+total;
+ };
 }
 
 /** Top-level catalog action row. Nested rosters opt in without changing delete rules. */

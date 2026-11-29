@@ -88,7 +88,9 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   if(toolbar.parentElement.querySelector('h3').hidden!==true||refresh.tagName!=='BUTTON'||
    pager.querySelector('output')?.textContent!=='1 / 2'||items.querySelectorAll('.npc-roster-entry').length!==25||
    pager.querySelector('[data-page="previous"]')?.disabled!==true)fail('pagination or hidden heading incorrect');
-  pager.querySelector('[data-page="next"]').click();
+  const nextPage=pager.querySelector('[data-page="next"]');
+  if(nextPage.getAttribute('aria-label')!=='다음 페이지'||!nextPage.querySelector('svg'))fail('shared pager icon is missing');
+  nextPage.click();
   if(pager.querySelector('output').textContent!=='2 / 2'||items.querySelectorAll('.npc-roster-entry').length!==16||
    pager.querySelector('[data-page="next"]').disabled!==true)fail('second page incorrect');
   items.querySelector('a[href*="npc.test-39"]').click();

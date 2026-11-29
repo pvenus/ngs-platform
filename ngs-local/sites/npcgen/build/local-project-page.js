@@ -1,4 +1,4 @@
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,createCatalogRosterRow,setCatalogRosterCurrent,mountCatalogRosterPager} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
 import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
@@ -560,9 +560,13 @@ async function loadWorkspace(search){
   const list=[],term=query.trim().normalize('NFC').toLocaleLowerCase();
   for(const row of rows??[]){
    if(term&&!String(row.label).normalize('NFC').toLocaleLowerCase().includes(term))continue;
-   const entry=nodeOf('li'),link=tab==='concept'?nodeOf('a','request-item npc-roster-entry'):nodeOf('a','request-item',row.label);
-   if(tab==='concept')link.append(nodeOf('strong','',row.label));
-   link.href=next({item:row.id});if(item===row.id)link.setAttribute('aria-current','page');
+   const {entry,link}=tab==='concept'
+    ?createCatalogRosterRow(items.ownerDocument,{title:row.label,href:next({item:row.id}),current:item===row.id})
+    :{entry:nodeOf('li'),link:nodeOf('a','request-item',row.label)};
+   if(tab!=='concept'){
+    link.href=next({item:row.id});if(item===row.id)link.setAttribute('aria-current','page');
+    entry.append(link);
+   }
    if(tab==='concept'){
     link.dataset.conceptItem=row.id;
     link.addEventListener('click',event=>{
@@ -572,7 +576,6 @@ async function loadWorkspace(search){
      void selectConcept(row.id);
     },{signal});
    }
-   entry.append(link);
    if(tab==='concept'&&conceptEdit&&conceptCanRemove(row))conceptEdit.decorate(entry,row.id,row.title);
    list.push(entry);
   }
@@ -677,22 +680,7 @@ async function loadWorkspace(search){
   const page=conceptRosterPage(genericRows,genericQuery?.value,conceptPage,item);
   conceptPage=page.number;
   renderList(page.rows,genericQuery?.value);
-  conceptPager.hidden=page.rows.length===0;
-  const previous=conceptPager.querySelector('[data-page="previous"]');
-  const next=conceptPager.querySelector('[data-page="next"]');
-  previous.disabled=page.number<=1;next.disabled=page.number>=page.total;
-  conceptPager.querySelector('output').textContent=page.number+' / '+page.total;
- }
- function mountConceptPager(){
-  const bar=nodeOf('nav','concept-roster-pager');bar.hidden=true;bar.setAttribute('aria-label','마스터 컨셉 페이지');
-  const control=(name,text,delta)=>{
-   const b=nodeOf('button','category-roster-button',text);b.type='button';b.dataset.page=name;
-   b.addEventListener('click',()=>{conceptPage+=delta;renderGenericList();},{signal});return b;
-  };
-  const number=nodeOf('output');number.setAttribute('aria-live','polite');
-  bar.append(control('previous','이전',-1),number,control('next','다음',1));
-  items.before(bar);signal.addEventListener('abort',()=>bar.remove(),{once:true});
-  return bar;
+  conceptPager(page);
  }
  async function displayWorkspace(data){
   if(signal.aborted)return;
@@ -711,7 +699,9 @@ async function loadWorkspace(search){
     const key='ngs:catalog-search:'+projectId+':'+tab;
     try{genericQuery.value=sessionStorage.getItem(key)??'';}catch{}
     mountCategorySearch(items,genericQuery,label+' 검색',signal);
-    if(tab==='concept')conceptPager=mountConceptPager();
+    if(tab==='concept')conceptPager=mountCatalogRosterPager(genericQuery,{
+     label:'마스터 컨셉 페이지',signal,changePage:delta=>{conceptPage+=delta;renderGenericList();},
+    });
     genericQuery.addEventListener('input',()=>{
      try{sessionStorage.setItem(key,genericQuery.value);}catch{}
      if(tab==='concept')conceptPage=1;
@@ -726,8 +716,7 @@ async function loadWorkspace(search){
   item=id;file=null;
   const epoch=++conceptViewEpoch;
   for(const link of items.querySelectorAll('[data-concept-item]')){
-   if(link.dataset.conceptItem===id)link.setAttribute('aria-current','page');
-   else link.removeAttribute('aria-current');
+   setCatalogRosterCurrent(link,link.dataset.conceptItem===id);
   }
   detail.replaceChildren(nodeOf('p','meta','항목을 읽고 있습니다.'));
   try{
