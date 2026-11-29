@@ -173,8 +173,14 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n')];
  const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
   {id:'standard-idle',sha256:'b'.repeat(64),name:'아이들'},{id:'named-calm',sha256:'c'.repeat(64),name:'마음 가다듬기'}];
- const read=async url=>new URL(url,location.origin).searchParams.has('npcId')?
-  {npc,npcs:[npc],planning:[],portraits,eightWayReferences:refs}:{npcs:[npc]};
+ const pin={sourceId:'named-calm',sourceSha256:'c'.repeat(64),officialRequestId:'request.official.'+'d'.repeat(64)};
+ const read=async url=>{
+  const q=new URL(url,location.origin).searchParams;
+  if(q.get('tab')==='motion-presets')return {schemaVersion:'ngs.motion-selection-catalog.v1',presets:[
+    {presetId:'walk',posePreset:'idle',assetSetSha256:'e'.repeat(64),label:'걷기'}]};
+  return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,eightWayReferences:refs,portraitExpansionStates:[
+    {...pin,complete:true},{sourceId:'standard-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),complete:false}]}:{npcs:[npc]};
+ };
  const until=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('timeout');};
  try{
   await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:control.signal,request:read,
@@ -228,6 +234,22 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   await until(()=>sent.length===1);
   check(sent[0].npcId===npc.id&&sent[0].sourceId==='named-calm'&&sent[0].sourceSha256==='c'.repeat(64),'delete identity or SHA not pinned');
   check(list.querySelector('[data-pose-preset="named-calm"]'),'pending deletion hid a published row');
+  const jump=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='8방향 확정 후 애니메이션');
+  check(jump,'confirmation action must appear only for complete named group');
+  jump.click();
+  await until(()=>Boolean(el('detail').querySelector('[aria-label="애니메이션 재생성 요청"]')));
+  el('detail').querySelector('[aria-label="애니메이션 재생성 요청"]').click();
+  form=el('workspace').querySelector('dialog[open] form');
+  const reviewed=form.querySelector('fieldset input[type="checkbox"]'),choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]');
+  check(choice.options.length===2&&choice.value==='1'&&reviewed.checked,'only the confirmed complete expansion may be selected');
+  reviewed.click();
+  check(form.querySelector('button[type="submit"]').disabled&&form.querySelectorAll('fieldset')[1].hidden,'motion must stay disabled without confirmation');
+  reviewed.click();
+  await until(()=>Boolean(form.querySelector('.one-stop-motion-choices input')));
+  form.querySelector('.one-stop-motion-choices input').click();form.requestSubmit();
+  await until(()=>requests.length===3);
+  check(requests[2].payload.schemaVersion==='ngs.npc-animation.regenerate.v3'&&
+    JSON.stringify(requests[2].payload.portrait)===JSON.stringify(pin),'animation must bind the confirmed expansion');
   el('result').textContent='PASS';
  }catch(e){el('result').textContent=e.message;}finally{control.abort();}
  </script>`;

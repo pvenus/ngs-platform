@@ -31,16 +31,22 @@ export const animationRegenerateType='npc.animation.regenerate';
 // v2 uses only already-published direction views of each preset's pinned pose.
 export const animationRegenerateSchema='ngs.npc-animation.regenerate.v2';
 const animationRegenerateLegacySchema='ngs.npc-animation.regenerate.v1';
+export const animationExpansionSchema='ngs.npc-animation.regenerate.v3';
+export const validAnimationPortraitPin=p=>exact(p,['sourceId','sourceSha256','officialRequestId'])&&
+ typeof p.sourceId==='string'&&/^(?:standard-(?:representative|idle|combat)|named-[a-z0-9][a-z0-9_-]{0,47})$/u.test(p.sourceId)&&
+ sha(p.sourceSha256)&&typeof p.officialRequestId==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(p.officialRequestId);
 const npcIdPattern=/^(?:npc|character)\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/u;
 export function validNpcAnimationTarget(id){return typeof id==='string'&&id.length<=128&&id===id.trim()&&npcIdPattern.test(id);}
 export function validNpcAnimationRegenerate(value){
- return exact(value,['schemaVersion','projectId','npcId','motionSelection'])&&
-  (value.schemaVersion===animationRegenerateSchema||value.schemaVersion===animationRegenerateLegacySchema)&&value.projectId==='binari'&&
-  validNpcAnimationTarget(value.npcId)&&validMotionSelection(value.motionSelection);
+ const expanded=value?.schemaVersion===animationExpansionSchema;
+ return exact(value,['schemaVersion','projectId','npcId','motionSelection',...(expanded?['portrait']:[])])&&
+  (expanded?validAnimationPortraitPin(value.portrait):[animationRegenerateSchema,animationRegenerateLegacySchema].includes(value.schemaVersion))&&
+  value.projectId==='binari'&&validNpcAnimationTarget(value.npcId)&&validMotionSelection(value.motionSelection);
 }
 export const isPoseSelectionV2=schema=>[selectionSchemaVersion,selectionReplaceSchemaVersion,animationRegenerateSchema].includes(schema);
-export function npcAnimationRegenerateRequest(npcId,selected,_catalog,poseSelectionV2Enabled=false){
- const payload={schemaVersion:poseSelectionV2Enabled===true?animationRegenerateSchema:animationRegenerateLegacySchema,projectId:'binari',npcId,motionSelection:selected};
+export function npcAnimationRegenerateRequest(npcId,selected,_catalog,poseSelectionV2Enabled=false,portrait){
+ const payload={schemaVersion:portrait?animationExpansionSchema:poseSelectionV2Enabled===true?animationRegenerateSchema:animationRegenerateLegacySchema,
+  projectId:'binari',npcId,motionSelection:selected,...(portrait?{portrait}:{})};
  if(!validNpcAnimationRegenerate(payload))
   throw Error('모션 프리셋 요청 내용을 확인해 주세요.');
  return payload;

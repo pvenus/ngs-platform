@@ -241,7 +241,7 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,
- deletePortrait,refresh,signal}={}){
+ deletePortrait,refresh,signal,activateAnimation}={}){
  const folders=groupNpcPortraits((data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true)));
  const controller=new AbortController();
  const life=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
@@ -345,6 +345,13 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
    controls.append(picker);
   }
   if(portraitActions?.eightWay?.button)controls.append(portraitActions.eightWay.button);
+  const sourceId=pose.startsWith('named-')?pose:'standard-'+pose;
+  const expansion=data.portraitExpansionStates?.find(row=>row.sourceId===sourceId&&row.complete);
+  if(expansion&&typeof activateAnimation==='function'){
+   const confirm=nodeOf('button','catalog-roster-icon','8방향 확정 후 애니메이션');
+   confirm.type='button';confirm.addEventListener('click',()=>activateAnimation(expansion),{signal:life});
+   controls.append(confirm);
+  }
   if(controls.childElementCount)header.append(controls);
   section.append(header,media);activePanel.replaceChildren(section);show(selected);
  }
@@ -363,11 +370,17 @@ export function npcRosterPage(rows,query='',requestedPage=null,selected=null,pre
  return paginateCatalogRoster(npcRosterRows(rows,query,predicate),requestedPage,selected);
 }
 
-export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,modalOwner=owner,poseSelectionV2Enabled=false}){
+export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,modalOwner=owner,poseSelectionV2Enabled=false,portraitChoices,confirmedExpansion}){
+ const expansionFlow=Array.isArray(portraitChoices);
+ const complete=(portraitChoices??[]).filter(row=>row.complete===true);
  if(!validNpcAnimationTarget(npc?.id)||typeof submit!=='function')return ()=>{};
  const actions=nodeOf('div','npc-animation-request-actions'),trigger=nodeOf('button','npc-one-stop-trigger','+');
  trigger.type='button';trigger.setAttribute('aria-label','애니메이션 재생성 요청');trigger.setAttribute('aria-haspopup','dialog');
  trigger.title='애니메이션 재생성 요청';actions.append(trigger);owner.append(actions);
+ if(expansionFlow&&!complete.length&&!intakes.get(npc.id)?.waitingConfirmation){
+  trigger.disabled=true;trigger.title='8방향 포트레이트 확장 완료 후 생성할 수 있어요.';
+  actions.append(nodeOf('span','meta','포트레이트 탭에서 8방향 생성·후처리를 먼저 완료해 주세요.'));
+ }
  let disposeDialog=()=>{},mounted=true;
  trigger.addEventListener('click',()=>{
   if(!mounted)return;
@@ -376,16 +389,40 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
   const title=nodeOf('h2','','애니메이션 재생성 요청'),head=nodeOf('header'),close=nodeOf('button','','닫기');
   title.id='npc-animation-request-heading';modal.setAttribute('aria-labelledby',title.id);
   close.type='button';head.append(title,close);
-  const intro=nodeOf('p','meta',npc.name+'의 선택한 모션만 8방향으로 생성합니다. 기존 방향별 포트레이트를 사용하며, 기획·포트레이트·다른 모션은 그대로 둡니다.');
+  const intro=nodeOf('p','meta',expansionFlow?'확정한 8방향 픽셀 후처리 이미지를 선택한 모션의 입력으로 사용합니다.':
+   npc.name+'의 선택한 모션만 8방향으로 생성합니다. 기존 방향별 포트레이트를 사용하며, 기획·포트레이트·다른 모션은 그대로 둡니다.');
   const form=nodeOf('form'),fields=nodeOf('fieldset','one-stop-section'),legend=nodeOf('legend','','등록된 모션 프리셋');
   const choices=nodeOf('div','one-stop-motion-choices'),count=nodeOf('p','meta'),status=nodeOf('p','meta');
   const send=nodeOf('button','npc-one-stop-submit','재생성 요청');send.type='submit';
-  status.setAttribute('role','status');fields.append(legend,choices,count);form.append(fields,send);
+  status.setAttribute('role','status');fields.append(legend,choices,count);
+  let sourceSelect,reviewed,reviewFields;
+  if(expansionFlow){
+   reviewFields=nodeOf('fieldset','one-stop-section');reviewFields.append(nodeOf('legend','','8방향 확인'));
+   sourceSelect=nodeOf('select');sourceSelect.setAttribute('aria-label','8방향 기준 포트레이트');
+   const blank=nodeOf('option','','포트레이트 선택');blank.value='';sourceSelect.append(blank);
+   complete.forEach((row,i)=>{const option=nodeOf('option','',row.name??row.sourceId);option.value=String(i+1);sourceSelect.append(option);});
+   const confirmedIndex=complete.findIndex(row=>row.sourceId===confirmedExpansion?.sourceId&&
+    row.sourceSha256===confirmedExpansion?.sourceSha256&&row.officialRequestId===confirmedExpansion?.officialRequestId);
+   if(confirmedIndex>=0)sourceSelect.value=String(confirmedIndex+1);
+   reviewed=nodeOf('input');reviewed.type='checkbox';reviewed.disabled=confirmedIndex<0;reviewed.checked=confirmedIndex>=0;
+   const label=nodeOf('label');label.append(reviewed,nodeOf('span','','이 8방향을 애니메이션 입력으로 확정'));
+   reviewFields.append(sourceSelect,label);form.append(reviewFields);
+   sourceSelect.addEventListener('change',()=>{reviewed.checked=false;selected.clear();
+    for(const box of choices.querySelectorAll('input:checked'))box.checked=false;
+    update();
+   });reviewed.addEventListener('change',update);
+  }
+  const confirmedPortrait=()=>reviewed?.checked&&Number(sourceSelect?.value)>0?
+   complete[Number(sourceSelect.value)-1]:null;
+  form.append(fields,send);
   modal.append(head,intro,form,status);
   const selected=new Map();let rows=null,busy=false,closed=false;
   function update(){
-   fields.hidden=intake.waitingConfirmation;fields.disabled=busy||intake.waitingConfirmation;
-   close.disabled=busy;send.disabled=busy||intake.accepted||(!intake.waitingConfirmation&&!selected.size);
+   const confirmed=!expansionFlow||Boolean(confirmedPortrait());
+   if(reviewFields){reviewFields.hidden=intake.waitingConfirmation;reviewFields.disabled=busy||intake.waitingConfirmation;
+    reviewed.disabled=!sourceSelect.value;}
+   fields.hidden=intake.waitingConfirmation||!confirmed;fields.disabled=busy||intake.waitingConfirmation||!confirmed;
+   close.disabled=busy;send.disabled=busy||intake.accepted||(!intake.waitingConfirmation&&(!confirmed||!selected.size));
    send.textContent=busy?'접수 중…':intake.waitingConfirmation?'같은 접수 다시 확인':'재생성 요청';
    count.textContent=selected.size+'개 선택';
   }
@@ -400,7 +437,11 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
    event.preventDefault();if(send.disabled||closed)return;
    busy=true;update();status.textContent='';
    try{
-    const receipt=await intake.send(()=>npcAnimationRegenerateRequest(npc.id,[...selected.values()],rows??[],poseSelectionV2Enabled));
+    const receipt=await intake.send(()=>{
+     const row=confirmedPortrait();
+     const pin=row?{sourceId:row.sourceId,sourceSha256:row.sourceSha256,officialRequestId:row.officialRequestId}:undefined;
+     return npcAnimationRegenerateRequest(npc.id,[...selected.values()],rows??[],poseSelectionV2Enabled,pin);
+    });
     if(receipt)intakes.delete(npc.id);
     if(closed)return;
     if(receipt){form.hidden=true;status.textContent=receipt.status==='queued'?'NGS 대기열에 저장했습니다.':'요청을 접수했습니다.';}
@@ -440,6 +481,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
 }
 
 export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,listTools}){
+ const confirmedExpansions=new Map();
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
  listPane.classList.add('npc-roster-list');
@@ -608,7 +650,9 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
     {...namedPortraitAction(data,workspace,submitOneStop,portraitIntakes),eightWay:eightWayPortraitAction(data,workspace,submitOneStop,eightWayIntakes)}:projectId==='binari'&&scopedPortraitRequests&&typeof submitOneStop==='function'?
     scopedPortraitAction(data,workspace,submitOneStop,portraitIntakes,portraitPosePreferences):null;
    disposeMedia=renderNpcPortraitPanel(data,panel,{variants:portraitVariantPreferences,poses:portraitPosePreferences,portraitActions,
-    originalOnly:!namedPortraitRequests&&(basicPortraitRequests||scopedPortraitRequests),deletePortrait,signal,refresh:async()=>{
+    originalOnly:!namedPortraitRequests&&(basicPortraitRequests||scopedPortraitRequests),deletePortrait,signal,
+    activateAnimation:namedPortraitRequests?expansion=>{confirmedExpansions.set(npc.id,expansion);links.find(link=>link.id==='npc-tab-animations')?.click();}:undefined,
+    refresh:async()=>{
      try{await routeDetail(search);}catch{note('포트레이트 목록을 갱신하지 못했습니다.',true);}
     }});
   }
@@ -616,7 +660,10 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   else if(tab==='animations'){
    if(!animationSettings.has(npc.id))animationSettings.set(npc.id,{percent:100,intervalMs:null});
    const disposeRequest=projectId==='binari'?mountNpcAnimationRegenerate(panel,{npc,request,submit:submitOneStop,
-    intakes:animationIntakes,modalOwner:workspace,poseSelectionV2Enabled}):()=>{};
+    intakes:animationIntakes,modalOwner:workspace,poseSelectionV2Enabled,
+    ...(namedPortraitRequests?{confirmedExpansion:confirmedExpansions.get(npc.id),portraitChoices:(data.portraitExpansionStates??[]).map(row=>({
+     ...row,name:(data.eightWayReferences??[]).find(ref=>ref.id===row.sourceId)?.name??row.sourceId,
+    }))}:{})}):()=>{};
    const catalog=projectId==='binari'?readOneStopMotionPresets(request,signal).catch(()=>[]):Promise.resolve([]);
    const disposePlayback=renderNpcAnimations(data,panel,signal,animationSettings.get(npc.id),catalog);
    disposeMedia=()=>{disposeRequest();disposePlayback();};

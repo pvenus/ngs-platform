@@ -256,7 +256,7 @@ function eightPicture(npc,source,d){
 }
 const productionVariants={original:'portrait',quarter:'quarter',pixel:'pixel'};
 function productionPicture(npc,key,d,stage){
- if(!['center',...direction].includes(d)||!Object.hasOwn(productionVariants,stage))return null;
+ if(!['center',...direction].includes(d)||(!Object.hasOwn(productionVariants,stage)&&stage!=='pixel-source'))return null;
  const center=namedPicture(npc,key),item=npc.portraitProduction?.[key]?.[d]?.[stage];
  if(!center||!item?.officialRequestId||item.officialRequestId!==npc.namedPortraits[key].officialRequestId||
      !mediaAsset(item.assetId,'.png')||!Number.isSafeInteger(item.width)||!Number.isSafeInteger(item.height))return null;
@@ -334,7 +334,22 @@ async function detail(project,npc,markPartial){
  const portraitExpansionStates=[];
  for(const source of eightWayReferences){
   const group=portraitExpansionGroup(npc,source.id);
-  if(!group)continue;
+  if(!group){
+   // Historical all-in-one named requests can be reviewed without regenerating.
+   if(source.id.startsWith('named-')){
+    const key=source.id.slice(6),named=Object.hasOwn(npc.namedPortraits??{},key)?npc.namedPortraits[key]:null;
+    const old=npc.portraitProduction?.[key];
+    if(named?.officialRequestId&&old){
+     const complete=expansionDirections.every(d=>Object.keys(expansionVariants).every(stage=>{
+      if(d==='center'&&stage==='original')return true;
+      const binding=productionPicture(npc,key,d,stage);
+      return binding&&old[d]?.[stage]?.officialRequestId===named.officialRequestId&&materialized(binding);
+     }));
+     portraitExpansionStates.push({sourceId:source.id,sourceSha256:source.sha256,officialRequestId:named.officialRequestId,complete});
+    }
+   }
+   continue;
+  }
   const pos=source.id.startsWith('standard-')?source.id.slice(9):source.id,expanded=[];
   let complete=true;
   for(const d of expansionDirections)for(const [stage,ref] of Object.entries(expansionVariants)){
