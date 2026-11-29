@@ -91,5 +91,23 @@ try{
  assert.equal((await get(media(image2.sha),image2.key,503)).counts.assetGet,1);
  await publish(image,null);
  assert.equal((await get(media(image2.sha),image2.key,404)).counts.assetGet,0);
+ const aid='animation.'+'1'.repeat(64),prefix='npcs/'+id+'/animation-items/'+aid+'/';
+ const namedBytes=png(45),named=await publish(prefix+'assets/raw/n/raw-0.png',namedBytes);
+ const raw=await publish(prefix+'raw/n.json',{schemaVersion:'ngs.animation-native-png-sequence.v1',npcId:id,
+  posePreset:'idle',presetId:'walk',generationId:'3'.repeat(48),direction:'n',sourceBindingHash:'4'.repeat(64),fps:24,frameCount:1,
+  frames:[{index:0,assetId:named.sha+'.png'}]});
+ const item={schemaVersion:'ngs.npc-animation-item.v1',id:aid,npcId:id,name:'partial walk',posePreset:'idle',motion:'walk',
+  generationId:'3'.repeat(48),officialRequestId:'request.official.'+'5'.repeat(64),assetSetSha256:'6'.repeat(64),
+  portraitExpansion:{sourceId:'named-idle',sourceSha256:'7'.repeat(64),officialRequestId:'request.official.'+'8'.repeat(64)},
+  directions:{n:{rawSha256:raw.sha}}};
+ await publish(prefix+'metadata.json',item);
+ await publish('npcs/'+id+'/metadata.json',{id,name:'Fixture',animationItems:{[aid]:item}});
+ const partial=await get('/api/npc-workspace?projectId=binari&npcId='+id,named.key);
+ const rows=JSON.parse(partial.body).animationCatalog;
+ assert.deepEqual([rows.length,rows[0].directionCount,rows[0].totalDirections],[1,1,8]);
+ const namedUrl=rows[0].frameSets[0].directions[0].frames[0].rawUrl;
+ assert.deepEqual((await get(namedUrl,named.key)).body,namedBytes);
+ assert.equal((await get(namedUrl,named.key,200,{user:'viewer-b'})).counts.assetGet,0);
+ assert.equal((await get(namedUrl,named.key,403,{user:'viewer-b',extra:{'x-fixture-revoke':'1'}})).counts.assetGet,0);
  console.log(JSON.stringify({cold:cold.counts,warm:warm.counts}));
 }finally{await mini.dispose();}

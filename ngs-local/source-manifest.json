@@ -95,7 +95,7 @@
     "sites/npcgen/build/npc-motion-selection.mjs": "85a8e279e52154c5b3802142f6a0d8f8cfda365f531ef5d715eb17b15411a160",
     "sites/npcgen/build/npc-workspace.mjs": "60797a181568c4f3df24bb2337ad25403a9e19f44a045a1f4e921e5583d1f12e",
     "sites/npcgen/build/object-replica-view.mjs": "ecee96505cf61b63485e14035ee4128567b3dc7b53ce0d12439e044265b02762",
-    "sites/npcgen/build/object-replica.mjs": "1024b97cbff14f853e1a4126177c4ced35cde812b1ee330fc40baa10a42cba45",
+    "sites/npcgen/build/object-replica.mjs": "cf9fb5fff706fbc2a22488ef8791e530e63f1e1ca5d58ddf82c3395b81cee4b6",
     "sites/npcgen/build/object-workspace-read-storage.mjs": "fc288052f7595754c2b26f0ca476d53102a0e15d15c0a25e5778531cb69913ef",
     "sites/npcgen/build/pds-mcp-file-sync.mjs": "20b891c1a2a4da620259e313c5c30213fa44afad8b9bdab5f4ee8181ad97b6e0",
     "sites/npcgen/build/portrait-eight-contract.mjs": "c8b18f48b33505d5762605e0bd72dee0fa4e0f35ef11253fe9ffd2b084b38144",

@@ -128,7 +128,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  // Cache API eviction or failure is a miss; it never replaces origin proof.
  async function readVerifiedPng(path,sha256,max){
   if(typeof cacheOrigin!=='string'||!globalThis.caches?.open)return undefined;
-  ready();need(pathOK(path)&&/^npcs\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/assets\/.+\.png$/u.test(path)&&
+  ready();need(pathOK(path)&&/^npcs\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/(?:assets\/.+\.png|animation-items\/animation\.[a-f0-9]{64}\/assets\/raw\/(?:n|ne|e|se|s|sw|w|nw)\/raw-(?:0|[1-9][0-9]{0,2})\.png)$/u.test(path)&&
    hash(sha256)&&safeInt(max,1,8*1024*1024));
   const committed=await current(path);
   if(!committed)return undefined; // Unversioned legacy files follow the usual read.
