@@ -1,4 +1,5 @@
 /** Shared NPC presentation from exact roster, category, and typed media records. */
+import {validAnimationPortraitPin} from './npc-motion-selection.mjs';
 import {readReplicaObject,hashReplicaBytes} from './workspace-read-storage.mjs';
 
 const mediaLimit=8*1024*1024;
@@ -113,7 +114,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v6';
+const detailCacheView='npc-workspace.native-dynamic.v7';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -214,6 +215,65 @@ async function nativeFrameSets(project,npc,sets,materialized,markPartial){
   const [posePreset,presetId]=key.split('/');
   return {posePreset,presetId,directions:direction.flatMap(d=>merged.has(d)?[merged.get(d)]:[])};
  });
+}
+const animationItemId=value=>typeof value==='string'&&/^animation\.[a-f0-9]{64}$/u.test(value);
+const itemRoot=(npc,item)=>'npcs/'+npc.id+'/animation-items/'+item+'/';
+const canonicalJson=x=>Array.isArray(x)?'['+x.map(canonicalJson).join(',')+']':
+ x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonicalJson(x[k])).join(',')+'}':JSON.stringify(x);
+function namedAnimation(npc,key){
+ const item=animationItemId(key)&&Object.hasOwn(npc.animationItems??{},key)&&npc.animationItems[key];
+ return item?.schemaVersion==='ngs.npc-animation-item.v1'&&item.id===key&&item.npcId===npc.id&&
+  typeof item.name==='string'&&item.name.length>0&&item.name.length<=100&&
+  typeof item.generationId==='string'&&/^[a-f0-9]{48}$/u.test(item.generationId)&&
+  typeof item.officialRequestId==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(item.officialRequestId)&&
+  nativePoses.includes(item.posePreset)&&id(item.motion)&&hash(item.assetSetSha256)&&validAnimationPortraitPin(item.portraitExpansion)&&
+  item.directions&&Object.keys(item.directions).length===direction.length&&
+  direction.every(d=>hash(item.directions[d]?.rawSha256))?item:null;
+}
+async function namedAnimationTrack(project,npc,item,d,layer){
+ if(!direction.includes(d)||layer!=='raw')return null;
+ const root=itemRoot(npc,item.id),read=async path=>{
+  const bytes=await project.readBytes(root+path,nativeMetadataLimit);
+  if(!(bytes instanceof Uint8Array)||bytes.length>nativeMetadataLimit)return null;
+  try{return {bytes,row:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))};}catch{return null;}
+ };
+ const result=await read(layer+'/'+d+'.json'),row=result?.row;
+ const schema=nativeFiles.raw[1],proof=item.directions[d];
+ const common=row?.schemaVersion===schema&&row.npcId===npc.id&&row.presetId===item.motion&&
+  row.posePreset===item.posePreset&&row.generationId===item.generationId&&row.direction===d&&
+  hash(row.sourceBindingHash)&&fps(row.fps)&&Number.isSafeInteger(row.frameCount)&&row.frameCount>=1&&row.frameCount<=1000&&
+  Array.isArray(row.frames)&&row.frames.length===row.frameCount&&
+  row.frames.every((f,i)=>f?.index===i&&mediaAsset(f.assetId,'.png'));
+ if(!common||await hashReplicaBytes(result.bytes)!==proof[layer+'Sha256'])return null;
+ return {root,row};
+}
+function namedAnimationFrame(track,d,layer,index){
+ const asset=track?.row.frames[index]?.assetId;
+ return asset?{asset,ext:'.png',path:track.root+'assets/'+layer+'/'+d+'/'+layer+'-'+index+'.png'}:null;
+}
+async function namedAnimationCatalog(project,npc,markPartial){
+ const entries=Object.keys(npc.animationItems??{});
+ const rows=await sequenceMap(entries,async key=>{
+  const item=namedAnimation(npc,key);
+  if(!item){markPartial();return null;}
+  try{
+   const meta=await project.readBytes(itemRoot(npc,key)+'metadata.json',nativeMetadataLimit);
+   if(!(meta instanceof Uint8Array)||canonicalJson(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(meta)))!==canonicalJson(item)){
+    markPartial();return null;
+   }
+   const angles=await sequenceMap(direction,async d=>{
+    const raw=await namedAnimationTrack(project,npc,item,d,'raw');
+    if(!raw)return null;
+    return {direction:d,fps:raw.row.fps,frameCount:raw.row.frameCount,frames:raw.row.frames.map((_,index)=>
+     ({index,pixelUrl:null,alphaUrl:null,rawUrl:url(npc.id,['named-animation-frame',key,d,index,'raw'].join('/'),
+      namedAnimationFrame(raw,d,'raw',index))}))};
+   });
+   if(angles.some(x=>!x)){markPartial();return null;}
+   return {id:key,name:item.name,posePreset:item.posePreset,presetId:item.motion,officialRequestId:item.officialRequestId,
+    frameSets:[{posePreset:item.posePreset,presetId:item.motion,directions:angles}],animations:[]};
+  }catch{markPartial();return null;}
+ });
+ return rows.filter(Boolean);
 }
 async function planningDocuments(project,npc,markPartial){
  const prefix='npcs/'+npc.id+'/planning/';
@@ -388,7 +448,10 @@ async function detail(project,npc,markPartial){
   });
   return directions.length?[{posePreset:pos,presetId:preset,directions}]:[];
  })).flat();
- return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:await nativeFrameSets(project,npc,frameSets,materialized,markPartial)};
+ const [legacyFrames,animationCatalog]=await Promise.all([
+  nativeFrameSets(project,npc,frameSets,materialized,markPartial),namedAnimationCatalog(project,npc,markPartial),
+ ]);
+ return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:legacyFrames,animationCatalog};
 }
 async function media(project,npc,locator,sha256,mediaCache=false){
  const fields=locator.split('/'),[kind,pos,a,b,c,d]=fields;
@@ -406,6 +469,10 @@ async function media(project,npc,locator,sha256,mediaCache=false){
  }
  if(kind==='native-frame'&&fields.length===6&&nativeAddress(pos,a,b)&&Object.hasOwn(nativeFiles,d)&&/^(?:0|[1-9][0-9]{0,2})$/.test(c))
   source=nativeFrame(await nativeTrack(project,npc,pos,a,b,undefined,d),Number(c),d);
+ if(kind==='named-animation-frame'&&fields.length===5&&/^(?:0|[1-9][0-9]{0,2})$/u.test(b)){
+  const item=namedAnimation(npc,pos);
+  if(item)source=namedAnimationFrame(await namedAnimationTrack(project,npc,item,a,c),a,c,Number(b));
+ }
  if(!source)throw missing();
  if(source.asset.slice(0,64)!==sha256)throw fault('NPC_WORKSPACE_MEDIA_CHANGED',409);
  const mime=source.ext==='.png'?'image/png':'video/mp4';

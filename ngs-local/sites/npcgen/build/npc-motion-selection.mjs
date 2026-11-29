@@ -160,3 +160,23 @@ export function validNpcWorkflowRequest(v){
    (v.includeCombat===false||v.includeCombat===true&&Array.isArray(v.combatMotionPresets)&&
     v.combatMotionPresets.length>=1&&v.combatMotionPresets.length<=16&&v.combatMotionPresets.every(x=>ids(x,128)));
 }
+
+export const animationGenerateType='npc.animation.generate-named';
+export const animationGenerateSchema='ngs.npc-animation.generate.v1';
+const validAnimationName=name=>typeof name==='string'&&name.length>0&&name.length<=100&&name===name.trim().normalize('NFC')&&
+ !/[\x00-\x1f\x7f-\x9f\u2028\u2029\\/\uD800-\uDFFF]/u.test(name);
+export function validNpcAnimationGenerate(value){
+ if(!exact(value,['schemaVersion','projectId','npcId','motionSelection','portrait','animationNames'])||
+  value.schemaVersion!==animationGenerateSchema||value.projectId!=='binari'||!validNpcAnimationTarget(value.npcId)||
+  !validMotionSelection(value.motionSelection)||!validAnimationPortraitPin(value.portrait))return false;
+ const names=value.animationNames;
+ return Array.isArray(names)&&names.length===value.motionSelection.length&&names.every((row,i)=>
+  exact(row,['presetId','name'])&&row.presetId===value.motionSelection[i].presetId&&validAnimationName(row.name))&&
+  new Set(names.map(row=>row.name.toLowerCase())).size===names.length;
+}
+export function npcAnimationNamedRequest(npcId,selected,portrait,namesByPreset){
+ const payload={schemaVersion:animationGenerateSchema,projectId:'binari',npcId,motionSelection:selected,portrait,
+  animationNames:selected.map(({presetId})=>({presetId,name:(namesByPreset.get(presetId)??'').trim().normalize('NFC')}))};
+ if(!validNpcAnimationGenerate(payload))throw Error('각 애니메이션에 서로 다른 이름을 입력해 주세요.');
+ return payload;
+}

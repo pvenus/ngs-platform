@@ -266,8 +266,8 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(sent[0].npcId===npc.id&&sent[0].sourceId==='named-calm'&&sent[0].sourceSha256==='c'.repeat(64),'delete identity or SHA not pinned');
   check(list.querySelector('[data-pose-preset="named-calm"]'),'pending deletion hid a published row');
   const jump=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='8방향 확정 후 애니메이션');
-  check(jump,'confirmation action must appear only for complete named group');
-  jump.click();
+  check(!jump,'portrait detail must not duplicate the animation action');
+  el('detail').querySelector('#npc-tab-animations').click();
   await until(()=>Boolean(el('detail').querySelector('[aria-label="애니메이션 신규 생성"]')));
   const anim=el('detail').querySelector('[data-catalog-media="npc-animations"]'),
    animList=anim.querySelector('.cinematic-animation-list'),animPanel=anim.querySelector('.npc-animation-catalog-detail');
@@ -280,8 +280,8 @@ test('NPC portrait entry page shares the media list, keeps representative intact
    'named and legacy sets must coexist');
   check(animPanel.querySelector('#npc-animation-variant')&&animPanel.querySelector('#npc-animation-percent')&&animPanel.querySelector('#npc-animation-interval'),
    'animation timing and view options were removed');
-  check([...animPanel.querySelector('#npc-animation-variant').options].map(x=>x.textContent).join(',')==='원본 축소,픽셀 후처리',
-   'named animations must expose exactly the two final output modes');
+  check([...animPanel.querySelector('#npc-animation-variant').options].map(x=>x.textContent).join(',')==='원본'&&animPanel.querySelector('#npc-animation-variant').value==='rawUrl',
+   'new named animations must expose raw originals only');
   animList.querySelector('[data-animation-id="combat:sword-attack"]').click();
   check(animPanel.querySelector('video')?.getAttribute('aria-label').includes('검 공격'),'existing MP4 is not selectable');
   search.value='회랑';search.dispatchEvent(new Event('input'));
@@ -290,8 +290,9 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   animList.querySelector('[aria-label="애니메이션 신규 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
   const reviewed=form.querySelector('fieldset input[type="checkbox"]'),choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]');
-  check(choice.options.length===3&&choice.value==='1'&&reviewed.checked,'only the confirmed complete expansion may be selected');
-  reviewed.click();
+  check(choice.options.length===3&&choice.value===''&&!reviewed.checked,'only complete expansions are listed without preselecting');
+  choice.value='1';choice.dispatchEvent(new Event('change'));
+  check(!reviewed.disabled&&!reviewed.checked,'source can be reviewed directly in animation intake');
   check(form.querySelector('button[type="submit"]').disabled&&form.querySelectorAll('fieldset')[1].hidden,'motion must stay disabled without confirmation');
   reviewed.click();
   await until(()=>Boolean(form.querySelector('.one-stop-motion-choices input')));
@@ -303,7 +304,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   runName.value='회랑 달리기';runName.dispatchEvent(new Event('input'));form.requestSubmit();
   await until(()=>requests.length===3);
   const submitted=requests[2].payload;
-  check(requests[2].requestType==='npc.animation.generate'&&submitted.schemaVersion==='ngs.npc-animation.generate.v1'&&
+  check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v1'&&
    JSON.stringify(submitted.portrait)===JSON.stringify(pin)&&JSON.stringify(submitted).includes('회랑 걷기')&&
    JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and each motion name');
   el('result').textContent='PASS';

@@ -325,3 +325,39 @@ test('pinned expansion overrides legacy directions, preserves original center an
  value=await read();
  assert.deepEqual(value.portraitExpansionStates,[]);
 });
+
+test('named animation folders expose pinned originals only, all eight directions and no legacy overwrite',async()=>{
+ const data=new Map(initial),meta=JSON.parse(data.get(prefix+'metadata.json'));
+ const key='animation.'+sha('새 걷기'),base=prefix+'animation-items/'+key+'/';
+ const item={id:key,npcId:npc,name:'새 걷기',schemaVersion:'ngs.npc-animation-item.v1',
+  generationId:'f'.repeat(48),motion:'walk',posePreset:'idle',assetSetSha256:'a'.repeat(64),
+  officialRequestId:'request.official.'+'b'.repeat(64),
+  portraitExpansion:{sourceId:'named-idle',sourceSha256:'c'.repeat(64),officialRequestId:'request.official.'+'e'.repeat(64)},
+  directions:{}};
+ for(const d of ['n','ne','e','se','s','sw','w','nw']){
+  const common={...rawshape,direction:d,generationId:item.generationId};
+  const raw=json({schemaVersion:'ngs.animation-native-png-sequence.v1',...common,frames:[{index:0,assetId:asset}]});
+  data.set(base+'raw/'+d+'.json',raw);
+  data.set(base+'assets/raw/'+d+'/raw-0.png',png);
+  item.directions[d]={rawSha256:sha(raw)};
+ }
+ data.set(base+'metadata.json',json(item));
+ data.set(prefix+'metadata.json',json({...meta,animationItems:{[key]:item}}));
+ const project={
+  readBytes:async file=>data.get(file)??null,
+  listFiles:async dir=>[...data.keys()].filter(file=>file.startsWith(dir+'/')).map(path=>({path})),
+ };
+ const read=query=>npcWorkspaceRead({openProject:async()=>project,query,authorize:()=>{}});
+ const result=await read(path({npcId:npc}));
+ const [row]=result.json.animationCatalog;
+ assert.equal(row.name,'새 걷기');
+ assert.equal(result.json.frameSets.length,1);
+ assert.equal(row.frameSets[0].directions.length,8);
+ for(const track of row.frameSets[0].directions){
+  const frame=track.frames[0];assert.equal(frame.alphaUrl,null);assert.equal(frame.pixelUrl,null);
+  const response=await read(new URL(frame.rawUrl,'http://localhost').searchParams);
+  assert.equal(response.mime,'image/png');
+ }
+ data.delete(base+'raw/ne.json');
+ assert.deepEqual((await read(path({npcId:npc}))).json.animationCatalog,[]);
+});

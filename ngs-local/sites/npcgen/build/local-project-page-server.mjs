@@ -42,7 +42,7 @@ import {audioResponseRange,localAudioResults,localAudioSeparationSource} from '.
 import {openPuzzleBundle,puzzlePrefix} from './local-puzzle-media.mjs';
 import {audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
 import {motionPresetConvertType,validMotionPresetConvert} from './motion-preset-convert-2d.mjs';
-import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
+import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 const canonicalPolicy=new URL('../../../dev/catalog-read-policy.json',import.meta.url);
 const assets=new Map([
@@ -429,6 +429,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if((command.requestType==='npc.workflow'||command.requestType===animationRegenerateType)&&
        isPoseSelectionV2(command.payload.schemaVersion)&&poseSelectionV2Enabled!==true)
      throw failure('NPC_POSE_SELECTION_V2_UNAVAILABLE',404);
+    if(command.requestType===animationGenerateType&&!validNpcAnimationGenerate(command.payload))
+     throw failure('NGS_NPC_ANIMATION_GENERATE_PAYLOAD_INVALID',400);
     if(command.requestType===animationRegenerateType&&!validNpcAnimationRegenerate(command.payload))
      throw failure('NGS_NPC_ANIMATION_REGENERATE_PAYLOAD_INVALID',400);
     if(command.requestType===portraitRegenerateType){
