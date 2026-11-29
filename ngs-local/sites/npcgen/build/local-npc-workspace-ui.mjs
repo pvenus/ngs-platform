@@ -346,8 +346,8 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
 function npcDetailNavigation(item,npcTab){
  return {item,npcTab};
 }
-export function npcRosterPage(rows,query='',requestedPage=null,selected=null){
- const matching=searchCatalogRoster(rows,query,['name','role']);
+export function npcRosterPage(rows,query='',requestedPage=null,selected=null,predicate){
+ const matching=searchCatalogRoster(rows,query,['name','role'],{predicate});
  const ordered=[...matching.filter(npc=>!npc.chapters?.length),...matching.filter(npc=>npc.chapters?.length)];
  return paginateCatalogRoster(ordered,requestedPage,selected);
 }
@@ -474,9 +474,8 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   for(const entry of data.chapters??[])chapterLabels.set(entry.id,entry.label!==entry.id?entry.label:hierarchyLabel(entry.id,'챕터'));
   hierarchy.replaceChildren(...bands);
  }
- function visible(data){
-  return (data.npcs??[]).filter(npc=>!data.actId||!npc.actId||npc.actId===data.actId);
- }
+ const inAct=data=>npc=>!data.actId||!npc.actId||npc.actId===data.actId;
+ function visible(data){return searchCatalogRoster(data.npcs,'',[],{predicate:inAct(data)});}
  const rosterLinks=new Map();
  const rosterGroups=new Map();
  function syncSelection(){
@@ -491,7 +490,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const focused=[...rosterLinks].find(([,link])=>link===document.activeElement)?.[0];
   rosterLinks.clear();rosterGroups.clear();
   const filter=query.value.trim().toLocaleLowerCase();
-  const page=npcRosterPage(visible(data),query.value,pageNumber,search.get('item'));
+  const page=npcRosterPage(data.npcs,query.value,pageNumber,search.get('item'),inAct(data));
   pageNumber=page.number;
   updatePager(page);
   const grouped=[['공통',page.rows.filter(npc=>!npc.chapters?.length)],['등장',page.rows.filter(npc=>npc.chapters?.length)]];

@@ -33,4 +33,6 @@ test('common list text search follows only declared field paths',async()=>{
  assert.deepEqual(searchCatalogRoster(rows,' spell ',['info.role']),[rows[0]]);
  assert.deepEqual(searchCatalogRoster(rows,'spell',['name','info.role']),rows.slice(0,2));
  assert.deepEqual(searchCatalogRoster(rows,'',['name']),rows);
+ assert.deepEqual(searchCatalogRoster(rows,'spell',['name','info.role'],{predicate:row=>row.name==='봄'}),[rows[0]]);
+ assert.deepEqual(searchCatalogRoster(rows,'',[],{predicate:row=>row.name==='Spell'}),[rows[1]]);
 });
