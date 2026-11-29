@@ -4,7 +4,12 @@ import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 export function namedPortraitAction(data,owner,submit,intakes){
  const npcId=data.npc.id;
  const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
- const button=el('button','포트레이트 추가');button.type='button';button.className='npc-portrait-scoped-trigger';
+ const button=el('button');button.type='button';button.className='npc-one-stop-trigger';
+ button.setAttribute('aria-label','포트레이트 추가');button.title='포트레이트 추가';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ const path=document.createElementNS(svg.namespaceURI,'path');
+ for(const [k,v] of Object.entries({width:'18',height:'18',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
+ path.setAttribute('d','M12 5v14M5 12h14');svg.append(path);button.append(svg);
  button.setAttribute('aria-haspopup','dialog');
  let dialog,close=()=>{};
  button.addEventListener('click',()=>{
@@ -20,7 +25,7 @@ export function namedPortraitAction(data,owner,submit,intakes){
   name.maxLength=100;name.placeholder='예: 전투';
   key.maxLength=48;key.pattern=namedPortraitKeyPattern.slice(1,-1);key.placeholder='예: combat';key.autocapitalize='off';key.spellcheck=false;
   requirements.maxLength=3500;requirements.rows=6;requirements.placeholder='예: 대표 이미지의 복장을 유지하되 검을 낮게 들고 방어 자세를 취합니다.';
-  const note=el('p','폴더 키는 저장 경로와 애니메이션 참조에 사용합니다. 기존 포트레이트는 바뀌지 않아요.');
+  const note=el('p','기획 문서를 먼저 만들고, 그 기획으로 이미지 한 장을 생성합니다. 기존 포트레이트는 바뀌지 않아요.');
   note.className='meta';
   const notice=el('p');notice.className='meta';notice.setAttribute('role','status');
   const send=el('button','생성 요청'),cancel=el('button','닫기');

@@ -174,19 +174,19 @@ function npcRegenerateIcon(){
  icon.append(path);return icon;
 }
 
-export function mountNpcOneStop(owner,{submit,request,signal,replaceNpc,modalOwner=owner,poseSelectionV2Enabled=false,basic=false,newVersion=false,rosterTools=null}){
+export function mountNpcOneStop(owner,{submit,request,signal,replaceNpc,modalOwner=owner,poseSelectionV2Enabled=false,basic=false,rosterTools=null}){
  const target=replaceNpc===undefined?null:npcReplacementTarget(replaceNpc);
  if(replaceNpc!==undefined&&!target)return null;
- const action=target?'종합 재생성':newVersion?'새 버전 생성':basic?'기본 생성':'종합 생성',titleText='NPC '+action;
- const headingId=target?'npc-one-stop-replace-heading':newVersion?'npc-one-stop-version-heading':'npc-one-stop-heading';
+ const action=target?'종합 재생성':basic?'기본 생성':'종합 생성',titleText='NPC '+action;
+ const headingId=target?'npc-one-stop-replace-heading':'npc-one-stop-heading';
  let bar=rosterTools??owner;
- if(!target&&!newVersion&&!rosterTools){
+ if(!target&&!rosterTools){
   const title=owner.querySelector('h3');
   bar=owner.querySelector('.npc-one-stop-roster-heading');
   if(!bar){bar=node('div','npc-one-stop-roster-heading');title.before(bar);bar.append(title);}
   owner.querySelector('.npc-one-stop-trigger')?.remove();
  }
- const trigger=node('button',target?'npc-one-stop-replace-trigger':newVersion?'npc-portrait-scoped-trigger':'npc-one-stop-trigger',target?'':newVersion?'새 버전':'+');
+ const trigger=node('button',target?'npc-one-stop-replace-trigger':'npc-one-stop-trigger',target?'':'+');
  if(target)trigger.append(npcRegenerateIcon());
  trigger.type='button';trigger.setAttribute('aria-haspopup','dialog');
  trigger.setAttribute('aria-label',titleText);trigger.title=titleText;

@@ -452,9 +452,9 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   },
  });
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
- let selected='',disposeMedia=()=>{},replacementAction=null;
+ let selected='',disposeMedia=()=>{};
  const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map();
- signal.addEventListener('abort',()=>{disposeMedia();replacementAction?.controller.abort();},{once:true});
+ signal.addEventListener('abort',()=>{disposeMedia();},{once:true});
  const nav=values=>navigation({projectId,catalogArea:'npcs',...values});
  const get=(npcId='',readSignal=signal)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal});
  function updateChapterLabels(data){
@@ -560,7 +560,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   disposeMedia();disposeMedia=()=>{};
   const npc=data.npc;
   if(!npc){
-   replacementAction?.controller.abort();replacementAction=null;
+
    const header=nodeOf('header','npc-detail-heading');
    header.append(nodeOf('h3','','NPC'));
    const empty=nodeOf('div','npc-tab-panel');
@@ -579,15 +579,6 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   }
   identity.append(badges);
   header.append(identity);
-  if(projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'){
-   if(replacementAction?.npcId!==npc.id){
-    replacementAction?.controller.abort();
-    const controller=new AbortController(),holder=nodeOf('div','npc-replacement-action');
-    const trigger=mountNpcOneStop(holder,{submit:submitOneStop,request,signal:controller.signal,basic:true,newVersion:true,modalOwner:workspace});
-    replacementAction={npcId:npc.id,controller,holder,trigger};
-   }
-   if(replacementAction.trigger)header.append(replacementAction.holder);
-  }
   const tabs=nodeOf('nav','npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','NPC 상세 영역');
   const links=panels.map(([id,name],i)=>{
    const anchor=nodeOf('a','',name);anchor.id='npc-tab-'+id;anchor.href=nav(npcDetailNavigation(npc.id,id));
@@ -668,7 +659,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const selection=chooseId();
   if(selected!==selection){
    disposeMedia();disposeMedia=()=>{};
-   replacementAction?.controller.abort();replacementAction=null;
+
   }
   selected=selection;syncSelection();
   detail.setAttribute('aria-busy','true');
