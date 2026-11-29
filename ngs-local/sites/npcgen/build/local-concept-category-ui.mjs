@@ -59,7 +59,7 @@ export function conceptCanRemove(item){
 }
 export function conceptDetailOperations(selected){
  if(typeof selected?.title!=='string'||selected.archived===true)return [];
- return conceptCanRemove(selected)?['update','remove']:['update'];
+ return ['update'];
 }
 
 export function createConceptCategoryActions({modalOwner,projectId,signal,submit}){
