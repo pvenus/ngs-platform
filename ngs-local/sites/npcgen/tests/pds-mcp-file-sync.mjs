@@ -404,7 +404,7 @@ test('catalog v3 sends exact map and assembly folders before publishing their in
  assert.ok(catalogSyncScopes(canonical,[],{catalogScopes:2}).every(path=>!path.startsWith(maps)&&!path.startsWith(assemblies)));
 });
 
-test('scheduled folder progress is reported by domain without exposing item paths or reordering projectMeta',async()=>{
+test('scheduled folder progress is reported by domain without exposing item paths and keeps project metadata first while missing',async()=>{
  const scope='binari',folders=['concept','concept/item-alpha','concept/meta','info','projectMeta','props'];
  const events=[],pushed=[];
  const report=await syncFolderPass({
@@ -419,7 +419,7 @@ test('scheduled folder progress is reported by domain without exposing item path
   ['projectMeta:started','projectMeta:completed','concept:started','concept:completed','info:started','info:completed','props:started','props:completed','@root:started','@root:completed']);
  assert.equal(events[0].totalFolders,pushed.length);
  assert.equal(events[0].projectMeta,'acknowledged');
- assert.equal(events[1].domainCompleted,3);
+ assert.equal(events.find(e=>e.domain==='concept'&&e.state==='completed').domainCompleted,3);
  assert.equal(events.find(e=>e.domain==='projectMeta'&&e.state==='completed').written,1);
  assert.equal(events.at(-1).completedFolders,pushed.length);
  assert(!JSON.stringify(events).includes('item-alpha'));

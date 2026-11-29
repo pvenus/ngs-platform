@@ -167,7 +167,7 @@
     "sites/npcgen/tests/motion-preset-convert-2d.mjs": "dfbe2053a1a7cbb10f066f223f54e32933e8ac9c309615c34afade676eacbcd8",
     "sites/npcgen/tests/npc-motion-selection.mjs": "72f7b948a479207ee3f6bde5f371875438932ee3e91a7c1cb53fda512c7f3f50",
     "sites/npcgen/tests/npc-roster-state-browser.mjs": "e128f7d035ac0d0865bf8f47e856c2793e68915cd03f52d9f674c6706726cc39",
-    "sites/npcgen/tests/pds-mcp-file-sync.mjs": "75ff9c1087c7046df8ac816939407f78cc8a256c1a0c3bd96d40858c0c9a93c2",
+    "sites/npcgen/tests/pds-mcp-file-sync.mjs": "be182b996bf5ed1538451fd4ae9a46e86620d585f42c65c5825660c6bd808620",
     "sites/npcgen/tests/pds-ngs-push-e2e.mjs": "47827b3f7a52877575c6b64f0037428c8d93440ebe2b13a8a540765c9d2fc9f0",
     "sites/npcgen/tests/private-lan-http.mjs": "ad48227b6941cc7437de41ae57aa25fbaad9a433fb1c0514f956250c75198ad6",
     "sites/npcgen/tests/prop-candle-chroma.mjs": "d62e0bf7275508e3640c34a86a08dae96fd26386dfdcd3c8781301ee8996e738",
