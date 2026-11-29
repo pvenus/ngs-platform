@@ -72,11 +72,6 @@ ul{padding:0;list-style:none}
 @media(max-width:690px){.project-layout,.catalog-grid{display:block}.project-sidebar{position:static;padding:0 0 7px}.project-category-nav{display:flex;overflow:auto;padding:5px 2px;gap:6px}.project-category-nav a,.project-category-nav .unavailable-area{width:auto;white-space:nowrap}.catalog-detail{margin-top:14px}.project-home-main{padding-top:28px}.home-intro{margin-bottom:26px}.project-card-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}.catalog-workspace:not(.project-home)>.site-header{gap:6px}.catalog-workspace:not(.project-home) .brand>div{display:none}.project-header-identity{gap:8px;font-size:18px}#workspace-icon{width:42px;height:42px;flex-basis:42px}}
 
 /* Original NPC roster/detail hierarchy and planning surface, without its legacy transport. */
-.npc-hierarchy-nav{display:grid;gap:8px;margin:0 0 14px}
-.npc-hierarchy-band{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:7px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card);font-size:.84rem}
-.npc-hierarchy-band>strong{margin-right:6px;color:var(--primary);font-size:.8rem}
-.npc-hierarchy-chip{padding:4px 10px;border:1px solid #e1e3d6;border-radius:7px;background:#faf9f2;color:var(--foreground);text-decoration:none}
-.npc-hierarchy-chip.selected,.npc-hierarchy-chip[aria-current=page]{background:#e4eadb;border-color:#9caf96;color:var(--primary);font-weight:650}
 .npc-folder-workspace .catalog-grid{grid-template-columns:minmax(175px,23%) minmax(0,1fr);gap:12px}
 .npc-roster-list{padding:15px;min-height:315px}
 .npc-search-label{display:block;color:var(--muted-foreground);font-size:.78rem;margin:8px 0 3px}
@@ -125,7 +120,7 @@ ul{padding:0;list-style:none}
 .npc-frame-position{margin-left:auto;font-size:.78rem;color:var(--muted-foreground)}
 .npc-media-heading{padding:4px 0 8px;color:var(--primary);font-size:.95rem}
 @media(max-width:860px){.npc-folder-workspace .catalog-grid{grid-template-columns:minmax(140px,25%) minmax(0,1fr)}}
-@media(max-width:690px){.npc-roster-list{min-height:0}.npc-roster-list ul{max-height:36vh}.npc-tab-panel{padding:10px}.npc-planning-layout{display:block}.npc-planning-nav{border-right:0;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;align-items:center}.npc-planning-page{padding:12px}.npc-hierarchy-band{padding:5px 8px}}
+@media(max-width:690px){.npc-roster-list{min-height:0}.npc-roster-list ul{max-height:36vh}.npc-tab-panel{padding:10px}.npc-planning-layout{display:block}.npc-planning-nav{border-right:0;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;align-items:center}.npc-planning-page{padding:12px}}
 .npc-traits-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}
 .npc-traits-card{padding:11px 13px;border:1px solid var(--border);border-radius:9px;background:#faf9f2;min-width:0;overflow-wrap:anywhere}
 .npc-traits-card h4{margin:0 0 8px;color:var(--primary);font-size:.94rem}

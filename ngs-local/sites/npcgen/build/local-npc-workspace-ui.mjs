@@ -436,12 +436,8 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  listPane.classList.add('npc-roster-list');
  detail.classList.add('npc-detail');
  listPane.querySelector('h3').hidden=true;
- const heading=workspace.querySelector('.project-content-heading');
- workspace.querySelector('.npc-hierarchy-nav')?.remove();
  listPane.querySelector('.npc-search-label')?.remove();
  listPane.querySelector('.npc-search')?.remove();
- const hierarchy=nodeOf('div','npc-hierarchy-nav');
- heading.after(hierarchy);
  const layout=mountCatalogRosterLayout({
   items,tools:listTools,signal,searchLabel:'이름이나 역할 검색',searchId:'npc-search',searchMaxLength:null,
   create:projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'
@@ -460,18 +456,10 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  signal.addEventListener('abort',()=>{disposeMedia();replacementAction?.controller.abort();},{once:true});
  const nav=values=>navigation({projectId,catalogArea:'npcs',...values});
  const get=(npcId='',readSignal=signal)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal});
- function showHierarchy(data){
-  const bands=[];
-  if(data.actId){
-   const row=nodeOf('div','npc-hierarchy-band');row.append(nodeOf('strong','','Act'),
-    nodeOf('span','npc-hierarchy-chip selected',hierarchyLabel(data.actId,'Act')));bands.push(row);
-  }
+ function updateChapterLabels(data){
   chapterLabels.clear();
   for(const entry of data.chapters??[])chapterLabels.set(entry.id,entry.label!==entry.id?entry.label:hierarchyLabel(entry.id,'챕터'));
-  hierarchy.replaceChildren(...bands);
  }
- const inAct=data=>npc=>!data.actId||!npc.actId||npc.actId===data.actId;
- function visible(data){return searchCatalogRoster(data.npcs,'',[],{predicate:inAct(data)});}
  const rosterLinks=new Map();
  const rosterGroups=new Map();
  function syncSelection(){
@@ -486,7 +474,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const focused=[...rosterLinks].find(([,link])=>link===document.activeElement)?.[0];
   rosterLinks.clear();rosterGroups.clear();
   const filter=layout.query.trim();
-  const rows=layout.page(npcRosterRows(data.npcs,layout.query,inAct(data)),search.get('item'));
+  const rows=layout.page(npcRosterRows(data.npcs,layout.query),search.get('item'));
   const grouped=[['공통',rows.filter(npc=>!npc.chapters?.length)],['등장',rows.filter(npc=>npc.chapters?.length)]];
   const content=[];
   for(const [label,group] of grouped){
@@ -635,15 +623,15 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   else planPanel(data,panel);
  }
  let base, detailRequest, rosterKey, rosterRead;
- const rosterSignature=value=>JSON.stringify([value.actId,value.chapters,value.npcs]);
+ const rosterSignature=value=>JSON.stringify([value.chapters,value.npcs]);
  function renderRoster(value){
   const key=rosterSignature(value);
   base=value;
   if(key===rosterKey)return;
-  rosterKey=key;showHierarchy(value);roster(value,{keepScroll:true});
+  rosterKey=key;updateChapterLabels(value);roster(value,{keepScroll:true});
  }
  function chooseId(){
-  const wanted=search.get('item'),rows=visible(base);
+  const wanted=search.get('item'),rows=base.npcs;
   return rows.some(npc=>npc.id===wanted)?wanted:rows[0]?.id??'';
  }
  async function loadDetail(readSignal,selection){
@@ -658,7 +646,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
    if(signal.aborted)return false;
    const selection=selected;
    renderRoster(value);
-   if(selection&&!visible(value).some(npc=>npc.id===selection)){
+   if(selection&&!value.npcs.some(npc=>npc.id===selection)){
     const fallback=chooseId();
     const href=nav({item:fallback,npcTab:search.get('npcTab')??''});
     history.replaceState(null,'',href);

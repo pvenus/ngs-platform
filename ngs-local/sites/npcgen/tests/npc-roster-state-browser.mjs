@@ -34,7 +34,7 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
  <script type="module">
  import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
  const el=id=>document.getElementById(id), items=el('items'), detail=el('detail'), workspace=el('workspace');
- const row=i=>({id:'npc.test-'+i,name:i===0?'다른 인물':'서진 '+i,role:'인물',creationTaskId:'creation-'+i,actId:'act01',chapters:['chapter01'],scope:'binari/npcs/npc.test-'+i});
+ const row=i=>({id:'npc.test-'+i,name:i===0?'다른 인물':'서진 '+i,role:'인물',creationTaskId:'creation-'+i,actId:i===39?'act02':'act01',chapters:['chapter01'],scope:'binari/npcs/npc.test-'+i});
  let npcs=Array.from({length:42},(_,i)=>row(i));
  npcs[0]={...npcs[0],creationTaskId:null};
  const deleted=[];
@@ -52,6 +52,7 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
  try{
   await loadNpcFolder({search:params,projectId:'binari',signal:control.signal,request:read,post:async()=>fail('no sync calls are sent'),
    note:()=>{},items,detail,workspace,listTools:el('tools'),deleteItem:async row=>{deleted.push(row.id);},submitOneStop:()=>fail('no requests are sent'),basicPortraitRequests:params.get('basic')==='1'});
+  if(workspace.querySelector('.npc-hierarchy-nav'))fail('Act filter should not render');
   const create=document.querySelector('.npc-one-stop-trigger');
   if(params.get('basic')==='1'){
    if(!create||create.getAttribute('aria-label')!=='NPC 기본 생성')fail('Basic NPC trigger missing');
