@@ -140,7 +140,7 @@ test('Local and Space selection manifests match; neither probes MP4 assets',asyn
  assert.equal(r.status,200);
  assert.deepEqual(await r.json(),local.json);
  assert.deepEqual(local.json.presets.map(row=>row.presetId),['walk-2d']);
- assert.ok(touches.every(path=>path.startsWith('motion-presets/presets/')&&path.endsWith('.json')));
+ assert.ok(touches.every(path=>path==='motion-presets/meta/content.json'||path.startsWith('motion-presets/presets/')&&path.endsWith('.json')));
  assert.deepEqual(prefixes,['motion-presets/presets']);
 });
 

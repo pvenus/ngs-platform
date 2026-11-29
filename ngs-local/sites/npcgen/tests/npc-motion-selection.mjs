@@ -28,7 +28,7 @@ test('catalog reads only indexed small preset JSON and produces exact ordered as
  const files=[],listed=[];
  const fake={
   async listChildren(prefix){listed.push(prefix);return [...manifests.keys()].map(id=>({name:id+'.json',kind:'file'}));},
-  async readBytes(file,limit){files.push([file,limit]);return new TextEncoder().encode(JSON.stringify(manifests.get(file.split('/').at(-1).slice(0,-5))));},
+  async readBytes(file,limit){files.push([file,limit]);if(file==='motion-presets/meta/content.json')return null;return new TextEncoder().encode(JSON.stringify(manifests.get(file.split('/').at(-1).slice(0,-5))));},
   async head(){assert.fail('never stat video');},
  };
  const make=extra=>workspaceRead({openProject:async id=>{assert.equal(id,'binari');return fake;},authorize:id=>assert.equal(id,'binari'),
@@ -42,10 +42,40 @@ test('catalog reads only indexed small preset JSON and produces exact ordered as
   assert.deepEqual(Object.keys(preset).sort(),['assetSetSha256','label','posePreset','presetId']);
  }
  assert.deepEqual(listed,['motion-presets/presets']);
- assert.ok(files.every(([path,limit])=>path.startsWith('motion-presets/presets/')&&path.endsWith('.json')&&limit===16*1024));
- assert.equal(files.length,6);
+ assert.equal(files[0][0],'motion-presets/meta/content.json');
+ assert.ok(files.slice(1).every(([path,limit])=>path.startsWith('motion-presets/presets/')&&path.endsWith('.json')&&limit===16*1024));
+ assert.equal(files.length,7);
  manifests.set('new',manifest('new'));assert.ok((await make()).json.presets.some(row=>row.presetId==='new'));
  await assert.rejects(make('&item=walk-flat'),e=>e.status===400);
+});
+
+test('published motion folders expose only indexed, hash-bound preset items and clips',async()=>{
+ const id='walk',meta=manifest(id),variantMeta=manifest('walk-2d','idle',{variant:{...variant,sourcePresetId:id}}),mp4=Buffer.from('1234ftyp-native'),sha256=digest(mp4);
+ meta.directions.find(row=>row.direction==='n').assetId=sha256+'.mp4';
+ meta.directions.find(row=>row.direction==='n').sha256=sha256;
+ const raw=Buffer.from(JSON.stringify(meta)),variantRaw=Buffer.from(JSON.stringify(variantMeta));
+ const index={schemaVersion:'ngs.motion-preset-catalog.v1',presetIds:[id,'walk-2d'],entries:Object.fromEntries(
+  [[meta,raw],[variantMeta,variantRaw]].map(([row,bytes])=>[row.presetId,{sha256:digest(bytes),label:row.label,assetIds:row.directions.map(x=>x.assetId)}]))};
+ const catalogPath='motion-presets/meta/content.json',metaPath='motion-presets/walk/metadata.json',path='motion-presets/walk/directions/n.mp4';
+ const files=new Map([[catalogPath,Buffer.from(JSON.stringify(index))],[metaPath,raw],[path,mp4],
+  ['motion-presets/walk-2d/metadata.json',variantRaw],
+  ['motion-presets/presets/phantom.json',Buffer.from(JSON.stringify(manifest('phantom')))]]);
+ const root={async listChildren(){assert.fail('canonical reads must not scan folders');},
+  async readBytes(key){return files.get(key)??null;},async head(key){return files.has(key)?{size:files.get(key).length}:null;}};
+ const request=extra=>workspaceRead({openProject:async()=>root,authorize:()=>true,
+  query:new URLSearchParams('projectId=binari&tab=motion-presets'+extra)});
+ assert.deepEqual((await request('')).json.items,[{id,label:id,scope:'binari/motion-presets/walk'},
+  {id:'walk-2d',label:'walk-2d',scope:'binari/motion-presets/walk-2d',deleteExpected:{presetSha256:digest(variantRaw)}}]);
+ assert.deepEqual((await request('&view=selection')).json.presets.map(row=>row.presetId),[id,'walk-2d']);
+ const detail=(await request('&item=walk')).json;
+ assert.deepEqual(detail.motionPreset.directions[0],{direction:'n',path});
+ assert.deepEqual((await request('&item=walk&file='+path)).bytes,mp4);
+ await assert.rejects(request('&item=phantom'),e=>e.status===404);
+ await assert.rejects(request('&item=walk&file=motion-presets/assets/'+sha256+'.mp4'),e=>e.status===404);
+ files.set(path,Buffer.from('1234ftyp-changed'));
+ await assert.rejects(request('&item=walk&file='+path),e=>e.status===503);
+ files.set(metaPath,Buffer.from(JSON.stringify({...meta,label:'unexpected'})));
+ await assert.rejects(request('&item=walk'),e=>e.status===503);
 });
 
 test('exact mixed selections and starter buttons never substitute or write hidden defaults',async()=>{

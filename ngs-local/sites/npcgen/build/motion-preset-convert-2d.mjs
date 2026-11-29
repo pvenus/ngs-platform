@@ -23,7 +23,8 @@ export function readyMotionPreset(preset){
  const rows=preset?.directions;
  return typeof preset?.presetId==='string'&&!Object.hasOwn(preset,'variant')&&!controls.test(preset.presetId)&&sourceId.test(preset.presetId)&&
   Array.isArray(rows)&&rows.length===8&&rows.every(row=>directions.has(row?.direction)&&
-   typeof row.path==='string'&&/^motion-presets\/assets\/[a-f0-9]{64}\.mp4$/u.test(row.path)&&!controls.test(row.path))&&
+   typeof row.path==='string'&&!controls.test(row.path)&&(/^motion-presets\/assets\/[a-f0-9]{64}\.mp4$/u.test(row.path)||
+    row.path==='motion-presets/'+preset.presetId+'/directions/'+row.direction+'.mp4'))&&
   new Set(rows.map(row=>row.direction)).size===8&&new Set(rows.map(row=>row.path)).size===8;
 }
 

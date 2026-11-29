@@ -27,6 +27,20 @@ export function npcFolderDeletePayload({id,expected}){
  return out;
 }
 
+export const motionDeleteRoot='canonical-files/binari/motion-presets';
+export function validMotionFolderDelete(p){
+ const t=p?.target,e=p?.expected;
+ return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
+  exact(t,['root','path','kind'])&&t.root===motionDeleteRoot&&t.kind==='directory'&&typeof t.path==='string'&&
+  /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(t.path)&&!/^(meta|presets|assets)$/iu.test(t.path)&&
+  exact(e,['presetSha256'])&&propSha(e.presetSha256);
+}
+export function motionFolderDeletePayload({id,expected}){
+ const out={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root:motionDeleteRoot,path:id,kind:'directory'},expected};
+ if(!validMotionFolderDelete(out))throw Error('NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID');
+ return out;
+}
+
 export const backgroundDeleteRoot='canonical-files/binari/cinematics/backgrounds';
 const officialId=id=>typeof id==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(id);
 export function validBackgroundFileDelete(p){
@@ -106,7 +120,7 @@ export function assemblyFolderDeletePayload({id,expected}){
 }
 
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validPropFolderDelete(p)||validBackgroundFileDelete(p);
+export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validPropFolderDelete(p)||validBackgroundFileDelete(p)||validMotionFolderDelete(p);
 
 
 // Use the same protected target and payload classification for each intake.
@@ -117,6 +131,7 @@ const deleteFamilies=new Map([
  [cinematicDeleteRoot,{action:'cinematicDeleteEnabled',valid:validCinematicFileDelete,unavailable:'CINEMATIC_DELETE_UNAVAILABLE',invalid:'NGS_CINEMATIC_DELETE_PAYLOAD_INVALID'}],
  [backgroundDeleteRoot,{action:'backgroundDeleteEnabled',valid:validBackgroundFileDelete,unavailable:'BACKGROUND_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_DELETE_PAYLOAD_INVALID'}],
  [npcDeleteRoot,{action:'npcFolderDeleteEnabled',valid:validNpcFolderDelete,unavailable:'NPC_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_NPC_FOLDER_DELETE_PAYLOAD_INVALID'}],
+ [motionDeleteRoot,{action:'motionFolderDeleteEnabled',valid:validMotionFolderDelete,unavailable:'MOTION_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [propsDeleteRoot,{action:'propFolderDeleteEnabled',valid:validPropFolderDelete,unavailable:'PROP_WORKSPACE_ACTION_UNAVAILABLE',invalid:'NGS_PROP_FOLDER_DELETE_PAYLOAD_INVALID'}],
 ].map(([root,family])=>[root,Object.freeze(family)]));
 export const workspaceDeleteFamily=payload=>deleteFamilies.get(payload?.target?.root);

@@ -81,6 +81,11 @@ test('browser relay never exports Space tokens and preserves the same official q
  const input={path:'/api/requests',method:'POST',headers:{'content-type':'application/json',
   'x-npcgen-csrf':view.csrfToken,'x-npcgen-frontend-context':view.contextId},body};
  let writes=0;
+ const cap=async()=>Response.json({...session,motionFolderDeleteEnabled:true});
+ const latest=checkedRelay({path:'/__npcgen_session',method:'GET',workspaceProtocol:4},space);
+ assert.equal((await (await relayFetch(latest,cap)).json()).motionFolderDeleteEnabled,true);
+ assert.equal((await (await relayFetch(checkedRelay({path:'/__npcgen_session',method:'GET'},space),cap)).json()).motionFolderDeleteEnabled,undefined);
+ assert.equal(checkedRelay({...input,workspaceProtocol:4},space),null);
  const result=await relayFetch(checkedRelay(input,space),async (url,opts)=>{
   if(url.pathname==='/__npcgen_session')return direct();
   writes++;
@@ -152,4 +157,31 @@ test('negotiated folder index exposes only granted scopes; checked folder manife
  assert.deepEqual((await root.json()).files,[]);
  assert.deepEqual(requests.slice(0,3),[['ngs_file_sync_folders',{scope:'binari'}],['list','npcs'],['list','npcs/npc.abc']]);
  assert.deepEqual(requests.slice(3).map(x=>x[1]).sort(),['icon.png','info/icon.png','info/project.json','project.json']);
+});
+
+test('motion scoped readers see owner folders, old readers see stable hash aliases without duplicate storage',async()=>{
+ const entries=[
+  {path:'motion-presets/meta/content.json',sha256,size:11},
+  {path:'motion-presets/run/metadata.json',sha256,size:11},
+  {path:'motion-presets/run/directions/sw.mp4',sha256,size:11},
+ ];
+ const calls=[];
+ const replica={
+  call:async(_name,args)=>({scope:'binari',folders:['motion-presets',...(args.motionPresetScopes?['motion-presets/meta','motion-presets/run']:[])]}),
+  listWithSizes:async folder=>{calls.push(folder);return entries.filter(row=>!folder||row.path.startsWith(folder+'/'));},
+  head:async path=>entries.find(x=>x.path===path)?{size:11,etag:'verified-etag',customMetadata:{sha256}}:null,
+  get:async path=>{assert.equal(path,entries[2].path);return {size:11,etag:'verified-etag',customMetadata:{sha256},body:new Response('hello world').body};},
+ };
+ const req=async path=>(await viewer(path,{replica})).json();
+ const base='/api/viewer/manifest?layout=';
+ assert.deepEqual((await req(base+'folder-list')).folders,['motion-presets']);
+ assert.deepEqual((await req(base+'folder-list&motionPresetScopes=1')).folders,
+                  ['motion-presets','motion-presets/meta','motion-presets/run']);
+ assert.deepEqual((await req(base+'folder&folder=motion-presets%2Frun')).files,entries.slice(1));
+ assert.deepEqual((await req(base+'folder&folder=motion-presets')).files.map(x=>x.path),
+                  ['motion-presets/assets/'+sha256+'.mp4','motion-presets/presets/run.json']);
+ const path='motion-presets/assets/'+sha256+'.mp4';
+ const oldAsset=await viewer('/api/viewer/file?'+new URLSearchParams({path,sha256,offset:0}),{replica});
+ assert.equal(oldAsset.status,200);assert.equal(await oldAsset.text(),'hello world');
+ assert.deepEqual(calls,['motion-presets/run','motion-presets','motion-presets']);
 });

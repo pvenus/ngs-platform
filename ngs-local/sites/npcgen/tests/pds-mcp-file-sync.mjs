@@ -312,3 +312,22 @@ test('generic folder base is independent, overlapping calls coalesce, and siblin
  assert.equal(calls.at(-1),'props/tree/subcategory');
  assert.equal(discovered,1);
 });
+
+test('motion migration transfers item folders and catalog before precise legacy cleanup, and skips old receivers',async()=>{
+ const legacy=['concept','motion-presets'];
+ const canonical=['concept','motion-presets','motion-presets/walk','motion-presets/meta','motion-presets/run'];
+ const replica=['concept','motion-presets','motion-presets/assets','motion-presets/presets'];
+ let source=legacy,receiverUpgrade=true,targets=[];
+ const pds={folders:async(s,options)=>{assert.equal(s,scope);assert.equal(options.motionPresetScopes,true);return {scope,folders:source};}};
+ const ngs=async(name,args)=>{
+  assert.equal(name,'ngs_file_sync_folders');
+  if(args.motionPresetScopes&&!receiverUpgrade)throw Error('old receiver');
+  return {scope,folders:receiverUpgrade?replica:legacy,...(args.motionPresetScopes?{motionPresetScopes:true}:{})};
+ };
+ const once=()=>syncFolderPass({scope,pds,ngs,retry:false,push:async({folder})=>{targets.push(folder);return {written:0,failed:0};}});
+ await once();assert.deepEqual(targets,['concept','motion-presets','']);
+ source=canonical;targets=[];
+ await once();assert.deepEqual(targets,['concept','motion-presets/run','motion-presets/walk','motion-presets/meta','motion-presets/assets','motion-presets/presets','']);
+ receiverUpgrade=false;targets=[];
+ await once();assert.deepEqual(targets,['concept','']);
+});

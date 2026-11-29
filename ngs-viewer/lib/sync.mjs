@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {Buffer} from 'node:buffer';
 import {setTimeout as pause} from 'node:timers/promises';
-import {createFolderMcpClient,nestedCatalogScope,scopeContains as inFolder,orderSyncScopes} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
+import {createFolderMcpClient,nestedCatalogScope,scopeContains as inFolder,orderSyncScopes,motionPresetSyncScopes} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
 import {pushProjectFiles,shareFileTransferSlot} from '../../ngs-local/sites/npcgen/build/mcp-file-sync-engine.mjs';
 import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mirror.mjs';
 
@@ -73,7 +73,16 @@ export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
  const {replica,remote,signal,onManifest=()=>{},sleep=pause}=options;
  const endpoint='/api/viewer/manifest?layout=folder-list';
- const response=await remote(endpoint,{signal});
+ let response;
+ try{response=await remote(endpoint+'&motionPresetScopes=1',{signal});}
+ catch(error){
+  signal?.throwIfAborted();
+  if(error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
+  // An older Codex tool bridge can reject an unknown optional argument
+  // before returning a structured HTTP status. Try the previous read only.
+ }
+ // A prior Space may support shallow discovery but reject the new opt-in.
+ if(!response||response.status===400||response.status===404)response=await remote(endpoint,{signal});
  // Prior hosted readers reject optional manifest layouts. Only explicit old
  // protocol signals may fall back; access failures and malformed pages do not.
  if(response.status===400||response.status===404)return pullObjectSlice(options);
@@ -87,9 +96,11 @@ export async function pullSpaceToObject(options){
   index.folders.every(folder=>folderName(folder)&&readable(index.resources,folder)));
  const {resources}=index;
  onManifest({resources});
- const owned=await replica.call('ngs_file_sync_folders',{scope});
- require(owned?.scope===scope&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
- const folders=orderSyncScopes([...index.folders,...owned.folders.filter(folder=>readable(resources,folder))]);
+ const motion=index.folders.includes('motion-presets/meta');
+ const owned=await replica.call('ngs_file_sync_folders',{scope,motionPresetScopes:true});
+ require(owned?.scope===scope&&(!motion||owned.motionPresetScopes===true)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
+ const folders=orderSyncScopes(motionPresetSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
+  {motionPresetScopes:motion}));
  folders.push(''); // Retire old metadata only after its info/ replacement was committed.
  const files=[],canonicalHeaders=new Map();
  let changed=0,removed=0;

@@ -7,6 +7,9 @@ import {motionPresetConvertType} from '../build/motion-preset-convert-2d.mjs';
 import {mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from '../build/catalog-roster-edit.mjs';
 import {conceptCanRemove,conceptRosterPage,conceptRosterRows} from '../build/local-concept-category-ui.mjs';
 import {cinematicType} from '../build/cinematic-contract.mjs';
+import {fileDeleteType,motionFolderDeletePayload} from '../build/prop-folder-delete-contract.mjs';
+import {isQueuedRequest,submitQueuedRequest} from '../build/local-request-queue-browser.mjs';
+import {createHash} from 'node:crypto';
 
 const source=readFileSync(new URL('../build/local-project-page.js',import.meta.url),'utf8')
  .replace(/^import .*;\n/gm,'').replace(/\nroute\(\);\s*$/,'\n');
@@ -23,7 +26,7 @@ function dom(){
    const at=this.children.indexOf(existing);if(at===-1)this.children.push(node);else this.children.splice(at,0,node);},
   setAttribute(key,value){this.attrs[key]=value;},removeAttribute(key){delete this.attrs[key];},
   querySelector(key){if(!selectors.has(key))selectors.set(key,dom());return selectors.get(key);},
-  addEventListener(name,handler){events.set(name,handler);},fire(name){events.get(name)?.();},remove(){},
+  addEventListener(name,handler){events.set(name,handler);},fire(name,...args){events.get(name)?.(...args);},remove(){},
  };
 }
 function browser(handler,search='',extra={},progressEnabled=false){
@@ -432,4 +435,82 @@ test('concept refresh reads only the list and detail for the current session',as
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(app.calls.slice(before).map(([path,method])=>[path,method]),[['/api/project-workspace?projectId=binari&tab=concept','GET']]);
  assert.equal(app.node('#concept-category-tools'),toolbar);
+});
+
+
+test('motion uses the common compact 25-row roster with in-place selection and replica-only refresh',async()=>{
+ for(const hosted of [false,true]){
+  const rows=Array.from({length:52},(_,i)=>({id:'preset-'+i,label:'Motion '+i}));
+  const route='?projectId=binari&catalogArea=motion-presets';
+  const app=browser(url=>{
+   if(url==='/__npcgen_session')return Response.json(hosted?{...readyReplica,workspaceReady:true,requestWritable:true}:projectAuth);
+   if(url==='/api/project-folders')return Response.json({projects:[project]});
+   const id=new URL(url,'https://fixture.invalid').searchParams.get('item');
+   const item=rows.find(row=>row.id===id);
+   return Response.json({items:rows,item,...(item?{motionPreset:{presetId:id,label:item.label,directions:[]}}:{})});
+  },route,{window:{addEventListener(){},history:{pushState(){}}}});
+  const list=app.node('#workspace-items'),preceding=[],classes=[];
+  list.before=node=>{preceding.push(node);node.after=next=>preceding.push(next);};
+  list.querySelectorAll=()=>list.children.map(row=>row.children[0]);
+  app.node('#project-workspace').classList.toggle=(key,on)=>{if(on)classes.push(key);};
+  await app.context.loadWorkspace(new URLSearchParams(route));
+  assert.equal(app.node('#items-title').hidden,true);
+  assert.ok(classes.includes('catalog-roster-workspace'));
+  assert.equal(list.children.length,25);
+  assert.match(list.children[0].children[0].className,/request-item npc-roster-entry/);
+  const [search,pager]=preceding,toolbar=app.node('#concept-category-tools');
+  const refresh=toolbar.children[1].children.at(-1);
+  assert.equal(toolbar.children[0].children.length,0);
+  assert.equal(toolbar.children[1].children.length,2);
+  const add=toolbar.children[1].children[0];
+  assert.equal(add.type,'button');assert.equal(add.disabled,true);
+  assert.equal(add.attrs['aria-label'],'모션 프리셋 추가');
+  pager.children[2].fire('click');
+  assert.equal(list.children[0].children[0].dataset.rosterItem,'preset-25');
+  const link=list.children[0].children[0];
+  const loadBefore=app.calls.length;
+  link.fire('click',{button:0,preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(list.children[0].children[0],link);
+  assert.equal(link.attrs['aria-current'],'page');
+  assert.equal(app.node('#workspace-detail').children[0].textContent,'Motion 25');
+  search.value='Motion 25';search.fire('input');
+  assert.equal(list.children.length,1);
+  refresh.fire('click');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(search.value,'Motion 25');
+  assert.deepEqual(app.calls.slice(loadBefore).map(([path,method])=>[path,method]),Array(2).fill(
+   ['/api/project-workspace?projectId=binari&tab=motion-presets&item=preset-25','GET']));
+ }
+});
+
+
+test('motion catalog deletion uses canonical pins through common authenticated queue intake',async()=>{
+ const pin='b'.repeat(64);
+ const rows=[{id:'original',label:'Original'},{id:'variant',label:'Variant',deleteExpected:{presetSha256:pin}}];
+ for(const hosted of [false,true]){
+  const config={...(hosted?{...readyReplica,workspaceReady:true,requestWritable:true}:projectAuth),motionFolderDeleteEnabled:true};
+  let roster,submitted;
+  const app=browser((url,opts)=>{
+   if(url==='/__npcgen_session')return Response.json(config);
+   if(url==='/api/project-folders')return Response.json({projects:[project]});
+   if(url==='/api/requests'&&opts.method==='POST'){
+    submitted=JSON.parse(opts.body);
+    return Response.json({status:'queued',queueId:'ngs.local.00000000-0000-4000-8000-000000000000'},{status:202});
+   }
+   if(url==='/api/requests')return Response.json({requests:[]});
+   return Response.json({items:rows});
+  },'',{mountCatalogRosterLayout:settings=>{roster=settings;return mountCatalogRosterLayout(settings);},
+   sha256Hex:async bytes=>createHash('sha256').update(bytes).digest('hex'),TextEncoder,isQueuedRequest,fileDeleteType,motionFolderDeletePayload,
+   submitQueuedRequest:(command,options)=>submitQueuedRequest(command,{...options,fetcher:app.context.fetch})});
+  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=motion-presets'));
+  assert.equal(roster.canDelete({id:'original'}),false);
+  const deletable={id:'variant',expected:rows[1].deleteExpected};
+  assert.equal(roster.canDelete(deletable),true);
+  await roster.deleteItem(deletable);
+  assert.equal(submitted.requestType,'file.delete');
+  assert.match(submitted.idempotencyKey,/^delete-catalog-folder:[a-f0-9]{64}$/);
+  assert.deepEqual(submitted.payload,{schemaVersion:'ngs.file-delete.v1',projectId:'binari',
+   target:{root:'canonical-files/binari/motion-presets',path:'variant',kind:'directory'},expected:{presetSha256:pin}});
+ }
 });

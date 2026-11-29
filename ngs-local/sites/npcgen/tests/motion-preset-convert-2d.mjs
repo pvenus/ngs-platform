@@ -18,6 +18,13 @@ const ready={presetId:'walk',label:'걷기',directions:['n','ne','e','se','s','s
  direction,path:'motion-presets/assets/'+String(i).repeat(64)+'.mp4',
 }))};
 
+test('canonical conversion previews must belong to the chosen owner and direction',()=>{
+ const scoped={...ready,directions:ready.directions.map(({direction})=>({direction,path:'motion-presets/walk/directions/'+direction+'.mp4'}))};
+ assert.equal(readyMotionPreset(scoped),true);
+ assert.equal(readyMotionPreset({...scoped,presetId:'run'}),false);
+ assert.equal(readyMotionPreset({...scoped,directions:scoped.directions.map(row=>row.direction==='n'?{...row,path:'motion-presets/walk/directions/ne.mp4'}:row)}),false);
+});
+
 test('exact official wire and deterministic retry after ambiguous transport',async()=>{
  const command=await motionConversionCommand(sample);
  assert.deepEqual(command.payload,{schemaVersion:'ngs.motion-preset-convert-2d.v1',...sample});

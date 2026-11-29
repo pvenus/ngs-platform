@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum} from './replica-whole-file-wire.mjs';
 // This module is also loaded directly by Miniflare and Space.
-const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
+const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
 const scopeContains=(path,scope)=>['concept','npcs'].includes(scope)?/^(?:concept|npcs)\/[^/]+$/u.test(path)&&path.startsWith(scope+'/'):!path.includes('/');
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
 const passes='ngs_replica_pass_v2',receives='ngs_replica_receive_v2',entries='ngs_replica_version_v2',resets='ngs_replica_reset_v2';
@@ -33,7 +33,8 @@ const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
- tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project}}),
+ {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true}}}},
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -288,7 +289,8 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return rows.map(({path})=>path);
  }
  async function topFolders(args){
-  need(exact(args,'scope')&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
+  const motion=args?.motionPresetScopes===true&&exact(args,'scope','motionPresetScopes');
+  need((motion||exact(args,'scope'))&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const names=new Set();
   async function collect(prefix){
   // Only directory prefixes are needed from original R2 entries, never object hashes.
@@ -311,7 +313,8 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   }
   await collect('');
   for(const domain of ['concept','npcs'])if(names.has(domain))await collect(domain+'/');
-  return {scope:project,folders:[...names].sort()};
+  if(motion&&names.has('motion-presets'))await collect('motion-presets/');
+  return {scope:project,folders:[...names].sort(),...(motion?{motionPresetScopes:true}:{})};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&

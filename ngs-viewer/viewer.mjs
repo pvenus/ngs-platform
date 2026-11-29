@@ -95,7 +95,7 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
     // Prefer the current response shape; older deployed Space accepts only {}.
     let r;
-    for(const workspaceProtocol of [3,2]){
+    for(const workspaceProtocol of [4,3,2]){
      try{r=(await codexClient.tool('ngs_viewer_request_session',{workspaceProtocol}))?.structuredContent;}catch{}
      if(r&&r.status!==400)break;
     }

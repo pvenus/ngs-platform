@@ -15,13 +15,36 @@ const problem=(status,error,extra={})=>Response.json({error},{status,headers:{..
 const scopes=['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui'];
 const encoder=new TextEncoder();
 const headerPaths=['project.json','icon.png'];
+const motionIndex='motion-presets/meta/content.json';
+const oldMotionMetadata=/^motion-presets\/presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/u;
+const oldMotionAsset=/^motion-presets\/assets\/([a-f0-9]{64})\.mp4$/u;
+const motionMetadata=/^motion-presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\/metadata\.json$/u;
+const motionDirection=/^motion-presets\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\/directions\/(?:n|ne|e|se|s|sw|w|nw)\.mp4$/u;
+function legacyMotionProjection(files){
+ // Only old bare/flat requests receive aliases. There are no extra R2 objects,
+ // and the current sync protocol never reads another preset's subtree.
+ if(!files.some(row=>row.path===motionIndex))return files;
+ const rows=new Map(files.filter(row=>!row.path.startsWith('motion-presets/')).map(row=>[row.path,row]));
+ for(const row of files){
+  const found=motionMetadata.exec(row.path);
+  let path;
+  if(found)path='motion-presets/presets/'+found[1]+'.json';
+  else if(motionDirection.test(row.path)&&hash(row.sha256))path='motion-presets/assets/'+row.sha256+'.mp4';
+  else continue;
+  rows.set(path,{...row,path});
+ }
+ return [...rows.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+}
 const scopedLayout=search=>{
  if(!search.size)return undefined; // v1 compatibility, including installed copies.
  const layout=search.get('layout');
- if(layout==='folder-list'&&search.size===1)return {discover:true};
+ if(layout==='folder-list'){
+  if(search.size===1)return {discover:true};
+  if(search.size===2&&search.get('motionPresetScopes')==='1')return {discover:true,motionPresetScopes:true};
+ }
  const folder=search.get('folder');
  need(layout==='folder'&&search.size===2&&folder!==null&&
-  (folder===''||/^(?:[a-z][a-z0-9-]{0,63}|(?:concept|npcs)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})$/u.test(folder)));
+  (folder===''||/^(?:[a-z][a-z0-9-]{0,63}|(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})$/u.test(folder)));
  return {folder};
 };
 const canList=(resources,folder)=>folder==='info'||(folder==='cinematics'&&resources.includes('assembly'))||
@@ -100,9 +123,12 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    const layout=scopedLayout(url.searchParams);
    const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
    if(layout?.discover){
-    const result=await replica.call('ngs_file_sync_folders',{scope:projectId});
+    const motion=layout.motionPresetScopes===true&&resources.includes('motion-presets');
+    const result=await replica.call('ngs_file_sync_folders',{scope:projectId,...(motion?{motionPresetScopes:true}:{})});
     need(result?.scope===projectId&&Array.isArray(result.folders),503,'VIEWER_EXPORT_UNAVAILABLE');
-    const folders=result.folders.filter(name=>canList(resources,name));
+    const canonical=result.folders.includes('motion-presets/meta');
+    const folders=result.folders.filter(name=>canList(resources,name)&&
+     (!name.startsWith('motion-presets/')||motion&&canonical));
     return Response.json({projectId,resources,folders},{headers:privateHeaders});
    }
    if(layout?.folder===''){
@@ -117,8 +143,9 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    }
    if(layout)need(canList(resources,layout.folder),403,'PROJECT_OR_RESOURCE_DENIED');
    const inventory=layout?await replica.listWithSizes(layout.folder,{rootOnly:['concept','npcs'].includes(layout.folder)}):await replica.listWithSizes();
-   const files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
+   let files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
     (layout?['concept','npcs'].includes(layout.folder)?/^(?:concept|npcs)\/[^/]+$/u.test(item.path)&&item.path.startsWith(layout.folder+'/'):item.path.startsWith(layout.folder+'/'):!item.path.startsWith('info/')));
+   if(!layout||layout.folder==='motion-presets')files=legacyMotionProjection(files);
    if(!layout){
     // Older viewers only accept root metadata. Project new files onto their
     // old names without duplicating canonical objects or changing the grant.
@@ -143,7 +170,20 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    const canonical='info/'+path,preferred=await replica.head(canonical);
    if(preferred){physicalPath=canonical;info=preferred;}
   }
-  info??=await replica.head(path);
+  if(resource==='motion-presets'){
+   const metadata=oldMotionMetadata.exec(path),asset=oldMotionAsset.exec(path);
+   if((metadata||asset)&&await replica.head(motionIndex)){
+    if(metadata)physicalPath='motion-presets/'+metadata[1]+'/metadata.json';
+    else{
+     need(asset[1]===sha256,409,'VIEWER_FILE_VERSION_CHANGED');
+     const rows=await replica.listWithSizes('motion-presets');
+     const row=rows.find(value=>motionDirection.test(value.path)&&value.sha256===sha256);
+     need(row,404,'VIEWER_FILE_NOT_FOUND');
+     physicalPath=row.path;
+    }
+   }
+  }
+  info??=await replica.head(physicalPath);
   need(info,404,'VIEWER_FILE_NOT_FOUND');
   need(versionOK(info,sha256),409,'VIEWER_FILE_VERSION_CHANGED');
   need(info.size===0?offset===0:offset<info.size,416,'VIEWER_FILE_RANGE_INVALID');

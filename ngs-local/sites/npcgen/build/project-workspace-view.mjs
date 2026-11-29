@@ -76,30 +76,80 @@ function motionVariant(meta,id){
     typeof v.sourcePresetHash!=='string'||v.sourcePresetHash.length!==64||!/^[a-f0-9]{64}$/u.test(v.sourcePresetHash))return null;
  return {kind:'2d',sourcePresetId:v.sourcePresetId,sourcePresetHash:v.sourcePresetHash};
 }
+const motionIndexPath='motion-presets/meta/content.json';
+const motionLegacyFolder='motion-presets/presets';
+const motionMetadataLimit=16*1024;
+const sha256=value=>typeof value==='string'&&/^[a-f0-9]{64}$/u.test(value);
+async function motionSource(project){
+ const index=project?await readReplicaObject(project,motionIndexPath):null;
+ if(!index)return {canonical:false,ids:project?await workspaceItemIds(project,motionLegacyFolder,false):[]};
+ const {presetIds,entries}=index;
+ if(index.schemaVersion!=='ngs.motion-preset-catalog.v1'||!Array.isArray(presetIds)||presetIds.length>4096||
+    presetIds.some(id=>!itemId(id)||/^(meta|presets|assets)$/iu.test(id))||
+    new Set(presetIds.map(id=>id.toLowerCase())).size!==presetIds.length||
+    !entries||typeof entries!=='object'||Array.isArray(entries)||Object.keys(entries).length!==presetIds.length)
+  throw unavailable();
+ for(const id of presetIds){
+  const entry=Object.hasOwn(entries,id)?entries[id]:null;
+  if(!entry||typeof entry!=='object'||!sha256(entry.sha256)||typeof entry.label!=='string'||!entry.label.trim()||
+     !Array.isArray(entry.assetIds)||entry.assetIds.length<1||entry.assetIds.length>8||
+     new Set(entry.assetIds).size!==entry.assetIds.length||entry.assetIds.some(key=>!isHashMedia(key,'.mp4')))
+   throw unavailable();
+ }
+ return {canonical:true,ids:presetIds,entries};
+}
+const motionItemFolder=id=>'motion-presets/'+id;
+const motionMetaPath=(source,id)=>source.canonical?motionItemFolder(id)+'/metadata.json':motionLegacyFolder+'/'+id+'.json';
+async function readMotionMeta(project,source,id){
+ const path=motionMetaPath(source,id);
+ if(!source.canonical)return readReplicaObject(project,path,motionMetadataLimit);
+ const bytes=await project.readBytes(path,motionMetadataLimit);
+ // Sync publishes the index after the constituent folders. If a local reader
+ // sees an old index during an item update, do not mix revisions or use legacy.
+ if(!(bytes instanceof Uint8Array)||bytes.length>motionMetadataLimit||
+    await hashReplicaBytes(bytes)!==source.entries[id].sha256)throw unavailable();
+ let value;
+ try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw unavailable();}
+ if(!value||typeof value!=='object'||Array.isArray(value)||value.presetId!==id||
+    value.label!==source.entries[id].label||!Array.isArray(value.directions)||value.directions.length!==8||
+    new Set(value.directions.map(row=>row?.direction)).size!==8||
+    value.directions.some(row=>!motionDirectionKeys.includes(row?.direction)||!isHashMedia(row?.assetId,'.mp4')||
+     row.sha256!==row.assetId.slice(0,64)||!source.entries[id].assetIds.includes(row.assetId))||
+    new Set(value.directions.map(row=>row.assetId)).size!==source.entries[id].assetIds.length)
+  throw unavailable();
+ return value;
+}
 async function findItems(root,tab,conceptIndex,conceptState,markdownIndex){
- const dirs=tab!=='motion-presets', parent=tab==='concept'?'concept':dirs?'npcs':'motion-presets/presets';
+ const motion=tab==='motion-presets'?await motionSource(root):null;
+ const parent=tab==='concept'?'concept':tab==='npcs'?'npcs':'motion-presets';
  const index=tab==='concept'?conceptIndex:tab==='npcs'?await readReplicaObject(root,'npcs/meta/content.json'):null;
  // Only the published canonical Concept index defines visible categories.
  // A removed category's directory can still exist until scoped sync catches up.
  const ids=tab==='concept'?(index?.sectionIds??[]).filter(id=>!conceptState?.archived.has(id)):
-  ordered(await workspaceItemIds(root,parent,dirs),index?.characterOrder);
+  motion?motion.ids:ordered(await workspaceItemIds(root,parent,true),index?.characterOrder);
  const rows=[];
  for(const id of ids){
   if(id==='assets')continue;
-  const path=parent+'/'+id+(dirs?'/metadata.json':'.json'),markdown=tab==='concept'?markdownIndex.get(id):null;
-  const meta=markdown?{id,title:markdown.title,priority:markdown.priority}:await readReplicaObject(root,path);
+  const path=motion?motionMetaPath(motion,id):parent+'/'+id+'/metadata.json',markdown=tab==='concept'?markdownIndex.get(id):null;
+  const meta=motion?await readMotionMeta(root,motion,id):markdown?{id,title:markdown.title,priority:markdown.priority}:await readReplicaObject(root,path);
   const identity=tab==='motion-presets'?meta?.presetId:meta?.id;
   if(identity!==id)continue;
   // A malformed marker is not valid publication metadata, and must never
   // be downgraded into an original eligible for NPC production or conversion.
   const variant=tab==='motion-presets'&&Object.hasOwn(meta,'variant')?motionVariant(meta,id):undefined;
   if(variant===null)continue;
-  const item={id,label:label(tab==='concept'?meta.title:tab==='npcs'?meta.name:meta.label,id),scope:dirs?'binari/'+parent+'/'+id:null};
+  const item={id,label:label(tab==='concept'?meta.title:tab==='npcs'?meta.name:meta.label,id),scope:!motion||motion.canonical?'binari/'+parent+'/'+id:null};
   if(tab==='concept'&&conceptState?.active.has(id)){
    item.groupId=conceptState.active.get(id);
    if(typeof meta.title==='string'&&meta.title.trim()&&[...meta.title.trim()].length<=120)item.title=meta.title.trim();
   }
-  rows.push({item,path,meta,markdown,variant,folder:parent+'/'+id});
+  rows.push({item,path,meta,markdown,variant,scopedMotion:motion?.canonical,folder:parent+'/'+id});
+ }
+ if(motion?.canonical){
+  const protectedIds=new Set(rows.flatMap(row=>row.variant?[row.variant.sourcePresetId.toLowerCase()]:[]));
+  for(const {item} of rows){
+   if(!protectedIds.has(item.id.toLowerCase()))item.deleteExpected={presetSha256:motion.entries[item.id].sha256};
+  }
  }
  return rows;
 }
@@ -116,13 +166,13 @@ async function publishedMedia(project,path){
  const result=await project.head(path);
  return !!result&&Number.isSafeInteger(result.size)&&result.size>=0&&result.size<=mediaLimit;
 }
-async function motionDirectionRows(root,meta){
+async function motionDirectionRows(root,{meta,item,scopedMotion}){
  const entries=Array.isArray(meta.directions)?meta.directions.slice(0,8):[];
  return Promise.all(motionDirectionKeys.map(async direction=>{
   const matches=entries.filter(row=>row?.direction===direction);
   const d=matches.length===1?matches[0]:null;
-  const path=d&&isHashMedia(d.assetId,'.mp4')&&d.sha256===d.assetId.slice(0,64)?'motion-presets/assets/'+d.assetId:null;
-  return {direction,path:path&&await publishedMedia(root,path)?path:null};
+  const path=d&&isHashMedia(d.assetId,'.mp4')&&d.sha256===d.assetId.slice(0,64)?(scopedMotion?motionItemFolder(item.id)+'/directions/'+direction+'.mp4':'motion-presets/assets/'+d.assetId):null;
+  return {direction,path:path&&await publishedMedia(root,path)?path:null,sha:d?.sha256};
  }));
 }
 async function visibleFiles(root,tab,{item,path,meta,markdown,folder}){
@@ -153,8 +203,7 @@ async function visibleFiles(root,tab,{item,path,meta,markdown,folder}){
  return rows;
 }
 async function motionSelectionCatalog(project){
- const prefix='motion-presets/presets';
- const ids=project?await workspaceItemIds(project,prefix,false):[];
+ const source=await motionSource(project),ids=source.ids;
  const seen=new Map();
  for(const id of ids)seen.set(id.toLowerCase(),(seen.get(id.toLowerCase())??0)+1);
  const out=Array(ids.length);let cursor=0,unreadable=0;
@@ -163,14 +212,14 @@ async function motionSelectionCatalog(project){
    const index=cursor++,id=ids[index];
    if(seen.get(id.toLowerCase())!==1)continue;
    try{
-    const meta=await readReplicaObject(project,prefix+'/'+id+'.json',16*1024);
+    const meta=await readMotionMeta(project,source,id);
     if(!meta||Object.hasOwn(meta,'variant')&&!motionVariant(meta,id))continue;
     out[index]=await publishedMotionChoice(id,meta,label(meta.label,id));
    }catch{unreadable++;}
   }
  }
  await Promise.all(Array.from({length:Math.min(4,ids.length)},scan));
- if(ids.length&&unreadable===ids.length)throw unavailable();
+ if(unreadable&&(source.canonical||unreadable===ids.length))throw unavailable();
  return {schemaVersion:motionCatalogSchema,presets:out.filter(Boolean)};
 }
 export async function workspaceRead({openProject,query,authorize}){
@@ -194,12 +243,12 @@ export async function workspaceRead({openProject,query,authorize}){
  if(id===null)return {json:common};
  const selection=items.find(row=>row.item.id===id);
  if(!selection)throw missing();
- const directions=tab==='motion-presets'?await motionDirectionRows(project,selection.meta):null;
- const files=directions?directions.flatMap(({direction,path})=>path?
-  [{path,label:direction.toUpperCase(),kind:'video',sha:path.slice(-68,-4)}]:[]):await visibleFiles(project,tab,selection);
+ const directions=tab==='motion-presets'?await motionDirectionRows(project,selection):null;
+ const files=directions?directions.flatMap(({direction,path,sha})=>path?
+  [{path,label:direction.toUpperCase(),kind:'video',sha}]:[]):await visibleFiles(project,tab,selection);
  if(file===null)return {json:{...common,item:selection.item,
   ...(directions?{motionPreset:{presetId:selection.item.id,label:selection.item.label,
-   posePreset:['idle','combat'].includes(selection.meta.posePreset)?selection.meta.posePreset:null,directions,
+   posePreset:['idle','combat'].includes(selection.meta.posePreset)?selection.meta.posePreset:null,directions:directions.map(({direction,path})=>({direction,path})),
    ...(selection.variant?{variant:selection.variant}:{})}}:{}),
   files:files.map(({path,label,kind})=>({path,label,kind}))}};
  const row=files.find(r=>r.path===file);

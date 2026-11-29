@@ -161,3 +161,42 @@ test('master concept item scopes list independently and publish their catalog la
  assert.deepEqual(orderSyncScopes(['cinematics','concept/world','concept/meta','concept','info']),
   ['cinematics','concept','concept/world','concept/meta','info']);
 });
+
+test('Viewer migrates motion folders individually, then retires only prior subtrees',{skip:!installed},async t=>{
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-motion-r2-'));
+ const {replica,close}=await openViewerReplica(join(sandbox,'replica'),{create:true});
+ t.after(async()=>{try{await close();}finally{await rm(sandbox,{recursive:true,force:true});}});
+ const resources=['project','motion-presets'];
+ const legacy=new Map([['motion-presets/presets/walk.json',Buffer.from('document')],['motion-presets/assets/old.mp4',Buffer.from('clip')]]);
+ const canonical=new Map([['motion-presets/walk/metadata.json',Buffer.from('document')],['motion-presets/walk/directions/n.mp4',Buffer.from('clip')],['motion-presets/meta/content.json',Buffer.from('index')]]);
+ let current=legacy,scopes=[];
+ const wrap=value=>({status:200,bytes:Buffer.from(JSON.stringify({projectId:'binari',resources,...value}))});
+ const remote=async path=>{
+  const u=new URL(path,'https://fixtures.invalid'),layout=u.searchParams.get('layout'),folder=u.searchParams.get('folder');
+  if(layout==='folder-list'){
+   if(current===legacy&&u.searchParams.has('motionPresetScopes'))return {status:400};
+   const nested=current===canonical?['motion-presets/meta','motion-presets/walk']:[];
+   return wrap({folders:['motion-presets',...nested]});
+  }
+  if(layout==='folder'){
+   scopes.push(folder);
+   return wrap({files:[...current].filter(([p])=>folder&&p.startsWith(folder+'/')).map(([path,data])=>({path,sha256:digest(data),size:data.length}))});
+  }
+  const data=current.get(u.searchParams.get('path')),offset=Number(u.searchParams.get('offset'));
+  return {status:200,bytes:data.subarray(offset),fileSize:String(data.length),fileSha256:digest(data),fileOffset:String(offset)};
+ };
+ const sync=()=>pullSpaceToObject({replica,remote,parallelism:1,folderMode:true,sleep:()=>{throw Error('failed folder')}});
+ await sync();
+ assert.ok(scopes.includes('motion-presets'));scopes=[];
+ current=canonical;
+ const migrated=await sync();
+ assert.equal(migrated.failed,0);assert.equal(migrated.removed,2);
+ assert.ok(scopes.indexOf('motion-presets/walk')<scopes.indexOf('motion-presets/meta'));
+ assert.ok(scopes.indexOf('motion-presets/meta')<scopes.indexOf('motion-presets/assets'));
+ assert.ok(scopes.indexOf('motion-presets/meta')<scopes.indexOf('motion-presets/presets'));
+ assert.ok(!scopes.includes('motion-presets'));
+ assert.deepEqual((await replica.list('motion-presets')).map(r=>r.path),[...canonical.keys()].sort());
+ current=legacy;scopes=[];await sync();
+ assert.ok(!scopes.includes('motion-presets'));
+ assert.deepEqual((await replica.list('motion-presets')).map(r=>r.path),[...canonical.keys()].sort());
+});

@@ -15,7 +15,13 @@ function decodedBase64(encoded){
 
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
- const folders=scope=>call('npc_project_sync_folders',{scope});
+ const folders=async(scope,{motionPresetScopes=false}={})=>{
+  if(motionPresetScopes){
+   try{return await call('npc_project_sync_folders',{scope,motionPresetScopes:true});}
+   catch{/* A legacy PDS only accepts the original read-only discovery arguments. */}
+  }
+  return call('npc_project_sync_folders',{scope});
+ };
  async function compare(scope,files,{includeDeleted=false,folder}={}){
   if(typeof includeDeleted!=='boolean')throw rpcError();
   const params={scope,files,...(includeDeleted?{includeDeleted:true}:{}),...(folder===undefined?{}:{folder})};
@@ -46,11 +52,33 @@ export function createFolderMcpClient({call}){
 
 // Concept items are independent scopes. The bare domain covers its direct
 // files only; publish its catalog after all item scopes in this round.
-export const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
+export const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
 export const scopeContains=(path,scope)=>scope===undefined||(scope===''?!path.includes('/'):
  ['concept','npcs'].includes(scope)?path.startsWith(scope+'/')&&!path.slice(scope.length+1).includes('/'):path.startsWith(scope+'/'));
+export const motionPresetFolder=folder=>folder==='motion-presets'||folder.startsWith('motion-presets/');
+export function motionPresetSyncScopes(source,destination,{motionPresetScopes=false}={}){
+ const combined=[...source,...destination];
+ if(!source.includes('motion-presets/meta')){
+  const destinationAlreadyCanonical=destination.includes('motion-presets/meta');
+  return combined.filter(folder=>!motionPresetFolder(folder)||!destinationAlreadyCanonical&&folder==='motion-presets');
+ }
+ if(!motionPresetScopes)return combined.filter(folder=>!motionPresetFolder(folder));
+ // Keep a legacy replica readable until new item folders AND its new
+ // index have landed. Cleanup can only target exact former subtrees.
+ return combined.filter(folder=>folder!=='motion-presets');
+}
 export function orderSyncScopes(values){
  const folders=[...new Set(values)].sort();
+ const motion='motion-presets/';
+ const catalog=folders.indexOf(motion+'meta');
+ if(catalog>=0){
+  const cleanup=[motion+'assets',motion+'presets'];
+  const ordered=folders.filter(folder=>folder.startsWith(motion)&&folder!==motion+'meta'&&!cleanup.includes(folder));
+  ordered.push(motion+'meta',...cleanup.filter(folder=>folders.includes(folder)));
+  const first=folders.findIndex(folder=>folder.startsWith(motion));
+  for(let i=folders.length-1;i>=first;i--)if(folders[i].startsWith(motion))folders.splice(i,1);
+  folders.splice(first,0,...ordered);
+ }
  for(const domain of ['concept','npcs']){
   const last=folders.indexOf(domain+'/meta');
   if(last<0)continue;

@@ -420,7 +420,7 @@ test('verified workspace team editor role is independent of legacy read and queu
 
 test('file deletes and map/assembly rights use the native Binari roster, never queue-only write',async t=>{
  const grants=Object.fromEntries(['owner','editor','viewer'].map(role=>[role,{role,projectId:'binari'}]));
- const options={db:store(t),secret:token,replicaReads:true,workspaceReady:true,
+ const options={db:store(t),secret:token,replicaReads:true,workspaceReady:true,releaseCapabilities:{motionFolderDeleteEnabled:true},
   authorize:async u=>u.userId!=='revoked',authorizeWrite:async()=>true,
   mapAssemblyGrant:async u=>grants[u.userId]??null,admitMapAssembly:async()=>{}};
  const browser=(...args)=>browserQueueResponse(request(...args),options);
@@ -450,6 +450,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
  const deletesWithPin=[
   ['npcs','character.fixture','directory',{creationTaskId:'workflow.task.'+'d'.repeat(64)}],
   ['props','test-prop','directory',{revision:1,sha256:'a'.repeat(64)}],
+  ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
   ['cinematics/backgrounds','b'.repeat(64)+'.png','file',{sourceRequestId:fixtureId}],
  ];
  for(const [root,path,kind,expected] of deletesWithPin)deletes.push({
@@ -468,6 +469,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   assert.equal(s.assemblyDeleteEnabled,who!=='queue-only'?true:undefined);
   for(const cap of ['npcFolderDeleteEnabled','propFolderDeleteEnabled','backgroundDeleteEnabled'])
    assert.equal(s[cap],who!=='queue-only'?true:undefined);
+  assert.equal(s.motionFolderDeleteEnabled,who==='queue-only'?undefined:true);
   for(const cmd of [map,mapUpdate,fileUpdate,assembly,assemblyUpdate]){
    const out=await post(who,s,cmd);
    assert.equal(out.status,who!=='queue-only'?202:403,JSON.stringify(await out.json()));
@@ -530,7 +532,8 @@ test('Space browser and Viewer MCP share background generation and animation adm
   await import('../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs');
  const {backgroundLoopPlayback}=await import('../ngs-local/sites/npcgen/build/cinematic-timeline.mjs');
  const db=store(t),seen=[],a=headers('a');
- const opts={db,secret:token,replicaReads:true,workspaceReady:true,backgroundSourceEnabled:true,puzzleCoreVersion:"c".repeat(64),
+ const opts={db,secret:token,replicaReads:true,workspaceReady:true,backgroundSourceEnabled:true,puzzleCoreVersion:"c".repeat(64),releaseCapabilities:{motionFolderDeleteEnabled:true},
+  mapAssemblyGrant:async()=>({role:"owner",projectId:"binari"}),admitMapAssembly:async()=>{},
   authorize:async()=>true,authorizeWrite:async u=>u.userId==='a',
   admitCinematic:async(u,command)=>{assert.equal(u.userId,'a');
    if(command.requestType===backgroundAnimationType&&!validBackgroundAnimation(command.payload))
@@ -559,6 +562,10 @@ test('Space browser and Viewer MCP share background generation and animation adm
  assert.equal(bridge.result.structuredContent.data.puzzleCoreVersion,undefined);
  const versioned=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:3})).json();
  assert.equal(versioned.result.structuredContent.data.puzzleCoreVersion,'c'.repeat(64));
+ assert.equal(versioned.result.structuredContent.data.motionFolderDeleteEnabled,undefined);
+ const motionSession=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:4})).json();
+ assert.equal(motionSession.result.structuredContent.data.puzzleCoreVersion,'c'.repeat(64));
+ assert.equal(motionSession.result.structuredContent.data.motionFolderDeleteEnabled,true);
  const projectId='binari', pixel='a'.repeat(64);
  const inputs=[
   {requestType:backgroundPixelType,idempotencyKey:'full-background',payload:{schemaVersion:backgroundPixelSchema,projectId,

@@ -25,7 +25,8 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
  const url=new URL(message.path,origin);
  if(url.origin!==origin||url.pathname+url.search!==message.path)return null;
  const method=message.method;
- if(!['GET','HEAD','POST'].includes(method))return null;
+ if(!['GET','HEAD','POST'].includes(method)||message.workspaceProtocol!==undefined&&
+    (message.workspaceProtocol!==4||method!=='GET'||url.pathname!=='/__npcgen_session'))return null;
  const reqHeaders=message.headers??{};
  if(!reqHeaders||typeof reqHeaders!=='object'||Array.isArray(reqHeaders)||Object.keys(reqHeaders).length>4)return null;
  const headers=new Headers();
@@ -55,7 +56,8 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
   if(!noQuery.has(url.pathname)&&!permitted||noQuery.has(url.pathname)&&url.search||
      permitted&&(query.some(k=>!permitted.has(k))||query.length!==new Set(query).size))return null;
  }
- return {url,method,headers,body:method==='POST'?message.body:undefined};
+ return {url,method,headers,body:method==='POST'?message.body:undefined,
+  ...(message.workspaceProtocol===4?{workspaceProtocol:4}:{})};
 }
 
 export async function relayFetch(spec,request=fetch){
@@ -77,6 +79,7 @@ export async function relayFetch(spec,request=fetch){
   const session=await response.json();
   if(!session||session.backend!=='space'||session.state!=='authenticated'||
     typeof session.csrfToken!=='string'||typeof session.contextId!=='string')return fail(503,'VIEWER_SPACE_SESSION_UNAVAILABLE');
+  if(spec.workspaceProtocol!==4)delete session.motionFolderDeleteEnabled;
   return Response.json({...session,csrfToken:csrfPlaceholder,contextId:contextPlaceholder},{status:response.status});
  }
  return response;

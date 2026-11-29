@@ -1,7 +1,7 @@
 import {searchCatalogRoster,mountCatalogRosterLayout,mountCategoryRosterToolbar,mountCategorySearch,appendCategoryRefresh,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
-import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
+import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,motionFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountTitleWorkspace} from './title-workspace-ui.mjs';
 import {mountUiWorkspace} from './ui-workspace-ui.mjs';
 import {uiStagePath} from './ui-asset-contract.mjs';
@@ -223,9 +223,9 @@ const spaceTicket=/^space\.catalog\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][
 const exact=(row,keys)=>row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).sort().join(',')===keys;
 const queueSpaceSession='backend,contextId,csrfToken,queueEnabled,readOnly,requestWritable,state';
 const spaceSession=value=>{
- const {puzzleCoreVersion,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
+ const {puzzleCoreVersion,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
  if([mapReadEnabled,assemblyReadEnabled].some(v=>v!==undefined&&(v!==true||session.workspaceReady!==true)))return false;
- if([audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
+ if([audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
  if(propActions!==undefined&&(!validPropActions(propActions)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(puzzleCoreVersion!==undefined&&(!/^[a-f0-9]{64}$/u.test(puzzleCoreVersion)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(poseSelectionV2Enabled!==undefined&&poseSelectionV2Enabled!==true)return false;
@@ -499,7 +499,8 @@ async function loadWorkspace(search){
  run=new AbortController();
  const {signal}=run;
  const projectId=search.get('projectId'),tab=search.get('catalogArea')??'concept';
- let item=search.get('item'),file=search.get('file'),conceptViewEpoch=0;
+ let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
+ const hasSharedRoster=['concept','npcs','motion-presets'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -507,14 +508,14 @@ async function loadWorkspace(search){
  const items=document.querySelector('#workspace-items'),detail=document.querySelector('#workspace-detail');
  const listToolbar=document.querySelector('#concept-category-tools');
  listToolbar.replaceChildren();listToolbar.hidden=true;
- let conceptActions=null,motionSubmit;
+ let conceptActions=null,motionSubmit,motionDelete;
  const supported=(area,enabled)=>enabled&&(!['audio','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
- itemsTitle.hidden=tab==='concept'||tab==='npcs';
+ itemsTitle.hidden=hasSharedRoster;
  itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='audio'&&supported(tab,enabled)?'음원 종류':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
- workspace.classList.toggle('catalog-roster-workspace',tab==='concept'||tab==='npcs');
+ workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
  workspace.classList.toggle('npc-folder-workspace',['props','cinematic','resources','maps','production','ui','title'].includes(tab));
  document.querySelector('#project-home').hidden=true;
  for(const id of ['#project-workspace','#workspace-identity','#workspace-tools'])document.querySelector(id).hidden=false;
@@ -560,20 +561,20 @@ async function loadWorkspace(search){
  function renderList(rows,query=''){
   const list=[],term=query.trim().normalize('NFC').toLocaleLowerCase();
   for(const row of rows){
-   const {entry,link}=tab==='concept'
-    ?catalogLayout.row({id:row.id,title:row.label,deleteTitle:row.title,expected:{archived:row.archived===true},href:next({item:row.id}),current:item===row.id})
+   const {entry,link}=catalogLayout
+    ?catalogLayout.row({id:row.id,title:row.label,deleteTitle:row.title,expected:tab==='motion-presets'?row.deleteExpected:{archived:row.archived===true},href:next({item:row.id}),current:item===row.id})
     :{entry:nodeOf('li'),link:nodeOf('a','request-item',row.label)};
-   if(tab!=='concept'){
+   if(!catalogLayout){
     link.href=next({item:row.id});if(item===row.id)link.setAttribute('aria-current','page');
     entry.append(link);
    }
-   if(tab==='concept'){
-    link.dataset.conceptItem=row.id;
+   if(catalogLayout){
+    link.dataset.rosterItem=row.id;
     link.addEventListener('click',event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
      event.preventDefault();
      if(item!==row.id)window.history.pushState(null,'',next({item:row.id}));
-     void selectConcept(row.id);
+     void selectRosterItem(row.id);
     },{signal});
    }
    list.push(entry);
@@ -675,8 +676,8 @@ async function loadWorkspace(search){
  let genericRows=[],catalogLayout;
  function renderGenericList(){
   const query=catalogLayout?.query??'';
-  const rows=tab==='concept'?catalogLayout.page(conceptRosterRows(genericRows,query),item):searchCatalogRoster(genericRows,query,['label']);
-  renderList(rows,query);
+  const matching=tab==='concept'?conceptRosterRows(genericRows,query):searchCatalogRoster(genericRows,query,['label']);
+  renderList(catalogLayout?catalogLayout.page(matching,item):matching,query);
  }
  async function displayWorkspace(data){
   if(signal.aborted)return;
@@ -684,33 +685,38 @@ async function loadWorkspace(search){
   if(['concept','motion-presets'].includes(tab)&&!catalogLayout){
    catalogLayout=mountCatalogRosterLayout({
     items,tools:listToolbar,signal,modalOwner:workspace,searchLabel:label+' 검색',
-    searchKey:'ngs:catalog-search:'+projectId+':'+tab,paged:tab==='concept',onChange:renderGenericList,
-    create:conceptActions?()=>conceptActions.trigger('add',{groups:data.groups??[]}):undefined,
-    createLabel:'마스터 컨셉 추가',deleteItem:conceptActions?.submitRemoval,
-    canDelete:row=>conceptCanRemove({...row,archived:row.expected?.archived}),
-    refresh:tab==='concept'?refreshConceptView:undefined,refreshHref:next({item,file}),
+    searchKey:'ngs:catalog-search:'+projectId+':'+tab,onChange:renderGenericList,
+    create:tab==='motion-presets'?()=>{
+     const button=nodeOf('button');button.type='button';button.disabled=true;button.title='모션 프리셋 직접 추가는 지원하지 않습니다.';
+     return button;
+    }:conceptActions?()=>conceptActions.trigger('add',{groups:data.groups??[]}):undefined,
+    createLabel:tab==='motion-presets'?'모션 프리셋 추가':'마스터 컨셉 추가',
+    deleteItem:tab==='motion-presets'?motionDelete:conceptActions?.submitRemoval,
+    canDelete:tab==='motion-presets'?row=>typeof row.expected?.presetSha256==='string':
+     row=>conceptCanRemove({...row,archived:row.expected?.archived}),
+    refresh:refreshCatalogView,
    });
   }
   renderGenericList();
   await renderDetail(data);
  }
- async function selectConcept(id){
+ async function selectRosterItem(id){
   item=id;file=null;
-  const epoch=++conceptViewEpoch;
-  for(const link of items.querySelectorAll('[data-concept-item]')){
-   setCatalogRosterCurrent(link,link.dataset.conceptItem===id);
+  const epoch=++rosterViewEpoch;
+  for(const link of items.querySelectorAll('[data-roster-item]')){
+   setCatalogRosterCurrent(link,link.dataset.rosterItem===id);
   }
   detail.replaceChildren(nodeOf('p','meta','항목을 읽고 있습니다.'));
   try{
    const data=id?await request(api({item:id})):{};
-   if(!signal.aborted&&epoch===conceptViewEpoch)await renderDetail(data);
+   if(!signal.aborted&&epoch===rosterViewEpoch)await renderDetail(data);
   }catch{
-   if(!signal.aborted&&epoch===conceptViewEpoch)detail.replaceChildren(nodeOf('p','meta error','선택한 항목을 읽지 못했습니다.'));
+   if(!signal.aborted&&epoch===rosterViewEpoch)detail.replaceChildren(nodeOf('p','meta error','선택한 항목을 읽지 못했습니다.'));
   }
  }
- async function refreshConceptView(){
+ async function refreshCatalogView(){
   // Read the current NGS replica, never a folder sync request.
-  const selected=item,epoch=++conceptViewEpoch;
+  const selected=item,epoch=++rosterViewEpoch;
   try{
    let data;
    try{data=await request(api(selected?{item:selected}:{}));}
@@ -718,10 +724,10 @@ async function loadWorkspace(search){
     if(!selected||error.status!==404)throw error;
     data=await request(api());
    }
-   if(signal.aborted||epoch!==conceptViewEpoch)return;
+   if(signal.aborted||epoch!==rosterViewEpoch)return;
    await displayWorkspace(data);
-   if(!signal.aborted&&epoch===conceptViewEpoch)note('');
-  }catch{if(!signal.aborted&&epoch===conceptViewEpoch)note('마스터 컨셉 목록과 상세를 갱신하지 못했습니다.',true);}
+   if(!signal.aborted&&epoch===rosterViewEpoch)note('');
+  }catch{if(!signal.aborted&&epoch===rosterViewEpoch)note(label+' 목록과 상세를 갱신하지 못했습니다.',true);}
  }
  async function readWorkspace(){
   const data=await request(api(item?{item}:{}));
@@ -734,6 +740,7 @@ async function loadWorkspace(search){
   const {hosted,post,submit,stage}=workspaceTransport(session,request,signal);
   const legacySpace=hosted&&!spaceWorkspaceReady(session);
   if(!legacySpace)motionSubmit=submit;
+  if(!legacySpace&&session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
    const filter=id=>projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='audio')&&
@@ -923,19 +930,18 @@ async function loadWorkspace(search){
    await loadNpcFolder({search,projectId,signal,request,post,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,scopedPortraitRequests:!hosted&&session.npcScopedPortraitEnabled===true});
    return;
   }
-  if(tab==='concept'&&projectId==='binari'){
-   if(submit)conceptActions=createConceptCategoryActions({modalOwner:workspace,projectId,signal,submit});
+  if((tab==='concept'||tab==='motion-presets')&&projectId==='binari'){
+   if(tab==='concept'&&submit)conceptActions=createConceptCategoryActions({modalOwner:workspace,projectId,signal,submit});
    window.addEventListener('popstate',()=>{
     const q=new URLSearchParams(location.search);
-    if(q.get('projectId')===projectId&&(q.get('catalogArea')??'concept')===tab)void selectConcept(q.get('item'));
+    if(q.get('projectId')===projectId&&(q.get('catalogArea')??'concept')===tab)void selectRosterItem(q.get('item'));
    },{signal});
-   await refreshConceptView();
+   await refreshCatalogView();
    return;
   }
   const data=await readWorkspace();
   if(signal.aborted)return;
   if(hosted){note('');return;}
-  // A flat motion preset has no item subtree. Do not refresh all of its sibling presets.
   const scope=item?data.item?.scope:data.scope;
   if(typeof scope!=='string'||!scope){note('');return;}
   note('파일 비교 중');

@@ -39,7 +39,7 @@ function remote(path,method='GET',headers={},body,signal){
    resolve(new Response([204,205,304].includes(message.status)?null:message.body,init));
   }});
   signal?.addEventListener('abort',onAbort,{once:true});
-  try{popup.postMessage({type:types.request,nonce,id,method,path,headers,...(body===undefined?{}:{body})},space);}
+  try{popup.postMessage({type:types.request,nonce,id,method,path,headers,...(body===undefined?{}:{body}),...(path==='/__npcgen_session'&&method==='GET'?{workspaceProtocol:4}:{})},space);}
   catch(e){stop(e);}
  });
 }
