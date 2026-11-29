@@ -389,3 +389,48 @@ test('basic NPC form skips idle and combat choices and submits the exact represe
  assert.equal(Object.hasOwn(seen[0].payload,'combatRequirements'),false);
  ac.abort();
 });
+
+test('named animation modal visibly picks a completed portrait, an independent single preset and one name',async t=>{
+ class Element {
+  constructor(tag){this.tag=tag;this.children=[];this.events={};this.attrs={};this.value='';}
+  append(...items){this.children.push(...items);}
+  addEventListener(key,fn){this.events[key]=fn;}
+  setAttribute(k,v){this.attrs[k]=v;}
+  showModal(){this.open=true;}
+  close(){this.open=false;}
+  remove(){}
+  focus(){}
+ }
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>new Element(tag)};
+ t.after(()=>{globalThis.document=previous;});
+ const owner=new Element('section'),calls=[];
+ const portrait={name:'아이들',sourceId:'named-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'c'.repeat(64),complete:true};
+ const ui=mountNpcAnimationRegenerate(owner,{npc:{id:'npc.ch1_dajeong',name:'다정'},intakes:new Map(),
+  portraitChoices:[{...portrait,sourceId:'named-incomplete',name:'미완성',complete:false},portrait],
+  request:async()=>({schemaVersion:motionCatalogSchema,presets:[walk,attack]}),
+  submit:async command=>{
+   calls.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});
+  }});
+ const all=(root,tag)=>[...(root.tag===tag?[root]:[]),...root.children.flatMap(item=>all(item,tag))];
+ ui.trigger.events.click();await new Promise(resolve=>setImmediate(resolve));
+ const form=all(owner,'form')[0], [source,preset]=all(form,'select'), [name]=all(form,'input'), [send]=all(form,'button');
+ assert.equal(source.attrs['aria-label'],'8방향 기준 포트레이트');
+ assert.equal(preset.attrs['aria-label'],'모션 프리셋');
+ assert.equal(send.disabled,true);
+ assert.ok(all(form,'fieldset').every(x=>!x.hidden&&!x.disabled));
+ assert.deepEqual(all(source,'option').map(x=>x.textContent),['포트레이트 선택','아이들']);
+ assert.deepEqual(all(preset,'option').map(x=>x.value),['',walk.presetId,attack.presetId]);
+ preset.value=attack.presetId;preset.events.change();
+ source.value='1';source.events.change();
+ assert.equal(send.disabled,true);
+ name.value='달빛 아래 검사';name.events.input();
+ assert.equal(send.disabled,false);
+ await form.events.submit({preventDefault(){}});
+ assert.deepEqual(calls.map(x=>[x.requestType,x.payload]),[['npc.animation.generate-named',{
+  schemaVersion:'ngs.npc-animation.generate.v2',projectId:'binari',npcId:'npc.ch1_dajeong',
+  motionSelection:[motionSelectionOf(attack)],animationNames:[{presetId:attack.presetId,name:'달빛 아래 검사'}],
+  portrait:{sourceId:portrait.sourceId,sourceSha256:portrait.sourceSha256,officialRequestId:portrait.officialRequestId},
+ }]]);
+ ui();
+});

@@ -287,10 +287,9 @@ test('NPC portrait entry page shares the media list, keeps representative intact
    'animation tools must use search, pager, rows order');
   check(animList.querySelectorAll('[data-animation-id]').length===3&&animPanel.textContent.includes('회랑에서 걷기'),
    'named and legacy sets must coexist');
-  check(animPanel.querySelector('#npc-animation-variant')&&animPanel.querySelector('#npc-animation-percent')&&animPanel.querySelector('#npc-animation-interval'),
-   'animation timing and view options were removed');
-  check([...animPanel.querySelector('#npc-animation-variant').options].map(x=>x.textContent).join(',')==='원본'&&animPanel.querySelector('#npc-animation-variant').value==='rawUrl',
-   'new named animations must expose raw originals only');
+  check(!animPanel.querySelector('#npc-animation-variant')&&animPanel.querySelector('#npc-animation-percent')&&animPanel.querySelector('#npc-animation-interval'),
+   'named animation should keep timing settings without a redundant frame picker');
+  check(animPanel.querySelector('.npc-animation-compass')?.dataset.referenceType==='raw','named playback must remain raw');
   animList.querySelector('[data-animation-id="combat:sword-attack"]').click();
   check(animPanel.querySelector('video')?.getAttribute('aria-label').includes('검 공격'),'existing MP4 is not selectable');
   search.value='회랑';search.dispatchEvent(new Event('input'));
@@ -298,19 +297,17 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   animList.querySelector('[data-animation-id="named.fixture"]').click();
   animList.querySelector('[aria-label="애니메이션 신규 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
-  const reviewed=form.querySelector('fieldset input[type="checkbox"]'),choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]');
-  check(choice.options.length===3&&choice.value===''&&!reviewed.checked,'only complete expansions are listed without preselecting');
+  const choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]'),preset=form.querySelector('[aria-label="모션 프리셋"]'),
+   name=form.querySelector('[aria-label="애니메이션 이름"]'),submitButton=form.querySelector('button[type="submit"]');
+  check(choice.options.length===3&&choice.value===''&&!form.querySelector('fieldset input[type="checkbox"]'),'only completed portrait options should appear');
+  await until(()=>preset.options.length===3);
+  check(!form.querySelectorAll('fieldset')[1].hidden&&!preset.disabled&&preset.value==='','the preset selector must be visible independently');
+  preset.value='run';preset.dispatchEvent(new Event('change'));
+  name.value='회랑 달리기';name.dispatchEvent(new Event('input'));
+  check(submitButton.disabled,'a portrait is required');
   choice.value='1';choice.dispatchEvent(new Event('change'));
-  check(!reviewed.disabled&&!reviewed.checked,'source can be reviewed directly in animation intake');
-  check(form.querySelector('button[type="submit"]').disabled&&form.querySelectorAll('fieldset')[1].hidden,'motion must stay disabled without confirmation');
-  reviewed.click();
-  await until(()=>Boolean(form.querySelector('.one-stop-motion-choices input')));
-  const [walk,run]=form.querySelectorAll('.one-stop-motion-choices input[type="radio"]');
-  walk.click();run.click();
-  const [walkName,runName]=form.querySelectorAll('.npc-animation-name-field input');
-  walkName.value='회랑 걷기';walkName.dispatchEvent(new Event('input'));
-  check(form.querySelector('button[type="submit"]').disabled,'a selected preset without a name must block submit');
-  runName.value='회랑 달리기';runName.dispatchEvent(new Event('input'));form.requestSubmit();
+  check(preset.value==='run'&&!submitButton.disabled,'changing the portrait cleared the separate preset');
+  form.requestSubmit();
   await until(()=>requests.length===3);
   const submitted=requests[2].payload;
   check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v2'&&
@@ -372,6 +369,7 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   const frames=[0,1,2].map(index=>({index,rawUrl:'/api/npc-workspace?projectId=binari&npcId=npc.fixture&media=x'+index}));
   const data={npc:{name:'서진'},frameSets:[{posePreset:'idle',presetId:'walk',directions:[{direction:'n',fps:24,frameCount:3,frames}]}]};
   renderNpcAnimations(data,document.querySelector('main'),controller.signal,{percent:100,intervalMs:100},Promise.resolve([]),{single:true,named:true});
+  check(!document.querySelector('#npc-animation-variant'),'named result still shows a redundant frame picker');
   const cell=document.querySelector('[data-direction=n]'),front=()=>cell.querySelector('img[data-presented=true]');
   await until(()=>front());
   const playback=document.querySelector('.npc-animation-transport [aria-pressed]');
