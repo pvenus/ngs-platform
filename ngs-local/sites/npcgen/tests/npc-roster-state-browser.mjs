@@ -7,7 +7,8 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
-import {createNpcFrameBuffer,npcAnimationCatalogRows,npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
+import {createImageFramePresenter} from '../build/animation-frame-player.mjs';
+import {npcAnimationCatalogRows,npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
 
 test('NPC pagination applies search and grouping first, opens selected page and clamps shrinking lists',()=>{
  const rows=Array.from({length:53},(_,i)=>({id:'npc.'+i,name:'항목 '+i,role:i===50?'검색역할':'',chapters:i%2?['c']:[]}));
@@ -363,7 +364,7 @@ test('frame presentation keeps the last image visible while the next decodes or 
  const queued=[];
  const images=[1,2].map(()=>({dataset:{presented:'false'},getAttribute(){return this.src;},
   decode(){return new Promise((resolve,reject)=>queued.push({resolve,reject}));}}));
- const frame=createNpcFrameBuffer(images),front=()=>images.filter(image=>image.dataset.presented==='true').map(image=>image.src);
+ const frame=createImageFramePresenter(images),front=()=>images.filter(image=>image.dataset.presented==='true').map(image=>image.src);
  const first=frame.stage('a');queued.shift().resolve();(await first)();
  assert.deepEqual(front(),['a']);
  const pending=frame.stage('b');assert.deepEqual(front(),['a']);

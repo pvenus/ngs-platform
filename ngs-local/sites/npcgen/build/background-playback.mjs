@@ -1,3 +1,4 @@
+import {loadDecodedFrames,presentDecodedFrame} from './animation-frame-player.mjs';
 import {backgroundLoopFrame} from './cinematic-timeline.mjs';
 
 export const spiritSightFlag='seojin.spiritSight';
@@ -85,7 +86,7 @@ export function mountPlayableBackground(parent,{stills,loadPair,signal,onEnlarge
      const target=layers[key],image=track.decoded[i],canvas=target.canvas;
      if(canvas.width!==image.naturalWidth)canvas.width=image.naturalWidth;
      if(canvas.height!==image.naturalHeight)canvas.height=image.naturalHeight;
-     target.ctx.clearRect(0,0,canvas.width,canvas.height);target.ctx.drawImage(image,0,0);
+     if(!presentDecodedFrame(target.ctx,image,0,0))continue;
      canvas.hidden=false;target.img.hidden=true;target.layer.dataset.frame=String(i);frameIndices[key]=i;
     }
    }
@@ -109,16 +110,12 @@ export function mountPlayableBackground(parent,{stills,loadPair,signal,onEnlarge
   let candidate;
   try{
    candidate=await loadPair();signal.throwIfAborted();if(!candidate)return;
-   const jobs=Object.entries(candidate).flatMap(([key,track])=>track.frames.map((url,index)=>({key,url,index})));
-   // Best-effort browser decoding before the switch to animation. Do not expose a half-ready pair.
-   for(const track of Object.values(candidate))track.decoded=[];
    if(!Object.values(layers).every(layer=>layer.ctx))throw Error('BACKGROUND_CANVAS_UNAVAILABLE');
-   for(let i=0;i<jobs.length;i+=6){
-    signal.throwIfAborted();
-    await Promise.all(jobs.slice(i,i+6).map(({key,url,index})=>{
-     const image=new Image();candidate[key].decoded[index]=image;image.src=url;return image.decode();
-    }));
-   }
+   // Keep both visible stills until both tracks are ready. Limit decode across the pair.
+   const [normal,spirit]=[candidate.normal,candidate.spirit];
+   const decoded=await loadDecodedFrames([...normal.frames,...spirit.frames],{signal,parallel:6});
+   normal.decoded=decoded.slice(0,normal.frames.length);
+   spirit.decoded=decoded.slice(normal.frames.length);
    signal.throwIfAborted();
    timeline=playableBackgroundManifest(candidate.normal.frames.length,candidate.spirit.frames.length);
    tracks=candidate;stage.dataset.motion='paired';updateStatus();wake();

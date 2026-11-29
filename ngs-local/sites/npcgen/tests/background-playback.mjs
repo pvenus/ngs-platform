@@ -85,3 +85,32 @@ test('gameplay sight resolves explicit normal and spiritual artifacts, never ori
  assert.deepEqual(backgroundSightVariants({...original,cinematic:original}),{normal:null,spirit:null});
  assert.deepEqual(backgroundSightVariants({original,pixel:original,spiritual:original}),{normal:null,spirit:null});
 });
+
+test('frame decoder shares an ordered bounded pool and does not publish on abort',async()=>{
+ const {loadDecodedFrames}=await import('../build/animation-frame-player.mjs');
+ let running=0,maximum=0;const pending=[];
+ class FakeImage{
+  decode(){running++;maximum=Math.max(maximum,running);return new Promise(resolve=>pending.push(()=>{running--;resolve();}));}
+ }
+ const abort=new AbortController();
+ const all=loadDecodedFrames(['a','b','c','d'],{signal:abort.signal,parallel:2,createImage:()=>new FakeImage()});
+ assert.equal(pending.length,2);
+ while(pending.length){pending.shift()();await Promise.resolve();await Promise.resolve();await Promise.resolve();}
+ assert.deepEqual((await all).map(x=>x.src),['a','b','c','d']);
+ assert.equal(maximum,2);
+ const stopped=loadDecodedFrames(['a','b','c'],{signal:abort.signal,parallel:2,createImage:()=>new FakeImage()});
+ abort.abort();while(pending.length)pending.shift()();
+ await assert.rejects(stopped,{name:'AbortError'});
+ assert.equal(pending.length,0);
+});
+
+test('common canvas presentation updates all pixels in one draw without clearing first',async()=>{
+ const {presentDecodedFrame}=await import('../build/animation-frame-player.mjs');
+ const calls=[],ctx={globalCompositeOperation:'source-over',drawImage(image,...geometry){calls.push([image,this.globalCompositeOperation,geometry]);}};
+ assert.equal(presentDecodedFrame(ctx,null,0,0),false);
+ assert.equal(calls.length,0);
+ const image={};
+ assert.equal(presentDecodedFrame(ctx,image,0,0,16,8),true);
+ assert.deepEqual(calls,[[image,'copy',[0,0,16,8]]]);
+ assert.equal(ctx.globalCompositeOperation,'source-over');
+});

@@ -1,3 +1,4 @@
+import {createImageFramePresenter} from './animation-frame-player.mjs';
 import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
 import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,styleCategoryMediaResize,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
@@ -1207,28 +1208,6 @@ export function renderNpcAnimations(data,panel,signal,settings={percent:100,inte
  return ()=>{signal.removeEventListener('abort',end);end();};
 }
 
-/** Decode the next bitmap in a hidden layer; never replace the currently painted image. */
-export function createNpcFrameBuffer(images){
- let front=-1,revision=0;
- return {
-  get ready(){return front>=0;},
-  async stage(src){
-   const id=++revision;
-   if(!src)return null;
-   if(front>=0&&images[front].getAttribute('src')===src)return ()=>id===revision;
-   const back=front===0?1:0,image=images[back];
-   image.src=src;
-   try{await image.decode();}catch{return null;}
-   return ()=>{
-    if(id!==revision)return false;
-    if(front>=0)images[front].dataset.presented='false';
-    image.dataset.presented='true';front=back;
-    return true;
-   };
-  },
- };
-}
-
 function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=false}={}){
  const abort=new AbortController(),clock=()=>performance.now();
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1249,7 +1228,7 @@ function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=fal
   image.alt=npcName+' '+label+' 방향';image.hidden=true;
   const buffers=[nodeOf('img'),nodeOf('img')];
   for(const img of buffers){img.alt='';img.decoding='async';img.dataset.presented='false';image.append(img);}
-  const buffer=createNpcFrameBuffer(buffers);
+  const buffer=createImageFramePresenter(buffers);
   const trigger=track?enlargeButton(image.alt+' 애니메이션',image):null;
   if(trigger){
    trigger.hidden=true;

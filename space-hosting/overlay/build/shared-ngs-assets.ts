@@ -1,3 +1,4 @@
+import animationFramePlayer from "../ngs-local/sites/npcgen/build/animation-frame-player.mjs?raw";
 import browserSha256 from "../ngs-local/sites/npcgen/build/browser-sha256.mjs?raw";
 import browserRequestId from "../ngs-local/sites/npcgen/build/browser-request-id.mjs?raw";
 import {withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from "../ngs-local/sites/npcgen/build/puzzle-core-release.mjs";
@@ -77,6 +78,7 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/file-update-envelope.mjs",{type:javascript,body:fileUpdate}],
  ["/map-workspace-ui.mjs",{type:javascript,body:mapWorkspace}],
  ["/background-playback.mjs",{type:javascript,body:backgroundPlayback}],
+ ["/animation-frame-player.mjs",{type:javascript,body:animationFramePlayer}],
  ["/cinematic-player.mjs",{type:javascript,body:cine2}],
  ["/prop-folder-delete-contract.mjs",{type:javascript,body:propFolderDelete}],
  ["/catalog-roster-edit.mjs",{type:javascript,body:catalogRosterEdit}],

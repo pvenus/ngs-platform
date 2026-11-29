@@ -1,3 +1,4 @@
+import {loadDecodedFrames,presentDecodedFrame} from './animation-frame-player.mjs';
 import {MASTER_FPS,backgroundLoopFrame,validCinematicPlayback,compileCinematicTimeline,cinematicSpeedAt,cinematicStageRect} from './cinematic-timeline.mjs';
 
 export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequest,allowDownload=true}={}){
@@ -99,15 +100,6 @@ export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequ
  parent.append(group);evaluate();
 }
 
-async function loadImages(urls,signal){
- const result=new Array(urls.length);let index=0;
- await Promise.all(Array.from({length:Math.min(4,urls.length)},async()=>{
-  while(index<urls.length){signal.throwIfAborted();const i=index++;const image=new Image();image.src=urls[i];
-   await image.decode();signal.throwIfAborted();result[i]=image;
-  }
- }));
- return result;
-}
 export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit=true,onSaveRequest,autoplay=false,externalClock=false,inspectFrames=false,loop=false}){
  const d=parent.ownerDocument,make=(tag,text)=>{const e=d.createElement(tag);if(text)e.textContent=text;return e;};
  const stage=make('canvas');stage.width=manifest.width;stage.height=manifest.height;
@@ -143,7 +135,7 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
  function paintNative(index){
   if(!frames||index<0||index>=manifest.frameCount)return;
   disable();showingNative=true;setSourceIndex(index);
-  canvas.drawImage(frames[index],0,0);
+  presentDecodedFrame(canvas,frames[index],0,0);
   status.textContent='PNG 원본 프레임 '+(index+1)+' / '+manifest.frameCount;
  }
  function paint(masterFrame){
@@ -151,7 +143,7 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
   const camera=loop?{source:backgroundLoopFrame(frame,manifest.frameCount),zoom:1,x:.5,y:.5}:evaluate(frame);const source=frames[camera.source];
   showingNative=false;setSourceIndex(camera.source);
   const r=cinematicStageRect(stage.width,stage.height,manifest.width,manifest.height,camera);
-  canvas.drawImage(source,r.left,r.top,r.width,r.height);
+  presentDecodedFrame(canvas,source,r.left,r.top,r.width,r.height);
   range.value=String(frame);
   status.textContent=(frame/MASTER_FPS).toFixed(2)+'초 / '+(playback.durationFrames/MASTER_FPS).toFixed(2)+'초';
  }
@@ -179,7 +171,7 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
  }
  signal.addEventListener('abort',disable,{once:true});
  try{
-  frames=await loadImages(manifest.frames.map(frame=>frameUrl(frame.index)),signal);
+  frames=await loadDecodedFrames(manifest.frames.map(frame=>frameUrl(frame.index)),{signal});
   signal.throwIfAborted();
  }catch(error){if(!signal.aborted)status.textContent='PNG 프레임을 읽지 못했어요.';throw error;}
  toggle.disabled=false;range.disabled=false;native.disabled=false;paint(0);
@@ -199,15 +191,15 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
  trigger.setAttribute('aria-label','원본 크기 애니메이션 보기');trigger.setAttribute('aria-haspopup','dialog');
  const canvas=()=>{const c=make('canvas');c.width=manifest.width;c.height=manifest.height;return c;};
  const preview=canvas();trigger.append(preview);parent.append(trigger);
- const frames=await loadImages(manifest.frames.map(f=>frameUrl(f.index)),signal);
+ const frames=await loadDecodedFrames(manifest.frames.map(f=>frameUrl(f.index)),{signal});
  signal.throwIfAborted();
  const main=preview.getContext('2d',{alpha:false});
  let index=0,phase=0,handle=null,anchor=null,base=0,inspector=null,pingPong=false;
  function paint(){
   if(inspector){
-   inspector.ctx.drawImage(frames[index],0,0);inspector.count.textContent=(index+1)+' / '+frames.length;
+   presentDecodedFrame(inspector.ctx,frames[index],0,0);inspector.count.textContent=(index+1)+' / '+frames.length;
    inspector.range.value=String(index+1);
-  }else main.drawImage(frames[index],0,0);
+  }else presentDecodedFrame(main,frames[index],0,0);
  }
  function stop(){
   if(handle!==null)cancelAnimationFrame(handle);
