@@ -474,11 +474,10 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  pager.append(prevPage,pageCount,nextPage);query.after(pager);
  signal.addEventListener('abort',()=>pager.remove(),{once:true});
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
- const chapter=search.get('npcChapter')??'all';
  let selected='',disposeMedia=()=>{},replacementAction=null;
  const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map();
  signal.addEventListener('abort',()=>{disposeMedia();replacementAction?.controller.abort();},{once:true});
- const nav=values=>navigation({projectId,catalogArea:'npcs',npcChapter:chapter==='all'?'':chapter,...values});
+ const nav=values=>navigation({projectId,catalogArea:'npcs',...values});
  const get=(npcId='',readSignal=signal)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal});
  function showHierarchy(data){
   const bands=[];
@@ -488,21 +487,10 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   }
   chapterLabels.clear();
   for(const entry of data.chapters??[])chapterLabels.set(entry.id,entry.label!==entry.id?entry.label:hierarchyLabel(entry.id,'챕터'));
-  if(chapterLabels.size){
-   const row=nodeOf('nav','npc-hierarchy-band');row.setAttribute('aria-label','챕터');
-   row.append(nodeOf('strong','','챕터'));
-   for(const [id,name] of [['all','전체 챕터'],...chapterLabels,['unclassified','미분류']]){
-    const link=nodeOf('a','npc-hierarchy-chip',name);link.href=nav({npcChapter:id==='all'?'':id});
-    if(chapter===id)link.setAttribute('aria-current','page');
-    row.append(link);
-   }
-   bands.push(row);
-  }
   hierarchy.replaceChildren(...bands);
  }
  function visible(data){
-  return (data.npcs??[]).filter(npc=>!data.actId||!npc.actId||npc.actId===data.actId)
-   .filter(npc=>chapter==='all'||(chapter==='unclassified'?!npc.chapters?.length:!npc.chapters?.length||npc.chapters.includes(chapter)));
+  return (data.npcs??[]).filter(npc=>!data.actId||!npc.actId||npc.actId===data.actId);
  }
  const rosterLinks=new Map();
  const rosterGroups=new Map();
@@ -734,7 +722,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  function localNpcRoute(url){
   const p=url.searchParams;
   return url.origin===location.origin&&url.pathname===location.pathname&&p.get('projectId')===projectId&&
-   p.get('catalogArea')==='npcs'&&(p.get('npcChapter')??'all')===chapter;
+   p.get('catalogArea')==='npcs';
  }
  function onClick(event){
   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;

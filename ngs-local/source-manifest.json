@@ -57,7 +57,7 @@
     "sites/npcgen/build/local-miniflare-worker.mjs": "be0a551b301320d33e33557e349078a04a06ae4e401eacefa6b59a0abb862bb5",
     "sites/npcgen/build/local-npc-one-stop-ui.mjs": "85e8b8e82f463cc6c52508d6a923b3b44112b4752e55236768613499bf091822",
     "sites/npcgen/build/local-npc-planning-ui.mjs": "5d4315d78f9b5a49552aca1f17a2bcd75a75b5759c70a69c9e0ae605ca580ea1",
-    "sites/npcgen/build/local-npc-workspace-ui.mjs": "8aa9d553bcc54b55572f3eea2239f27ce35988d639a1433d1febc4e1ff324c60",
+    "sites/npcgen/build/local-npc-workspace-ui.mjs": "ffccf807aa293b9afdd05d60f24955ae6e37a7d031b4ecc5160882fa3c7b42e4",
     "sites/npcgen/build/local-npc-workspace.mjs": "3c3db06805a670e3313d3de7b9334a269795ec612a72ccf32f56f795fb9e9619",
     "sites/npcgen/build/local-object-replica-runtime.mjs": "3718d3929973e3ff3d104cb8385c4aad1e9f2e3d3576d5f42fc5b120d4ac2999",
     "sites/npcgen/build/local-object-replica-views.mjs": "f22bb4e9129a5f6e9451c52502963b2d408612e75c4587005caed0987fcb3d3f",
