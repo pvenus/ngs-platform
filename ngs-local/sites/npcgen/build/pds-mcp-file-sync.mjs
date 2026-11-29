@@ -3,7 +3,7 @@ import {startOpsHealthReport} from './local-ops-health-report.mjs';
 import {createHash} from 'node:crypto';
 import {setTimeout as pause} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
-import {createFolderMcpClient,nestedCatalogScope,orderSyncScopes,motionPresetSyncScopes} from './folder-mcp-client.mjs';
+import {createFolderMcpClient,nestedCatalogScope,orderSyncScopes,catalogSyncScopes} from './folder-mcp-client.mjs';
 import {DEFAULT_PROJECT_FOLDER_MCP_URL,loopbackJsonMCP} from './folder-mcp-loopback.mjs';
 import {createSpaceMachineMcp,createSpaceFileSyncUpload,spaceMachineConfiguration,fileTools} from './space-machine-mcp.mjs';
 import {validFolderPath} from './local-recursive-folders.mjs';
@@ -43,7 +43,7 @@ function senderPds(pdsUrl,signal){
 }
 
 function folderNames(value,scope){
- if(!(exact(value,'folders,scope')||exact(value,'folders,motionPresetScopes,scope')&&value.motionPresetScopes===true)||value.scope!==scope||!Array.isArray(value.folders)||
+ if(!(exact(value,'folders,scope')||exact(value,'folders,motionPresetScopes,scope')&&value.motionPresetScopes===true||exact(value,'catalogScopes,folders,scope')&&value.catalogScopes===true)||value.scope!==scope||!Array.isArray(value.folders)||
   value.folders.length>maxEntries||new Set(value.folders).size!==value.folders.length||
   !value.folders.every(n=>typeof n==='string'&&n!==''&&(!n.includes('/')||nestedCatalogScope(n))&&validFolderPath(n)))throw invalid();
  return value.folders;
@@ -103,12 +103,14 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
  const attempt=(job,folder)=>retry?retryRemaining(job,{scope,folder,onError,sleep,signal}):job();
  const discover=async()=>{
   const queryDestination=async()=>{
+   try{return await ngs('ngs_file_sync_folders',{scope,catalogScopes:true});}
+   catch{/* Try motion-only first if the receiver predates generic scope negotiation. */}
    try{return await ngs('ngs_file_sync_folders',{scope,motionPresetScopes:true});}
    catch{return ngs('ngs_file_sync_folders',{scope});}
   };
-  const [source,destination]=await Promise.all([pds.folders(scope,{motionPresetScopes:true}),queryDestination()]);
-  const paths=orderSyncScopes(motionPresetSyncScopes(folderNames(source,scope),folderNames(destination,scope),
-   {motionPresetScopes:destination.motionPresetScopes===true}));
+  const [source,destination]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:true}),queryDestination()]);
+  const paths=orderSyncScopes(catalogSyncScopes(folderNames(source,scope),folderNames(destination,scope),
+   {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes===true}));
   if(base===undefined)return [...paths,''];
   const matching=paths.filter(path=>relativeMatches(path,base));
   // A base below the shallow index can still be compared independently.

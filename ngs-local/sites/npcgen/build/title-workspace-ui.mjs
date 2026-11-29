@@ -1,4 +1,4 @@
-import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {titleDefaults,titleEntryFraming,titleFrameTicks,titlePath,titleType,titleGenerateSchema,titleUpdateRoot,officialTitleId,titleHash,validTitleMeta,validTitleGenerate,validTitlePublication} from './title-contract.mjs';
 import {downloadTitlePackage,titleUrls} from './title-package.mjs';
 import {compileCinematicTimeline} from './cinematic-timeline.mjs';
@@ -295,48 +295,58 @@ function formFor({detail,existing,resources,request,submit,signal}){
 }
 export async function mountTitleWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal}){
  if(projectId!=='binari')throw Error('TITLE_PROJECT_NOT_SUPPORTED');
- const start=await request(query(titlePath));if(signal.aborted)return;
+ const readTitles=async()=>(await request(query(titlePath)))?.titles??[];
+ let titles=await readTitles();if(signal.aborted)return;
  const status=make('p');status.dataset.titleStatus='';status.setAttribute('role','status');
- const search=make('input');search.type='search';search.placeholder='타이틀 검색';search.setAttribute('aria-label','타이틀 검색');
- const toolbar=mountCategoryRosterToolbar(tools);
- mountCategorySearch(items,search,'타이틀 검색',signal);
+ let activeDetail;
+ signal.addEventListener('abort',()=>activeDetail?.abort(),{once:true});
  async function create(existing){
   try{status.textContent='게시 리소스를 읽는 중…';const resources=await options(request,existing?.content);
    if(signal.aborted)return;status.textContent='';formFor({detail,existing,resources,request,submit,signal});}
   catch{status.textContent='게시 리소스를 읽지 못했습니다.';}
  }
- if(submit)toolbar.actions.append(styleCategoryCreate(button('',()=>create(null)),'타이틀 제작'));
- appendCategoryRefresh(toolbar.actions,navigate(item?{item}:{}));
+ const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:'타이틀 검색',createLabel:'타이틀 제작',
+  create:submit?()=>button('',()=>create(null)):undefined,onChange:render,
+  refresh:async()=>{
+   try{const refreshed=await readTitles();if(signal.aborted)return;titles=refreshed;render();await renderDetail();if(!signal.aborted)status.textContent='';}
+   catch{if(!signal.aborted)status.textContent='타이틀 목록과 상세를 갱신하지 못했습니다.';}
+  }});
  function render(){
-  const rows=(start.titles??[]).filter(t=>officialTitleId(t.id)&&t.displayName.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
-  items.replaceChildren(...rows.map(row=>{const li=make('li'),a=make('a',row.displayName+' · v'+row.revision);a.className='request-item';
-   a.href=navigate({item:row.id});if(item===row.id)a.setAttribute('aria-current','page');li.append(a);return li;}),
-   ...(rows.length?[]:[make('li','게시된 타이틀이 없습니다.')]));
+  const matching=searchCatalogRoster(titles,layout.query,['displayName'],{predicate:t=>officialTitleId(t.id)});
+  const rows=layout.page(matching,item);
+  layout.replace(rows.map(row=>layout.row({id:row.id,title:row.displayName+' · v'+row.revision,href:navigate({item:row.id}),current:item===row.id}).entry)
+   .concat(rows.length?[]:[make('li','게시된 타이틀이 없습니다.')]));
  }
- search.addEventListener('input',render);render();
- if(!officialTitleId(item)){
-  detail.replaceChildren(make('h3','타이틀 제작'),make('p','게시된 PNG 루프, UI, 음원을 조합해 Unity에서 쓸 타이틀을 만듭니다.'),status);
-  return;
- }
- const row=(await request(query(titlePath,{id:item})))?.title;
- if(!validTitlePublication(row,item))throw Error('TITLE_RESULT_NOT_PUBLISHED');
- const preview=make('section'),raw=group(make('div'),'게시된 타이틀 메타');raw.append(make('pre',json(row.content)));
- const exportButton=button('Unity 타이틀 패키지 받기',async()=>{
-  exportButton.disabled=true;
+ async function renderDetail(){
+  if(!officialTitleId(item)||!titles.some(row=>row.id===item)){
+   activeDetail?.abort();
+   detail.replaceChildren(make('p','게시된 PNG 루프, UI, 음원을 조합해 Unity에서 쓸 타이틀을 만듭니다.'),status);
+   return;
+  }
+  const row=(await request(query(titlePath,{id:item})))?.title;
+  if(signal.aborted)return;
+  if(!validTitlePublication(row,item))throw Error('TITLE_RESULT_NOT_PUBLISHED');
+  activeDetail?.abort();activeDetail=new AbortController();
+  const viewSignal=activeDetail.signal;
+  const preview=make('section'),raw=group(make('div'),'게시된 타이틀 메타');raw.append(make('pre',json(row.content)));
+  const exportButton=button('Unity 타이틀 패키지 받기',async()=>{
+   exportButton.disabled=true;
+   try{
+    const {name,blob}=await downloadTitlePackage(row,{request,read:(u,m)=>readBytes(u,m,viewSignal),signal:viewSignal,
+     progress:(done,total)=>status.textContent='게시 리소스 검증 '+done+'/'+total});
+    const url=URL.createObjectURL(blob),link=make('a');link.href=url;link.download=name;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    status.textContent='Unity에서 Tools → NGS → 타이틀 패키지 가져오기를 선택하세요.';
+   }catch{if(!viewSignal.aborted)status.textContent='게시 버전의 리소스를 읽거나 검증하지 못했습니다.';}
+   finally{exportButton.disabled=false;}
+  });
+  detail.replaceChildren(make('h3',row.content.displayName),make('p','게시된 메타 · v'+row.revision),exportButton,
+   ...(submit?[button('메타 수정',()=>create(row))]:[]),status,preview,raw);
   try{
-   const {name,blob}=await downloadTitlePackage(row,{request,read:(u,m)=>readBytes(u,m,signal),signal,
-    progress:(done,total)=>status.textContent='게시 리소스 검증 '+done+'/'+total});
-   const url=URL.createObjectURL(blob),link=make('a');link.href=url;link.download=name;link.click();
-   setTimeout(()=>URL.revokeObjectURL(url),60000);
-   status.textContent='Unity에서 Tools → NGS → 타이틀 패키지 가져오기를 선택하세요.';
-  }catch{if(!signal.aborted)status.textContent='게시 버전의 리소스를 읽거나 검증하지 못했습니다.';}
-  finally{exportButton.disabled=false;}
- });
- detail.replaceChildren(make('h3',row.content.displayName),make('p','게시된 메타 · v'+row.revision),exportButton,
-  ...(submit?[button('메타 수정',()=>create(row))]:[]),status,preview,raw);
- try{
-  const snap=await request(titleUrls.sequence(row.content.background.sequence.id));
-  if(snap.sha256!==row.content.background.sequence.sha256)throw Error('TITLE_RESOURCE_VERSION_CHANGED');
-  if(!signal.aborted)stagePreview(preview,row.content,snap.sequence,signal);
- }catch{if(!signal.aborted)preview.append(make('p','게시된 루프를 미리볼 수 없습니다.'));}
+   const snap=await request(titleUrls.sequence(row.content.background.sequence.id));
+   if(snap.sha256!==row.content.background.sequence.sha256)throw Error('TITLE_RESOURCE_VERSION_CHANGED');
+   if(!viewSignal.aborted)stagePreview(preview,row.content,snap.sequence,viewSignal);
+  }catch{if(!viewSignal.aborted)preview.append(make('p','게시된 루프를 미리볼 수 없습니다.'));}
+ }
+ render();await renderDetail();
 }

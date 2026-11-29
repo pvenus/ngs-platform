@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 const browser=process.env.CHROME_BIN;
-test('cinematic search and visible anchor survive page reopen when a newer scene appears', {skip:!browser},async t=>{
+test('shared cinematic pages keep search, selection and visible anchor on replica refresh and reopen', {skip:!browser},async t=>{
  accessSync(browser);
  const profile=await mkdtemp(join(tmpdir(),'cinematic-roster-browser-'));
  t.after(()=>rm(profile,{recursive:true,force:true}));
@@ -21,27 +21,43 @@ test('cinematic search and visible anchor survive page reopen when a newer scene
  const el=id=>document.getElementById(id), items=el('items'),detail=el('detail');
  const row=(i,title='프롤로그 '+i)=>({sourceSha256:i.toString(16).padStart(64,'0'),title,sequences:[],clips:[]});
  const scenes=Array.from({length:40},(_,i)=>row(40-i));
+ let reads=0;
  if(phase==='second')scenes.unshift(row(41));
  scenes.push(row(100,'다른 장면'));
  try{
   await mountCinematicWorkspace({items,detail,tools:el('tools'),projectId:'binari',signal:new AbortController().signal,
-   request:async()=>({scenes}),source:params.get('cineSource'),navigate:options=>'/?'+new URLSearchParams({p:'second',...options})});
+   request:async()=>{reads++;return {scenes:[...scenes]};},source:params.get('cineSource'),navigate:options=>'/?'+new URLSearchParams({p:'second',projectId:'binari',catalogArea:'cinematic',...options})});
   const input=el('cinematic-search'),list=()=>[...items.querySelectorAll('strong')].map(o=>o.textContent);
   const visible=()=>[...items.querySelectorAll('li')].find(x=>x.getBoundingClientRect().bottom>items.getBoundingClientRect().top)?.querySelector('strong')?.textContent;
   if(phase!=='second'){
    input.value='프롤로그';input.dispatchEvent(new Event('input'));
    items.scrollTop=284;items.dispatchEvent(new Event('scroll'));
-   if(list().length!==40||!visible()||items.scrollTop<200)throw Error('fixture did not scroll/filter');
+   if(list().length!==25||!visible()||items.scrollTop<200)throw Error('fixture did not scroll/filter');
    sessionStorage.setItem('assertVisible',visible());
-   items.querySelectorAll('a')[15].click();
+   const activeLink=items.querySelectorAll('a')[15];
+   activeLink.click();
+   if(input!==el('cinematic-search')||reads!==1||activeLink.getAttribute('aria-current')!=='page'||detail.querySelector('h3')?.textContent!=='프롤로그 25')
+    throw Error('scene selection should not reload or re-read the index');
+   scenes.unshift(row(41));
+   el('tools').querySelector('[aria-label="목록 새로고침"]').click();
+   for(let i=0;i<20&&list()[0]!=='프롤로그 41';i++)await new Promise(r=>setTimeout(r,1));
+   if(input!==el('cinematic-search')||list()[0]!=='프롤로그 41'||reads!==2||
+      sessionStorage.getItem('assertVisible')!==visible()||activeLink.isConnected)
+    throw Error('refresh should preserve search and anchor, and read the current replica once');
+   const next=input.nextElementSibling.querySelector('[data-page=next]');
+   next.click();
+   if(list().length!==16||list()[0]!=='프롤로그 16')throw Error('second page was not shared');
+   input.nextElementSibling.querySelector('[data-page=previous]').click();
+   // Re-export a scroll anchor after returning from another list page.
+   items.scrollTop=284;items.dispatchEvent(new Event('scroll'));
+   sessionStorage.setItem('assertVisible',visible());
+   location.reload();
   }else{
    if(input.value!=='프롤로그')throw Error('query lost: '+input.value);
    if(list()[0]!=='프롤로그 41'||list().includes('다른 장면'))throw Error('new row or filtering missing');
    if(sessionStorage.getItem('assertVisible')!==visible())throw Error('scroll anchor lost: '+visible());
    if(items.querySelector('[aria-current="page"]')?.querySelector('strong').textContent!=='프롤로그 25')throw Error('wrong selection');
-   if(!sessionStorage.getItem('didReload')){
-    sessionStorage.setItem('didReload','1');location.reload();
-   }else el('result').textContent='PASS';
+   el('result').textContent='PASS';
   }
  }catch(e){el('result').textContent=e.message;}
  </script>`;

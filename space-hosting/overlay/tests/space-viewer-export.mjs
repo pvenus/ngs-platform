@@ -185,3 +185,23 @@ test('motion scoped readers see owner folders, old readers see stable hash alias
  assert.equal(oldAsset.status,200);assert.equal(await oldAsset.text(),'hello world');
  assert.deepEqual(calls,['motion-presets/run','motion-presets','motion-presets']);
 });
+
+test('generic scope discovery keeps legacy whole reads and maps the cinematic root-only alias',async()=>{
+ const paths=[
+  'cinematics/sequence-archive.json','cinematics/scenes/scene1/source.png','cinematics/meta/content.json','ui/assets/meta/content.json'];
+ const entries=paths.map(path=>({path,sha256,size:11}));
+ const calls=[];
+ const replica={
+  call:async(_name,args)=>({scope:'binari',folders:args.catalogScopes?['cinematics','cinematics/meta','cinematics/scenes/scene1','ui','ui/assets','ui/assets/meta']:['cinematics','ui']}),
+  listWithSizes:async(folder,{rootOnly}={})=>{calls.push([folder,rootOnly]);return entries;},
+ };
+ const req=async (path,grants=()=>true)=>(await viewer(path,{replica,authorizeResource:grants})).json();
+ const base='/api/viewer/manifest?layout=';
+ assert.deepEqual((await req(base+'folder-list')).folders,['cinematics','ui']);
+ assert.deepEqual((await req(base+'folder-list&catalogScopes=1')).folders,
+                  ['cinematics','cinematics/meta','cinematics/scenes/scene1','ui','ui/assets','ui/assets/meta','cinematics/@root']);
+ assert.deepEqual((await req(base+'folder-list&catalogScopes=1',(_,__,r)=>r==='assembly')).folders,['cinematics']);
+ const aliases=await req(base+'folder&folder=cinematics%2F%40root');
+ assert.deepEqual(aliases.files,[entries[0]]);
+ assert.deepEqual(calls,[['cinematics/@root',true]]);
+});

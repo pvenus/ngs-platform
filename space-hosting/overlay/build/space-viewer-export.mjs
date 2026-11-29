@@ -15,6 +15,10 @@ const problem=(status,error,extra={})=>Response.json({error},{status,headers:{..
 const scopes=['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui'];
 const encoder=new TextEncoder();
 const headerPaths=['project.json','icon.png'];
+const cinematicDirectScope='cinematics/@root';
+const directRoot=folder=>folder===cinematicDirectScope||['concept','npcs'].includes(folder);
+const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder;
+const itemScope=/^(?:(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:assemblies|backgrounds|maps|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
 const oldMotionMetadata=/^motion-presets\/presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/u;
 const oldMotionAsset=/^motion-presets\/assets\/([a-f0-9]{64})\.mp4$/u;
@@ -40,14 +44,15 @@ const scopedLayout=search=>{
  const layout=search.get('layout');
  if(layout==='folder-list'){
   if(search.size===1)return {discover:true};
+  if(search.size===2&&search.get('catalogScopes')==='1')return {discover:true,catalogScopes:true};
   if(search.size===2&&search.get('motionPresetScopes')==='1')return {discover:true,motionPresetScopes:true};
  }
  const folder=search.get('folder');
  need(layout==='folder'&&search.size===2&&folder!==null&&
-  (folder===''||/^(?:[a-z][a-z0-9-]{0,63}|(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})$/u.test(folder)));
+  (folder===''||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)));
  return {folder};
 };
-const canList=(resources,folder)=>folder==='info'||(folder==='cinematics'&&resources.includes('assembly'))||
+const canList=(resources,folder)=>folder==='info'||(['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
 
 export function viewerResource(path){
@@ -123,12 +128,17 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    const layout=scopedLayout(url.searchParams);
    const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
    if(layout?.discover){
-    const motion=layout.motionPresetScopes===true&&resources.includes('motion-presets');
-    const result=await replica.call('ngs_file_sync_folders',{scope:projectId,...(motion?{motionPresetScopes:true}:{})});
+    const generic=layout.catalogScopes===true;
+    const motion=(generic||layout.motionPresetScopes===true)&&resources.includes('motion-presets');
+    const result=await replica.call('ngs_file_sync_folders',{scope:projectId,...(generic?{catalogScopes:true}:motion?{motionPresetScopes:true}:{})});
     need(result?.scope===projectId&&Array.isArray(result.folders),503,'VIEWER_EXPORT_UNAVAILABLE');
-    const canonical=result.folders.includes('motion-presets/meta');
-    const folders=result.folders.filter(name=>canList(resources,name)&&
-     (!name.startsWith('motion-presets/')||motion&&canonical));
+    const list=result.folders;
+    const cinematic=generic&&resources.includes('cinematics')&&list.includes('cinematics/meta');
+    const ui=generic&&(list.includes('ui/assets/meta')||list.includes('ui/titles/meta'));
+    const folders=list.filter(name=>canList(resources,name)&&
+     (!name.startsWith('motion-presets/')||motion&&list.includes('motion-presets/meta'))&&
+     (!name.startsWith('cinematics/')||cinematic)&&(!name.startsWith('ui/')||ui));
+    if(cinematic)folders.push(cinematicDirectScope);
     return Response.json({projectId,resources,folders},{headers:privateHeaders});
    }
    if(layout?.folder===''){
@@ -142,9 +152,10 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     return Response.json({projectId,resources,files:headers.filter(Boolean)},{headers:privateHeaders});
    }
    if(layout)need(canList(resources,layout.folder),403,'PROJECT_OR_RESOURCE_DENIED');
-   const inventory=layout?await replica.listWithSizes(layout.folder,{rootOnly:['concept','npcs'].includes(layout.folder)}):await replica.listWithSizes();
+   const folder=layout?.folder, physical=realScope(folder), rootOnly=directRoot(folder);
+   const inventory=layout?await replica.listWithSizes(folder,{rootOnly}):await replica.listWithSizes();
    let files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
-    (layout?['concept','npcs'].includes(layout.folder)?/^(?:concept|npcs)\/[^/]+$/u.test(item.path)&&item.path.startsWith(layout.folder+'/'):item.path.startsWith(layout.folder+'/'):!item.path.startsWith('info/')));
+    (layout?item.path.startsWith(physical+'/')&&(!rootOnly||!item.path.slice(physical.length+1).includes('/')):!item.path.startsWith('info/')));
    if(!layout||layout.folder==='motion-presets')files=legacyMotionProjection(files);
    if(!layout){
     // Older viewers only accept root metadata. Project new files onto their

@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
@@ -129,209 +129,277 @@ function mountSourceRoster({items,scenes,selected,go,projectId,signal,area='cine
 }
 export async function mountCinematicWorkspace({items,detail,tools,request,submit,projectId,item,source,panel,navigate,signal,
  enabled,upscaleEnabled=false,sourceEnabled=false,cropEnabled=false,deleteItem,deleteAnimation,legacyDeleteEnabled=false}){
- const {scenes}=await request(url(projectId,{grouped:'2'}));
- if(signal.aborted)return;
- if(!Array.isArray(scenes)||!scenes.every(s=>s&&cinematicHash(s.sourceSha256)&&(s.title===null||typeof s.title==='string')&&
-  [s.sequences,s.clips].every(v=>Array.isArray(v)&&v.every(cinematicId))))throw Error('CINEMATIC_INDEX_INVALID');
- const selected=source?scenes.find(s=>s.sourceSha256===source):
-  scenes.find(s=>s.sequences.includes(item)||s.clips.includes(item));
- const enhanced=new Set(selected?.upscaledSequences??[]);
- const sequences=selected?.sequences??[],clips=selected?.clips??[], currentSource=selected?.sourceSha256;
- const tab=panel==='animations'||sequences.includes(item)||clips.includes(item)?'animations':'source';
- const go=(options={})=>navigate({cineSource:currentSource,cineTab:tab,...options});
+ const routeSignal=signal,storageKey='ngs:cinematic-roster:v1:'+projectId,searchKey=storageKey+':query';
+ const stored=()=>{try{return JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};}catch{return {};}};
+ const saved=stored();
+ try{if(typeof saved.query==='string'&&globalThis.sessionStorage.getItem(searchKey)===null)globalThis.sessionStorage.setItem(searchKey,saved.query);}catch{}
+ async function readScenes(){
+  const {scenes}=await request(url(projectId,{grouped:'2'}));
+  if(!Array.isArray(scenes)||!scenes.every(s=>s&&cinematicHash(s.sourceSha256)&&(s.title===null||typeof s.title==='string')&&
+   [s.sequences,s.clips].every(v=>Array.isArray(v)&&v.every(cinematicId))))throw Error('CINEMATIC_INDEX_INVALID');
+  return scenes;
+ }
+ let scenes=await readScenes();
+ if(routeSignal.aborted)return;
+ const onScene=(id,item)=>scenes.some(scene=>scene.sourceSha256===id&&(scene.sequences.includes(item)||scene.clips.includes(item)));
+ let chosen=source??scenes.find(s=>s.sequences.includes(item)||s.clips.includes(item))?.sourceSha256;
+ let activeId=item,chosenTab=panel==='animations'||onScene(chosen,item)?'animations':'source',detailAbort;
+ let refreshPending;
+ const go=(options={})=>navigate({cineSource:chosen,cineTab:chosenTab,...options});
+ const updateAddress=(options={})=>globalThis.history?.pushState(null,'',go(options));
+ const plainClick=event=>!(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey);
  items.parentElement.classList.add('npc-roster-list','prop-roster','cinematic-source-roster');
  detail.classList.add('npc-detail','prop-detail','cinematic-detail');
  const notice=statusLine();notice.classList.add('prop-request-status');
- const toolbar=mountCategoryRosterToolbar(tools);
- if(sourceEnabled&&typeof submit==='function'){
-  const send=queueAction(submit,cinematicSourceGenerateType);
-  const add=action(null,()=>{
+ const sceneRows=new Map();
+ const y=node=>node.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
+ function sceneState(){
+  const top=Number(items.scrollTop)||0;
+  let anchor='',offset=0;
+  if(typeof items.getBoundingClientRect==='function')for(const [id,{entry}] of sceneRows){
+   const sy=y(entry);
+   if(sy+entry.getBoundingClientRect().height>top){anchor=id;offset=top-sy;break;}
+  }
+  return {query:sceneLayout.query,top,anchor,offset};
+ }
+ function remember(){try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(sceneState()));}catch{}}
+ const sceneLayout=mountCatalogRosterLayout({items,tools,signal:routeSignal,modalOwner:detail,
+  searchId:'cinematic-search',searchKey,searchLabel:'장면 검색',createLabel:'시네마틱 원본 생성',
+  deleteItem,canDelete:row=>row.expected?.sceneFolder===true||legacyDeleteEnabled,confirmDelete:true,
+  onChange:()=>{renderScenes();remember();},refresh:refreshScenes,
+  create:sourceEnabled&&typeof submit==='function'?()=>action(null,()=>{
    const title=make('input'),prompt=make('textarea');title.maxLength=120;prompt.maxLength=1000;prompt.rows=5;
-   requestForm(detail,{caption:'새 시네마틱 원본 생성',signal,send,notice,isValid:validCinematicSourceGenerate,
+   requestForm(detail,{caption:'새 시네마틱 원본 생성',signal:detailAbort?.signal??routeSignal,
+    send:queueAction(submit,cinematicSourceGenerateType),notice,isValid:validCinematicSourceGenerate,
     makePayload:()=>({schemaVersion:cinematicSourceGenerateSchema,projectId,title:title.value.trim(),prompt:prompt.value.trim()}),
     body:form=>form.append(make('p','새 장면을 2:1로 요청해요. 다른 비율로 나오면 원본을 보존하고, 자르기 후처리를 별도로 요청할 수 있어요.','meta'),
      labeled('장면 이름',title),labeled('이미지 연출 지시',prompt))});
    title.focus();
-  },signal,'npc-one-stop-trigger');
-  toolbar.actions.append(styleCategoryCreate(add,'시네마틱 원본 생성'));
- }
- const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem,signal});
- mountSourceRoster({items,scenes,selected,go,projectId,signal,edit,legacyDeleteEnabled});
- appendCategoryRefresh(toolbar.actions,go(selected&&item?{item}:{}));
- const heading=make('header',null,'npc-detail-heading prop-detail-heading');
- const title=make('div',null,'prop-identity');
- heading.append(title);
- const body=make('section',null,'npc-tab-panel prop-tab-panel');
- body.append(notice);
- if(!selected){
-  title.append(make('h3','시네마틱 설계'));
-  body.append(make('p',source||item?'선택한 장면이 현재 목록에 없습니다.':'왼쪽 목록에서 장면을 선택하거나 +로 원본을 생성하세요.','meta'));
-  detail.replaceChildren(heading,body);return;
- }
- const badges=make('div',null,'npc-character-badges');badges.append(make('span','원본 1장'),make('span','애니메이션 '+(sequences.length+clips.length)+'개'));
- title.append(make('h3',sceneLabel(selected)),badges);
- const tabs=make('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','시네마틱 상세 영역');
- const options=[['source','원본 이미지'],['animations','애니메이션']];
- const links=options.map(([key,name],i)=>{
-  const a=make('a',name);a.id='cinematic-tab-'+key;a.href=go({cineTab:key});
-  a.setAttribute('role','tab');a.setAttribute('aria-controls','cinematic-tab-panel');a.setAttribute('aria-selected',String(key===tab));a.tabIndex=key===tab?0:-1;
-  a.addEventListener('keydown',event=>{
-   const next=event.key==='ArrowRight'||event.key==='ArrowLeft'?1-i:event.key==='Home'?0:event.key==='End'?1:null;
-   if(next!==null){event.preventDefault();links[next].click();}
-  },{signal});
-  return a;
- });
- tabs.append(...links);
- body.id='cinematic-tab-panel';body.tabIndex=0;body.setAttribute('role','tabpanel');body.setAttribute('aria-labelledby','cinematic-tab-'+tab);
- detail.replaceChildren(heading,tabs,body);
- if(tab==='source'){
-  const card=make('section',null,'prop-surface');
-  const img=make('img',null,'cinematic-source-image');img.src=url(projectId,{source:currentSource});img.alt=sceneLabel(selected);
-  card.append(img);
-  if(cropEnabled&&typeof submit==='function')void request(url(projectId,{source:currentSource,sourceInfo:'2'})).then(info=>{
-   if(signal.aborted||info?.sourceSha256!==currentSource)return;
-   const presets=cinematicCropPresets(info.width,info.height);
-   if(!presets.length)return;
-   const cropButton=action('2:1 자르기',()=>{
-    let payload;
-    const rawTitle=sceneLabel(selected).trim();
-    const title=[...rawTitle].slice(0,108).join('')+' · 2:1';
-    requestForm(detail,{caption:'시네마틱 원본 2:1 자르기',modalClass:'cinematic-crop-dialog',send:queueAction(submit,cinematicCropType),notice,signal,
-     makePayload:()=>payload,isValid:validCinematicCrop,body:(form,changed,formSignal)=>{
-      const viewport=make('div',null,'cinematic-crop-viewport');
-      viewport.tabIndex=0;viewport.setAttribute('role','region');viewport.setAttribute('aria-label','원본 크기 자르기 미리보기');
-      const frame=make('div',null,'cinematic-crop-frame');frame.style.width=info.width+'px';
-      const preview=make('img');preview.src=img.src;preview.alt='자르기 전 원본';preview.width=info.width;preview.height=info.height;
-      const overlay=make('div');overlay.style.cssText='position:absolute;inset:0;pointer-events:none';overlay.setAttribute('aria-hidden','true');
-      frame.append(preview,overlay);viewport.append(frame);
-      const line=make('p','프리셋을 선택하면 잘리는 경계가 빨간색으로 표시돼요.','meta');
-      const choices=make('div',null,'prop-actions'),buttons=[];
-      for(const {label,...box} of presets){
-       const button=action(label,()=>{
-        for(const b of buttons)b.setAttribute('aria-pressed',String(b===button));
-        payload={schemaVersion:cinematicCropSchema,projectId,title,sourceSha256:currentSource,...box};
-        overlay.replaceChildren();
-        for(const [edge,at,extent] of [['x',box.left,box.width],['x',box.right,box.width],['y',box.top,box.height],['y',box.bottom,box.height]]){
-         if(at<=0||at>=extent)continue;
-         const red=make('span');red.style.cssText=edge==='x'?'position:absolute;top:0;bottom:0;border-left:2px solid #ff3434;left:'+100*at/extent+'%':
-          'position:absolute;left:0;right:0;border-top:2px solid #ff3434;top:'+100*at/extent+'%';
-         overlay.append(red);
-        }
-        line.textContent='남는 이미지: '+(box.right-box.left)+' × '+(box.bottom-box.top)+(box.width%2&&box.width<2*box.height?' · 정확한 2:1을 위해 오른쪽 1px도 잘라요.':'');
-        changed();
-       },formSignal);
-       button.setAttribute('aria-pressed','false');buttons.push(button);choices.append(button);
-      }
-      form.append(choices,line,viewport);
-     }});
-   },signal,'prop-control cinematic-crop-action');
-   cropButton.style.cssText='background:#087f86;color:#fff;border:1px solid #3ccfd1;font-weight:700;align-self:flex-start;margin:.25rem 0 .5rem';
-   const placement=make('div',null,'prop-actions');
-   placement.append(cropButton);img.before(placement);
-  }).catch(()=>{});
-  body.append(card);return;
- }
- const split=make('section',null,'cinematic-animation-split'),list=make('section',null,'prop-surface cinematic-animation-list'),
-  viewer=make('section',null,'prop-surface cinematic-animation-preview');
- const bar=make('div',null,'concept-category-heading'),listTools=make('div'),playerTools=make('div',null,'prop-actions'),
-  playerHeading=make('h4','재생 미리보기','npc-media-heading'),player=make('div',null,'cinematic-inline-player'),
-  playerBar=make('div',null,'prop-panel-heading cinematic-preview-heading'),playerLeading=make('div',null,'cinematic-preview-leading');
- const animatedToolbar=mountCategoryRosterToolbar(listTools);
- const searchAnimation=make('input',null,'npc-search cinematic-animation-search');
- searchAnimation.type='search';searchAnimation.maxLength=120;searchAnimation.placeholder='애니메이션 이름 검색';
- bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar);
- playerLeading.append(playerHeading);playerBar.append(playerLeading,playerTools);viewer.append(playerBar,player);
- split.append(list,viewer);body.append(split);
- if(enabled&&typeof submit==='function'){
-  const add=action(null,()=>{
-   const name=make('input'),motion=make('textarea');name.maxLength=120;name.required=true;motion.rows=5;motion.maxLength=1000;
-   requestForm(detail,{caption:'애니메이션 추가',signal,send:queueAction(submit,cinematicSequenceType),notice,isValid:validCinematicSequencePayload,
-    makePayload:()=>({schemaVersion:cinematicSequenceNamedSchema,projectId,sourceSha256:currentSource,title:name.value.trim(),motionPrompt:motion.value.trim()}),
-    body:form=>form.append(make('p',sceneLabel(selected)+' · 생성된 PNG 프레임을 원래 순서대로 재생해요.','meta'),
-     labeled('애니메이션 제목',name),labeled('움직임·연출 지시',motion))});
-   name.focus();
-  },signal,'npc-one-stop-trigger');
-  animatedToolbar.actions.append(styleCategoryCreate(add,'애니메이션 추가'));
- }
- const rows=make('ul',null,'prop-animation-list cinematic-versions');list.append(rows);
- mountCategorySearch(rows,searchAnimation,'애니메이션 검색',signal);
- if(!sequences.length&&!clips.length)rows.append(make('li','아직 생성된 애니메이션이 없습니다.','meta'));
- const titles=selected?.animationTitles??{},folders=new Map(Object.entries(selected?.animationFolders??{}).filter(([id,kind])=>sequences.includes(id)&&typeof kind==='boolean'));
- let activeAbort;
- const rowLinks=new Map(),searchable=[];
- const labelFor=(id,legacy=false)=>typeof titles[id]==='string'&&titles[id].trim()?titles[id]:
-  (legacy?'기존 MP4 ':'PNG ')+short(id);
- const editAnimations=mountCatalogRosterEdit({items:rows,tools:animatedToolbar.actions,deleteTools:animatedToolbar.destructive,modalOwner:detail,signal,
-  deleteItem:typeof deleteAnimation==='function'&&folders.size?row=>deleteAnimation({...row,sourceSha256:currentSource}):undefined,
-  deleteMessage:'선택한 애니메이션 폴더만 삭제해요. 장면 원본과 선택하지 않은 버전은 그대로예요.'});
- const searchKey='ngs:cinematic-animation-search:v1:'+projectId+':'+currentSource;
- try{searchAnimation.value=(globalThis.sessionStorage.getItem(searchKey)??'').slice(0,120);}catch{}
- const refreshAnimations=appendCategoryRefresh(animatedToolbar.actions,go({cineTab:'animations',...(item?{item}:{})}));
- function select(id,legacy=false){
-  refreshAnimations.setAttribute('href',go({cineTab:'animations',item:id}));
-  activeAbort?.abort();
-  const ac=new AbortController();activeAbort=ac;if(signal.aborted)ac.abort();
-  for(const [itemId,link] of rowLinks)link.setAttribute('aria-current',id===itemId?'page':'false');
-  playerHeading.textContent=labelFor(id,legacy);playerLeading.replaceChildren(playerHeading);playerTools.replaceChildren();
-  player.replaceChildren(make('p','재생할 프레임을 확인하고 있어요.','meta'));
-  if(legacy){
-   const video=make('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=url(projectId,{clip:id,video:'1'});
-   video.setAttribute('aria-label',labelFor(id,true));player.replaceChildren(video);return;
+  },routeSignal,'npc-one-stop-trigger'):undefined});
+ function syncSceneSelection(){
+  for(const [id,{link}] of sceneRows){
+   link.href=go({cineSource:id,item:''});setCatalogRosterCurrent(link,id===chosen);
   }
-  void openFrames(id,ac);
  }
- signal.addEventListener('abort',()=>activeAbort?.abort(),{once:true});
- async function openFrames(id,ac){
-  try{
-   const {sequence,revision,playback}=await request(url(projectId,{sequence:id}));
-   if(ac.signal.aborted)return;
-   if(!validCinematicSequenceResult(sequence)||sequence.officialRequestId!==id||sequence.sourceSha256!==currentSource||sequence.group)
-    throw Error('CINEMATIC_SEQUENCE_INVALID');
-   if(upscaleEnabled&&!sequence.upscale&&typeof submit==='function'&&Number.isSafeInteger(revision)&&validCinematicPlayback(playback)){
-    const payload={schemaVersion:cinematicUpscaleSchema,projectId,sequenceId:id,sourceSha256:currentSource,expectedRevision:revision,playback};
-    if(validCinematicUpscale(payload))playerTools.append(toolbarIcon(action(null,()=>{
-     if(ac.signal.aborted)return;
-     requestForm(detail,{caption:'시네마틱 2× 업스케일링',signal:ac.signal,send:queueAction(submit,cinematicUpscaleType),notice,
-      isValid:validCinematicUpscale,makePayload:()=>payload,
-      body:form=>form.append(make('p','선택한 프레임으로 2× 버전을 만들어요. 원본은 바꾸지 않아요.','meta'))});
-    },ac.signal,'prop-control category-roster-icon'),'업스케일링 요청','M12 17V4m-5 5 5-5 5 5M5 16v4h14v-4'));
+ function renderScenes(restore){
+  const options=scenes.map(scene=>({id:scene.sourceSha256,title:sceneLabel(scene),scene}));
+  const rows=sceneLayout.page(searchCatalogRoster(options,sceneLayout.query,['title']),chosen);
+  sceneRows.clear();
+  const nodes=rows.map(({id,title,scene})=>{
+   const row=sceneLayout.row({id,title,subtitle:'애니메이션 '+(scene.sequences.length+scene.clips.length)+'개',
+    expected:{sceneFolder:scene.sceneFolder===true},href:go({cineSource:id,item:''}),current:id===chosen});
+   row.link.addEventListener('click',event=>{
+    if(!plainClick(event)||event.defaultPrevented)return;
+    event.preventDefault();
+    chosen=id;activeId=null;syncSceneSelection();updateAddress({item:''});renderDetail();remember();
+   },{signal:routeSignal});
+   sceneRows.set(id,row);return row.entry;
+  });
+  sceneLayout.replace(nodes.length?nodes:[make('li',sceneLayout.query.trim()?'검색 결과가 없습니다.':'게시된 시네마틱이 없습니다.','meta')]);
+  const anchor=sceneRows.get(restore?.anchor)?.entry;
+  const top=anchor&&typeof items.getBoundingClientRect==='function'?y(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0;
+  items.scrollTop=Math.max(0,top);
+ }
+ async function refreshScenes(){
+  if(refreshPending)return refreshPending;
+  refreshPending=(async()=>{
+   try{
+    const next=await readScenes();
+    if(routeSignal.aborted)return;
+    const scroll=sceneState();scenes=next;renderScenes(scroll);renderDetail();remember();
+   }catch{if(!routeSignal.aborted)notice.textContent='현재 시네마틱 목록을 갱신하지 못했어요. 잠시 후 다시 시도해 주세요.';}
+   finally{refreshPending=null;}
+  })();
+  return refreshPending;
+ }
+ items.addEventListener('scroll',remember,{passive:true,signal:routeSignal});
+ globalThis.addEventListener?.('pagehide',remember,{signal:routeSignal});
+ globalThis.addEventListener?.('popstate',()=>{
+  const route=new URLSearchParams(globalThis.location.search);
+  if(route.get('projectId')!==projectId||route.get('catalogArea')!=='cinematic')return;
+  chosen=route.get('cineSource');activeId=route.get('item');chosenTab=route.get('cineTab')==='animations'||onScene(chosen,activeId)?'animations':'source';
+  syncSceneSelection();renderDetail();
+ },{signal:routeSignal});
+ routeSignal.addEventListener('abort',()=>{detailAbort?.abort();remember();},{once:true});
+ renderScenes(saved);
+ renderDetail();
+
+ function renderDetail(){
+ detailAbort?.abort();
+ const signal=(detailAbort=new AbortController()).signal;
+ const selected=scenes.find(s=>s.sourceSha256===chosen);
+ const enhanced=new Set(selected?.upscaledSequences??[]);
+ const sequences=selected?.sequences??[],clips=selected?.clips??[],currentSource=selected?.sourceSha256;
+ const tab=chosenTab;
+ const item=activeId;
+ notice.textContent='';
+  const heading=make('header',null,'npc-detail-heading prop-detail-heading');
+  const title=make('div',null,'prop-identity');
+  heading.append(title);
+  const body=make('section',null,'npc-tab-panel prop-tab-panel');
+  body.append(notice);
+  if(!selected){
+   title.append(make('h3','시네마틱 설계'));
+   body.append(make('p',chosen||item?'선택한 장면이 현재 목록에 없습니다.':'왼쪽 목록에서 장면을 선택하거나 +로 원본을 생성하세요.','meta'));
+   detail.replaceChildren(heading,body);return;
+  }
+  const badges=make('div',null,'npc-character-badges');badges.append(make('span','원본 1장'),make('span','애니메이션 '+(sequences.length+clips.length)+'개'));
+  title.append(make('h3',sceneLabel(selected)),badges);
+  const tabs=make('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','시네마틱 상세 영역');
+  const options=[['source','원본 이미지'],['animations','애니메이션']];
+  const links=options.map(([key,name],i)=>{
+   const a=make('a',name);a.id='cinematic-tab-'+key;a.href=go({cineTab:key});
+   a.setAttribute('role','tab');a.setAttribute('aria-controls','cinematic-tab-panel');a.setAttribute('aria-selected',String(key===tab));a.tabIndex=key===tab?0:-1;
+   a.addEventListener('click',event=>{
+    if(!plainClick(event)||event.defaultPrevented)return;
+    event.preventDefault();chosenTab=key;activeId=null;syncSceneSelection();updateAddress({item:''});renderDetail();
+   },{signal});
+   a.addEventListener('keydown',event=>{
+    const next=event.key==='ArrowRight'||event.key==='ArrowLeft'?1-i:event.key==='Home'?0:event.key==='End'?1:null;
+    if(next!==null){event.preventDefault();links[next].click();}
+   },{signal});
+   return a;
+  });
+  tabs.append(...links);
+  body.id='cinematic-tab-panel';body.tabIndex=0;body.setAttribute('role','tabpanel');body.setAttribute('aria-labelledby','cinematic-tab-'+tab);
+  detail.replaceChildren(heading,tabs,body);
+  if(tab==='source'){
+   const card=make('section',null,'prop-surface');
+   const img=make('img',null,'cinematic-source-image');img.src=url(projectId,{source:currentSource});img.alt=sceneLabel(selected);
+   card.append(img);
+   if(cropEnabled&&typeof submit==='function')void request(url(projectId,{source:currentSource,sourceInfo:'2'})).then(info=>{
+    if(signal.aborted||info?.sourceSha256!==currentSource)return;
+    const presets=cinematicCropPresets(info.width,info.height);
+    if(!presets.length)return;
+    const cropButton=action('2:1 자르기',()=>{
+     let payload;
+     const rawTitle=sceneLabel(selected).trim();
+     const title=[...rawTitle].slice(0,108).join('')+' · 2:1';
+     requestForm(detail,{caption:'시네마틱 원본 2:1 자르기',modalClass:'cinematic-crop-dialog',send:queueAction(submit,cinematicCropType),notice,signal,
+      makePayload:()=>payload,isValid:validCinematicCrop,body:(form,changed,formSignal)=>{
+       const viewport=make('div',null,'cinematic-crop-viewport');
+       viewport.tabIndex=0;viewport.setAttribute('role','region');viewport.setAttribute('aria-label','원본 크기 자르기 미리보기');
+       const frame=make('div',null,'cinematic-crop-frame');frame.style.width=info.width+'px';
+       const preview=make('img');preview.src=img.src;preview.alt='자르기 전 원본';preview.width=info.width;preview.height=info.height;
+       const overlay=make('div');overlay.style.cssText='position:absolute;inset:0;pointer-events:none';overlay.setAttribute('aria-hidden','true');
+       frame.append(preview,overlay);viewport.append(frame);
+       const line=make('p','프리셋을 선택하면 잘리는 경계가 빨간색으로 표시돼요.','meta');
+       const choices=make('div',null,'prop-actions'),buttons=[];
+       for(const {label,...box} of presets){
+        const button=action(label,()=>{
+         for(const b of buttons)b.setAttribute('aria-pressed',String(b===button));
+         payload={schemaVersion:cinematicCropSchema,projectId,title,sourceSha256:currentSource,...box};
+         overlay.replaceChildren();
+         for(const [edge,at,extent] of [['x',box.left,box.width],['x',box.right,box.width],['y',box.top,box.height],['y',box.bottom,box.height]]){
+          if(at<=0||at>=extent)continue;
+          const red=make('span');red.style.cssText=edge==='x'?'position:absolute;top:0;bottom:0;border-left:2px solid #ff3434;left:'+100*at/extent+'%':
+           'position:absolute;left:0;right:0;border-top:2px solid #ff3434;top:'+100*at/extent+'%';
+          overlay.append(red);
+         }
+         line.textContent='남는 이미지: '+(box.right-box.left)+' × '+(box.bottom-box.top)+(box.width%2&&box.width<2*box.height?' · 정확한 2:1을 위해 오른쪽 1px도 잘라요.':'');
+         changed();
+        },formSignal);
+        button.setAttribute('aria-pressed','false');buttons.push(button);choices.append(button);
+       }
+       form.append(choices,line,viewport);
+      }});
+    },signal,'prop-control cinematic-crop-action');
+    cropButton.style.cssText='background:#087f86;color:#fff;border:1px solid #3ccfd1;font-weight:700;align-self:flex-start;margin:.25rem 0 .5rem';
+    const placement=make('div',null,'prop-actions');
+    placement.append(cropButton);img.before(placement);
+   }).catch(()=>{});
+   body.append(card);return;
+  }
+  const split=make('section',null,'cinematic-animation-split'),list=make('section',null,'prop-surface cinematic-animation-list'),
+   viewer=make('section',null,'prop-surface cinematic-animation-preview');
+  const bar=make('div',null,'concept-category-heading'),listTools=make('div'),playerTools=make('div',null,'prop-actions'),
+   playerHeading=make('h4','재생 미리보기','npc-media-heading'),player=make('div',null,'cinematic-inline-player'),
+   playerBar=make('div',null,'prop-panel-heading cinematic-preview-heading'),playerLeading=make('div',null,'cinematic-preview-leading');
+  bar.append(make('h4','애니메이션','npc-media-heading'),listTools);list.append(bar);
+  playerLeading.append(playerHeading);playerBar.append(playerLeading,playerTools);viewer.append(playerBar,player);
+  split.append(list,viewer);body.append(split);
+  const rows=make('ul',null,'prop-animation-list cinematic-versions');list.append(rows);
+  const titles=selected?.animationTitles??{},folders=new Map(Object.entries(selected?.animationFolders??{}).filter(([id,kind])=>sequences.includes(id)&&typeof kind==='boolean'));
+  let activeAbort;
+  const rowLinks=new Map();
+  const labelFor=(id,legacy=false)=>typeof titles[id]==='string'&&titles[id].trim()?titles[id]:
+   (legacy?'기존 MP4 ':'PNG ')+short(id);
+  const animations=[...sequences.map(id=>({id,legacy:false,title:labelFor(id)})),
+   ...clips.map(id=>({id,legacy:true,title:labelFor(id,true)}))];
+  const animationLayout=mountCatalogRosterLayout({items:rows,tools:listTools,modalOwner:detail,signal,
+   searchId:'cinematic-animation-search',searchKey:'ngs:cinematic-animation-search:v1:'+projectId+':'+currentSource,
+   searchLabel:'애니메이션 검색',createLabel:'애니메이션 추가',onChange:renderAnimationRows,refresh:refreshScenes,
+   deleteItem:typeof deleteAnimation==='function'&&folders.size?row=>deleteAnimation({...row,sourceSha256:currentSource}):undefined,
+   canDelete:row=>typeof row.expected?.sceneFolder==='boolean',confirmDelete:true,
+   deleteMessage:'선택한 애니메이션 폴더만 삭제해요. 장면 원본과 선택하지 않은 버전은 그대로예요.',
+   create:enabled&&typeof submit==='function'?()=>action(null,()=>{
+    const name=make('input'),motion=make('textarea');name.maxLength=120;name.required=true;motion.rows=5;motion.maxLength=1000;
+    requestForm(detail,{caption:'애니메이션 추가',signal,send:queueAction(submit,cinematicSequenceType),notice,isValid:validCinematicSequencePayload,
+     makePayload:()=>({schemaVersion:cinematicSequenceNamedSchema,projectId,sourceSha256:currentSource,title:name.value.trim(),motionPrompt:motion.value.trim()}),
+     body:form=>form.append(make('p',sceneLabel(selected)+' · 생성된 PNG 프레임을 원래 순서대로 재생해요.','meta'),
+      labeled('애니메이션 제목',name),labeled('움직임·연출 지시',motion))});
+    name.focus();
+   },signal,'npc-one-stop-trigger'):undefined});
+  function renderAnimationRows(){
+   rowLinks.clear();
+   const visible=animationLayout.page(searchCatalogRoster(animations,animationLayout.query,['title']),activeId);
+   const nodes=visible.map(({id,legacy,title})=>{
+    const {entry,link}=animationLayout.row({id,title,current:id===activeId,href:go({cineTab:'animations',item:id}),
+     subtitle:legacy?'기존 MP4':enhanced.has(id)?'2× 업스케일':'PNG 프레임',
+     expected:!legacy&&folders.has(id)?{sourceSha256:currentSource,sceneFolder:folders.get(id)}:undefined});
+    entry.classList.add('cinematic-version');link.classList.add('cinematic-animation-select');rowLinks.set(id,link);
+    link.addEventListener('click',event=>{
+     if(!plainClick(event)||event.defaultPrevented)return;
+     event.preventDefault();updateAddress({item:id});select(id,legacy);
+    },{signal});
+    return entry;
+   });
+   animationLayout.replace(nodes.length?nodes:[make('li',animationLayout.query.trim()?'검색 결과가 없습니다.':
+    '아직 생성된 애니메이션이 없습니다.','meta')]);
+  }
+  function select(id,legacy=false){
+   activeId=id;
+   activeAbort?.abort();
+   const ac=new AbortController();activeAbort=ac;if(signal.aborted)ac.abort();
+   for(const [itemId,link] of rowLinks)setCatalogRosterCurrent(link,id===itemId);
+   playerHeading.textContent=labelFor(id,legacy);playerLeading.replaceChildren(playerHeading);playerTools.replaceChildren();
+   player.replaceChildren(make('p','재생할 프레임을 확인하고 있어요.','meta'));
+   if(legacy){
+    const video=make('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=url(projectId,{clip:id,video:'1'});
+    video.setAttribute('aria-label',labelFor(id,true));player.replaceChildren(video);return;
    }
-   player.replaceChildren();
-   const preview=await mountNativeCinematicPreview(player,{manifest:sequence,frameUrl:i=>url(projectId,{sequence:id,frame:i}),signal:ac.signal});
-   if(ac.signal.aborted||sequence.frameCount<2)return;
-   let pingPong=false;
-   const toggle=toolbarIcon(action(null,()=>{
-    pingPong=!pingPong;preview.setPingPong(pingPong);toggle.setAttribute('aria-pressed',String(pingPong));
-   },ac.signal,'prop-control category-roster-icon cinematic-ping-pong'),'왕복 재생','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4');
-   toggle.setAttribute('aria-pressed','false');playerLeading.replaceChildren(toggle,playerHeading);
-  }catch{if(!ac.signal.aborted)player.replaceChildren(make('p','이 버전을 재생할 수 없어요. 사본 상태를 확인해 주세요.','meta error'));}
+   void openFrames(id,ac);
+  }
+  signal.addEventListener('abort',()=>activeAbort?.abort(),{once:true});
+  async function openFrames(id,ac){
+   try{
+    const {sequence,revision,playback}=await request(url(projectId,{sequence:id}));
+    if(ac.signal.aborted)return;
+    if(!validCinematicSequenceResult(sequence)||sequence.officialRequestId!==id||sequence.sourceSha256!==currentSource||sequence.group)
+     throw Error('CINEMATIC_SEQUENCE_INVALID');
+    if(upscaleEnabled&&!sequence.upscale&&typeof submit==='function'&&Number.isSafeInteger(revision)&&validCinematicPlayback(playback)){
+     const payload={schemaVersion:cinematicUpscaleSchema,projectId,sequenceId:id,sourceSha256:currentSource,expectedRevision:revision,playback};
+     if(validCinematicUpscale(payload))playerTools.append(toolbarIcon(action(null,()=>{
+      if(ac.signal.aborted)return;
+      requestForm(detail,{caption:'시네마틱 2× 업스케일링',signal:ac.signal,send:queueAction(submit,cinematicUpscaleType),notice,
+       isValid:validCinematicUpscale,makePayload:()=>payload,
+       body:form=>form.append(make('p','선택한 프레임으로 2× 버전을 만들어요. 원본은 바꾸지 않아요.','meta'))});
+     },ac.signal,'prop-control category-roster-icon'),'업스케일링 요청','M12 17V4m-5 5 5-5 5 5M5 16v4h14v-4'));
+    }
+    player.replaceChildren();
+    const preview=await mountNativeCinematicPreview(player,{manifest:sequence,frameUrl:i=>url(projectId,{sequence:id,frame:i}),signal:ac.signal});
+    if(ac.signal.aborted||sequence.frameCount<2)return;
+    let pingPong=false;
+    const toggle=toolbarIcon(action(null,()=>{
+     pingPong=!pingPong;preview.setPingPong(pingPong);toggle.setAttribute('aria-pressed',String(pingPong));
+    },ac.signal,'prop-control category-roster-icon cinematic-ping-pong'),'왕복 재생','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4');
+    toggle.setAttribute('aria-pressed','false');playerLeading.replaceChildren(toggle,playerHeading);
+   }catch{if(!ac.signal.aborted)player.replaceChildren(make('p','이 버전을 재생할 수 없어요. 사본 상태를 확인해 주세요.','meta error'));}
+  }
+  renderAnimationRows();
+  if(sequences.includes(item)||clips.includes(item))select(item,clips.includes(item));
+  else player.append(make('p','왼쪽 목록에서 애니메이션을 선택하세요.','meta'));
  }
- for(const [id,legacy] of [...sequences.map(id=>[id,false]),...clips.map(id=>[id,true])]){
-  const row=make('li',null,'cinematic-version'),link=make('a',null,'request-item npc-roster-entry cinematic-animation-select'),label=labelFor(id,legacy);
-  link.href=go({cineTab:'animations',item:id});link.setAttribute('aria-current','false');rowLinks.set(id,link);
-  const text=make('span',null,'cinematic-row-label');text.append(make('strong',label),make('span',legacy?'기존 MP4':enhanced.has(id)?'2× 업스케일':'PNG 프레임','meta'));
-  link.append(text);link.addEventListener('click',event=>{
-   if(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-   event.preventDefault?.();select(id,legacy);
-  },{signal});
-  row.append(link);rows.append(row);searchable.push({row,label:normalizeSearch(label)});
-  if(!legacy&&folders.has(id))editAnimations?.decorate(row,id,label,{sourceSha256:currentSource,sceneFolder:folders.get(id)});
- }
- if(searchable.length){
-  const empty=make('li','검색 결과가 없습니다.','meta');empty.hidden=true;rows.append(empty);
-  const filterAnimations=()=>{
-   const words=normalizeSearch(searchAnimation.value).split(/\s+/u).filter(Boolean);
-   for(const {row,label} of searchable)row.hidden=!words.every(word=>label.includes(word));
-   empty.hidden=searchable.some(({row})=>!row.hidden);
-  };
-  filterAnimations();
-  searchAnimation.addEventListener('input',()=>{
-   try{globalThis.sessionStorage.setItem(searchKey,searchAnimation.value);}catch{}
-   filterAnimations();
-  },{signal});
- }
- if(sequences.includes(item)||clips.includes(item))select(item,clips.includes(item));
- else player.append(make('p','왼쪽 목록에서 애니메이션을 선택하세요.','meta'));
 }
 
 export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,enabled,pixelEnabled,animationEnabled,deleteItem}){

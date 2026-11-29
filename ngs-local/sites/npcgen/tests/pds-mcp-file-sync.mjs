@@ -321,7 +321,7 @@ test('motion migration transfers item folders and catalog before precise legacy 
  const pds={folders:async(s,options)=>{assert.equal(s,scope);assert.equal(options.motionPresetScopes,true);return {scope,folders:source};}};
  const ngs=async(name,args)=>{
   assert.equal(name,'ngs_file_sync_folders');
-  if(args.motionPresetScopes&&!receiverUpgrade)throw Error('old receiver');
+  if(args.catalogScopes||args.motionPresetScopes&&!receiverUpgrade)throw Error('old receiver');
   return {scope,folders:receiverUpgrade?replica:legacy,...(args.motionPresetScopes?{motionPresetScopes:true}:{})};
  };
  const once=()=>syncFolderPass({scope,pds,ngs,retry:false,push:async({folder})=>{targets.push(folder);return {written:0,failed:0};}});
@@ -330,4 +330,19 @@ test('motion migration transfers item folders and catalog before precise legacy 
  await once();assert.deepEqual(targets,['concept','motion-presets/run','motion-presets/walk','motion-presets/meta','motion-presets/assets','motion-presets/presets','']);
  receiverUpgrade=false;targets=[];
  await once();assert.deepEqual(targets,['concept','']);
+});
+
+test('negotiated cinematic and UI catalog scopes keep unrelated roots and precise ordered cleanup',async()=>{
+ const {catalogSyncScopes,orderSyncScopes,scopeContains}=await import('../build/folder-mcp-client.mjs');
+ const cinematic=['cinematics','cinematics/meta','cinematics/scenes/s1','cinematics/backgrounds','cinematics/maps','cinematics/assemblies'];
+ const ui=['ui','ui/assets','ui/assets/asset1','ui/assets/meta','ui/titles'];
+ const legacy=['cinematics','cinematics/sources','cinematics/scene-index','cinematics/results','cinematics/sequences','ui','ui/assets','ui/titles'];
+ const combined=orderSyncScopes(catalogSyncScopes([...cinematic,...ui],legacy,{catalogScopes:true}));
+ assert.deepEqual(combined,['cinematics/assemblies','cinematics/backgrounds','cinematics/maps','cinematics/scenes/s1','cinematics/meta',
+  'cinematics/scene-index','cinematics/sources','cinematics/results','cinematics/sequences','cinematics/@root',
+  'ui/assets/asset1','ui/assets/meta','ui/titles']);
+ assert.deepEqual(catalogSyncScopes(['audio',...cinematic,...ui],legacy,{motionPresetScopes:true}),['audio']);
+ assert.deepEqual(catalogSyncScopes(['cinematics','ui'],legacy,{catalogScopes:true}),['cinematics','ui']);
+ assert.equal(scopeContains('cinematics/sequence-archive.json','cinematics/@root'),true);
+ assert.equal(scopeContains('cinematics/scenes/s1/metadata.json','cinematics/@root'),false);
 });

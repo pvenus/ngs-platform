@@ -1,5 +1,6 @@
 import {titleGroup,officialTitleId,validTitlePublication} from './title-contract.mjs';
-import {readReplicaObject,workspaceItemIds,replicaUnavailable} from './workspace-read-storage.mjs';
+import {workspaceItemIds,replicaUnavailable} from './workspace-read-storage.mjs';
+import {uiFolderCatalog,uiFolderMetadata} from './ui-workspace.mjs';
 const fail=(message,status)=>Object.assign(Error(message),{status});
 export async function titleWorkspaceRead({query,openProject,authorize}){
  const projectId=query.get('projectId'),id=query.get('id');
@@ -8,8 +9,10 @@ export async function titleWorkspaceRead({query,openProject,authorize}){
  if(await authorize(projectId,'ui-assets')===false)throw fail('PROJECT_OR_RESOURCE_DENIED',403);
  const project=await openProject(projectId);
  if(!project)throw replicaUnavailable();
+ const catalog=await uiFolderCatalog(project,'titles');
  async function read(target){
-  const row=await readReplicaObject(project,titleGroup+'/'+target+'/metadata.json',32*1024);
+  if(catalog&&!Object.hasOwn(catalog.entries,target))return null;
+  const row=await uiFolderMetadata(project,titleGroup+'/'+target+'/metadata.json',32*1024,catalog?.entries[target]);
   if(row!==null&&!validTitlePublication(row,target))throw replicaUnavailable();
   return row;
  }
@@ -18,7 +21,7 @@ export async function titleWorkspaceRead({query,openProject,authorize}){
   if(!row)throw fail('TITLE_NOT_PUBLISHED',404);
   return {json:{title:row}};
  }
- const ids=(await workspaceItemIds(project,titleGroup,true)).filter(officialTitleId);
+ const ids=catalog?catalog.itemIds:(await workspaceItemIds(project,titleGroup,true)).filter(officialTitleId);
  const titles=[];
  for(let i=0;i<ids.length;i+=8){
   const batch=await Promise.all(ids.slice(i,i+8).map(read));

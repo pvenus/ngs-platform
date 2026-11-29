@@ -1,4 +1,4 @@
-import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {uiPath,uiGenerate,uiImport,uiSchemas,uiKind,uiMaxPng,validUiRequest} from './ui-asset-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -7,36 +7,41 @@ const e=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined
 const btn=(text,fn)=>{const b=e('button',text);b.type='button';b.addEventListener('click',fn);return b;};
 export async function mountUiWorkspace({items,detail,tools,projectId,item,request,submit,stage,navigate,signal}){
  const get=query=>uiPath+'?'+new URLSearchParams({projectId,...query});
- const {assets}=await request(get());
+ const readAssets=async()=>{const {assets}=await request(get());if(!Array.isArray(assets))throw Error('NGS_UI_CATALOG_UNAVAILABLE');return assets;};
+ let assets=await readAssets();
  if(signal.aborted)return;
- if(!Array.isArray(assets))throw Error('NGS_UI_CATALOG_UNAVAILABLE');
- const status=e('p','','meta'),search=e('input');search.type='search';search.placeholder='UI 이름 검색';search.setAttribute('aria-label','UI 이름 검색');
+ const status=e('p','','meta');status.setAttribute('role','status');
  const type=e('select');type.setAttribute('aria-label','UI 타입');for(const [value,name] of [['','전체'],['logo','로고'],['button','버튼']]){
   const opt=e('option',name);opt.value=value;type.append(opt);
  }
  function render(){
-  const query=search.value.trim().toLocaleLowerCase();
-  const rows=assets.filter(a=>uiKind(a.kind)&&(!type.value||type.value===a.kind)&&(!query||a.title.toLocaleLowerCase().includes(query)));
-  items.replaceChildren(...rows.map(a=>{
-   const li=e('li'),link=e('a',a.title,'request-item');link.href=navigate({item:a.id});if(item===a.id)link.setAttribute('aria-current','page');
-   li.append(link,e('small',label(a.kind),'meta'));return li;
-  }),...(rows.length?[]:[e('li','게시된 UI 리소스가 없습니다.','meta')]));
+  const matching=searchCatalogRoster(assets,layout.query,['title'],{predicate:a=>uiKind(a.kind)&&(!type.value||type.value===a.kind)});
+  const rows=layout.page(matching,item);
+  layout.replace(rows.map(a=>layout.row({id:a.id,title:a.title,subtitle:label(a.kind),href:navigate({item:a.id}),current:item===a.id}).entry)
+   .concat(rows.length?[]:[e('li','게시된 UI 리소스가 없습니다.','meta')]));
  }
- search.addEventListener('input',render);type.addEventListener('change',render);render();
- const toolbar=mountCategoryRosterToolbar(tools);
- mountCategorySearch(items,search,'UI 이름 검색',signal);
+ function renderDetail(){
+  const row=assets.find(a=>a.id===item);
+  if(row){
+   const safeUrl=get({id:row.id,sha256:row.sha256});
+   const image=e('img');image.alt=row.title;image.src=safeUrl;image.style.cssText='max-width:100%;max-height:55vh;object-fit:contain;background:#25252a;padding:12px';
+   const download=e('a','PNG 다운로드');download.href=safeUrl;download.download=row.kind+'.png';
+   detail.replaceChildren(e('h3',row.title),e('p',label(row.kind)+' · '+row.width+' × '+row.height+' · '+(row.origin==='manual'?'수동 등록':'ImageGen'),'meta'),image,download,status);
+  }else detail.replaceChildren(e('p','타이틀 로고와 버튼을 개별 투명 PNG 리소스로 관리합니다.','meta'),status);
+ }
+ const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:'UI 이름 검색',createLabel:'UI 이미지 생성',
+  create:submit?()=>btn('',()=>show(false)):undefined,onChange:render,
+  refresh:async()=>{
+   try{const refreshed=await readAssets();if(signal.aborted)return;assets=refreshed;render();renderDetail();status.textContent='';}
+   catch{if(!signal.aborted)status.textContent='UI 리소스 목록을 갱신하지 못했습니다.';}
+  }});
+ type.addEventListener('change',render,{signal});
  const filters=e('div',undefined,'category-roster-filters');
- type.classList.add('npc-search');filters.append(type);items.before(filters);
+ type.classList.add('npc-search');filters.append(type);
+ items.before(filters);
  signal.addEventListener('abort',()=>filters.remove(),{once:true});
- const goRefresh=()=>appendCategoryRefresh(toolbar.actions,navigate(item?{item}:{}));
- const row=assets.find(a=>a.id===item);
- if(row){
-  const safeUrl=get({id:row.id,sha256:row.sha256});
-  const image=e('img');image.alt=row.title;image.src=safeUrl;image.style.cssText='max-width:100%;max-height:55vh;object-fit:contain;background:#25252a;padding:12px';
-  const download=e('a','PNG 다운로드');download.href=safeUrl;download.download=row.kind+'.png';
-  detail.replaceChildren(e('h3',row.title),e('p',label(row.kind)+' · '+row.width+' × '+row.height+' · '+(row.origin==='manual'?'수동 등록':'ImageGen'),'meta'),image,download,status);
- }else detail.replaceChildren(e('h3','UI 제작'),e('p','타이틀 로고와 버튼을 개별 투명 PNG 리소스로 관리합니다.','meta'),status);
- if(!submit){goRefresh();return;}
+ render();renderDetail();
+ if(!submit)return;
  const show=manual=>{
   const dialog=e('dialog');const form=e('form');form.append(e('h3',manual?'UI PNG 수동 등록':'UI 이미지 생성 요청'));
   const kind=e('select');for(const v of ['logo','button']){const o=e('option',label(v));o.value=v;kind.append(o);}
@@ -73,8 +78,6 @@ export async function mountUiWorkspace({items,detail,tools,projectId,item,reques
   });
   dialog.showModal();title.focus();
  };
- toolbar.actions.append(styleCategoryCreate(btn('',()=>show(false)),'UI 이미지 생성'));
- goRefresh();
  if(stage){
   const slot=e('span',undefined,'category-roster-import'),upload=btn('PNG 등록',()=>show(true));
   upload.classList.add('category-roster-button');slot.append(upload);filters.append(slot);

@@ -2,14 +2,14 @@
 import {randomUUID} from 'node:crypto';
 import {Buffer} from 'node:buffer';
 import {setTimeout as pause} from 'node:timers/promises';
-import {createFolderMcpClient,nestedCatalogScope,scopeContains as inFolder,orderSyncScopes,motionPresetSyncScopes} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
+import {createFolderMcpClient,nestedCatalogScope,scopeContains as inFolder,orderSyncScopes,catalogSyncScopes,directCatalogRoot} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
 import {pushProjectFiles,shareFileTransferSlot} from '../../ngs-local/sites/npcgen/build/mcp-file-sync-engine.mjs';
 import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mirror.mjs';
 
 const scope='binari', oneMiB=mirrorChunkBytes;
 const folderName=value=>typeof value==='string'&&(/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
-const readable=(resources,folder)=>folder==='info'||folder==='cinematics'&&resources.includes('assembly')||
+const readable=(resources,folder)=>folder==='info'||['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly')||
  resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
 const manifestPath=folder=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
@@ -73,19 +73,20 @@ export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
  const {replica,remote,signal,onManifest=()=>{},sleep=pause}=options;
  const endpoint='/api/viewer/manifest?layout=folder-list';
- let response;
- try{response=await remote(endpoint+'&motionPresetScopes=1',{signal});}
- catch(error){
-  signal?.throwIfAborted();
-  if(error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
-  // An older Codex tool bridge can reject an unknown optional argument
-  // before returning a structured HTTP status. Try the previous read only.
+ let response,catalogScopes=false;
+ for(const option of ['catalogScopes','motionPresetScopes','']){
+  try{response=await remote(endpoint+(option?'&'+option+'=1':''),{signal});}
+  catch(error){
+   signal?.throwIfAborted();
+   if(!option||error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
+   response=undefined;
+  }
+  // Only the read-only discovery probe may fall back for an old transport.
+  if(option&&(!response||[400,404].includes(response.status)))continue;
+  catalogScopes=option==='catalogScopes';
+  break;
  }
- // A prior Space may support shallow discovery but reject the new opt-in.
- if(!response||response.status===400||response.status===404)response=await remote(endpoint,{signal});
- // Prior hosted readers reject optional manifest layouts. Only explicit old
- // protocol signals may fall back; access failures and malformed pages do not.
- if(response.status===400||response.status===404)return pullObjectSlice(options);
+ if(!response||[400,404].includes(response.status))return pullObjectSlice(options);
  require(response.status===200);
  const index=decode(response);
  if(Array.isArray(index.files)&&!Object.hasOwn(index,'folders'))return pullObjectSlice(options);
@@ -97,10 +98,10 @@ export async function pullSpaceToObject(options){
  const {resources}=index;
  onManifest({resources});
  const motion=index.folders.includes('motion-presets/meta');
- const owned=await replica.call('ngs_file_sync_folders',{scope,motionPresetScopes:true});
- require(owned?.scope===scope&&(!motion||owned.motionPresetScopes===true)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
- const folders=orderSyncScopes(motionPresetSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
-  {motionPresetScopes:motion}));
+ const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:true});
+ require(owned?.scope===scope&&(!motion||owned.catalogScopes===true)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
+ const folders=orderSyncScopes(catalogSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
+  {motionPresetScopes:motion,catalogScopes}));
  folders.push(''); // Retire old metadata only after its info/ replacement was committed.
  const files=[],canonicalHeaders=new Map();
  let changed=0,removed=0;
@@ -143,7 +144,7 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
  const upload=async(args,body)=>replica.receiveWholeFile(args,body());
  const result=await pushProjectFiles({scope,folder,pds:source.pds,ngs,upload,signal,fileSlot,parallelism,onFileError});
  if(result.failed)return {...result,files:source.manifest.files.length,removed:0,changed:result.written,snapshot:null};
- const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''||['concept','npcs'].includes(folder)});
+ const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''||directCatalogRoot(folder)});
  const inventory=new Map(rows.map(row=>[row.path,row.sha256]));
  require(source.manifest.files.every(row=>inventory.get(row.path)===row.sha256));
  const allowed=new Set(source.manifest.resources);

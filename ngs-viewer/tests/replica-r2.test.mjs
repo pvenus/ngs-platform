@@ -62,7 +62,7 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  let full=0,seen=[],fault,retireAfterDiscovery=false;
  const source={
   call:(name,args)=>{
-   assert.equal(name,'ngs_file_sync_folders');assert.deepEqual(args,{scope:'binari'});
+   assert.equal(name,'ngs_file_sync_folders');assert.deepEqual(args,{scope:'binari',catalogScopes:true});
    const folders=[...new Set([...version.keys()].filter(p=>p.includes('/')).map(p=>p.split('/')[0]))];
    if(retireAfterDiscovery){
     retireAfterDiscovery=false;
@@ -199,4 +199,49 @@ test('Viewer migrates motion folders individually, then retires only prior subtr
  current=legacy;scopes=[];await sync();
  assert.ok(!scopes.includes('motion-presets'));
  assert.deepEqual((await replica.list('motion-presets')).map(r=>r.path),[...canonical.keys()].sort());
+});
+
+test('Viewer publishes scene and two UI subgroup catalogs before legacy cinematic root cleanup',{skip:!installed},async t=>{
+ const {scopeContains}=await import('../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs');
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-layout-catalog-r2-'));
+ const {replica,close}=await openViewerReplica(join(sandbox,'replica'),{create:true});
+ t.after(async()=>{try{await close();}finally{await rm(sandbox,{recursive:true,force:true});}});
+ const resources=['project','cinematics','ui'];
+ const legacy=new Map([
+  ['cinematics/sources/old.png',Buffer.from('old')],
+  ['cinematics/sequence-archive.json',Buffer.from('archive')],
+  ['ui/assets/asset1/metadata.json',Buffer.from('asset')],
+  ['ui/titles/title1/metadata.json',Buffer.from('title')],
+ ]);
+ const canonical=new Map([
+  ['cinematics/scenes/scene1/source.png',Buffer.from('new')],
+  ['cinematics/backgrounds/sequences/background1/frame.png',Buffer.from('frame')],
+  ['cinematics/meta/content.json',Buffer.from('cinematic index')],
+  ...[...legacy].filter(([path])=>path.startsWith('ui/')),
+  ['ui/assets/meta/content.json',Buffer.from('asset index')],
+  ['ui/titles/meta/content.json',Buffer.from('title index')],
+ ]);
+ let current=legacy,seen=[];
+ const wrap=value=>({status:200,bytes:Buffer.from(JSON.stringify({projectId:'binari',resources,...value}))});
+ const remote=async path=>{
+  const u=new URL(path,'https://fixtures.invalid'),layout=u.searchParams.get('layout'),folder=u.searchParams.get('folder');
+  if(layout==='folder-list'){
+   if(current===legacy&&u.searchParams.has('catalogScopes'))return {status:400};
+   return wrap({folders:current===legacy?['cinematics','ui']:['cinematics','cinematics/@root',
+    'cinematics/backgrounds','cinematics/meta','cinematics/scenes/scene1','ui','ui/assets','ui/assets/asset1','ui/assets/meta','ui/titles','ui/titles/meta','ui/titles/title1']});
+  }
+  if(layout==='folder'){
+   if(!seen.includes(folder))seen.push(folder);
+   return wrap({files:[...current].filter(([p])=>scopeContains(p,folder)).map(([path,data])=>({path,sha256:digest(data),size:data.length}))});
+  }
+  const data=current.get(u.searchParams.get('path')),offset=Number(u.searchParams.get('offset'));
+  return {status:200,bytes:data.subarray(offset),fileSize:String(data.length),fileSha256:digest(data),fileOffset:String(offset)};
+ };
+ const sync=()=>pullSpaceToObject({replica,remote,parallelism:1,folderMode:true,sleep:()=>{throw Error('failed folder')}});
+ await sync();seen=[];current=canonical;
+ const result=await sync();
+ assert.equal(result.removed,2);
+ assert.deepEqual(seen,['cinematics/backgrounds','cinematics/scenes/scene1','cinematics/meta','cinematics/sources','cinematics/@root',
+  'ui/assets/asset1','ui/assets/meta','ui/titles/title1','ui/titles/meta','']);
+ assert.deepEqual((await replica.list()).map(r=>r.path),[...canonical.keys()].sort());
 });

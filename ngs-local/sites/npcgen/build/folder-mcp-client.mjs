@@ -1,4 +1,6 @@
 /** Transport-neutral folder tool contract for local NGS and approved hosted transport. */
+import {cinematicDirectScope} from './replica-whole-file-wire.mjs';
+export {cinematicDirectScope,nestedCatalogScope,directCatalogRoot,scopeStoragePath,scopeContains} from './replica-whole-file-wire.mjs';
 const maxManifest=16*1024*1024,maxEntries=32768,maxChunk=1024*1024;
 const responseBytes=64*1024*1024; // metadata JSON can include both structured and textual MCP results
 const rpcError=()=>Error('FOLDER_MCP_UNAVAILABLE');
@@ -15,7 +17,11 @@ function decodedBase64(encoded){
 
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
- const folders=async(scope,{motionPresetScopes=false}={})=>{
+ const folders=async(scope,{motionPresetScopes=false,catalogScopes=false}={})=>{
+  if(catalogScopes){
+   try{return await call('npc_project_sync_folders',{scope,catalogScopes:true});}
+   catch{/* Older PDS: negotiate the previous motion-only discovery next. */}
+  }
   if(motionPresetScopes){
    try{return await call('npc_project_sync_folders',{scope,motionPresetScopes:true});}
    catch{/* A legacy PDS only accepts the original read-only discovery arguments. */}
@@ -50,42 +56,50 @@ export function createFolderMcpClient({call}){
 }
 
 
-// Concept items are independent scopes. The bare domain covers its direct
-// files only; publish its catalog after all item scopes in this round.
-export const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
-export const scopeContains=(path,scope)=>scope===undefined||(scope===''?!path.includes('/'):
- ['concept','npcs'].includes(scope)?path.startsWith(scope+'/')&&!path.slice(scope.length+1).includes('/'):path.startsWith(scope+'/'));
-export const motionPresetFolder=folder=>folder==='motion-presets'||folder.startsWith('motion-presets/');
-export function motionPresetSyncScopes(source,destination,{motionPresetScopes=false}={}){
- const combined=[...source,...destination];
- if(!source.includes('motion-presets/meta')){
-  const destinationAlreadyCanonical=destination.includes('motion-presets/meta');
-  return combined.filter(folder=>!motionPresetFolder(folder)||!destinationAlreadyCanonical&&folder==='motion-presets');
+// Negotiated layouts share the same routing/digest contracts across Local,
+ // Space and Viewer. Child enumeration is shallow and catalog files land last.
+const under=(folder,root)=>folder===root||folder.startsWith(root+'/');
+export const motionPresetFolder=folder=>under(folder,'motion-presets');
+const layoutRules=[
+ {root:'motion-presets',marker:'motion-presets/meta',level:'motion',cleanup:['motion-presets/assets','motion-presets/presets']},
+ {root:'cinematics',marker:'cinematics/meta',level:'catalog',cleanup:[...['scene-index','sources','results','sequences'].map(x=>'cinematics/'+x),cinematicDirectScope]},
+ {root:'ui/assets',marker:'ui/assets/meta',level:'catalog',cleanup:[]},
+ {root:'ui/titles',marker:'ui/titles/meta',level:'catalog',cleanup:[]},
+];
+export function catalogSyncScopes(source,destination,{motionPresetScopes=false,catalogScopes=false}={}){
+ let combined=[...new Set([...source,...destination])];
+ const remove=root=>{combined=combined.filter(folder=>!under(folder,root));};
+ for(const rule of layoutRules){
+  const {root,marker,level}=rule;
+  const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
+  if(!canonical&&!wasCanonical){
+   combined=combined.filter(folder=>!under(folder,root)||folder===root);
+  }else if(!canonical||!(catalogScopes||level==='motion'&&motionPresetScopes)){
+   remove(root);
+  }else{
+   combined=combined.filter(folder=>folder!==root);
+   if(root==='cinematics'&&!combined.includes(cinematicDirectScope))combined.push(cinematicDirectScope);
+  }
  }
- if(!motionPresetScopes)return combined.filter(folder=>!motionPresetFolder(folder));
- // Keep a legacy replica readable until new item folders AND its new
- // index have landed. Cleanup can only target exact former subtrees.
- return combined.filter(folder=>folder!=='motion-presets');
+ const sourceUi=source.some(f=>f==='ui/assets/meta'||f==='ui/titles/meta');
+ const destUi=destination.some(f=>f==='ui/assets/meta'||f==='ui/titles/meta');
+ if(sourceUi||destUi){
+  combined=combined.filter(folder=>folder!=='ui');
+  if(!catalogScopes)remove('ui');
+ }else combined=combined.filter(folder=>!under(folder,'ui')||folder==='ui');
+ return combined;
 }
+export const motionPresetSyncScopes=catalogSyncScopes;
 export function orderSyncScopes(values){
  const folders=[...new Set(values)].sort();
- const motion='motion-presets/';
- const catalog=folders.indexOf(motion+'meta');
- if(catalog>=0){
-  const cleanup=[motion+'assets',motion+'presets'];
-  const ordered=folders.filter(folder=>folder.startsWith(motion)&&folder!==motion+'meta'&&!cleanup.includes(folder));
-  ordered.push(motion+'meta',...cleanup.filter(folder=>folders.includes(folder)));
-  const first=folders.findIndex(folder=>folder.startsWith(motion));
-  for(let i=folders.length-1;i>=first;i--)if(folders[i].startsWith(motion))folders.splice(i,1);
+ for(const {root,marker,cleanup} of [...layoutRules,...['concept','npcs'].map(root=>({root,marker:root+'/meta',cleanup:[]}))]){
+  if(!folders.includes(marker))continue;
+  const prefix=root+'/';
+  const ordered=folders.filter(folder=>folder.startsWith(prefix)&&folder!==marker&&!cleanup.includes(folder));
+  ordered.push(marker,...cleanup.filter(folder=>folders.includes(folder)));
+  const first=folders.findIndex(folder=>folder.startsWith(prefix));
+  for(let i=folders.length-1;i>=first;i--)if(folders[i].startsWith(prefix))folders.splice(i,1);
   folders.splice(first,0,...ordered);
- }
- for(const domain of ['concept','npcs']){
-  const last=folders.indexOf(domain+'/meta');
-  if(last<0)continue;
-  folders.splice(last,1);
-  let tail=folders.findIndex(f=>f>domain+'/'&&!f.startsWith(domain+'/'));
-  if(tail<0)tail=folders.length;
-  folders.splice(tail,0,domain+'/meta');
  }
  return folders;
 }

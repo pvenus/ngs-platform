@@ -1,8 +1,8 @@
 import {cinematicUpscaleType,validCinematicUpscale,cinematicSequencePrefix,cinematicSequenceFramePath,cinematicSequenceFrameLimit,cinematicSequenceType,cinematicPlaybackUpdateType,
  validCinematicSequencePayload,validCinematicSequenceResult,validCinematicPlaybackUpdate,validCinematicPlaybackState,
  cinematicCropType,validCinematicCrop,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSequencesRemoveType,cinematicArchivePath,validCinematicSourceGenerate,validCinematicSourceResult,
- validCinematicSequencesRemove,validCinematicArchive} from './cinematic-sequence-contract.mjs';
-import {admitBackgroundReferences} from './background-workspace.mjs';
+ validCinematicSequencesRemove,validCinematicArchive,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
+import {admitBackgroundReferences,readCinematicFolderCatalog} from './background-workspace.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 import {cinematicHash,cinematicId,cinematicSourcePath,cinematicSourcePrefix,cinematicResultPrefix,maxCinematicBytes,
  validCinematicPayload,validCinematicResult} from './cinematic-contract.mjs';
@@ -14,28 +14,41 @@ const mp4=(bytes)=>bytes.length>=24&&String.fromCharCode(...bytes.subarray(4,8))
 const scenes='cinematics/scenes',locations='cinematics/scene-index';
 const sourceRoot=sha=>scenes+'/'+sha;
 const loc=(folder,id)=>locations+'/'+folder+'/'+id+'.json';
-async function sourcePaths(project,sha){
+async function sourcePaths(project,sha,catalog){
  const path=sourceRoot(sha)+'/source.png',head=await project.head(path);
  if(head&&await project.head(sourceRoot(sha)+'/source.json'))return {path,head,info:sourceRoot(sha)+'/source.json'};
+ if(catalog)return {path,head:null,info:sourceRoot(sha)+'/source.json'};
  const old=cinematicSourcePath(sha);
  return {path:old,head:await project.head(old),info:cinematicSourcePrefix+'/'+sha+'.json'};
 }
-async function resultRoot(project,folder,id){
+async function resultRoot(project,folder,id,catalog){
+ if(catalog){
+  if(folder==='results'){
+   const source=Object.hasOwn(catalog.resultLocations,id)?catalog.resultLocations[id]:null;
+   return source===null?null:{source,root:sourceRoot(source)+'/results'};
+  }
+  const entry=Object.hasOwn(catalog.sequenceLocations,id)?catalog.sequenceLocations[id]:null;
+  if(!entry)return null;
+  const {sourceSha256:source,kind}=entry;
+  return {source,kind,root:kind==='background'?cinematicBackgroundSequencePrefix:sourceRoot(source)+'/sequences'};
+ }
  const value=await readReplicaObject(project,loc(folder,id),256);
  if(value===null)return {source:null,root:folder==='sequences'?cinematicSequencePrefix:cinematicResultPrefix};
  if(Object.keys(value??{}).length!==1||!cinematicHash(value.sourceSha256))throw replicaUnavailable();
  return {source:value.sourceSha256,root:sourceRoot(value.sourceSha256)+'/'+folder};
 }
-async function sourceMeta(project,sha){
- const paths=await sourcePaths(project,sha);
+async function sourceMeta(project,sha,catalog){
+ const paths=await sourcePaths(project,sha,catalog);
  const h=paths.head;
  if(!h||!Number.isSafeInteger(h.size)||h.size<57||h.size>maxCinematicBytes)return null;
  if(h.sha256!==undefined)return h.sha256===sha?paths:null;
  const bytes=await project.readBytes(paths.path,maxCinematicBytes);
  return bytes&&bytes.length===h.size&&await hashReplicaBytes(bytes)===sha?paths:null;
 }
-async function result(project,id){
- const {root,source}=await resultRoot(project,'results',id);
+async function result(project,id,catalog){
+ const location=await resultRoot(project,'results',id,catalog);
+ if(!location)return null;
+ const {root,source}=location;
  const m=await readReplicaObject(project,root+'/'+id+'.json',4096);
  if(!m)return null;
  if(!validCinematicResult(m)||m.officialRequestId!==id||source!==null&&source!==m.sourceSha256)throw replicaUnavailable();
@@ -45,19 +58,23 @@ async function result(project,id){
  return m;
 }
 const nativeMetadataLimit=128*1024;
-async function archivedSequences(p){
+async function archivedSequences(p,catalog){
+ if(catalog)return new Set(catalog.archiveSequenceIds);
  const archive=await readReplicaObject(p,cinematicArchivePath,512*1024);
  if(!archive)return new Set();
  if(!validCinematicArchive(archive))throw replicaUnavailable();
  return new Set(archive.sequenceIds);
 }
-async function getSequence(p,id,{timeline=true}={}){
- if((await archivedSequences(p)).has(id))return null;
- const location=await resultRoot(p,'sequences',id);
+const validSequenceLocation=(m,id,location)=>validCinematicSequenceResult(m)&&m.officialRequestId===id&&
+ (location.source===null||location.source===m.sourceSha256&&Boolean(m.group)===(location.kind==='background'));
+async function getSequence(p,id,{timeline=true,catalog}={}){
+ if((await archivedSequences(p,catalog)).has(id))return null;
+ const location=await resultRoot(p,'sequences',id,catalog);
+ if(!location)return null;
  const root=location.root+'/'+id;
  const m=await readReplicaObject(p,root+'/manifest.json',nativeMetadataLimit);
  if(!m)return null;
- if(!validCinematicSequenceResult(m)||m.officialRequestId!==id||location.source!==null&&(location.source!==m.sourceSha256||m.group))throw replicaUnavailable();
+ if(!validSequenceLocation(m,id,location))throw replicaUnavailable();
  if(!timeline)return {sequence:m,revision:0,playback:m.playback};
  const state=await readReplicaObject(p,root+'/timeline.json',nativeMetadataLimit);
  if(state!==null&&(!validCinematicPlaybackState(state)||state.sequenceId!==id))throw replicaUnavailable();
@@ -75,9 +92,10 @@ export async function admitCinematicRequest({command,openProject,authorize}){
  if(type===backgroundAnimationType){if(!storage)throw replicaUnavailable();return admitBackgroundReferences(storage,p);}
  if(type===cinematicSequencesRemoveType){
   if(!storage)throw replicaUnavailable();
-  const archived=await archivedSequences(storage);
+  const catalog=await readCinematicFolderCatalog(storage);
+  const archived=await archivedSequences(storage,catalog);
   if(p.sequenceIds.some(id=>archived.has(id)))throw failure('CINEMATIC_SEQUENCE_ALREADY_REMOVED',409);
-  for(const id of p.sequenceIds)if(!await getSequence(storage,id,{timeline:false}))throw missing();
+  for(const id of p.sequenceIds)if(!await getSequence(storage,id,{timeline:false,catalog}))throw missing();
   return;
  }
  if(type===cinematicUpscaleType){
@@ -85,19 +103,19 @@ export async function admitCinematicRequest({command,openProject,authorize}){
   if(!storage)throw replicaUnavailable();return;
  }
  if(type===cinematicPlaybackUpdateType){
-  const sequence=storage&&await getSequence(storage,p.sequenceId);
+  const sequence=storage&&await getSequence(storage,p.sequenceId,{catalog:await readCinematicFolderCatalog(storage)});
   if(!sequence)throw missing();
   if(sequence.revision!==p.expectedRevision)throw failure('CINEMATIC_PLAYBACK_REVISION_CONFLICT',409);
- }else if(!storage||!await sourceMeta(storage,p.sourceSha256))throw failure('CINEMATIC_SOURCE_NOT_FOUND',404);
+ }else if(!storage||!await sourceMeta(storage,p.sourceSha256,await readCinematicFolderCatalog(storage)))throw failure('CINEMATIC_SOURCE_NOT_FOUND',404);
 }
 const stamp=meta=>Number.isSafeInteger(meta?.modifiedAtMs)&&meta.modifiedAtMs>0?meta.modifiedAtMs:0;
 const newest=(times)=>(a,b)=>(times.get(b)??0)-(times.get(a)??0)||a.localeCompare(b);
-async function sceneList(p,sources,clips,sequences,sequenceTimes,details=false){
+async function sceneList(p,sources,clips,sequences,sequenceTimes,details,catalog){
  const sourceTimes=new Map(),clipTimes=new Map();
  const bySource=new Map(sources.map(sourceSha256=>[sourceSha256,{sourceSha256,title:null,sequences:[],clips:[]}]));
  const jobs=[
   ...sources.map(id=>async()=>{
-   const {info:path,head:sourceHead}=await sourcePaths(p,id);
+   const {info:path,head:sourceHead}=await sourcePaths(p,id,catalog);
    const info=await readReplicaObject(p,path,4096);
    sourceTimes.set(id,stamp(sourceHead));
    if(info!==null&&(!validCinematicSourceResult(info)||info.sha256!==id))throw replicaUnavailable();
@@ -105,10 +123,10 @@ async function sceneList(p,sources,clips,sequences,sequenceTimes,details=false){
    if(path===sourceRoot(id)+'/source.json')bySource.get(id).sceneFolder=true;
   }),
   ...sequences.map(id=>async()=>{
-   const location=await resultRoot(p,'sequences',id);
+   const location=await resultRoot(p,'sequences',id,catalog);
    const m=await readReplicaObject(p,location.root+'/'+id+'/manifest.json',nativeMetadataLimit);
    if(m===null)return;
-   if(!validCinematicSequenceResult(m)||m.officialRequestId!==id||location.source!==null&&(location.source!==m.sourceSha256||m.group))throw replicaUnavailable();
+   if(!validSequenceLocation(m,id,location))throw replicaUnavailable();
    if(!m.group){
     const scene=bySource.get(m.sourceSha256);
     scene?.sequences.push(id);
@@ -118,10 +136,10 @@ async function sceneList(p,sources,clips,sequences,sequenceTimes,details=false){
    }
   }),
   ...clips.map(id=>async()=>{
-   const m=await result(p,id);
+   const m=await result(p,id,catalog);
    if(m){
     bySource.get(m.sourceSha256)?.clips.push(id);
-    clipTimes.set(id,stamp(await p.head((await resultRoot(p,'results',id)).root+'/'+id+'.mp4')));
+    clipTimes.set(id,stamp(await p.head((await resultRoot(p,'results',id,catalog)).root+'/'+id+'.mp4')));
    }
   })
  ];
@@ -144,11 +162,12 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
  if(await authorize('binari','cinematics')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
  const p=await openProject('binari');
  if(!p)throw replicaUnavailable();
+ const catalog=await readCinematicFolderCatalog(p);
  if(sequenceId!==null){
-  const state=await getSequence(p,sequenceId,{timeline:frame===null});
+  const state=await getSequence(p,sequenceId,{timeline:frame===null,catalog});
   if(!state)throw missing();
   if(pin!==null){
-   const {root}=await resultRoot(p,'sequences',sequenceId);
+   const {root}=await resultRoot(p,'sequences',sequenceId,catalog);
    const bytes=await p.readBytes(root+'/'+sequenceId+'/manifest.json',nativeMetadataLimit);
    if(!bytes)throw missing();
    let sequence,manifest;
@@ -160,7 +179,7 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
   if(frame===null)return {json:state};
   const selected=state.sequence.frames[Number(frame)];
   if(!selected)throw missing();
-  const {root}=await resultRoot(p,'sequences',sequenceId);
+  const {root}=await resultRoot(p,'sequences',sequenceId,catalog);
   const path=cinematicSequenceFramePath(sequenceId,selected.index).replace(cinematicSequencePrefix,root);
   const bytes=await p.readBytes(path,cinematicSequenceFrameLimit);
   if(!bytes)throw missing();
@@ -170,7 +189,7 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
   return {bytes,mime:'image/png'};
  }
  if(sha!==null){
-  const paths=await sourceMeta(p,sha);if(!paths)throw missing();
+  const paths=await sourceMeta(p,sha,catalog);if(!paths)throw missing();
   if(sourceInfo!==null){
    const info=await readReplicaObject(p,paths.info,4096);
    if(info!==null&&(!validCinematicSourceResult(info)||info.sha256!==sha||info.bytes!==paths.head.size))throw replicaUnavailable();
@@ -188,16 +207,17 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
   return {bytes,mime:'image/png'};
  }
  if(id!==null){
-  const m=await result(p,id);
+  const m=await result(p,id,catalog);
   if(!m)throw missing();
   if(video===null)return {json:{clip:m}};
-  const bytes=await p.readBytes((await resultRoot(p,'results',id)).root+'/'+id+'.mp4',maxCinematicBytes);
+  const bytes=await p.readBytes((await resultRoot(p,'results',id,catalog)).root+'/'+id+'.mp4',maxCinematicBytes);
   if(!bytes)throw missing();
   if(!mp4(bytes)||bytes.length!==m.bytes||await hashReplicaBytes(bytes)!==m.sha256)throw replicaUnavailable();
   return {bytes,mime:'video/mp4'};
  }
- const [sourceRows,resultRows,physicalScenes,sequenceRows,indexSeq,indexResult]=await Promise.all(
-  [cinematicSourcePrefix,cinematicResultPrefix,scenes,cinematicSequencePrefix,locations+'/sequences',locations+'/results'].map(path=>p.listChildren(path)));
+ const [sourceRows,resultRows,physicalScenes,sequenceRows,indexSeq,indexResult]=catalog
+  ?[[],[],await p.listChildren(scenes),[],[],[]]
+  :await Promise.all([cinematicSourcePrefix,cinematicResultPrefix,scenes,cinematicSequencePrefix,locations+'/sequences',locations+'/results'].map(path=>p.listChildren(path)));
  if([sourceRows,resultRows,physicalScenes,sequenceRows,indexSeq,indexResult].some(rows=>rows.length>4096))throw replicaUnavailable();
  const sourceIds=new Set(sourceRows.flatMap(({name,kind})=>kind==='file'&&name.endsWith('.png')&&cinematicHash(name.slice(0,-4))?[name.slice(0,-4)]:[]));
  for(const {name,kind} of physicalScenes)if(kind==='directory'&&cinematicHash(name)&&
@@ -206,20 +226,20 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
  const videos=new Set(resultRows.filter(r=>r.kind==='file'&&r.name.endsWith('.mp4')).map(r=>r.name.slice(0,-4)));
  const clipIds=new Set(resultRows.flatMap(({name,kind})=>kind==='file'&&name.endsWith('.json')&&cinematicId(name.slice(0,-5))&&videos.has(name.slice(0,-5))?[name.slice(0,-5)]:[]));
  const indexed=rows=>rows.flatMap(({name,kind})=>kind==='file'&&name.endsWith('.json')&&cinematicId(name.slice(0,-5))?[name.slice(0,-5)]:[]);
- for(const id of indexed(indexResult)){
-  const {root}=await resultRoot(p,'results',id);
+ for(const id of catalog?Object.keys(catalog.resultLocations):indexed(indexResult)){
+  const {root}=await resultRoot(p,'results',id,catalog);
   if(await p.head(root+'/'+id+'.json')&&await p.head(root+'/'+id+'.mp4'))clipIds.add(id);
  }
  const clips=[...clipIds].sort();
- const sequences=[],sequenceTimes=new Map(),archived=await archivedSequences(p);
- const sequenceIds=new Set([...sequenceRows.filter(x=>x.kind==='directory'&&cinematicId(x.name)).map(x=>x.name),...indexed(indexSeq)]);
+ const sequences=[],sequenceTimes=new Map(),archived=await archivedSequences(p,catalog);
+ const sequenceIds=new Set(catalog?Object.keys(catalog.sequenceLocations):[...sequenceRows.filter(x=>x.kind==='directory'&&cinematicId(x.name)).map(x=>x.name),...indexed(indexSeq)]);
  for(const id of sequenceIds){
-  if(archived.has(id))continue;
-  const {root}=await resultRoot(p,'sequences',id);
+  if(archived.has(id)||grouped!==null&&catalog?.sequenceLocations[id]?.kind==='background')continue;
+  const {root}=await resultRoot(p,'sequences',id,catalog);
   const meta=await p.head(root+'/'+id+'/manifest.json');
   if(meta){sequences.push(id);sequenceTimes.set(id,stamp(meta));}
  }
- if(grouped!==null)return {json:{scenes:await sceneList(p,sources,clips,sequences,sequenceTimes,grouped==='2')}};
+ if(grouped!==null)return {json:{scenes:await sceneList(p,sources,clips,sequences,sequenceTimes,grouped==='2',catalog)}};
  return {json:{sources,clips,sequences:sequences.sort()}};
 }
 // Only used for a verified bounded MP4. Ignore non-single-range syntaxes per

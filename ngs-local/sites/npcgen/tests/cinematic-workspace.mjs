@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
 import {cinematicType,cinematicPath,cinematicSchema,cinematicResultSchema,validCinematicPayload} from '../build/cinematic-contract.mjs';
-import {cinematicVideoResponse} from '../build/cinematic-workspace.mjs';
+import {cinematicVideoResponse,cinematicWorkspaceRead} from '../build/cinematic-workspace.mjs';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
 const mp4=Buffer.alloc(40);mp4.writeUInt32BE(24);mp4.write('ftypisom',4);
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -151,17 +151,21 @@ test('prop-style scene controls create a single original and add only versions o
  const other='f'.repeat(64),sibling='request.official.'+'b'.repeat(64),otherId='request.official.'+'c'.repeat(64);
  const sceneList=[{sourceSha256,title:'빈 문턱',sequences:[id,sibling],clips:[],animationTitles:{[id]:'처마의 종'},animationFolders:{[id]:true,[sibling]:true}},{sourceSha256:other,title:'다른 장면',sequences:[otherId],clips:[]}];
  class Element{
-  constructor(tag,doc){this.tag=tag;this.ownerDocument=doc;this.events={};this.attrs={};this.children=[];this.style={};this.value='';
-   this.classList={add:(...c)=>{this.className=[this.className,...c].filter(Boolean).join(' ');},toggle(){}};
+  constructor(tag,doc){this.tag=tag;this.ownerDocument=doc;this.events={};this.attrs={};this.dataset={};this.children=[];this.style={};this.value='';
+   this.classList={add:(...c)=>{this.className=[this.className,...c].filter(Boolean).join(' ');},contains:c=>(this.className??'').split(' ').includes(c),toggle(){}};
   }
   setAttribute(k,v){this.attrs[k]=v;}
+  removeAttribute(k){delete this.attrs[k];}
+  getAttribute(k){return this.attrs[k]??null;}
   addEventListener(k,v){this.events[k]=v;}
   append(...els){for(const e of els){e.parentElement=this;this.children.push(e);}}
   replaceChildren(...els){this.children=[];this.append(...els);}
   prepend(el){el.parentElement=this;this.children.unshift(el);}
   contains(el){return this===el||this.children.some(e=>e.contains(el));}
   before(...els){const i=this.parentElement.children.indexOf(this);for(const e of els)e.parentElement=this.parentElement;this.parentElement.children.splice(i,0,...els);}
-  click(){if(!this.disabled)return this.events.click?.({});}
+  get previousElementSibling(){const i=this.parentElement?.children.indexOf(this)??-1;return i>0?this.parentElement.children[i-1]:null;}
+  after(...els){const i=this.parentElement.children.indexOf(this);for(const e of els)e.parentElement=this.parentElement;this.parentElement.children.splice(i+1,0,...els);}
+  click(){if(!this.disabled)return this.events.click?.({preventDefault(){}});}
   focus(){}
   showModal(){this.open=true;}
   close(){if(!this.open)return;this.open=false;this.events.close?.();}
@@ -208,14 +212,13 @@ test('prop-style scene controls create a single original and add only versions o
  const search=walk(toolbar.items.parentElement,x=>x.type==='search')[0];
  assert.equal(search.attrs['aria-label'],'장면 검색');
  const refresh=walk(toolbar.tools,x=>x.attrs['aria-label']==='목록 새로고침')[0];
- assert.equal(refresh.tag,'a');assert.equal(refresh.children[0].attrs['aria-hidden'],'true');
- const refreshQuery=new URL(refresh.attrs.href,'http://localhost').searchParams;
- assert.equal(refreshQuery.get('cineSource'),sourceSha256);
- assert.equal(refreshQuery.get('cineTab'),'animations');
- assert.equal(refreshQuery.get('item'),id);
+ assert.equal(refresh.tag,'button');assert.equal(refresh.children[0].attrs['aria-hidden'],'true');
+ assert.equal(refresh.attrs.href,undefined);
+ await refresh.click();
+ assert.equal(walk(toolbar.detail,x=>x.textContent==='처마의 종').length,2);
  const nestedRefresh=walk(toolbar.detail,x=>x.attrs['aria-label']==='목록 새로고침');
  assert.equal(nestedRefresh.length,1);
- assert.equal(new URL(nestedRefresh[0].attrs.href,'http://localhost').searchParams.get('item'),id);
+ assert.equal(nestedRefresh[0].tag,'button');assert.equal(nestedRefresh[0].attrs.href,undefined);
  const listSearch=walk(toolbar.detail,x=>x.attrs['aria-label']==='애니메이션 검색')[0];
  assert.match(listSearch.className,/category-roster-search/);
  assert.equal(listSearch.parentElement.children[1],listSearch);
@@ -259,7 +262,8 @@ test('prop-style scene controls create a single original and add only versions o
  assert.equal(walk(already.detail,x=>x.textContent==='2:1 자르기').length,0);
  const deleted=[];
  const versions=await mount({source:sourceSha256,panel:'animations',deleteAnimation:async row=>{deleted.push(row);}});
- const boxes=walk(versions.detail,x=>x.type==='checkbox');assert.equal(boxes.length,2);
+ const checkboxRows=()=>walk(versions.detail,x=>x.type==='checkbox'&&x.className==='catalog-roster-checkbox');
+ let boxes=checkboxRows();assert.equal(boxes.length,2);
  assert.ok(boxes.every(x=>x.hidden));assert.equal(walk(versions.detail,x=>x.textContent==='수정').length,0);
  assert.ok(walk(versions.detail,x=>x.textContent==='처마의 종').length);
  assert.equal(walk(versions.detail,x=>x.className==='cinematic-animation-split').length,1);
@@ -269,11 +273,12 @@ test('prop-style scene controls create a single original and add only versions o
  assert.equal(heading.children[0].textContent,'애니메이션');
  assert.equal(animationSearch.attrs['aria-label'],'애니메이션 검색');
  const [leftActions,rightActions]=heading.children[1].children;
- const animationRows=walk(animationList,x=>x.className==='cinematic-version');
+ const animationRows=()=>walk(animationList,x=>x.className==='cinematic-version');
  animationSearch.value='처마';animationSearch.events.input();
- assert.equal(animationRows.filter(x=>!x.hidden).length,1);
+ assert.equal(animationRows().length,1);
  animationSearch.value='';animationSearch.events.input();
- assert.deepEqual(animationRows.map(x=>x.hidden),[false,false]);
+ assert.equal(animationRows().length,2);
+ boxes=checkboxRows();
  const modify=walk(rightActions,x=>x.attrs['aria-label']==='목록 편집')[0];modify.click();
  assert.match(walk(rightActions,x=>x.attrs['aria-label']==='애니메이션 추가')[0].className,/category-roster-create/);
  assert.equal(leftActions.children[0].textContent,'선택 삭제');
@@ -468,4 +473,54 @@ test('native detail loops without controls; its inspector reuses original-size f
  toggle.events.click();assert.equal(scheduled.size,1);
  dialog.close();assert.equal(parent.children.length,1);assert.equal(scheduled.size,1);
  ac.abort();assert.equal(scheduled.size,0);
+});
+
+
+test('canonical catalog resolves pinned sequence and grouped playback without legacy fallback', async()=>{
+ const original=Buffer.from(png);original.writeUInt32BE(1536,16);original.writeUInt32BE(1024,20);
+ const source=sha(original),legacySource='2'.repeat(64),bgSource='3'.repeat(64);
+ const sceneId='request.official.'+'8'.repeat(64),backgroundId='request.official.'+'7'.repeat(64),retiredId='request.official.'+'6'.repeat(64);
+ const frame=Buffer.from(png);frame.writeUInt32BE(128,16);frame.writeUInt32BE(128,20);
+ const shape={schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',width:128,height:128,masterFps:24,frameCount:45,
+  frames:Array.from({length:45},(_,index)=>({index,bytes:frame.length,sha256:sha(frame)})),
+  playback:{durationFrames:135,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]}};
+ const sequence={...shape,officialRequestId:sceneId,sourceSha256:source};
+ const grouped={...shape,officialRequestId:backgroundId,sourceSha256:bgSource,
+  group:{requestId:'request.official.'+'9'.repeat(64),variant:'cinematic',backgroundSha256:bgSource}};
+ const catalog={schemaVersion:'ngs.cinematic-folder-catalog.v1',sequenceLocations:{
+  [sceneId]:{kind:'scene',sourceSha256:source},[backgroundId]:{kind:'background',sourceSha256:bgSource},
+  },resultLocations:{[id]:source},archiveSequenceIds:[retiredId]};
+ const scene='cinematics/scenes/'+source,normal=scene+'/sequences/'+sceneId,background='cinematics/backgrounds/sequences/'+backgroundId;
+ const filesystem=new Map();
+ const json=(p,v)=>filesystem.set(p,Buffer.from(JSON.stringify(v)));
+ json('cinematics/meta/content.json',catalog);
+ json(normal+'/manifest.json',sequence);
+ json(scene+'/source.json',{schemaVersion:'ngs.cinematic-source-result.v1',projectId:'binari',officialRequestId:retiredId,
+  title:'Canonical scene',sha256:source,bytes:original.length,width:1536,height:1024});
+ filesystem.set(scene+'/source.png',original);
+ filesystem.set(normal+'/frames/0000.png',frame);
+ json(background+'/manifest.json',grouped);
+ filesystem.set(background+'/frames/0000.png',frame);
+ json(scene+'/results/'+id+'.json',{...result,sourceSha256:source});
+ filesystem.set(scene+'/results/'+id+'.mp4',mp4);
+ const reads=[];
+ const project={
+  listChildren(path){assert.equal(path,'cinematics/scenes');return [{name:source,kind:'directory'}];},
+  async readBytes(path){reads.push(path);return filesystem.get(path)??null;},
+  async head(path){return filesystem.get(path)?{size:filesystem.get(path).length}:null;},
+ };
+ const read=q=>cinematicWorkspaceRead({query:new URLSearchParams('projectId=binari&'+q),openProject:async()=>project,authorize:async()=>true});
+ assert.deepEqual((await read('')).json,{sources:[source],clips:[id],sequences:[backgroundId,sceneId]});
+ assert.deepEqual((await read('grouped=2')).json.scenes.map(x=>[x.sourceSha256,x.sequences,x.clips]),[[source,[sceneId],[id]]]);
+ assert.deepEqual((await read('source='+source)).bytes,original);
+ assert.equal((await read('sequence='+sceneId+'&pin=1')).json.sha256,sha(filesystem.get(normal+'/manifest.json')));
+ assert.deepEqual((await read('sequence='+backgroundId+'&frame=0')).bytes,frame);
+ assert.deepEqual((await read('clip='+id+'&video=1')).bytes,mp4);
+ await assert.rejects(read('sequence='+retiredId),{status:404});
+ await assert.rejects(read('source='+legacySource),{status:404});
+ assert.ok(!reads.some(path=>path.startsWith('cinematics/scene-index/')||path.startsWith('cinematics/sources/')||path.startsWith('cinematics/sequences/')));
+ json(background+'/manifest.json',{...grouped,sourceSha256:source});
+ await assert.rejects(read('sequence='+backgroundId),{status:503});
+ json('cinematics/meta/content.json',{...catalog,sequenceLocations:{...catalog.sequenceLocations,'../bad':{kind:'scene',sourceSha256:source}}});
+ await assert.rejects(read('sequence='+sceneId),{status:503});
 });

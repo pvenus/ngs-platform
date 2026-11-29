@@ -1,10 +1,7 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
-import {wholeFileObjectMaximum} from './replica-whole-file-wire.mjs';
-// This module is also loaded directly by Miniflare and Space.
-const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
-const scopeContains=(path,scope)=>['concept','npcs'].includes(scope)?/^(?:concept|npcs)\/[^/]+$/u.test(path)&&path.startsWith(scope+'/'):!path.includes('/');
+import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope} from './replica-whole-file-wire.mjs';
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
 const passes='ngs_replica_pass_v2',receives='ngs_replica_receive_v2',entries='ngs_replica_version_v2',resets='ngs_replica_reset_v2';
 const progressRows='ngs_replica_progress_v1',progressResults='ngs_replica_progress_item_v1';
@@ -33,8 +30,8 @@ const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
- {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true}}),
-  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true}}}},
+ {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{const:true}}}},
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -177,8 +174,10 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function list(scope='',includeSize=false,rootOnly=false){
   ready();
-  if(scope!==''&&(!pathOK(scope)||rootOnly&&!['concept','npcs'].includes(scope)))need(false);
-  const subtree=scope?scope+'/':'',high=scope?scope+'0':'';
+  rootOnly||=scope===cinematicDirectScope;
+  if(scope!==''&&(!pathOK(scope)||rootOnly&&!directCatalogRoot(scope)))need(false);
+  const physical=scopeStoragePath(scope);
+  const subtree=physical?physical+'/':'',high=physical?physical+'0':'';
   let cursor;
   const files=new Map();
   do{
@@ -196,7 +195,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   // Apply historical deletes as overrides. The legacy direct-file pass
   // skips whole subtrees with indexed seeks instead of scanning the project.
   const published=rootOnly?
-   (await Promise.all((scope?await shallowPaths(scope+'/',scope+'0'):await shallowPaths())
+   (await Promise.all((physical?await shallowPaths(physical+'/',physical+'0'):await shallowPaths())
     .filter(path=>scopeContains(path,scope)).map(current))).filter(Boolean):
    await all(`SELECT v.path,v.sha256,v.object_key,v.size FROM ${entries} v
     JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':''} GROUP BY path) x
@@ -290,9 +289,10 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function topFolders(args){
   const motion=args?.motionPresetScopes===true&&exact(args,'scope','motionPresetScopes');
-  need((motion||exact(args,'scope'))&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
+  const catalog=args?.catalogScopes===true&&exact(args,'scope','catalogScopes');
+  need((motion||catalog||exact(args,'scope'))&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const names=new Set();
-  async function collect(prefix){
+  async function collect(prefix,intermediate=false){
   // Only directory prefixes are needed from original R2 entries, never object hashes.
   let cursor;
   do{
@@ -300,21 +300,30 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    for(const full of page.delimitedPrefixes??[]){
     if(typeof full!=='string'||!full.startsWith(legacy+prefix)||!full.endsWith('/'))unavailable();
     const name=full.slice(legacy.length,-1);
-    if(!pathOK(name)||(!prefix&&name.includes('/'))||(prefix&&!nestedCatalogScope(name)))unavailable();
-    names.add(name);
+    if(!pathOK(name)||(!prefix&&name.includes('/'))||(prefix&&!intermediate&&!nestedCatalogScope(name)))unavailable();
+    if(!intermediate||nestedCatalogScope(name))names.add(name);
    }
    if(!page.truncated)break;
    if(!page.cursor||page.cursor===cursor)unavailable();cursor=page.cursor;
   }while(true);
   for(const path of await shallowPaths(prefix,prefix?prefix.slice(0,-1)+'0':'')){
    const slash=path.indexOf('/',prefix.length);
-   if(slash>=0)names.add(path.slice(0,slash));
+   if(slash>=0&&(!intermediate||nestedCatalogScope(path.slice(0,slash))))names.add(path.slice(0,slash));
   }
   }
   await collect('');
   for(const domain of ['concept','npcs'])if(names.has(domain))await collect(domain+'/');
-  if(motion&&names.has('motion-presets'))await collect('motion-presets/');
-  return {scope:project,folders:[...names].sort(),...(motion?{motionPresetScopes:true}:{})};
+  if((motion||catalog)&&names.has('motion-presets'))await collect('motion-presets/');
+  if(catalog&&names.has('cinematics')){
+   await collect('cinematics/',true);
+   await collect('cinematics/scenes/',true);
+  }
+  if(catalog&&names.has('ui')){
+   await collect('ui/',true);
+   if(names.has('ui/assets'))await collect('ui/assets/',true);
+   if(names.has('ui/titles'))await collect('ui/titles/',true);
+  }
+  return {scope:project,folders:[...names].sort(),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:true}:{})};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&
@@ -323,7 +332,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   await run(`INSERT INTO ${passes}(sync_id,baseline,expiry) VALUES(?,(SELECT COALESCE(MAX(version),0) FROM ${entries}),?)`,syncId,inventoryAt+inactivity);
   try{
    await collectExpired();
-   const files=await list(args.folder??'',false,args.folder===''||['concept','npcs'].includes(args.folder));
+   const files=await list(args.folder??'',false,args.folder===''||directCatalogRoot(args.folder));
    if(args.folder===undefined||args.folder==='audio')await audioIndex.backfill(files,head,get);
    return {syncId,scope:project,inventoryAt,files};
   }

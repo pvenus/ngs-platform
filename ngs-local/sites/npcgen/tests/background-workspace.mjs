@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtempSync,mkdirSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,realpathSync,rmSync,renameSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -164,6 +164,13 @@ test('one gallery item owns both published stills, never the draft, and accepts 
   officialRequestId:seq,sourceSha256:cinematic,group:{requestId:group,variant:'cinematic',backgroundSha256:pixel},
   frameCount:45,frames:Array.from({length:45},(_,index)=>({index,sha256:'f'.repeat(64),bytes:80})),
   masterFps:24,width:1024,height:704,upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:352},playback}),{mode:0o600});
+ assert.deepEqual((await (await fetch(origin+base+'&groups='+pixel,{headers:{cookie}})).json()).groups.map(x=>[x.requestId,x.variants]),
+  [[group,{cinematic:{id:seq,sourceSha256:cinematic}}]]);
+ const meta=join(project,'cinematics','meta'),native=join(folder,'sequences');
+ mkdirSync(meta,{mode:0o700});mkdirSync(native,{mode:0o700});
+ renameSync(seqDir,join(native,seq));
+ writeFileSync(join(meta,'content.json'),JSON.stringify({schemaVersion:'ngs.cinematic-folder-catalog.v1',
+  sequenceLocations:{[seq]:{kind:'background',sourceSha256:cinematic}},resultLocations:{},archiveSequenceIds:[]}),{mode:0o600});
  assert.deepEqual((await (await fetch(origin+base+'&groups='+pixel,{headers:{cookie}})).json()).groups.map(x=>[x.requestId,x.variants]),
   [[group,{cinematic:{id:seq,sourceSha256:cinematic}}]]);
 });

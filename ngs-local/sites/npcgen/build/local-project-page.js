@@ -500,7 +500,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=search.get('catalogArea')??'concept';
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','motion-presets'].includes(tab);
+ const hasSharedRoster=['concept','npcs','motion-presets','cinematic','ui','title'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -512,11 +512,11 @@ async function loadWorkspace(search){
  const supported=(area,enabled)=>enabled&&(!['audio','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
- itemsTitle.hidden=hasSharedRoster;
+ itemsTitle.hidden=hasSharedRoster&&tab!=='cinematic';
  itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='audio'&&supported(tab,enabled)?'음원 종류':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
- workspace.classList.toggle('npc-folder-workspace',['props','cinematic','resources','maps','production','ui','title'].includes(tab));
+ workspace.classList.toggle('npc-folder-workspace',['props','resources','maps','production'].includes(tab));
  document.querySelector('#project-home').hidden=true;
  for(const id of ['#project-workspace','#workspace-identity','#workspace-tools'])document.querySelector(id).hidden=false;
  document.querySelector('#workspace-title').textContent=projectId;

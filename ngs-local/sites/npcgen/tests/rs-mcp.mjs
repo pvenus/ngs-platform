@@ -406,3 +406,25 @@ test('registered UI types are validated and relayed without treating them as map
  }});
  assert.deepEqual(await consumer.pollOnce(),{seen:3,acknowledged:2,unresolved:0,rejected:1,deferred:0});
 });
+
+test('Local relay submits the exact Motion folder deletion and never resubmits after an ACK',async()=>{
+ const row=makeQueue();row.requestType='file.delete';
+ row.payload={schemaVersion:'ngs.file-delete.v1',projectId:'binari',
+  target:{root:'canonical-files/binari/motion-presets',path:'walk-2d',kind:'directory'},
+  expected:{presetSha256:'a'.repeat(64)}};
+ let pending=true,submitted=0;
+ const consumer=createRSQueueConsumer({
+  callRS:async(name,args)=>{
+   assert.equal(name,submit);assert.deepEqual(args,{sourceId:'local',idempotencyKey:row.idempotencyKey,requestType:row.requestType,payload:row.payload});
+   submitted++;return receipt(row);
+  },
+  callNGS:async(name,args)=>{
+   if(name===list)return {requests:pending?[row]:[]};
+   assert.equal(name,ack);assert.deepEqual(args,{queueId:row.queueId,receipt:receipt(row)});
+   pending=false;return {queueId:row.queueId,status:'acknowledged'};
+  },
+ });
+ assert.equal((await consumer.pollOnce()).acknowledged,1);
+ assert.equal((await consumer.pollOnce()).seen,0);
+ assert.equal(submitted,1);
+});

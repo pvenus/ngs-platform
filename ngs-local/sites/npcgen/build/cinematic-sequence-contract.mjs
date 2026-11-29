@@ -81,6 +81,18 @@ export const validCinematicSequencesRemove=p=>exact(p,['schemaVersion','projectI
  p.schemaVersion===cinematicSequencesRemoveSchema&&p.projectId==='binari'&&oneEach(p.sequenceIds,cinematicId,maxSelection);
 export const validCinematicArchive=p=>exact(p,['schemaVersion','projectId','sequenceIds'])&&p.schemaVersion===cinematicArchiveSchema&&p.projectId==='binari'&&
  (Array.isArray(p.sequenceIds)&&p.sequenceIds.length===0||oneEach(p.sequenceIds,cinematicId,4096));
+export const cinematicFolderCatalogPath='cinematics/meta/content.json';
+export const cinematicBackgroundSequencePrefix='cinematics/backgrounds/sequences';
+const validCatalogRecord=(value,check)=>value&&typeof value==='object'&&!Array.isArray(value)&&
+ Object.keys(value).length<=4096&&Object.entries(value).every(([id,entry])=>cinematicId(id)&&check(entry));
+export const validCinematicFolderCatalog=catalog=>
+ exact(catalog,['schemaVersion','sequenceLocations','resultLocations','archiveSequenceIds'])&&
+ catalog.schemaVersion==='ngs.cinematic-folder-catalog.v1'&&
+ validCatalogRecord(catalog.sequenceLocations,entry=>exact(entry,['kind','sourceSha256'])&&
+  ['scene','background'].includes(entry.kind)&&cinematicHash(entry.sourceSha256))&&
+ validCatalogRecord(catalog.resultLocations,cinematicHash)&&
+ validCinematicArchive({schemaVersion:cinematicArchiveSchema,projectId:'binari',sequenceIds:catalog.archiveSequenceIds})&&
+ catalog.archiveSequenceIds.every(id=>!Object.hasOwn(catalog.sequenceLocations,id));
 export const backgroundSourceType='background.source.generate';
 export const backgroundSourceSchema='ngs.background-source-generate.v1';
 export const backgroundResultSchema='ngs.background-source-result.v1';

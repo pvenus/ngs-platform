@@ -1,5 +1,6 @@
 /** Node-only, exact Site-audience transport. No browser cookie or operational key. */
 import {randomUUID} from 'node:crypto';
+import {nestedCatalogScope} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
 const chunkLimit=1024*1024, maxReply=20*1024*1024;
 const tokenSyntax=/^[A-Za-z0-9._~+\/-]+={0,2}$/u;
 const deny=(status=503)=>({status,bytes:Buffer.alloc(0)});
@@ -25,11 +26,13 @@ function toolFor(path,site){
   if(!route.search)return {name:'ngs_viewer_manifest',args:{}};
   if(layout==='folder-list'){
    if(route.searchParams.size===1)return {name:'ngs_viewer_manifest',args:{layout}};
+   if(route.searchParams.size===2&&route.searchParams.get('catalogScopes')==='1')
+    return {name:'ngs_viewer_manifest',args:{layout,catalogScopes:true}};
    if(route.searchParams.size===2&&route.searchParams.get('motionPresetScopes')==='1')
     return {name:'ngs_viewer_manifest',args:{layout,motionPresetScopes:true}};
   }
   if(layout==='folder'&&route.searchParams.size===2&&folder!==null&&
-     (folder===''||/^(?:[a-z][a-z0-9-]{0,63}|(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})$/u.test(folder)))return {name:'ngs_viewer_manifest',args:{layout,folder}};
+     (folder===''||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||nestedCatalogScope(folder)))return {name:'ngs_viewer_manifest',args:{layout,folder}};
  }
  if(route.pathname==='/api/viewer/file'&&[...route.searchParams.keys()].sort().join(',')==='offset,path,sha256'){
   const args={path:route.searchParams.get('path'),sha256:route.searchParams.get('sha256'),
@@ -77,7 +80,7 @@ export function nativeViewerRemote({origin,accessToken,request=fetch}){
     body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})});
    if(r.status===401&&attempt===0){await r.body?.cancel();continue;}
    if(!r.ok){await r.body?.cancel();return deny(
-     r.status===400&&name==='ngs_viewer_manifest'&&args.motionPresetScopes===true?400:
+     r.status===400&&name==='ngs_viewer_manifest'&&(args.motionPresetScopes===true||args.catalogScopes===true)?400:
      [401,403,429].includes(r.status)?r.status:503);}
    if(!r.headers.get('content-type')?.startsWith('application/json')){await r.body?.cancel();return deny();}
    const packet=await readReply(r);

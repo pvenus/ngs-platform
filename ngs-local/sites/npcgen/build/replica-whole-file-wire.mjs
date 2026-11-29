@@ -36,3 +36,17 @@ export function wholeFileError(error){
  if(error?.status===413||error?.$metadata?.httpStatusCode===413)return {status:413,error:'NGS_FILE_SYNC_BODY_TOO_LARGE'};
  return {status:503,error:'NGS_FILE_SYNC_UNAVAILABLE'};
 }
+
+// Shared scope validation keeps the HTTP transfer and replica ownership paths aligned.
+export const cinematicDirectScope='cinematics/@root';
+const item='[A-Za-z0-9][A-Za-z0-9._-]{0,127}';
+const immediate=new RegExp('^(?:concept|npcs|motion-presets)/'+item+'$','u');
+const scene=new RegExp('^cinematics/scenes/'+item+'$','u');
+const uiItem=new RegExp('^ui/(?:assets|titles)/'+item+'$','u');
+const cineFolders=['assemblies','backgrounds','maps','meta','scene-index','sources','results','sequences'];
+export const nestedCatalogScope=v=>typeof v==='string'&&(immediate.test(v)||scene.test(v)||uiItem.test(v)||
+ /^ui\/(?:assets|titles)$/u.test(v)||v===cinematicDirectScope||cineFolders.some(id=>v==='cinematics/'+id));
+export const directCatalogRoot=scope=>['concept','npcs',cinematicDirectScope].includes(scope);
+export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope;
+export const scopeContains=(path,scope)=>scope===undefined||(scope===''?!path.includes('/'):
+ directCatalogRoot(scope)?path.startsWith(scopeStoragePath(scope)+'/')&&!path.slice(scopeStoragePath(scope).length+1).includes('/'):path.startsWith(scope+'/'));

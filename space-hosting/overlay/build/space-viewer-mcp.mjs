@@ -11,7 +11,7 @@ const exportsByTool=new Map([
 const schema=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 export const spaceViewerMcpTools=[
  {name:'ngs_viewer_manifest',description:'Read only the Binari replica inventory visible to the currently signed-in team member.',
-  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
+  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
  {name:'ngs_viewer_file_chunk',description:'Read a bounded file chunk from the granted Binari replica, pinned to SHA-256.',
   inputSchema:schema({path:{type:'string'},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},offset:{type:'integer',minimum:0}},['path','sha256','offset']),
   annotations:{readOnlyHint:true,destructiveHint:false}},
@@ -60,8 +60,8 @@ function base64(bytes){
 }
 
 const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
-  keys(a,'')||(keys(a,'layout')||keys(a,'layout,motionPresetScopes')&&a.motionPresetScopes===true)&&a.layout==='folder-list'||
-  keys(a,'folder,layout')&&a.layout==='folder'&&typeof a.folder==='string'&&a.folder.length<=143:
+  keys(a,'')||(keys(a,'layout')||keys(a,'layout,motionPresetScopes')&&a.motionPresetScopes===true||keys(a,'catalogScopes,layout')&&a.catalogScopes===true)&&a.layout==='folder-list'||
+  keys(a,'folder,layout')&&a.layout==='folder'&&typeof a.folder==='string'&&a.folder.length<=146:
  name==='ngs_viewer_file_chunk'?keys(a,'offset,path,sha256'):
  name==='ngs_viewer_request_submit'?keys(a,'command')&&record(a.command):
  name==='ngs_viewer_request_session'?keys(a,'')||keys(a,'workspaceProtocol')&&[2,3,4].includes(a.workspaceProtocol):
@@ -84,6 +84,7 @@ export async function spaceViewerMcpResponse(request,options){
   location.searchParams.set('layout',a.layout);
   if(a.layout==='folder')location.searchParams.set('folder',a.folder);
   if(a.motionPresetScopes===true)location.searchParams.set('motionPresetScopes','1');
+  if(a.catalogScopes===true)location.searchParams.set('catalogScopes','1');
  }
  if(p.name==='ngs_viewer_file_chunk'){
   if(typeof a.path!=='string'||typeof a.sha256!=='string'||!Number.isSafeInteger(a.offset))return fail(id,400);

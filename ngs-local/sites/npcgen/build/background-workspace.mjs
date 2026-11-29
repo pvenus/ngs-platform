@@ -1,4 +1,4 @@
-import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult} from './cinematic-sequence-contract.mjs';
+import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {backgroundIdFromRequest} from './map-contract.mjs';
 import {validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicHash,cinematicId,maxCinematicBytes} from './cinematic-contract.mjs';
@@ -53,20 +53,24 @@ export async function admitBackgroundReferences(p,payload){
  }else if(pixel||cinematic!==row.sha256)throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
 }
 async function readGroups(p,backgroundSha256){
- const archive=await readReplicaObject(p,cinematicArchivePath,512*1024);
+ const catalog=await readCinematicFolderCatalog(p);
+ const archive=catalog===null?await readReplicaObject(p,cinematicArchivePath,512*1024):null;
  if(archive!==null&&!validCinematicArchive(archive))throw replicaUnavailable();
- const hidden=new Set(archive?.sequenceIds??[]);
- const dirs=await p.listChildren(cinematicSequencePrefix);
+ const hidden=new Set(catalog?.archiveSequenceIds??archive?.sequenceIds??[]);
+ const sequenceRoot=catalog?cinematicBackgroundSequencePrefix:cinematicSequencePrefix;
+ const dirs=catalog?Object.entries(catalog.sequenceLocations).filter(([,entry])=>entry.kind==='background')
+  .map(([name,entry])=>({name,kind:'directory',sourceSha256:entry.sourceSha256})):await p.listChildren(sequenceRoot);
  if(dirs.length>4096)throw replicaUnavailable();
  const groups=new Map(),jobs=dirs.filter(x=>x.kind==='directory'&&cinematicId(x.name)&&!hidden.has(x.name));
- for(let i=0;i<jobs.length;i+=12)for(const item of await Promise.all(jobs.slice(i,i+12).map(async ({name})=>{
-  const m=await readReplicaObject(p,cinematicSequencePrefix+'/'+name+'/manifest.json',128*1024);
+ for(let i=0;i<jobs.length;i+=12)for(const item of await Promise.all(jobs.slice(i,i+12).map(async ({name,sourceSha256})=>{
+  const m=await readReplicaObject(p,sequenceRoot+'/'+name+'/manifest.json',128*1024);
+  if(m!==null&&catalog&&(!m.group||m.sourceSha256!==sourceSha256))throw replicaUnavailable();
   if(m?.group?.backgroundSha256!==backgroundSha256)return null;
   if(!validBackgroundLoopPlayback(m.playback))return null; // Superseded one-shot previews stay stored but are not offered as backgrounds.
   const {group}=m;
   if(!validCinematicSequenceResult(m)||m.officialRequestId!==name||
      name!==await publicationId(group.requestId,'background_animation_'+group.variant))throw replicaUnavailable();
-  const info=await p.head(cinematicSequencePrefix+'/'+name+'/manifest.json');
+  const info=await p.head(sequenceRoot+'/'+name+'/manifest.json');
   return {group,id:name,sourceSha256:m.sourceSha256,modifiedAtMs:info?.modifiedAtMs??0};
  })))if(item){
   const entry=groups.get(item.group.requestId)??{requestId:item.group.requestId,variants:{},modifiedAtMs:0};
@@ -91,4 +95,10 @@ export async function backgroundWorkspaceRead({query,openProject,authorize}){
  }
  const backgrounds=await projectBackgrounds(await allBackgrounds(p));
  return {json:{backgrounds}};
+}
+
+export async function readCinematicFolderCatalog(project){
+ const catalog=await readReplicaObject(project,cinematicFolderCatalogPath);
+ if(catalog!==null&&!validCinematicFolderCatalog(catalog))throw replicaUnavailable();
+ return catalog;
 }
