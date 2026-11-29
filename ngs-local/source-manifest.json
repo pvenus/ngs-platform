@@ -147,7 +147,7 @@
     "sites/npcgen/tests/cinematic-workspace.mjs": "ea848ab904a0171bdbc49a996b25f9b21f971eb7ff3be09114f4c9d9d91611c6",
     "sites/npcgen/tests/local-audio-order.mjs": "650ec013fd9a6e73b9b88f3f5ef662ca202b665989d976cfde74b6d69820c490",
     "sites/npcgen/tests/local-audio-workspace.mjs": "1590e2a69bc00bb96c26a41e2201415efbfd5b6f6c6dbe382f1e63d01c6b39fe",
-    "sites/npcgen/tests/local-folder-delete-intake.mjs": "4ebe264d6fc29f60774d5012d82ed964c47094192ffdf68f7f3e7c0c3674bb39",
+    "sites/npcgen/tests/local-folder-delete-intake.mjs": "560cfe7fb70d745b60250bc15f166df64c8081cc1acbc18a96aa03d05e4f521c",
     "sites/npcgen/tests/local-miniflare-runtime.mjs": "28e7a732897340d7ea4276e3129a8d455260a755686877db37116d8bac634ffa",
     "sites/npcgen/tests/local-object-replica-runtime.mjs": "2ec15706d810603a233b479df712ff3768282dbb915818ffc7f099747e561d70",
     "sites/npcgen/tests/local-project-folders.mjs": "9aea0a1b667a12ca98720b97d92d12238d599399dc032a52d54fc9ddf8268861",
