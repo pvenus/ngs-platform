@@ -208,7 +208,9 @@ export function conceptMarkdown(source){
 
 // Filex appends newly added sections to its authoritative list and preserves
 // that order on edits. Reverse the publication order only for this display.
+export function conceptRosterRows(items,query=''){
+ return searchCatalogRoster(items,query,['label']).reverse();
+}
 export function conceptRosterPage(items,query='',requestedPage=null,selected=null){
- const matching=searchCatalogRoster(items,query,['label']).reverse();
- return paginateCatalogRoster(matching,requestedPage,selected);
+ return paginateCatalogRoster(conceptRosterRows(items,query),requestedPage,selected);
 }

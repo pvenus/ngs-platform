@@ -1,4 +1,4 @@
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,createCatalogRosterRow,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster,mountCatalogRosterPager} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
 import {animationRegenerateType,motionSelectionOf,npcAnimationRegenerateRequest,
@@ -346,10 +346,12 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
 function npcDetailNavigation(item,npcTab){
  return {item,npcTab};
 }
-export function npcRosterPage(rows,query='',requestedPage=null,selected=null,predicate){
+function npcRosterRows(rows,query,predicate){
  const matching=searchCatalogRoster(rows,query,['name','role'],{predicate});
- const ordered=[...matching.filter(npc=>!npc.chapters?.length),...matching.filter(npc=>npc.chapters?.length)];
- return paginateCatalogRoster(ordered,requestedPage,selected);
+ return [...matching.filter(npc=>!npc.chapters?.length),...matching.filter(npc=>npc.chapters?.length)];
+}
+export function npcRosterPage(rows,query='',requestedPage=null,selected=null,predicate){
+ return paginateCatalogRoster(npcRosterRows(rows,query,predicate),requestedPage,selected);
 }
 
 export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,modalOwner=owner,poseSelectionV2Enabled=false}){
@@ -434,30 +436,24 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  listPane.classList.add('npc-roster-list');
  detail.classList.add('npc-detail');
  listPane.querySelector('h3').hidden=true;
- const toolbar=mountCategoryRosterToolbar(listTools);
- if(projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'){
-  const add=mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:toolbar.actions});
-  if(add)styleCategoryCreate(add,add.title);
- }
- const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,deleteItem,signal,confirmDelete:false,canDelete:row=>typeof row.expected?.creationTaskId==='string'&&!!row.expected.creationTaskId});
- appendCategoryRefresh(toolbar.actions,undefined,{signal,refresh:async()=>{
-  try{
-   if(!(await refreshRoster())&&!signal.aborted)await routeDetail(search);
-  }catch{if(!signal.aborted)note('목록을 갱신하지 못했습니다.',true);}
- }});
  const heading=workspace.querySelector('.project-content-heading');
  workspace.querySelector('.npc-hierarchy-nav')?.remove();
  listPane.querySelector('.npc-search-label')?.remove();
  listPane.querySelector('.npc-search')?.remove();
  const hierarchy=nodeOf('div','npc-hierarchy-nav');
  heading.after(hierarchy);
- const query=nodeOf('input','npc-search');
- query.type='search';query.id='npc-search';query.placeholder='이름이나 역할 검색';
- mountCategorySearch(items,query,'이름이나 역할 검색',signal);
- let pageNumber=null;
- const updatePager=mountCatalogRosterPager(query,{signal,changePage:delta=>{
-  if(base){pageNumber+=delta;roster(base);}
- }});
+ const layout=mountCatalogRosterLayout({
+  items,tools:listTools,signal,searchLabel:'이름이나 역할 검색',searchId:'npc-search',searchMaxLength:null,
+  create:projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'
+   ?actions=>mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:actions}):undefined,
+  deleteItem,modalOwner:workspace,canDelete:row=>typeof row.expected?.creationTaskId==='string'&&!!row.expected.creationTaskId,
+  onChange:()=>{if(base)roster(base);},
+  refresh:async()=>{
+   try{
+    if(!(await refreshRoster())&&!signal.aborted)await routeDetail(search);
+   }catch{if(!signal.aborted)note('목록을 갱신하지 못했습니다.',true);}
+  },
+ });
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
  let selected='',disposeMedia=()=>{},replacementAction=null;
  const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map();
@@ -489,27 +485,25 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const groupScroll=new Map([...rosterGroups].map(([label,pool])=>[label,pool.scrollTop]));
   const focused=[...rosterLinks].find(([,link])=>link===document.activeElement)?.[0];
   rosterLinks.clear();rosterGroups.clear();
-  const filter=query.value.trim().toLocaleLowerCase();
-  const page=npcRosterPage(data.npcs,query.value,pageNumber,search.get('item'),inAct(data));
-  pageNumber=page.number;
-  updatePager(page);
-  const grouped=[['공통',page.rows.filter(npc=>!npc.chapters?.length)],['등장',page.rows.filter(npc=>npc.chapters?.length)]];
+  const filter=layout.query.trim();
+  const rows=layout.page(npcRosterRows(data.npcs,layout.query,inAct(data)),search.get('item'));
+  const grouped=[['공통',rows.filter(npc=>!npc.chapters?.length)],['등장',rows.filter(npc=>npc.chapters?.length)]];
   const content=[];
   for(const [label,group] of grouped){
    if(!group.length)continue;
    const section=nodeOf('li','npc-roster-group'),pool=nodeOf('ul'),name=nodeOf('h4','',label);
    section.append(name,pool);content.push(section);rosterGroups.set(label,pool);
    for(const npc of group){
-    const {entry,link}=createCatalogRosterRow(items.ownerDocument,{
-     title:npc.name,subtitle:present(npc.role)?npc.role:'',href:nav({item:npc.id,npcTab:search.get('npcTab')??''}),
+    const {entry,link}=layout.row({
+     id:npc.id,title:npc.name,subtitle:present(npc.role)?npc.role:'',href:nav({item:npc.id,npcTab:search.get('npcTab')??''}),
+     expected:{creationTaskId:npc.creationTaskId},
     });
     rosterLinks.set(npc.id,link);
-    edit?.decorate(entry,npc.id,npc.name,{creationTaskId:npc.creationTaskId});
     pool.append(entry);
    }
   }
   if(!content.length)content.push(nodeOf('li','meta',filter?'검색 결과가 없습니다.':'조건에 맞는 항목이 없습니다.'));
-  items.replaceChildren(...content);edit?.refresh();syncSelection();
+  layout.replace(content);syncSelection();
   if(keepScroll){
    if(focused)rosterLinks.get(focused)?.focus({preventScroll:true});
    for(const [label,pool] of rosterGroups)pool.scrollTop=groupScroll.get(label)??0;
@@ -717,7 +711,6 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  }
  items.addEventListener('click',onClick,{signal});
  detail.addEventListener('click',onClick,{signal});
- query.addEventListener('input',()=>{pageNumber=1;if(base)roster(base);},{signal});
  window.addEventListener('popstate',()=>{
   const url=new URL(location.href);
   if(localNpcRoute(url))void routeDetail(url.searchParams);

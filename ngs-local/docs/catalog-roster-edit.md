@@ -13,9 +13,11 @@ mount the controls when the folder deletion route for this type is truly ready.
 The read path, search state and normal selection are unchanged in read-only
 sessions. Background and cinematic scene search still use the same tokenization and scroll-anchor persistence.
 
-Master concept and NPC also share the row renderer, selected state and accessible
-25-item pager below search. Each category supplies its own labels, filtering,
-grouping and read behavior.
+Master concept and NPC mount one roster layout for create, edit, refresh,
+search, 25-item pagination, rows and selection. While editing, the checkbox left
+of the pager selects only deletable rows on that page; it never submits a
+request. Each category supplies labels, filtering, grouping, read behavior and
+authorized request callbacks.
 
 Do not invent delete or create capabilities to make a toolbar look complete. UI and title have no existing selection-delete flow; master concept keeps grouped documents and detail edits; motion presets use detail conversion; the puzzle list comprises built-in demos. Standardize the supported catalog controls without replacing their detail actions. The audio layout keeps generation by category and track actions in the playlist; its selection controls appear only after edit, and the same checkboxes support both selection playback and deletion. Prop animation keeps its existing atomic batch request and shows checkboxes only after edit.
 

@@ -85,7 +85,7 @@ export function paginateCatalogRoster(rows,requestedPage=null,selected=null){
  const number=Math.min(total,Math.max(1,preferred));
  return {number,total,rows:rows.slice((number-1)*rosterPageSize,number*rosterPageSize)};
 }
-export function mountCatalogRosterPager(search,{label='목록 페이지',changePage,signal}){
+export function mountCatalogRosterPager(search,{label='목록 페이지',changePage,selectAll,signal}){
  const doc=search.ownerDocument,bar=el(doc,'nav','concept-roster-pager'),count=el(doc,'output');
  bar.hidden=true;bar.setAttribute('aria-label',label);count.setAttribute('aria-live','polite');
  const control=(direction,name,delta)=>{
@@ -96,10 +96,12 @@ export function mountCatalogRosterPager(search,{label='목록 페이지',changeP
   return button;
  };
  const previous=control('previous','이전 페이지',-1),next=control('next','다음 페이지',1);
+ if(selectAll)bar.append(selectAll);
  bar.append(previous,count,next);search.after(bar);
  signal?.addEventListener('abort',()=>bar.remove(),{once:true});
  return ({number,total,rows})=>{
-  bar.hidden=!rows.length;
+  bar.dataset.empty=String(!rows.length);
+  bar.hidden=!rows.length&&(!selectAll||selectAll.hidden);
   previous.disabled=number<=1;next.disabled=number>=total;
   count.textContent=number+' / '+total;
  };
@@ -115,10 +117,56 @@ export function mountCategoryRosterToolbar(tools){
  return {destructive,actions};
 }
 
+/** Standard list shell. Category adapters supply data and authorized actions only. */
+export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchId,searchKey,searchMaxLength=120,paged=true,
+ onChange,create,createLabel,refresh,refreshHref,deleteItem,canDelete,modalOwner,confirmDelete=false}){
+ const {destructive,actions}=mountCategoryRosterToolbar(tools);
+ const add=create?.(actions);
+ if(add){
+  const disabledReason=add.disabled?add.title:'';
+  actions.append(styleCategoryCreate(add,createLabel||add.getAttribute('aria-label')||add.title||'추가'));
+  if(disabledReason)add.title=disabledReason;
+ }
+ const edit=mountCatalogRosterEdit({
+  items,tools:actions,deleteTools:destructive,modalOwner,deleteItem,canDelete,confirmDelete,signal,
+ });
+ if(refresh||refreshHref)appendCategoryRefresh(actions,refreshHref,{refresh,signal});
+ const search=el(items.ownerDocument,'input');
+ search.type='search';search.placeholder=searchLabel;
+ if(searchMaxLength!==null)search.maxLength=searchMaxLength;
+ if(searchId)search.id=searchId;
+ if(searchKey)try{search.value=sessionStorage.getItem(searchKey)??'';}catch{}
+ mountCategorySearch(items,search,searchLabel,signal);
+ let pageNumber=null;
+ const update=paged?mountCatalogRosterPager(search,{signal,selectAll:edit?.pageSelectAll(),changePage:delta=>{
+  pageNumber+=delta;onChange();
+ }}):null;
+ search.addEventListener('input',()=>{
+  if(searchKey)try{sessionStorage.setItem(searchKey,search.value);}catch{}
+  pageNumber=1;onChange();
+ },{signal});
+ return {
+  get query(){return search.value;},
+  page(rows,selected){
+   if(!update)return rows;
+   const page=paginateCatalogRoster(rows,pageNumber,selected);
+   pageNumber=page.number;update(page);return page.rows;
+  },
+  row({id,title,deleteTitle=title,expected,...options}){
+   const row=createCatalogRosterRow(items.ownerDocument,{title,...options});
+   edit?.decorate(row.entry,id,deleteTitle,expected);
+   return row;
+  },
+  replace(children){
+   items.replaceChildren(...children);edit?.refresh();
+  },
+ };
+}
+
 export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,canDelete=()=>true,confirmDelete=true,signal,deleteMessage}){
  if(typeof deleteItem!=='function'||!tools||!modalOwner||signal.aborted)return null;
  const doc=items.ownerDocument,selected=new Map(),boxes=new Map();
- let active=false,busy=false,opened=null;
+ let active=false,busy=false,opened=null,selectAllControl;
  const create=(...args)=>el(doc,...args);
  const controls=create('span','catalog-roster-edit-tools');
  const toggle=create('button','prop-control catalog-roster-edit-trigger');toggle.type='button';
@@ -128,6 +176,24 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
  const notice=create('p','meta catalog-roster-edit-status');notice.hidden=true;notice.setAttribute('role','status');
  controls.append(toggle);(deleteTools??controls).append(remove);tools.append(controls);tools.hidden=false;items.before(notice);
 
+ function eligibleOnPage(){
+  return [...boxes].filter(([input,row])=>items.contains(input)&&canDelete(row)).map(([,row])=>row);
+ }
+ function pageSelectAll(){
+  if(selectAllControl)return selectAllControl.label;
+  const label=create('label','catalog-roster-select-all'),input=create('input');
+  input.type='checkbox';label.title='이 페이지의 삭제 가능한 항목만 선택';
+  label.append(input,create('span',null,'전체 선택'));
+  selectAllControl={label,input};label.hidden=true;
+  input.addEventListener('change',()=>{
+   if(!active||busy||input.disabled)return;
+   for(const row of eligibleOnPage()){
+    if(input.checked)selected.set(row.id,row);else selected.delete(row.id);
+   }
+   refresh();
+  },{signal});
+  return label;
+ }
  function refresh(){
   toggle.setAttribute('aria-pressed',String(active));toggle.disabled=busy;remove.hidden=!active;remove.disabled=busy||!selected.size;
   remove.textContent=selected.size?'선택 삭제 ('+selected.size+')':'선택 삭제';
@@ -135,6 +201,15 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
    if(!items.contains(input)){boxes.delete(input);continue;}
    input.hidden=!active;input.disabled=busy||!canDelete(row);input.checked=selected.has(row.id)&&!input.disabled;
    input.parentElement.classList.toggle('catalog-roster-edit-row',active);
+  }
+  if(selectAllControl){
+   const {label,input}=selectAllControl,page=eligibleOnPage();
+   const count=page.filter(row=>selected.has(row.id)).length;
+   label.hidden=!active;input.disabled=busy||!page.length;
+   const bar=label.parentElement;
+   if(bar?.dataset.empty==='true')bar.hidden=!active;
+   input.checked=!!page.length&&count===page.length;
+   input.indeterminate=count>0&&count<page.length;
   }
  }
  function decorate(li,id,title,expected){
@@ -186,7 +261,7 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
   dialog.showModal();cancel.focus();
  },{signal});
  signal.addEventListener('abort',()=>{opened?.close();controls.remove();remove.remove();notice.remove();boxes.clear();},{once:true});
- return {decorate,refresh};
+ return {decorate,refresh,pageSelectAll};
 }
 
 

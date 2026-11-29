@@ -36,6 +36,8 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
  const el=id=>document.getElementById(id), items=el('items'), detail=el('detail'), workspace=el('workspace');
  const row=i=>({id:'npc.test-'+i,name:i===0?'다른 인물':'서진 '+i,role:'인물',creationTaskId:'creation-'+i,actId:'act01',chapters:['chapter01'],scope:'binari/npcs/npc.test-'+i});
  let npcs=Array.from({length:42},(_,i)=>row(i));
+ npcs[0]={...npcs[0],creationTaskId:null};
+ const deleted=[];
  let rosterReads=0,detailReads=0;
  const params=new URLSearchParams(location.search);
  const control=new AbortController(), fail=message=>{throw Error(message);};
@@ -49,7 +51,7 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
  };
  try{
   await loadNpcFolder({search:params,projectId:'binari',signal:control.signal,request:read,post:async()=>fail('no sync calls are sent'),
-   note:()=>{},items,detail,workspace,listTools:el('tools'),deleteItem:()=>fail('no deletes are sent'),submitOneStop:()=>fail('no requests are sent'),basicPortraitRequests:params.get('basic')==='1'});
+   note:()=>{},items,detail,workspace,listTools:el('tools'),deleteItem:async row=>{deleted.push(row.id);},submitOneStop:()=>fail('no requests are sent'),basicPortraitRequests:params.get('basic')==='1'});
   const create=document.querySelector('.npc-one-stop-trigger');
   if(params.get('basic')==='1'){
    if(!create||create.getAttribute('aria-label')!=='NPC 기본 생성')fail('Basic NPC trigger missing');
@@ -67,15 +69,41 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   const refresh=right.querySelector('[aria-label="목록 새로고침"]');
   if(!edit||!refresh||!left.firstElementChild.hidden||toolbar.parentElement.nextElementSibling!==input)
    fail('toolbar order or initial delete visibility');
+  const pager=input.nextElementSibling,master=pager.querySelector('.catalog-roster-select-all input');
+  if(!master||!master.parentElement.hidden)fail('master selection must start hidden');
   edit.click();
-  const checkbox=items.querySelector('input[type="checkbox"]:not([hidden])');
+  if(master.parentElement.hidden||master.disabled)fail('master selection not available in edit mode');
+  const protectedCheckbox=items.querySelector('input[type="checkbox"]:disabled:not([hidden])');
+  if(!protectedCheckbox||protectedCheckbox.getAttribute('aria-label')!=='다른 인물 선택')fail('protected rows must show a disabled checkbox');
+  input.value='다른';input.dispatchEvent(new Event('input'));
+  if(master.parentElement.hidden||!master.disabled||master.checked)fail('master must be disabled when only protected rows are visible');
+  input.value='없는 이름';input.dispatchEvent(new Event('input'));
+  if(pager.hidden||!master.disabled)fail('editing empty page must keep master visibly disabled');
+  input.value='';input.dispatchEvent(new Event('input'));
+  items.querySelector('input[type="checkbox"]:disabled:not([hidden])').click();
+  if(!left.firstElementChild.disabled||deleted.length)fail('protected row became a deletion target');
+  const checkbox=items.querySelector('input[type="checkbox"]:not([hidden]):not(:disabled)');
   if(left.firstElementChild.hidden||!left.firstElementChild.disabled||!checkbox)fail('edit mode did not expose selection');
   checkbox.click();
+  if(!master.indeterminate||master.checked)fail('partial page selection must be indeterminate');
+  master.click();
+  if(master.indeterminate||!master.checked||items.querySelectorAll('input[type="checkbox"]:checked').length!==24||deleted.length)
+   fail('master selection must select only eligible current-page rows without deleting');
+  pager.querySelector('[data-page="next"]').click();
+  if(master.checked||master.indeterminate||items.querySelectorAll('input[type="checkbox"]:checked').length||deleted.length)
+   fail('master selection leaked into another page');
+  pager.querySelector('[data-page="previous"]').click();
+  if(!master.checked||items.querySelectorAll('input[type="checkbox"]:checked').length!==24)fail('page selection was not retained');
+  master.click();
+  if(master.checked||master.indeterminate||items.querySelectorAll('input[type="checkbox"]:checked').length)fail('master did not clear the current page');
+  items.querySelector('input[type="checkbox"]:not([hidden]):not(:disabled)').click();
   const [remove,actions]=[left.firstElementChild,right].map(x=>x.getBoundingClientRect());
   if(left.firstElementChild.disabled||remove.right>actions.left||actions.right>toolbar.getBoundingClientRect().right+.5)
    fail('selected delete is unavailable or overlaps actions at 175px');
   if(create&&getComputedStyle(create).fontFamily!==getComputedStyle(edit).fontFamily)fail('toolbar fonts differ');
-  edit.click();
+  left.firstElementChild.click();
+  await until(()=>deleted.length===1&&left.firstElementChild.hidden);
+  if(deleted[0]!=='npc.test-1'||document.querySelector('dialog[open]'))fail('selected mock deletion was not submitted directly');
   input.value='서진';input.dispatchEvent(new Event('input'));
   const list=items.querySelector('li ul');list.scrollTop=300;
   const scroll=list.scrollTop;if(scroll<=0)fail('fixture must scroll');
@@ -84,7 +112,6 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   await until(()=>detail.querySelector('h3')?.textContent==='서진 18');
   if(items.querySelector('li ul')!==list||list.scrollTop!==scroll||input.value!=='서진'||rosterReads!==reads)fail('selection reloaded roster or changed position');
   if(items.querySelector('[aria-current="page"]')?.textContent!=='서진 18인물')fail('active marker incorrect');
-  const pager=input.nextElementSibling;
   if(toolbar.parentElement.querySelector('h3').hidden!==true||refresh.tagName!=='BUTTON'||
    pager.querySelector('output')?.textContent!=='1 / 2'||items.querySelectorAll('.npc-roster-entry').length!==25||
    pager.querySelector('[data-page="previous"]')?.disabled!==true)fail('pagination or hidden heading incorrect');

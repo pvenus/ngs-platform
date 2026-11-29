@@ -375,7 +375,7 @@ ul{padding:0;list-style:none}
 .category-roster-import .category-roster-button{padding:4px 6px;white-space:nowrap}
 .category-roster-toolbar .catalog-roster-edit-tools{gap:0}
 .npc-search.category-roster-search{display:block;margin:8px 0 0;font-family:inherit}
-.concept-roster-pager:not([hidden]){display:flex;justify-content:center;align-items:center;gap:8px;margin:6px 0}
+.concept-roster-pager:not([hidden]){display:flex;position:relative;justify-content:center;align-items:center;gap:8px;margin:6px 0}
 .concept-roster-pager button{padding:3px 8px}
 .concept-roster-pager output{font-size:.8rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .prop-workspace-dialog.cinematic-crop-dialog{width:max-content;max-width:calc(100vw - 2rem)}
@@ -694,3 +694,7 @@ ul{padding:0;list-style:none}
 .cinematic-ping-pong[aria-pressed=true]{background:var(--secondary);border-color:var(--primary);color:var(--primary)}
 
 .audio-effects-list{display:grid;gap:8px;margin-block:12px}.audio-effects-list li{padding:10px;border:1px solid var(--border);border-radius:8px}.audio-effects-list audio{display:block;width:min(100%,28rem);margin-top:5px}
+
+.catalog-roster-select-all:not([hidden]){display:inline-grid;position:absolute;left:0;place-items:center;width:26px;height:26px;border:1px solid #77a78d;border-radius:5px;background:#e4f1e9}
+.catalog-roster-select-all input{margin:0;width:17px;height:17px;accent-color:#247347}
+.catalog-roster-select-all span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

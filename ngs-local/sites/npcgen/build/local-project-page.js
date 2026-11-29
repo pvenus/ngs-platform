@@ -1,4 +1,4 @@
-import {searchCatalogRoster,mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,createCatalogRosterRow,setCatalogRosterCurrent,mountCatalogRosterPager} from './catalog-roster-edit.mjs';
+import {searchCatalogRoster,mountCatalogRosterLayout,mountCategoryRosterToolbar,mountCategorySearch,appendCategoryRefresh,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
 import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
@@ -9,7 +9,7 @@ import {mountCinematicWorkspace,mountBackgroundWorkspace} from './cinematic-work
 import {cinematicType} from './cinematic-contract.mjs';
 import {mountPropWorkspace} from './prop-workspace-ui.mjs';
 import {validPropActions,propAnimationRemoveType,propAnimationRemoveSchema} from './prop-workspace-contract.mjs';
-import {conceptCanRemove,conceptRosterPage,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions} from './local-concept-category-ui.mjs';
+import {conceptCanRemove,conceptRosterRows,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions} from './local-concept-category-ui.mjs';
 import {audioIndex,mountAudioEffects,followAcceptedAudioResult,followDeletedAudioResults,mountAudioWorkspace,readAudioSoundConcepts,refreshAudioResults,showAudioResults} from './local-audio-workspace.mjs';
 import {loadNpcFolder} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
@@ -507,7 +507,7 @@ async function loadWorkspace(search){
  const items=document.querySelector('#workspace-items'),detail=document.querySelector('#workspace-detail');
  const listToolbar=document.querySelector('#concept-category-tools');
  listToolbar.replaceChildren();listToolbar.hidden=true;
- let conceptActions=null,conceptEdit=null,motionSubmit;
+ let conceptActions=null,motionSubmit;
  const supported=(area,enabled)=>enabled&&(!['audio','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
@@ -558,9 +558,9 @@ async function loadWorkspace(search){
  }
  function renderList(rows,query=''){
   const list=[],term=query.trim().normalize('NFC').toLocaleLowerCase();
-  for(const row of searchCatalogRoster(rows,query,['label'])){
+  for(const row of rows){
    const {entry,link}=tab==='concept'
-    ?createCatalogRosterRow(items.ownerDocument,{title:row.label,href:next({item:row.id}),current:item===row.id})
+    ?catalogLayout.row({id:row.id,title:row.label,deleteTitle:row.title,expected:{archived:row.archived===true},href:next({item:row.id}),current:item===row.id})
     :{entry:nodeOf('li'),link:nodeOf('a','request-item',row.label)};
    if(tab!=='concept'){
     link.href=next({item:row.id});if(item===row.id)link.setAttribute('aria-current','page');
@@ -575,12 +575,10 @@ async function loadWorkspace(search){
      void selectConcept(row.id);
     },{signal});
    }
-   if(tab==='concept')conceptEdit?.decorate(entry,row.id,row.title);
    list.push(entry);
   }
   if(!list.length)list.push(nodeOf('li','meta',term?'검색 결과가 없습니다.':'게시된 항목이 없습니다.'));
-  items.replaceChildren(...list);
-  if(tab==='concept')conceptEdit?.refresh();
+  if(catalogLayout)catalogLayout.replace(list);else items.replaceChildren(...list);
  }
  function renderMotionPreset(selected,preset,itemRows){
   const directions=preset?.directions;
@@ -673,40 +671,24 @@ async function loadWorkspace(search){
    }catch{if(!signal.aborted)view.replaceChildren(nodeOf('p','meta error','파일을 읽지 못했습니다.'));}
   }
  }
- let genericQuery,genericRows=[],conceptPager,conceptPage=null;
+ let genericRows=[],catalogLayout;
  function renderGenericList(){
-  if(tab!=='concept'){renderList(genericRows,genericQuery?.value);return;}
-  const page=conceptRosterPage(genericRows,genericQuery?.value,conceptPage,item);
-  conceptPage=page.number;
-  renderList(page.rows,genericQuery?.value);
-  conceptPager(page);
+  const query=catalogLayout?.query??'';
+  const rows=tab==='concept'?catalogLayout.page(conceptRosterRows(genericRows,query),item):searchCatalogRoster(genericRows,query,['label']);
+  renderList(rows,query);
  }
  async function displayWorkspace(data){
   if(signal.aborted)return;
   genericRows=data.items;
-  if(['concept','motion-presets'].includes(tab)&&!genericQuery){
-   const toolbar=mountCategoryRosterToolbar(listToolbar);
-   if(conceptActions)toolbar.actions.append(styleCategoryCreate(conceptActions.trigger('add',{groups:data.groups??[]}),'마스터 컨셉 추가'));
-   if(conceptActions)conceptEdit=mountCatalogRosterEdit({
-    items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,signal,
-    deleteItem:conceptActions.submitRemoval,canDelete:conceptCanRemove,confirmDelete:false,deleteMessage:'선택한 마스터 컨셉마다 삭제 요청을 접수합니다. 기본 항목은 삭제할 수 없습니다.'
+  if(['concept','motion-presets'].includes(tab)&&!catalogLayout){
+   catalogLayout=mountCatalogRosterLayout({
+    items,tools:listToolbar,signal,modalOwner:workspace,searchLabel:label+' 검색',
+    searchKey:'ngs:catalog-search:'+projectId+':'+tab,paged:tab==='concept',onChange:renderGenericList,
+    create:conceptActions?()=>conceptActions.trigger('add',{groups:data.groups??[]}):undefined,
+    createLabel:'마스터 컨셉 추가',deleteItem:conceptActions?.submitRemoval,
+    canDelete:row=>conceptCanRemove({...row,archived:row.expected?.archived}),
+    refresh:tab==='concept'?refreshConceptView:undefined,refreshHref:next({item,file}),
    });
-   appendCategoryRefresh(toolbar.actions,next({item,file}),tab==='concept'?{refresh:refreshConceptView,signal}:undefined);
-   if(!genericQuery){
-    genericQuery=nodeOf('input');genericQuery.type='search';genericQuery.maxLength=120;
-    genericQuery.placeholder=label+' 검색';
-    const key='ngs:catalog-search:'+projectId+':'+tab;
-    try{genericQuery.value=sessionStorage.getItem(key)??'';}catch{}
-    mountCategorySearch(items,genericQuery,label+' 검색',signal);
-    if(tab==='concept')conceptPager=mountCatalogRosterPager(genericQuery,{
-     label:'마스터 컨셉 페이지',signal,changePage:delta=>{conceptPage+=delta;renderGenericList();},
-    });
-    genericQuery.addEventListener('input',()=>{
-     try{sessionStorage.setItem(key,genericQuery.value);}catch{}
-     if(tab==='concept')conceptPage=1;
-     renderGenericList();
-    },{signal});
-   }
   }
   renderGenericList();
   await renderDetail(data);
