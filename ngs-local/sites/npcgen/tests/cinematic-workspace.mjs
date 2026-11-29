@@ -152,7 +152,7 @@ test('prop-style scene controls create a single original and add only versions o
  const sceneList=[{sourceSha256,title:'빈 문턱',sequences:[id,sibling],clips:[],animationTitles:{[id]:'처마의 종'},animationFolders:{[id]:true,[sibling]:true}},{sourceSha256:other,title:'다른 장면',sequences:[otherId],clips:[]}];
  class Element{
   constructor(tag,doc){this.tag=tag;this.ownerDocument=doc;this.events={};this.attrs={};this.dataset={};this.children=[];this.style={};this.value='';
-   this.classList={add:(...c)=>{this.className=[this.className,...c].filter(Boolean).join(' ');},contains:c=>(this.className??'').split(' ').includes(c),toggle(){}};
+   this.classList={add:(...c)=>{this.className=[this.className,...c].filter(Boolean).join(' ');},remove:(...removed)=>{this.className=(this.className??'').split(' ').filter(x=>x&&!removed.includes(x)).join(' ');},contains:c=>(this.className??'').split(' ').includes(c),toggle(){}};
   }
   setAttribute(k,v){this.attrs[k]=v;}
   removeAttribute(k){delete this.attrs[k];}

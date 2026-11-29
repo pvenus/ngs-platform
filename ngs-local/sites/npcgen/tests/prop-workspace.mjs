@@ -156,7 +156,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   constructor(tag){
    this.tag=tag;this.tagName=tag.toUpperCase();this.children=[];this.attributes={};this.events={};this.dataset={};this.scrollTop=0;
    this.styles={};this.style={setProperty:(key,value)=>{this.styles[key]=value;}};
-   this.classList={add:(...names)=>{this.className=[this.className,...names].filter(Boolean).join(' ');},contains:name=>(this.className??'').split(' ').includes(name)};
+   this.classList={add:(...names)=>{this.className=[this.className,...names].filter(Boolean).join(' ');},remove:(...removed)=>{this.className=(this.className??'').split(' ').filter(x=>x&&!removed.includes(x)).join(' ');},contains:name=>(this.className??'').split(' ').includes(name)};
   }
   append(...children){for(const child of children)child.parentElement=this;this.children.push(...children);}
   replaceChildren(...children){this.children=[];this.append(...children);}
