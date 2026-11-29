@@ -74,13 +74,18 @@ export async function syncConceptDetail({projectId,item,post,readIndex,signal}){
  return signal.aborted?null:{index,selected:true};
 }
 
+const requiredConceptIds=new Set(['experience','world','story','gameplay','character','timeSpace','expression','governance']);
+export function conceptCanRemove(item){
+ return typeof item?.id==='string'&&id.test(item.id)&&typeof item.title==='string'&&item.title.trim().length>0&&
+  item.archived!==true&&!requiredConceptIds.has(item.id);
+}
 export function conceptDetailOperations(selected){
  if(typeof selected?.title!=='string'||selected.archived===true)return [];
- return ['update','remove'];
+ return conceptCanRemove(selected)?['update','remove']:['update'];
 }
 
 export function createConceptCategoryActions({modalOwner,projectId,signal,submit}){
- const attempts=new Map();
+ const attempts=new Map(),rosterRemovals=new Map();
  let closeCurrent=null;
  signal.addEventListener('abort',()=>closeCurrent?.(true),{once:true});
  function trigger(operation,{target=null,groups=[]}={}){
@@ -172,7 +177,21 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
   });
   return button;
  }
- return {trigger};
+ async function submitRemoval(target){
+  if(!conceptCanRemove(target)||signal.aborted)throw Error('CONCEPT_CATEGORY_TARGET_NOT_FOUND');
+  const intake=rosterRemovals.get(target.id)??createConceptCategoryIntake(submit);
+  try{
+   const receipt=await intake.send({projectId,operation:'remove',target});
+   if(!receipt)throw Error('CONCEPT_CATEGORY_RECEIPT_UNCONFIRMED');
+   rosterRemovals.delete(target.id);
+   return receipt;
+  }catch(error){
+   if(intake.waitingConfirmation)rosterRemovals.set(target.id,intake);
+   else rosterRemovals.delete(target.id);
+   throw error;
+  }
+ }
+ return {trigger,submitRemoval};
 }
 
 // Render a small inert Markdown subset. HTML, URLs and embeds never become active nodes.

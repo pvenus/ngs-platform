@@ -1,4 +1,4 @@
-import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
 import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
@@ -9,7 +9,7 @@ import {mountCinematicWorkspace,mountBackgroundWorkspace} from './cinematic-work
 import {cinematicType} from './cinematic-contract.mjs';
 import {mountPropWorkspace} from './prop-workspace-ui.mjs';
 import {validPropActions,propAnimationRemoveType,propAnimationRemoveSchema} from './prop-workspace-contract.mjs';
-import {conceptRosterPage,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions,syncConceptDetail} from './local-concept-category-ui.mjs';
+import {conceptCanRemove,conceptRosterPage,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions,syncConceptDetail} from './local-concept-category-ui.mjs';
 import {audioIndex,mountAudioEffects,followAcceptedAudioResult,followDeletedAudioResults,mountAudioWorkspace,readAudioSoundConcepts,refreshAudioResults,showAudioResults} from './local-audio-workspace.mjs';
 import {loadNpcFolder} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
@@ -507,7 +507,7 @@ async function loadWorkspace(search){
  const items=document.querySelector('#workspace-items'),detail=document.querySelector('#workspace-detail');
  const listToolbar=document.querySelector('#concept-category-tools');
  listToolbar.replaceChildren();listToolbar.hidden=true;
- let conceptActions=null,motionSubmit;
+ let conceptActions=null,conceptEdit=null,motionSubmit;
  const supported=(area,enabled)=>enabled&&(!['audio','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
@@ -560,12 +560,16 @@ async function loadWorkspace(search){
   const list=[],term=query.trim().normalize('NFC').toLocaleLowerCase();
   for(const row of rows??[]){
    if(term&&!String(row.label).normalize('NFC').toLocaleLowerCase().includes(term))continue;
-   const entry=nodeOf('li'),link=nodeOf('a','request-item',row.label);
+   const entry=nodeOf('li'),link=tab==='concept'?nodeOf('a','request-item npc-roster-entry'):nodeOf('a','request-item',row.label);
+   if(tab==='concept')link.append(nodeOf('strong','',row.label));
    link.href=next({item:row.id});if(item===row.id)link.setAttribute('aria-current','page');
-   entry.append(link);list.push(entry);
+   entry.append(link);
+   if(tab==='concept'&&conceptEdit&&conceptCanRemove(row))conceptEdit.decorate(entry,row.id,row.title);
+   list.push(entry);
   }
   if(!list.length)list.push(nodeOf('li','meta',term?'검색 결과가 없습니다.':'게시된 항목이 없습니다.'));
   items.replaceChildren(...list);
+  if(tab==='concept')conceptEdit?.refresh();
  }
  function renderMotionPreset(selected,preset,itemRows){
   const directions=preset?.directions;
@@ -684,9 +688,13 @@ async function loadWorkspace(search){
  async function displayWorkspace(data){
   if(signal.aborted)return;
   genericRows=data.items;
-  if(['concept','motion-presets'].includes(tab)){
+  if(['concept','motion-presets'].includes(tab)&&!genericQuery){
    const toolbar=mountCategoryRosterToolbar(listToolbar);
    if(conceptActions)toolbar.actions.append(styleCategoryCreate(conceptActions.trigger('add',{groups:data.groups??[]}),'마스터 컨셉 추가'));
+   if(conceptActions)conceptEdit=mountCatalogRosterEdit({
+    items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,signal,
+    deleteItem:conceptActions.submitRemoval,deleteMessage:'선택한 마스터 컨셉마다 삭제 요청을 접수합니다. 기본 항목은 삭제할 수 없습니다.'
+   });
    appendCategoryRefresh(toolbar.actions,next({item,file}));
    if(!genericQuery){
     genericQuery=nodeOf('input');genericQuery.type='search';genericQuery.maxLength=120;

@@ -34,7 +34,7 @@ function browser(handler,search='',extra={},progressEnabled=false){
   documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:newNode,createElementNS:newNode,
   hidden:false,addEventListener(name,fn,opts){events.set(name,{fn,signal:opts?.signal});}};
  const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,
-  conceptRosterPage,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioWorkspace:()=>dom(),showAudioResults:()=>{},refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
+  conceptRosterPage,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioWorkspace:()=>dom(),showAudioResults:()=>{},refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
   setTimeout:(fn,ms)=>{
    if(ms===2500){const id=++sequence;syncTimer.set(id,fn);return id;}
    return setTimeout(fn,ms===2000?ms:0);
@@ -397,19 +397,19 @@ test('concept hides the generic heading and pages newest-first in 25-row slices'
  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=concept'));
  assert.equal(app.node('#items-title').hidden,true);
  assert.equal(list.children.length,25);
- assert.equal(list.children[0].children[0].textContent,'컨셉 56');
- assert.equal(list.children.at(-1).children[0].textContent,'컨셉 32');
+ assert.equal(list.children[0].children[0].children[0].textContent,'컨셉 56');
+ assert.equal(list.children.at(-1).children[0].children[0].textContent,'컨셉 32');
  const [search,pager]=preceding;
  assert.equal(search.type,'search');
  assert.equal(pager.attrs['aria-label'],'마스터 컨셉 페이지');
  pager.children[2].fire('click');
- assert.equal(list.children[0].children[0].textContent,'컨셉 31');
+ assert.equal(list.children[0].children[0].children[0].textContent,'컨셉 31');
  pager.children[2].fire('click');
  assert.equal(list.children.length,6);
  pager.children[0].fire('click');
- assert.equal(list.children[0].children[0].textContent,'컨셉 31');
+ assert.equal(list.children[0].children[0].children[0].textContent,'컨셉 31');
  search.value='컨셉 1';search.fire('input');
- assert.equal(list.children[0].children[0].textContent,'컨셉 19');
+ assert.equal(list.children[0].children[0].children[0].textContent,'컨셉 19');
  assert.equal(conceptRosterPage(rows,'',3).rows.length,6);
  assert.equal(conceptRosterPage(rows,'',null,'1').number,3);
  assert.equal(conceptRosterPage(rows,'컨셉 1',3).number,1);
