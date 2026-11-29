@@ -1,3 +1,4 @@
+import {npcAnimationScaleTypes,validNpcAnimationScale} from './npc-motion-selection.mjs';
 import {eightType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
@@ -28,7 +29,7 @@ import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admissi
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns file.delete target-family admission. Relay only checks the shared envelope.
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
-const kinds=new Set([eightType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+const kinds=new Set([...npcAnimationScaleTypes,eightType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -39,7 +40,7 @@ const invalid=()=>Error('NGS_REQUEST_QUEUE_RESPONSE_INVALID');
 const definitive=new Map([
  ['NGS_NPC_EIGHT_WAY_INVALID',400],['NGS_NAMED_PORTRAIT_INVALID',400],['NGS_TITLE_GENERATE_PAYLOAD_INVALID',400],['NGS_FILE_UPDATE_PAYLOAD_INVALID',400],['NGS_MAP_PAYLOAD_INVALID',400],['NGS_CINEMATIC_PAYLOAD_INVALID',400],['CINEMATIC_PLAYBACK_REVISION_CONFLICT',409],['CINEMATIC_SOURCE_NOT_FOUND',404],
  ['REQUEST_SUBMIT_INVALID',400],['NGS_ONE_STOP_PAYLOAD_INVALID',400],['NGS_NPC_ANIMATION_REGENERATE_PAYLOAD_INVALID',400],['NGS_NPC_PORTRAIT_REGENERATE_PAYLOAD_INVALID',400],['NPC_PORTRAIT_EDIT_TARGET_NOT_FOUND',404],['NPC_PORTRAIT_EDIT_SOURCE_NOT_FOUND',409],['NGS_CONCEPT_CATEGORY_PAYLOAD_INVALID',400],
- ['NGS_FILE_DELETE_PAYLOAD_INVALID',400],['NGS_NPC_ANIMATION_GENERATE_PAYLOAD_INVALID',400],
+ ['NGS_NPC_ANIMATION_SCALE_PAYLOAD_INVALID',400],['NPC_ANIMATION_SCALE_UNAVAILABLE',404],['NGS_FILE_DELETE_PAYLOAD_INVALID',400],['NGS_NPC_ANIMATION_GENERATE_PAYLOAD_INVALID',400],
  ['NGS_NPC_PLANNING_ADD_PAYLOAD_INVALID',400],['NGS_NPC_PLANNING_UPDATE_PAYLOAD_INVALID',400],
  ['NGS_AUDIO_GENERATE_PAYLOAD_INVALID',400],['NGS_AUDIO_EFFECT_PAYLOAD_INVALID',400],['NGS_AUDIO_DELETE_PAYLOAD_INVALID',400],
  ['NGS_MOTION_PRESET_CONVERT_2D_PAYLOAD_INVALID',400],['NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID',400],
@@ -104,6 +105,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
+      (npcAnimationScaleTypes.includes(row.requestType)&&(!local||!validNpcAnimationScale(row.requestType,row.payload)))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
       (row.requestType===backgroundSourceType&&!validBackgroundRequest(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||

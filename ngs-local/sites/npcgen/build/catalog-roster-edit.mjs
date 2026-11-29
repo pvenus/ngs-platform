@@ -35,6 +35,10 @@ export function styleCategoryEdit(control){
  control.setAttribute('aria-pressed','false');
  return decorateIcon(control,'목록 편집',icons.edit);
 }
+export function styleCategoryMediaResize(control,label,downscale=false){
+ control.classList.add('category-roster-button','category-roster-icon');
+ return decorateIcon(control,label,downscale?'M12 4v13m-5-5 5 5 5-5M5 16v4h14v-4':'M12 17V4m-5 5 5-5 5 5M5 16v4h14v-4');
+}
 export function styleCategoryRefresh(control){
  control.classList.add('category-roster-button','category-roster-icon');
  return decorateIcon(control,'목록 새로고침',icons.refresh);
