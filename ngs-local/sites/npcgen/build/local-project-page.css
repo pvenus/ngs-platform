@@ -673,3 +673,5 @@ ul{padding:0;list-style:none}
 .cinematic-versions>li[hidden]{display:none}
 .cinematic-preview-leading{display:flex;align-items:center;gap:8px;min-width:0}
 .cinematic-ping-pong[aria-pressed=true]{background:var(--secondary);border-color:var(--primary);color:var(--primary)}
+
+.audio-effects-list{display:grid;gap:8px;margin-block:12px}.audio-effects-list li{padding:10px;border:1px solid var(--border);border-radius:8px}.audio-effects-list audio{display:block;width:min(100%,28rem);margin-top:5px}

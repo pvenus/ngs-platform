@@ -43,7 +43,10 @@ export function validTitleMeta(v){
   opt(m,m=>object(m,['asset','volume','loopMode'])&&pin(m.asset,audioId)&&number(m.volume,0,1)&&checkEnum(m.loopMode,'loop','once'))&&
   Array.isArray(buttons)&&buttons.length>=1&&buttons.length<=2&&buttons[0]?.action==='enter'&&
   (buttons.length===1||buttons[1]?.action==='quit')&&
-  buttons.every(button=>object(button,['action','text','asset','typography'])&&text(button.text,50)&&opt(button.asset,pin)&&typography(button.typography));
+  buttons.every(button=>object(button,Object.hasOwn(button??{},'sound')?['action','text','asset','typography','sound']:['action','text','asset','typography'])&&
+   text(button.text,50)&&opt(button.asset,pin)&&typography(button.typography)&&
+   (!Object.hasOwn(button,'sound')||object(button.sound,['asset','volume'])&&pin(button.sound.asset)&&number(button.sound.volume,0,1)));
+
 }
 export function validTitleGenerate(v){
  return object(v,['schemaVersion','projectId','title','intent','content'])&&v.schemaVersion===titleGenerateSchema&&v.projectId==='binari'&&

@@ -9,7 +9,7 @@ import {cinematicType} from './cinematic-contract.mjs';
 import {mountPropWorkspace} from './prop-workspace-ui.mjs';
 import {validPropActions,propAnimationRemoveType,propAnimationRemoveSchema} from './prop-workspace-contract.mjs';
 import {conceptDetailOperations,conceptMarkdown,createConceptCategoryActions,syncConceptDetail} from './local-concept-category-ui.mjs';
-import {audioIndex,followAcceptedAudioResult,followDeletedAudioResults,mountAudioWorkspace,readAudioSoundConcepts,refreshAudioResults,showAudioResults} from './local-audio-workspace.mjs';
+import {audioIndex,mountAudioEffects,followAcceptedAudioResult,followDeletedAudioResults,mountAudioWorkspace,readAudioSoundConcepts,refreshAudioResults,showAudioResults} from './local-audio-workspace.mjs';
 import {loadNpcFolder} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
 import {motionConversionForm,motionPresetConvertType} from './motion-preset-convert-2d.mjs';
@@ -27,7 +27,7 @@ const queueLabel={
  'cinematic.sequence.upscale':'시네마틱 업스케일링','cinematic.sequence.generate':'PNG 시네마틱 생성','cinematic.playback.update':'시네마틱 메타 수정',
  'cinematic.source.generate':'시네마틱 원본 이미지 생성','background.source.generate':'배경 원본 이미지 생성','cinematic.sequences.remove':'시네마틱 애니메이션 제거','prop.animation.remove':'프랍 애니메이션 제거',
  'npc.workflow':'NPC 종합 생성','npc.planning.add':'NPC 기획 추가','npc.planning.update':'NPC 기획 수정',
- 'concept.category.workflow':'마스터 컨셉 요청','audio.generate':'BGM 생성','audio.delete':'BGM 삭제','audio.separate':'BGM 반주 만들기',
+ 'concept.category.workflow':'마스터 컨셉 요청','audio.effect.generate':'효과음 생성','audio.generate':'BGM 생성','audio.delete':'BGM 삭제','audio.separate':'BGM 반주 만들기',
  [motionPresetConvertType]:'2D 마네킹 프리셋 변환','prop.generate':'프랍 종합 생성','prop.regenerate':'프랍 재생성','prop.scale.generate':'프랍 배율 추가','prop.metadata.compact':'프랍 배율 메타 정리','prop.animation.generate':'프랍 애니메이션 생성',
 };
 const queueTime=new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -806,6 +806,11 @@ async function loadWorkspace(search){
    return;
   }
   if(tab==='audio'){
+   const effectHref=next({audioKind:'effect'});
+   if(search.get('audioKind')==='effect'){
+    await mountAudioEffects({items,detail,request,submit,signal,bgmHref:next({}),effectHref});
+    note('');return;
+   }
    let busy=false,refreshEpoch=0;
    const removedResults=new Set();
    const options={request,refresh:()=>readAudio(true),...(submit?{submitDelete:submit,onDeleteAccepted:ids=>{
@@ -828,7 +833,7 @@ async function loadWorkspace(search){
      if(!signal.aborted&&current===refreshEpoch)display(data,{force:true});
     }catch(error){if(!signal.aborted)note('게시된 BGM을 갱신하지 못했습니다.',true);throw error;}
    }
-   const library=mountAudioWorkspace({items,detail,signal,allowFullLength:session.audioFullLengthEnabled===true,...(submit?{submit,
+   const library=mountAudioWorkspace({items,detail,signal,effectHref,allowFullLength:session.audioFullLengthEnabled===true,...(submit?{submit,
     loadConcepts:legacySpace?async()=>(await request('/api/space/audio-concepts')).concepts:
      ()=>readAudioSoundConcepts({post,request,signal}),
     onAccepted:id=>{void followAcceptedAudioResult({id,post,request,signal,onChanged:refreshPublished});}}:{})});

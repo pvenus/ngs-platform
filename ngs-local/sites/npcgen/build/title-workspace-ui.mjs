@@ -98,12 +98,15 @@ function stagePreview(host,content,sequence,signal){
  const background=make('img',undefined,'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:none;pointer-events:none');
  const overlay=make('div',undefined,'position:absolute;inset:0');
  const logo=artNode(content.logo,content.displayName,content.titleTypography,titleUrls.ui);
+ const effects=[],playEffect=effect=>{if(effect){effect.currentTime=0;void effect.play().catch(()=>{});}};
  const buttons=content.buttons.map(row=>{
+  const effect=row.sound?new Audio(titleUrls.effect(row.sound.asset)):null;
+  if(effect){effect.preload='auto';effect.volume=row.sound.volume;effects.push(effect);}
   const a=artNode(row.asset,row.text,row.typography,titleUrls.ui);
-  const control=button(a.image?'':row.text,()=>{if(row.action==='enter'&&phase==='loop'){entered=performance.now();
+  const control=button(a.image?'':row.text,()=>{if(row.action==='enter'&&phase==='loop'){playEffect(effect);entered=performance.now();
    if(titleEntryFraming(content.background,0,true).waiting)phase='framing';
    else {phase='fade';fadeAt=entered;}
-  }else if(row.action==='quit')stop();});
+  }else if(row.action==='quit'&&phase==='loop'){playEffect(effect);stop();}});
   control.setAttribute('aria-label',row.text);
   style(control,'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;color:transparent;'+(a.image?'background:transparent':'opacity:.2'));
   a.box.append(control);return {...a,control};
@@ -183,7 +186,7 @@ function stagePreview(host,content,sequence,signal){
  const initial=fetchImage(0);background.src=initial.src;background.style.width='100%';
  logo.box.style.visibility='hidden';buttons.forEach(r=>{r.box.style.visibility='hidden';});
  launch.addEventListener('click',()=>{logo.box.style.visibility='';buttons.forEach(r=>{r.box.style.visibility='';});},{once:true});
- signal.addEventListener('abort',stop,{once:true});
+ signal.addEventListener('abort',()=>{stop();for(const effect of effects)effect.pause();},{once:true});
 }
 async function readBytes(url,max,signal){
  const response=await fetch(url,{cache:'no-store',signal,credentials:'same-origin',redirect:'error'});
@@ -198,10 +201,11 @@ async function readBytes(url,max,signal){
  return output;
 }
 async function options(request,initial){
- const [art,cinema,audio]=await Promise.all([
+ const [art,cinema,audio,effects]=await Promise.all([
   request(query('/api/ui-workspace')).catch(()=>({assets:[]})),
   request(query('/api/cinematic-workspace',{grouped:'2'})),
   safeMotion(request).catch(()=>[]),
+  request(query('/api/audio-workspace',{kind:'effect'})).catch(()=>({results:[]})),
  ]);
  const sequences=[];
  for(const scene of cinema.scenes??[])for(const item of scene.sequences??[]){
@@ -210,7 +214,7 @@ async function options(request,initial){
  }
  if(initial?.background.sequence&&!sequences.some(x=>x.id===initial.background.sequence.id))
   sequences.unshift({id:initial.background.sequence.id,title:'기존 루프 · '+initial.background.sequence.id.slice(-10)});
- return {assets:art.assets??[],sequences,audio};
+ return {assets:art.assets??[],sequences,audio,effects:(effects?.results??[]).filter(x=>officialTitleId(x?.id)&&titleHash(x?.sha256)&&typeof x.title==='string')};
 }
 function formFor({detail,existing,resources,request,submit,signal}){
  const initial=existing?structuredClone(existing.content):titleDefaults();
@@ -243,11 +247,13 @@ function formFor({detail,existing,resources,request,submit,signal}){
   const sec=group(menu,i?'끄기 버튼':'들어가기 버튼');
   const label=txt(sec,'버튼 문구',data.text,50);
   const art=pinOption(resources.assets.filter(x=>x.kind==='button'),data.asset);field(sec,'버튼 PNG',art.input);
+  const sound=pinOption(resources.effects,data.sound?.asset);field(sec,'클릭 효과음',sound.input);
+  const soundVolume=num(sec,'클릭 효과음 볼륨',data.sound?.volume??.6,0,1);
   const style=readTypography(group(sec,'버튼 텍스트 스타일'),data.typography);
   const toggleQuit=()=>{if(i){sec.hidden=!quitOn.checked;for(const input of sec.querySelectorAll('input,select'))input.disabled=!quitOn.checked;}};
   quitOn.addEventListener('change',toggleQuit);toggleQuit();
   art.input.addEventListener('change',()=>{if(art.input.value&&sec.querySelector('details select')?.value==='text')sec.querySelector('details select').value='image';});
-  return ()=>({action:data.action,text:label.value.trim(),asset:art.value(),typography:style()});
+  return ()=>({action:data.action,text:label.value.trim(),asset:art.value(),typography:style(),...(sound.value()?{sound:{asset:sound.value(),volume:cast(soundVolume)}}:{})});
  });
  const advanced=optionsBlock(form,initial);
  logo.input.addEventListener('change',()=>{if(logo.input.value&&media.querySelector('details select')?.value==='text')media.querySelector('details select').value='image';});

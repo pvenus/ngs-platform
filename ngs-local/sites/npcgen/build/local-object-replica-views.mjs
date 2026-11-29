@@ -31,7 +31,7 @@ export function localObjectReplicaViews(replica){
   openProject:projectId=>openObjectWorkspaceProject(replica,projectId),
   async audio({query,range,authorize}){
    const id=query.get('id'),projectId=query.get('projectId'),params=[...query.keys()].sort().join(',');
-   if(!projectId||id!==null&&params!=='id,projectId,sha256')throw invalid();
+   if(!projectId||id!==null&&!['id,projectId,sha256','id,kind,projectId,sha256'].includes(params))throw invalid();
    authorize(projectId);
    if(projectId!==binari)throw missing();
    try{

@@ -1,5 +1,12 @@
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
+export const audioEffectType='audio.effect.generate',audioEffectSchema='ngs.audio-effect-generate.v1';
+export function validAudioEffectPayload(v){
+ const validText=(x,n)=>typeof x==='string'&&x.isWellFormed()&&x===x.trim()&&[...x].length>=1&&[...x].length<=n&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(x);
+ return !!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')==='durationSeconds,projectId,prompt,schemaVersion,title'&&
+  v.schemaVersion===audioEffectSchema&&v.projectId==='binari'&&validText(v.title,120)&&validText(v.prompt,1000)&&
+  Number.isFinite(v.durationSeconds)&&v.durationSeconds>=.25&&v.durationSeconds<=8;
+}
 const audioRequestType='audio.generate',schemaVersion='ngs.audio-generate.v1';
 export const audioSeparationType='audio.separate',audioSeparationSchema='ngs.audio-separate.v1';
 const officialAudioId=/^request\.official\.[a-f0-9]{64}$/u;
@@ -24,7 +31,7 @@ const kinds=[['bgm','BGM'],['effect','효과음'],['tts','TTS']];
 const id=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const receiptId=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const definite=new Set(['REQUEST_SUBMIT_INVALID','NGS_AUDIO_GENERATE_PAYLOAD_INVALID',
- 'NGS_AUDIO_DELETE_PAYLOAD_INVALID','NGS_AUDIO_SEPARATE_PAYLOAD_INVALID','AUDIO_SEPARATION_UNAVAILABLE',
+ 'NGS_AUDIO_DELETE_PAYLOAD_INVALID','NGS_AUDIO_EFFECT_GENERATE_PAYLOAD_INVALID','NGS_AUDIO_SEPARATE_PAYLOAD_INVALID','AUDIO_SEPARATION_UNAVAILABLE',
  'AUDIO_SEPARATION_SOURCE_NOT_FOUND','SPACE_QUEUE_WRITE_NOT_GRANTED','AUDIO_WORKSPACE_UNAVAILABLE','OFFICIAL_REQUEST_IDEMPOTENCY_CONFLICT','PROJECT_OR_RESOURCE_DENIED',
  'LOCAL_SIGN_IN_REQUIRED','LOCAL_SESSION_EXPIRED_OR_REVOKED','FRONTEND_SESSION_CONTEXT_CHANGED',
  'CSRF_INVALID','ORIGIN_OR_CSRF_REJECTED']);
@@ -501,7 +508,7 @@ export async function followAcceptedAudioResult({id,post,request,signal,onChange
  return false;
 }
 
-export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signal,submit,allowFullLength=true,onAccepted=()=>{}}){
+export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signal,submit,allowFullLength=true,onAccepted=()=>{},effectHref=null}){
  let working=false,intake=createAudioIntake(submit);
  const resultList=node('section','audio-results');
  resultList.setAttribute('aria-label','게시된 BGM');
@@ -511,7 +518,9 @@ export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signa
  open.disabled=typeof submit!=='function';toolbar.append(title,open);
  detail.replaceChildren(toolbar);
  const controls=kinds.map(([kind,label])=>{
-  const entry=node('li'),button=node('button','request-item audio-kind',label);button.type='button';
+  const entry=node('li');
+  if(kind==='effect'&&effectHref){const link=node('a','request-item audio-kind',label);link.href=effectHref;entry.append(link);return entry;}
+  const button=node('button','request-item audio-kind',label);button.type='button';
   button.disabled=kind!=='bgm';button.setAttribute('aria-pressed',String(kind==='bgm'));
   if(kind!=='bgm')button.title='아직 지원하지 않습니다.';
   entry.append(button);return entry;
@@ -625,4 +634,64 @@ export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signa
  });
  update();
  return resultList;
+}
+
+export async function mountAudioEffects({items,detail,signal,submit,request,bgmHref,effectHref}){
+ const choices=kinds.map(([kind,label])=>{
+  const li=node('li'),control=node(kind==='tts'?'button':'a','request-item audio-kind',label);
+  if(kind==='tts'){control.type='button';control.disabled=true;}else control.href=kind==='bgm'?bgmHref:effectHref;
+  if(kind==='effect')control.setAttribute('aria-current','page');li.append(control);return li;
+ });
+ items.replaceChildren(...choices);
+ const toolbar=node('div','audio-playlist-toolbar'),add=node('button','npc-one-stop-trigger','+'),
+  reload=node('button','prop-control','목록 새로고침'),status=node('p','meta'),list=node('ul','audio-effects-list');
+ add.type=reload.type='button';add.title='효과음 생성 요청';add.setAttribute('aria-label',add.title);add.hidden=typeof submit!=='function';
+ status.setAttribute('role','status');toolbar.append(node('h3','','효과음'),add);
+ detail.replaceChildren(toolbar,reload,status,list);
+ let reading=false,opened=null;
+ const read=async()=>{
+  if(reading||signal.aborted)return;
+  reading=reload.disabled=true;
+  try{
+   const response=await request(audioIndex+'&kind=effect');
+   if(signal.aborted)return;
+   if(!Array.isArray(response?.results))throw Error('AUDIO_EFFECT_CATALOG_UNAVAILABLE');
+   const rows=response.results.filter(row=>officialAudioId.test(row?.id)&&audioSha256.test(row?.sha256)&&typeof row.title==='string'&&
+    row.url===audioIndex+'&'+new URLSearchParams({kind:'effect',id:row.id,sha256:row.sha256})).map(row=>{
+     const li=node('li'),player=node('audio');player.controls=true;player.preload='none';player.src=row.url;
+     player.setAttribute('aria-label',row.title+' 재생');li.append(node('strong','',row.title),player);return li;
+   });
+   list.replaceChildren(...(rows.length?rows:[node('li','meta','게시된 효과음이 없습니다.')]));
+  }catch{if(!signal.aborted)status.textContent='효과음 목록을 읽지 못했습니다.';}
+  finally{reading=reload.disabled=false;}
+ };
+ reload.addEventListener('click',()=>void read(),{signal});
+ add.addEventListener('click',()=>{
+  if(opened||signal.aborted||typeof submit!=='function')return;
+  const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta'),
+   name=node('input'),intent=node('textarea'),duration=node('input'),
+   create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
+  name.required=intent.required=duration.required=true;name.maxLength=120;intent.maxLength=1000;intent.rows=4;
+  duration.type='number';duration.min='.25';duration.max='8';duration.step='any';duration.value='1.4';
+  create.type='submit';close.type='button';notice.setAttribute('role','status');
+  const field=(text,input)=>{const l=node('label','prop-form-field',text);l.append(input);return l;};
+  form.append(node('h3','','효과음 생성 요청'),field('이름',name),field('들려야 할 소리',intent),field('길이(초)',duration),notice,create,close);
+  dialog.append(form);detail.append(dialog);
+  dialog.addEventListener('close',()=>{opened=null;dialog.remove();},{once:true});
+  close.addEventListener('click',()=>dialog.close(),{signal});
+  const intake=createAudioIntake(submit,{requestType:audioEffectType});
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();if(create.disabled)return;
+   const payload={schemaVersion:audioEffectSchema,projectId:'binari',title:name.value.trim(),prompt:intent.value.trim(),durationSeconds:Number(duration.value)};
+   if(!intake.uncertain&&!validAudioEffectPayload(payload)){notice.textContent='이름과 소리 설명을 입력하고 길이를 0.25~8초로 지정해 주세요.';return;}
+   create.disabled=close.disabled=true;
+   try{const saved=await intake.send(()=>payload);if(saved&&!signal.aborted){status.textContent='정식 요청을 접수했어요. 게시된 효과음은 목록에서 확인할 수 있어요.';dialog.close();}}
+   catch(error){if(!signal.aborted){notice.textContent=error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';name.disabled=intent.disabled=duration.disabled=intake.uncertain;}}
+   finally{create.disabled=close.disabled=false;}
+  },{signal});
+  dialog.showModal();name.focus();
+ },{signal});
+ signal.addEventListener('abort',()=>opened?.close(),{once:true});
+ await read();
+ if(!signal.aborted){const timer=setInterval(()=>void read(),15000);signal.addEventListener('abort',()=>clearInterval(timer),{once:true});}
 }

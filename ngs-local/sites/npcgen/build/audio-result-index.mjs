@@ -12,6 +12,21 @@ const digest=x=>createHash('sha256').update(x).digest('hex');
 const fits=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const invalid=()=>{throw Object.assign(Error('AUDIO_RESULT_INPUT_INVALID'),{status:400});};
 export function audioIndexPath(path){return resultPath.exec(path);}
+export function audioEffectSummary(meta,id){
+ const a=meta?.audio,shaOK=x=>typeof x==='string'&&sha.test(x);
+ if(!audioOfficialId.test(id)||!meta||Object.keys(meta).sort().join(',')!=='audio,durationSeconds,generatedAt,kind,officialRequestId,payloadSha256,projectId,schemaVersion,taskId,title'||
+    meta.schemaVersion!=='workflow.audio-result.v1'||meta.projectId!=='binari'||meta.kind!=='effect'||meta.officialRequestId!==id||
+    meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,'audio_effect_generate']))||!shaOK(meta.payloadSha256)||!fits(meta.generatedAt,1,Number.MAX_SAFE_INTEGER)||
+    typeof meta.title!=='string'||!meta.title.isWellFormed()||meta.title.trim()!==meta.title||![...meta.title].length||[...meta.title].length>120||
+    !a||Object.keys(a).sort().join(',')!=='bitsPerSample,bytes,channels,durationSeconds,frames,mimeType,path,sampleRate,sha256'||
+    a.path!=='audio.wav'||a.mimeType!=='audio/wav'||!shaOK(a.sha256)||!([1,2].includes(a.channels))||a.bitsPerSample!==16||
+    !fits(a.sampleRate,8000,96000)||!fits(a.frames,1,a.sampleRate*8)||a.bytes!==44+a.frames*a.channels*2||
+    a.durationSeconds!==a.frames/a.sampleRate||a.durationSeconds<.25||meta.durationSeconds!==a.durationSeconds)return null;
+ return {id,title:meta.title,sha256:a.sha256,bytes:a.bytes,durationSeconds:a.durationSeconds};
+}
+export function audioEffectResult({id,title,sha256,durationSeconds}){
+ return {id,title,sha256,durationSeconds,url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',kind:'effect',id,sha256})};
+}
 export function manualAudioSummary(meta,id){
  if(typeof id!=='string'||!audioImportId.test(id)||meta?.schemaVersion!=='ngs.audio-import-result.v1'||
     Object.keys(meta).sort().join(',')!=='audio,id,kind,projectId,provenance,publishedAt,schemaVersion,title'||
