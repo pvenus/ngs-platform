@@ -428,3 +428,20 @@ test('Local relay submits the exact Motion folder deletion and never resubmits a
  assert.equal((await consumer.pollOnce()).seen,0);
  assert.equal(submitted,1);
 });
+
+test('common folder delete route delegates target-family admission to Request Service',async()=>{
+ const row=makeQueue();row.requestType='file.delete';
+ row.payload={schemaVersion:'ngs.file-delete.v1',projectId:'binari',
+  target:{root:'canonical-files/binari/future-resource-kind',path:'fixture',kind:'directory'},
+  expected:{sourceSha256:'a'.repeat(64)}};
+ let forwarded=0;
+ const consumer=createRSQueueConsumer({
+  callNGS:async name=>{assert.equal(name,list);return {requests:[row]};},
+  callRS:async(name,args)=>{
+   assert.equal(name,submit);assert.deepEqual(args.payload,row.payload);forwarded++;
+   throw Object.assign(Error('NGS_FILE_DELETE_PAYLOAD_INVALID'),{rsCode:'NGS_FILE_DELETE_PAYLOAD_INVALID'});
+  },
+ });
+ const result=await consumer.pollOnce();
+ assert.equal(forwarded,1);assert.equal(result.rejected,1);assert.equal(result.acknowledged,0);
+});
