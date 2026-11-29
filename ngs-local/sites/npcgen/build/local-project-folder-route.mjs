@@ -1,3 +1,5 @@
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import {validProjectId} from './local-project-folders.mjs';
 
 export const projectFolderRoutes=new Set([
@@ -10,7 +12,7 @@ export async function localProjectFolderRoute(req,res,{origin,catalog,session,au
  const path=target.pathname;
  if(!projectFolderRoutes.has(path))throw reject('NOT_FOUND',404);
  const post=path.endsWith('/refresh')||path.endsWith('/compare');
- if(req.method!==(post?'POST':'GET'))throw reject('METHOD_NOT_ALLOWED',405);
+ if(req.method!==(post?'POST':'GET')&&!(req.method==='HEAD'&&path.endsWith('/icon')))throw reject('METHOD_NOT_ALLOWED',405);
  if(!session?.principal)throw reject('LOCAL_SIGN_IN_REQUIRED',401);
  const latest=()=>{
   const current=auth.read(req);
@@ -34,10 +36,17 @@ export async function localProjectFolderRoute(req,res,{origin,catalog,session,au
    throw reject('PROJECT_FOLDER_ICON_QUERY_INVALID',400);
   }
   allowed(latest(),projectId);
-  const icon=await catalog.icon(projectId,hash);
-  allowed(latest(),projectId);
+  const icon=await catalog.icon(projectId,hash,{method:req.method});
+  try{allowed(latest(),projectId);}
+  catch(error){await icon?.body?.cancel().catch(()=>{});throw error;}
   if(!icon)throw reject('PROJECT_FOLDER_ICON_NOT_FOUND',404);
-  return reply(icon,'image/png');
+  res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','image/png');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('X-NPCGen-Frontend-Context',session.contextId);
+  for(const key of ['Content-Length','Content-Security-Policy'])if(icon.headers.has(key))res.setHeader(key,icon.headers.get(key));
+  if(!icon.body)return res.end();
+  await pipeline(Readable.fromWeb(icon.body),res);
+  return;
  }
  if(target.search)throw reject('PROJECT_FOLDER_QUERY_INVALID',400);
  if(post){

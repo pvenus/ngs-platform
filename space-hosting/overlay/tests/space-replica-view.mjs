@@ -59,7 +59,7 @@ try{
   await bucket.put(prefix+path,body,{customMetadata:{sha256:hash(body),...extra}});
  }
  await publish('project.json',{name:'Replica fixture'});
- const icon=Buffer.from([137,80,78,71,13,10,26,10,1,2,3]);
+ const icon=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10,1,2,3]),Buffer.alloc(3*1024*1024,123)]);
  await publish('icon.png',icon);
  for(const [id,when,t] of [[one,200,title],[two,100,'Earlier fixture'],[missing,50,'Missing wave']]){
   await publish('audio/'+id+'/metadata.json',meta(id,when,t));
@@ -94,6 +94,10 @@ try{
   iconUrl:'/api/project-folders/icon?projectId=binari&sha256='+hash(icon)}]);
  assert.deepEqual(Buffer.from(await (await send(list.projects[0].iconUrl)).arrayBuffer()),icon);
  assert.equal((await send(list.projects[0].iconUrl.replace('binari','elsewhere'))).status,403);
+ const corrupt=Buffer.from(icon);corrupt[1]=0;
+ await publish('icon.png',corrupt);
+ assert.equal((await send('/api/project-folders/icon?projectId=binari&sha256='+hash(corrupt))).status,503);
+ await publish('icon.png',icon);
  assert.equal((await send('/api/project-workspace?projectId=binari')).status,404);
  assert.deepEqual(await (await send('/api/space/audio-concepts')).json(),{concepts:[
   {id:'category.audio',label:'Sound fixture'},{id:'category.legacy',label:'Legacy sound fixture'},

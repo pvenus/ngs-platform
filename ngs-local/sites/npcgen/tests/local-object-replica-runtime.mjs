@@ -50,13 +50,19 @@ function objectMap(files){
    if(!meta||params.onlyIf?.etagMatches!==meta.etag)return null;
    const range=params.range,body=range?bytes.subarray(range.offset,range.offset+range.length):bytes;
    const response=new Response(new Uint8Array(body));
+   if(path==='icon.png'&&!range){
+    const bodyStream=new ReadableStream({start(controller){
+     controller.enqueue(body.subarray(0,3));controller.enqueue(body.subarray(3,5));controller.enqueue(body.subarray(5));controller.close();
+    }});
+    return {...meta,body:bodyStream,arrayBuffer:()=>assert.fail('whole icon must not be buffered')};
+   }
    return {...meta,body:response.body,arrayBuffer:()=>response.arrayBuffer()};
   },
  };
 }
 
 test('actual local HTTP serves the same private object projections with no filesystem and range-pinned BGM',async t=>{
- const png=Buffer.from([137,80,78,71,13,10,26,10,1]),wav=Buffer.alloc(64);
+ const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10,1]),Buffer.alloc(3*1024*1024,123)]),wav=Buffer.alloc(64);
  wav.write('RIFF',0);wav.write('WAVE',8);wav[12]=99;
  const id='request.official.'+'a'.repeat(64),npc='npc.fixture';
  const files=new Map([

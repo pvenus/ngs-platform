@@ -56,7 +56,7 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  t.after(async()=>{try{await Promise.all([old,existing,fresh].map(x=>x.close()));}finally{await rm(sandbox,{recursive:true,force:true});}});
  const actor={'oai-authenticated-user-id':'team-editor','oai-authenticated-user-email':'team@sample.test'};
  const origin='https://binari.example.test',body=Buffer.from('{"title":"비나리"}');
- const icon=Buffer.from([137,80,78,71,13,10,26,10,1]);
+ const icon=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10,1]),Buffer.alloc(3*1024*1024,123)]);
  const version=new Map([['project.json',body],['icon.png',icon],['cinematics/scenes/here/data.txt',Buffer.from('data')]]);
  const head=key=>{const bytes=version.get(key);return bytes?{size:bytes.length,etag:digest(bytes),customMetadata:{sha256:digest(bytes)}}:null;};
  let full=0,seen=[],fault,retireAfterDiscovery=false;
@@ -126,7 +126,11 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  version.delete('info/project.json');version.delete('info/icon.png');
  version.set('projectMeta/project.json',body);version.set('projectMeta/icon.png',icon);
  const established=await use(existing.replica,true);
- assert.equal((await project(existing.replica,established.snapshot)).name,'비나리');
+ const row=await project(existing.replica,established.snapshot);
+ assert.equal(row.name,'비나리');
+ const iconRead=await localProjection({snapshot:established.snapshot,url:new URL(row.iconUrl,'http://127.0.0.1'),method:'GET',replica:existing.replica});
+ assert.equal(iconRead.status,200);
+ assert.deepEqual(Buffer.from(await iconRead.arrayBuffer()),icon);
  assert.ok(await existing.replica.head('projectMeta/project.json'));
  assert.equal(await existing.replica.head('info/project.json'),null);
  assert.equal(await existing.replica.head('project.json'),null);

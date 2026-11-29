@@ -152,3 +152,19 @@ test('bounded streaming sync accepts a file over 64 MiB, hides partial bytes and
  assert.deepEqual(await f.finish({syncId:receipt.syncId}),{ok:true,written:1});
  assert.deepEqual((await f.begin({scope:'binari'})).files.find(x=>x.path===path),{path,sha256});
 });
+
+test('legacy receiver publishes a project icon over 2 MiB and rejects a wrong PNG signature',async t=>{
+ const f=fixture(t),receipt=await f.begin({scope:'binari'}),size=3*1024*1024+13;
+ const png=Buffer.alloc(size,123);
+ png.set([137,80,78,71,13,10,26,10]);
+ const write=async(name,source)=>{
+  const bound=file(receipt,name,source);
+  for(let offset=0;offset<source.length;offset+=1024*1024)
+   await f.file_chunk(chunk(bound,source.subarray(offset,offset+1024*1024),offset));
+ };
+ await write('projectMeta/icon.png',png);
+ assert.deepEqual(readFileSync(join(f.project,'projectMeta','icon.png')),png);
+ const invalid=Buffer.from(png);invalid[0]=0;
+ await assert.rejects(()=>write('projectMeta/icon.png',invalid),{status:409});
+ assert.deepEqual(readFileSync(join(f.project,'projectMeta','icon.png')),png);
+});

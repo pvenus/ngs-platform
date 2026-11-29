@@ -16,12 +16,11 @@ export function localObjectReplicaViews(replica){
    const row=await projectRow(replica);
    return row?[row]:[];
   },
-  async icon(projectId,sha256){
+  async icon(projectId,sha256,{method='GET'}={}){
    if(projectId!==binari)return null;
    const q=new URLSearchParams({projectId,sha256});
    try{
-    const response=await projectIcon(new Request('http://127.0.0.1/api/project-folders/icon?'+q),replica,q);
-    return Buffer.from(await response.arrayBuffer());
+    return await projectIcon(new Request('http://127.0.0.1/api/project-folders/icon?'+q,{method}),replica,q);
    }catch(error){if(error.status===404)return null;throw error;}
   },
  };

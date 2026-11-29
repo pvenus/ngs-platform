@@ -369,7 +369,7 @@ test('projectMeta transitions on each explicitly configured project without prun
   supports=v;
   const controller=new AbortController();
   await watchPdsMcpFileSync({projects,folderMode:true,signal:controller.signal,
-   pds:{discover:async()=>({projects:[...projects,'unapproved']}),folders:async scope=>({scope,folders:['projectMeta','props']})},
+   pds:{discover:async()=>({projects:[...projects,'unapproved']}),folders:async scope=>({scope,folders:['projectMeta','concept','props']})},
    ngs:async(name,args)=>{
     assert.equal(name,'ngs_file_sync_folders');
     assert.ok(projects.includes(args.scope));
@@ -382,8 +382,8 @@ test('projectMeta transitions on each explicitly configured project without prun
  }
  assert.deepEqual(seen,[...projects.map(p=>[false,p]),...projects.map(p=>[true,p])]);
  assert.deepEqual(writes,[
-  ...projects.map(p=>[false,p,'props']),
-  ...projects.flatMap(p=>['projectMeta','info','props',''].map(f=>[true,p,f])),
+  ...projects.flatMap(p=>['concept','props'].map(f=>[false,p,f])),
+  ...projects.flatMap(p=>['projectMeta','concept','info','props',''].map(f=>[true,p,f])),
  ]);
 });
 
@@ -402,4 +402,25 @@ test('catalog v3 sends exact map and assembly folders before publishing their in
  assert.deepEqual(catalogSyncScopes(['cinematics',assemblies+'/meta',assemblies+'/'+id],['cinematics'],{catalogScopes:3}).sort(),
   [assemblies+'/'+id,assemblies+'/meta'].sort());
  assert.ok(catalogSyncScopes(canonical,[],{catalogScopes:2}).every(path=>!path.startsWith(maps)&&!path.startsWith(assemblies)));
+});
+
+test('scheduled folder progress is reported by domain without exposing item paths or reordering projectMeta',async()=>{
+ const scope='binari',folders=['concept','concept/item-alpha','concept/meta','info','projectMeta','props'];
+ const events=[],pushed=[];
+ const report=await syncFolderPass({
+  scope,pds:{folders:async()=>({scope,folders})},
+  ngs:async(_,args)=>({scope,folders:args.projectMeta?['info']:[],catalogScopes:3,...(args.projectMeta?{projectMeta:true}:{})}),
+  push:async({folder})=>{pushed.push(folder);return {ok:true,written:Number(folder==='projectMeta'),failed:0};},
+  onProgress:(project,event)=>{assert.equal(project,scope);events.push(event);},
+ });
+ assert.equal(report.completedFolders,pushed.length);
+ assert.ok(pushed.indexOf('projectMeta')<pushed.indexOf('info'));
+ assert.deepEqual(events.map(e=>e.domain+':'+e.state),
+  ['projectMeta:started','projectMeta:completed','concept:started','concept:completed','info:started','info:completed','props:started','props:completed','@root:started','@root:completed']);
+ assert.equal(events[0].totalFolders,pushed.length);
+ assert.equal(events[0].projectMeta,'acknowledged');
+ assert.equal(events[1].domainCompleted,3);
+ assert.equal(events.find(e=>e.domain==='projectMeta'&&e.state==='completed').written,1);
+ assert.equal(events.at(-1).completedFolders,pushed.length);
+ assert(!JSON.stringify(events).includes('item-alpha'));
 });

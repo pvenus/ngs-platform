@@ -133,7 +133,9 @@ test('Local companion binary route verifies one whole private object, keeps MCP 
  const mcp=await listen(t,createLocalRequestQueueMcp({list:()=>({requests:[]})},{fileSync:replica,fileSyncToolDefinitions:objectReplicaSyncTools}));
  const {syncId}=await replica.call(tool('begin'),{scope:'binari'});
  await replica.call(tool('plan'),{syncId,totalFiles:1});
- const body=Buffer.alloc(3264044,20),path='scope/한국어 음원.wav',sha256=sha(body);
+ const body=Buffer.alloc(3264044,20),path='projectMeta/icon.png';
+ body.set([137,80,78,71,13,10,26,10]);
+ const sha256=sha(body);
  const h={'Content-Type':'application/octet-stream','Content-Length':String(body.length),
   'X-NGS-Sync-Id':syncId,'X-NGS-File-Path':Buffer.from(path).toString('base64url'),'X-NGS-File-Sha256':sha256};
  const route=mcp+'/api/ngs-file-sync-file';

@@ -12,7 +12,7 @@ const setup=t=>{const root=mkdtempSync(join(realpathSync(tmpdir()),'ngs-project-
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  return root;
 };
-test('replica metadata remains read-only and digest-bound; unapproved roots are not exposed',t=>{
+test('replica metadata remains read-only and digest-bound; unapproved roots are not exposed',async t=>{
  const root=setup(t);
  for(const id of ['binari','unapproved']){
   mkdirSync(join(root,id),{mode:0o700});
@@ -24,7 +24,7 @@ test('replica metadata remains read-only and digest-bound; unapproved roots are 
  assert.deepEqual(store.list(id=>id==='binari'),[{
   projectId:'binari',name:'비나리',needsRefresh:false,iconUrl:'/api/project-folders/icon?projectId=binari&sha256='+hash,
  }]);
- assert.deepEqual(store.icon('binari',hash),icon);
+ assert.deepEqual(Buffer.from(await store.icon('binari',hash).arrayBuffer()),icon);
  assert.equal(store.icon('binari','0'.repeat(64)),null);
 });
 test('symlinked project folders cannot republish outside replica files',t=>{
@@ -37,12 +37,12 @@ test('symlinked project folders cannot republish outside replica files',t=>{
 });
 
 
-test('info is canonical and the project remains readable when its root contains only directories',t=>{
+test('info is canonical and the project remains readable when its root contains only directories',async t=>{
  const root=setup(t);
  mkdirSync(join(root,'binari','info'),{recursive:true,mode:0o700});
  writeFileSync(join(root,'binari','info','project.json'),'{"name":"폴더 비나리"}',{mode:0o600});
  writeFileSync(join(root,'binari','info','icon.png'),icon,{mode:0o600});
  const store=createLocalProjectFolders({root});
  assert.equal(store.list(()=>true)[0].name,'폴더 비나리');
- assert.deepEqual(store.icon('binari',hash),icon);
+ assert.deepEqual(Buffer.from(await store.icon('binari',hash).arrayBuffer()),icon);
 });

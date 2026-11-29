@@ -1,6 +1,6 @@
 /** Opt-in PDS push reception for the separate Local MCP. Only the NGS replica is writable. */
 import {createHash,randomUUID} from 'node:crypto';
-import {closeSync,fsyncSync,openSync,readFileSync,realpathSync,renameSync,unlinkSync,writeSync} from 'node:fs';
+import {closeSync,fsyncSync,openSync,readFileSync,readSync,realpathSync,renameSync,unlinkSync,writeSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname,isAbsolute,join} from 'node:path';
 import {localReplicaFilePrimitives as fs,moveReplicaFileToTrash,validFolderPath} from './local-recursive-folders.mjs';
@@ -120,9 +120,17 @@ export function createLocalFileSyncReceiver({root,projects,now=()=>performance.n
     const dest=join(root,s.scope,path),folder=owned(s.scope,path,true);
     if(!folder)stale();
     const header=path.replace(/^(?:projectMeta|info)\//u,'');
-    if(header==='project.json'||header==='icon.png'){
-     if(size>(header==='project.json'?64*1024:2*1024*1024))fail('NGS_FILE_SYNC_CONTENT_MISMATCH',409);
+    if(header==='project.json'){
+     if(size>64*1024)fail('NGS_FILE_SYNC_CONTENT_MISMATCH',409);
      fs.validateProjectFolderFile(header,readFileSync(f.temp));
+    }
+    if(header==='icon.png'){
+     const first=Buffer.alloc(8),reader=openSync(f.temp,'r');
+     try{
+      let pos=0;
+      while(pos<8){const n=readSync(reader,first,pos,8-pos,pos);if(!n)fail('NGS_FILE_SYNC_CONTENT_MISMATCH',409);pos+=n;}
+      try{fs.validateProjectFolderFile(header,first);}catch{fail('NGS_FILE_SYNC_CONTENT_MISMATCH',409);}
+     }finally{closeSync(reader);}
     }
     fsyncSync(f.fd);closeSync(f.fd);f.fd=null;
     if(owned(s.scope,path)!==folder||fs.pin(fs.checkedFile(dest))!==(f.before?.pin??null))stale();

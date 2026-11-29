@@ -2,7 +2,7 @@ import {audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audio
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
 const projectId='binari',icon='/api/project-folders/icon',audio='/api/audio-workspace';
-const limit=24*1024*1024,metadataLimit=64*1024,iconLimit=2*1024*1024;
+const limit=24*1024*1024,metadataLimit=64*1024;
 const sha=/^[a-f0-9]{64}$/u,sourceId=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const binaryHeaders={...headers,'Content-Security-Policy':"sandbox; default-src 'none'"};
@@ -43,21 +43,51 @@ export async function projectRow(replica,projectId='binari'){
  const label=[metadata.name,metadata.displayName,metadata.title].find(v=>typeof v==='string'&&v.trim())?.trim();
  const name=label&&label.isWellFormed()&&label.length<=120&&!/[\u0000-\u001f\u007f-\u009f]/u.test(label)?label:projectId;
  const art=await replica.head(folder+'icon.png');
- const safeArt=art&&integers(art.size,8,iconLimit)&&digest(art.customMetadata?.sha256);
+ const safeArt=art&&integers(art.size,8,Number.MAX_SAFE_INTEGER)&&digest(art.customMetadata?.sha256);
  return {projectId,name,iconUrl:safeArt?iconUrl(art,projectId):null,needsRefresh:false};
 }
 export async function projectIcon(request,replica,q){
  const sha256=q.get('sha256');
  need(exactKeys(q,'projectId,sha256')&&digest(sha256),400,'PROJECT_FOLDER_ICON_QUERY_INVALID');
  const path=(await projectHeaderFolder(replica))+'icon.png',meta=await replica.head(path);
- need(meta?.customMetadata.sha256===sha256&&integers(meta.size,8,iconLimit),404,'PROJECT_FOLDER_ICON_NOT_FOUND');
+ need(meta?.customMetadata?.sha256===sha256&&integers(meta.size,8,Number.MAX_SAFE_INTEGER),404,'PROJECT_FOLDER_ICON_NOT_FOUND');
  const responseHeaders={...binaryHeaders,'Content-Type':'image/png','Content-Length':String(meta.size)};
  if(request.method==='HEAD')return new Response(null,{headers:responseHeaders});
  const file=await replica.get(path,{onlyIf:{etagMatches:meta.etag}});
  need(proof(file,sha256,meta.size),404,'PROJECT_FOLDER_ICON_NOT_FOUND');
- const body=new Uint8Array(await file.arrayBuffer());
- need(body.length===meta.size&&matches(body,signature),503,'SPACE_REPLICA_VIEW_UNAVAILABLE');
- return new Response(body,{headers:responseHeaders});
+ // Verify the PNG signature before sending headers, and continue the same
+ // version-pinned body as a bounded-throughput stream. Do not buffer the icon.
+ const source=file.body;
+ if(source instanceof Uint8Array){
+  need(source.length===meta.size&&matches(source,signature),503,'SPACE_REPLICA_VIEW_UNAVAILABLE');
+  return new Response(source,{headers:responseHeaders});
+ }
+ need(typeof source?.getReader==='function',503,'SPACE_REPLICA_VIEW_UNAVAILABLE');
+ const reader=source.getReader(),prefix=new Uint8Array(signature.length);
+ let seen=0,tail=null;
+ try{
+  while(seen<signature.length){
+   const {done,value}=await reader.read();
+   if(done||!(value instanceof Uint8Array)||value.length>meta.size-seen)unavailable();
+   const count=Math.min(value.length,signature.length-seen);
+   prefix.set(value.subarray(0,count),seen);seen+=value.length;
+   if(count<value.length)tail=value.subarray(count);
+  }
+  if(!matches(prefix,signature))unavailable();
+ }catch(error){try{await reader.cancel();}catch{}throw error;}
+ const stream=new ReadableStream({
+  start(controller){controller.enqueue(prefix);if(tail?.length)controller.enqueue(tail);},
+  async pull(controller){
+   try{
+    const {done,value}=await reader.read();
+    if(done){if(seen!==meta.size)unavailable();controller.close();return;}
+    if(!(value instanceof Uint8Array)||value.length>meta.size-seen)unavailable();
+    seen+=value.length;controller.enqueue(value);
+   }catch(error){controller.error(error);try{await reader.cancel();}catch{}}
+  },
+  cancel:reason=>reader.cancel(reason),
+ });
+ return new Response(stream,{headers:responseHeaders});
 }
 async function audioRecord(replica,id,wavSha){
  for(const folder of bgmFolders(id)){

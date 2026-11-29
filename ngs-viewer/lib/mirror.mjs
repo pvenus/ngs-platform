@@ -1,8 +1,9 @@
 /** Private, managed Space -> local Binari replica. No network or request authority. */
 import {createHash,randomUUID} from 'node:crypto';
-import {closeSync,constants,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,
+import {closeSync,constants,createReadStream,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,
  readSync,readdirSync,realpathSync,renameSync,rmdirSync,rmSync,unlinkSync,statfsSync,writeFileSync,writeSync} from 'node:fs';
 import {release} from 'node:os';
+import {Readable} from 'node:stream';
 import {basename,dirname,isAbsolute,join,resolve} from 'node:path';
 import {validWorkspacePath} from '../../ngs-local/sites/npcgen/build/workspace-read-storage.mjs';
 
@@ -457,6 +458,16 @@ export async function openMirror(root,{create=false}={}){
   };
   return Object.freeze({
    head(relative){const v=lookup(relative);return v?{size:v.file.size,modifiedAtMs:0}:null;},
+   streamIcon(relative){
+    if(!/^(?:(?:projectMeta|info)\/)?icon\.png$/u.test(relative))return null;
+    const v=lookup(relative);
+    if(!v||v.file.size<8)return null;
+    const fd=openSync(v.p,readFlags);
+    try{
+     assert(pin(fstatSync(fd,{bigint:true}))===v.file.pin&&lookup(relative)?.file.pin===v.file.pin,'VIEWER_P2_FILE_CHANGED');
+     return Readable.toWeb(createReadStream(null,{fd,start:0,end:v.file.size-1,autoClose:true}));
+    }catch(error){closeSync(fd);throw error;}
+   },
    readBytes(relative,max){
     const v=lookup(relative);
     if(!v||!Number.isSafeInteger(max)||max<1||v.file.size>max)return null;

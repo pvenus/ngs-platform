@@ -52,6 +52,10 @@ function objectView(local){
   get(path,{onlyIf,range}={}){
    const meta=head(path);
    if(!meta||onlyIf?.etagMatches&&meta.etag!==onlyIf.etagMatches)return null;
+   if(!range&&typeof local.streamIcon==='function'&&/^(?:(?:projectMeta|info)\/)?icon\.png$/u.test(path)){
+    const body=local.streamIcon(path);
+    return body?{...meta,body}:null;
+   }
    let bytes=local.readBytes(path,Math.max(1,meta.size));
    if(!bytes)return null;
    if(range)bytes=bytes.subarray(range.offset,range.offset+range.length);

@@ -54,7 +54,7 @@ function verifiedMeta(o){
  return o;
 }
 const projectInfoName=path=>/^(?:(?:projectMeta|info)\/)?(project\.json|icon\.png)$/u.exec(path)?.[1]??null;
-const headerBound=path=>projectInfoName(path)==='project.json'?64*1024:projectInfoName(path)==='icon.png'?2*chunkSize:nativeObjectMaximum;
+const headerBound=path=>projectInfoName(path)==='project.json'?64*1024:nativeObjectMaximum;
 function headerCheck(path,first){
  if(projectInfoName(path)==='icon.png'&&![137,80,78,71,13,10,26,10].every((v,i)=>first[i]===v))content();
  if(projectInfoName(path)==='project.json'){
@@ -410,13 +410,14 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(item.size!==f.size||item.customMetadata?.sha256!==f.sha256)content();
   const body=await bucket.get(key,{onlyIf:{etagMatches:item.etag}});
   if(!body?.body)content();
-  const hasher=createHash('sha256');let length=0,initial;
+  const hasher=createHash('sha256');let length=0;
+  const signature=projectInfoName(f.path)==='icon.png'?new Uint8Array(Math.min(8,f.size)):null;
   for await(const bytes of body.body){
-   if(!initial)initial=bytes.subarray(0,Math.min(16,bytes.length));
+   if(signature&&length<signature.length)signature.set(bytes.subarray(0,signature.length-length),length);
    length+=bytes.length;if(length>f.size)content();hasher.update(bytes);
   }
   if(length!==f.size||hasher.digest('hex')!==f.sha256)content();
-  if(projectInfoName(f.path)==='icon.png')headerCheck(f.path,initial??new Uint8Array());
+  if(signature)headerCheck(f.path,signature);
  }
  const progressCapacity=`(NOT EXISTS(SELECT 1 FROM ${progressRows} WHERE sync_id=?)
    OR EXISTS(SELECT 1 FROM ${progressRows} WHERE sync_id=? AND state='syncing' AND completed+failed<total)

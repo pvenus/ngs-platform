@@ -98,10 +98,11 @@ const folderBase=base=>typeof base==='string'&&base!==''&&validFolderPath(base)&
 
 // Entry point shared by folder-targeted jobs and the periodic walk. Omit base to
 // sweep A-Z, or supply exactly one project-relative folder to limit the walk.
-export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pushProjectFiles,signal,sleep=pause,onError=()=>{},
+export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pushProjectFiles,signal,sleep=pause,onError=()=>{},onProgress,
  coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,...options}){
  if(base!==undefined&&!folderBase(base)||!Array.isArray(dependencies)||dependencies.some(d=>!folderBase(d)))throw invalid();
  const attempt=(job,folder)=>retry?retryRemaining(job,{scope,folder,onError,sleep,signal}):job();
+ let projectMeta='not-in-plan';
  const discover=async()=>{
   const queryDestination=async()=>{
    try{return await ngs('ngs_file_sync_folders',{scope,catalogScopes:3});}
@@ -123,11 +124,18 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    }catch{/* Freeze legacy headers until the receiver can read canonical ones. */}
   }
   const stagedHeader=sourceFolders.includes('projectMeta')&&destination.projectMeta!==true;
+  projectMeta=stagedHeader?'legacy-held':sourceFolders.includes('projectMeta')?'acknowledged':'not-in-plan';
   const audioScopes=['bgm','effect','tts'];
   const stagedAudio=sourceFolders.some(path=>audioScopes.includes(path))&&destination.catalogScopes!==3;
   const paths=orderSyncScopes(catalogSyncScopes(sourceFolders,folderNames(destination,scope),
    {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}))
    .filter(path=>(!stagedHeader||!['projectMeta','info'].includes(path))&&(!stagedAudio||!['audio',...audioScopes].includes(path)));
+  // Registration of a missing project header is a dependency, not an ordinary catalog sweep.
+  // Do it on the existing timer before large asset domains, still before retiring info.
+  if(base===undefined&&destination.projectMeta===true&&!destination.folders.includes('projectMeta')){
+   const i=paths.indexOf('projectMeta');
+   if(i>0)paths.unshift(...paths.splice(i,1));
+  }
   // Root-only contains the obsolete headers. Never prune it from an older
   // recipient before that recipient can see the canonical folder.
   if(base===undefined)return stagedHeader?paths:[...paths,''];
@@ -153,25 +161,44 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   written+=report?.written??0;
   if(report)completedFolders++;
  };
- for(let i=0;i<(folders?.length??0);){
-  const folder=folders[i];
-  if(parallelFolders&&folder.includes('/')&&!folder.endsWith('/meta')){
-   const domain=folder.split('/')[0]+'/';
-   const siblings=[];
-   while(i<folders.length&&folders[i].startsWith(domain)&&!folders[i].endsWith('/meta'))siblings.push(folders[i++]);
-   // All sibling promises settle before metadata, even when one fails.
-   const outcome=await Promise.allSettled(siblings.map(one));
-   const failed=outcome.find(x=>x.status==='rejected');
-   if(failed)throw failed.reason;
-  }else{await one(folder);i++;}
- }
+ const totalFolders=folders?.length??0;
+ let domain,through=0,domainInitial=0,timer;
+ const nameOf=folder=>folder===''?'@root':folder.split('/')[0];
+ const report=state=>{
+  if(!onProgress||signal?.aborted)return;
+  // Best-effort telemetry must not fail, postpone, or reorder sync.
+  try{onProgress(scope,{domain,state,written,completedFolders,totalFolders,
+   domainCompleted:completedFolders-domainInitial,domainTotal:through-domainInitial,projectMeta});}catch{}
+ };
+ try{
+  for(let i=0;i<totalFolders;){
+   const folder=folders[i],nextDomain=nameOf(folder);
+   if(nextDomain!==domain){
+    if(domain!==undefined)report('completed');
+    domain=nextDomain;domainInitial=completedFolders;through=i;
+    while(through<totalFolders&&nameOf(folders[through])===domain)through++;
+    report('started');
+    if(onProgress&&!timer)timer=setInterval(()=>report('running'),60_000).unref();
+   }
+   if(parallelFolders&&folder.includes('/')&&!folder.endsWith('/meta')){
+    const prefix=folder.split('/')[0]+'/';
+    const siblings=[];
+    while(i<folders.length&&folders[i].startsWith(prefix)&&!folders[i].endsWith('/meta'))siblings.push(folders[i++]);
+    // All sibling promises settle before metadata, even when one fails.
+    const outcome=await Promise.allSettled(siblings.map(one));
+    const failed=outcome.find(x=>x.status==='rejected');
+    if(failed)throw failed.reason;
+   }else{await one(folder);i++;}
+  }
+  if(domain!==undefined)report('completed');
+ }finally{if(timer)clearInterval(timer);}
  return {ok:true,written,failed:0,completedFolders};
 }
 
 /** Repeat, using discovery only within the configured canonical project allowlist. */
 export async function watchPdsMcpFileSync({
  projects,pdsUrl=DEFAULT_PROJECT_FOLDER_MCP_URL,ngsUrl,
- now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onFileError,push=pushProjectFiles,folderMode=false,
+ now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onProgress,onFileError,push=pushProjectFiles,folderMode=false,
  coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal}),
@@ -204,7 +231,7 @@ export async function watchPdsMcpFileSync({
     if(!discovered.has(scope))continue;
     const opts={scope,pds,ngs,upload,signal,fileSlot,parallelism,onFileError};
     try{
-     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,coordinator,parallelFolders}):await push(opts);
+     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,onProgress,coordinator,parallelFolders}):await push(opts);
      if(!signal?.aborted)onResult(scope,result);
     }
     catch(error){if(!signal?.aborted)onError(scope,error);}
@@ -226,6 +253,7 @@ function publicError(error){
 function reportFileLoop(destination){
  const hosted=destination==='space'?{destination}:{};
  return {
+  onProgress:destination==='space'?(scope,progress)=>console.log(JSON.stringify({event:'pds_ngs_file_sync_domain',...hosted,scope,at:new Date().toISOString(),...progress})):undefined,
   onResult:(scope,{written,failed=0,completedFolders})=>console.log(JSON.stringify({event:failed?'pds_ngs_file_sync_partial':'pds_ngs_file_sync_complete',
    ...hosted,scope,written,...(completedFolders===undefined?{}:{mode:'folders',completedFolders}),...(failed?{failed}:{})})),
   onError:(scope,error,folder)=>console.error(JSON.stringify({event:'pds_ngs_file_sync_failed',...hosted,scope,...(folder===undefined?{}:{folder}),error:publicError(error)})),

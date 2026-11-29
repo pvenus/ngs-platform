@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {configuration,createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
 
-const icon=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
+const icon=Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64'),Buffer.alloc(3*1024*1024,123)]);
 async function listen(t,server){
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
  t.after(()=>new Promise(ok=>server.close(ok)));
@@ -57,6 +57,8 @@ test('browser auth and exact read-only catalog contract do not depend on legacy 
  const served=await get(projects[0].iconUrl);
  assert.equal(served.headers.get('content-type'),'image/png');
  assert.deepEqual(Buffer.from(await served.arrayBuffer()),icon);
+ const head=await fetch(origin+projects[0].iconUrl,{method:'HEAD',headers:{cookie}});
+ assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),String(icon.length));assert.equal((await head.arrayBuffer()).byteLength,0);
  assert.equal((await fetch(origin+projects[0].iconUrl)).status,401);
  assert.equal((await post('/api/project-folders/compare',{projectIds:['unapproved']})).status,403);
  assert.equal((await post('/api/project-folders/compare',{projectIds:['binari']},{origin:'http://foreign.example'})).status,403);
