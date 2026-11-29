@@ -46,8 +46,8 @@ export async function mountUiWorkspace({items,detail,tools,projectId,item,reques
   const dialog=e('dialog');const form=e('form');form.append(e('h3','UI 이미지 생성 요청'));
   const kind=e('select');for(const v of ['logo','button']){const o=e('option',label(v));o.value=v;kind.append(o);}
   const title=e('input');title.required=true;title.maxLength=120;
-  const field=manual?e('input'):e('textarea');field.required=true;
-  if(manual){field.type='file';field.accept='image/png,.png';}else{field.maxLength=2000;field.rows=5;field.placeholder='예: 한지 위에 먹으로 쓴 들어가기 버튼, 텍스트는 정확히 들어가기만';}
+  const field=e('textarea');field.required=true;
+  field.maxLength=2000;field.rows=5;field.placeholder='예: 한지 위에 먹으로 쓴 들어가기 버튼, 텍스트는 정확히 들어가기만';
   for(const [text,input] of [['종류',kind],['리소스 이름',title],['요청 사항',field]]){
    const l=e('label',text);l.style.display='grid';l.append(input);form.append(l);
   }
