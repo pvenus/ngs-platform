@@ -296,7 +296,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(form.querySelector('button[type="submit"]').disabled&&form.querySelectorAll('fieldset')[1].hidden,'motion must stay disabled without confirmation');
   reviewed.click();
   await until(()=>Boolean(form.querySelector('.one-stop-motion-choices input')));
-  const [walk,run]=form.querySelectorAll('.one-stop-motion-choices input[type="checkbox"]');
+  const [walk,run]=form.querySelectorAll('.one-stop-motion-choices input[type="radio"]');
   walk.click();run.click();
   const [walkName,runName]=form.querySelectorAll('.npc-animation-name-field input');
   walkName.value='회랑 걷기';walkName.dispatchEvent(new Event('input'));
@@ -304,9 +304,9 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   runName.value='회랑 달리기';runName.dispatchEvent(new Event('input'));form.requestSubmit();
   await until(()=>requests.length===3);
   const submitted=requests[2].payload;
-  check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v1'&&
-   JSON.stringify(submitted.portrait)===JSON.stringify(pin)&&JSON.stringify(submitted).includes('회랑 걷기')&&
-   JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and each motion name');
+  check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v2'&&
+   JSON.stringify(submitted.portrait)===JSON.stringify(pin)&&!JSON.stringify(submitted).includes('회랑 걷기')&&submitted.motionSelection.length===1&&
+   JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and one motion name');
   el('result').textContent='PASS';
  }catch(e){el('result').textContent=e.message;}finally{control.abort();}
  </script>`;

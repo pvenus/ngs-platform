@@ -416,7 +416,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
   const title=nodeOf('h2','','애니메이션 신규 생성'),head=nodeOf('header'),close=nodeOf('button','','닫기');
   title.id='npc-animation-request-heading';modal.setAttribute('aria-labelledby',title.id);
   close.type='button';head.append(title,close);
-  const intro=nodeOf('p','meta',expansionFlow?'확정한 8방향 픽셀 후처리 이미지를 선택한 모션의 입력으로 사용합니다.':
+  const intro=nodeOf('p','meta',expansionFlow?'모션 한 종을 선택해 주세요. 축소 포트레이트와 픽셀 포트레이트로 각각 8방향 원본을 생성합니다.':
    npc.name+'의 선택한 모션만 8방향으로 생성합니다. 기존 방향별 포트레이트를 사용하며, 기획·포트레이트·다른 모션은 그대로 둡니다.');
   const form=nodeOf('form'),fields=nodeOf('fieldset','one-stop-section'),legend=nodeOf('legend','','등록된 모션 프리셋');
   const choices=nodeOf('div','one-stop-motion-choices'),count=nodeOf('p','meta'),status=nodeOf('p','meta');
@@ -457,7 +457,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
    const duplicateName=expansionFlow&&!missingName&&new Set(selectedNames).size<selectedNames.length;
    close.disabled=busy;send.disabled=busy||intake.accepted||(!intake.waitingConfirmation&&(!confirmed||!selected.size||missingName||duplicateName));
    send.textContent=busy?'접수 중…':intake.waitingConfirmation?'같은 접수 다시 확인':'생성 요청';
-   count.textContent=selected.size+'개 선택'+(duplicateName?' · 이름은 서로 달라야 합니다.':'');
+   count.textContent=selected.size+'개 선택'+(expansionFlow&&selected.size?' · 축소 8방향 + 픽셀 8방향':'')+(duplicateName?' · 이름은 서로 달라야 합니다.':'');
   }
   function dismiss(restore=true){
    if(closed)return;closed=true;controller.abort();if(modal.open)modal.close();modal.remove();
@@ -499,16 +499,17 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
     const matches=rows.filter(row=>row.posePreset===pose);if(!matches.length)continue;
     const group=nodeOf('div','one-stop-motion-group');group.append(nodeOf('strong','',label));choices.append(group);
     for(const row of matches){
-     const item=nodeOf('label'),box=nodeOf('input');box.type='checkbox';
+     const item=nodeOf('label'),box=nodeOf('input');box.type=expansionFlow?'radio':'checkbox';
+     if(expansionFlow)box.name='npc-animation-motion';
      box.addEventListener('change',()=>{
       if(!box.checked)selected.delete(row.presetId);
-      else selected.set(row.presetId,motionSelectionOf(row));
+      else {if(expansionFlow)selected.clear();selected.set(row.presetId,motionSelectionOf(row));}
       box.checked=selected.has(row.presetId);update();
      });
      item.append(box,nodeOf('span','',row.label+' · '+row.presetId));group.append(item);
      if(expansionFlow){
       const name=nodeOf('input'),nameLabel=nodeOf('label','npc-animation-name-field');
-      name.type='text';name.required=true;name.maxLength=100;name.placeholder=row.label+' 애니메이션 이름';
+      name.type='text';name.required=true;name.maxLength=90;name.placeholder=row.label+' 애니메이션 이름';
       name.setAttribute('aria-label',row.label+' 애니메이션 이름');nameLabel.hidden=true;
       nameLabel.append(nodeOf('span','','애니메이션 이름'),name);nameInputs.set(row.presetId,name);
       name.addEventListener('input',()=>{namesByPreset.set(row.presetId,name.value.trim());update();});
