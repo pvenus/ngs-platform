@@ -33,7 +33,7 @@ export function validNpcPortraitGroupDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
   exact(t,['root','path','kind'])&&t.root===npcPortraitGroupDeleteRoot&&t.kind==='directory'&&
-  typeof t.path==='string'&&t.path===t.path.trim()&&/^(?:npc|character)\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}\/(?:standard-(?:idle|combat)|named-(?!(?:representative|idle|combat|con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9_-]{0,47})$/u.test(t.path)&&
+  typeof t.path==='string'&&t.path===t.path.trim()&&/^(?:npc|character)\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}\/(?:standard-(?:idle|combat)|named-(?!(?:representative|con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9_-]{0,47})$/u.test(t.path)&&
   exact(e,['sourceSha256'])&&propSha(e.sourceSha256);
 }
 export function npcPortraitGroupDeletePayload({npcId,sourceId,sourceSha256}){
