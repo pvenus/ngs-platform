@@ -7,6 +7,19 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
+import {npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
+
+test('NPC pagination applies search and grouping first, opens selected page and clamps shrinking lists',()=>{
+ const rows=Array.from({length:53},(_,i)=>({id:'npc.'+i,name:'항목 '+i,role:i===50?'검색역할':'',chapters:i%2?['c']:[]}));
+ const first=npcRosterPage(rows);
+ assert.equal(first.rows.length,25);
+ assert.equal(first.total,3);
+ assert.deepEqual(first.rows.map(x=>x.id),rows.filter(x=>!x.chapters.length).slice(0,25).map(x=>x.id));
+ const selected=npcRosterPage(rows,'',null,'npc.51');
+ assert.equal(selected.number,3);
+ assert.ok(selected.rows.some(x=>x.id==='npc.51'));
+ assert.deepEqual(npcRosterPage(rows,'검색역할',3),{number:1,total:1,rows:[rows[50]]});
+});
 
 const browser=[process.env.CHROME_BIN].find(p=>{
  if(!p)return false;try{accessSync(p);return true;}catch{return false;}
@@ -23,7 +36,7 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
  const el=id=>document.getElementById(id), items=el('items'), detail=el('detail'), workspace=el('workspace');
  const row=i=>({id:'npc.test-'+i,name:i===0?'다른 인물':'서진 '+i,role:'인물',creationTaskId:'creation-'+i,actId:'act01',chapters:['chapter01'],scope:'binari/npcs/npc.test-'+i});
  let npcs=Array.from({length:42},(_,i)=>row(i));
- let rosterReads=0;
+ let rosterReads=0,detailReads=0;
  const params=new URLSearchParams(location.search);
  const control=new AbortController(), fail=message=>{throw Error(message);};
  const until=async predicate=>{for(let i=0;i<200;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}fail('condition timed out');};
@@ -31,10 +44,11 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   const id=new URL(url,location.origin).searchParams.get('npcId');
   const base={actId:'act01',chapters:[{id:'chapter01',label:'1'}],npcs:[...npcs]};
   if(!id){rosterReads++;return base;}
+  detailReads++;
   return {...base,npc:npcs.find(n=>n.id===id),planning:[]};
  };
  try{
-  await loadNpcFolder({search:params,projectId:'binari',signal:control.signal,request:read,post:async()=>({groups:[]}),
+  await loadNpcFolder({search:params,projectId:'binari',signal:control.signal,request:read,post:async()=>fail('no sync calls are sent'),
    note:()=>{},items,detail,workspace,listTools:el('tools'),deleteItem:()=>fail('no deletes are sent'),submitOneStop:()=>fail('no requests are sent'),basicPortraitRequests:params.get('basic')==='1'});
   const create=document.querySelector('.npc-one-stop-trigger');
   if(params.get('basic')==='1'){
@@ -70,11 +84,25 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   await until(()=>detail.querySelector('h3')?.textContent==='서진 18');
   if(items.querySelector('li ul')!==list||list.scrollTop!==scroll||input.value!=='서진'||rosterReads!==reads)fail('selection reloaded roster or changed position');
   if(items.querySelector('[aria-current="page"]')?.textContent!=='서진 18인물')fail('active marker incorrect');
-  npcs=npcs.filter(n=>n.id!=='npc.test-39').concat(row(60));
+  const pager=input.nextElementSibling;
+  if(toolbar.parentElement.querySelector('h3').hidden!==true||refresh.tagName!=='BUTTON'||
+   pager.querySelector('output')?.textContent!=='1 / 2'||items.querySelectorAll('.npc-roster-entry').length!==25||
+   pager.querySelector('[data-page="previous"]')?.disabled!==true)fail('pagination or hidden heading incorrect');
+  pager.querySelector('[data-page="next"]').click();
+  if(pager.querySelector('output').textContent!=='2 / 2'||items.querySelectorAll('.npc-roster-entry').length!==16||
+   pager.querySelector('[data-page="next"]').disabled!==true)fail('second page incorrect');
+  items.querySelector('a[href*="npc.test-39"]').click();
+  await until(()=>detail.querySelector('h3')?.textContent==='서진 39');
+  const pageTwoList=items.querySelector('li ul');pageTwoList.scrollTop=180;
+  const pageTwoScroll=pageTwoList.scrollTop,previousDetailReads=detailReads,selectedUrl=location.href;
+  npcs=npcs.filter(n=>n.id!=='npc.test-40').concat(row(60)).map(n=>n.id==='npc.test-39'?{...n,name:'서진 39 수정'}:n);
   refresh.click();
-  await until(()=>items.querySelector('a[href*="npc.test-60"]'));
-  if(items.querySelector('a[href*="npc.test-39"]')||items.querySelector('li ul').scrollTop!==scroll||input.value!=='서진')fail('refresh lost filter, scroll or deleted row');
-  if(detail.querySelector('h3')?.textContent!=='서진 18')fail('refresh replaced the selected detail');
+  await until(()=>detail.querySelector('h3')?.textContent==='서진 39 수정');
+  if(!items.querySelector('a[href*="npc.test-60"]')||items.querySelector('a[href*="npc.test-40"]')||
+    items.querySelector('li ul').scrollTop!==pageTwoScroll||input.value!=='서진'||
+    pager.querySelector('output').textContent!=='2 / 2')fail('refresh lost filter, scroll, page or deleted row');
+  if(detailReads!==previousDetailReads+1||location.href!==selectedUrl||!items.querySelector('a[href*="npc.test-39"][aria-current="page"]'))
+   fail('refresh did not update only the same selected detail');
   el('result').textContent='PASS';
  }catch(e){el('result').textContent=e.message;}
  finally{control.abort();}

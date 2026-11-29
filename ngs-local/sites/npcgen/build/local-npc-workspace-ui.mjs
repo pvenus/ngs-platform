@@ -343,38 +343,18 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
  return ()=>{closePreview();portraitActions?.close();};
 }
 
-const npcMediaDetailTabs=new Set(['portraits','animations']);
-export function npcDetailNavigation(npcId,tab){
- return {item:npcId,npcTab:tab,...(npcMediaDetailTabs.has(tab)?{npcRefresh:'detail'}:{})};
+function npcDetailNavigation(item,npcTab){
+ return {item,npcTab};
 }
-export function npcRefreshScopes({projectId,wanted,selected,roster,npcTab,npcRefresh,mediaScopes}){
- const base=projectId+'/npcs';
- if(!wanted)return [base];
- if(wanted!==selected)return [];
- const scope=roster?.find(npc=>npc.id===wanted)?.scope;
- if(scope!==base+'/'+wanted)return [];
- if(npcRefresh!=='detail'||!npcMediaDetailTabs.has(npcTab))return [scope];
- const paths=mediaScopes?.[npcTab];
- // Only the bound NPC DTO can name detail folders. Never broaden a detail
- // request to the whole character when a narrowed contract is unavailable.
- return Array.isArray(paths)?[...new Set(paths.filter(path=>typeof path==='string'&&path.startsWith(scope+'/')))]:[];
-}
-export async function refreshNpcScopes(scopes,{post,signal,onDownload=()=>{}}){
- let changed=false,failed=false;
- // Different scopes must not race the PDS compare endpoint. Groups within
- // the current scope use the existing independently bounded apply path.
- for(const scope of scopes){
-  if(signal.aborted)break;
-  try{
-   const comparison=await post('compare',{scope});
-   if(signal.aborted)break;
-   if(comparison.groups.length)onDownload();
-   const results=await Promise.allSettled(comparison.groups.map(group=>post('refresh',{scope,folder:group.folder})));
-   changed ||= results.some(result=>result.status==='fulfilled');
-   failed ||= Boolean(comparison.unavailable?.length)||results.some(result=>result.status==='rejected');
-  }catch{if(!signal.aborted)failed=true;}
- }
- return {changed,failed};
+export function npcRosterPage(rows,query='',requestedPage=null,selected=null){
+ const normalize=text=>text.trim().normalize('NFC').toLocaleLowerCase();
+ const term=normalize(query),pageSize=25;
+ const matching=rows.filter(npc=>!term||[npc.name,npc.role].some(text=>typeof text==='string'&&normalize(text).includes(term)));
+ const ordered=[...matching.filter(npc=>!npc.chapters?.length),...matching.filter(npc=>npc.chapters?.length)];
+ const total=Math.max(1,Math.ceil(ordered.length/pageSize));
+ const selectedIndex=ordered.findIndex(row=>row.id===selected);
+ const number=Math.min(total,Math.max(1,requestedPage??(selectedIndex<0?1:Math.floor(selectedIndex/pageSize)+1)));
+ return {number,total,rows:ordered.slice((number-1)*pageSize,number*pageSize)};
 }
 
 export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,modalOwner=owner,poseSelectionV2Enabled=false}){
@@ -453,27 +433,23 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
  return ()=>{mounted=false;disposeDialog();actions.remove();};
 }
 
-export async function loadNpcFolder({search,projectId,signal,request,post,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,deleteItem,listTools}){
+export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,deleteItem,listTools}){
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
  listPane.classList.add('npc-roster-list');
  detail.classList.add('npc-detail');
- listPane.querySelector('h3').textContent='NPC';
+ listPane.querySelector('h3').hidden=true;
  const toolbar=mountCategoryRosterToolbar(listTools);
  if(projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'){
   const add=mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:toolbar.actions});
   if(add)styleCategoryCreate(add,add.title);
  }
  const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,deleteItem,signal});
- const refreshControl=appendCategoryRefresh(toolbar.actions,location.href);
- let refreshBusy=false;
- refreshControl.addEventListener('click',async event=>{
-  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-  event.preventDefault();if(refreshBusy)return;
-  refreshBusy=true;refreshControl.setAttribute('aria-busy','true');
-  try{await refreshRoster();}catch{if(!signal.aborted)note('NPC 목록을 갱신하지 못했습니다.',true);}
-  finally{refreshBusy=false;refreshControl.removeAttribute('aria-busy');}
- },{signal});
+ appendCategoryRefresh(toolbar.actions,undefined,{signal,refresh:async()=>{
+  try{
+   if(!(await refreshRoster())&&!signal.aborted)await routeDetail(search);
+  }catch{if(!signal.aborted)note('목록을 갱신하지 못했습니다.',true);}
+ }});
  const heading=workspace.querySelector('.project-content-heading');
  workspace.querySelector('.npc-hierarchy-nav')?.remove();
  listPane.querySelector('.npc-search-label')?.remove();
@@ -482,7 +458,21 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
  heading.after(hierarchy);
  const query=nodeOf('input','npc-search');
  query.type='search';query.id='npc-search';query.placeholder='이름이나 역할 검색';
- mountCategorySearch(items,query,'인물 검색',signal);
+ mountCategorySearch(items,query,'이름이나 역할 검색',signal);
+ let pageNumber=null;
+ const pager=nodeOf('nav','concept-roster-pager');pager.hidden=true;
+ pager.setAttribute('aria-label','목록 페이지');
+ const pageButton=(direction,label,glyph,delta)=>{
+  const button=nodeOf('button','category-roster-button',glyph);
+  button.type='button';button.dataset.page=direction;button.title=label;button.setAttribute('aria-label',label);
+  button.addEventListener('click',()=>{if(base){pageNumber+=delta;roster(base);}},{signal});
+  return button;
+ };
+ const prevPage=pageButton('previous','이전 페이지','‹',-1),
+  nextPage=pageButton('next','다음 페이지','›',1),pageCount=nodeOf('output');
+ pageCount.setAttribute('aria-live','polite');
+ pager.append(prevPage,pageCount,nextPage);query.after(pager);
+ signal.addEventListener('abort',()=>pager.remove(),{once:true});
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
  const chapter=search.get('npcChapter')??'all';
  let selected='',disposeMedia=()=>{},replacementAction=null;
@@ -493,14 +483,14 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
  function showHierarchy(data){
   const bands=[];
   if(data.actId){
-   const row=nodeOf('div','npc-hierarchy-band');row.append(nodeOf('strong','','NPC Act'),
+   const row=nodeOf('div','npc-hierarchy-band');row.append(nodeOf('strong','','Act'),
     nodeOf('span','npc-hierarchy-chip selected',hierarchyLabel(data.actId,'Act')));bands.push(row);
   }
   chapterLabels.clear();
   for(const entry of data.chapters??[])chapterLabels.set(entry.id,entry.label!==entry.id?entry.label:hierarchyLabel(entry.id,'챕터'));
   if(chapterLabels.size){
-   const row=nodeOf('nav','npc-hierarchy-band');row.setAttribute('aria-label','NPC 챕터');
-   row.append(nodeOf('strong','','NPC 챕터'));
+   const row=nodeOf('nav','npc-hierarchy-band');row.setAttribute('aria-label','챕터');
+   row.append(nodeOf('strong','','챕터'));
    for(const [id,name] of [['all','전체 챕터'],...chapterLabels,['unclassified','미분류']]){
     const link=nodeOf('a','npc-hierarchy-chip',name);link.href=nav({npcChapter:id==='all'?'':id});
     if(chapter===id)link.setAttribute('aria-current','page');
@@ -529,8 +519,11 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
   const focused=[...rosterLinks].find(([,link])=>link===document.activeElement)?.[0];
   rosterLinks.clear();rosterGroups.clear();
   const filter=query.value.trim().toLocaleLowerCase();
-  const rows=visible(data).filter(npc=>[npc.name,npc.role].some(text=>typeof text==='string'&&text.toLocaleLowerCase().includes(filter)));
-  const grouped=[['공통 인물',rows.filter(npc=>!npc.chapters?.length)],['등장 인물',rows.filter(npc=>npc.chapters?.length)]];
+  const page=npcRosterPage(visible(data),query.value,pageNumber,search.get('item'));
+  pageNumber=page.number;
+  pager.hidden=page.rows.length===0;prevPage.disabled=page.number<=1;nextPage.disabled=page.number>=page.total;
+  pageCount.textContent=page.number+' / '+page.total;
+  const grouped=[['공통',page.rows.filter(npc=>!npc.chapters?.length)],['등장',page.rows.filter(npc=>npc.chapters?.length)]];
   const content=[];
   for(const [label,group] of grouped){
    if(!group.length)continue;
@@ -546,7 +539,7 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
     pool.append(entry);
    }
   }
-  if(!content.length)content.push(nodeOf('li','meta',filter?'검색 결과가 없습니다.':'조건에 맞는 NPC가 없습니다.'));
+  if(!content.length)content.push(nodeOf('li','meta',filter?'검색 결과가 없습니다.':'조건에 맞는 항목이 없습니다.'));
   items.replaceChildren(...content);edit?.refresh();syncSelection();
   if(keepScroll){
    if(focused)rosterLinks.get(focused)?.focus({preventScroll:true});
@@ -678,7 +671,7 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
   }
   else planPanel(data,panel);
  }
- let base, detailData, detailRequest, rosterKey, rosterRead, syncQueue=Promise.resolve();
+ let base, detailRequest, rosterKey, rosterRead;
  const rosterSignature=value=>JSON.stringify([value.actId,value.chapters,value.npcs]);
  function renderRoster(value){
   const key=rosterSignature(value);
@@ -693,7 +686,7 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
  async function loadDetail(readSignal,selection){
   const value=selection?await get(selection,readSignal):base;
   if(readSignal.aborted)return;
-  detailData=value;showNpc(value);
+  showNpc(value);
  }
  async function refreshRoster(){
   if(rosterRead)return rosterRead;
@@ -706,17 +699,17 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
     const fallback=chooseId();
     const href=nav({item:fallback,npcTab:search.get('npcTab')??''});
     history.replaceState(null,'',href);
-    void routeDetail(new URL(href,location.origin).searchParams,{compare:false});
+    await routeDetail(new URL(href,location.origin).searchParams);
     return true;
    }
    if(!selection&&chooseId()){
-    void routeDetail(search,{compare:false});return true;
+    await routeDetail(search);return true;
    }
    return false;
   })().finally(()=>{rosterRead=null;});
   return rosterRead;
  }
- async function routeDetail(params,{compare=true}={}){
+ async function routeDetail(params){
   if(signal.aborted||!base)return;
   detailRequest?.abort();detailRequest=new AbortController();
   const readSignal=AbortSignal.any([signal,detailRequest.signal]);
@@ -730,23 +723,7 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
   detail.setAttribute('aria-busy','true');
   try{
    await loadDetail(readSignal,selection);
-   if(readSignal.aborted||!compare)return;
-   const scopes=npcRefreshScopes({projectId,wanted:params.get('item'),selected:selection,roster:base.npcs,
-    npcTab:params.get('npcTab'),npcRefresh:params.get('npcRefresh'),mediaScopes:detailData?.mediaScopes});
-   if(!scopes.length){note('');return;}
-   const perform=async()=>{
-    if(readSignal.aborted)return;
-    note('파일 비교 중');
-    const result=await refreshNpcScopes(scopes,{post,signal:readSignal,onDownload:()=>note('동기화 중')});
-    if(readSignal.aborted)return;
-    if(result.changed&&!(await refreshRoster())&&!readSignal.aborted)await loadDetail(readSignal,selection);
-    if(readSignal.aborted)return;
-    if(result.failed)note(result.changed?'일부 파일을 갱신하지 못했습니다. 기존 사본을 표시합니다.'
-     :'파일을 갱신하지 못했습니다. 기존 사본을 표시합니다.',true);
-    else note('');
-   };
-   syncQueue=syncQueue.catch(()=>{}).then(perform);
-   await syncQueue;
+   if(!readSignal.aborted)note('');
   }catch{
    if(!readSignal.aborted){
     note('NPC 상세를 읽지 못했습니다.',true);
@@ -771,7 +748,7 @@ export async function loadNpcFolder({search,projectId,signal,request,post,submit
  }
  items.addEventListener('click',onClick,{signal});
  detail.addEventListener('click',onClick,{signal});
- query.addEventListener('input',()=>{if(base)roster(base);},{signal});
+ query.addEventListener('input',()=>{pageNumber=1;if(base)roster(base);},{signal});
  window.addEventListener('popstate',()=>{
   const url=new URL(location.href);
   if(localNpcRoute(url))void routeDetail(url.searchParams);
