@@ -232,8 +232,8 @@ test('Space ready concept and 8-direction motion use the same shared project-det
   const q=new URL(url,'http://fixture').searchParams;
   if(q.get('tab')==='concept'){
    if(q.get('file'))return Response.json({markdown:'# 세계관'});
-   const item={id:'world',label:'세계관',title:'세계관',scope:'binari/concept/sections/world'};
-   return Response.json({items:[item],item,files:[{path:'concept/sections/world/content.md',kind:'markdown'}]});
+   const item={id:'world',label:'세계관',title:'세계관',scope:'binari/concept/world'};
+   return Response.json({items:[item],item,files:[{path:'concept/world/content.md',kind:'markdown'}]});
   }
   if(q.get('tab')==='motion-presets'){
    const item={id:'idle',label:'아이들',scope:'binari/motion-presets/idle'};

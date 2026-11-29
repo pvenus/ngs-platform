@@ -77,7 +77,7 @@ function motionVariant(meta,id){
  return {kind:'2d',sourcePresetId:v.sourcePresetId,sourcePresetHash:v.sourcePresetHash};
 }
 async function findItems(root,tab,conceptIndex,conceptState,markdownIndex){
- const dirs=tab!=='motion-presets', parent=tab==='concept'?'concept/sections':dirs?'npcs':'motion-presets/presets';
+ const dirs=tab!=='motion-presets', parent=tab==='concept'?'concept':dirs?'npcs':'motion-presets/presets';
  const index=tab==='concept'?conceptIndex:tab==='npcs'?await readReplicaObject(root,tab+'/metadata.json'):null;
  // Only the published canonical Concept index defines visible categories.
  // A removed category's directory can still exist until scoped sync catches up.
@@ -182,7 +182,7 @@ export async function workspaceRead({openProject,query,authorize}){
  if(projectId!=='binari')throw missing();
  const project=await openProject(projectId);
  if(view==='selection')return {json:await motionSelectionCatalog(project)};
- const conceptIndex=project&&tab==='concept'?await readReplicaObject(project,'concept/metadata.json'):null;
+ const conceptIndex=project&&tab==='concept'?await readReplicaObject(project,'concept/meta/content.json'):null;
  if(conceptIndex&&(!Array.isArray(conceptIndex.sectionIds)||conceptIndex.sectionIds.some(id=>!itemId(id))||
     new Set(conceptIndex.sectionIds).size!==conceptIndex.sectionIds.length))throw unavailable();
  const conceptState=conceptHierarchy(conceptIndex);

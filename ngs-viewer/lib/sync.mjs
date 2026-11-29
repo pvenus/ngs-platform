@@ -2,16 +2,15 @@
 import {randomUUID} from 'node:crypto';
 import {Buffer} from 'node:buffer';
 import {setTimeout as pause} from 'node:timers/promises';
-import {createFolderMcpClient} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
+import {createFolderMcpClient,conceptItemScope,scopeContains as inFolder,orderSyncScopes} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
 import {pushProjectFiles,shareFileTransferSlot} from '../../ngs-local/sites/npcgen/build/mcp-file-sync-engine.mjs';
 import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mirror.mjs';
 
 const scope='binari', oneMiB=mirrorChunkBytes;
-const folderName=value=>typeof value==='string'&&/^[a-z][a-z0-9-]{0,63}$/u.test(value);
-const inFolder=(path,folder)=>folder===''?!path.includes('/'):path.startsWith(folder+'/');
+const folderName=value=>typeof value==='string'&&(/^[a-z][a-z0-9-]{0,63}$/u.test(value)||conceptItemScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
 const readable=(resources,folder)=>folder==='info'||folder==='cinematics'&&resources.includes('assembly')||
- resources.includes(folder)&&!['project','assembly'].includes(folder);
+ resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
 const manifestPath=folder=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
@@ -48,7 +47,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
    const groups=new Map();
    for(const item of source.files){
     if(supplied.get(item.path)===item.sha256)continue;
-    const dir=item.path.includes('/')?item.path.split('/')[0]:'';
+    const dir=folder??(item.path.includes('/')?item.path.split('/')[0]:'');
     if(!groups.has(dir))groups.set(dir,[]);
     groups.get(dir).push(item);
    }
@@ -84,13 +83,13 @@ export async function pullSpaceToObject(options){
  require(index&&Object.keys(index).sort().join(',')==='folders,projectId,resources'&&index.projectId===scope&&
   Array.isArray(index.resources)&&index.resources.includes('project')&&index.resources.length<=knownResources.size&&
   new Set(index.resources).size===index.resources.length&&index.resources.every(r=>knownResources.has(r))&&
-  Array.isArray(index.folders)&&index.folders.length<=64&&new Set(index.folders).size===index.folders.length&&
+  Array.isArray(index.folders)&&index.folders.length<=32768&&new Set(index.folders).size===index.folders.length&&
   index.folders.every(folder=>folderName(folder)&&readable(index.resources,folder)));
  const {resources}=index;
  onManifest({resources});
  const owned=await replica.call('ngs_file_sync_folders',{scope});
  require(owned?.scope===scope&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
- const folders=[...new Set([...index.folders,...owned.folders.filter(folder=>readable(resources,folder))])].sort();
+ const folders=orderSyncScopes([...index.folders,...owned.folders.filter(folder=>readable(resources,folder))]);
  folders.push(''); // Retire old metadata only after its info/ replacement was committed.
  const files=[],canonicalHeaders=new Map();
  let changed=0,removed=0;
@@ -133,7 +132,7 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
  const upload=async(args,body)=>replica.receiveWholeFile(args,body());
  const result=await pushProjectFiles({scope,folder,pds:source.pds,ngs,upload,signal,fileSlot,parallelism,onFileError});
  if(result.failed)return {...result,files:source.manifest.files.length,removed:0,changed:result.written,snapshot:null};
- const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''});
+ const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''||folder==='concept'});
  const inventory=new Map(rows.map(row=>[row.path,row.sha256]));
  require(source.manifest.files.every(row=>inventory.get(row.path)===row.sha256));
  const allowed=new Set(source.manifest.resources);

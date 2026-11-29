@@ -3,7 +3,7 @@ import {startOpsHealthReport} from './local-ops-health-report.mjs';
 import {createHash} from 'node:crypto';
 import {setTimeout as pause} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
-import {createFolderMcpClient} from './folder-mcp-client.mjs';
+import {createFolderMcpClient,conceptItemScope,orderSyncScopes} from './folder-mcp-client.mjs';
 import {DEFAULT_PROJECT_FOLDER_MCP_URL,loopbackJsonMCP} from './folder-mcp-loopback.mjs';
 import {createSpaceMachineMcp,createSpaceFileSyncUpload,spaceMachineConfiguration,fileTools} from './space-machine-mcp.mjs';
 import {validFolderPath} from './local-recursive-folders.mjs';
@@ -49,7 +49,7 @@ function senderPds(pdsUrl,signal){
 function folderNames(value,scope){
  if(!exact(value,'folders,scope')||value.scope!==scope||!Array.isArray(value.folders)||
   value.folders.length>maxEntries||new Set(value.folders).size!==value.folders.length||
-  !value.folders.every(n=>typeof n==='string'&&n!==''&&!n.includes('/')&&validFolderPath(n)))throw invalid();
+  !value.folders.every(n=>typeof n==='string'&&n!==''&&(!n.includes('/')||conceptItemScope(n))&&validFolderPath(n)))throw invalid();
  return value.folders;
 }
 async function retryRemaining(job,{scope,folder,onError,sleep,signal}){
@@ -67,7 +67,7 @@ export async function syncFolderPass({scope,pds,ngs,push,signal,sleep,onError,..
  const retry=(job,folder)=>retryRemaining(job,{scope,folder,onError,sleep,signal});
  const folders=await retry(async()=>{
   const [source,destination]=await Promise.all([pds.folders(scope),ngs('ngs_file_sync_folders',{scope})]);
-  return [...[...new Set([...folderNames(source,scope),...folderNames(destination,scope)])].sort(),''];
+  return [...orderSyncScopes([...folderNames(source,scope),...folderNames(destination,scope)]),''];
  });
  let written=0,completedFolders=0;
  for(const folder of folders??[]){

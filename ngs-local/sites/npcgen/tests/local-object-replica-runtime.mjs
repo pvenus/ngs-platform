@@ -61,7 +61,7 @@ test('actual local HTTP serves the same private object projections with no files
  const id='request.official.'+'a'.repeat(64),npc='npc.fixture';
  const files=new Map([
   ['project.json',j({name:'Object Binari'})],['icon.png',png],
-  ['concept/metadata.json',j({sectionIds:['character']})],['concept/sections/character/metadata.json',j({id:'character',title:'Fixture concept',fieldIds:[]})],
+  ['concept/meta/content.json',j({sectionIds:['character']})],['concept/character/metadata.json',j({id:'character',title:'Fixture concept',fieldIds:[]})],
   ['motion-presets/presets/walk.json',j({presetId:'walk',label:'Fixture walk'})],
   ['npcs/metadata.json',j({characterOrder:[npc]})],['npcs/'+npc+'/metadata.json',j({id:npc,name:'Fixture NPC',kind:'npc',chapters:[]})],
   ['audio/'+id+'/metadata.json',j({schemaVersion:'workflow.audio-result.v1',officialRequestId:id,projectId:'binari',kind:'bgm',

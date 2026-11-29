@@ -106,7 +106,7 @@ export async function playlist(replica,query){
  return {projectId,results};
 }
 export async function soundConcepts(replica){
- const index=await recordObject(replica,'concept/metadata.json',2*1024*1024);
+ const index=await recordObject(replica,'concept/meta/content.json',2*1024*1024);
  if(!index)unavailable();
  const hierarchy=index.document?.hierarchy,ordered=index.sectionIds;
  if(hierarchy===undefined)return {concepts:[]};
@@ -134,7 +134,7 @@ export async function soundConcepts(replica){
  const result=[];
  for(const id of ordered){
   if(!sound.has(id))continue;
-  const folder='concept/sections/'+id;
+  const folder='concept/'+id;
   let title;
   if(markdown&&Object.hasOwn(markdown,id)){
    const row=markdown[id];

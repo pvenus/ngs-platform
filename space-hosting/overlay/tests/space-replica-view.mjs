@@ -74,9 +74,9 @@ try{
  }
  await bucket.put('legacy/private.json','not a replica');
  const markdown=Buffer.from('# Sound fixture');
- await publish('concept/sections/category.audio/content.md',markdown);
- await publish('concept/sections/category.legacy/metadata.json',{id:'category.legacy',title:'Legacy sound fixture'});
- await publish('concept/metadata.json',{
+ await publish('concept/category.audio/content.md',markdown);
+ await publish('concept/category.legacy/metadata.json',{id:'category.legacy',title:'Legacy sound fixture'});
+ await publish('concept/meta/content.json',{
   sectionIds:['category.other','category.audio','category.legacy','category.archive','category.pending'],
   document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',groups:[
    {id:'group.narrative',title:'Story',categoryIds:['category.other']},

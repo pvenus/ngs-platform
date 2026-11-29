@@ -44,8 +44,8 @@ test('actual Mac MCP writer and read-only browser share dedicated SQLite + loopb
  const files=new Map([
   ['project.json',data({name:'S3 fixture'})],
   ['icon.png',Buffer.from([137,80,78,71,13,10,26,10,1])],
-  ['concept/metadata.json',data({sectionIds:['example']})],
-  ['concept/sections/example/metadata.json',data({id:'example',title:'Example',fieldIds:[]})],
+  ['concept/meta/content.json',data({sectionIds:['example']})],
+  ['concept/example/metadata.json',data({id:'example',title:'Example',fieldIds:[]})],
   ['npcs/metadata.json',data({characterOrder:[npc]})],
   ['npcs/'+npc+'/metadata.json',data({id:npc,name:'Synthetic',kind:'npc'})],
   ['motion-presets/presets/walk.json',data({presetId:'walk',label:'Walk'})],

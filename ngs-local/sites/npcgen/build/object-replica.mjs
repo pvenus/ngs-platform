@@ -2,6 +2,9 @@
 import {createHash} from 'node:crypto';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum} from './replica-whole-file-wire.mjs';
+// This module is also loaded directly by Miniflare and Space.
+const conceptItemScope=v=>typeof v==='string'&&/^concept\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
+const scopeContains=(path,scope)=>scope==='concept'?/^concept\/[^/]+$/u.test(path):!path.includes('/');
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
 const passes='ngs_replica_pass_v2',receives='ngs_replica_receive_v2',entries='ngs_replica_version_v2',resets='ngs_replica_reset_v2';
 const progressRows='ngs_replica_progress_v1',progressResults='ngs_replica_progress_item_v1';
@@ -173,7 +176,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function list(scope='',includeSize=false,rootOnly=false){
   ready();
-  if(scope!==''&&(!pathOK(scope)||rootOnly))need(false);
+  if(scope!==''&&(!pathOK(scope)||rootOnly&&scope!=='concept'))need(false);
   const subtree=scope?scope+'/':'',high=scope?scope+'0':'';
   let cursor;
   const files=new Map();
@@ -182,7 +185,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    for(const item of page.objects){
     const path=item.key.slice(legacy.length);
     if(!item.key.startsWith(legacy+subtree)||!pathOK(path))unavailable();
-    if(rootOnly&&path.includes('/'))continue;
+    if(rootOnly&&!scopeContains(path,scope))continue;
     verifiedMeta(item);
     if(item.customMetadata.removed!=='1')files.set(path,{sha256:item.customMetadata.sha256,size:item.size});
    }
@@ -192,7 +195,8 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   // Apply historical deletes as overrides. The legacy direct-file pass
   // skips whole subtrees with indexed seeks instead of scanning the project.
   const published=rootOnly?
-   (await Promise.all((await shallowPaths()).filter(path=>!path.includes('/')).map(current))).filter(Boolean):
+   (await Promise.all((scope==='concept'?await shallowPaths('concept/','concept0'):await shallowPaths())
+    .filter(path=>scopeContains(path,scope)).map(current))).filter(Boolean):
    await all(`SELECT v.path,v.sha256,v.object_key,v.size FROM ${entries} v
     JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':''} GROUP BY path) x
      ON v.path=x.path AND v.version=x.newest`,readVersion??Number.MAX_SAFE_INTEGER,...(scope?[subtree,high]:[]));
@@ -269,50 +273,54 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(fenced){await settleProgress(sync_id,false);await clearPassTransfers(sync_id);}
   }
  }
- async function shallowPaths(){
+ async function shallowPaths(prefix='',high=''){
   // The representative for a folder can be any indexed path in it, including
   // an old tombstone. Skip to the first path outside that folder each time.
   const rows=await all(`SELECT path FROM (WITH RECURSIVE roots(path) AS (
-    SELECT (SELECT min(path) FROM ${entries})
+    SELECT (SELECT min(path) FROM ${entries} WHERE path>=? AND (?='' OR path<?))
     UNION ALL
-    SELECT (SELECT min(v.path) FROM ${entries} v WHERE v.path>=
-     CASE WHEN instr(roots.path,'/')>0 THEN substr(roots.path,1,instr(roots.path,'/')-1)||'0'
+    SELECT (SELECT min(v.path) FROM ${entries} v WHERE (?='' OR v.path<?) AND v.path>=
+     CASE WHEN instr(substr(roots.path,?+1),'/')>0 THEN substr(roots.path,1,?+instr(substr(roots.path,?+1),'/')-1)||'0'
       ELSE roots.path||char(0) END) FROM roots WHERE roots.path IS NOT NULL
     LIMIT ${maxPaths+2}
-   ) SELECT path FROM roots WHERE path IS NOT NULL)`);
+   ) SELECT path FROM roots WHERE path IS NOT NULL)`,prefix,high,high,high,high,prefix.length,prefix.length,prefix.length);
   if(rows.length>maxPaths||rows.some(({path})=>!pathOK(path)))unavailable();
   return rows.map(({path})=>path);
  }
  async function topFolders(args){
   need(exact(args,'scope')&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const names=new Set();
+  async function collect(prefix){
   // Only directory prefixes are needed from original R2 entries, never object hashes.
   let cursor;
   do{
-   const page=await bucket.list({prefix:legacy,delimiter:'/',limit:1000,cursor});
+   const page=await bucket.list({prefix:legacy+prefix,delimiter:'/',limit:1000,cursor});
    for(const full of page.delimitedPrefixes??[]){
-    if(typeof full!=='string'||!full.startsWith(legacy)||!full.endsWith('/'))unavailable();
+    if(typeof full!=='string'||!full.startsWith(legacy+prefix)||!full.endsWith('/'))unavailable();
     const name=full.slice(legacy.length,-1);
-    if(!pathOK(name)||name.includes('/'))unavailable();
+    if(!pathOK(name)||(!prefix&&name.includes('/'))||(prefix&&!conceptItemScope(name)))unavailable();
     names.add(name);
    }
    if(!page.truncated)break;
    if(!page.cursor||page.cursor===cursor)unavailable();cursor=page.cursor;
   }while(true);
-  for(const path of await shallowPaths()){
-   const slash=path.indexOf('/');
+  for(const path of await shallowPaths(prefix,prefix?'concept0':'')){
+   const slash=path.indexOf('/',prefix.length);
    if(slash>=0)names.add(path.slice(0,slash));
   }
+  }
+  await collect('');
+  if(names.has('concept'))await collect('concept/');
   return {scope:project,folders:[...names].sort()};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&
-   (args.folder===undefined||args.folder===''||pathOK(args.folder)&&!args.folder.includes('/')),403,'NGS_FILE_SYNC_SCOPE_DENIED');
+   (args.folder===undefined||args.folder===''||pathOK(args.folder)&&(!args.folder.includes('/')||conceptItemScope(args.folder))),403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const syncId='ngs.sync.'+makeId(),inventoryAt=now();
   await run(`INSERT INTO ${passes}(sync_id,baseline,expiry) VALUES(?,(SELECT COALESCE(MAX(version),0) FROM ${entries}),?)`,syncId,inventoryAt+inactivity);
   try{
    await collectExpired();
-   const files=await list(args.folder??'',false,args.folder==='');
+   const files=await list(args.folder??'',false,args.folder===''||args.folder==='concept');
    if(args.folder===undefined||args.folder==='audio')await audioIndex.backfill(files,head,get);
    return {syncId,scope:project,inventoryAt,files};
   }
@@ -682,5 +690,5 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return await close(name,args.syncId);
  }
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
- return {checkpoint,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:scope=>list(scope,true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ return {checkpoint,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

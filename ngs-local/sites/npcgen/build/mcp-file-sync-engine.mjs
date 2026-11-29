@@ -5,6 +5,7 @@ import {mkdtemp,open,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
+import {conceptItemScope,scopeContains as inFolder} from './folder-mcp-client.mjs';
 import {validFolderPath} from './local-recursive-folders.mjs';
 
 const maxChunk=1024*1024,maxEntries=32768,maxActiveFiles=20;
@@ -16,8 +17,7 @@ const invalid=()=>Error('PDS_NGS_FILE_SYNC_INVALID');
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===keys;
 const pathWithin=(scope,path)=>validFolderPath(path)&&validFolderPath(scope+'/'+path);
 const digestOk=value=>typeof value==='string'&&hash.test(value);
-const topFolder=folder=>typeof folder==='string'&&folder!==''&&!folder.includes('/')&&validFolderPath(folder);
-const inFolder=(path,folder)=>folder===undefined||(folder===''?!path.includes('/'):path.startsWith(folder+'/'));
+const topFolder=folder=>typeof folder==='string'&&folder!==''&&(!folder.includes('/')||conceptItemScope(folder))&&validFolderPath(folder);
 
 function inventory(value,scope,folder){
  if(!exact(value,'files,inventoryAt,scope,syncId')||!id.test(value.syncId??'')||value.scope!==scope||
@@ -36,14 +36,14 @@ function changes(value,scope,previous,folder){
  const files=[],found=new Set(),folders=new Set();
  for(const group of value.groups){
   if(!exact(group,'files,folder')||typeof group.folder!=='string'||
-   group.folder!==''&&(!validFolderPath(group.folder)||group.folder.includes('/'))||folders.has(group.folder)||
+   group.folder!==''&&(!validFolderPath(group.folder)||group.folder.includes('/')&&!conceptItemScope(group.folder))||folders.has(group.folder)||
    folder!==undefined&&group.folder!==folder||
    !Array.isArray(group.files)||group.files.length===0)throw invalid();
   folders.add(group.folder);
   for(const row of group.files){
    if(!exact(row,'path,sha256,size')||(!pathWithin(scope,row.path)||!inFolder(row.path,folder))||!digestOk(row.sha256)||
     !Number.isSafeInteger(row.size)||row.size<0||found.has(row.path)||
-    (row.path.includes('/')?row.path.split('/')[0]:'')!==group.folder||
+    (folder===undefined?(row.path.includes('/')?row.path.split('/')[0]:''):folder)!==group.folder||
     previous.get(row.path)===row.sha256||files.length>=maxEntries)throw invalid();
    found.add(row.path);files.push(row);
   }

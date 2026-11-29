@@ -21,11 +21,11 @@ const scopedLayout=search=>{
  if(layout==='folder-list'&&search.size===1)return {discover:true};
  const folder=search.get('folder');
  need(layout==='folder'&&search.size===2&&folder!==null&&
-  (folder===''||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)));
+  (folder===''||/^(?:[a-z][a-z0-9-]{0,63}|concept\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})$/u.test(folder)));
  return {folder};
 };
 const canList=(resources,folder)=>folder==='info'||(folder==='cinematics'&&resources.includes('assembly'))||
- resources.includes(folder)&&!['project','assembly'].includes(folder);
+ resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
 
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
@@ -116,9 +116,9 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     return Response.json({projectId,resources,files:headers.filter(Boolean)},{headers:privateHeaders});
    }
    if(layout)need(canList(resources,layout.folder),403,'PROJECT_OR_RESOURCE_DENIED');
-   const inventory=layout?await replica.listWithSizes(layout.folder):await replica.listWithSizes();
+   const inventory=layout?await replica.listWithSizes(layout.folder,{rootOnly:layout.folder==='concept'}):await replica.listWithSizes();
    const files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
-    (layout?item.path.startsWith(layout.folder+'/'):!item.path.startsWith('info/')));
+    (layout?layout.folder==='concept'?/^concept\/[^/]+$/u.test(item.path):item.path.startsWith(layout.folder+'/'):!item.path.startsWith('info/')));
    if(!layout){
     // Older viewers only accept root metadata. Project new files onto their
     // old names without duplicating canonical objects or changing the grant.

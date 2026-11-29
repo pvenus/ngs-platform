@@ -22,11 +22,11 @@ function fixture(t){
   mkdirSync(dirname(join(project,path)),{recursive:true,mode:0o700});writeFileSync(join(project,path),value,{mode:0o600});
  }
  add('project.json',{name:'Binari'});
- add('concept/metadata.json',{sectionIds:[itemId,'archive'],document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',
+ add('concept/meta/content.json',{sectionIds:[itemId,'archive'],document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',
   groups:[{id:'group.sound',title:'Sound',categoryIds:[itemId]}],archivedCategoryIds:['archive']}},
   _markdownSections:{[itemId]:{mode:'authored',priority:1,sha256:hash(content),title:'Tone'}}});
- add('concept/sections/tone/content.md',content);
- add('concept/sections/archive/metadata.json',{id:'archive',title:'Unpublished'});
+ add('concept/tone/content.md',content);
+ add('concept/archive/metadata.json',{id:'archive',title:'Unpublished'});
  add('npcs/da/metadata.json',{id:'da',name:'Dajeong',activePortraitId:name,portraits:[{assetId:name}]});
  add('npcs/da/assets/'+name,logo);
  add('motion-presets/presets/'+motionId+'.json',{presetId:motionId,label:'Walk',posePreset:'idle',
@@ -64,7 +64,7 @@ const request=(query,auth=true)=>new Request('https://fixture.invalid/api/projec
 test('all project tabs and authorized files use identical DTOs from disk and hosted replica',async t=>{
  const {root,space,asset,clip,prefixes}=fixture(t);
  for(const query of [
-  'tab=concept','tab=concept&item=tone','tab=concept&item=tone&file=concept/sections/tone/content.md','tab=npcs',
+  'tab=concept','tab=concept&item=tone','tab=concept&item=tone&file=concept/tone/content.md','tab=npcs',
   'tab=npcs&item=da','tab=npcs&item=da&file='+asset,'tab=motion-presets','tab=motion-presets&item=walk',
   'tab=motion-presets&item=walk&file='+clip,
  ]){
@@ -92,7 +92,7 @@ test('ungranted visitors cannot run storage reads, and files outside selected as
  for(const string of [
   query+'&item=archive',
   query+'&item=tone&file=audio/'+official+'/metadata.json',
-  query+'&item=tone&file=concept/sections/archive/metadata.json',
+  query+'&item=tone&file=concept/archive/metadata.json',
  ])assert.equal((await spaceWorkspaceReadResponse(request(string),space,{authorize:async()=>true})).status,404);
 });
 test('one registry declares workspace routes and the view cannot import either storage engine',()=>{

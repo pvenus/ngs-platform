@@ -123,3 +123,41 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  assert.equal((await project(old.replica,freshOld.snapshot)).name,'비나리');
  assert.ok(full>0);
 });
+
+test('master concept item scopes list independently and publish their catalog last',{skip:!installed},async t=>{
+ const {orderSyncScopes,scopeContains}=await import('../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs');
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-concept-r2-'));
+ const {replica,close}=await openViewerReplica(join(sandbox,'replica'),{create:true});
+ t.after(async()=>{try{await close();}finally{await rm(sandbox,{recursive:true,force:true});}});
+ const current=new Map([['concept/metadata.json',Buffer.from('{}')],['concept/sections/world/content.md',Buffer.from('Old')],
+  ['concept/character/content.md',Buffer.from('Character')],['concept/meta/content.json',Buffer.from('{}')],
+  ['concept/world/content.md',Buffer.from('World')]]);
+ const folders=()=>[...new Set([...current.keys()].map(path=>path.split('/').slice(0,path.split('/').length===2?1:2).join('/')))];
+ let scopeCalls=[];
+ const remote=async path=>{
+  const u=new URL(path,'https://fixtures.invalid');
+  const layout=u.searchParams.get('layout'),folder=u.searchParams.get('folder');
+  if(layout==='folder-list')return {status:200,bytes:Buffer.from(JSON.stringify({projectId:'binari',resources:['project','concept'],folders:folders()}))};
+  if(layout==='folder'){
+   scopeCalls.push(folder);
+   const files=[...current].filter(([p])=>scopeContains(p,folder)).map(([path,data])=>({path,sha256:digest(data),size:data.length}));
+   return {status:200,bytes:Buffer.from(JSON.stringify({projectId:'binari',resources:['project','concept'],files}))};
+  }
+  const key=u.searchParams.get('path'),data=current.get(key),offset=Number(u.searchParams.get('offset'));
+  return {status:200,bytes:data.subarray(offset),fileSize:String(data.length),fileSha256:digest(data),fileOffset:String(offset)};
+ };
+ const sync=()=>pullSpaceToObject({replica,remote,parallelism:1,folderMode:true,sleep:()=>{throw Error('failed folder')}});
+ await sync();
+ assert.deepEqual((await replica.call('ngs_file_sync_folders',{scope:'binari'})).folders,
+   ['concept','concept/character','concept/meta','concept/sections','concept/world']);
+ assert.ok(scopeCalls.lastIndexOf('concept/world')<scopeCalls.indexOf('concept/meta'));
+ scopeCalls=[];
+ current.delete('concept/metadata.json');current.delete('concept/sections/world/content.md');
+ const complete=await sync();
+ assert.equal(complete.failed,0);assert.equal(complete.removed,2);
+ assert.deepEqual((await replica.list('concept')).map(v=>v.path),[...current.keys()].sort());
+ const unchanged=await sync();
+ assert.equal(unchanged.written,0);
+ assert.deepEqual(orderSyncScopes(['cinematics','concept/world','concept/meta','concept','info']),
+  ['cinematics','concept','concept/world','concept/meta','info']);
+});
