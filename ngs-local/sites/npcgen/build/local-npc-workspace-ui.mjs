@@ -2,10 +2,8 @@ import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mj
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
-import {animationRegenerateType,motionSelectionOf,npcAnimationRegenerateRequest,
+import {animationGenerateType,animationRegenerateType,motionSelectionOf,npcAnimationNamedRequest,npcAnimationRegenerateRequest,
  npcPublishedMotionLabel,validNpcAnimationTarget,portraitRegenerateType,portraitRegenerateSchema,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
-
-import * as npcMotionContract from './npc-motion-selection.mjs';
 
 /* Only the typed NPC read model is used here; no generic files or legacy transport. */
 function nodeOf(tag,className,text){
@@ -420,7 +418,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
  trigger.addEventListener('click',()=>{
   if(!mounted)return;
   const controller=new AbortController(),modal=nodeOf('dialog','npc-one-stop-dialog');
-  const intake=intakes.get(npc.id)??createNpcOneStopIntake(submit,{requestType:expansionFlow?(npcMotionContract.animationGenerateType??'npc.animation.generate'):animationRegenerateType});
+  const intake=intakes.get(npc.id)??createNpcOneStopIntake(submit,{requestType:expansionFlow?animationGenerateType:animationRegenerateType});
   const title=nodeOf('h2','','애니메이션 신규 생성'),head=nodeOf('header'),close=nodeOf('button','','닫기');
   title.id='npc-animation-request-heading';modal.setAttribute('aria-labelledby',title.id);
   close.type='button';head.append(title,close);
@@ -460,10 +458,12 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
    for(const [id,input] of nameInputs){
     input.parentElement.hidden=!selected.has(id);input.disabled=!selected.has(id)||busy||!confirmed||intake.waitingConfirmation;
    }
-   const missingName=expansionFlow&&[...selected.keys()].some(id=>!namesByPreset.get(id)?.trim());
-   close.disabled=busy;send.disabled=busy||intake.accepted||(!intake.waitingConfirmation&&(!confirmed||!selected.size||missingName));
+   const selectedNames=[...selected.keys()].map(id=>namesByPreset.get(id)?.trim().normalize('NFC').toLowerCase());
+   const missingName=expansionFlow&&selectedNames.some(name=>!name);
+   const duplicateName=expansionFlow&&!missingName&&new Set(selectedNames).size<selectedNames.length;
+   close.disabled=busy;send.disabled=busy||intake.accepted||(!intake.waitingConfirmation&&(!confirmed||!selected.size||missingName||duplicateName));
    send.textContent=busy?'접수 중…':intake.waitingConfirmation?'같은 접수 다시 확인':'생성 요청';
-   count.textContent=selected.size+'개 선택';
+   count.textContent=selected.size+'개 선택'+(duplicateName?' · 이름은 서로 달라야 합니다.':'');
   }
   function dismiss(restore=true){
    if(closed)return;closed=true;controller.abort();if(modal.open)modal.close();modal.remove();
@@ -479,7 +479,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
     const receipt=await intake.send(()=>{
      const row=confirmedPortrait();
      const pin=row?{sourceId:row.sourceId,sourceSha256:row.sourceSha256,officialRequestId:row.officialRequestId}:undefined;
-     return pin?npcMotionContract.npcAnimationNamedRequest(npc.id,[...selected.values()],pin,namesByPreset):
+     return pin?npcAnimationNamedRequest(npc.id,[...selected.values()],pin,namesByPreset):
       npcAnimationRegenerateRequest(npc.id,[...selected.values()],rows??[],poseSelectionV2Enabled,pin);
     });
     if(receipt)intakes.delete(npc.id);
@@ -514,7 +514,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
      item.append(box,nodeOf('span','',row.label+' · '+row.presetId));group.append(item);
      if(expansionFlow){
       const name=nodeOf('input'),nameLabel=nodeOf('label','npc-animation-name-field');
-      name.type='text';name.required=true;name.maxLength=120;name.placeholder=row.label+' 애니메이션 이름';
+      name.type='text';name.required=true;name.maxLength=100;name.placeholder=row.label+' 애니메이션 이름';
       name.setAttribute('aria-label',row.label+' 애니메이션 이름');nameLabel.hidden=true;
       nameLabel.append(nodeOf('span','','애니메이션 이름'),name);nameInputs.set(row.presetId,name);
       name.addEventListener('input',()=>{namesByPreset.set(row.presetId,name.value.trim());update();});
