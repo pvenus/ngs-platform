@@ -150,6 +150,6 @@ test('negotiated folder index exposes only granted scopes; checked folder manife
  assert.deepEqual((await item.json()).files,rows.slice(1,2));
  const root=await viewer('/api/viewer/manifest?layout=folder&folder=',{replica});
  assert.deepEqual((await root.json()).files,[]);
- assert.deepEqual(requests.slice(0,2),[['ngs_file_sync_folders',{scope:'binari'}],['list','npcs']]);
- assert.deepEqual(requests.slice(2).map(x=>x[1]).sort(),['icon.png','info/icon.png','info/project.json','project.json']);
+ assert.deepEqual(requests.slice(0,3),[['ngs_file_sync_folders',{scope:'binari'}],['list','npcs'],['list','npcs/npc.abc']]);
+ assert.deepEqual(requests.slice(3).map(x=>x[1]).sort(),['icon.png','info/icon.png','info/project.json','project.json']);
 });
