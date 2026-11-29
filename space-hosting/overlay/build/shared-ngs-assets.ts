@@ -33,6 +33,7 @@ import propWorkspace from "../ngs-local/sites/npcgen/build/prop-workspace-ui.mjs
 import propContract from "../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs?raw";
 import workspace from "../ngs-local/sites/npcgen/build/local-npc-workspace-ui.mjs?raw";
 import namedPortraitUi from "../ngs-local/sites/npcgen/build/named-portrait-ui.mjs?raw";
+import eightPortraitContract from "../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs?raw";
 import namedPortraitContract from "../ngs-local/sites/npcgen/build/named-portrait-contract.mjs?raw";
 import oneStop from "../ngs-local/sites/npcgen/build/local-npc-one-stop-ui.mjs?raw";
 import motionSelection from "../ngs-local/sites/npcgen/build/npc-motion-selection.mjs?raw";
@@ -84,6 +85,7 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/prop-workspace-contract.mjs",{type:javascript,body:propContract}],
  ["/local-npc-workspace-ui.mjs", {type: javascript, body: workspace}],
  ["/named-portrait-ui.mjs", {type: javascript, body: namedPortraitUi}],
+ ["/portrait-eight-contract.mjs", {type: javascript, body: eightPortraitContract}],
  ["/named-portrait-contract.mjs", {type: javascript, body: namedPortraitContract}],
  ["/local-npc-one-stop-ui.mjs", {type: javascript, body: oneStop}],
  ["/npc-motion-selection.mjs", {type: javascript, body: motionSelection}],

@@ -113,7 +113,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v3';
+const detailCacheView='npc-workspace.native-dynamic.v4';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -242,14 +242,27 @@ function namedPicture(npc,key){
  if(!/^[a-z0-9][a-z0-9_-]{0,47}$/u.test(key)||!mediaAsset(entry?.assetId,'.png')||typeof entry.name!=='string'||!entry.name.trim())return null;
  return {asset:entry.assetId,path:'npcs/'+npc.id+'/assets/portraits/'+key+'/image.png',ext:'.png',name:entry.name};
 }
+function eightSourcePicture(npc,id){
+ if(typeof id!=='string')return null;
+ if(id.startsWith('standard-'))return picture(npc,id.slice(9),'portrait');
+ if(id.startsWith('named-'))return namedPicture(npc,id.slice(6));
+ return null;
+}
+function eightPicture(npc,source,d){
+ if(!direction.includes(d))return null;
+ const center=eightSourcePicture(npc,source),item=npc.portraitEightWay?.[source]?.[d];
+ if(!center||item?.sourceSha256!==center.asset.slice(0,64)||!mediaAsset(item?.assetId,'.png'))return null;
+ return {asset:item.assetId,path:'npcs/'+npc.id+'/assets/portraits/eight-way/'+source+'/'+d+'.png',ext:'.png'};
+}
 async function detail(project,npc,markPartial){
  const np=npc.id,[planning,materialized]=await Promise.all([planningDocuments(project,npc,markPartial),mediaInventory(project,np)]);
- const portraits=[],portraitReferences=[];
+ const portraits=[],portraitReferences=[],eightWayReferences=[];
  for(const key of Object.keys(npc.namedPortraits??{})){
   const binding=namedPicture(npc,key),locator='named-portrait/'+key;
   if(!materialized(binding)){markPartial();continue;}
   const reference={key,name:binding.name,assetId:binding.asset,url:url(np,locator,binding)};
   portraitReferences.push(reference);
+  eightWayReferences.push({id:'named-'+key,name:reference.name,sha256:binding.asset.slice(0,64)});
   portraits.push({id:locator,label:binding.name,posePreset:'named-'+key,portraitKey:key,portraitName:binding.name,
    referenceType:'portrait',direction:'center',url:reference.url});
  }
@@ -257,8 +270,19 @@ async function detail(project,npc,markPartial){
   const locator=['portrait',pos,ref].join('/');
   const binding=picture(npc,pos,ref);
   if(npc.portraitSets?.[pos]?.[portraitSlots[ref]]&&!materialized(binding))markPartial();
+  if(materialized(binding)&&ref==='portrait')
+   eightWayReferences.push({id:'standard-'+pos,name:pos==='idle'?'아이들':poseLabel[pos],sha256:binding.asset.slice(0,64)});
   if(materialized(binding))portraits.push({id:locator,label:poseLabel[pos]+' '+portraitLabel[ref],
    posePreset:pos,referenceType:ref,url:url(np,locator,binding)});
+ }
+ for(const source of eightWayReferences)for(const d of direction){
+  const binding=eightPicture(npc,source.id,d);
+  if(!binding)continue;
+  if(!materialized(binding)){markPartial();continue;}
+  const locator=['eight-way',source.id,d].join('/');
+  const pos=source.id.startsWith('standard-')?source.id.slice(9):source.id;
+  portraits.push({id:locator,label:source.name+' '+d.toUpperCase(),posePreset:pos,portraitName:source.name,
+   referenceType:'portrait',direction:d,url:url(np,locator,binding)});
  }
  for(const [pos,ref,d] of tokens(npc.poseViewKeys,3)){
   const locator=['pose',pos,ref,d].join('/');
@@ -291,11 +315,12 @@ async function detail(project,npc,markPartial){
   });
   return directions.length?[{posePreset:pos,presetId:preset,directions}]:[];
  })).flat();
- return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,animations,frameSets:await nativeFrameSets(project,npc,frameSets,materialized,markPartial)};
+ return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,animations,frameSets:await nativeFrameSets(project,npc,frameSets,materialized,markPartial)};
 }
 async function media(project,npc,locator,sha256,mediaCache=false){
  const fields=locator.split('/'),[kind,pos,a,b,c,d]=fields;
  let source;
+ if(kind==='eight-way'&&fields.length===3)source=eightPicture(npc,pos,a);
  if(kind==='named-portrait'&&fields.length===2)source=namedPicture(npc,pos);
  if(kind==='portrait'&&fields.length===3)source=picture(npc,pos,a);
  if(kind==='pose'&&fields.length===4&&tokens(npc.poseViewKeys,3).some(k=>k.join('/')===pos+'/'+a+'/'+b))source=await view(project,npc,pos,a,b);

@@ -143,9 +143,11 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-portrait-compass-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}
 .npc-portrait-compass-heading h4{margin:0;color:var(--primary);font-size:.94rem}
 .npc-portrait-reference{max-width:50%;padding:4px 7px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--primary);font:inherit;font-size:.8rem}
-.npc-portrait-compass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:680px}
-.npc-portrait-compass .npc-portrait-art{height:clamp(64px,16vw,155px);min-height:0;overflow:hidden}
-.npc-portrait-compass .npc-portrait-direction img{width:100%;height:100%;min-height:0;object-fit:contain}
+.npc-portrait-actions{display:flex;gap:8px;flex:0 0 auto}
+.npc-portrait-compass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
+.npc-portrait-compass .npc-portrait-direction{min-width:0}
+.npc-portrait-compass .npc-portrait-art{width:100%;height:auto;aspect-ratio:2/3;min-height:0;overflow:hidden}
+.npc-portrait-compass .npc-portrait-direction img{width:100%;height:100%;min-height:0;max-height:none;object-fit:contain}
 .npc-portrait-compass .npc-portrait-direction.empty .npc-portrait-art{background:#f1f1e9}
 .npc-portrait-compass [data-direction=center]{border-color:#aebb9e}
 .npc-portrait-compass[data-reference-type=pixel] img{image-rendering:pixelated}
