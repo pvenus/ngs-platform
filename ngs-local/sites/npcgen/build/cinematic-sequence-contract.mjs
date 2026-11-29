@@ -1,6 +1,9 @@
 import {MASTER_FPS,validCinematicPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicId,cinematicHash,cinematicMotion} from './cinematic-contract.mjs';
 export const cinematicSequenceType='cinematic.sequence.generate';
+export const backgroundAnimationUpscaleType='background.animation.upscale', backgroundAnimationUpscaleSchema='ngs.background-animation-upscale.v1';
+export const validBackgroundAnimationUpscale=p=>p?.schemaVersion===backgroundAnimationUpscaleSchema&&
+ validCinematicUpscale({...p,schemaVersion:cinematicUpscaleSchema});
 export const cinematicUpscaleType='cinematic.sequence.upscale';
 export const cinematicUpscaleSchema='ngs.cinematic-sequence-upscale.v1';
 export const validCinematicUpscale=p=>exact(p,['schemaVersion','projectId','sequenceId','sourceSha256','expectedRevision','playback'])&&
@@ -14,7 +17,7 @@ export const cinematicSequencePrefix='cinematics/sequences';
 export const cinematicSequenceFrameLimit=4*1024*1024;
 export const backgroundQhdWidth=2560,backgroundQhdHeight=1440,backgroundQhdPngLimit=16*1024*1024;
 export const isBackgroundQhd=(width,height)=>width===backgroundQhdWidth&&height===backgroundQhdHeight;
-export const sequenceFrameByteLimit=sequence=>sequence?.group&&sequence.upscale?.finalGeometry?backgroundQhdPngLimit:cinematicSequenceFrameLimit;
+export const sequenceFrameByteLimit=sequence=>sequence?.group&&(sequence.upscale?.finalGeometry||sequence.upscale?.sourceSequenceId)?backgroundQhdPngLimit:cinematicSequenceFrameLimit;
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 export function validCinematicSequencePayload(p){
  if(p?.schemaVersion===cinematicSequenceNamedSchema)
@@ -39,7 +42,11 @@ export function validCinematicSequenceResult(m){
  const finalized=compact&&u?.sourceWidth===512&&u?.sourceHeight===288&&
   exact(output,['method','width','height'])&&output.method==='uniform-resize-v1'&&
   isBackgroundQhd(output.width,output.height)&&m.width===output.width&&m.height===output.height;
- const dimensions=upscale?(grouped||cinematicId(u?.sourceSequenceId)&&u.sourceSequenceId!==m.officialRequestId)&&exact(u,['model','scale','sourceWidth','sourceHeight',...(derived?['sourceSequenceId']:[]),...(hasCorrection?['pixelCorrection']:[]),...(final?['finalGeometry']:[])])&&
+ const backgroundDerivative=grouped&&Object.hasOwn(u??{},'sourceSequenceId');
+ const dimensions=backgroundDerivative?exact(u,['model','scale','sourceWidth','sourceHeight','sourceSequenceId'])&&
+  m.group?.requestId===m.officialRequestId&&cinematicId(u.sourceSequenceId)&&u.sourceSequenceId!==m.officialRequestId&&
+  u.model==='seedvr2-7b-fp16'&&u.scale===2&&[u.sourceWidth,u.sourceHeight].every(n=>Number.isInteger(n)&&n>=128&&n<=2560)&&
+  u.sourceWidth*9===u.sourceHeight*16&&m.width===2*u.sourceWidth&&m.height===2*u.sourceHeight:upscale?(grouped||cinematicId(u?.sourceSequenceId)&&u.sourceSequenceId!==m.officialRequestId)&&exact(u,['model','scale','sourceWidth','sourceHeight',...(derived?['sourceSequenceId']:[]),...(hasCorrection?['pixelCorrection']:[]),...(final?['finalGeometry']:[])])&&
   (!reduced||hasCorrection)&&
   (!hasCorrection||m.group?.variant==='pixel'&&exact(c,['method','upscaledFramesSha256',...(reduced?['downscale']:[])])&&
    c.method==='reference-palette-v1'&&cinematicHash(c.upscaledFramesSha256)&&(!reduced||c.downscale===2))&&
@@ -152,7 +159,7 @@ export const validBackgroundAnimation=p=>exact(p,['schemaVersion','projectId','b
  (p.schemaVersion!==legacyBackgroundAnimationSchema||p.playback.durationFrames===264);
 export const validBackgroundAnimationGroup=g=>exact(g,['requestId','variant','backgroundSha256'])&&
  cinematicId(g.requestId)&&['cinematic','spiritual','pixel'].includes(g.variant)&&cinematicHash(g.backgroundSha256);
-export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,cinematicSequencesRemoveType]);
+export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,backgroundAnimationUpscaleType,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,cinematicSequencesRemoveType]);
 
 export const cinematicCropType='cinematic.source.crop',cinematicCropSchema='ngs.cinematic-source-crop.v1';
 export const validCinematicGeometry=(w,h)=>[w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=4096)&&w*h<=8388608;

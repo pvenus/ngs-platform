@@ -127,11 +127,11 @@ async function readGroups(p,backgroundSha256){
   if(!validBackgroundLoopPlayback(m.playback))return null; // Superseded one-shot previews stay stored but are not offered as backgrounds.
   const {group}=m;
   if(!validCinematicSequenceResult(m)||m.officialRequestId!==name||
-     name!==await publicationId(group.requestId,'background_animation_'+group.variant))throw replicaUnavailable();
+     name!==(m.upscale?.sourceSequenceId?group.requestId:await publicationId(group.requestId,'background_animation_'+group.variant)))throw replicaUnavailable();
   const info=await p.head(sequenceRoot+'/'+name+'/manifest.json');
-  return {group,id:name,sourceSha256:m.sourceSha256,modifiedAtMs:info?.modifiedAtMs??0};
+  return {group,id:name,sourceSha256:m.sourceSha256,derivative:Boolean(m.upscale?.sourceSequenceId),modifiedAtMs:info?.modifiedAtMs??0};
  })))if(item){
-  const entry=groups.get(item.group.requestId)??{requestId:item.group.requestId,variants:{},modifiedAtMs:0};
+  const entry=groups.get(item.group.requestId)??{requestId:item.group.requestId,variants:{},modifiedAtMs:0,...(item.derivative?{upscaled:true}:{})};
   entry.variants[item.group.variant]={id:item.id,sourceSha256:item.sourceSha256};
   entry.modifiedAtMs=Math.max(entry.modifiedAtMs,item.modifiedAtMs);groups.set(entry.requestId,entry);
  }

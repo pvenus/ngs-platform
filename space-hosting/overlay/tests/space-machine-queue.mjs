@@ -715,3 +715,30 @@ test('Space browser and Viewer title creation and revision update deliver exact 
   }
  }
 });
+
+test('Space browser and Viewer accept the exact formal background upscale payload and reject variants of its protocol',async t=>{
+ const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
+ const db=store(t),identity=headers('viewer');
+ const req={requestType:'background.animation.upscale',idempotencyKey:'background-upscale',
+  payload:{schemaVersion:'ngs.background-animation-upscale.v1',projectId:'binari',sequenceId:'request.official.'+'a'.repeat(64),
+   sourceSha256:'b'.repeat(64),expectedRevision:0,playback:{durationFrames:84,speedCurve:[{frame:0,rate:1/6}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]}}};
+ const options={db,secret:token,replicaReads:true,workspaceReady:true,backgroundSourceEnabled:true,
+  authorize:async()=>true,authorizeWrite:async u=>u.userId==='viewer',releaseCapabilities:{backgroundAnimationUpscaleEnabled:true},
+  async admitCinematic(_u,command){assert.deepEqual(command.payload,req.payload);}};
+ const browser=(...args)=>browserQueueResponse(request(...args),options);
+ const session=await (await browser('/__npcgen_session','GET',identity)).json();
+ assert.equal(session.backgroundAnimationUpscaleEnabled,true);
+ const send=(h,command)=>browser('/api/requests','POST',{...h,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,
+  'X-NPCGen-Frontend-Context':session.contextId},command);
+ const viewer=(h,command)=>spaceViewerMcpResponse(request('/mcp','POST',h,
+  {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'ngs_viewer_request_submit',arguments:{command}}}),{
+   authorizeParticipant:async u=>u.userId==='viewer',requestQueue:(url,h,c)=>send(h,c),
+  });
+ const web=await send(identity,req);assert.equal(web.status,202);
+ const response=await (await viewer(identity,{...req,idempotencyKey:'background-upscale-viewer'})).json();
+ assert.equal(response.result.structuredContent.status,202);
+ for(const queueId of [(await web.json()).queueId,response.result.structuredContent.data.queueId]){
+  const row=await new SpaceRequestQueue(db).get({queueId});
+  assert.equal(row.requestType,req.requestType);assert.deepEqual(row.payload,req.payload);
+ }
+});

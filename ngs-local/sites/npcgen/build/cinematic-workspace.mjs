@@ -1,4 +1,4 @@
-import {cinematicUpscaleType,validCinematicUpscale,cinematicSequencePrefix,cinematicSequenceFramePath,sequenceFrameByteLimit,cinematicSequenceType,cinematicPlaybackUpdateType,
+import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicUpscaleType,validCinematicUpscale,cinematicSequencePrefix,cinematicSequenceFramePath,sequenceFrameByteLimit,cinematicSequenceType,cinematicPlaybackUpdateType,
  validCinematicSequencePayload,validCinematicSequenceResult,validCinematicPlaybackUpdate,validCinematicPlaybackState,
  cinematicCropType,validCinematicCrop,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSequencesRemoveType,cinematicArchivePath,validCinematicSourceGenerate,validCinematicSourceResult,
  validCinematicSequencesRemove,validCinematicArchive,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
@@ -82,7 +82,7 @@ async function getSequence(p,id,{timeline=true,catalog}={}){
 }
 export async function admitCinematicRequest({command,openProject,authorize}){
  const p=command?.payload,type=command?.requestType;
- const validator=type===cinematicUpscaleType?validCinematicUpscale:type===backgroundAnimationType?validBackgroundAnimation:type===cinematicSequenceType?validCinematicSequencePayload:
+ const validator=type===backgroundAnimationUpscaleType?validBackgroundAnimationUpscale:type===cinematicUpscaleType?validCinematicUpscale:type===backgroundAnimationType?validBackgroundAnimation:type===cinematicSequenceType?validCinematicSequencePayload:
   type===cinematicPlaybackUpdateType?validCinematicPlaybackUpdate:type===backgroundSourceType?validBackgroundRequest:type===backgroundPixelType?validBackgroundPixelRequest:type===cinematicCropType?validCinematicCrop:type===cinematicSourceGenerateType?validCinematicSourceGenerate:
   type===cinematicSequencesRemoveType?validCinematicSequencesRemove:validCinematicPayload;
  if(!validator(p))throw failure('NGS_CINEMATIC_PAYLOAD_INVALID',400);
@@ -98,7 +98,7 @@ export async function admitCinematicRequest({command,openProject,authorize}){
   for(const id of p.sequenceIds)if(!await getSequence(storage,id,{timeline:false,catalog}))throw missing();
   return;
  }
- if(type===cinematicUpscaleType){
+ if(type===cinematicUpscaleType||type===backgroundAnimationUpscaleType){
   // The shared PDS validates exact input existence and revision. Intake checks shape only.
   if(!storage)throw replicaUnavailable();return;
  }

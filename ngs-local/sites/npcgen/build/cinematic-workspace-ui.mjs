@@ -1,7 +1,7 @@
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
-import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
+import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBackgroundAnimationUpscale,cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
  backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
@@ -347,7 +347,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  }
 }
 
-export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,enabled,pixelEnabled,animationEnabled,deleteItem}){
+export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,enabled,pixelEnabled,animationEnabled,animationUpscaleEnabled,deleteItem}){
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
  const routeSignal=signal,storageKey='ngs:background-roster:v1:'+projectId,searchKey=storageKey+':query';
  const plainClick=event=>!(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey);
@@ -525,12 +525,12 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  }
  const urlForCine=values=>cinematicPath+'?'+new URLSearchParams({projectId,...values});
  async function loadTrack(group,[variant,result]){
-  const {sequence,playback}=await request(urlForCine({sequence:result.id}));
+  const {sequence,playback,revision}=await request(urlForCine({sequence:result.id}));
   const proof=sequence?.group;
   if(!validCinematicSequenceResult(sequence)||!validBackgroundLoopPlayback(playback)||sequence.officialRequestId!==result.id||
      sequence.sourceSha256!==result.sourceSha256||proof?.requestId!==group.requestId||proof?.variant!==variant||
      proof?.backgroundSha256!==selected.sha256)throw Error('BACKGROUND_ANIMATION_INVALID');
-  return {label:labels[variant],manifest:{...sequence,playback},frameUrl:i=>urlForCine({sequence:result.id,frame:i})};
+  return {label:labels[variant],manifest:{...sequence,playback},revision,frameUrl:i=>urlForCine({sequence:result.id,frame:i})};
  }
  const publishedResults=group=>Object.entries(group.variants??{}).filter(([variant,value])=>
   variants[variant]?.sha256===value?.sourceSha256&&cinematicId(value?.id));
@@ -566,7 +566,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  try{
   const response=await request(url({groups:selected.sha256}));
   groups=(Array.isArray(response.groups)?response.groups:[]).filter(group=>cinematicId(group.requestId)&&publishedResults(group).length)
-   .map(group=>({...group,id:group.requestId,title:group.name??group.title??'애니메이션 '+short(group.requestId)}));
+   .map(group=>({...group,id:group.requestId,title:group.name??group.title??(group.upscaled?'업스케일링 2× ':'애니메이션 ')+short(group.requestId)}));
  }catch{
   if(!signal.aborted)player.append(make('p','애니메이션 목록을 읽지 못했어요.','meta error'));return;
  }
@@ -612,6 +612,16 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   try{
    const tracks=await Promise.all(results.map(entry=>loadTrack(group,entry)));
    playbackSignal.throwIfAborted();player.replaceChildren();
+   if(animationUpscaleEnabled&&typeof submit==='function')for(const {label,manifest,revision} of tracks){
+    if(manifest.upscale?.sourceSequenceId||manifest.width*9!==manifest.height*16)continue;
+    const payload={schemaVersion:backgroundAnimationUpscaleSchema,projectId,sequenceId:manifest.officialRequestId,
+     sourceSha256:manifest.sourceSha256,expectedRevision:revision,playback:manifest.playback};
+    if(validBackgroundAnimationUpscale(payload))playerTools.append(toolbarIcon(action(null,()=>{
+     requestForm(detail,{caption:label+' 배경 애니메이션 2× 업스케일링',signal:playbackSignal,
+      send:queueAction(submit,backgroundAnimationUpscaleType),notice,isValid:validBackgroundAnimationUpscale,makePayload:()=>payload,
+      body:form=>form.append(make('p','16:9 비율, 프레임 순서와 왕복 재생을 유지한 2× 버전을 만들어요. 원본은 그대로 유지해요.','meta'))});
+    },playbackSignal,'prop-control category-roster-icon'),label+' 업스케일링 요청','M12 17V4m-5 5 5-5 5 5M5 16v4h14v-4'));
+   }
    await mountBackgroundAnimationPair(player,tracks,{signal:playbackSignal,autoplay:true});
   }catch{if(!playbackSignal.aborted)player.replaceChildren(make('p','이 요청의 애니메이션을 재생할 수 없어요.','meta error'));}
  }
