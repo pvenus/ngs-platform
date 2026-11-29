@@ -74,8 +74,8 @@ export async function pullSpaceToObject(options){
  const {replica,remote,signal,onManifest=()=>{},sleep=pause}=options;
  const endpoint='/api/viewer/manifest?layout=folder-list';
  let response,catalogScopes=false;
- for(const option of ['catalogScopes','motionPresetScopes','']){
-  try{response=await remote(endpoint+(option?'&'+option+'=1':''),{signal});}
+ for(const option of ['catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
+  try{response=await remote(endpoint+(option?'&'+option:''),{signal});}
   catch(error){
    signal?.throwIfAborted();
    if(!option||error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
@@ -83,7 +83,7 @@ export async function pullSpaceToObject(options){
   }
   // Only the read-only discovery probe may fall back for an old transport.
   if(option&&(!response||[400,404].includes(response.status)))continue;
-  catalogScopes=option==='catalogScopes';
+  catalogScopes=option==='catalogScopes=2'?2:option==='catalogScopes=1';
   break;
  }
  if(!response||[400,404].includes(response.status))return pullObjectSlice(options);
@@ -98,8 +98,8 @@ export async function pullSpaceToObject(options){
  const {resources}=index;
  onManifest({resources});
  const motion=index.folders.includes('motion-presets/meta');
- const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:true});
- require(owned?.scope===scope&&(!motion||owned.catalogScopes===true)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
+ const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:2});
+ require(owned?.scope===scope&&(!motion||owned.catalogScopes===2)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
  const folders=orderSyncScopes(catalogSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
   {motionPresetScopes:motion,catalogScopes}));
  folders.push(''); // Retire old metadata only after its info/ replacement was committed.

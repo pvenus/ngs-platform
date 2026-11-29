@@ -346,3 +346,17 @@ test('negotiated cinematic and UI catalog scopes keep unrelated roots and precis
  assert.equal(scopeContains('cinematics/sequence-archive.json','cinematics/@root'),true);
  assert.equal(scopeContains('cinematics/scenes/s1/metadata.json','cinematics/@root'),false);
 });
+
+test('catalog v2 isolates background items and keeps v1 cinematic and prop replicas unchanged',async()=>{
+ const {catalogSyncScopes,orderSyncScopes,scopeContains,nestedCatalogScope}=await import('../build/folder-mcp-client.mjs');
+ const bg='cinematics/backgrounds',id='a'.repeat(64);
+ const source=['audio','cinematics','cinematics/meta',bg,bg+'/'+id,bg+'/sequences',bg+'/meta','props','props/lantern','props/meta'];
+ const destination=['audio','cinematics','cinematics/meta',bg,'props'];
+ assert.deepEqual(orderSyncScopes(catalogSyncScopes(source,destination,{catalogScopes:2})),
+  ['audio',bg+'/'+id,bg+'/sequences',bg+'/meta',bg+'/@root','cinematics/meta','cinematics/@root','props/lantern','props/meta']);
+ assert.deepEqual(orderSyncScopes(catalogSyncScopes(source,destination,{catalogScopes:true})),['audio','cinematics/meta','cinematics/@root']);
+ assert.equal(nestedCatalogScope(bg+'/'+id),true);
+ assert.equal(nestedCatalogScope(bg+'/unsafe-owner'),false);
+ assert.equal(scopeContains(bg+'/'+id+'.json',bg+'/@root'),true);
+ assert.equal(scopeContains(bg+'/'+id+'/source.json',bg+'/@root'),false);
+});

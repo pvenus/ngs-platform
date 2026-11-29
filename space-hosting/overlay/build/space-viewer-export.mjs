@@ -16,9 +16,10 @@ const scopes=['project','concept','npcs','motion-presets','props','cinematics','
 const encoder=new TextEncoder();
 const headerPaths=['project.json','icon.png'];
 const cinematicDirectScope='cinematics/@root';
-const directRoot=folder=>folder===cinematicDirectScope||['concept','npcs'].includes(folder);
-const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder;
-const itemScope=/^(?:(?:concept|npcs|motion-presets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:assemblies|backgrounds|maps|meta|scene-index|sources|results|sequences|@root))$/u;
+const backgroundDirectScope='cinematics/backgrounds/@root';
+const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','npcs'].includes(folder);
+const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/backgrounds':folder;
+const itemScope=/^(?:(?:concept|npcs|motion-presets|props)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:assemblies|backgrounds|maps|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
 const oldMotionMetadata=/^motion-presets\/presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/u;
 const oldMotionAsset=/^motion-presets\/assets\/([a-f0-9]{64})\.mp4$/u;
@@ -39,11 +40,25 @@ function legacyMotionProjection(files){
  }
  return [...rows.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
 }
+const backgroundIndex='cinematics/backgrounds/meta/content.json';
+const oldBackgroundSource=/^cinematics\/backgrounds\/([a-f0-9]{64})\.(png|json)$/u;
+const scopedBackgroundSource=/^cinematics\/backgrounds\/([a-f0-9]{64})\/source\.(png|json)$/u;
+function legacyBackgroundProjection(files){
+ if(!files.some(row=>row.path===backgroundIndex))return files;
+ const rows=new Map(files.filter(row=>row.path!==backgroundIndex&&!oldBackgroundSource.test(row.path)&&
+  !scopedBackgroundSource.test(row.path)).map(row=>[row.path,row]));
+ for(const row of files){
+  const match=scopedBackgroundSource.exec(row.path);
+  if(match){const path='cinematics/backgrounds/'+match[1]+'.'+match[2];rows.set(path,{...row,path});}
+ }
+ return [...rows.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+}
 const scopedLayout=search=>{
  if(!search.size)return undefined; // v1 compatibility, including installed copies.
  const layout=search.get('layout');
  if(layout==='folder-list'){
   if(search.size===1)return {discover:true};
+  if(search.size===2&&search.get('catalogScopes')==='2')return {discover:true,catalogScopes:2};
   if(search.size===2&&search.get('catalogScopes')==='1')return {discover:true,catalogScopes:true};
   if(search.size===2&&search.get('motionPresetScopes')==='1')return {discover:true,motionPresetScopes:true};
  }
@@ -128,17 +143,21 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    const layout=scopedLayout(url.searchParams);
    const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
    if(layout?.discover){
-    const generic=layout.catalogScopes===true;
+    const generic=layout.catalogScopes??false;
     const motion=(generic||layout.motionPresetScopes===true)&&resources.includes('motion-presets');
-    const result=await replica.call('ngs_file_sync_folders',{scope:projectId,...(generic?{catalogScopes:true}:motion?{motionPresetScopes:true}:{})});
+    const result=await replica.call('ngs_file_sync_folders',{scope:projectId,...(generic?{catalogScopes:generic}:motion?{motionPresetScopes:true}:{})});
     need(result?.scope===projectId&&Array.isArray(result.folders),503,'VIEWER_EXPORT_UNAVAILABLE');
     const list=result.folders;
     const cinematic=generic&&resources.includes('cinematics')&&list.includes('cinematics/meta');
     const ui=generic&&(list.includes('ui/assets/meta')||list.includes('ui/titles/meta'));
+    const bg=generic===2&&cinematic&&list.includes('cinematics/backgrounds/meta');
+    const props=generic===2&&list.includes('props/meta');
     const folders=list.filter(name=>canList(resources,name)&&
      (!name.startsWith('motion-presets/')||motion&&list.includes('motion-presets/meta'))&&
-     (!name.startsWith('cinematics/')||cinematic)&&(!name.startsWith('ui/')||ui));
-    if(cinematic)folders.push(cinematicDirectScope);
+     (!name.startsWith('cinematics/')||cinematic)&&(!name.startsWith('ui/')||ui)&&
+     (!name.startsWith('cinematics/backgrounds/')||bg)&&(!name.startsWith('props/')||props));
+    if(cinematic&&!folders.includes(cinematicDirectScope))folders.push(cinematicDirectScope);
+    if(bg&&!folders.includes(backgroundDirectScope))folders.push(backgroundDirectScope);
     return Response.json({projectId,resources,folders},{headers:privateHeaders});
    }
    if(layout?.folder===''){
@@ -157,6 +176,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    let files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
     (layout?item.path.startsWith(physical+'/')&&(!rootOnly||!item.path.slice(physical.length+1).includes('/')):!item.path.startsWith('info/')));
    if(!layout||layout.folder==='motion-presets')files=legacyMotionProjection(files);
+   if(!layout||layout.folder==='cinematics'||layout.folder==='cinematics/backgrounds')files=legacyBackgroundProjection(files);
    if(!layout){
     // Older viewers only accept root metadata. Project new files onto their
     // old names without duplicating canonical objects or changing the grant.
@@ -193,6 +213,11 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
      physicalPath=row.path;
     }
    }
+  }
+  if(resource==='cinematics'){
+   const background=oldBackgroundSource.exec(path);
+   if(background&&await replica.head(backgroundIndex))
+    physicalPath='cinematics/backgrounds/'+background[1]+'/source.'+background[2];
   }
   info??=await replica.head(physicalPath);
   need(info,404,'VIEWER_FILE_NOT_FOUND');

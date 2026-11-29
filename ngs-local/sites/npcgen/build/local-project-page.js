@@ -1,10 +1,9 @@
 import {searchCatalogRoster,mountCatalogRosterLayout,mountCategoryRosterToolbar,mountCategorySearch,appendCategoryRefresh,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
-import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,motionFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
+import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,motionFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountTitleWorkspace} from './title-workspace-ui.mjs';
 import {mountUiWorkspace} from './ui-workspace-ui.mjs';
-import {uiStagePath} from './ui-asset-contract.mjs';
 import {mountCinematicWorkspace,mountBackgroundWorkspace} from './cinematic-workspace-ui.mjs';
 import {cinematicType} from './cinematic-contract.mjs';
 import {mountPropWorkspace} from './prop-workspace-ui.mjs';
@@ -24,7 +23,7 @@ let run;
 const queuePanel=document.querySelector('#local-request-queue');
 const queueLabel={
  [cinematicType]:'시네마틱 영상 생성',
- 'title.generate':'타이틀 메타 제작','ui.asset.generate':'UI 이미지 생성','ui.asset.import':'UI PNG 등록',
+ 'title.generate':'타이틀 메타 제작','ui.asset.generate':'UI 이미지 생성',
  'cinematic.sequence.upscale':'시네마틱 업스케일링','cinematic.sequence.generate':'PNG 시네마틱 생성','cinematic.playback.update':'시네마틱 메타 수정',
  'cinematic.source.generate':'시네마틱 원본 이미지 생성','background.source.generate':'배경 원본 이미지 생성','cinematic.sequences.remove':'시네마틱 애니메이션 제거','prop.animation.remove':'프랍 애니메이션 제거',
  'npc.workflow':'NPC 종합 생성','npc.planning.add':'NPC 기획 추가','npc.planning.update':'NPC 기획 수정',
@@ -223,9 +222,9 @@ const spaceTicket=/^space\.catalog\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][
 const exact=(row,keys)=>row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).sort().join(',')===keys;
 const queueSpaceSession='backend,contextId,csrfToken,queueEnabled,readOnly,requestWritable,state';
 const spaceSession=value=>{
- const {puzzleCoreVersion,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
+ const {puzzleCoreVersion,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
  if([mapReadEnabled,assemblyReadEnabled].some(v=>v!==undefined&&(v!==true||session.workspaceReady!==true)))return false;
- if([audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
+ if([audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
  if(propActions!==undefined&&(!validPropActions(propActions)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(puzzleCoreVersion!==undefined&&(!/^[a-f0-9]{64}$/u.test(puzzleCoreVersion)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(poseSelectionV2Enabled!==undefined&&poseSelectionV2Enabled!==true)return false;
@@ -253,13 +252,7 @@ function workspaceTransport(session,request,signal){
   if(response.status===202&&isQueuedRequest(response,await response.clone().json().catch(()=>null)))void queueRefresh();
   return response;
  };
- const stage=hosted?undefined:async file=>{
-  const response=await fetch(uiStagePath,{method:'POST',headers:{'Content-Type':'image/png','X-NPCGen-Csrf':session.csrfToken,
-    'X-NPCGen-Frontend-Context':session.contextId},body:file,signal});
-  if(!response.ok)throw Error(response.status===422?'실제 알파 투명도가 있는 RGBA PNG인지 확인하세요.':'PNG 등록 준비에 실패했습니다.');
-  return response.json();
- };
- return {hosted,post,submit,stage};
+ return {hosted,post,submit};
 }
 async function submitFolderDelete(submit,payload){
  const data=new TextEncoder().encode(JSON.stringify(payload));
@@ -500,7 +493,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=search.get('catalogArea')??'concept';
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','motion-presets','cinematic','ui','title'].includes(tab);
+ const hasSharedRoster=['concept','npcs','motion-presets','cinematic','ui','title','resources','props'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -737,7 +730,7 @@ async function loadWorkspace(search){
  try{
   note('항목을 읽고 있습니다.');
   const session=await request('/__npcgen_session');
-  const {hosted,post,submit,stage}=workspaceTransport(session,request,signal);
+  const {hosted,post,submit}=workspaceTransport(session,request,signal);
   const legacySpace=hosted&&!spaceWorkspaceReady(session);
   if(!legacySpace)motionSubmit=submit;
   if(!legacySpace&&session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
@@ -778,12 +771,12 @@ async function loadWorkspace(search){
    return;
   }
   if(tab==='title'){
-   await mountTitleWorkspace({items,detail,tools:listToolbar,request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,item,navigate:next,signal});
+   await mountTitleWorkspace({deleteItem:!legacySpace&&submit&&session.titleFolderDeleteEnabled===true?row=>submitFolderDelete(submit,titleFolderDeletePayload(row)):undefined,items,detail,tools:listToolbar,request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,item,navigate:next,signal});
    if(!signal.aborted)note('');
    return;
   }
   if(tab==='ui'){
-   await mountUiWorkspace({items,detail,tools:listToolbar,request,submit,stage,projectId,item,navigate:next,signal});
+   await mountUiWorkspace({deleteItem:!legacySpace&&submit&&session.uiFolderDeleteEnabled===true?row=>submitFolderDelete(submit,uiFolderDeletePayload(row)):undefined,items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal});
    if(!signal.aborted)note('');
    return;
   }

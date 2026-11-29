@@ -130,6 +130,14 @@ export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchI
  const edit=mountCatalogRosterEdit({
   items,tools:actions,deleteTools:destructive,modalOwner,deleteItem,canDelete,confirmDelete,deleteMessage,signal,
  });
+ if(!edit){
+  const unavailable=el(items.ownerDocument,'button','prop-control catalog-roster-edit-trigger');
+  unavailable.type='button';unavailable.disabled=true;
+  styleCategoryEdit(unavailable);
+  unavailable.title='이 목록은 아직 선택 삭제를 지원하지 않습니다.';
+  actions.append(unavailable);
+  signal?.addEventListener('abort',()=>unavailable.remove(),{once:true});
+ }
  if(refresh||refreshHref)appendCategoryRefresh(actions,refreshHref,{refresh,signal});
  const search=el(items.ownerDocument,'input');
  search.type='search';search.placeholder=searchLabel;

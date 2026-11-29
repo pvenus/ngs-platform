@@ -389,13 +389,13 @@ test('Space relay forwards both background workflows as verified tickets',async(
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:2,unresolved:0,rejected:0,deferred:0});
 });
 
-test('registered UI types are validated and relayed without treating them as map mutations',async()=>{
+test('UI generation is validated and relayed but retired PNG registration is rejected',async()=>{
  const payload={schemaVersion:'ngs.ui-asset-import.v1',projectId:'binari',kind:'logo',title:'Title logo',sha256:'b'.repeat(64)};
  const valid={...makeQueue(),requestType:'ui.asset.import',payload};
  const bad={...makeQueue(),requestType:valid.requestType,payload:{...payload,sha256:'invalid'}};
  const generate={...makeQueue(),requestType:'ui.asset.generate',payload:{
    schemaVersion:'ngs.ui-asset-generate.v1',projectId:'binari',kind:'button',title:'Enter',prompt:'Transparent title button'}};
- const approved=new Map([valid,generate].map(row=>[row.queueId,row]));
+ const approved=new Map([[generate.queueId,generate]]);
  const consumer=createRSQueueConsumer({callNGS:async (name,args)=>{
   if(name===list)return {requests:[valid,bad,generate]};
   assert.ok(approved.has(args.queueId));return {queueId:args.queueId,status:'acknowledged'};
@@ -404,7 +404,7 @@ test('registered UI types are validated and relayed without treating them as map
   assert.deepEqual(args.payload,row.payload);assert.equal(args.requestType,row.requestType);
   return receipt(row);
  }});
- assert.deepEqual(await consumer.pollOnce(),{seen:3,acknowledged:2,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(await consumer.pollOnce(),{seen:3,acknowledged:1,unresolved:0,rejected:2,deferred:0});
 });
 
 test('Local relay submits the exact Motion folder deletion and never resubmits after an ACK',async()=>{

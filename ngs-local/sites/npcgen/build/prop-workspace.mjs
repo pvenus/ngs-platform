@@ -10,9 +10,27 @@ const missing=()=>fail('PROP_WORKSPACE_NOT_FOUND',404);
 const unavailable=()=>fail('PROP_WORKSPACE_REPLICA_UNAVAILABLE',503);
 const projectId='binari',png=[137,80,78,71,13,10,26,10];
 const relative=path=>path.slice('canonical-files/binari/'.length);
-async function pointer(project,propId){
- const value=await readReplicaObject(project,relative(propPointerPath(propId)),8192);
- if(value===null)return null;
+async function propCatalog(project){
+ const catalog=await readReplicaObject(project,'props/meta/content.json');
+ if(catalog===null)return null;
+ const {schemaVersion,itemIds,entries}=catalog;
+ if(schemaVersion!=='ngs.prop-folder-catalog.v1'||!Array.isArray(itemIds)||itemIds.length>4096||
+    !entries||typeof entries!=='object'||Array.isArray(entries)||Object.keys(entries).length!==itemIds.length||
+    new Set(itemIds).size!==itemIds.length||!itemIds.every(id=>propSlug(id)&&Object.hasOwn(entries,id)&&propSha(entries[id]?.sha256)))
+  throw unavailable();
+ return catalog;
+}
+async function pointer(project,propId,publishedSha){
+ const path=relative(propPointerPath(propId));
+ let value;
+ if(publishedSha!==undefined){
+  const bytes=await project.readBytes(path,8192);
+  if(!(bytes instanceof Uint8Array)||bytes.length>8192||await hashReplicaBytes(bytes)!==publishedSha)throw unavailable();
+  try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw unavailable();}
+ }else{
+  value=await readReplicaObject(project,path,8192);
+  if(value===null)return null;
+ }
  try{return parsePropPointer(value,propId);}catch{throw unavailable();}
 }
 function same(a,b){return a&&b&&a.propId===b.propId&&a.revision===b.revision&&a.sha256===b.sha256&&a.title===b.title;}
@@ -101,11 +119,12 @@ export async function propWorkspaceRead({query,openProject,authorize}){
  const project=await openProject(projectId);
  if(!project)throw missing();
  if(!propId){
-  const ids=(await workspaceItemIds(project,'props',true)).filter(propSlug);
+  const catalog=await propCatalog(project);
+  const ids=catalog?[...catalog.itemIds].sort():(await workspaceItemIds(project,'props',true)).filter(propSlug);
   if(new Set(ids).size!==ids.length)throw unavailable();
   const props=[];
   for(let i=0;i<ids.length;i+=8){
-   for(const p of await Promise.all(ids.slice(i,i+8).map(id=>pointer(project,id)))){
+   for(const p of await Promise.all(ids.slice(i,i+8).map(id=>pointer(project,id,catalog?.entries[id].sha256)))){
     if(p)props.push({propId:p.propId,title:p.title,revision:p.revision,sha256:p.sha256});
    }
   }

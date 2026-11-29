@@ -62,7 +62,7 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  let full=0,seen=[],fault,retireAfterDiscovery=false;
  const source={
   call:(name,args)=>{
-   assert.equal(name,'ngs_file_sync_folders');assert.deepEqual(args,{scope:'binari',catalogScopes:true});
+   assert.equal(name,'ngs_file_sync_folders');assert.deepEqual(args,{scope:'binari',catalogScopes:2});
    const folders=[...new Set([...version.keys()].filter(p=>p.includes('/')).map(p=>p.split('/')[0]))];
    if(retireAfterDiscovery){
     retireAfterDiscovery=false;

@@ -293,7 +293,7 @@ function formFor({detail,existing,resources,request,submit,signal}){
  });
  dialog.showModal();title.focus();
 }
-export async function mountTitleWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal}){
+export async function mountTitleWorkspace({items,detail,tools,request,submit,deleteItem,projectId,item,navigate,signal}){
  if(projectId!=='binari')throw Error('TITLE_PROJECT_NOT_SUPPORTED');
  const readTitles=async()=>(await request(query(titlePath)))?.titles??[];
  let titles=await readTitles();if(signal.aborted)return;
@@ -305,7 +305,7 @@ export async function mountTitleWorkspace({items,detail,tools,request,submit,pro
    if(signal.aborted)return;status.textContent='';formFor({detail,existing,resources,request,submit,signal});}
   catch{status.textContent='게시 리소스를 읽지 못했습니다.';}
  }
- const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:'타이틀 검색',createLabel:'타이틀 제작',
+ const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:'타이틀 검색',deleteItem,canDelete:row=>Boolean(row.expected),createLabel:'타이틀 제작',
   create:submit?()=>button('',()=>create(null)):undefined,onChange:render,
   refresh:async()=>{
    try{const refreshed=await readTitles();if(signal.aborted)return;titles=refreshed;render();await renderDetail();if(!signal.aborted)status.textContent='';}
@@ -314,7 +314,7 @@ export async function mountTitleWorkspace({items,detail,tools,request,submit,pro
  function render(){
   const matching=searchCatalogRoster(titles,layout.query,['displayName'],{predicate:t=>officialTitleId(t.id)});
   const rows=layout.page(matching,item);
-  layout.replace(rows.map(row=>layout.row({id:row.id,title:row.displayName+' · v'+row.revision,href:navigate({item:row.id}),current:item===row.id}).entry)
+  layout.replace(rows.map(row=>layout.row({id:row.id,title:row.displayName+' · v'+row.revision,expected:row.deleteExpected,href:navigate({item:row.id}),current:item===row.id}).entry)
    .concat(rows.length?[]:[make('li','게시된 타이틀이 없습니다.')]));
  }
  async function renderDetail(){

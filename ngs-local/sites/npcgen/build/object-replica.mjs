@@ -1,7 +1,7 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
-import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope} from './replica-whole-file-wire.mjs';
+import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
 const passes='ngs_replica_pass_v2',receives='ngs_replica_receive_v2',entries='ngs_replica_version_v2',resets='ngs_replica_reset_v2';
 const progressRows='ngs_replica_progress_v1',progressResults='ngs_replica_progress_item_v1';
@@ -30,8 +30,8 @@ const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
- {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{const:true}}),
-  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{const:true}}}},
+ {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]}}}},
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -174,7 +174,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function list(scope='',includeSize=false,rootOnly=false){
   ready();
-  rootOnly||=scope===cinematicDirectScope;
+  rootOnly||=scope===cinematicDirectScope||scope===backgroundDirectScope;
   if(scope!==''&&(!pathOK(scope)||rootOnly&&!directCatalogRoot(scope)))need(false);
   const physical=scopeStoragePath(scope);
   const subtree=physical?physical+'/':'',high=physical?physical+'0':'';
@@ -289,7 +289,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function topFolders(args){
   const motion=args?.motionPresetScopes===true&&exact(args,'scope','motionPresetScopes');
-  const catalog=args?.catalogScopes===true&&exact(args,'scope','catalogScopes');
+  const catalog=[true,2].includes(args?.catalogScopes)&&exact(args,'scope','catalogScopes')?args.catalogScopes:false;
   need((motion||catalog||exact(args,'scope'))&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const names=new Set();
   async function collect(prefix,intermediate=false){
@@ -318,12 +318,14 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    await collect('cinematics/',true);
    await collect('cinematics/scenes/',true);
   }
+  if(catalog===2&&names.has('props'))await collect('props/',true);
+  if(catalog===2&&names.has('cinematics/backgrounds'))await collect('cinematics/backgrounds/',true);
   if(catalog&&names.has('ui')){
    await collect('ui/',true);
    if(names.has('ui/assets'))await collect('ui/assets/',true);
    if(names.has('ui/titles'))await collect('ui/titles/',true);
   }
-  return {scope:project,folders:[...names].sort(),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:true}:{})};
+  return {scope:project,folders:[...names].sort(),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{})};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&

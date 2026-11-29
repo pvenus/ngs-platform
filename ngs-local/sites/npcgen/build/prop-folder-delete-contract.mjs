@@ -43,6 +43,23 @@ export function motionFolderDeletePayload({id,expected}){
 
 export const backgroundDeleteRoot='canonical-files/binari/cinematics/backgrounds';
 const officialId=id=>typeof id==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(id);
+export const uiDeleteRoot='canonical-files/binari/ui/assets';
+export const titleDeleteRoot='canonical-files/binari/ui/titles';
+function validPublishedFolderDelete(p,root){
+ const t=p?.target,e=p?.expected;
+ return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
+  exact(t,['root','path','kind'])&&t.root===root&&t.kind==='directory'&&officialId(t.path)&&
+  exact(e,['sha256'])&&propSha(e.sha256);
+}
+export const validUiFolderDelete=p=>validPublishedFolderDelete(p,uiDeleteRoot);
+export const validTitleFolderDelete=p=>validPublishedFolderDelete(p,titleDeleteRoot);
+function publishedFolderDelete({id,expected},root,validate,message){
+ const payload={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root,path:id,kind:'directory'},expected};
+ if(!validate(payload))throw Error(message);
+ return payload;
+}
+export const uiFolderDeletePayload=row=>publishedFolderDelete(row,uiDeleteRoot,validUiFolderDelete,'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID');
+export const titleFolderDeletePayload=row=>publishedFolderDelete(row,titleDeleteRoot,validTitleFolderDelete,'NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID');
 export function validBackgroundFileDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
@@ -120,12 +137,14 @@ export function assemblyFolderDeletePayload({id,expected}){
 }
 
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validPropFolderDelete(p)||validBackgroundFileDelete(p)||validMotionFolderDelete(p);
+export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validPropFolderDelete(p)||validBackgroundFileDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p);
 
 
 // Use the same protected target and payload classification for each intake.
 // A transport may only advertise operations with a successfully wired provider.
 const deleteFamilies=new Map([
+ [uiDeleteRoot,{action:'uiFolderDeleteEnabled',valid:validUiFolderDelete,unavailable:'UI_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID'}],
+ [titleDeleteRoot,{action:'titleFolderDeleteEnabled',valid:validTitleFolderDelete,unavailable:'TITLE_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [assemblyDeleteRoot,{action:'assemblyDeleteEnabled',valid:validAssemblyFolderDelete,unavailable:'ASSEMBLY_DELETE_UNAVAILABLE',invalid:'NGS_ASSEMBLY_DELETE_PAYLOAD_INVALID'}],
  [mapDeleteRoot,{action:'mapDeleteEnabled',valid:validMapFolderDelete,unavailable:'MAP_DELETE_UNAVAILABLE',invalid:'NGS_MAP_DELETE_PAYLOAD_INVALID'}],
  [cinematicDeleteRoot,{action:'cinematicDeleteEnabled',valid:validCinematicFileDelete,unavailable:'CINEMATIC_DELETE_UNAVAILABLE',invalid:'NGS_CINEMATIC_DELETE_PAYLOAD_INVALID'}],

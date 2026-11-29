@@ -205,3 +205,30 @@ test('generic scope discovery keeps legacy whole reads and maps the cinematic ro
  assert.deepEqual(aliases.files,[entries[0]]);
  assert.deepEqual(calls,[['cinematics/@root',true]]);
 });
+
+test('catalog v2 requires opt-in for Background and Prop; older Viewer still reads Background aliases',async()=>{
+ const root='cinematics/backgrounds',id='b'.repeat(64),canonical=root+'/'+id+'/source.png';
+ const entries=[
+  {path:root+'/meta/content.json',sha256,size:11},{path:canonical,sha256,size:11},
+  {path:root+'/sequences/one/frame.png',sha256,size:11}
+ ];
+ const replica={
+  call:async(_name,args)=>({scope:'binari',folders:['cinematics','cinematics/meta',root,'props',...(args.catalogScopes===2?
+   [root+'/meta',root+'/'+id,root+'/sequences','props/meta','props/chest']:[])]}),
+  listWithSizes:async folder=>folder.endsWith('/@root')?[{path:root+'/'+id+'.json',sha256,size:11}]:entries.filter(item=>item.path.startsWith(folder+'/')),
+  head:async path=>entries.some(x=>x.path===path)?{size:11,etag:'pinned',customMetadata:{sha256}}:null,
+  get:async path=>{assert.equal(path,canonical);return {size:11,etag:'pinned',customMetadata:{sha256},body:new Response('hello world').body};}
+ };
+ const request=path=>viewer(path,{replica,authorizeResource:()=>true});
+ const base='/api/viewer/manifest?layout=';
+ const v1=await (await request(base+'folder-list&catalogScopes=1')).json();
+ assert.ok(v1.folders.includes(root));assert.ok(!v1.folders.includes(root+'/meta'));
+ const v2=await (await request(base+'folder-list&catalogScopes=2')).json();
+ assert.ok(v2.folders.includes(root+'/meta'));assert.ok(v2.folders.includes(root+'/@root'));assert.ok(v2.folders.includes('props/chest'));
+ const bare=await (await request(base+'folder&folder='+encodeURIComponent(root))).json();
+ assert.deepEqual(bare.files.map(x=>x.path),[root+'/'+id+'.png',root+'/sequences/one/frame.png']);
+ const scopes=await (await request(base+'folder&folder='+encodeURIComponent(root+'/@root'))).json();
+ assert.deepEqual(scopes.files.map(x=>x.path),[root+'/'+id+'.json']);
+ const body=await request('/api/viewer/file?'+new URLSearchParams({path:root+'/'+id+'.png',offset:0,sha256}));
+ assert.equal(body.status,200);assert.equal(await body.text(),'hello world');
+});

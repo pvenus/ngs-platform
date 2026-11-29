@@ -97,11 +97,11 @@ test('UI and Title share paged cards and replica-only refresh in Chromium',{skip
  import {mountTitleWorkspace} from '/title-workspace-ui.mjs';
  const el=id=>document.getElementById(id),items=el('items'),detail=el('detail'),tools=el('tools'),result=el('result');
  const ok=(a,msg)=>{if(!a)throw Error(msg)},abort=new AbortController(),address=location.href;
- const isTitle=new URLSearchParams(location.search).has('title');
+ const params=new URLSearchParams(location.search),isTitle=params.has('title'),deleteReady=params.has('delete');
  const fixture=${fixture};
- const rows=Array.from({length:32},(_,i)=>({id:'request.official.'+i.toString(16).padStart(64,'0'),title:'리소스 '+i,displayName:'리소스 '+i,revision:1,kind:i%2?'logo':'button',width:20,height:40,origin:'manual',sha256:'a'.repeat(64)}));
+ const rows=Array.from({length:32},(_,i)=>({id:'request.official.'+i.toString(16).padStart(64,'0'),title:'리소스 '+i,displayName:'리소스 '+i,revision:1,kind:i%2?'logo':'button',width:20,height:40,origin:'manual',sha256:'a'.repeat(64),...(i===29?{}:{deleteExpected:{sha256:'b'.repeat(64)}})}));
  const selected=rows[30].id;
- let reads=0,details=0,version=1;
+ let reads=0,details=0,version=1;const deleted=[];
  const request=async url=>{
   const p=new URL(url,location.origin).searchParams;
   if(p.get('id')===selected){details++;return {title:{...fixture,id:selected,revision:version,content:{...fixture.content,displayName:'리소스 30 · 게시 v'+version}}};}
@@ -111,18 +111,28 @@ test('UI and Title share paged cards and replica-only refresh in Chromium',{skip
   return isTitle?{titles:items}:{assets:items};
  };
  try{
-  await (isTitle?mountTitleWorkspace:mountUiWorkspace)({items,detail,tools,request,submit:()=>{throw Error('unexpected request submission');},stage:()=>{throw Error('unexpected staging');},
-   projectId:'binari',item:selected,navigate:({item})=>'?item='+item,signal:abort.signal});
+  await (isTitle?mountTitleWorkspace:mountUiWorkspace)({items,detail,tools,request,submit:()=>{throw Error('unexpected request submission');},
+   deleteItem:deleteReady?async row=>{deleted.push(row);}:undefined,projectId:'binari',item:selected,navigate:({item})=>'?item='+item,signal:abort.signal});
   const search=el('aside').querySelector('input[type="search"]'),pager=el('aside').querySelector('.concept-roster-pager');
   const refresh=tools.querySelector('[aria-label="목록 새로고침"]');
   const current=()=>items.querySelector('a[aria-current="page"]');
   ok(search&&pager&&pager.textContent.includes('2 / 2')&&current()?.classList.contains('npc-roster-entry'),'missing selected shared row on page 2');
   ok(getComputedStyle(document.querySelector('.project-content-heading h2')).display==='none','compact heading visible');
   ok(tools.querySelector('.category-roster-create')?.getAttribute('aria-label')===(isTitle?'타이틀 제작':'UI 이미지 생성'),'supported create missing');
-  ok(!tools.querySelector('[aria-label="목록 편집"]'),'unsupported delete controls');
+  const modify=tools.querySelector('[aria-label="목록 편집"]');
+  ok(modify&&modify.disabled!==deleteReady,'modify capability state is wrong');
+  if(deleteReady){
+   ok([...items.querySelectorAll('.catalog-roster-checkbox')].every(b=>b.hidden),'checkboxes initially visible');
+   modify.click();
+   const pinned=items.querySelector('input[aria-label^="리소스 29 "]'),selectedBox=items.querySelector('input[aria-label^="리소스 30 "]');
+   ok(pinned?.disabled&&!pinned.hidden&&selectedBox&&!selectedBox.disabled&&!selectedBox.hidden,'delete eligibility is incorrect');
+   selectedBox.click();tools.querySelector('.prop-animation-delete').click();
+   for(let i=0;i<50&&!deleted.length;i++)await new Promise(resolve=>setTimeout(resolve,4));
+   ok(deleted.length===1&&deleted[0].id===selected&&deleted[0].expected.sha256==='b'.repeat(64),'the common roster did not send the exact deletion pin');
+  }
   ok(refresh?.tagName==='BUTTON','refresh navigates instead of rereading the replica');
   ok(isTitle?detail.textContent.includes('Unity 타이틀 패키지 받기')&&detail.textContent.includes('메타 수정'):
-   el('aside').textContent.includes('PNG 등록')&&detail.querySelector('a[download]')?.textContent==='PNG 다운로드','existing detail or import action missing');
+   !el('aside').textContent.includes('PNG 등록')&&detail.querySelector('a[download]')?.textContent==='PNG 다운로드','existing detail or removed import action incorrect');
   search.value='리소스 30';search.dispatchEvent(new Event('input'));
   ok(items.querySelectorAll('a').length===1&&pager.textContent.includes('1 / 1')&&pager.querySelector('[data-page=next]').disabled,'search and pager did not update');
   if(!isTitle){
@@ -144,7 +154,7 @@ test('UI and Title share paged cards and replica-only refresh in Chromium',{skip
   createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
- for(const tab of ['ui','title']){
+ for(const tab of ['ui','title','ui&delete','title&delete']){
   const url='http://127.0.0.1:'+server.address().port+'/?'+tab;
   const {stdout}=await promisify(execFile)(process.env.CHROME_BIN,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
    '--user-data-dir='+profile,'--virtual-time-budget=3500','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});

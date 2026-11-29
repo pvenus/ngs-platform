@@ -420,7 +420,7 @@ test('verified workspace team editor role is independent of legacy read and queu
 
 test('file deletes and map/assembly rights use the native Binari roster, never queue-only write',async t=>{
  const grants=Object.fromEntries(['owner','editor','viewer'].map(role=>[role,{role,projectId:'binari'}]));
- const options={db:store(t),secret:token,replicaReads:true,workspaceReady:true,releaseCapabilities:{motionFolderDeleteEnabled:true},
+ const options={db:store(t),secret:token,replicaReads:true,workspaceReady:true,releaseCapabilities:{motionFolderDeleteEnabled:true,uiFolderDeleteEnabled:true,titleFolderDeleteEnabled:true},
   authorize:async u=>u.userId!=='revoked',authorizeWrite:async()=>true,
   mapAssemblyGrant:async u=>grants[u.userId]??null,admitMapAssembly:async()=>{}};
  const browser=(...args)=>browserQueueResponse(request(...args),options);
@@ -451,6 +451,8 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['npcs','character.fixture','directory',{creationTaskId:'workflow.task.'+'d'.repeat(64)}],
   ['props','test-prop','directory',{revision:1,sha256:'a'.repeat(64)}],
   ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
+  ['ui/assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
+  ['ui/titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['cinematics/backgrounds','b'.repeat(64)+'.png','file',{sourceRequestId:fixtureId}],
  ];
  for(const [root,path,kind,expected] of deletesWithPin)deletes.push({
@@ -467,7 +469,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   assert.equal(s.assemblyEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.mapDeleteEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.assemblyDeleteEnabled,who!=='queue-only'?true:undefined);
-  for(const cap of ['npcFolderDeleteEnabled','propFolderDeleteEnabled','backgroundDeleteEnabled'])
+  for(const cap of ['npcFolderDeleteEnabled','propFolderDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
    assert.equal(s[cap],who!=='queue-only'?true:undefined);
   assert.equal(s.motionFolderDeleteEnabled,who==='queue-only'?undefined:true);
   for(const cmd of [map,mapUpdate,fileUpdate,assembly,assemblyUpdate]){
@@ -532,7 +534,7 @@ test('Space browser and Viewer MCP share background generation and animation adm
   await import('../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs');
  const {backgroundLoopPlayback}=await import('../ngs-local/sites/npcgen/build/cinematic-timeline.mjs');
  const db=store(t),seen=[],a=headers('a');
- const opts={db,secret:token,replicaReads:true,workspaceReady:true,backgroundSourceEnabled:true,puzzleCoreVersion:"c".repeat(64),releaseCapabilities:{motionFolderDeleteEnabled:true},
+ const opts={db,secret:token,replicaReads:true,workspaceReady:true,backgroundSourceEnabled:true,puzzleCoreVersion:"c".repeat(64),releaseCapabilities:{motionFolderDeleteEnabled:true,uiFolderDeleteEnabled:true,titleFolderDeleteEnabled:true},
   mapAssemblyGrant:async()=>({role:"owner",projectId:"binari"}),admitMapAssembly:async()=>{},
   authorize:async()=>true,authorizeWrite:async u=>u.userId==='a',
   admitCinematic:async(u,command)=>{assert.equal(u.userId,'a');
@@ -566,6 +568,18 @@ test('Space browser and Viewer MCP share background generation and animation adm
  const motionSession=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:4})).json();
  assert.equal(motionSession.result.structuredContent.data.puzzleCoreVersion,'c'.repeat(64));
  assert.equal(motionSession.result.structuredContent.data.motionFolderDeleteEnabled,true);
+ for(const [group,cap] of [['assets','uiFolderDeleteEnabled'],['titles','titleFolderDeleteEnabled']]){
+  assert.equal(versioned.result.structuredContent.data[cap],undefined);
+  assert.equal(motionSession.result.structuredContent.data[cap],true);
+  const command={requestType:'file.delete',idempotencyKey:'viewer-delete-'+group,payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',
+   target:{root:'canonical-files/binari/ui/'+group,path:'request.official.'+'c'.repeat(64),kind:'directory'},expected:{sha256:'b'.repeat(64)}}};
+  const read=async cmd=>(await (await macMcp('ngs_viewer_request_submit',{command:cmd})).json()).result.structuredContent.status;
+  assert.equal(await read(command),202);
+  assert.equal(await read({...command,payload:{...command.payload,expected:{sha256:'BAD'}}}),400);
+ }
+ const retired={requestType:'ui.asset.import',idempotencyKey:'retired-png-import',payload:{schemaVersion:'ngs.ui-asset-import.v1',
+  projectId:'binari',kind:'logo',title:'Fixture PNG',sha256:'d'.repeat(64)}};
+ assert.equal((await (await macMcp('ngs_viewer_request_submit',{command:retired})).json()).result.structuredContent.status,400);
  const projectId='binari', pixel='a'.repeat(64);
  const inputs=[
   {requestType:backgroundPixelType,idempotencyKey:'full-background',payload:{schemaVersion:backgroundPixelSchema,projectId,

@@ -1,4 +1,5 @@
 /** Read exact published R2/Filex replica files; never browse mutable staging or local authoring paths. */
+import {validTitlePublication,titleGroup} from './title-contract.mjs';
 import {uiId,uiKind,uiSha,uiText,uiPath,uiMaxPng} from './ui-asset-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,workspaceItemIds,replicaUnavailable} from './workspace-read-storage.mjs';
 const fail=(message,status)=>Object.assign(Error(message),{status});
@@ -45,6 +46,26 @@ async function asset(project,id,catalog){
  if(catalog)throw replicaUnavailable();
  return null;
 }
+async function currentTitlePins(project){
+ // Only attest eligibility when the authoritative published title index and
+ // all current title metadata are present together in this replica.
+ const catalog=await uiFolderCatalog(project,'titles');
+ if(!catalog)return null;
+ const pins=new Set();
+ for(let i=0;i<catalog.itemIds.length;i+=8){
+  const ids=catalog.itemIds.slice(i,i+8);
+  const titles=await Promise.all(ids.map(async id=>{
+   const row=await uiFolderMetadata(project,titleGroup+'/'+id+'/metadata.json',32*1024,catalog.entries[id]);
+   if(!validTitlePublication(row,id))throw replicaUnavailable();
+   return row.content;
+  }));
+  for(const {logo,buttons} of titles){
+   if(logo)pins.add(logo.id);
+   for(const button of buttons)if(button.asset)pins.add(button.asset.id);
+  }
+ }
+ return pins;
+}
 export async function uiWorkspaceRead({query,openProject,authorize}){
  const id=query.get('id'),expected=query.get('sha256'),fields=[...query.keys()];
  if(query.get('projectId')!=='binari'||(id!==null&&!uiId(id))||
@@ -66,6 +87,8 @@ export async function uiWorkspaceRead({query,openProject,authorize}){
  }
  const ids=catalog?[...catalog.itemIds].reverse():(await workspaceItemIds(project,root,true)).filter(uiId).reverse();
  const assets=[];
+ const pins=catalog?await currentTitlePins(project).catch(()=>null):null;
  for(let i=0;i<ids.length;i+=8)assets.push(...(await Promise.all(ids.slice(i,i+8).map(id=>asset(project,id,catalog)))).filter(Boolean));
+ if(pins)for(const row of assets)if(!pins.has(row.id))row.deleteExpected={sha256:catalog.entries[row.id].sha256};
  return {json:{projectId:'binari',assets}};
 }

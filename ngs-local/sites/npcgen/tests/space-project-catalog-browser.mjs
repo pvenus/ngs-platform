@@ -461,7 +461,10 @@ test('motion uses the common compact 25-row roster with in-place selection and r
   const [search,pager]=preceding,toolbar=app.node('#concept-category-tools');
   const refresh=toolbar.children[1].children.at(-1);
   assert.equal(toolbar.children[0].children.length,0);
-  assert.equal(toolbar.children[1].children.length,2);
+  assert.equal(toolbar.children[1].children.length,3);
+  const unavailableEdit=toolbar.children[1].children[1];
+  assert.equal(unavailableEdit.attrs['aria-label'],'목록 편집');
+  assert.equal(unavailableEdit.disabled,true);
   const add=toolbar.children[1].children[0];
   assert.equal(add.type,'button');assert.equal(add.disabled,true);
   assert.equal(add.attrs['aria-label'],'모션 프리셋 추가');

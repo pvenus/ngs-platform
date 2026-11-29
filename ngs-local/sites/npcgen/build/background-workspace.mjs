@@ -4,12 +4,35 @@ import {validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicHash,cinematicId,maxCinematicBytes} from './cinematic-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 const root='cinematics/backgrounds',failure=(message,status)=>Object.assign(Error(message),{status});
-async function record(p,sha){
- const row=await readReplicaObject(p,root+'/'+sha+'.json',4096);
- if(!row)return null;
+async function readBackgroundCatalog(p){
+ const catalog=await readReplicaObject(p,root+'/meta/content.json');
+ if(catalog===null)return null;
+ const {schemaVersion,itemIds,entries}=catalog;
+ if(schemaVersion!=='ngs.background-folder-catalog.v1'||!Array.isArray(itemIds)||itemIds.length>4096||
+    !entries||typeof entries!=='object'||Array.isArray(entries)||Object.keys(entries).length!==itemIds.length||
+    new Set(itemIds).size!==itemIds.length||!itemIds.every(id=>cinematicHash(id)&&Object.hasOwn(entries,id)&&cinematicHash(entries[id]?.sha256)))
+  throw replicaUnavailable();
+ return catalog;
+}
+const sourcePath=(sha,catalog,extension)=>root+'/'+sha+(catalog?'/source.':'.')+extension;
+async function record(p,sha,catalog){
+ if(catalog&&!Object.hasOwn(catalog.entries,sha))return null;
+ const path=sourcePath(sha,catalog,'json');
+ let row;
+ if(catalog){
+  const bytes=await p.readBytes(path,4096);
+  if(!(bytes instanceof Uint8Array)||bytes.length>4096||await hashReplicaBytes(bytes)!==catalog.entries[sha].sha256)throw replicaUnavailable();
+  try{row=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw replicaUnavailable();}
+ }else{
+  row=await readReplicaObject(p,path,4096);
+  if(row===null)return null;
+ }
  if(!validBackgroundResult(row)||row.sha256!==sha)throw replicaUnavailable();
- const meta=await p.head(root+'/'+sha+'.png');
- if(!meta||meta.size!==row.bytes||meta.sha256!==undefined&&meta.sha256!==sha)return null;
+ const meta=await p.head(sourcePath(sha,catalog,'png'));
+ if(!meta||meta.size!==row.bytes||meta.sha256!==undefined&&meta.sha256!==sha){
+  if(catalog)throw replicaUnavailable();
+  return null;
+ }
  return {...row,backgroundId:backgroundIdFromRequest(row.officialRequestId),modifiedAtMs:Number.isSafeInteger(meta.modifiedAtMs)?meta.modifiedAtMs:0};
 }
 const encode=value=>new TextEncoder().encode(JSON.stringify(value));
@@ -31,22 +54,26 @@ export async function projectBackgrounds(rows){
  }));
  return publicBackgrounds(paired);
 }
-async function allBackgrounds(p){
- const inventory=await p.listChildren(root);
- if(inventory.length>4096)throw replicaUnavailable();
- const ids=inventory.filter(x=>x.kind==='file'&&x.name.endsWith('.json')&&cinematicHash(x.name.slice(0,-5))).map(x=>x.name.slice(0,-5));
+async function allBackgrounds(p,catalog){
+ let ids=catalog?.itemIds;
+ if(!ids){
+  const inventory=await p.listChildren(root);
+  if(inventory.length>4096)throw replicaUnavailable();
+  ids=inventory.filter(x=>x.kind==='file'&&x.name.endsWith('.json')&&cinematicHash(x.name.slice(0,-5))).map(x=>x.name.slice(0,-5));
+ }
  const backgrounds=[];
- for(let i=0;i<ids.length;i+=12)backgrounds.push(...(await Promise.all(ids.slice(i,i+12).map(id=>record(p,id)))).filter(Boolean));
+ for(let i=0;i<ids.length;i+=12)backgrounds.push(...(await Promise.all(ids.slice(i,i+12).map(id=>record(p,id,catalog)))).filter(Boolean));
  return backgrounds.sort((a,b)=>b.modifiedAtMs-a.modifiedAtMs||a.title.localeCompare(b.title,'ko')||a.sha256.localeCompare(b.sha256));
 }
 export async function admitBackgroundReferences(p,payload){
- const row=await record(p,payload.backgroundSha256);
+ const catalog=await readBackgroundCatalog(p);
+ const row=await record(p,payload.backgroundSha256,catalog);
  if(!row||row.title.endsWith(suffix.draft))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
  const {cinematic,pixel}=payload.references;
  if(row.title.endsWith(suffix.final)){
   if(pixel&&pixel!==row.sha256)throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
   if(cinematic){
-   const original=await record(p,cinematic);
+   const original=await record(p,cinematic,catalog);
    if(!original||original.officialRequestId!==await publicationId(row.officialRequestId,'background_cinematic_source')||
       original.title!==row.title.slice(0,-suffix.final.length)+suffix.original)throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
   }
@@ -86,14 +113,15 @@ export async function backgroundWorkspaceRead({query,openProject,authorize}){
  await authorize(projectId);
  const p=await openProject(projectId);
  if(!p)throw replicaUnavailable();
- if(groups!==null){if(!await record(p,groups))throw failure('BACKGROUND_NOT_FOUND',404);return {json:{groups:await readGroups(p,groups)}};}
+ const catalog=await readBackgroundCatalog(p);
+ if(groups!==null){if(!await record(p,groups,catalog))throw failure('BACKGROUND_NOT_FOUND',404);return {json:{groups:await readGroups(p,groups)}};}
  if(image!==null){
-  const m=await record(p,image);if(!m)throw failure('BACKGROUND_NOT_FOUND',404);
-  const bytes=await p.readBytes(root+'/'+image+'.png',maxCinematicBytes);
+  const m=await record(p,image,catalog);if(!m)throw failure('BACKGROUND_NOT_FOUND',404);
+  const bytes=await p.readBytes(sourcePath(image,catalog,'png'),maxCinematicBytes);
   if(!bytes||bytes.length!==m.bytes||await hashReplicaBytes(bytes)!==image)throw replicaUnavailable();
   return {bytes,mime:'image/png'};
  }
- const backgrounds=await projectBackgrounds(await allBackgrounds(p));
+ const backgrounds=await projectBackgrounds(await allBackgrounds(p,catalog));
  return {json:{backgrounds}};
 }
 

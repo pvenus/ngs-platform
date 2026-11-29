@@ -79,7 +79,7 @@ export async function relayFetch(spec,request=fetch){
   const session=await response.json();
   if(!session||session.backend!=='space'||session.state!=='authenticated'||
     typeof session.csrfToken!=='string'||typeof session.contextId!=='string')return fail(503,'VIEWER_SPACE_SESSION_UNAVAILABLE');
-  if(spec.workspaceProtocol!==4)delete session.motionFolderDeleteEnabled;
+  if(spec.workspaceProtocol!==4){delete session.motionFolderDeleteEnabled;delete session.uiFolderDeleteEnabled;delete session.titleFolderDeleteEnabled;}
   return Response.json({...session,csrfToken:csrfPlaceholder,contextId:contextPlaceholder},{status:response.status});
  }
  return response;

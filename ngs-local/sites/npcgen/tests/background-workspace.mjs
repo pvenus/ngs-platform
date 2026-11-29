@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtempSync,mkdirSync,realpathSync,rmSync,renameSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,renameSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -81,7 +81,7 @@ test('background create dialog marks each required field and submits optional no
    received=req;max++;return Response.json({status:'queued',queueId:'ngs.local.a82bf7f5-c880-49e5-b490-3712b02eef72'},{status:202});}});
  const search=id('background-search');
  assert(search?.matches('input.npc-search[type=search]'),'shared search missing');
- assert(search.nextElementSibling?.classList.contains('catalog-roster-edit-status')&&search.nextElementSibling.nextElementSibling===id('items'),'search not above the roster');
+ assert(search.nextElementSibling?.getAttribute('aria-label')==='목록 페이지'&&search.nextElementSibling.nextElementSibling?.classList.contains('catalog-roster-edit-status'),'search and shared pagination not above the roster');
  assert(search.getAttribute('aria-label')==='배경 검색'&&!document.querySelector('label[for=background-search]'),'search accessible label or duplicate visible label');
  document.querySelector('[aria-label="배경 생성 요청"]').click();
  const form=document.querySelector('dialog form'),button=form.querySelector('button[type=submit]');
@@ -106,6 +106,15 @@ test('background create dialog marks each required field and submits optional no
  confirm.click();await new Promise(r=>setTimeout(r,20));
  assert(JSON.stringify(saved)===JSON.stringify(['장면 1','장면 3']),'did not submit separately for selected rows');
  assert(id('items').querySelectorAll('li').length===3,'optimistically erased rows');
+ const link=id('items').querySelector('a');link.click();
+ await new Promise(r=>setTimeout(r,15));
+ assert(id('background-search')===search&&link.getAttribute('aria-current')==='page'&&id('detail').querySelector('h3').textContent==='장면 1','selection unexpectedly reloaded');
+ backgrounds.push(...Array.from({length:27},(_,i)=>({title:'새 배경 '+i,sha256:(i+20).toString(16).padStart(64,'0'),width:1536,height:1024})));
+ id('tools').querySelector('[aria-label="목록 새로고침"]').click();
+ await new Promise(r=>setTimeout(r,15));
+ assert(id('background-search')===search&&id('items').querySelectorAll('li').length===25,'refresh did not use pager');
+ search.nextElementSibling.querySelector('[data-page=next]').click();
+ assert(id('items').querySelectorAll('li').length===5,'second page count wrong');
  id('result').textContent='PASS';
  }catch(e){id('result').textContent=e.message;}
  </script>`;
@@ -136,7 +145,7 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),oid='request.official.'+'e'.repeat(64);
  const derived=key=>'request.official.'+sha(JSON.stringify([oid,key]));
  const pub=(suffix,id)=>{
-  const png=Buffer.alloc(80,suffix.charCodeAt(0)),h=sha(png);
+  const png=Buffer.alloc(80,suffix),h=sha(png);
   writeFileSync(join(folder,h+'.json'),JSON.stringify({schemaVersion:backgroundResultSchema,projectId:'binari',officialRequestId:id,
    title:'안뜰 · '+suffix,sha256:h,bytes:png.length,width:1536,height:1024}),{mode:0o600});
   writeFileSync(join(folder,h+'.png'),png,{mode:0o600});return h;
@@ -173,6 +182,25 @@ test('one gallery item owns both published stills, never the draft, and accepts 
   sequenceLocations:{[seq]:{kind:'background',sourceSha256:cinematic}},resultLocations:{},archiveSequenceIds:[]}),{mode:0o600});
  assert.deepEqual((await (await fetch(origin+base+'&groups='+pixel,{headers:{cookie}})).json()).groups.map(x=>[x.requestId,x.variants]),
   [[group,{cinematic:{id:seq,sourceSha256:cinematic}}]]);
+ const sourceIndex=join(folder,'meta','content.json'),sourceIds=[cinematic,draft,pixel],entries={};
+ const orphan=pub('이전 경로',oid);
+ mkdirSync(join(folder,'meta'),{mode:0o700});
+ for(const id of sourceIds){
+  const target=join(folder,id);mkdirSync(target,{mode:0o700});
+  for(const extension of ['json','png'])renameSync(join(folder,id+'.'+extension),join(target,'source.'+extension));
+  entries[id]={sha256:sha(readFileSync(join(target,'source.json')))};
+ }
+ writeFileSync(sourceIndex,JSON.stringify({schemaVersion:'ngs.background-folder-catalog.v1',itemIds:sourceIds,entries}),{mode:0o600});
+ assert.deepEqual((await (await fetch(origin+base,{headers:{cookie}})).json()).backgrounds
+  .map(x=>[x.displayTitle,x.cinematic.sha256,x.pixel.sha256]),[['안뜰',cinematic,pixel]]);
+ assert.equal((await fetch(origin+base+'&image='+orphan,{headers:{cookie}})).status,404);
+ const image=await fetch(origin+base+'&image='+pixel,{headers:{cookie}});
+ assert.equal(image.status,200);assert.equal(sha(Buffer.from(await image.arrayBuffer())),pixel);
+ assert.equal((await post(payload)).status,202);
+ assert.deepEqual((await (await fetch(origin+base+'&groups='+pixel,{headers:{cookie}})).json()).groups.map(x=>[x.requestId,x.variants]),
+  [[group,{cinematic:{id:seq,sourceSha256:cinematic}}]]);
+ const pointer=join(folder,pixel,'source.json');writeFileSync(pointer,Buffer.concat([readFileSync(pointer),Buffer.from(' ')]));
+ assert.equal((await fetch(origin+base,{headers:{cookie}})).status,503);
 });
 
 test('background two-track comparison uses one submission and a shared timeline in Chromium',{skip:!process.env.CHROME_BIN},async t=>{

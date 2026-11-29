@@ -25,7 +25,7 @@ export async function titleWorkspaceRead({query,openProject,authorize}){
  const titles=[];
  for(let i=0;i<ids.length;i+=8){
   const batch=await Promise.all(ids.slice(i,i+8).map(read));
-  titles.push(...batch.filter(Boolean).map(({id,revision,content})=>({id,revision,displayName:content.displayName})));
+  titles.push(...batch.filter(Boolean).map(({id,revision,content})=>({id,revision,displayName:content.displayName,...(catalog?{deleteExpected:{sha256:catalog.entries[id].sha256}}:{})})));
  }
  return {json:{titles:titles.sort((a,b)=>a.displayName.localeCompare(b.displayName,'ko')||a.id.localeCompare(b.id))}};
 }

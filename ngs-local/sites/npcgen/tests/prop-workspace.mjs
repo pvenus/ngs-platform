@@ -61,7 +61,8 @@ test('roster only reads published folder pointers; selected manifest lazily pins
   assert.equal(id,'binari');assert.equal(resource,'props');
  }});
  assert.deepEqual((await read('projectId=binari')).json.props,[{propId,title:pointer.title,...source}]);
- assert.ok(seen.every(path=>path.endsWith('/metadata.json')));
+ assert.equal(seen[0],'props/meta/content.json');
+ assert.ok(seen.slice(1).every(path=>path.endsWith('/metadata.json')));
  seen.length=0;
  const body=(await read({projectId:'binari',propId})).json.prop;
  assert.deepEqual(body.source,source);assert.deepEqual(body.animations.map(a=>a.id),['initial']);
@@ -155,13 +156,16 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   constructor(tag){
    this.tag=tag;this.tagName=tag.toUpperCase();this.children=[];this.attributes={};this.events={};this.dataset={};this.scrollTop=0;
    this.styles={};this.style={setProperty:(key,value)=>{this.styles[key]=value;}};
-   this.classList={add:(...names)=>{this.className=[this.className,...names].filter(Boolean).join(' ');}};
+   this.classList={add:(...names)=>{this.className=[this.className,...names].filter(Boolean).join(' ');},contains:name=>(this.className??'').split(' ').includes(name)};
   }
   append(...children){for(const child of children)child.parentElement=this;this.children.push(...children);}
   replaceChildren(...children){this.children=[];this.append(...children);}
   before(...nodes){const parent=this.parentElement;for(const n of nodes)n.parentElement=parent;parent.children.splice(parent.children.indexOf(this),0,...nodes);}
+  after(...nodes){const parent=this.parentElement;for(const n of nodes)n.parentElement=parent;parent.children.splice(parent.children.indexOf(this)+1,0,...nodes);}
   getBoundingClientRect(){return {top:0,height:24};}
   setAttribute(key,value){this.attributes[key]=value;}
+  getAttribute(key){return this.attributes[key]??null;}
+  removeAttribute(key){delete this.attributes[key];}
   addEventListener(key,value){this.events[key]=value;}
   click(){if(!this.disabled)return this.events.click?.({});}
   focus(){this.focused=true;}
@@ -198,7 +202,9 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   const listSearch=walk(basic.items.parentElement,x=>x.attributes['aria-label']==='프랍 검색')[0];
   assert.match(listSearch.className,/category-roster-search/);
   const refresh=walk(basic.tools,x=>x.attributes['aria-label']==='목록 새로고침')[0];
-  assert.equal(new URL(refresh.attributes.href,'https://fixture').searchParams.get('item'),propId);
+  assert.equal(refresh.tag,'button');assert.equal(refresh.attributes.href,undefined);
+ await refresh.click();
+ assert.equal(walk(basic.pane,x=>x.id==='prop-search')[0],listSearch);
   assert.deepEqual(walk(basic.detail,x=>x.attributes.role==='tab').map(x=>[x.textContent,x.attributes['aria-selected']]),
    [['기본 정보','true'],['애니메이션','false']]);
   const stills=walk(basic.detail,x=>x.tag==='img');
@@ -368,7 +374,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   cancel.click();assert.equal(calls.length,0);
   remove.click();await confirm.click();
   assert.deepEqual(calls[0].payload,{propId,source,animationIds:[second.id]});
-  assert.equal(calls[0].options.signal,controller.signal);
+  assert.equal(calls[0].options.signal.aborted,false);
   assert.equal(boxes[1].checked,true);
   assert.match(walk(removable.detail,x=>x.className==='meta prop-request-status')[0].textContent,/확인하지 못했습니다/);
   allow=true;select.click();remove.click();const queued=confirm.click();await confirm.click();
@@ -380,6 +386,7 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   assert.deepEqual(boxes.map(x=>x.checked),[false,false]);assert.ok(boxes.every(x=>x.hidden));
   assert.equal(walk(removable.detail,x=>x.textContent==='삭제 요청됨'&&x.hidden===false).length,2);
   assert.match(walk(removable.detail,x=>x.className==='meta prop-request-status')[0].textContent,/파일 동기화 후/);
+  controller.abort();assert.equal(calls[0].options.signal.aborted,true);
   const allowed=await mount({propTab:'animation',actions:['generate','regenerate','animation']});
   assert.equal(walk(allowed.detail,x=>x.textContent==='애니메이션 생성 요청').length,1);
   assert.equal(walk(allowed.detail,x=>x.tag==='img').length,0);
@@ -508,4 +515,23 @@ test('scaled-only head and historical pinned original expose different immutable
  assert.equal(validPropPayload(propTypes.compact,{...cmd.payload,scalePercents:[20]}),false);
  await admitPropRequest({...setup,actions:['compact'],command:cmd});
  await assert.rejects(admitPropRequest({...setup,actions:['compact'],command:{...cmd,payload:{...cmd.payload,source}}}),{status:409});
+});
+
+test('indexed prop roster verifies exact pointer bytes without reading orphan folders',async()=>{
+ const files=new Map(fixture),key='props/meta/content.json',pointerKey=p+'/metadata.json',raw=files.get(pointerKey),seen=[];
+ const writeIndex=(sha256=digest(raw))=>files.set(key,Buffer.from(JSON.stringify({
+  schemaVersion:'ngs.prop-folder-catalog.v1',itemIds:[propId],entries:{[propId]:{sha256}}
+ })));
+ files.set('props/orphan/metadata.json',raw);
+ writeIndex();
+ const project={listChildren:async()=>assert.fail('canonical roster must not scan'),readBytes:async path=>(seen.push(path),files.get(path)??null)};
+ const read=q=>propWorkspaceRead({query:new URLSearchParams(q),openProject:async()=>project,authorize:()=>true});
+ assert.deepEqual((await read('projectId=binari')).json.props,[{propId,title:pointer.title,...source}]);
+ assert.deepEqual(seen,[key,pointerKey]);
+ const pinned=await read({projectId:'binari',propId,revision:'1',sha256:source.sha256});
+ assert.deepEqual(pinned.json.prop.source,source);
+ files.set(pointerKey,Buffer.concat([raw,Buffer.from(' ')]));
+ await assert.rejects(read('projectId=binari'),{status:503});
+ files.set(key,Buffer.from(JSON.stringify({schemaVersion:'ngs.prop-folder-catalog.v1',itemIds:['../orphan'],entries:{'../orphan':{sha256:digest(raw)}}})));
+ await assert.rejects(read('projectId=binari'),{status:503});
 });

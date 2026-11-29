@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
@@ -76,57 +76,6 @@ function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice
 }
 
 const sceneLabel=s=>s.displayTitle??s.title??'시놉시스 원본 '+short(s.sourceSha256);
-const normalizeSearch=value=>value.normalize('NFC').trim().toLocaleLowerCase();
-function mountSourceRoster({items,scenes,selected,go,projectId,signal,area='cinematic',edit=null,legacyDeleteEnabled=false}){
- const background=area==='background';
- const keyOf=s=>background?s.sha256:s.sourceSha256;
- const storageKey='ngs:'+area+'-roster:v1:'+projectId;
- const get=()=>{try{return JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};}catch{return {};}};
- const saved=get(),query=make('input',null,'npc-search cinematic-search');
- query.id=area+'-search';query.type='search';query.maxLength=120;query.placeholder=background?'배경 이름 검색':'장면 이름 검색';
- let previousSearch='';
- if(background&&typeof saved.query!=='string')try{previousSearch=globalThis.sessionStorage.getItem('ngs.background.search:'+projectId)??'';}catch{}
- query.value=(typeof saved.query==='string'?saved.query:previousSearch).slice(0,120);
- mountCategorySearch(items,query,background?'배경 검색':'장면 검색',signal);
- const rows=new Map();
- const y=node=>node.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
- function state(){
-  const top=Number(items.scrollTop)||0;
-  let anchor='',offset=0;
-  if(typeof items.getBoundingClientRect==='function'){
-   for(const [id,row] of rows){
-    const sy=y(row);
-    if(sy+row.getBoundingClientRect().height>top){anchor=id;offset=top-sy;break;}
-   }
-  }
-  return {query:query.value,top,anchor,offset};
- }
- function remember(){try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(state()));}catch{/* storage disabled */}}
- function render(restore){
-  const filter=normalizeSearch(query.value).split(/\s+/u).filter(Boolean);
-  rows.clear();
-  const nodes=scenes.flatMap(scene=>{
-   const title=sceneLabel(scene);
-   if(!filter.every(term=>normalizeSearch(title).includes(term)))return [];
-   const li=make('li'),link=make('a',null,'request-item npc-roster-entry');
-   const id=keyOf(scene);link.href=go(background?{item:id}:{cineSource:id,item:''});
-   if(scene===selected)link.setAttribute('aria-current','page');
-   link.append(make('strong',title));
-   if(!background)link.append(make('span','애니메이션 '+(scene.sequences.length+scene.clips.length)+'개','meta'));
-   li.append(link);if(background||scene.sceneFolder===true||legacyDeleteEnabled)edit?.decorate(li,id,title,background?{sourceRequestId:scene.officialRequestId}:undefined);rows.set(id,li);return [li];
-  });
-  items.replaceChildren(...(nodes.length?nodes:[make('li',filter.length?'검색 결과가 없습니다.':background?'게시된 배경이 없습니다.':'게시된 시네마틱이 없습니다.','meta')]));
-  edit?.refresh();
-  const anchor=rows.get(restore?.anchor);
-  const top=anchor&&typeof items.getBoundingClientRect==='function'?y(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0;
-  items.scrollTop=Math.max(0,top);
- }
- render(saved);
- query.addEventListener('input',()=>{render();remember();},{signal});
- items.addEventListener('scroll',remember,{passive:true,signal});
- globalThis.addEventListener?.('pagehide',remember,{signal});
- signal.addEventListener('abort',remember,{once:true});
-}
 export async function mountCinematicWorkspace({items,detail,tools,request,submit,projectId,item,source,panel,navigate,signal,
  enabled,upscaleEnabled=false,sourceEnabled=false,cropEnabled=false,deleteItem,deleteAnimation,legacyDeleteEnabled=false}){
  const routeSignal=signal,storageKey='ngs:cinematic-roster:v1:'+projectId,searchKey=storageKey+':query';
@@ -404,43 +353,115 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
 
 export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,enabled,pixelEnabled,animationEnabled,deleteItem}){
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
- const notice=statusLine();
+ const routeSignal=signal,storageKey='ngs:background-roster:v1:'+projectId,searchKey=storageKey+':query';
+ const notice=statusLine(),visible=new Map();
+ let saved,detailAbort,pending,selectedItem=item;
+ try{
+  saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
+  const query=saved.query??globalThis.sessionStorage.getItem('ngs.background.search:'+projectId);
+  if(typeof query==='string'&&globalThis.sessionStorage.getItem(searchKey)==null)globalThis.sessionStorage.setItem(searchKey,query);
+ }catch{}
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
- const toolbar=mountCategoryRosterToolbar(tools);
- if((enabled||pixelEnabled)&&submit){
-  function trigger(pixel){
-   const caption=pixel?'배경 원본 + 픽셀 제작 요청':'배경 생성 요청';
-   const add=action('+',()=>{
+ async function readRows(){
+  const payload=await request(url({}));
+  if(!Array.isArray(payload.backgrounds))throw Error('BACKGROUND_WORKSPACE_INVALID');
+  return payload.backgrounds;
+ }
+ let rows=await readRows();
+ if(routeSignal.aborted)return;
+ const find=id=>rows.find(x=>x.sha256===id||x.cinematic?.sha256===id||x.draftAlias===id);
+ const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
+ const rosterUrl=id=>navigate({item:id,cineTab:panel==='animations'?'animations':'source'});
+ const caption=pixelEnabled?'배경 원본 + 픽셀 제작 요청':'배경 생성 요청';
+ const layout=mountCatalogRosterLayout({items,tools,signal:routeSignal,modalOwner:detail,searchId:'background-search',searchKey,searchLabel:'배경 검색',
+  createLabel:caption,onChange:()=>{renderRows();remember();},refresh,confirmDelete:true,
+  deleteItem:deleteItem&&(async row=>{
+   const entry=rows.find(x=>x.sha256===row.id);
+   if(entry?.cinematic)await deleteItem({id:entry.cinematic.sha256,expected:{sourceRequestId:entry.cinematic.officialRequestId}});
+   await deleteItem(row);
+  }),
+  create:(enabled||pixelEnabled)&&submit?()=>action(null,()=>{
    const inputs={},examples={title:'예: 의식 전의 한옥 안채',timeOfDay:'예: 해가 진 직후',season:'예: 늦가을',
     mood:'예: 고요하지만 불길한 기운',color:'예: 먹색, 바랜 목재색, 옅은 등불색',
     location:'예: 한옥 안채에서 마당을 바라보는 구도',requirements:'예: 마루와 문턱이 분명하고 가운데에 이동 공간 확보',
     additionalNotes:'예: 바닥에 비친 부드러운 그림자'};
-   requestForm(detail,{caption,signal,notice,send:queueAction(submit,pixel?backgroundPixelType:backgroundSourceType),
-    makePayload:()=>({schemaVersion:pixel?backgroundPixelSchema:backgroundSourceSchema,projectId,...Object.fromEntries(
-     backgroundFields.map(([field])=>[field,inputs[field]?.value.trim()??'']))}),isValid:pixel?validBackgroundPixelRequest:validBackgroundRequest,
+   requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,pixelEnabled?backgroundPixelType:backgroundSourceType),
+    makePayload:()=>({schemaVersion:pixelEnabled?backgroundPixelSchema:backgroundSourceSchema,projectId,...Object.fromEntries(
+     backgroundFields.map(([field])=>[field,inputs[field]?.value.trim()??'']))}),isValid:pixelEnabled?validBackgroundPixelRequest:validBackgroundRequest,
     body(form){
      for(const [field,label,maximum] of backgroundFields){
       const input=make(maximum>500?'textarea':'input');
-      input.name=field;input.maxLength=pixel&&field==='title'?105:maximum;input.required=field!=='additionalNotes';input.placeholder=examples[field];
+      input.name=field;input.maxLength=pixelEnabled&&field==='title'?105:maximum;input.required=field!=='additionalNotes';input.placeholder=examples[field];
       if(maximum>500)input.rows=3;
       inputs[field]=input;form.append(labeled(label,input));
      }
     }});
-  },signal,'npc-one-stop-trigger');
-   add.setAttribute('aria-label',caption);add.title=caption;return add;
+  },routeSignal,'npc-one-stop-trigger'):undefined});
+ function state(){
+  const top=Number(items.scrollTop)||0;
+  let anchor='',offset=0;
+  if(typeof items.getBoundingClientRect==='function')for(const [id,{entry}] of visible){
+   const y=rowTop(entry);
+   if(y+entry.getBoundingClientRect().height>top){anchor=id;offset=top-y;break;}
   }
-  const add=trigger(Boolean(pixelEnabled));toolbar.actions.append(styleCategoryCreate(add,add.title));
+  return {query:layout.query,top,anchor,offset};
  }
- const payload=await request(url({}));if(signal.aborted)return;
- const rows=Array.isArray(payload.backgrounds)?payload.backgrounds:[];
- const selected=rows.find(x=>x.sha256===item||x.cinematic?.sha256===item||x.draftAlias===item);
- const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem:deleteItem&& (async row=>{
-  const entry=rows.find(x=>x.sha256===row.id);
-  if(entry?.cinematic)await deleteItem({id:entry.cinematic.sha256,expected:{sourceRequestId:entry.cinematic.officialRequestId}});
-  await deleteItem(row);
- }),signal});
- appendCategoryRefresh(toolbar.actions,navigate({cineTab:panel==='animations'?'animations':'source',...(item?{item}:{})}));
- mountSourceRoster({items,scenes:rows,selected,go:options=>navigate({cineTab:panel==='animations'?'animations':'source',...options}),projectId,signal,area:'background',edit});
+ function remember(){try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(state()));}catch{}}
+ function syncSelection(){
+  const selected=find(selectedItem)?.sha256;
+  for(const [id,{link}] of visible)setCatalogRosterCurrent(link,id===selected);
+ }
+ function renderRows(restore){
+  const selected=find(selectedItem)?.sha256;
+  const words=layout.query.trim().split(/\s+/u).filter(Boolean);
+  const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),
+   rows.map(row=>({id:row.sha256,title:sceneLabel(row),sourceRequestId:row.officialRequestId})));
+  const page=layout.page(matches,selected);
+  visible.clear();
+  const entries=page.map(row=>{
+   const pair=layout.row({id:row.id,title:row.title,current:row.id===selected,href:rosterUrl(row.id),
+    expected:{sourceRequestId:row.sourceRequestId}});
+   pair.link.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    if(selectedItem!==row.id)globalThis.history?.pushState(null,'',rosterUrl(row.id));
+    selectedItem=row.id;syncSelection();void renderDetail().catch(showError);remember();
+   },{signal:routeSignal});
+   visible.set(row.id,pair);return pair.entry;
+  });
+  layout.replace(entries.length?entries:[make('li',words.length?'검색 결과가 없습니다.':'게시된 배경이 없습니다.','meta')]);
+  const anchor=visible.get(restore?.anchor)?.entry;
+  items.scrollTop=Math.max(0,anchor&&typeof items.getBoundingClientRect==='function'?
+   rowTop(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0);
+ }
+ async function refresh(){
+  if(pending)return pending;
+  pending=(async()=>{
+   try{
+    const next=await readRows();
+    if(routeSignal.aborted)return;
+    const scroll=state();rows=next;renderRows(scroll);await renderDetail();remember();
+   }catch{if(!routeSignal.aborted)notice.textContent='현재 배경 목록을 갱신하지 못했어요.';}
+   finally{pending=null;}
+  })();
+  return pending;
+ }
+ items.addEventListener('scroll',remember,{passive:true,signal:routeSignal});
+ globalThis.addEventListener?.('pagehide',remember,{signal:routeSignal});
+ globalThis.addEventListener?.('popstate',()=>{
+  const query=new URLSearchParams(globalThis.location.search);
+  if(query.get('projectId')!==projectId||query.get('catalogArea')!=='resources')return;
+  selectedItem=query.get('item');syncSelection();void renderDetail().catch(showError);
+ },{signal:routeSignal});
+ routeSignal.addEventListener('abort',()=>{detailAbort?.abort();remember();},{once:true});
+ renderRows(saved);
+ await renderDetail();
+ function showError(){if(!routeSignal.aborted)notice.textContent='선택한 배경을 읽지 못했습니다.';}
+ async function renderDetail(){
+ const selected=find(selectedItem);
+ detailAbort?.abort();
+ const signal=(detailAbort=new AbortController()).signal;
+ notice.textContent='';
  if(!selected){
   detail.replaceChildren(make('h3','배경 설계'),notice,make('p',(enabled||pixelEnabled)?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
   return;
@@ -574,6 +595,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   view.className='background-pair-player';row.append(line,view);entries.append(row);
  }
  card.append(entries);
+ }
 }
 function backgroundMediaDialog(owner,title,variant,signal){
  const controller=new AbortController();

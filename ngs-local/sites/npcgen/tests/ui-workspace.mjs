@@ -5,9 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {dispatchWorkspaceRead} from '../build/workspace-read-registry.mjs';
-import {stageLocalUiPng} from '../build/local-ui-stage.mjs';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
-import {uiGenerate,uiImport,uiPath,uiSchemas,uiStagePath,validUiRequest} from '../build/ui-asset-contract.mjs';
+import {titleDefaults,titlePath} from '../build/title-contract.mjs';
+import {uiGenerate,uiPath,uiSchemas,validUiRequest} from '../build/ui-asset-contract.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
 // Workspace fixture simulates already PDS-verified data. Full PNG decode/alpha validation belongs to Filex.
@@ -33,43 +33,58 @@ test('UI catalog excludes incomplete replicas; immutable image read verifies byt
  await assert.rejects(get({projectId,id,sha256:sha}),{status:503});
  header={...manifest,origin:'imagegen'};await assert.rejects(get({projectId}),{status:503});
 });
-test('UI PNG staging hash verifies upstream commitment; exact shape prevents platform injection',async()=>{
- assert.deepEqual(await stageLocalUiPng(png,async(url,req)=>{
-  assert.match(url,/^http:\/\/127\.0\.0\.1:8030\/v1\/ui\/ownership\/staged$/);
-  assert.deepEqual(JSON.parse(req.body),{sha256:sha,base64:png.toString('base64')});
-  return Response.json({ok:true,sha256:sha});
- }),{sha256:sha});
- await assert.rejects(stageLocalUiPng(png,async()=>Response.json({ok:true,sha256:'0'.repeat(64)})),{status:503});
- await assert.rejects(stageLocalUiPng(Buffer.alloc(40)),{status:422});
+test('UI envelope allows generation only and rejects path/control injection',()=>{
  const gen={schemaVersion:uiSchemas[uiGenerate],projectId,kind:'button',title:'들어가기',prompt:'먹글씨 한지 버튼'};
  assert.equal(validUiRequest(uiGenerate,gen),true);
  assert.equal(validUiRequest(uiGenerate,{...gen,prompt:'가'.repeat(1500)}),false);
  assert.equal(validUiRequest(uiGenerate,{...gen,path:'/tmp/insecure'}),false);
- assert.equal(validUiRequest(uiImport,{schemaVersion:uiSchemas[uiImport],projectId,kind:'logo',title:'비나리',sha256:sha}),true);
+ assert.equal(validUiRequest('ui.asset.import',{schemaVersion:'ngs.ui-asset-import.v1',projectId,kind:'logo',title:'비나리',sha256:sha}),false);
 });
-test('Local UI request and PNG staging reuse browser session and provenance-safe official queue',async t=>{
+test('Local UI generation uses the official queue, and PNG registration is unavailable',async t=>{
  const sandbox=mkdtempSync(join(realpathSync(tmpdir()),'ngs-ui-workspace-'));
  const root=join(sandbox,'projects');
  mkdirSync(root,{mode:0o700});
  mkdirSync(join(root,'binari'),{mode:0o700});writeFileSync(join(root,'binari','project.json'),'{"name":"비나리"}',{mode:0o600});
- let accepted,staged=0;
- const server=createLocalProjectPageServer({root,requestQueue:{enqueue(command){accepted=command;return {status:'queued',queueId:'ngs.local.test'};}},
-   stageUiPng:bytes=>{staged++;assert.deepEqual(bytes,png);return {sha256:sha};}});
+ let accepted;
+ const server=createLocalProjectPageServer({root,requestQueue:{enqueue(command){accepted=command;return {status:'queued',queueId:'ngs.local.test'};}}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  t.after(async()=>{await new Promise(r=>server.close(r));rmSync(sandbox,{recursive:true,force:true});});
  const origin='http://127.0.0.1:'+server.address().port;
  const sessionResponse=await fetch(origin+'/__npcgen_session'),session=await sessionResponse.json();
  const cookie=sessionResponse.headers.get('set-cookie').split(';')[0];
  const headers={origin,cookie,'x-npcgen-csrf':session.csrfToken,'x-npcgen-frontend-context':session.contextId};
- const data={requestType:uiImport,idempotencyKey:'test-ui-1',payload:{schemaVersion:uiSchemas[uiImport],projectId,kind:'logo',title:'비나리',sha256:sha}};
+ const data={requestType:uiGenerate,idempotencyKey:'test-ui-1',payload:{schemaVersion:uiSchemas[uiGenerate],projectId,kind:'logo',title:'비나리',prompt:'먹글씨'}};
+ const retired={...data,requestType:'ui.asset.import',payload:{schemaVersion:'ngs.ui-asset-import.v1',projectId,kind:'logo',title:'비나리',sha256:sha}};
  const post=(path,body,contentType,auth=headers)=>fetch(origin+path,{method:'POST',body,headers:{...auth,'content-type':contentType}});
- assert.equal((await post(uiStagePath,png,'image/png',{origin})).status,401);
- assert.equal((await post(uiStagePath,png,'image/png',{...headers,'x-npcgen-csrf':'fake'})).status,403);
- assert.equal((await post(uiStagePath,png,'application/octet-stream')).status,415);
- assert.equal(staged,0);
- assert.deepEqual(await(await post(uiStagePath,png,'image/png')).json(),{sha256:sha});
- assert.equal(staged,1);
+ assert.equal((await post('/api/ui-assets/stage',png,'image/png')).status,404);
+ assert.equal((await post('/api/requests',JSON.stringify(retired),'application/json')).status,400);
+ assert.equal(accepted,undefined);
  assert.equal((await post('/api/requests',JSON.stringify({...data,payload:{...data.payload,bytes:png.toString('base64')}}),'application/json')).status,400);
  assert.equal((await post('/api/requests',JSON.stringify(data),'application/json')).status,202);
  assert.deepEqual(accepted,data);
+});
+
+test('published folder DTOs pin raw metadata bytes and never select UI resources used by a title',async()=>{
+ const titleId='request.official.'+'5'.repeat(64),free='request.official.'+'6'.repeat(64);
+ const title=titleDefaults();title.displayName='Title';title.background.sequence={id,sha256:sha};title.logo={id,sha256:sha};
+ const pub={id:titleId,officialRequestId:titleId,revision:1,content:title};
+ const files=new Map(),digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const write=(path,value)=>files.set(path,Buffer.from(JSON.stringify(value)+'\n'));
+ write('ui/assets/'+id+'/manifest.json',manifest);
+ write('ui/assets/'+free+'/manifest.json',{...manifest,officialRequestId:free});
+ write('ui/titles/'+titleId+'/metadata.json',pub);
+ for(const [group,ids,path] of [['assets',[id,free],'manifest.json'],['titles',[titleId],'metadata.json']]){
+  write('ui/'+group+'/meta/content.json',{schemaVersion:'ngs.ui-folder-catalog.v1',group,itemIds:ids,
+   entries:Object.fromEntries(ids.map(r=>[r,{sha256:digest(files.get('ui/'+group+'/'+r+'/'+path))}]))});
+ }
+ const project={readBytes:path=>files.get(path)??null,head:path=>path.endsWith('/asset.png')?{size:png.length}:null,
+  listChildren(){throw Error('should use folder indexes');}};
+ const list=async pathname=>(await dispatchWorkspaceRead({pathname,query:new URLSearchParams({projectId}),openProject:()=>project,authorize:()=>true})).json;
+ const rows=(await list(uiPath)).assets;
+ assert.equal(rows.find(r=>r.id===id).deleteExpected,undefined);
+ assert.deepEqual(rows.find(r=>r.id===free).deleteExpected,{sha256:digest(files.get('ui/assets/'+free+'/manifest.json'))});
+ assert.deepEqual((await list(titlePath)).titles[0].deleteExpected,{sha256:digest(files.get('ui/titles/'+titleId+'/metadata.json'))});
+ files.delete('ui/titles/'+titleId+'/metadata.json'); // Another scope has not arrived yet.
+ assert((await list(uiPath)).assets.every(r=>!r.deleteExpected));
+ await assert.rejects(list(titlePath),{status:503});
 });

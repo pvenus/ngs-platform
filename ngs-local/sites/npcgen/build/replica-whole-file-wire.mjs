@@ -39,14 +39,16 @@ export function wholeFileError(error){
 
 // Shared scope validation keeps the HTTP transfer and replica ownership paths aligned.
 export const cinematicDirectScope='cinematics/@root';
+export const backgroundDirectScope='cinematics/backgrounds/@root';
 const item='[A-Za-z0-9][A-Za-z0-9._-]{0,127}';
-const immediate=new RegExp('^(?:concept|npcs|motion-presets)/'+item+'$','u');
+const immediate=new RegExp('^(?:concept|npcs|motion-presets|props)/'+item+'$','u');
 const scene=new RegExp('^cinematics/scenes/'+item+'$','u');
 const uiItem=new RegExp('^ui/(?:assets|titles)/'+item+'$','u');
+const background=/^cinematics\/backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)$/u;
 const cineFolders=['assemblies','backgrounds','maps','meta','scene-index','sources','results','sequences'];
-export const nestedCatalogScope=v=>typeof v==='string'&&(immediate.test(v)||scene.test(v)||uiItem.test(v)||
+export const nestedCatalogScope=v=>typeof v==='string'&&(immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||
  /^ui\/(?:assets|titles)$/u.test(v)||v===cinematicDirectScope||cineFolders.some(id=>v==='cinematics/'+id));
-export const directCatalogRoot=scope=>['concept','npcs',cinematicDirectScope].includes(scope);
-export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope;
+export const directCatalogRoot=scope=>['concept','npcs',cinematicDirectScope,backgroundDirectScope].includes(scope);
+export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope===backgroundDirectScope?'cinematics/backgrounds':scope;
 export const scopeContains=(path,scope)=>scope===undefined||(scope===''?!path.includes('/'):
  directCatalogRoot(scope)?path.startsWith(scopeStoragePath(scope)+'/')&&!path.slice(scopeStoragePath(scope).length+1).includes('/'):path.startsWith(scope+'/'));

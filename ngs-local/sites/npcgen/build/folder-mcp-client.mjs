@@ -1,6 +1,6 @@
 /** Transport-neutral folder tool contract for local NGS and approved hosted transport. */
-import {cinematicDirectScope} from './replica-whole-file-wire.mjs';
-export {cinematicDirectScope,nestedCatalogScope,directCatalogRoot,scopeStoragePath,scopeContains} from './replica-whole-file-wire.mjs';
+import {cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
+export {cinematicDirectScope,backgroundDirectScope,nestedCatalogScope,directCatalogRoot,scopeStoragePath,scopeContains} from './replica-whole-file-wire.mjs';
 const maxManifest=16*1024*1024,maxEntries=32768,maxChunk=1024*1024;
 const responseBytes=64*1024*1024; // metadata JSON can include both structured and textual MCP results
 const rpcError=()=>Error('FOLDER_MCP_UNAVAILABLE');
@@ -18,6 +18,10 @@ function decodedBase64(encoded){
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
  const folders=async(scope,{motionPresetScopes=false,catalogScopes=false}={})=>{
+  if(catalogScopes===2){
+   try{return await call('npc_project_sync_folders',{scope,catalogScopes:2});}
+   catch{/* Existing catalog version only. */}
+  }
   if(catalogScopes){
    try{return await call('npc_project_sync_folders',{scope,catalogScopes:true});}
    catch{/* Older PDS: negotiate the previous motion-only discovery next. */}
@@ -63,6 +67,8 @@ export const motionPresetFolder=folder=>under(folder,'motion-presets');
 const layoutRules=[
  {root:'motion-presets',marker:'motion-presets/meta',level:'motion',cleanup:['motion-presets/assets','motion-presets/presets']},
  {root:'cinematics',marker:'cinematics/meta',level:'catalog',cleanup:[...['scene-index','sources','results','sequences'].map(x=>'cinematics/'+x),cinematicDirectScope]},
+ {root:'cinematics/backgrounds',marker:'cinematics/backgrounds/meta',level:2,cleanup:[backgroundDirectScope]},
+ {root:'props',marker:'props/meta',level:2,cleanup:[]},
  {root:'ui/assets',marker:'ui/assets/meta',level:'catalog',cleanup:[]},
  {root:'ui/titles',marker:'ui/titles/meta',level:'catalog',cleanup:[]},
 ];
@@ -74,11 +80,11 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
   const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
   if(!canonical&&!wasCanonical){
    combined=combined.filter(folder=>!under(folder,root)||folder===root);
-  }else if(!canonical||!(catalogScopes||level==='motion'&&motionPresetScopes)){
+  }else if(!canonical||!(level===2?catalogScopes===2:catalogScopes||level==='motion'&&motionPresetScopes)){
    remove(root);
   }else{
    combined=combined.filter(folder=>folder!==root);
-   if(root==='cinematics'&&!combined.includes(cinematicDirectScope))combined.push(cinematicDirectScope);
+   for(const direct of rule.cleanup.filter(x=>x.endsWith('/@root')))if(!combined.includes(direct))combined.push(direct);
   }
  }
  const sourceUi=source.some(f=>f==='ui/assets/meta'||f==='ui/titles/meta');

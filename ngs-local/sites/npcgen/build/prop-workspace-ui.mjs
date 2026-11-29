@@ -1,5 +1,5 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,styleCategoryEdit} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent,styleCategoryEdit} from './catalog-roster-edit.mjs';
 import {propPayload,propTypes,propSpiritProfile,propWorkspacePath,propSlug,propScalePercents,validPropGenerateReference,validPropPayload} from './prop-workspace-contract.mjs';
 import {propPackageMediaLimit} from './prop-package-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -100,83 +100,113 @@ function animationPreview(clip,lane,signal){
  return frame;
 }
 
-function mountPropRoster({items,rows,item,sectionUrl,edit,signal}){
- const storageKey='ngs:prop-roster:v1:binari',search=node('input',null,'npc-search');
- search.type='search';search.id='prop-search';search.placeholder='프랍 이름 또는 ID 검색';search.maxLength=120;
- let saved;
- try{saved=globalThis.sessionStorage.getItem(storageKey);saved=saved?JSON.parse(saved):null;}catch{}
- search.value=typeof saved?.query==='string'?saved.query.slice(0,120):'';
- mountCategorySearch(items,search,'프랍 검색',signal);
- const visible=new Map();
- const normalize=text=>String(text??'').normalize('NFC').toLocaleLowerCase();
- const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
- function remember(){
-  const top=items.scrollTop;
-  let anchor='',offset=0;
-  for(const [id,row] of visible){
-   const y=rowTop(row);
-   if(y+row.getBoundingClientRect().height>top){anchor=id;offset=top-y;break;}
-  }
-  try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify({query:search.value,top,anchor,offset}));}catch{}
- }
- function render(restore){
-  const terms=normalize(search.value).trim().split(/\s+/u).filter(Boolean);
-  visible.clear();
-  const entries=rows.flatMap(row=>{
-   const parts=[normalize(row.title),normalize(row.propId)];
-   if(!terms.every(term=>parts.some(part=>part.includes(term))))return [];
-   const entry=node('li'),link=node('a',null,'request-item npc-roster-entry');
-   link.href=sectionUrl(row.propId);
-   if(item===row.propId)link.setAttribute('aria-current','page');
-   link.append(node('strong',row.title),node('span',row.propId,'meta'));entry.append(link);
-   edit?.decorate(entry,row.propId,row.title,{revision:row.revision,sha256:row.sha256});
-   visible.set(row.propId,entry);return [entry];
-  });
-  items.replaceChildren(...(entries.length?entries:[node('li',terms.length?'검색 결과가 없습니다.':'게시된 프랍이 없습니다.','meta')]));
-  edit?.refresh();
-  const anchor=visible.get(restore?.anchor);
-  items.scrollTop=Math.max(0,anchor?rowTop(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0);
- }
- render(saved);
- search.addEventListener('input',()=>{render();remember();},{signal});
- items.addEventListener('scroll',remember,{passive:true,signal});
- globalThis.addEventListener?.('pagehide',remember,{signal});
- signal.addEventListener('abort',()=>{remember();},{once:true});
-}
-
 export async function mountPropWorkspace({items,detail,tools,item,propTab,propAnimation,navigate,request,submit,removeAnimations,actions=[],signal,deleteItem}){
+ const routeSignal=signal,storageKey='ngs:prop-roster:v1:binari',searchKey=storageKey+':query';
  const can=action=>typeof submit==='function'&&actions.includes(action);
  const tab=propTab==='animation'?'animation':'basic';
  const sectionUrl=(id,key=tab,clip)=>navigate({item:id,propTab:key==='animation'?'animation':'',propAnimation:key==='animation'&&clip?clip:''});
+ const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
+ const rowLinks=new Map();
+ let saved,detailAbort,openRequest,pending,selectedItem=item,selectedAnimation=propAnimation;
+ try{
+  saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
+  if(typeof saved.query==='string'&&globalThis.sessionStorage.getItem(searchKey)==null)globalThis.sessionStorage.setItem(searchKey,saved.query);
+ }catch{}
  items.parentElement.classList.add('npc-roster-list','prop-roster');
  detail.classList.add('npc-detail','prop-detail');
  const pageStatus=node('p',null,'meta prop-request-status');pageStatus.setAttribute('role','status');
- let selected=null;
- const data=await request(api({}));
- if(signal?.aborted)return;
- if(!Array.isArray(data?.props))throw Error('PROP_WORKSPACE_INVALID');
- const toolbar=mountCategoryRosterToolbar(tools);
- if(can('generate')){
-  const add=node('button','+','npc-one-stop-trigger');add.type='button';
-  add.setAttribute('aria-label','프랍 생성');add.title='프랍 생성';
-  add.addEventListener('click',()=>open('generate'));toolbar.actions.append(styleCategoryCreate(add,'프랍 생성'));
+ async function readRows(){
+  const data=await request(api({}));
+  if(!Array.isArray(data?.props))throw Error('PROP_WORKSPACE_INVALID');
+  return data.props;
  }
- const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem,signal});
- appendCategoryRefresh(toolbar.actions,sectionUrl(item??'',tab,propAnimation));
- const rows=data.props;
- mountPropRoster({items,rows,item,sectionUrl,edit,signal});
- if(!item||!propSlug(item)||!rows.some(row=>row.propId===item)){
-  const header=node('header',null,'npc-detail-heading');
-  header.append(node('h3','프랍 설계'));
-  const body=node('section',null,'npc-tab-panel');
-  body.append(node('p',item?'선택한 프랍 폴더가 없습니다.':'왼쪽 목록에서 프랍을 선택하세요.','meta'),pageStatus);
-  detail.replaceChildren(header,body);
-  return;
+ let rows=await readRows();
+ if(routeSignal.aborted)return;
+ const layout=mountCatalogRosterLayout({items,tools,signal:routeSignal,modalOwner:detail,searchId:'prop-search',
+  searchKey,searchLabel:'프랍 검색',createLabel:'프랍 생성',deleteItem,confirmDelete:true,
+  onChange:()=>{renderRows();remember();},refresh,
+  create:can('generate')?()=>{
+   const add=node('button',null,'npc-one-stop-trigger');add.type='button';
+   add.addEventListener('click',()=>openRequest?.('generate'),{signal:routeSignal});return add;
+  }:undefined});
+ function state(){
+  const top=Number(items.scrollTop)||0;
+  let anchor='',offset=0;
+  if(typeof items.getBoundingClientRect==='function')for(const [id,{entry}] of rowLinks){
+   const y=rowTop(entry);
+   if(y+entry.getBoundingClientRect().height>top){anchor=id;offset=top-y;break;}
+  }
+  return {query:layout.query,top,anchor,offset};
  }
- const {prop}=await request(api({propId:item}));
- if(signal?.aborted)return;
- if(prop?.propId!==item)throw Error('PROP_WORKSPACE_INVALID');
- selected=prop;
+ function remember(){try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(state()));}catch{}}
+ function syncSelection(){for(const [id,{link}] of rowLinks)setCatalogRosterCurrent(link,id===selectedItem);}
+ function renderRows(restore){
+  const words=layout.query.trim().split(/\s+/u).filter(Boolean);
+  const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title','propId']),rows);
+  const page=layout.page(matches.map(row=>({...row,id:row.propId})),selectedItem);
+  rowLinks.clear();
+  const entries=page.map(row=>{
+   const pair=layout.row({id:row.propId,title:row.title,subtitle:row.propId,current:row.propId===selectedItem,
+    href:sectionUrl(row.propId),expected:{revision:row.revision,sha256:row.sha256}});
+   pair.link.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    const changed=selectedItem!==row.propId||!!selectedAnimation;
+    selectedItem=row.propId;selectedAnimation=null;syncSelection();
+    if(changed)globalThis.history?.pushState(null,'',sectionUrl(selectedItem));
+    void renderDetail().catch(showError);remember();
+   },{signal:routeSignal});
+   rowLinks.set(row.propId,pair);return pair.entry;
+  });
+  layout.replace(entries.length?entries:[node('li',words.length?'검색 결과가 없습니다.':'게시된 프랍이 없습니다.','meta')]);
+  const anchor=rowLinks.get(restore?.anchor)?.entry;
+  items.scrollTop=Math.max(0,anchor&&typeof items.getBoundingClientRect==='function'?
+   rowTop(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0);
+ }
+ async function refresh(){
+  if(pending)return pending;
+  pending=(async()=>{
+   try{
+    const next=await readRows();
+    if(routeSignal.aborted)return;
+    const scroll=state();rows=next;renderRows(scroll);await renderDetail();remember();
+   }catch{if(!routeSignal.aborted)pageStatus.textContent='현재 프랍 목록을 갱신하지 못했어요.';}
+   finally{pending=null;}
+  })();
+  return pending;
+ }
+ function showError(){if(!routeSignal.aborted)detail.replaceChildren(node('p','선택한 프랍을 읽지 못했습니다.','meta error'));}
+ items.addEventListener('scroll',remember,{passive:true,signal:routeSignal});
+ globalThis.addEventListener?.('pagehide',remember,{signal:routeSignal});
+ globalThis.addEventListener?.('popstate',()=>{
+  const query=new URLSearchParams(globalThis.location.search);
+  if(query.get('projectId')!=='binari'||query.get('catalogArea')!=='props')return;
+  if((query.get('propTab')==='animation'?'animation':'basic')!==tab)return;
+  selectedItem=query.get('item');selectedAnimation=query.get('propAnimation');syncSelection();void renderDetail().catch(showError);
+ },{signal:routeSignal});
+ routeSignal.addEventListener('abort',()=>{detailAbort?.abort();remember();},{once:true});
+ renderRows(saved);
+ await renderDetail();
+ async function renderDetail(){
+  detailAbort?.abort();
+  const signal=(detailAbort=new AbortController()).signal;
+  const item=selectedItem,propAnimation=selectedAnimation;
+  let selected=null;
+  openRequest=open;
+  pageStatus.textContent='';
+  if(!item||!propSlug(item)||!rows.some(row=>row.propId===item)){
+   const header=node('header',null,'npc-detail-heading');
+   header.append(node('h3','프랍 설계'));
+   const body=node('section',null,'npc-tab-panel');
+   body.append(node('p',item?'선택한 프랍 폴더가 없습니다.':'왼쪽 목록에서 프랍을 선택하세요.','meta'),pageStatus);
+   detail.replaceChildren(header,body);return;
+  }
+  let prop;
+  try{({prop}=await request(api({propId:item}),{signal}));}
+  catch(error){if(signal.aborted)return;throw error;}
+  if(signal.aborted)return;
+  if(prop?.propId!==item)throw Error('PROP_WORKSPACE_INVALID');
+  selected=prop;
  const bar=node('header',null,'npc-detail-heading prop-detail-heading');
  const heading=node('div',null,'prop-identity'),badges=node('div',null,'npc-character-badges');
  badges.append(node('span',item),node('span','버전 '+prop.source.revision));
@@ -510,5 +540,6 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    }catch{if(!signal?.aborted)info.textContent='원본을 확인하거나 요청을 접수하지 못했습니다.';}
    finally{send.disabled=false;}
   });
+ }
  }
 }
