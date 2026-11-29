@@ -47,7 +47,7 @@ test('real Miniflare keeps data/progress across restart while exact Local auth, 
  const portrait=Buffer.from([137,80,78,71,13,10,26,10,1]);
  const data=new Map([
   ['project.json',Buffer.from('{"name":"Fixture Miniflare","projectId":"binari"}')],
-  ['npcs/metadata.json',Buffer.from('{"characterOrder":["fixture"]}')],
+  ['npcs/meta/content.json',Buffer.from('{"characterOrder":["fixture"]}')],
   ['npcs/fixture/metadata.json',Buffer.from(JSON.stringify({id:'fixture',name:'Fixture Actor',kind:'npc',
    portraitSets:{representative:{portraitAssetId:sha(portrait)+'.png'}}}))],
   ['npcs/fixture/assets/portraits/representative/portrait.png',portrait],

@@ -46,17 +46,18 @@ export function createFolderMcpClient({call}){
 
 // Concept items are independent scopes. The bare domain covers its direct
 // files only; publish its catalog after all item scopes in this round.
-export const conceptItemScope=v=>typeof v==='string'&&/^concept\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
+export const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
 export const scopeContains=(path,scope)=>scope===undefined||(scope===''?!path.includes('/'):
- scope==='concept'?/^concept\/[^/]+$/u.test(path):path.startsWith(scope+'/'));
+ ['concept','npcs'].includes(scope)?path.startsWith(scope+'/')&&!path.slice(scope.length+1).includes('/'):path.startsWith(scope+'/'));
 export function orderSyncScopes(values){
  const folders=[...new Set(values)].sort();
- const last=folders.indexOf('concept/meta');
- if(last>=0){
+ for(const domain of ['concept','npcs']){
+  const last=folders.indexOf(domain+'/meta');
+  if(last<0)continue;
   folders.splice(last,1);
-  let tail=folders.findIndex(f=>f>'concept/'&&!f.startsWith('concept/'));
+  let tail=folders.findIndex(f=>f>domain+'/'&&!f.startsWith(domain+'/'));
   if(tail<0)tail=folders.length;
-  folders.splice(tail,0,'concept/meta');
+  folders.splice(tail,0,domain+'/meta');
  }
  return folders;
 }

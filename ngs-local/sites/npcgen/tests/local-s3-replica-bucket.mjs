@@ -55,7 +55,7 @@ test('NPC cache metadata belongs only to private fixed cache slots',async()=>{
  });
  const ns='ngs-replica/v1/binari/v2/npc-read-cache-v1/';
  await bucket.put(ns+'detail/ab',bytes(1,2),{sha256:digest,customMetadata:metadata});
- await assert.rejects(bucket.put('ngs-replica/v1/binari/files/npcs/metadata.json',bytes(1),{customMetadata:metadata}),/INPUT_INVALID/);
+ await assert.rejects(bucket.put('ngs-replica/v1/binari/files/npcs/meta/content.json',bytes(1),{customMetadata:metadata}),/INPUT_INVALID/);
  await assert.rejects(bucket.put(ns+'detail/ab',bytes(1),{customMetadata:{...metadata,scope:'../private'}}),/INPUT_INVALID/);
  assert.equal(calls.length,1);
 });

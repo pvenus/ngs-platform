@@ -142,10 +142,12 @@ test('negotiated folder index exposes only granted scopes; checked folder manife
  assert.deepEqual(await list.json(),{projectId:'binari',resources:['project','npcs','motion-presets','audio'],folders:['info','npcs']});
  assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=cinematics',{replica})).status,403);
  assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=ops',{replica})).status,403);
- assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=npcs%2Fx',{replica})).status,400);
+ assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=npcs%2F%2Ex',{replica})).status,400);
  assert.equal((await viewer('/api/viewer/manifest?layout=folder&folder=npcs&folder=info',{replica})).status,400);
  const npcs=await viewer('/api/viewer/manifest?layout=folder&folder=npcs',{replica});
- assert.deepEqual((await npcs.json()).files,rows.slice(1,2));
+ assert.deepEqual((await npcs.json()).files,[]);
+ const item=await viewer('/api/viewer/manifest?layout=folder&folder=npcs%2Fnpc.abc',{replica});
+ assert.deepEqual((await item.json()).files,rows.slice(1,2));
  const root=await viewer('/api/viewer/manifest?layout=folder&folder=',{replica});
  assert.deepEqual((await root.json()).files,[]);
  assert.deepEqual(requests.slice(0,2),[['ngs_file_sync_folders',{scope:'binari'}],['list','npcs']]);

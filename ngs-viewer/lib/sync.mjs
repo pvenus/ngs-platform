@@ -2,12 +2,12 @@
 import {randomUUID} from 'node:crypto';
 import {Buffer} from 'node:buffer';
 import {setTimeout as pause} from 'node:timers/promises';
-import {createFolderMcpClient,conceptItemScope,scopeContains as inFolder,orderSyncScopes} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
+import {createFolderMcpClient,nestedCatalogScope,scopeContains as inFolder,orderSyncScopes} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
 import {pushProjectFiles,shareFileTransferSlot} from '../../ngs-local/sites/npcgen/build/mcp-file-sync-engine.mjs';
 import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mirror.mjs';
 
 const scope='binari', oneMiB=mirrorChunkBytes;
-const folderName=value=>typeof value==='string'&&(/^[a-z][a-z0-9-]{0,63}$/u.test(value)||conceptItemScope(value));
+const folderName=value=>typeof value==='string'&&(/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
 const readable=(resources,folder)=>folder==='info'||folder==='cinematics'&&resources.includes('assembly')||
  resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
@@ -132,7 +132,7 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
  const upload=async(args,body)=>replica.receiveWholeFile(args,body());
  const result=await pushProjectFiles({scope,folder,pds:source.pds,ngs,upload,signal,fileSlot,parallelism,onFileError});
  if(result.failed)return {...result,files:source.manifest.files.length,removed:0,changed:result.written,snapshot:null};
- const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''||folder==='concept'});
+ const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''||['concept','npcs'].includes(folder)});
  const inventory=new Map(rows.map(row=>[row.path,row.sha256]));
  require(source.manifest.files.every(row=>inventory.get(row.path)===row.sha256));
  const allowed=new Set(source.manifest.resources);

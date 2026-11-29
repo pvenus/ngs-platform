@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {test} from 'node:test';
 import {createFolderMcpClient} from '../build/folder-mcp-client.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
-import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync} from '../build/pds-mcp-file-sync.mjs';
+import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass} from '../build/pds-mcp-file-sync.mjs';
 
 const id='ngs.sync.6f56d34f-62ca-42a7-a173-14700d922865',scope='binari',MiB=1024*1024;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -282,4 +282,33 @@ test('folder compare and confirmation reject a sibling path even from a trusted 
    return {scope,groups:[],deleted:[{path:'audio/a.mp3',sha256:a}]};
   }}}),/PDS_NGS_FILE_SYNC_INVALID/);
  assert.deepEqual(events,['ngs_file_sync_begin','ngs_file_sync_abort']);
+});
+
+test('generic folder base is independent, overlapping calls coalesce, and sibling workers await meta',async()=>{
+ const scope='binari',coordinator=createFolderRefreshCoordinator({folderParallelism:2});
+ const calls=[],a=Promise.withResolvers(),b=Promise.withResolvers(),started=Promise.withResolvers();
+ let discovered=0;
+ const pds={async folders(){discovered++;return {scope,folders:['concept','concept/meta','concept/character','concept/expression','audio']};}},
+  ngs=async()=>({scope,folders:['concept','concept/story']}),
+  push=async({folder})=>{
+   calls.push(folder);
+   if(calls.includes('concept/character')&&calls.includes('concept/expression'))started.resolve();
+   if(folder==='concept/character')await a.promise;
+   if(folder==='concept/expression')await b.promise;
+   return {written:1,failed:0};
+  };
+ const pass=syncFolderPass({scope,base:'concept',pds,ngs,push,coordinator,parallelFolders:true,retry:false});
+ await started.promise;
+ assert.deepEqual(calls,['concept','concept/character','concept/expression']);
+ const joined=syncFolderPass({scope,base:'concept/character',pds,ngs,push,coordinator,retry:false});
+ a.resolve();
+ assert.equal((await joined).completedFolders,1);
+ assert.equal(calls.filter(x=>x==='concept/character').length,1);
+ assert.ok(!calls.includes('concept/meta'));
+ b.resolve();
+ assert.equal((await pass).completedFolders,5);
+ assert.deepEqual(calls,['concept','concept/character','concept/expression','concept/story','concept/meta']);
+ await syncFolderPass({scope,base:'props/tree/subcategory',pds,ngs,push,coordinator,retry:false});
+ assert.equal(calls.at(-1),'props/tree/subcategory');
+ assert.equal(discovered,1);
 });

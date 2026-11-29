@@ -343,7 +343,7 @@ export async function npcWorkspaceRead({openProject,query,authorize,mediaCache=f
    }
   }catch{generation=null;} // Cache is optional; source reads still carry normal errors.
  }
- const index=project?await readReplicaObject(project,'npcs/metadata.json'):null;
+ const index=project?await readReplicaObject(project,'npcs/meta/content.json'):null;
  const actId=id(index?.actId)?index.actId:null;
  const allowed=ids(index?.characterOrder);
  const one=async np=>{

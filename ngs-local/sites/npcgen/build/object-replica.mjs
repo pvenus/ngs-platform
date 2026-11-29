@@ -3,8 +3,8 @@ import {createHash} from 'node:crypto';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum} from './replica-whole-file-wire.mjs';
 // This module is also loaded directly by Miniflare and Space.
-const conceptItemScope=v=>typeof v==='string'&&/^concept\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
-const scopeContains=(path,scope)=>scope==='concept'?/^concept\/[^/]+$/u.test(path):!path.includes('/');
+const nestedCatalogScope=v=>typeof v==='string'&&/^(?:concept|npcs)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
+const scopeContains=(path,scope)=>['concept','npcs'].includes(scope)?/^(?:concept|npcs)\/[^/]+$/u.test(path)&&path.startsWith(scope+'/'):!path.includes('/');
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
 const passes='ngs_replica_pass_v2',receives='ngs_replica_receive_v2',entries='ngs_replica_version_v2',resets='ngs_replica_reset_v2';
 const progressRows='ngs_replica_progress_v1',progressResults='ngs_replica_progress_item_v1';
@@ -176,7 +176,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function list(scope='',includeSize=false,rootOnly=false){
   ready();
-  if(scope!==''&&(!pathOK(scope)||rootOnly&&scope!=='concept'))need(false);
+  if(scope!==''&&(!pathOK(scope)||rootOnly&&!['concept','npcs'].includes(scope)))need(false);
   const subtree=scope?scope+'/':'',high=scope?scope+'0':'';
   let cursor;
   const files=new Map();
@@ -195,7 +195,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   // Apply historical deletes as overrides. The legacy direct-file pass
   // skips whole subtrees with indexed seeks instead of scanning the project.
   const published=rootOnly?
-   (await Promise.all((scope==='concept'?await shallowPaths('concept/','concept0'):await shallowPaths())
+   (await Promise.all((scope?await shallowPaths(scope+'/',scope+'0'):await shallowPaths())
     .filter(path=>scopeContains(path,scope)).map(current))).filter(Boolean):
    await all(`SELECT v.path,v.sha256,v.object_key,v.size FROM ${entries} v
     JOIN (SELECT path,MAX(version) AS newest FROM ${entries} WHERE version<=? ${scope?'AND path>=? AND path<?':''} GROUP BY path) x
@@ -298,29 +298,29 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    for(const full of page.delimitedPrefixes??[]){
     if(typeof full!=='string'||!full.startsWith(legacy+prefix)||!full.endsWith('/'))unavailable();
     const name=full.slice(legacy.length,-1);
-    if(!pathOK(name)||(!prefix&&name.includes('/'))||(prefix&&!conceptItemScope(name)))unavailable();
+    if(!pathOK(name)||(!prefix&&name.includes('/'))||(prefix&&!nestedCatalogScope(name)))unavailable();
     names.add(name);
    }
    if(!page.truncated)break;
    if(!page.cursor||page.cursor===cursor)unavailable();cursor=page.cursor;
   }while(true);
-  for(const path of await shallowPaths(prefix,prefix?'concept0':'')){
+  for(const path of await shallowPaths(prefix,prefix?prefix.slice(0,-1)+'0':'')){
    const slash=path.indexOf('/',prefix.length);
    if(slash>=0)names.add(path.slice(0,slash));
   }
   }
   await collect('');
-  if(names.has('concept'))await collect('concept/');
+  for(const domain of ['concept','npcs'])if(names.has(domain))await collect(domain+'/');
   return {scope:project,folders:[...names].sort()};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&
-   (args.folder===undefined||args.folder===''||pathOK(args.folder)&&(!args.folder.includes('/')||conceptItemScope(args.folder))),403,'NGS_FILE_SYNC_SCOPE_DENIED');
+   (args.folder===undefined||args.folder===''||pathOK(args.folder)),403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const syncId='ngs.sync.'+makeId(),inventoryAt=now();
   await run(`INSERT INTO ${passes}(sync_id,baseline,expiry) VALUES(?,(SELECT COALESCE(MAX(version),0) FROM ${entries}),?)`,syncId,inventoryAt+inactivity);
   try{
    await collectExpired();
-   const files=await list(args.folder??'',false,args.folder===''||args.folder==='concept');
+   const files=await list(args.folder??'',false,args.folder===''||['concept','npcs'].includes(args.folder));
    if(args.folder===undefined||args.folder==='audio')await audioIndex.backfill(files,head,get);
    return {syncId,scope:project,inventoryAt,files};
   }

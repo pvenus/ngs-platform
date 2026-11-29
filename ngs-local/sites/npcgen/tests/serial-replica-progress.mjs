@@ -89,7 +89,7 @@ test('folder discovery jumps through indexed prefixes and scoped begin never req
  const root=await core.call(tool('begin'),{scope:'binari',folder:''});
  assert.deepEqual(root.files,[{path:'project.json',sha256:digest}]);assert.equal(calls.at(-1).delimiter,'/');
  for(const pass of [folder,root])await core.call(tool('abort'),{syncId:pass.syncId});
- await assert.rejects(core.call(tool('begin'),{scope:'binari',folder:'info/sub'}),{status:403});
+ await assert.rejects(core.call(tool('begin'),{scope:'binari',folder:'info/.sub'}),{status:403});
 });
 
 async function listen(t,server){

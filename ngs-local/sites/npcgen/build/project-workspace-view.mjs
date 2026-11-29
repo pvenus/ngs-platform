@@ -78,7 +78,7 @@ function motionVariant(meta,id){
 }
 async function findItems(root,tab,conceptIndex,conceptState,markdownIndex){
  const dirs=tab!=='motion-presets', parent=tab==='concept'?'concept':dirs?'npcs':'motion-presets/presets';
- const index=tab==='concept'?conceptIndex:tab==='npcs'?await readReplicaObject(root,tab+'/metadata.json'):null;
+ const index=tab==='concept'?conceptIndex:tab==='npcs'?await readReplicaObject(root,'npcs/meta/content.json'):null;
  // Only the published canonical Concept index defines visible categories.
  // A removed category's directory can still exist until scoped sync catches up.
  const ids=tab==='concept'?(index?.sectionIds??[]).filter(id=>!conceptState?.archived.has(id)):
@@ -142,7 +142,7 @@ async function visibleFiles(root,tab,{item,path,meta,markdown,folder}){
  }
  if(tab==='npcs'&&isHashMedia(meta.activePortraitId,'.png')&&Array.isArray(meta.portraits)&&
     meta.portraits.some(p=>p?.assetId===meta.activePortraitId)){
-  for(const prefix of [folder+'/assets/','npcs/assets/']){
+  for(const prefix of [folder+'/assets/']){
    const file=prefix+meta.activePortraitId;
    if(await publishedMedia(root,file)){
     rows.push({path:file,label:'대표 포트레이트',kind:'image',sha:meta.activePortraitId.slice(0,64)});

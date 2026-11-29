@@ -37,7 +37,7 @@ try{
   await bucket.put('ngs-replica/v1/binari/files/'+relative,bytes,{sha256:sha(bytes),customMetadata:{sha256:sha(bytes)}});
  };
  const document=Buffer.from('# Synthetic planning.');
- await put('npcs/metadata.json',{actId:'act.synthetic',characterOrder:[id]});
+ await put('npcs/meta/content.json',{actId:'act.synthetic',characterOrder:[id]});
  await put('npcs/'+decoy+'/metadata.json',{id:decoy,name:'unlisted'});
  await put(prefix+'metadata.json',{id,name:'Synthetic',privateKey:'not in DTO',planningCategoryOrder:['category.synthetic'],
   portraitSets:{representative:{portraitAssetId:sha(png)+'.png'}}});

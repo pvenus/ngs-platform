@@ -18,7 +18,7 @@ const asset=sha(png)+'.png',movie=sha(mp4)+'.mp4',doc=Buffer.from('# 원본\n\n�
 const rawshape={npcId:npc,generationId:'generation.fixture',posePreset:'idle',presetId:'walk',direction:'s',
  sourceBindingHash:'a'.repeat(64),frameCount:1,fps:24};
 const initial=new Map([
- ['npcs/metadata.json',json({actId:'act.fixture',characterOrder:[npc]})],
+ ['npcs/meta/content.json',json({actId:'act.fixture',characterOrder:[npc]})],
  [prefix+'metadata.json',json({id:npc,name:'검증 NPC',role:'인물',kind:'npc',chapters:['chapter.1'],
   creationBasis:{requestId:creationTaskId,generationId:'private'},
   planningCategoryOrder:['category.markdown','category.no-fallback'],privateField:'do not project',

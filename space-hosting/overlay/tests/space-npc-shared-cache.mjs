@@ -82,7 +82,7 @@ try{
    .bind(path,digest,key,data?.length??0,'fixture').run();
  };
  const id='npc.fixture',npcRoot='npcs/'+id+'/';
- await publish('npcs/metadata.json',{characterOrder:[id]});
+ await publish('npcs/meta/content.json',{characterOrder:[id]});
  await publish(npcRoot+'metadata.json',{id,name:'First',planningCategoryOrder:[]});
  const denied=await obtain(two,'not-granted',id,403);
  assert.deepEqual(denied.counts,{sourceReads:0,cacheReads:0,cacheWrites:0,versionChecks:0,auth:1});

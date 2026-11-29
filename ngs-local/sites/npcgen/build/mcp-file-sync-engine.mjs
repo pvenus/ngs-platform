@@ -5,7 +5,7 @@ import {mkdtemp,open,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
-import {conceptItemScope,scopeContains as inFolder} from './folder-mcp-client.mjs';
+import {scopeContains as inFolder} from './folder-mcp-client.mjs';
 import {validFolderPath} from './local-recursive-folders.mjs';
 
 const maxChunk=1024*1024,maxEntries=32768,maxActiveFiles=20;
@@ -17,7 +17,7 @@ const invalid=()=>Error('PDS_NGS_FILE_SYNC_INVALID');
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===keys;
 const pathWithin=(scope,path)=>validFolderPath(path)&&validFolderPath(scope+'/'+path);
 const digestOk=value=>typeof value==='string'&&hash.test(value);
-const topFolder=folder=>typeof folder==='string'&&folder!==''&&(!folder.includes('/')||conceptItemScope(folder))&&validFolderPath(folder);
+const topFolder=folder=>typeof folder==='string'&&folder!==''&&validFolderPath(folder);
 
 function inventory(value,scope,folder){
  if(!exact(value,'files,inventoryAt,scope,syncId')||!id.test(value.syncId??'')||value.scope!==scope||
@@ -36,7 +36,7 @@ function changes(value,scope,previous,folder){
  const files=[],found=new Set(),folders=new Set();
  for(const group of value.groups){
   if(!exact(group,'files,folder')||typeof group.folder!=='string'||
-   group.folder!==''&&(!validFolderPath(group.folder)||group.folder.includes('/')&&!conceptItemScope(group.folder))||folders.has(group.folder)||
+   group.folder!==''&&(!validFolderPath(group.folder)||folder===undefined&&group.folder.includes('/'))||folders.has(group.folder)||
    folder!==undefined&&group.folder!==folder||
    !Array.isArray(group.files)||group.files.length===0)throw invalid();
   folders.add(group.folder);

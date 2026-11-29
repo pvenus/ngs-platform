@@ -3,7 +3,7 @@ import {startOpsHealthReport} from './local-ops-health-report.mjs';
 import {createHash} from 'node:crypto';
 import {setTimeout as pause} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
-import {createFolderMcpClient,conceptItemScope,orderSyncScopes} from './folder-mcp-client.mjs';
+import {createFolderMcpClient,nestedCatalogScope,orderSyncScopes} from './folder-mcp-client.mjs';
 import {DEFAULT_PROJECT_FOLDER_MCP_URL,loopbackJsonMCP} from './folder-mcp-loopback.mjs';
 import {createSpaceMachineMcp,createSpaceFileSyncUpload,spaceMachineConfiguration,fileTools} from './space-machine-mcp.mjs';
 import {validFolderPath} from './local-recursive-folders.mjs';
@@ -21,15 +21,11 @@ export function sharePdsChunkSlots(call){
  return (name,...args)=>name==='npc_folder_file_chunk'?slot(()=>call(name,...args)):call(name,...args);
 }
 
-// One canonical compare slot is shared by the two destinations. Only compare is queued:
-// a slow/disconnected destination must not hold the PDS slot during its uploads.
-export function sharePdsCompareSlot(pds){
- let tail=Promise.resolve();
- return {...pds,compare(...args){
-  const next=tail.then(()=>pds.compare(...args));
-  tail=next.then(()=>{},()=>{});
-  return next;
- }};
+// Shared compare admission bounds load across Local and Space, independently
+// from each destination's folder workers and the global transfer budget.
+export function sharePdsCompareSlot(pds,limit=1){
+ const slot=shareFileTransferSlot(limit);
+ return {...pds,compare:(...args)=>slot(()=>pds.compare(...args))};
 }
 
 function senderPds(pdsUrl,signal){
@@ -49,7 +45,7 @@ function senderPds(pdsUrl,signal){
 function folderNames(value,scope){
  if(!exact(value,'folders,scope')||value.scope!==scope||!Array.isArray(value.folders)||
   value.folders.length>maxEntries||new Set(value.folders).size!==value.folders.length||
-  !value.folders.every(n=>typeof n==='string'&&n!==''&&(!n.includes('/')||conceptItemScope(n))&&validFolderPath(n)))throw invalid();
+  !value.folders.every(n=>typeof n==='string'&&n!==''&&(!n.includes('/')||nestedCatalogScope(n))&&validFolderPath(n)))throw invalid();
  return value.folders;
 }
 async function retryRemaining(job,{scope,folder,onError,sleep,signal}){
@@ -63,30 +59,93 @@ async function retryRemaining(job,{scope,folder,onError,sleep,signal}){
   }
  }
 }
-export async function syncFolderPass({scope,pds,ngs,push,signal,sleep,onError,...options}){
- const retry=(job,folder)=>retryRemaining(job,{scope,folder,onError,sleep,signal});
- const folders=await retry(async()=>{
+// A coordinator belongs to one destination. Multiple background callers
+// share this object and an in-flight folder joins rather than opening a
+// second receive session. Separate non-overlapping folders run independently.
+export function createFolderRefreshCoordinator({folderParallelism=3}={}){
+ if(!Number.isInteger(folderParallelism)||folderParallelism<1||folderParallelism>4)throw invalid();
+ const active=new Map(),queued=[];
+ let count=0;
+ const overlaps=(a,b)=>a===undefined||b===undefined||a===b||
+  a&&b&&(a.startsWith(b+'/')||b.startsWith(a+'/'))&&!['concept','npcs'].includes(a)&&!['concept','npcs'].includes(b);
+ const drain=()=>{
+  for(let i=0;count<folderParallelism&&i<queued.length;){
+   const job=queued[i];
+   if([...active.values()].some(v=>v.running&&v.scope===job.scope&&overlaps(v.folder,job.folder))){i++;continue;}
+   queued.splice(i,1);job.running=true;count++;
+   Promise.resolve().then(job.task).then(job.resolve,job.reject).finally(()=>{
+    count--;active.delete(job.key);drain();
+   });
+  }
+ };
+ return {
+  run(scope,folder,task){
+   const key=JSON.stringify([scope,folder]);const current=active.get(key);
+   if(current)return current.promise;
+   const job={scope,folder,key,task,running:false};
+   job.promise=new Promise((resolve,reject)=>Object.assign(job,{resolve,reject}));
+   active.set(key,job);queued.push(job);drain();
+   return job.promise;
+  }
+ };
+}
+
+function relativeMatches(path,base){
+ return path===base||path.startsWith(base+'/');
+}
+const folderBase=base=>typeof base==='string'&&base!==''&&validFolderPath(base)&&base.split('/').length<=62;
+
+// Entry point shared by folder-targeted jobs and the periodic walk. Omit base to
+// sweep A-Z, or supply exactly one project-relative folder to limit the walk.
+export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pushProjectFiles,signal,sleep=pause,onError=()=>{},
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,...options}){
+ if(base!==undefined&&!folderBase(base)||!Array.isArray(dependencies)||dependencies.some(d=>!folderBase(d)))throw invalid();
+ const attempt=(job,folder)=>retry?retryRemaining(job,{scope,folder,onError,sleep,signal}):job();
+ const discover=async()=>{
   const [source,destination]=await Promise.all([pds.folders(scope),ngs('ngs_file_sync_folders',{scope})]);
-  return [...orderSyncScopes([...folderNames(source,scope),...folderNames(destination,scope)]),''];
- });
+  const paths=orderSyncScopes([...folderNames(source,scope),...folderNames(destination,scope)]);
+  if(base===undefined)return [...paths,''];
+  const matching=paths.filter(path=>relativeMatches(path,base));
+  // A base below the shallow index can still be compared independently.
+  return [...(matching.length?matching:[base]),...dependencies.filter(d=>!matching.includes(d))];
+ };
+ // Leaf jobs never need a global discovery pass, including on later categories.
+ const folders=base!==undefined&&base.includes('/')?[base,...dependencies.filter(d=>d!==base)]:
+  await attempt(discover);
  let written=0,completedFolders=0;
- for(const folder of folders??[]){
-  if(signal?.aborted)break;
-  const result=await retry(async()=>{
-   const report=await push({scope,folder,pds,ngs,signal,...options});
-   if(report.failed){written+=report.written;throw Error('PDS_NGS_FILE_SYNC_FOLDER_PARTIAL');}
-   return report;
-  },folder);
-  written+=result?.written??0;
-  if(result)completedFolders++;
+ const one=async folder=>{
+  if(signal?.aborted)return;
+  const report=await attempt(async()=>coordinator.run(scope,folder,async()=>{
+   const result=await push({scope,folder,pds,ngs,signal,...options});
+   if(result.failed){
+    written+=result.written;
+    throw Error('PDS_NGS_FILE_SYNC_FOLDER_PARTIAL');
+   }
+   return result;
+  }),folder);
+  written+=report?.written??0;
+  if(report)completedFolders++;
+ };
+ for(let i=0;i<(folders?.length??0);){
+  const folder=folders[i];
+  if(parallelFolders&&folder.includes('/')&&!folder.endsWith('/meta')){
+   const domain=folder.split('/')[0]+'/';
+   const siblings=[];
+   while(i<folders.length&&folders[i].startsWith(domain)&&!folders[i].endsWith('/meta'))siblings.push(folders[i++]);
+   // All sibling promises settle before metadata, even when one fails.
+   const outcome=await Promise.allSettled(siblings.map(one));
+   const failed=outcome.find(x=>x.status==='rejected');
+   if(failed)throw failed.reason;
+  }else{await one(folder);i++;}
  }
- return {written,failed:0,completedFolders};
+ return {ok:true,written,failed:0,completedFolders};
 }
 
 /** Repeat, using discovery only within the configured canonical project allowlist. */
 export async function watchPdsMcpFileSync({
  projects,pdsUrl=DEFAULT_PROJECT_FOLDER_MCP_URL,ngsUrl,
  now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onFileError,push=pushProjectFiles,folderMode=false,
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal}),
  upload=ngsUrl?createLoopbackFileUpload(ngsUrl,{signal}):undefined,
@@ -118,7 +177,7 @@ export async function watchPdsMcpFileSync({
     if(!discovered.has(scope))continue;
     const opts={scope,pds,ngs,upload,signal,fileSlot,parallelism,onFileError};
     try{
-     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError}):await push(opts);
+     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,coordinator,parallelFolders}):await push(opts);
      if(!signal?.aborted)onResult(scope,result);
     }
     catch(error){if(!signal?.aborted)onError(scope,error);}
@@ -154,7 +213,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const controller=new AbortController(),health=startOpsHealthReport({serverName:'pds-mcp'});
  const signal=controller.signal;
  const fileSlot=shareFileTransferSlot(maxActiveFiles);
- const pds=sharePdsCompareSlot(senderPds(PDS_MCP_URL??DEFAULT_PROJECT_FOLDER_MCP_URL,signal));
+ const pds=sharePdsCompareSlot(senderPds(PDS_MCP_URL??DEFAULT_PROJECT_FOLDER_MCP_URL,signal),3);
  for(const action of ['SIGTERM','SIGINT'])process.once(action,()=>controller.abort());
  let space;
  if(process.env.NGS_SPACE_FILE_SYNC_ENABLED==='1'){
@@ -162,11 +221,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    const config={...spaceMachineConfiguration(),signal};
    const ngs=createSpaceFileSyncDestination(config),upload=createSpaceFileSyncUpload(config);
    space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:pushSpaceProjectFiles,
-    folderMode:process.env.NGS_SPACE_FILE_SYNC_FOLDER_MODE==='1',...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
+    folderMode:process.env.NGS_SPACE_FILE_SYNC_FOLDER_MODE==='1',parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
   }catch{reportFileLoop('space').onError(null,Error('NGS_SPACE_MACHINE_CONFIGURATION_REQUIRED'));}
  }
  try{
   await watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,ngsUrl:NGS_FILE_SYNC_MCP_URL,projects:NGS_FILE_SYNC_PROJECTS?.split(','),
-   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',...reportFileLoop('local')});
+   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
  }finally{controller.abort();await space;health.stop();}
 }

@@ -67,7 +67,7 @@ try{
   return {sha,key};
  };
  const select=asset=>publish('npcs/'+id+'/metadata.json',{id,name:'Fixture',portraitSets:{representative:{portraitAssetId:asset.sha+'.png'}}});
- await publish('npcs/metadata.json',{characterOrder:[id]});
+ await publish('npcs/meta/content.json',{characterOrder:[id]});
  const image1=await publish(image,png(11));await select(image1);
  const cold=await get(media(image1.sha),image1.key);
  assert.deepEqual(cold.body,png(11));assert.equal(cold.counts.assetGet,1);
