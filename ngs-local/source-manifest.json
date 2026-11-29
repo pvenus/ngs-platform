@@ -152,7 +152,7 @@
     "sites/npcgen/tests/local-miniflare-runtime.mjs": "28e7a732897340d7ea4276e3129a8d455260a755686877db37116d8bac634ffa",
     "sites/npcgen/tests/local-object-replica-runtime.mjs": "2ec15706d810603a233b479df712ff3768282dbb915818ffc7f099747e561d70",
     "sites/npcgen/tests/local-project-folders.mjs": "9aea0a1b667a12ca98720b97d92d12238d599399dc032a52d54fc9ddf8268861",
-    "sites/npcgen/tests/local-project-page.mjs": "4a7325d9a736b8f4586a041aae7bd9c1dae7075d3658dc3bc42d119ed96b5674",
+    "sites/npcgen/tests/local-project-page.mjs": "2e8dfdca40fe3d7496fba4717dbd55683756117ff44f00aaf6ae74fd51b5b10f",
     "sites/npcgen/tests/local-push-replica-page.mjs": "1880d5d1214e35eb1a635a390da76e5a87a7c732aae9d05a25199f5450685fc9",
     "sites/npcgen/tests/local-puzzle-design.mjs": "1ff70be7a0b05888c4444eca6afc07c29de1dde818a064e6e3b02cdbf4247186",
     "sites/npcgen/tests/local-recursive-folders.mjs": "b9eb702fb72033f6bc3769ef63db29009e4385df36d2851edd00f54bc133543d",

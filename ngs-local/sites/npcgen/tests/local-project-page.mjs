@@ -95,8 +95,9 @@ test('installed Local release exposes its workspace actions without probing Work
 });
 
 test('Local NPC animation resize requires live capability and exact source pins before queueing',async t=>{
- const root=mkdtempSync(join(realpathSync(tmpdir()),'ngs-npc-resize-admission-'));
- t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-npc-resize-admission-'));
+ t.after(()=>rmSync(parent,{recursive:true,force:true}));
+ const root=join(parent,'projects');
  let ready=false,probes=0;const received=[];
  const origin=await listen(t,createLocalProjectPageServer({root,
   readNpcAnimationScaleReady:async()=>{probes++;return ready;},
