@@ -6,7 +6,7 @@ import {admitWorkspaceMapAssembly} from './workspace-map-assembly-admission.mjs'
 import {assemblyTypes,assemblyPath,assemblyPds,assemblyCapability} from './assembly-contract.mjs';
 import {assemblyWorkspaceRead} from './assembly-workspace.mjs';
 import {mapTypes,mapPds,mapCapability} from './map-contract.mjs';
-import {fileDeleteType,propsDeleteRoot,npcDeleteRoot,backgroundDeleteRoot,cinematicDeleteRoot,cinematicDeletePayloads,mapDeleteRoot,assemblyDeleteRoot,uiDeleteRoot,titleDeleteRoot,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
+import {fileDeleteType,propsDeleteRoot,npcDeleteRoot,backgroundDeleteRoot,cinematicDeleteRoot,cinematicDeletePayloads,mapDeleteRoot,assemblyDeleteRoot,uiDeleteRoot,titleDeleteRoot,effectDeleteRoot,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
 /** NGS browser app: serve the local replica and enqueue validated requests. */
 import {readFileSync,lstatSync,mkdirSync,realpathSync} from 'node:fs';
 import {createServer,get as loopbackGet} from 'node:http';
@@ -184,6 +184,7 @@ const readLocalPropFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage
 const readLocalNpcFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/npc-standalone',npcDeleteRoot);
 const readLocalUiFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/ui',uiDeleteRoot);
 const readLocalTitleFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/title',titleDeleteRoot);
+const readLocalEffectFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/effect',effectDeleteRoot);
 export function configuration(env=process.env,{platform=process.platform,entryPoint=process.argv[1]}={}){
 
  const port=Number(env.NGS_PROJECT_LISTEN_PORT??'5274');
@@ -195,11 +196,11 @@ export function configuration(env=process.env,{platform=process.platform,entryPo
   readMapReady:isNativeMac(platform,entryPoint)?()=>readWorkflowCapability(mapPds,mapCapability):undefined,
   readAssemblyReady:isNativeMac(platform,entryPoint)?()=>readWorkflowCapability(assemblyPds,assemblyCapability):undefined,
   readPropActions:isNativeMac(platform,entryPoint)?createRSPropReadiness():undefined,
-  ...(isNativeMac(platform,entryPoint)?{readCinematicReady:readLocalCinematicReady,readCinematicSequenceReady:readLocalSequenceReady,readCinematicUpscaleReady:readLocalUpscaleReady,readCinematicPlaybackReady:readLocalPlaybackReady,readCinematicSourceReady:readLocalSourceReady,readCinematicCropReady:readLocalCropReady,readBackgroundReady:readLocalBackgroundReady,readBackgroundPixelReady:readLocalBackgroundPixelReady,readBackgroundAnimationReady:readLocalBackgroundAnimationReady,readCinematicRemoveReady:readLocalRemoveReady,readPropAnimationRemoveReady:readLocalPropRemoveReady,readPropFolderDeleteReady:readLocalPropFolderDeleteReady,readNpcFolderDeleteReady:readLocalNpcFolderDeleteReady,readUiFolderDeleteReady:readLocalUiFolderDeleteReady,readTitleFolderDeleteReady:readLocalTitleFolderDeleteReady,readBackgroundDeleteReady:readLocalBackgroundDeleteReady,readCinematicDeleteReady:readLocalCinematicDeleteReady,readMapDeleteReady:readLocalMapDeleteReady,readAssemblyDeleteReady:readLocalAssemblyDeleteReady,readCinematicDeleteInventory:readLocalCinematicDeleteInventory}:{}),
+  ...(isNativeMac(platform,entryPoint)?{readCinematicReady:readLocalCinematicReady,readCinematicSequenceReady:readLocalSequenceReady,readCinematicUpscaleReady:readLocalUpscaleReady,readCinematicPlaybackReady:readLocalPlaybackReady,readCinematicSourceReady:readLocalSourceReady,readCinematicCropReady:readLocalCropReady,readBackgroundReady:readLocalBackgroundReady,readBackgroundPixelReady:readLocalBackgroundPixelReady,readBackgroundAnimationReady:readLocalBackgroundAnimationReady,readCinematicRemoveReady:readLocalRemoveReady,readPropAnimationRemoveReady:readLocalPropRemoveReady,readPropFolderDeleteReady:readLocalPropFolderDeleteReady,readNpcFolderDeleteReady:readLocalNpcFolderDeleteReady,readUiFolderDeleteReady:readLocalUiFolderDeleteReady,readTitleFolderDeleteReady:readLocalTitleFolderDeleteReady,readEffectFolderDeleteReady:readLocalEffectFolderDeleteReady,readBackgroundDeleteReady:readLocalBackgroundDeleteReady,readCinematicDeleteReady:readLocalCinematicDeleteReady,readMapDeleteReady:readLocalMapDeleteReady,readAssemblyDeleteReady:readLocalAssemblyDeleteReady,readCinematicDeleteInventory:readLocalCinematicDeleteInventory}:{}),
   audioWorkspaceEnabled:released.audioFullLengthEnabled,audioSeparationEnabled:released.audioSeparationEnabled,poseSelectionV2Enabled:released.poseSelectionV2Enabled,npcBasicPortraitEnabled:released.npcBasicPortraitEnabled,npcScopedPortraitEnabled:false,brandMarkPath:env.NGS_BRAND_MARK_PATH,localPuzzleMediaRoot:env.NGS_LOCAL_PUZZLE_MEDIA_ROOT??macPuzzleDefault(platform,entryPoint)};
 }
 
-export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundReady,readBackgroundPixelReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readCinematicDeleteInventory,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot}){
+export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundReady,readBackgroundPixelReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readCinematicDeleteInventory,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot}){
  const projects=approvedProjectReads();
  const object=objectReplica?localObjectReplicaViews(objectReplica):null;
  if(!object)prepareFreshParent(root);
@@ -234,6 +235,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
   typeof readMotionFolderDeleteReady==='function'&&await readMotionFolderDeleteReady()));
 
  const uiFolderDeleteReady=async()=>Boolean(queue&&typeof readUiFolderDeleteReady==='function'&&await readUiFolderDeleteReady());
+ const effectFolderDeleteReady=async()=>Boolean(queue&&typeof readEffectFolderDeleteReady==='function'&&await readEffectFolderDeleteReady());
  const titleFolderDeleteReady=async()=>Boolean(queue&&typeof readTitleFolderDeleteReady==='function'&&await readTitleFolderDeleteReady());
  const backgroundDeleteReady=async()=>Boolean(queue&&(releaseCapabilities||typeof readBackgroundDeleteReady==='function'&&await readBackgroundDeleteReady()));
  const assemblyDeleteReady=async()=>Boolean(queue&&(releaseCapabilities||typeof readAssemblyDeleteReady==='function'&&await readAssemblyDeleteReady()));
@@ -246,7 +248,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
   const actions=typeof readPropActions==='function'?await readPropActions():propActions;
   return validPropActions(actions)?actions:[];
  };
- const deleteReadyByAction={uiFolderDeleteEnabled:uiFolderDeleteReady,titleFolderDeleteEnabled:titleFolderDeleteReady,assemblyDeleteEnabled:assemblyDeleteReady,mapDeleteEnabled:mapDeleteReady,cinematicDeleteEnabled:cinematicDeleteReady,
+ const deleteReadyByAction={effectFolderDeleteEnabled:effectFolderDeleteReady,uiFolderDeleteEnabled:uiFolderDeleteReady,titleFolderDeleteEnabled:titleFolderDeleteReady,assemblyDeleteEnabled:assemblyDeleteReady,mapDeleteEnabled:mapDeleteReady,cinematicDeleteEnabled:cinematicDeleteReady,
   backgroundDeleteEnabled:backgroundDeleteReady,npcFolderDeleteEnabled:npcFolderDeleteReady,motionFolderDeleteEnabled:motionFolderDeleteReady,propFolderDeleteEnabled:propFolderDeleteReady};
  const sourceAssets=new Map([...assets].map(([url,[type,path]])=>[url,{type,body:readFileSync(path)}]));
  sourceAssets.set('/assets/vinus-mark.png',{type:'image/png',body:brandMark(brandMarkPath)});
@@ -439,7 +441,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      'npcgen_local_session='+session.sid+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=900');
     if(releaseCapabilities)return json(200,{state:'authenticated',contextId:session.contextId,csrfToken:session.csrfToken,
      ...releaseCapabilities,cinematicCropEnabled:undefined,cinematicUpscaleEnabled:await activeCinematic(cinematicUpscaleType),...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),puzzleCoreVersion,...(readCinematicDeleteInventory?{cinematicLegacyInventoryEnabled:true}:{})});
-    const [deleteUi,deleteTitle]=await Promise.all([uiFolderDeleteReady(),titleFolderDeleteReady()]);
+    const [deleteUi,deleteTitle,deleteEffect]=await Promise.all([uiFolderDeleteReady(),titleFolderDeleteReady(),effectFolderDeleteReady()]);
     const deleteProp=await propFolderDeleteReady(),deleteNpc=await npcFolderDeleteReady(),deleteMotion=await motionFolderDeleteReady(),deleteBackground=await backgroundDeleteReady(),deleteCinematic=await cinematicDeleteReady();
     const [mapReady,deleteMap,assemblyReady,deleteAssembly,updateReady]=await Promise.all([activeMap(),mapDeleteReady(),activeAssembly(),assemblyDeleteReady(),fileUpdateReady()]);
     const [pixelBackground,animateBackground,upscaleCine]=await Promise.all([activeCinematic(backgroundPixelType),activeCinematic(backgroundAnimationType),activeCinematic(cinematicUpscaleType)]);
@@ -448,7 +450,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      ...(actions.length?{propActions:actions}:{}),...(mapReady?{mapEnabled:true}:{}),...(updateReady?{fileUpdateEnabled:true}:{}),...(assemblyReady?{assemblyEnabled:true}:{}),...(deleteMap?{mapDeleteEnabled:true}:{}),...(deleteAssembly?{assemblyDeleteEnabled:true}:{}),
      ...(legacyCine?{cinematicEnabled:true}:{}),
      ...(sequenceCine?{cinematicSequenceEnabled:true}:{}),...(upscaleCine?{cinematicUpscaleEnabled:true}:{}),...(playbackCine?{cinematicPlaybackEnabled:true}:{}),
-     ...(sourceCine?{cinematicSourceEnabled:true}:{}),...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),...(backgroundReady?{backgroundSourceEnabled:true}:{}),...(pixelBackground?{backgroundPixelEnabled:true}:{}),...(animateBackground?{backgroundAnimationEnabled:true}:{}),...(removeCine?{cinematicRemoveEnabled:true}:{}),...(removeProp?{propAnimationRemoveEnabled:true}:{}),...(deleteProp?{propFolderDeleteEnabled:true}:{}),...(deleteNpc?{npcFolderDeleteEnabled:true}:{}),...(deleteMotion?{motionFolderDeleteEnabled:true}:{}),...(deleteUi?{uiFolderDeleteEnabled:true}:{}),...(deleteTitle?{titleFolderDeleteEnabled:true}:{}),...(deleteBackground?{backgroundDeleteEnabled:true}:{}),...(deleteCinematic?{cinematicDeleteEnabled:true,cinematicLegacyInventoryEnabled:true}:{}),
+     ...(sourceCine?{cinematicSourceEnabled:true}:{}),...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),...(backgroundReady?{backgroundSourceEnabled:true}:{}),...(pixelBackground?{backgroundPixelEnabled:true}:{}),...(animateBackground?{backgroundAnimationEnabled:true}:{}),...(removeCine?{cinematicRemoveEnabled:true}:{}),...(removeProp?{propAnimationRemoveEnabled:true}:{}),...(deleteProp?{propFolderDeleteEnabled:true}:{}),...(deleteNpc?{npcFolderDeleteEnabled:true}:{}),...(deleteMotion?{motionFolderDeleteEnabled:true}:{}),...(deleteUi?{uiFolderDeleteEnabled:true}:{}),...(deleteTitle?{titleFolderDeleteEnabled:true}:{}),...(deleteEffect?{effectFolderDeleteEnabled:true}:{}),...(deleteBackground?{backgroundDeleteEnabled:true}:{}),...(deleteCinematic?{cinematicDeleteEnabled:true,cinematicLegacyInventoryEnabled:true}:{}),
      ...(poseSelectionV2Enabled===true?{poseSelectionV2Enabled:true}:{}),
      ...(queue&&npcBasicPortraitEnabled===true?{npcBasicPortraitEnabled:true}:{}),
      ...(queue&&npcScopedPortraitEnabled===true?{npcScopedPortraitEnabled:true}:{}),

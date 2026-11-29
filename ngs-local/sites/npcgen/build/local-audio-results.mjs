@@ -1,5 +1,5 @@
 /** Read the active PDS replica only. No request, worker, or archive access. */
-import {audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolder,bgmLegacyFolder} from './audio-result-index.mjs';
+import {audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 import {createHash} from 'node:crypto';
 import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
@@ -16,7 +16,8 @@ const unavailable=()=>fault('AUDIO_RESULT_UNAVAILABLE',503);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 function record(root,id){
- return recordIn(root,id,bgmFolder(id))??recordIn(root,id,bgmLegacyFolder(id));
+ for(const folder of bgmFolders(id)){const result=recordIn(root,id,folder);if(result)return result;}
+ return null;
 }
 function recordIn(root,id,directory){
  const meta=fs.readObject(root,directory+'/metadata.json');
@@ -51,35 +52,49 @@ function userResult({meta,a,separated,manual}){
 
 export function localAudioResults({root,query,authorize}){
  const projectId=query.get('projectId'),id=query.get('id'),digest=query.get('sha256'),keys=[...query.keys()].sort().join(',');
- const effect=query.get('kind')==='effect';
+ const kind=query.get('kind'),effect=kind==='effect';
+ if(kind==='tts'&&keys==='kind,projectId'){authorize(projectId);if(projectId!=='binari')throw missing();return {json:{projectId,results:[]}};}
  if(!projectId||keys!==(effect?(id===null?'kind,projectId':'id,kind,projectId,sha256'):(id===null?'projectId':'id,projectId,sha256'))||
     id!==null&&(!(effect?audioOfficialId.test(id):isAudioResourceId(id))||typeof digest!=='string'||!sha.test(digest)))throw invalid();
  authorize(projectId);
  if(projectId!=='binari')throw missing();
- const project=fs.safeDirectory(root,projectId),directory=project&&fs.safeDirectory(project,effect?'audio/effect':'audio');
+ const project=fs.safeDirectory(root,projectId);
  if(effect){
-  const get=key=>project&&audioEffectSummary(fs.readObject(project,'audio/effect/'+key+'/metadata.json'),key);
+  const roots=effectRoots.filter(root=>project&&fs.safeDirectory(project,root));
+  const get=(key,root)=>{
+   const loc=root+'/'+key,raw=fs.readBytes(project,loc+'/metadata.json',64*1024);
+   if(!raw)return null;
+   let parsed;try{parsed=JSON.parse(raw);}catch{return null;}
+   const pin=audioEffectSummary(parsed,key);
+   if(pin&&root==='effect')pin.deleteExpected={sha256:hash(raw)};
+   return pin;
+  };
   if(id!==null){
-   const pin=get(id);
-   if(!pin||pin.sha256!==digest)throw missing();
-   const bytes=fs.readBytes(project,'audio/effect/'+id+'/audio.wav',pin.bytes);
-   if(!bytes||bytes.length!==pin.bytes||hash(bytes)!==digest||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE')throw unavailable();
-   return {bytes,mime:'audio/wav'};
+   for(const root of roots){
+    const pin=get(id,root);
+    if(!pin||pin.sha256!==digest)continue;
+    const bytes=fs.readBytes(project,root+'/'+id+'/audio.wav',pin.bytes);
+    if(!bytes||bytes.length!==pin.bytes||hash(bytes)!==digest||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE')throw unavailable();
+    return {bytes,mime:'audio/wav'};
+   }
+   throw missing();
   }
-  const results=[];
-  for(const item of directory?readdirSync(directory,{withFileTypes:true}):[]){
-   if(!item.isDirectory()||!audioOfficialId.test(item.name))continue;
-   try{
-    const pin=get(item.name),folder=fs.safeDirectory(project,'audio/effect/'+item.name);
-    const st=pin&&folder&&lstatSync(join(folder,'audio.wav'));
-    if(st?.isFile()&&st.size===pin.bytes&&st.uid===process.getuid()&&st.nlink===1&&!(st.mode&0o077))results.push(audioEffectResult(pin));
-   }catch{}
+  const matches=new Map();
+  for(const root of roots){
+   const directory=fs.safeDirectory(project,root);
+   for(const item of readdirSync(directory,{withFileTypes:true})){
+    if(!item.isDirectory()||!audioOfficialId.test(item.name)||matches.has(item.name))continue;
+    try{
+     const pin=get(item.name,root),folder=fs.safeDirectory(project,root+'/'+item.name);
+     const st=pin&&folder&&lstatSync(join(folder,'audio.wav'));
+     if(st?.isFile()&&st.size===pin.bytes&&st.uid===process.getuid()&&st.nlink===1&&!(st.mode&0o077))matches.set(item.name,audioEffectResult(pin));
+    }catch{}
+   }
   }
-  return {json:{projectId,results}};
+  return {json:{projectId,results:[...matches.values()].sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))}};
  }
- if(!directory){if(id!==null)throw missing();return {json:{projectId,results:[]}};}
  if(id!==null){
-  const row=record(project,id);
+  const row=project&&record(project,id);
   if(!row||row.a.sha256!==digest)throw missing();
   const bytes=fs.readBytes(project,row.relative,maximum);
   if(!bytes||bytes.length!==row.a.bytes||hash(bytes)!==digest||
@@ -89,12 +104,12 @@ export function localAudioResults({root,query,authorize}){
   if(!current||current.a.sha256!==digest||current.a.bytes!==bytes.length)throw unavailable();
   return {bytes,mime:'audio/wav'};
  }
- const entries=readdirSync(directory,{withFileTypes:true});
- if(entries.length>4096||fs.safeDirectory(project,'audio')!==directory)throw unavailable();
+ const dirs=project?['bgm','audio/bgm','audio'].map(path=>fs.safeDirectory(project,path)).filter(Boolean):[];
+ const entries=dirs.flatMap(directory=>readdirSync(directory,{withFileTypes:true}));
+ if(entries.length>4096)throw unavailable();
  const results=[];
- const bgm=fs.safeDirectory(project,'audio/bgm');
  const seen=new Set();
- for(const entry of [...(bgm?readdirSync(bgm,{withFileTypes:true}):[]),...entries]){
+ for(const entry of entries){
   if(!entry.isDirectory()||!isAudioResourceId(entry.name)||seen.has(entry.name))continue;
   seen.add(entry.name);
   try{const row=record(project,entry.name);if(row)results.push(row);}

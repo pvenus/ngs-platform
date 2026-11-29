@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {refreshAudioResults} from '../build/local-audio-workspace.mjs';
+import {refreshAudioResults,normalizeAudioCatalogArea,readAudioCatalogRows} from '../build/local-audio-workspace.mjs';
 import {motionPresetConvertType} from '../build/motion-preset-convert-2d.mjs';
 import {mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from '../build/catalog-roster-edit.mjs';
 import {conceptCanRemove,conceptRosterPage,conceptRosterRows} from '../build/local-concept-category-ui.mjs';
@@ -37,7 +37,7 @@ function browser(handler,search='',extra={},progressEnabled=false){
   documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:newNode,createElementNS:newNode,
   hidden:false,addEventListener(name,fn,opts){events.set(name,{fn,signal:opts?.signal});}};
  const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,
-  conceptCanRemove,conceptRosterPage,conceptRosterRows,mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioWorkspace:()=>dom(),showAudioResults:()=>{},refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
+  conceptCanRemove,conceptRosterPage,conceptRosterRows,mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioCatalog:({kind,request,signal})=>readAudioCatalogRows({kind,request,signal}),normalizeAudioCatalogArea,refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
   setTimeout:(fn,ms)=>{
    if(ms===2500){const id=++sequence;syncTimer.set(id,fn);return id;}
    return setTimeout(fn,ms===2000?ms:0);
@@ -128,7 +128,7 @@ test('Space replica reads its own project and BGM lists without legacy compare o
  assert.deepEqual(app.calls.map(([url,method])=>[url,method]),[
   ['/__npcgen_session','GET'],['/api/project-folders','GET'],
  ]);
- assert.equal(app.node('#projects').children[0].children[0].attrs.href,'/?projectId=binari&catalogArea=audio');
+ assert.equal(app.node('#projects').children[0].children[0].attrs.href,'/?projectId=binari&catalogArea=bgm');
  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=audio'));
  assert.deepEqual(app.calls.slice(2).map(([url,method])=>[url,method]),[
   ['/__npcgen_session','GET'],['/api/project-folders','GET'],['/api/audio-workspace?projectId=binari','GET'],
@@ -146,14 +146,13 @@ test('Space exposes the same 60-second audio controls under the existing write g
    if(url==='/api/audio-workspace?projectId=binari')return Response.json({results:[]});
    throw Error('unexpected '+url);
   },'',{
-   mountAudioWorkspace:settings=>{
+   mountAudioCatalog:settings=>{
+    assert.equal(settings.kind,'bgm');
     assert.equal(settings.allowFullLength,requestWritable);
-    for(const method of ['submit','loadConcepts','onAccepted'])
+    assert.equal(settings.autoRefreshSeconds,60);
+    for(const method of ['submit','loadConcepts'])
      assert.equal(typeof settings[method],requestWritable?'function':'undefined');
-    return dom();
-   },
-   showAudioResults:(_host,_rows,_signal,actions)=>{
-    assert.equal(typeof actions?.submitDelete,requestWritable?'function':'undefined');
+    return readAudioCatalogRows(settings);
    },
   });
   await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=audio'));
@@ -179,7 +178,7 @@ test('Space initial empty replica retries only authorized reads and stops when t
  assert.deepEqual(app.calls.map(([url,method])=>[url,method]),[
   ['/__npcgen_session','GET'],['/api/project-folders','GET'],['/api/project-folders','GET'],['/api/project-folders','GET'],
  ]);
- assert.equal(app.node('#projects').children[0].children[0].attrs.href,'/?projectId=binari&catalogArea=audio');
+ assert.equal(app.node('#projects').children[0].children[0].attrs.href,'/?projectId=binari&catalogArea=bgm');
  assert.equal(app.node('#status').textContent,'');
 });
 

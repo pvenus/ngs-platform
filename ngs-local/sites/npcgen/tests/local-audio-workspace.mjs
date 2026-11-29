@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {createServer} from 'node:http';
+import {promisify} from 'node:util';
 import {openLocalRequestQueue} from '../build/local-request-queue.mjs';
-import {mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import test from 'node:test';
-import {audioSeparationType,validAudioSeparationPayload,createAudioIntake,followAcceptedAudioResult,followDeletedAudioResults,makeAudioPayload,mountAudioWorkspace,readAudioSoundConcepts,showAudioResults,soundConceptOptions,validLocalAudioPayload}
+import {audioIndex,normalizeAudioCatalogArea,readAudioCatalogRows,audioSeparationType,validAudioSeparationPayload,createAudioIntake,followAcceptedAudioResult,followDeletedAudioResults,makeAudioPayload,mountAudioWorkspace,readAudioSoundConcepts,showAudioResults,soundConceptOptions,validLocalAudioPayload}
  from '../build/local-audio-workspace.mjs';
 import {configuration,createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
 
@@ -586,4 +589,90 @@ test('Local separation gates authenticated exact original receipt and projects d
  const results=await (await fetch(on.origin+'/api/audio-workspace?projectId=binari',{headers:{cookie:on.cookie}})).json();
  assert.deepEqual(results.results.map(({title,separated})=>[title,separated]),[['원곡',undefined],['원곡 (반주)',true]]);
  assert.deepEqual(Buffer.from(await (await fetch(on.origin+results.results[1].url,{headers:{cookie:on.cookie}})).arrayBuffer()),data);
+});
+
+test('audio rosters normalize old deep links, read scoped replica data only, and reject invalid asset URLs',async()=>{
+ assert.equal(normalizeAudioCatalogArea('audio','effect'),'effect');
+ assert.equal(normalizeAudioCatalogArea('audio','tts'),'tts');
+ assert.equal(normalizeAudioCatalogArea('audio',null),'bgm');
+ assert.equal(normalizeAudioCatalogArea('effect',null),'effect');
+ const id='request.official.'+'f'.repeat(64),sha256='a'.repeat(64),pin='b'.repeat(64);
+ const row={title:'음원',durationSeconds:1,deleteExpected:{sha256:pin}};
+ const signal=new AbortController().signal;
+ const bgm={...row,url:audioIndex+'&'+new URLSearchParams({id,sha256})};
+ const effect={...row,id,sha256,url:audioIndex+'&'+new URLSearchParams({kind:'effect',id,sha256})};
+ const calls=[];
+ const request=async url=>{
+  calls.push(url);
+  if(url===audioIndex+'&kind=tts')throw Object.assign(Error('unsupported'),{status:400});
+  if(url===audioIndex+'&kind=effect')return {results:[bgm,effect,{...effect,url:'https://external.example/?id='+id}]};
+  if(url===audioIndex)return {results:[bgm],nextCursor:'a1.1.next'};
+  if(url===audioIndex+'&cursor=a1.1.next')return {results:[bgm],nextCursor:null};
+  throw Error('unexpected '+url);
+ };
+ assert.deepEqual(await readAudioCatalogRows({kind:'bgm',request,signal}),[{...bgm,id,sha256}]);
+ assert.deepEqual(await readAudioCatalogRows({kind:'effect',request,signal}),[effect]);
+ assert.deepEqual(await readAudioCatalogRows({kind:'tts',request,signal}),[]);
+ assert.deepEqual(calls,[audioIndex,audioIndex+'&cursor=a1.1.next',audioIndex+'&kind=effect',audioIndex+'&kind=tts']);
+ await assert.rejects(()=>readAudioCatalogRows({kind:'bgm',signal,request:async()=>({results:[],nextCursor:'a1.1.same'})}),/AUDIO_PAGE_INVALID/);
+});
+
+test('BGM, effects and TTS share the compact Chromium roster and permitted controls',{skip:!process.env.CHROME_BIN},async t=>{
+ const profile=mkdtempSync(join(tmpdir(),'audio-catalog-browser-'));
+ t.after(()=>rmSync(profile,{recursive:true,force:true}));
+ const fixture=`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"></head><body><div id="catalog"><span id="tools"></span><ul id="items"></ul></div><section id="detail"></section><p id="result">RUN</p>
+ <script type="module">
+ import {audioIndex,mountAudioCatalog} from '/local-audio-workspace.mjs';
+ const kind=new URLSearchParams(location.search).get('kind');
+ const [tools,items,detail,result]=['tools','items','detail','result'].map(id=>document.getElementById(id));
+ const prefix='request.official.',sha256='a'.repeat(64),pin='b'.repeat(64);
+ const rows=Array.from({length:31},(_,i)=>{
+  const id=prefix+i.toString(16).padStart(64,'0');
+  return {id,title:'항목 '+i,durationSeconds:1,deleteExpected:{sha256:pin},
+   url:audioIndex+'&'+new URLSearchParams(kind==='bgm'?{id,sha256}:{kind,id,sha256})};
+ });
+ const calls=[],deleted=[];
+ const request=async url=>{calls.push(url);return {results:kind==='tts'?[]:rows};};
+ const submit=async command=>{deleted.push(command);return Response.json({status:'queued',queueId:'ngs.local.test'},{status:202});};
+ const ok=(value,name)=>{if(!value)throw Error(name);};
+ try{
+  await mountAudioCatalog({kind,items,detail,tools,item:rows[27].id,request,submit,navigate:({item})=>'?kind='+kind+'&item='+item,
+   signal:new AbortController().signal,deleteFolder:kind==='effect'?async row=>{deleted.push(row);}:undefined,autoRefreshSeconds:0});
+  const list=document.getElementById('catalog'),search=list.querySelector('input[type="search"]'),pager=list.querySelector('nav');
+  const create=tools.querySelector('.category-roster-create'),modify=tools.querySelector('[aria-label="목록 편집"]');
+  const refresh=tools.querySelector('[aria-label="목록 새로고침"]');
+  ok(search&&pager&&create&&modify&&refresh,'common toolbar incomplete');
+  ok(calls.length===1&&calls[0]===audioIndex+(kind==='bgm'?'':'&kind='+kind),'non-scoped request');
+  if(kind==='tts'){
+   ok(create.disabled&&modify.disabled&&items.textContent.includes('게시된 TTS 항목이 없습니다'),'TTS action falsely supported');
+  }else{
+   ok(!create.disabled&&!modify.disabled&&pager.textContent.includes('2 / 2')&&items.children.length===6,'not 25 rows per page');
+   ok(detail.querySelector('audio')?.getAttribute('src')===rows[27].url,'selected audio mismatch');
+   search.value='항목 27';search.dispatchEvent(new Event('input'));
+   ok(items.children.length===1&&pager.textContent.includes('1 / 1'),'search mismatch');
+   modify.click();const cb=items.querySelector('.catalog-roster-checkbox');
+   ok(cb&&!cb.hidden&&!cb.disabled,'check unavailable');
+   cb.click();tools.querySelector('.prop-animation-delete').click();
+   document.querySelector('dialog[open] .prop-animation-delete').click();
+   for(let i=0;i<50&&!deleted.length;i++)await new Promise(r=>setTimeout(r,4));
+   ok(deleted.length===1&&(kind==='bgm'?deleted[0].payload.officialRequestId===rows[27].id:deleted[0].expected.sha256===pin),'wrong delete contract');
+  }
+  refresh.click();ok(calls.length===2&&calls[1]===calls[0],'refresh started sync or abandoned scope');
+  result.textContent='PASS';
+ }catch(e){result.textContent=e.message;}
+ </script></body></html>`;
+ const server=createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fixture);return;}
+  if(!/^\/[a-z0-9-]+\.mjs$/u.test(path)){res.writeHead(404).end();return;}
+  try{res.setHeader('Content-Type','text/javascript; charset=utf-8');res.end(readFileSync(new URL('../build'+path,import.meta.url)));}
+  catch{res.writeHead(404).end();}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ for(const kind of ['bgm','effect','tts']){
+  const url='http://127.0.0.1:'+server.address().port+'/?kind='+kind;
+  const {stdout}=await promisify(execFile)(process.env.CHROME_BIN,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run',
+   '--user-data-dir='+profile,'--virtual-time-budget=3500','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
+  assert.match(stdout,/<p id="result">PASS<\/p>/,kind+': '+stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+ }
 });

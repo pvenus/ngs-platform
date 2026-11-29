@@ -4,7 +4,7 @@ import {openLocalWorkspaceProject} from '../../ngs-local/sites/npcgen/build/loca
 import {dispatchWorkspaceRead,workspaceReadResource,workspaceReadRoute} from '../../ngs-local/sites/npcgen/build/workspace-read-registry.mjs';
 import {cinematicVideoResponse} from '../../ngs-local/sites/npcgen/build/cinematic-workspace.mjs';
 import {audioFile,playlist,projectIcon,projectRow,soundConcepts} from '../../ngs-local/sites/npcgen/build/object-replica-view.mjs';
-import {audioIndexPath,readAudioIndexBytes,parseAudioCursor,audioCursor,audioPageSize,audioIndexResult} from '../../ngs-local/sites/npcgen/build/audio-result-index.mjs';
+import {audioIndexPath,readAudioIndexBytes,parseAudioCursor,audioCursor,audioPageSize,audioIndexResult,audioPathPriority} from '../../ngs-local/sites/npcgen/build/audio-result-index.mjs';
 
 const fault=(code,status)=>Object.assign(Error(code),{status});
 const readRoutes=new Set(['/api/project-folders','/api/project-folders/icon','/api/audio-workspace','/api/space/audio-concepts']);
@@ -64,9 +64,9 @@ function objectView(local){
     if(!pick||pick[2]!=='metadata.json'||entry.size>65536||resultId&&pick[1]!==resultId)continue;
     const id=pick[1],raw=local.readBytes(path,65536);
     const summary=raw&&readAudioIndexBytes(raw,id,entry.sha256),wav=head(path.replace(/metadata\.json$/u,'audio.wav'));
-    if(summary&&wav?.etag===summary.sha256&&wav.size===summary.bytes&&(path.startsWith('audio/bgm/')||!index.has(id)))
+    if(summary&&wav?.etag===summary.sha256&&wav.size===summary.bytes&&(audioPathPriority(path)>(index.get(id)?.priority??0)))
      index.set(id,{id,generated_at:summary.generatedAt,title:summary.title,bpm:summary.bpm,separated:summary.separated,
-      metadata_audio_sha:summary.sha256,duration_seconds:summary.durationSeconds});
+      metadata_audio_sha:summary.sha256,duration_seconds:summary.durationSeconds,priority:audioPathPriority(path)});
    }
    const indexed=[...index.values()];
    if(resultId)return {projectId,result:index.has(resultId)?audioIndexResult(index.get(resultId)):null};
@@ -96,9 +96,9 @@ function pinnedObject(replica,snapshot){
    const meta=await object.get(path);
    if(meta?.customMetadata?.sha256!==entry.sha256){await meta?.body?.cancel();continue;}
    const summary=readAudioIndexBytes(new Uint8Array(await meta.arrayBuffer()),id,entry.sha256);
-   if(summary&&wav.sha256===summary.sha256&&wav.size===summary.bytes&&(path.startsWith('audio/bgm/')||!matches.has(id)))
+   if(summary&&wav.sha256===summary.sha256&&wav.size===summary.bytes&&(audioPathPriority(path)>(matches.get(id)?.priority??0)))
     matches.set(id,{id,generated_at:summary.generatedAt,title:summary.title,bpm:summary.bpm,separated:summary.separated,
-      metadata_audio_sha:summary.sha256,duration_seconds:summary.durationSeconds});
+      metadata_audio_sha:summary.sha256,duration_seconds:summary.durationSeconds,priority:audioPathPriority(path)});
   }
   const rows=[...matches.values()];
   if(resultId)return {projectId,result:rows[0]?audioIndexResult(rows[0]):null};

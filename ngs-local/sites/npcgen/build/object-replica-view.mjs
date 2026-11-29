@@ -1,4 +1,4 @@
-import {audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolder,bgmLegacyFolder} from './audio-result-index.mjs';
+import {audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
 const projectId='binari',icon='/api/project-folders/icon',audio='/api/audio-workspace';
@@ -60,7 +60,7 @@ export async function projectIcon(request,replica,q){
  return new Response(body,{headers:responseHeaders});
 }
 async function audioRecord(replica,id,wavSha){
- for(const folder of [bgmFolder(id),bgmLegacyFolder(id)]){
+ for(const folder of bgmFolders(id)){
   const row=await audioRecordIn(replica,id,folder,wavSha);
   if(row&&proof(await replica.head(row.wav),row.a.sha256,row.a.bytes))return row;
  }
@@ -85,27 +85,42 @@ export async function objectAudioSeparationSource(replica,{sourceOfficialRequest
  const row=await audioRecord(replica,sourceOfficialRequestId,sourceSha256);
  return Boolean(row&&!row.manual&&!row.separated&&proof(await replica.head(row.wav),sourceSha256,row.a.bytes));
 }
-async function effectRecord(replica,id){
- const wav='audio/effect/'+id+'/audio.wav';
- const a=audioEffectSummary(await recordObject(replica,'audio/effect/'+id+'/metadata.json'),id);
- return a?{a,wav}:null;
+async function effectRecord(replica,id,onlyRoot){
+ for(const root of onlyRoot?[onlyRoot]:effectRoots){
+  const wav=root+'/'+id+'/audio.wav',metaPath=root+'/'+id+'/metadata.json';
+  const metadata=await replica.head(metaPath);
+  if(!metadata)continue;
+  const a=audioEffectSummary(await recordObject(replica,metaPath),id);
+  if(a){const pin=await replica.head(metaPath);
+   if(pin?.etag===metadata.etag&&root==='effect'&&digest(metadata.customMetadata?.sha256))a.deleteExpected={sha256:metadata.customMetadata.sha256};
+   return {a,wav};
+  }
+ }
+ return null;
 }
 export async function playlist(replica,query){
- if(query.get('kind')!=='effect')return replica.audioIndex(audioIndexQuery(query));
+ const kind=query.get('kind');
+ if(!['effect','tts'].includes(kind))return replica.audioIndex(audioIndexQuery(query));
  need(exactKeys(query,'kind,projectId')&&query.get('projectId')===projectId,400,'AUDIO_RESULT_INPUT_INVALID');
- const listings=await replica.list('audio/effect');
- const ids=listings.flatMap(({path})=>{const match=/^audio\/effect\/(request\.official\.[a-f0-9]{64})\/metadata\.json$/u.exec(path);return match?[match[1]]:[];});
- const paths=new Map(listings.map(x=>[x.path,x.sha256])),results=[];
- // Metadata is fetched only for the scoped effect publications with both members present.
- for(let i=0;i<ids.length;i+=12){
-  const batch=await Promise.all(ids.slice(i,i+12).map(async id=>{
-   if(!paths.has('audio/effect/'+id+'/audio.wav'))return null;
-   const row=await effectRecord(replica,id);
-   return row&&paths.get(row.wav)===row.a.sha256&&proof(await replica.head(row.wav),row.a.sha256,row.a.bytes)?audioEffectResult(row.a):null;
-  }));
-  results.push(...batch.filter(Boolean));
+ if(kind==='tts')return {projectId,results:[]}; // No admitted TTS publication contract yet.
+ const indexed=new Map();
+ for(const root of effectRoots){
+  const listings=await replica.list(root);
+  const paths=new Map(listings.map(x=>[x.path,x.sha256]));
+  const ids=listings.flatMap(({path})=>{
+   const relative=path.slice(root.length+1).split('/');
+   return path.startsWith(root+'/')&&relative.length===2&&relative[1]==='metadata.json'&&audioOfficialId.test(relative[0])?[relative[0]]:[];
+  });
+  for(let i=0;i<ids.length;i+=12){
+   const batch=await Promise.all(ids.slice(i,i+12).filter(id=>!indexed.has(id)).map(async id=>{
+    if(!paths.has(root+'/'+id+'/audio.wav'))return null;
+    const row=await effectRecord(replica,id,root);
+    return row&&paths.get(row.wav)===row.a.sha256&&proof(await replica.head(row.wav),row.a.sha256,row.a.bytes)?audioEffectResult(row.a):null;
+   }));
+   for(const row of batch)if(row)indexed.set(row.id,row);
+  }
  }
- return {projectId,results};
+ return {projectId,results:[...indexed.values()].sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))};
 }
 export async function soundConcepts(replica){
  const index=await recordObject(replica,'concept/meta/content.json',2*1024*1024);

@@ -1,4 +1,4 @@
-import {styleCategoryCreate,styleCategoryEdit,styleCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent,styleCategoryCreate,styleCategoryEdit,styleCategoryRefresh} from './catalog-roster-edit.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 export const audioEffectType='audio.effect.generate',audioEffectSchema='ngs.audio-effect-generate.v1';
@@ -523,7 +523,7 @@ export async function followAcceptedAudioResult({id,post,request,signal,onChange
  return false;
 }
 
-export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signal,submit,allowFullLength=true,onAccepted=()=>{},effectHref=null}){
+export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signal,submit,allowFullLength=true,onAccepted=()=>{},effectHref=null,rosterCreate=false}){
  let working=false,intake=createAudioIntake(submit);
  const resultList=node('section','audio-results');
  resultList.setAttribute('aria-label','게시된 BGM');
@@ -531,7 +531,7 @@ export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signa
  const open=styleCategoryCreate(node('button','concept-category-trigger audio-add'),'BGM 생성 요청');open.type='button';
  open.setAttribute('aria-label','BGM 생성 요청');open.setAttribute('aria-haspopup','dialog');open.title='BGM 생성 요청';
  open.disabled=typeof submit!=='function';toolbar.append(title,open);
- detail.replaceChildren(toolbar);
+ if(!rosterCreate)detail.replaceChildren(toolbar);
  const controls=kinds.map(([kind,label])=>{
   const entry=node('li');
   if(kind==='effect'&&effectHref){const link=node('a','request-item audio-kind',label);link.href=effectHref;entry.append(link);return entry;}
@@ -540,8 +540,8 @@ export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signa
   if(kind!=='bgm')button.title='아직 지원하지 않습니다.';
   entry.append(button);return entry;
  });
- items.replaceChildren(...controls);
- if(open.disabled){detail.append(resultList);return resultList;}
+ if(!rosterCreate)items.replaceChildren(...controls);
+ if(open.disabled){if(!rosterCreate)detail.append(resultList);return rosterCreate?open:resultList;}
  const dialog=node('dialog','npc-one-stop-dialog audio-dialog'),header=node('header'),heading=node('h2','','BGM 생성 요청');
  heading.id='bgm-create-title';dialog.setAttribute('aria-labelledby',heading.id);
  const close=node('button','','닫기');close.type='button';header.append(heading,close);
@@ -594,7 +594,8 @@ export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signa
  const error=node('p','meta error'),notice=node('p','meta'),loading=node('p','meta');
  error.setAttribute('role','alert');notice.setAttribute('role','status');loading.setAttribute('role','status');
  dialog.append(header,loading,form,error);
- detail.append(notice,resultList,dialog);
+ if(rosterCreate){detail.append(notice,dialog);signal.addEventListener('abort',()=>{notice.remove();dialog.remove();},{once:true});}
+ else detail.append(notice,resultList,dialog);
  let conceptLookup=null;
  open.addEventListener('click',async()=>{
   if(dialog.open||signal.aborted)return;
@@ -648,39 +649,13 @@ export function mountAudioWorkspace({items,detail,concepts=[],loadConcepts,signa
   }finally{working=false;update();}
  });
  update();
- return resultList;
+ return rosterCreate?open:resultList;
 }
 
-export async function mountAudioEffects({items,detail,signal,submit,request,bgmHref,effectHref}){
- const choices=kinds.map(([kind,label])=>{
-  const li=node('li'),control=node(kind==='tts'?'button':'a','request-item audio-kind',label);
-  if(kind==='tts'){control.type='button';control.disabled=true;}else control.href=kind==='bgm'?bgmHref:effectHref;
-  if(kind==='effect')control.setAttribute('aria-current','page');li.append(control);return li;
- });
- items.replaceChildren(...choices);
- const toolbar=node('div','audio-playlist-toolbar'),add=node('button','npc-one-stop-trigger','+'),
-  reload=node('button','prop-control','목록 새로고침'),status=node('p','meta'),list=node('ul','audio-effects-list');
- add.type=reload.type='button';add.title='효과음 생성 요청';add.setAttribute('aria-label',add.title);add.hidden=typeof submit!=='function';
- status.setAttribute('role','status');toolbar.append(node('h3','','효과음'),add);
- detail.replaceChildren(toolbar,reload,status,list);
- let reading=false,opened=null;
- const read=async()=>{
-  if(reading||signal.aborted)return;
-  reading=reload.disabled=true;
-  try{
-   const response=await request(audioIndex+'&kind=effect');
-   if(signal.aborted)return;
-   if(!Array.isArray(response?.results))throw Error('AUDIO_EFFECT_CATALOG_UNAVAILABLE');
-   const rows=response.results.filter(row=>officialAudioId.test(row?.id)&&audioSha256.test(row?.sha256)&&typeof row.title==='string'&&
-    row.url===audioIndex+'&'+new URLSearchParams({kind:'effect',id:row.id,sha256:row.sha256})).map(row=>{
-     const li=node('li'),player=node('audio');player.controls=true;player.preload='none';player.src=row.url;
-     player.setAttribute('aria-label',row.title+' 재생');li.append(node('strong','',row.title),player);return li;
-   });
-   list.replaceChildren(...(rows.length?rows:[node('li','meta','게시된 효과음이 없습니다.')]));
-  }catch{if(!signal.aborted)status.textContent='효과음 목록을 읽지 못했습니다.';}
-  finally{reading=reload.disabled=false;}
- };
- reload.addEventListener('click',()=>void read(),{signal});
+function effectCreate({detail,signal,submit,status,onAccepted}){
+ const add=node('button');add.type='button';
+ add.disabled=typeof submit!=='function';
+ let opened=null;
  add.addEventListener('click',()=>{
   if(opened||signal.aborted||typeof submit!=='function')return;
   const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta'),
@@ -700,13 +675,156 @@ export async function mountAudioEffects({items,detail,signal,submit,request,bgmH
    const payload={schemaVersion:audioEffectSchema,projectId:'binari',title:name.value.trim(),prompt:intent.value.trim(),durationSeconds:Number(duration.value)};
    if(!intake.uncertain&&!validAudioEffectPayload(payload)){notice.textContent='이름과 소리 설명을 입력하고 길이를 0.25~8초로 지정해 주세요.';return;}
    create.disabled=close.disabled=true;
-   try{const saved=await intake.send(()=>payload);if(saved&&!signal.aborted){status.textContent='정식 요청을 접수했어요. 게시된 효과음은 목록에서 확인할 수 있어요.';dialog.close();}}
+   try{const saved=await intake.send(()=>payload);if(saved&&!signal.aborted){status.textContent='정식 요청을 접수했어요. 게시된 효과음은 목록에서 확인할 수 있어요.';dialog.close();onAccepted?.(saved);}}
    catch(error){if(!signal.aborted){notice.textContent=error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';name.disabled=intent.disabled=duration.disabled=intake.uncertain;}}
    finally{create.disabled=close.disabled=false;}
   },{signal});
   dialog.showModal();name.focus();
  },{signal});
  signal.addEventListener('abort',()=>opened?.close(),{once:true});
- await read();
- if(!signal.aborted){const timer=setInterval(()=>void read(),15000);signal.addEventListener('abort',()=>clearInterval(timer),{once:true});}
+ return add;
+}
+
+const libraryLabels={bgm:'BGM',effect:'효과음',tts:'TTS'};
+const resourceId=/^(?:request\.official|audio\.import)\.[a-f0-9]{64}$/u;
+export function normalizeAudioCatalogArea(area,kind){
+ return area==='audio'?(kind==='effect'||kind==='tts'?kind:'bgm'):area;
+}
+function resourceFromAudio(kind,row){
+ if(typeof row?.title!=='string'||!row.title.trim()||typeof row.url!=='string'||
+    !Number.isFinite(row.durationSeconds)||row.durationSeconds<=0)return null;
+ const query=row.url.startsWith(audioIndex+'&')?new URLSearchParams(row.url.slice(audioIndex.length+1)):null;
+ const id=query?.get('id'),sha256=query?.get('sha256');
+ if(!resourceId.test(id)||!audioSha256.test(sha256)||row.id!==undefined&&row.id!==id||row.sha256!==undefined&&row.sha256!==sha256)return null;
+ const required=new URLSearchParams(kind==='bgm'?{id,sha256}:{kind,id,sha256});
+ if(row.url!==audioIndex+'&'+required)return null;
+ const pin=row.deleteExpected;
+ const deleteExpected=pin&&Object.keys(pin).length===1&&audioSha256.test(pin.sha256)?{sha256:pin.sha256}:undefined;
+ return {...row,id,sha256,deleteExpected};
+}
+export async function readAudioCatalogRows({kind,request,signal}){
+ if(!Object.hasOwn(libraryLabels,kind))throw Error('AUDIO_KIND_INVALID');
+ const path=kind==='bgm'?audioIndex:audioIndex+'&kind='+kind;
+ const rows=new Map(),cursors=new Set();
+ let cursor;
+ do{
+  if(signal.aborted)return [];
+  let data;
+  try{data=await request(path+(cursor?'&cursor='+encodeURIComponent(cursor):''));}
+  catch(error){if(kind==='tts'&&[400,404].includes(error?.status))return [];throw error;}
+  if(!Array.isArray(data?.results))throw Error('AUDIO_PAGE_INVALID');
+  for(const row of data.results){
+   const entry=resourceFromAudio(kind,row);
+   if(entry&&!rows.has(entry.id))rows.set(entry.id,entry);
+  }
+  cursor=data.nextCursor??null;
+  if(cursor!==null){
+   if(typeof cursor!=='string'||!/^a[12]\./u.test(cursor)||cursor.length>2048||cursors.has(cursor)||cursors.size>=512)
+    throw Error('AUDIO_PAGE_INVALID');
+   cursors.add(cursor);
+  }
+ }while(cursor!==null);
+ return [...rows.values()];
+}
+
+export async function mountAudioCatalog({kind,items,detail,tools,item,request,submit,navigate,signal,loadConcepts,
+ allowFullLength,allowSeparation,deleteFolder,onAccepted,autoRefreshSeconds=60}){
+ const name=libraryLabels[kind],state=node('p','meta'),surface=node('section','audio-catalog-detail');
+ state.setAttribute('role','status');detail.replaceChildren(surface,state);
+ const accepted=new Set(),deleteIntakes=new Map();let rows=[],reading=null,rendered=null,selected=item;
+ const createButton=kind==='bgm'
+  ?mountAudioWorkspace({items,detail,signal,submit,loadConcepts,allowFullLength,onAccepted,rosterCreate:true})
+  :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):node('button');
+ if(kind==='tts'){createButton.type='button';createButton.disabled=true;createButton.title='TTS 생성은 아직 지원하지 않습니다.';}
+ const canDelete=({id,expected})=>!accepted.has(id)&&(deleteFolder?Boolean(expected):kind==='bgm'&&Boolean(submit)&&officialAudioId.test(id));
+ async function remove(row){
+  if(!canDelete(row))throw Error('AUDIO_DELETE_UNAVAILABLE');
+  if(deleteFolder)await deleteFolder(row);
+  else{
+   let intake=deleteIntakes.get(row.id);
+   if(!intake){intake=createAudioIntake(submit,{requestType:'audio.delete'});deleteIntakes.set(row.id,intake);}
+   const receipt=await intake.send(()=>({schemaVersion:'ngs.audio-delete.v1',projectId:'binari',officialRequestId:row.id}));
+   if(!receipt)throw Error('AUDIO_RECEIPT_UNCONFIRMED');
+   deleteIntakes.delete(row.id);
+  }
+  accepted.add(row.id);
+  // The row remains visible until the next replica read confirms deletion.
+ }
+ const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:name+' 검색',createLabel:name+' 생성 요청',
+  create:()=>createButton,onChange:render,refresh:()=>refresh(true),
+  deleteItem:deleteFolder||kind==='bgm'&&submit?remove:undefined,canDelete,confirmDelete:true});
+ function render(){
+  const matching=searchCatalogRoster(rows,layout.query,['title']);
+  const page=layout.page(matching,selected);
+  layout.replace(page.length?page.map(row=>{
+   const href=navigate({item:row.id});
+   const {entry,link}=layout.row({id:row.id,title:row.title,
+    subtitle:formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':''),
+    expected:row.deleteExpected,href,current:selected===row.id});
+   link.dataset.audioRosterItem=row.id;
+   link.addEventListener('click',event=>{
+    if(event.button!==0||event.ctrlKey||event.altKey||event.shiftKey||event.metaKey)return;
+    event.preventDefault();
+    if(selected!==row.id)window.history.pushState(null,'',href);
+    select(row.id);
+   },{signal});
+   return entry;
+  }):[node('li','meta','게시된 '+name+' 항목이 없습니다.')]);
+ }
+ function select(id){
+  selected=id;
+  for(const link of items.querySelectorAll('[data-audio-roster-item]'))setCatalogRosterCurrent(link,link.dataset.audioRosterItem===selected);
+  detailForSelection();
+ }
+ window.addEventListener('popstate',()=>{
+  const q=new URLSearchParams(window.location.search);
+  if(q.get('projectId')==='binari'&&normalizeAudioCatalogArea(q.get('catalogArea'),q.get('audioKind'))===kind)select(q.get('item'));
+ },{signal});
+ function detailForSelection(){
+  const row=rows.find(row=>row.id===selected);
+  const identity=row?.url??null;
+  // Preserve an active audio element when refreshing unchanged metadata.
+  if(identity===rendered&&surface.childNodes.length)return;
+  rendered=identity;
+  if(!row){
+   surface.replaceChildren(node('p','meta',kind==='tts'&&!rows.length?'게시된 TTS가 없습니다. TTS 생성은 아직 지원하지 않습니다.':'목록에서 '+name+' 항목을 선택해 주세요.'));
+   return;
+  }
+  const player=node('audio');player.controls=true;player.preload='none';player.src=row.url;
+  player.setAttribute('aria-label',row.title+' 재생');
+  const download=node('a','prop-control','WAV 다운로드');download.href=row.url;download.download=row.title+'.wav';
+  surface.replaceChildren(node('h3','',row.title),node('p','meta',formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':'')),player,download);
+  const pin=kind==='bgm'&&allowSeparation&&submit?audioSeparationSource(row):null;
+  if(pin&&!row.separated){
+   const separation=node('button','prop-control','반주 만들기'),intake=createAudioIntake(submit,{requestType:audioSeparationType});
+   separation.type='button';
+   separation.addEventListener('click',async()=>{
+    if(separation.disabled)return;
+    separation.disabled=true;state.textContent='';
+    try{const receipt=await intake.send(()=>pin);if(!signal.aborted&&receipt){state.textContent='반주 제작 요청을 접수했습니다.';onAccepted?.(receipt.officialRequestId);}}
+    catch{if(!signal.aborted){state.textContent='반주 요청 접수를 확인하지 못했습니다.';separation.disabled=false;}}
+   },{signal});
+   surface.append(separation);
+  }
+ }
+ function refresh(manual=false){
+  if(reading||signal.aborted)return reading;
+  reading=(async()=>{
+   try{
+    const fresh=await readAudioCatalogRows({kind,request,signal});
+    if(signal.aborted)return;
+    const unchanged=JSON.stringify(fresh)===JSON.stringify(rows);
+    rows=fresh;if(!unchanged||manual||!items.childNodes.length){render();detailForSelection();}
+    if(manual)state.textContent='';
+   }catch{if(!signal.aborted)state.textContent=name+' 목록을 갱신하지 못했습니다.';}
+   finally{reading=null;}
+  })();
+  return reading;
+ }
+ await refresh();
+ if(!signal.aborted&&autoRefreshSeconds>0){
+  const timer=setInterval(()=>void refresh(),autoRefreshSeconds*1000);
+  signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
+ }
+ return {refresh:()=>refresh(true)};
 }

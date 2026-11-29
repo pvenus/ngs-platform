@@ -6,16 +6,20 @@ export const audioOfficialId=/^request\.official\.[a-f0-9]{64}$/u;
 export const audioImportId=/^audio\.import\.[a-f0-9]{64}$/u;
 export const isAudioResourceId=id=>typeof id==='string'&&(audioOfficialId.test(id)||audioImportId.test(id));
 const sha=/^[a-f0-9]{64}$/u,sourceId=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
-const resultPath=/^audio\/(?:bgm\/)?((?:request\.official|audio\.import)\.[a-f0-9]{64})\/(metadata\.json|audio\.wav)$/u;
+const resultPath=/^(?:bgm\/|audio\/(?:bgm\/)?)((?:request\.official|audio\.import)\.[a-f0-9]{64})\/(metadata\.json|audio\.wav)$/u;
 const cursorPattern=/^(a[12])\.(0|[1-9][0-9]{0,15})\.([a-f0-9]{64})$/u;
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const fits=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const invalid=()=>{throw Object.assign(Error('AUDIO_RESULT_INPUT_INVALID'),{status:400});};
 export function audioIndexPath(path){return resultPath.exec(path);}
-export const bgmFolder=id=>'audio/bgm/'+id;
+export const bgmFolder=id=>'bgm/'+id;
+export const bgmNestedFolder=id=>'audio/bgm/'+id;
 export const bgmLegacyFolder=id=>'audio/'+id;
-const scopeId=(path,id)=>path.startsWith('audio/bgm/')?'bgm/'+id:id;
-const folderFromKey=id=>id.startsWith('bgm/')?bgmFolder(id.slice(4)):bgmLegacyFolder(id);
+export const bgmFolders=id=>[bgmFolder(id),bgmNestedFolder(id),bgmLegacyFolder(id)];
+export const effectRoots=['effect','audio/effect'];
+export const audioPathPriority=path=>path.startsWith('bgm/')?3:path.startsWith('audio/bgm/')?2:1;
+const scopeId=(path,id)=>audioPathPriority(path)===3?'new/'+id:audioPathPriority(path)===2?'bgm/'+id:id;
+const folderFromKey=id=>id.startsWith('new/')?bgmFolder(id.slice(4)):id.startsWith('bgm/')?bgmNestedFolder(id.slice(4)):bgmLegacyFolder(id);
 export function audioEffectSummary(meta,id){
  const a=meta?.audio,shaOK=x=>typeof x==='string'&&sha.test(x);
  const trimmed=meta?.taskId==='workflow.task.'+digest(JSON.stringify([id,'audio_effect_trim']));
@@ -28,10 +32,10 @@ export function audioEffectSummary(meta,id){
     !fits(a.sampleRate,8000,96000)||!fits(a.frames,1,a.sampleRate*8)||a.bytes!==44+a.frames*a.channels*2||
     a.durationSeconds!==a.frames/a.sampleRate||(trimmed?!(typeof meta.durationSeconds==='number'&&meta.durationSeconds>=.25&&meta.durationSeconds<=8&&
      a.durationSeconds<=meta.durationSeconds+.025):a.durationSeconds<.25||meta.durationSeconds!==a.durationSeconds))return null;
- return {id,title:meta.title,sha256:a.sha256,bytes:a.bytes,durationSeconds:a.durationSeconds};
+ return {id,title:meta.title,sha256:a.sha256,bytes:a.bytes,durationSeconds:a.durationSeconds,generatedAt:meta.generatedAt};
 }
-export function audioEffectResult({id,title,sha256,durationSeconds}){
- return {id,title,sha256,durationSeconds,url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',kind:'effect',id,sha256})};
+export function audioEffectResult({id,title,sha256,durationSeconds,generatedAt,deleteExpected}){
+ return {id,title,sha256,durationSeconds,...(generatedAt?{generatedAt}:{}),...(deleteExpected?{deleteExpected}:{}),url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',kind:'effect',id,sha256})};
 }
 export function manualAudioSummary(meta,id){
  if(typeof id!=='string'||!audioImportId.test(id)||meta?.schemaVersion!=='ngs.audio-import-result.v1'||
@@ -138,7 +142,7 @@ export function createAudioResultIndex(db){
   return row??{version:0};
  }
  async function backfillOne(id,head,get){
-  const folder=folderFromKey(id),publicId=id.startsWith('bgm/')?id.slice(4):id;
+  const folder=folderFromKey(id),publicId=id.includes('/')?id.slice(4):id;
   const mp=folder+'/metadata.json',wp=folder+'/audio.wav';
   const [mv,wv]=await Promise.all([lookupVersion(mp),lookupVersion(wp)]);
   // Versioned WAV evidence was already byte-verified at publication. For a
@@ -183,12 +187,15 @@ export function createAudioResultIndex(db){
   const {projectId,resultId,cursor}=args;
   if((await first(`SELECT complete FROM ${progress} WHERE id=1`))?.complete!==1)
    throw Object.assign(Error('AUDIO_INDEX_PREPARING'),{status:503});
-  const visible=`WITH playable AS (
-   SELECT ${pageFields} FROM ${table} a WHERE ${visibility} AND id NOT LIKE 'bgm/%'
-   AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE b.id='bgm/'||a.id AND b.title IS NOT NULL
-    AND b.metadata_audio_sha=b.wav_sha AND b.metadata_audio_size=b.wav_size)
-   UNION ALL SELECT substr(id,5) AS id,generated_at,title,bpm,separated,duration_seconds,metadata_audio_sha
-   FROM ${table} WHERE ${visibility} AND id LIKE 'bgm/%')
+  const visible=`WITH candidates AS (
+   SELECT CASE WHEN instr(id,'/')>0 THEN substr(id,5) ELSE id END AS public_id,
+    CASE WHEN id LIKE 'new/%' THEN 3 WHEN id LIKE 'bgm/%' THEN 2 ELSE 1 END AS priority,${pageFields}
+   FROM ${table} WHERE ${visibility}
+  ), ranked AS (
+   SELECT candidates.*,row_number() OVER (PARTITION BY public_id ORDER BY priority DESC) AS ordinal FROM candidates
+  ), playable AS (
+   SELECT public_id AS id,generated_at,title,bpm,separated,duration_seconds,metadata_audio_sha FROM ranked WHERE ordinal=1
+  )
   `;
   if(resultId!==undefined){
    const row=await first(visible+`SELECT ${pageFields} FROM playable WHERE id=?`,resultId);

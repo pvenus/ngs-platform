@@ -336,7 +336,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   try{
    await collectExpired();
    const files=await list(args.folder??'',false,args.folder===''||directCatalogRoot(args.folder));
-   if(args.folder===undefined||args.folder==='audio')await audioIndex.backfill(files,head,get);
+   if(args.folder===undefined||['audio','bgm'].includes(args.folder))await audioIndex.backfill(files,head,get);
    return {syncId,scope:project,inventoryAt,files};
   }
   catch(e){await run(`DELETE FROM ${passes} WHERE sync_id=?`,syncId);throw e;}

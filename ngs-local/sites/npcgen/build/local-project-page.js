@@ -1,7 +1,7 @@
 import {searchCatalogRoster,mountCatalogRosterLayout,mountCategoryRosterToolbar,mountCategorySearch,appendCategoryRefresh,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
-import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,motionFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload} from './prop-folder-delete-contract.mjs';
+import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,motionFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload,effectFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountTitleWorkspace} from './title-workspace-ui.mjs';
 import {mountUiWorkspace} from './ui-workspace-ui.mjs';
 import {mountCinematicWorkspace,mountBackgroundWorkspace} from './cinematic-workspace-ui.mjs';
@@ -9,7 +9,7 @@ import {cinematicType} from './cinematic-contract.mjs';
 import {mountPropWorkspace} from './prop-workspace-ui.mjs';
 import {validPropActions,propAnimationRemoveType,propAnimationRemoveSchema} from './prop-workspace-contract.mjs';
 import {conceptCanRemove,conceptRosterRows,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions} from './local-concept-category-ui.mjs';
-import {audioIndex,mountAudioEffects,followAcceptedAudioResult,followDeletedAudioResults,mountAudioWorkspace,readAudioSoundConcepts,refreshAudioResults,showAudioResults} from './local-audio-workspace.mjs';
+import {mountAudioCatalog,normalizeAudioCatalogArea,readAudioSoundConcepts} from './local-audio-workspace.mjs';
 import {loadNpcFolder} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
 import {motionConversionForm,motionPresetConvertType} from './motion-preset-convert-2d.mjs';
@@ -200,7 +200,7 @@ function render(){
    node.link.removeAttribute('href');
    node.link.setAttribute('aria-disabled','true');
   }else{
-   node.link.setAttribute('href',navigation({projectId:project.projectId,...(project.legacySpaceReplica?{catalogArea:'audio'}:{})}));
+   node.link.setAttribute('href',navigation({projectId:project.projectId,...(project.legacySpaceReplica?{catalogArea:'bgm'}:{})}));
    node.link.removeAttribute('aria-disabled');
   }
   node.link.setAttribute('aria-label',project.name+' 프로젝트 열기');
@@ -222,9 +222,9 @@ const spaceTicket=/^space\.catalog\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][
 const exact=(row,keys)=>row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).sort().join(',')===keys;
 const queueSpaceSession='backend,contextId,csrfToken,queueEnabled,readOnly,requestWritable,state';
 const spaceSession=value=>{
- const {puzzleCoreVersion,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
+ const {puzzleCoreVersion,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
  if([mapReadEnabled,assemblyReadEnabled].some(v=>v!==undefined&&(v!==true||session.workspaceReady!==true)))return false;
- if([audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
+ if([audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
  if(propActions!==undefined&&(!validPropActions(propActions)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(puzzleCoreVersion!==undefined&&(!/^[a-f0-9]{64}$/u.test(puzzleCoreVersion)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(poseSelectionV2Enabled!==undefined&&poseSelectionV2Enabled!==true)return false;
@@ -456,7 +456,7 @@ async function load(){
 const areas=[
  ['concept','마스터 컨셉',true],['story','스토리 설계',false],['assembly','조립·플레이',true],
  ['npcs','NPC 설계',true],['motion-presets','모션 프리셋',true],['production','퍼즐 설계',['puzzleWorkspace','wellPuzzleDemo'].some(key=>document.documentElement?.dataset[key]==='enabled')],
- ['cinematic','시네마틱 영상',true],['ui','UI 제작',true],['title','타이틀 제작',true],['resources','배경 설계',true],['maps','맵 제작',true],['props','프랍 설계',true],['audio','음원 설계',document.documentElement?.dataset.audioWorkspace==='enabled'],['docs','작성 참고',false],
+ ['cinematic','시네마틱 영상',true],['ui','UI 제작',true],['title','타이틀 제작',true],['resources','배경 설계',true],['maps','맵 제작',true],['props','프랍 설계',true],...[['bgm','BGM'],['effect','효과음'],['tts','TTS']].map(([id,title])=>[id,title,document.documentElement?.dataset.audioWorkspace==='enabled']),['docs','작성 참고',false],
 ];
 const iconPaths={
  concept:'M4 19V5a1 1 0 0 1 1-1h7v16H5a1 1 0 0 1-1-1Zm8-15h7a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-7M7 8h2m6 0h2m-10 4h2m6 0h2',
@@ -482,7 +482,7 @@ function navIcon(area){
  icon.setAttribute('stroke-linecap','round');icon.setAttribute('stroke-linejoin','round');
  icon.setAttribute('aria-hidden','true');
  const p=document.createElementNS(icon.namespaceURI,'path');
- p.setAttribute('d',iconPaths[area]??'M5 5h14v14H5z M8 9h8m-8 4h5');
+ p.setAttribute('d',iconPaths[['bgm','effect','tts'].includes(area)?'audio':area]??'M5 5h14v14H5z M8 9h8m-8 4h5');
  icon.append(p);
  return icon;
 }
@@ -491,9 +491,9 @@ async function loadWorkspace(search){
  run?.abort();
  run=new AbortController();
  const {signal}=run;
- const projectId=search.get('projectId'),tab=search.get('catalogArea')??'concept';
+ const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','motion-presets','cinematic','ui','title','resources','props'].includes(tab);
+ const hasSharedRoster=['concept','npcs','motion-presets','cinematic','ui','title','resources','props','bgm','effect','tts'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -502,11 +502,11 @@ async function loadWorkspace(search){
  const listToolbar=document.querySelector('#concept-category-tools');
  listToolbar.replaceChildren();listToolbar.hidden=true;
  let conceptActions=null,motionSubmit,motionDelete;
- const supported=(area,enabled)=>enabled&&(!['audio','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
+ const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
- itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='audio'&&supported(tab,enabled)?'음원 종류':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
+ itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
  workspace.classList.toggle('npc-folder-workspace',['props','resources','maps','production'].includes(tab));
@@ -736,7 +736,7 @@ async function loadWorkspace(search){
   if(!legacySpace&&session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
-   const filter=id=>projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='audio')&&
+   const filter=id=>projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
     (id!=='maps'||session.mapReadEnabled===true)&&(id!=='assembly'||session.assemblyReadEnabled===true)&&
     (id!=='production'||session.requestWritable===true);
    renderNav(filter);
@@ -869,53 +869,14 @@ async function loadWorkspace(search){
    note('');
    return;
   }
-  if(tab==='audio'){
-   const effectHref=next({audioKind:'effect'});
-   if(search.get('audioKind')==='effect'){
-    await mountAudioEffects({items,detail,request,submit,signal,bgmHref:next({}),effectHref});
-    note('');return;
-   }
-   let busy=false,refreshEpoch=0;
-   const removedResults=new Set();
-   const options={request,refresh:()=>readAudio(true),...(submit?{submitDelete:submit,onDeleteAccepted:ids=>{
-    void followDeletedAudioResults({ids,post,request,signal,onChanged:refreshPublished});
-   },...(session.audioSeparationEnabled===true?{submitSeparation:submit,onSeparationAccepted:receipt=>{
-    if(receipt.officialRequestId)void followAcceptedAudioResult({id:receipt.officialRequestId,post,request,signal,onChanged:refreshPublished});
-   }}:{})}:{})};
-   const display=(data,refreshOptions={})=>{
-    if(data!==null&&removedResults.size){
-     refreshOptions={...refreshOptions,force:true,removed:[...removedResults]};
-     showAudioResults(library,data,signal,options,refreshOptions);
-     removedResults.clear();
-    }else showAudioResults(library,data,signal,options,refreshOptions);
-   };
-   async function refreshPublished(removed=[]){
-    for(const id of removed)removedResults.add(id);
-    const current=++refreshEpoch;
-    try{
-     const data=await request(audioIndex);
-     if(!signal.aborted&&current===refreshEpoch)display(data,{force:true});
-    }catch(error){if(!signal.aborted)note('게시된 BGM을 갱신하지 못했습니다.',true);throw error;}
-   }
-   const library=mountAudioWorkspace({items,detail,signal,effectHref,allowFullLength:session.audioFullLengthEnabled===true,...(submit?{submit,
-    loadConcepts:legacySpace?async()=>(await request('/api/space/audio-concepts')).concepts:
-     ()=>readAudioSoundConcepts({post,request,signal}),
-    onAccepted:id=>{void followAcceptedAudioResult({id,post,request,signal,onChanged:refreshPublished});}}:{})});
-   display(null);
-   async function readAudio(force=false){
-    if(busy||signal.aborted)return;
-    busy=true;
-    const current=++refreshEpoch;
-    try{await refreshAudioResults({post,request,signal,display:data=>{if(current===refreshEpoch){display(data,{force});force=false;}}});if(current===refreshEpoch)note('');}
-    catch{note('게시된 BGM을 갱신하지 못했습니다.',true);}
-    finally{busy=false;}
-   }
-   await readAudio();
-   if((hosted||session.audioSeparationEnabled===true)&&!signal.aborted){
-    const timer=setInterval(readAudio,60_000);
-    signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
-   }
-   return;
+  if(['bgm','effect','tts'].includes(tab)){
+   await mountAudioCatalog({kind:tab,items,detail,tools:listToolbar,item,request,submit,signal,navigate:next,
+    allowFullLength:session.audioFullLengthEnabled===true,allowSeparation:session.audioSeparationEnabled===true,
+    deleteFolder:tab==='effect'&&session.effectFolderDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,effectFolderDeletePayload(row)):undefined,
+    autoRefreshSeconds:tab==='effect'?15:tab==='bgm'?60:0,
+    loadConcepts:tab==='bgm'&&submit?(legacySpace?async()=>(await request('/api/space/audio-concepts')).concepts:
+     ()=>readAudioSoundConcepts({post,request,signal})):undefined});
+   note('');return;
   }
   if(tab==='npcs'){
    const deleteItem=session.npcFolderDeleteEnabled===true&&submit?
