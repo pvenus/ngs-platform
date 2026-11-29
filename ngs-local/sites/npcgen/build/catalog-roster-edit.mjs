@@ -178,3 +178,20 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
  signal.addEventListener('abort',()=>{opened?.close();controls.remove();remove.remove();notice.remove();boxes.clear();},{once:true});
  return {decorate,refresh};
 }
+
+
+// Paths are declared by the category, not interpreted from the search term.
+export function searchCatalogRoster(rows,query,paths){
+ const normalize=value=>value.trim().normalize('NFC').toLocaleLowerCase();
+ const needle=typeof query==='string'?normalize(query):'';
+ if(!needle)return [...(rows??[])];
+ const selectors=paths.map(path=>path.split('.'));
+ return (rows??[]).filter(row=>selectors.some(parts=>{
+  let current=row;
+  for(const key of parts){
+   if(!current||typeof current!=='object'||!Object.hasOwn(current,key))return false;
+   current=current[key];
+  }
+  return typeof current==='string'&&normalize(current).includes(needle);
+ }));
+}

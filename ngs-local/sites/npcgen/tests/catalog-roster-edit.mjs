@@ -26,3 +26,11 @@ test('master concept keeps newest-first ordering and label-based search with the
  assert.equal(conceptRosterPage(rows).rows[0].id,'31');
  assert.deepEqual(conceptRosterPage(rows,'비나리',2).rows.map(row=>row.id),rows.filter(row=>row.label.includes('비나리')).reverse().map(row=>row.id));
 });
+
+test('common list text search follows only declared field paths',async()=>{
+ const {searchCatalogRoster}=await import('../build/catalog-roster-edit.mjs');
+ const rows=[{name:'봄',info:{role:'  Spell  '}},{name:'Spell',info:{role:'궁수'}},{info:Object.create({role:'Spell'})}];
+ assert.deepEqual(searchCatalogRoster(rows,' spell ',['info.role']),[rows[0]]);
+ assert.deepEqual(searchCatalogRoster(rows,'spell',['name','info.role']),rows.slice(0,2));
+ assert.deepEqual(searchCatalogRoster(rows,'',['name']),rows);
+});

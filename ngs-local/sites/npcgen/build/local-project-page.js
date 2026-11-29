@@ -1,4 +1,4 @@
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,createCatalogRosterRow,setCatalogRosterCurrent,mountCatalogRosterPager} from './catalog-roster-edit.mjs';
+import {searchCatalogRoster,mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,createCatalogRosterRow,setCatalogRosterCurrent,mountCatalogRosterPager} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
 import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
@@ -558,8 +558,7 @@ async function loadWorkspace(search){
  }
  function renderList(rows,query=''){
   const list=[],term=query.trim().normalize('NFC').toLocaleLowerCase();
-  for(const row of rows??[]){
-   if(term&&!String(row.label).normalize('NFC').toLocaleLowerCase().includes(term))continue;
+  for(const row of searchCatalogRoster(rows,query,['label'])){
    const {entry,link}=tab==='concept'
     ?createCatalogRosterRow(items.ownerDocument,{title:row.label,href:next({item:row.id}),current:item===row.id})
     :{entry:nodeOf('li'),link:nodeOf('a','request-item',row.label)};

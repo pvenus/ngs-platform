@@ -1,4 +1,4 @@
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,createCatalogRosterRow,setCatalogRosterCurrent,paginateCatalogRoster,mountCatalogRosterPager} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,createCatalogRosterRow,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster,mountCatalogRosterPager} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
 import {animationRegenerateType,motionSelectionOf,npcAnimationRegenerateRequest,
@@ -347,9 +347,7 @@ function npcDetailNavigation(item,npcTab){
  return {item,npcTab};
 }
 export function npcRosterPage(rows,query='',requestedPage=null,selected=null){
- const normalize=text=>text.trim().normalize('NFC').toLocaleLowerCase();
- const term=normalize(query);
- const matching=rows.filter(npc=>!term||[npc.name,npc.role].some(text=>typeof text==='string'&&normalize(text).includes(term)));
+ const matching=searchCatalogRoster(rows,query,['name','role']);
  const ordered=[...matching.filter(npc=>!npc.chapters?.length),...matching.filter(npc=>npc.chapters?.length)];
  return paginateCatalogRoster(ordered,requestedPage,selected);
 }

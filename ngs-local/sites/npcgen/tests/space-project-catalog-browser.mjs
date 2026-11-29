@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {refreshAudioResults} from '../build/local-audio-workspace.mjs';
 import {motionPresetConvertType} from '../build/motion-preset-convert-2d.mjs';
-import {mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from '../build/catalog-roster-edit.mjs';
+import {createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from '../build/catalog-roster-edit.mjs';
 import {conceptRosterPage} from '../build/local-concept-category-ui.mjs';
 import {cinematicType} from '../build/cinematic-contract.mjs';
 
@@ -17,7 +17,7 @@ const pending=()=>Response.json({requestId,status:'pending'},{status:202});
 const ready=(projects=[project])=>Response.json({requestId,status:'ready',projects});
 function dom(){
  const selectors=new Map(),events=new Map();
- return {children:[],attrs:{},dataset:{},textContent:'',hidden:false,className:'',classList:{add(){},remove(){},toggle(){}},before(){},
+ return {children:[],attrs:{},dataset:{},textContent:'',hidden:false,className:'',classList:{add(){},remove(){},toggle(){}},before(){},after(){},
   append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},
   insertBefore(node,existing){const i=this.children.indexOf(node);if(i!==-1)this.children.splice(i,1);
    const at=this.children.indexOf(existing);if(at===-1)this.children.push(node);else this.children.splice(at,0,node);},
@@ -34,7 +34,7 @@ function browser(handler,search='',extra={},progressEnabled=false){
   documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:newNode,createElementNS:newNode,
   hidden:false,addEventListener(name,fn,opts){events.set(name,{fn,signal:opts?.signal});}};
  const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,
-  conceptRosterPage,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioWorkspace:()=>dom(),showAudioResults:()=>{},refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
+  conceptRosterPage,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioWorkspace:()=>dom(),showAudioResults:()=>{},refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
   setTimeout:(fn,ms)=>{
    if(ms===2500){const id=++sequence;syncTimer.set(id,fn);return id;}
    return setTimeout(fn,ms===2000?ms:0);
@@ -393,7 +393,7 @@ test('concept hides the generic heading and pages newest-first in 25-row slices'
   return Response.json({projects:[]});
  },'?projectId=binari&catalogArea=concept',{createConceptCategoryActions:()=>({trigger:()=>app.node('#mock-create')})});
  const list=app.node('#workspace-items'),preceding=[];
- list.before=node=>preceding.push(node);
+ list.before=node=>{preceding.push(node);node.after=next=>preceding.push(next);};
  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=concept'));
  assert.equal(app.node('#items-title').hidden,true);
  assert.equal(list.children.length,25);
