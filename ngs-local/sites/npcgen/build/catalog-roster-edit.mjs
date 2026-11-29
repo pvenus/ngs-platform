@@ -115,7 +115,7 @@ export function mountCategoryRosterToolbar(tools){
  return {destructive,actions};
 }
 
-export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,canDelete=()=>true,signal,deleteMessage}){
+export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,canDelete=()=>true,confirmDelete=true,signal,deleteMessage}){
  if(typeof deleteItem!=='function'||!tools||!modalOwner||signal.aborted)return null;
  const doc=items.ownerDocument,selected=new Map(),boxes=new Map();
  let active=false,busy=false,opened=null;
@@ -133,23 +133,39 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
   remove.textContent=selected.size?'선택 삭제 ('+selected.size+')':'선택 삭제';
   for(const [input,row] of boxes){
    if(!items.contains(input)){boxes.delete(input);continue;}
-   input.hidden=!active;input.disabled=busy;input.checked=selected.has(row.id);
+   input.hidden=!active;input.disabled=busy||!canDelete(row);input.checked=selected.has(row.id)&&!input.disabled;
    input.parentElement.classList.toggle('catalog-roster-edit-row',active);
   }
  }
  function decorate(li,id,title,expected){
   const row={id,title,...(expected?{expected}: {})};
-  if(!canDelete(row))return;
-  const input=create('input','catalog-roster-checkbox');
-  input.type='checkbox';input.hidden=!active;input.disabled=busy;input.checked=selected.has(id);
+  const permitted=canDelete(row),input=create('input','catalog-roster-checkbox');
+  if(!permitted)selected.delete(id);
+  input.type='checkbox';input.hidden=!active;input.disabled=busy||!permitted;input.checked=permitted&&selected.has(id);
   input.setAttribute('aria-label',title+' 선택');
-  input.addEventListener('change',()=>{if(!active||busy)return;if(input.checked)selected.set(id,row);else selected.delete(id);refresh();},{signal});
+  input.addEventListener('change',()=>{if(!active||busy||input.disabled)return;if(input.checked)selected.set(id,row);else selected.delete(id);refresh();},{signal});
   li.prepend(input);li.classList.toggle('catalog-roster-edit-row',active);boxes.set(input,row);
  }
  toggle.addEventListener('click',()=>{if(busy)return;active=!active;if(!active)selected.clear();refresh();},{signal});
+ async function submitSelections(list){
+  if(busy||signal.aborted)return;
+  busy=true;refresh();
+  try{
+   const {accepted,failed}=await submitCatalogSelections(list,row=>{
+    if(signal.aborted)throw Error('CATALOG_VIEW_CHANGED');
+    return deleteItem(row);
+   });
+   if(signal.aborted)return;
+   for(const id of accepted)selected.delete(id);
+   notice.hidden=false;notice.textContent=accepted.length+'건 접수'+(failed.length?' · '+failed.length+'건 접수 실패':'')+'. 삭제가 게시되면 목록에 반영됩니다.';
+   if(!failed.length)active=false;
+  }finally{busy=false;if(!signal.aborted)refresh();}
+ }
  remove.addEventListener('click',()=>{
   if(busy||opened||!selected.size)return;
-  const list=[...selected.values()],dialog=create('dialog','prop-workspace-dialog');opened=dialog;
+  const list=[...selected.values()];
+  if(!confirmDelete){void submitSelections(list);return;}
+  const dialog=create('dialog','prop-workspace-dialog');opened=dialog;
   const h=create('h3',null,'선택한 항목 전체 삭제');h.id='catalog-delete-title';
   dialog.setAttribute('aria-labelledby',h.id);
   const names=create('ul','catalog-roster-delete-targets');
@@ -163,17 +179,9 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
   cancel.addEventListener('click',()=>dialog.close(),{signal});
   confirm.addEventListener('click',async()=>{
    if(busy||signal.aborted)return;
-   busy=true;confirm.disabled=cancel.disabled=true;refresh();
-   try{
-    const {accepted,failed}=await submitCatalogSelections(list,row=>{
-     if(signal.aborted||!canDelete(row))throw Error('CATALOG_VIEW_CHANGED');
-     return deleteItem(row);
-    });
-    if(signal.aborted)return;
-    for(const id of accepted)selected.delete(id);
-    notice.hidden=false;notice.textContent=accepted.length+'건 접수'+(failed.length?' · '+failed.length+'건 접수 실패':'')+'. 삭제가 게시되면 목록에 반영됩니다.';
-    if(!failed.length)active=false;
-   }finally{busy=false;if(!signal.aborted){refresh();dialog.close();}}
+   confirm.disabled=cancel.disabled=true;
+   try{await submitSelections(list);}
+   finally{if(!signal.aborted)dialog.close();}
   },{signal});
   dialog.showModal();cancel.focus();
  },{signal});

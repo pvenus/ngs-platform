@@ -689,7 +689,7 @@ async function loadWorkspace(search){
    if(conceptActions)toolbar.actions.append(styleCategoryCreate(conceptActions.trigger('add',{groups:data.groups??[]}),'마스터 컨셉 추가'));
    if(conceptActions)conceptEdit=mountCatalogRosterEdit({
     items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,signal,
-    deleteItem:conceptActions.submitRemoval,canDelete:conceptCanRemove,deleteMessage:'선택한 마스터 컨셉마다 삭제 요청을 접수합니다. 기본 항목은 삭제할 수 없습니다.'
+    deleteItem:conceptActions.submitRemoval,canDelete:conceptCanRemove,confirmDelete:false,deleteMessage:'선택한 마스터 컨셉마다 삭제 요청을 접수합니다. 기본 항목은 삭제할 수 없습니다.'
    });
    appendCategoryRefresh(toolbar.actions,next({item,file}),tab==='concept'?{refresh:refreshConceptView,signal}:undefined);
    if(!genericQuery){

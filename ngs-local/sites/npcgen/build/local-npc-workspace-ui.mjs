@@ -439,7 +439,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const add=mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:toolbar.actions});
   if(add)styleCategoryCreate(add,add.title);
  }
- const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,deleteItem,signal,canDelete:row=>typeof row.expected?.creationTaskId==='string'&&!!row.expected.creationTaskId});
+ const edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,deleteItem,signal,confirmDelete:false,canDelete:row=>typeof row.expected?.creationTaskId==='string'&&!!row.expected.creationTaskId});
  appendCategoryRefresh(toolbar.actions,undefined,{signal,refresh:async()=>{
   try{
    if(!(await refreshRoster())&&!signal.aborted)await routeDetail(search);
