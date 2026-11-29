@@ -196,6 +196,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   const split=el('detail').querySelector('[data-catalog-media="npc-portraits"]'),
    viewer=split.querySelector('.cinematic-animation-preview'),list=split.querySelector('.cinematic-animation-list');
   check(split.children[0]===list&&split.children[1]===viewer,'media columns not shared');
+  check(!list.querySelector('.npc-media-heading')&&!viewer.querySelector('.npc-portrait-compass-heading h4'),'portrait list and detail headings must be hidden');
   check(viewer.querySelectorAll('.npc-portrait-representative img').length===1&&!viewer.querySelector('.npc-portrait-reference')
    &&!viewer.querySelector('[data-direction]'),'representative should show one intact original');
   const repReview=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='대표 8방향 미리보기');
@@ -212,7 +213,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   portraitName.value='차분';key.value='new-calm';form.querySelector('textarea').value='차분하게 바라보는 얼굴';
   form.requestSubmit();
   await until(()=>requests.length===1&&form.querySelector('[role="status"]').textContent.includes('접수'));
-  check(requests[0].requestType==='npc.portrait.add'&&requests[0].payload.schemaVersion==='ngs.npc-portrait-add.v1','plus must use center-only v1');
+  check(requests[0].requestType==='npc.portrait.add'&&requests[0].payload.schemaVersion==='ngs.npc-portrait-add.v3','plus must use direct center-only v3');
   form.querySelector('button[type="button"]').click();
   viewer.querySelector('[aria-label="8방향 포트레이트 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
@@ -231,6 +232,9 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(list.querySelector('.category-roster-delete button').disabled,'representative unexpectedly became deletable');
   list.querySelector('[data-pose-preset="named-calm"]').click();
   const grid=viewer.querySelector('.npc-portrait-compass'),picker=viewer.querySelector('select');
+  const bar=picker.parentElement.getBoundingClientRect(), pr=picker.getBoundingClientRect(),
+   er=viewer.querySelector('[aria-label="8방향 포트레이트 생성"]').getBoundingClientRect();
+  check(pr.left<=bar.left+1&&er.right>=bar.right-1&&pr.right<er.left,'portrait variants must align left and eight-way align right');
   check(grid.children.length===9&&getComputedStyle(grid).gridTemplateColumns.split(' ').length===3,'named portrait is not 3×3');
   check([...picker.options].map(x=>x.value).join(',')==='portrait,quarter,pixel','variant choices incorrect');
   picker.value='pixel';picker.dispatchEvent(new Event('change'));

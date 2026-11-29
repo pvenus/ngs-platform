@@ -245,7 +245,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
  const folders=groupNpcPortraits((data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true)));
  const controller=new AbortController();
  const life=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
- const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{title:'포트레이트',kind:'npc-portraits'});
+ const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{kind:'npc-portraits'});
  const activePanel=nodeOf('div','npc-portrait-pose-panel');
  activePanel.id='npc-portrait-pose-panel';activePanel.setAttribute('role','region');activePanel.tabIndex=0;
  viewer.append(activePanel);
@@ -294,8 +294,8 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   for(const [id,link] of links)setCatalogRosterCurrent(link,id===pose);
   const {title:folderLabel,references,defaultReference}=folder;
   const representative=pose==='representative',section=nodeOf('section','npc-portrait-folder'),
-   header=nodeOf('header','npc-portrait-compass-heading'),title=nodeOf('h4','',folderLabel+' 포트레이트');
-  section.dataset.posePreset=pose;activePanel.setAttribute('aria-label',title.textContent);header.append(title);
+   header=nodeOf('header','npc-portrait-compass-heading');
+  section.dataset.posePreset=pose;activePanel.setAttribute('aria-label',folderLabel+' 포트레이트');
   const media=nodeOf('div',representative?'npc-portrait-representative':'npc-portrait-compass');
   if(!representative){media.setAttribute('role','group');media.setAttribute('aria-label',folderLabel+' 9방향 포트레이트');}
   const preferenceKey=data.npc.id+':'+pose,formats=['portrait','quarter','pixel'];
@@ -344,7 +344,6 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
    picker.value=selected;picker.addEventListener('change',()=>show(picker.value),{signal:life});
    controls.append(picker);
   }
-  if(portraitActions?.eightWay?.button)controls.append(portraitActions.eightWay.button);
   const sourceId=pose.startsWith('named-')?pose:'standard-'+pose;
   const expansion=data.portraitExpansionStates?.find(row=>row.sourceId===sourceId&&row.complete);
   if(expansion&&typeof activateAnimation==='function'){
@@ -385,8 +384,9 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
    }
    confirm.addEventListener('click',()=>{confirm.closest('dialog')?.close();activateAnimation(expansion);},{signal:life});
   }
-  if(controls.childElementCount)header.append(controls);
-  section.append(header,media);activePanel.replaceChildren(section);show(selected);
+  if(portraitActions?.eightWay?.button)controls.append(portraitActions.eightWay.button);
+  if(controls.childElementCount){header.append(controls);section.append(header);}
+  section.append(media);activePanel.replaceChildren(section);show(selected);
  }
  renderRows();select(current);
  return ()=>{controller.abort();closePreview();portraitActions?.close();portraitActions?.eightWay?.close();};

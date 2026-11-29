@@ -125,7 +125,8 @@ export function mountCatalogMediaSplit(owner,{title,kind='cinematic-animation'})
  split.dataset.catalogMedia=kind;
  const bar=el(doc,'div','concept-category-heading'),tools=el(doc,'div'),
   rows=el(doc,'ul','prop-animation-list cinematic-versions');
- bar.append(el(doc,'h4','npc-media-heading',title),tools);list.append(bar,rows);
+ if(title)bar.append(el(doc,'h4','npc-media-heading',title));
+ bar.append(tools);list.append(bar,rows);
  split.append(list,viewer);owner.append(split);
  return {split,list,viewer,tools,rows};
 }
