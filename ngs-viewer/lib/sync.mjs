@@ -9,8 +9,8 @@ import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mir
 const scope='binari', oneMiB=mirrorChunkBytes;
 const folderName=value=>typeof value==='string'&&(value==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
-const readable=(resources,folder)=>['projectMeta','info'].includes(folder)&&resources.includes('project')||['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly')||
- resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
+const readable=(resources,folder)=>['projectMeta','info'].includes(folder)&&resources.includes('project')||(folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly')||
+ resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
@@ -74,7 +74,7 @@ export async function pullSpaceToObject(options){
  const {replica,remote,signal,onManifest=()=>{},sleep=pause}=options;
  const endpoint='/api/viewer/manifest?layout=folder-list';
  let response,catalogScopes=false,canonical=false;
- for(const candidate of ['projectMeta=1&catalogScopes=2','projectMeta=1&catalogScopes=1','projectMeta=1&motionPresetScopes=1','projectMeta=1','catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
+ for(const candidate of ['projectMeta=1&catalogScopes=3','projectMeta=1&catalogScopes=2','projectMeta=1&catalogScopes=1','projectMeta=1&motionPresetScopes=1','projectMeta=1','catalogScopes=3','catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
   try{response=await remote(endpoint+(candidate?'&'+candidate:''),{signal});}
   catch(error){
    signal?.throwIfAborted();
@@ -84,7 +84,7 @@ export async function pullSpaceToObject(options){
   // Only the read-only discovery probe may fall back for an old transport.
   if(candidate&&(!response||[400,404].includes(response.status)))continue;
   canonical=candidate.includes('projectMeta=1');
-  catalogScopes=candidate.includes('catalogScopes=2')?2:candidate.includes('catalogScopes=1');
+  catalogScopes=candidate.includes('catalogScopes=3')?3:candidate.includes('catalogScopes=2')?2:candidate.includes('catalogScopes=1');
   break;
  }
  if(!response||[400,404].includes(response.status))return pullObjectSlice(options);
@@ -99,8 +99,8 @@ export async function pullSpaceToObject(options){
  const {resources}=index;
  onManifest({resources});
  const motion=index.folders.includes('motion-presets/meta');
- const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:2});
- require(owned?.scope===scope&&(!motion||owned.catalogScopes===2)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
+ const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:catalogScopes===3?3:2});
+ require(owned?.scope===scope&&(!motion||owned.catalogScopes>=2)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
  const folders=orderSyncScopes(catalogSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
   {motionPresetScopes:motion,catalogScopes}));
  folders.push(''); // Replicate root aliases only after scoped replacements were committed.

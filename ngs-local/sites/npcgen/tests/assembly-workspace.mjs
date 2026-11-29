@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {validAssemblyRequest,validAssemblyState,assemblyReachable} from '../build/assembly-contract.mjs';
 import {assemblyWorkspaceRead} from '../build/assembly-workspace.mjs';
 
@@ -40,4 +41,20 @@ test('Explicit scales accept each complete bounded ratio and keep older records 
  assert.ok(!validAssemblyState({...state,puzzles:[{...puzzle,scale:{...scale,table:301}}]}));
  assert.ok(!validAssemblyState({...state,puzzles:[{...puzzle,scale:{table:75}}]}));
  assert.ok(validAssemblyState(state));
+});
+
+test('canonical assembly catalog reads one verified head and rejects orphan folders',async()=>{
+ const root='cinematics/assemblies',orphan='request.official.'+'a'.repeat(64);
+ const head={...state,revision:2},raw=Buffer.from(JSON.stringify(head));
+ const path=root+'/'+id+'/2.json';
+ const files=new Map([[path,raw],[root+'/'+orphan+'/1.json',Buffer.from(JSON.stringify({...state,assemblyId:orphan}))]]);
+ files.set(root+'/meta/content.json',Buffer.from(JSON.stringify({schemaVersion:'ngs.assembly-folder-catalog.v1',
+  itemIds:[id],entries:{[id]:{revision:2,sha256:createHash('sha256').update(raw).digest('hex')}}})));
+ const p={listChildren:()=>assert.fail('canonical catalog never enumerates'),readBytes:async path=>files.get(path)??null};
+ const read=item=>assemblyWorkspaceRead({query:new URLSearchParams({projectId:'binari',...(item?{item}:{})}),openProject:()=>p,authorize:()=>{}});
+ assert.deepEqual((await read(id)).json,{assembly:head});
+ assert.deepEqual((await read()).json.assemblies.map(row=>row.assemblyId),[id]);
+ await assert.rejects(read(orphan),{status:404});
+ files.set(path,Buffer.concat([raw,Buffer.from(' ')]));
+ await assert.rejects(read(id),{status:503});
 });

@@ -91,18 +91,22 @@ test('assembly inspector previews and submits the selected variant independently
  const {join}=await import('node:path');
  const {tmpdir}=await import('node:os');
  const profile=await mkdtemp(join(tmpdir(),'prop-placement-'));t.after(()=>rm(profile,{recursive:true,force:true}));
- const data={map,prop,backgrounds,pin,published:{revision:1,assemblyId:id,officialRequestId:id,title:'굿상',map:{mapId:id},
+ const currentMap={...map,revision:2,officialRequestId:'request.official.'+'b'.repeat(64)};
+ const data={map:currentMap,prop,backgrounds,pin,published:{revision:1,assemblyId:id,officialRequestId:id,title:'굿상',map:{mapId:id,revision:1,officialRequestId:id},
   puzzles:[{...puzzle,scale:{table:100,bowl:150,well:100,lid:100}}]}};
  const html='<!doctype html><meta charset="utf-8"><ul id="items"></ul><main id="detail"></main><p id="result">running</p><script type="module">'+`
  import {mountWellAssembly} from '/well-assembly-ui.mjs';
  const {map,prop,backgrounds,pin,published}=${JSON.stringify(data)};
- const result=document.querySelector('#result'),calls=[];
+ const result=document.querySelector('#result'),calls=[],mapReads=[];
  const until=async(pred,reason)=>{for(let i=0;i<50;i++){if(pred())return;await new Promise(r=>setTimeout(r,10));}throw Error(reason);};
  try{
   await mountWellAssembly({items:document.querySelector('#items'),detail:document.querySelector('#detail'),projectId:'binari',
    signal:new AbortController().signal,published,request:async path=>{
     const {pathname,searchParams}=new URL(path,location.origin);
-    if(pathname.endsWith('/map-workspace'))return searchParams.has('item')?{map}:{maps:[{mapId:map.mapId,title:'굿터'}]};
+    if(pathname.endsWith('/map-workspace')){
+     if(searchParams.has('item')){mapReads.push(searchParams);return {map};}
+     return {maps:[{mapId:map.mapId,title:'굿터'}]};
+    }
     if(pathname.endsWith('/prop-workspace'))return searchParams.has('propId')?{prop}:{props:[{...pin,title:'물 그릇'}]};
     if(pathname.endsWith('/background-workspace'))return {backgrounds};
     throw Error('unexpected '+path);
@@ -113,6 +117,9 @@ test('assembly inspector previews and submits the selected variant independently
   await until(()=>Array.from(input.options).some(o=>o.value==='20'),'variant not offered');
   if(input.value!=='20'||Array.from(input.options).some(o=>!o.value))throw Error('legacy choice exposed or 20% not selected');
   await until(()=>document.querySelector('img[data-role=bowl]:not([hidden])')?.src.endsWith('scale-20'),'wrong preview');
+  [...document.querySelectorAll('button')].find(n=>n.textContent==='게시본 플레이').click();
+  await until(()=>document.querySelector('#detail').textContent.includes('로 플레이 중이에요.'),'latest map play failed');
+  if(mapReads.length<2||mapReads.some(q=>q.has('revision')||q.get('item')!==published.map.mapId))throw Error('play requested old map revision');
   [...document.querySelectorAll('button')].find(n=>n.textContent==='변경 적용').click();
   await until(()=>calls.length===1,'file.update did not submit');
   const p=calls[0].payload.content.puzzles[0];

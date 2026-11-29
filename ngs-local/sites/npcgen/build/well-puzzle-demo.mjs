@@ -36,6 +36,11 @@ export const makeWellPuzzle=()=>createPuzzleRuntime({...assembly,rules:wellRules
 export const prepareWellPuzzle=definition=>definition?prepareCsharpWater(definition,assembly.bindings):Promise.resolve(makeWellPuzzle);
 const meter={target:100,gain:18,decay:16};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
+function paintBackground(image,url){
+ if(!url){image.removeAttribute('src');image.hidden=true;return;}
+ if(image.getAttribute('src')===url)return;
+ image.hidden=false;image.src=url;
+}
 const button=(label,cls)=>{const b=el('button',label,cls);b.type='button';return b;};
 
 export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
@@ -80,7 +85,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  let currentRegion=rehearsal?.initialRegion;
  const bg=el('img',null,'well-demo-map-bg'),route=el('nav',null,'well-demo-route'),jump=el('select'),portals=el('div',null,'well-play-portals');
  if(rehearsal){
-  scene.classList.add('well-demo-map','prop-depth-scene');bg.alt='';bg.draggable=false;scene.prepend(bg,decorLayer);if(useActor)scene.append(portals);
+  scene.classList.add('well-demo-map','prop-depth-scene');bg.alt='';bg.draggable=false;bg.addEventListener('error',()=>{bg.hidden=true;});scene.prepend(bg,decorLayer);if(useActor)scene.append(portals);
   const label=el('label','테스트 구역 바로가기');jump.setAttribute('aria-label','테스트 구역 바로가기');
   for(const region of rehearsal.regions){const option=el('option',region.name);option.value=region.id;jump.append(option);}
   label.append(jump);if(!useActor)root.append(label);root.append(route);
@@ -101,7 +106,8 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   const repaint=(image,normal,alternate)=>{
    const hasAlternate=Boolean(spirit&&alternate&&alternate!==normal);
    const src=hasAlternate?alternate:normal;
-   if(src&&image.getAttribute('src')!==src)image.src=src;
+   if(image===bg)paintBackground(image,src);
+   else if(src&&image.getAttribute('src')!==src)image.src=src;
    image.dataset.sightArt=hasAlternate?'spirit':'normal';
   };
   const region=rehearsal?.regions.find(r=>r.id===currentRegion);
@@ -314,7 +320,7 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  const engage=button('상호작용 (F)','prop-control'),story=el('p',null,'well-demo-status');
  scene.tabIndex=0;scene.setAttribute('aria-label','영물 현현 플레이');
  story.setAttribute('role','status');if(!rehearsal)story.textContent='서진 능력을 켜고 F로 상호작용한 뒤, 능력을 꺼서 결과를 확인하세요.';
- if(rehearsal){scene.classList.add('well-demo-map','prop-depth-scene');regionArt.alt='';regionArt.draggable=false;scene.append(regionArt,decor);}
+ if(rehearsal){scene.classList.add('well-demo-map','prop-depth-scene');regionArt.alt='';regionArt.draggable=false;regionArt.addEventListener('error',()=>{regionArt.hidden=true;});scene.append(regionArt,decor);}
  const point=rehearsal?.point??{regionId:'test',x:50,y:56};
  const layers=spiritManifestationLayer(scene,rehearsal?.manifestations??[{...rehearsal,point}],rehearsal?.regions??[]);
  let sight=false,actor,regionId=rehearsal?.graph.startRegionId??'test';
@@ -324,7 +330,7 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
   const region=rehearsal?.regions.find(r=>r.id===regionId);
   if(region){
    const url=sight?region.spiritSrc??region.src:region.pixelSrc??region.src;
-   if(regionArt.getAttribute('src')!==url)regionArt.src=url;
+   paintBackground(regionArt,url);
    regionArt.dataset.sightArt=sight?'spirit':'normal';scene.style.aspectRatio=String(region.width/region.height);
    if(rehearsal.decorArt)renderMapDecorations(decor,rehearsal.graph.decorations??[],rehearsal.decorArt,region,sight,mapDecorPinKey);
   }

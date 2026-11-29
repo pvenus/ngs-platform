@@ -27,8 +27,8 @@ function fixture(){
   async listChildren(path){return path===mapRoot?[{kind:'directory',name:mapId}]:
    [...fs.keys()].filter(k=>k.startsWith(path+'/')).map(k=>({kind:'file',name:k.slice(path.length+1)}));},
  };
- const get=(item=mapId)=>mapWorkspaceRead({query:new URLSearchParams({projectId:'binari',...(item?{item}:{})}),openProject:async()=>project,authorize:async()=>true});
- return {fs,write,add,get};
+ const get=(item=mapId,revision)=>mapWorkspaceRead({query:new URLSearchParams({projectId:'binari',...(item?{item}:{}),...(revision?{revision:String(revision)}:{})}),openProject:async()=>project,authorize:async()=>true});
+ return {fs,write,add,get,project};
 }
 test('legacy and completed split revisions provide the same validated consumer packet',async()=>{
  const f=fixture();f.write(base+'/1.json',state(1,mapId,graph));
@@ -55,4 +55,20 @@ test('published perspective survives split storage and returns with its exact re
  const perspective={near:{point:{x:486,y:645},actorHeight:376,viewWidth:872},far:{point:{x:308,y:366},actorHeight:87,viewWidth:543}};
  const g={...graph,regions:[{...regions[0],perspective},regions[1]]};f.add(1,mapId,g);
  assert.deepEqual((await f.get()).json.map,state(1,mapId,g));
+});
+
+test('canonical map catalog lists only current heads and rejects old exact requests',async()=>{
+ const f=fixture();f.add(1,mapId,graph);f.add(2,oid('b'),{...graph,title:'현재'});
+ const headSha=sha(f.fs.get(base+'/2.json'));
+ const key=mapRoot+'/meta/content.json';
+ f.write(key,{schemaVersion:'ngs.map-folder-catalog.v1',itemIds:[mapId],entries:{[mapId]:{revision:2,sha256:headSha}}});
+ f.project.listChildren=()=>assert.fail('canonical catalog never enumerates');
+ assert.equal((await f.get(null)).json.maps[0].revision,2);
+ await assert.rejects(f.get(mapId,1),{status:409,message:'MAP_REVISION_STALE'});
+ assert.equal((await f.get(mapId,2)).json.map.graph.title,'현재');
+ f.fs.delete(base+'/1.json');
+ await assert.rejects(f.get(mapId,1),{status:409,message:'MAP_REVISION_STALE'});
+ await assert.rejects(f.get(mapId,3),{status:409,message:'MAP_REVISION_STALE'});
+ f.fs.delete(base+'/2.start.json');
+ await assert.rejects(f.get(mapId,2),{status:503});
 });

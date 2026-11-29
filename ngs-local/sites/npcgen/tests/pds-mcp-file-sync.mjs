@@ -386,3 +386,20 @@ test('projectMeta transitions on each explicitly configured project without prun
   ...projects.flatMap(p=>['projectMeta','info','props',''].map(f=>[true,p,f])),
  ]);
 });
+
+test('catalog v3 sends exact map and assembly folders before publishing their independent heads',async()=>{
+ const {catalogSyncScopes,orderSyncScopes,scopeContains,nestedCatalogScope}=await import('../build/folder-mcp-client.mjs');
+ const id='request.official.'+'b'.repeat(64), maps='cinematics/maps', assemblies='cinematics/assemblies';
+ const canonical=['projectMeta','cinematics','cinematics/meta',maps,maps+'/meta',maps+'/'+id,assemblies,assemblies+'/meta',assemblies+'/'+id];
+ const folders=orderSyncScopes(catalogSyncScopes(canonical,['cinematics','cinematics/meta',maps,assemblies],{catalogScopes:3}));
+ for(const root of [maps,assemblies]){
+  assert.ok(!folders.includes(root));assert.ok(folders.includes(root+'/'+id));
+  assert.ok(folders.indexOf(root+'/'+id)<folders.indexOf(root+'/meta'));
+  assert.ok(nestedCatalogScope(root+'/'+id));assert.ok(!nestedCatalogScope(root+'/not-an-official-id'));
+  assert.ok(scopeContains(root+'/'+id+'/12.json',root+'/'+id));
+  assert.ok(!scopeContains(root+'/meta/content.json',root+'/'+id));
+ }
+ assert.deepEqual(catalogSyncScopes(['cinematics',assemblies+'/meta',assemblies+'/'+id],['cinematics'],{catalogScopes:3}).sort(),
+  [assemblies+'/'+id,assemblies+'/meta'].sort());
+ assert.ok(catalogSyncScopes(canonical,[],{catalogScopes:2}).every(path=>!path.startsWith(maps)&&!path.startsWith(assemblies)));
+});

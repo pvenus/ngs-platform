@@ -256,3 +256,19 @@ test('projectMeta projects canonical pairs for current clients and legacy aliase
  assert.equal(res.status,200);assert.equal(await res.text(),'hello world');
  assert.deepEqual(requests,['projectMeta/project.json']);
 });
+
+test('catalog v3 grants map and assembly item folders independently',async()=>{
+ const id='request.official.'+'d'.repeat(64), maps='cinematics/maps', assemblies='cinematics/assemblies';
+ const map=maps+'/'+id,assembly=assemblies+'/'+id, base='/api/viewer/manifest?layout=';
+ const folders=['cinematics','cinematics/meta',maps,maps+'/meta',map,assemblies,assemblies+'/meta',assembly];
+ const entries=[map+'/4.json',assembly+'/5.json'].map(path=>({path,sha256,size:11}));
+ const replica={call:async(_name,a)=>{assert.equal(a.catalogScopes,3);return {scope:'binari',folders};},listWithSizes:async()=>entries};
+ const req=(suffix,resource)=>viewer(base+suffix,{replica,authorizeResource:(_,__,r)=>r===resource});
+ const list=await (await req('folder-list&catalogScopes=3','assembly')).json();
+ assert.deepEqual(list.folders,['cinematics',assemblies+'/meta',assembly]);
+ const cinema=await (await req('folder-list&catalogScopes=3','cinematics')).json();
+ assert.ok(cinema.folders.includes(map));assert.ok(!cinema.folders.includes(assembly));
+ const read=await (await req('folder&folder='+encodeURIComponent(assembly),'assembly')).json();
+ assert.deepEqual(read.files,[entries[1]]);
+ assert.equal((await req('folder&folder='+encodeURIComponent(assembly),'cinematics')).status,403);
+});

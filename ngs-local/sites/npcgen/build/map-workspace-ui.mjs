@@ -1,6 +1,6 @@
 import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,mapUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {orderedMapChain} from './map-warp.mjs';
 import {mountAssemblyActor,rearAvatar} from './assembly-actor.mjs';
 import {decorationsLoader,decorationBox,paintDecoration,renderMapDecorations,decorationZOrder,propImageVariantArt,propPlacementScaleOptions,defaultPropPlacementScale,missingDecorationImage} from './assembly-sprite-layout.mjs';
@@ -114,30 +114,21 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  const opener=button('+',openNew,'npc-one-stop-trigger');
  opener.setAttribute('aria-label','새 맵');opener.title='새 맵';opener.disabled=!enabled||!submit;
  let modal=null,editor=null,editorAbort=null;
- const toolbar=mountCategoryRosterToolbar(tools);
- toolbar.actions.append(styleCategoryCreate(opener,'새 맵'));
- const edit=signal&&mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,deleteItem,signal});
- appendCategoryRefresh(toolbar.actions,navigate(item?{item}:{}));
- const roKey='ngs:map-roster:v1:'+projectId,search=el('input',undefined,'npc-search cinematic-search');
+ const roKey='ngs:map-roster:v1:'+projectId;
  let rosterState={};
  try{rosterState=JSON.parse(storage.getItem(roKey))??{};}catch{}
- search.type='search';search.id='map-search';search.maxLength=120;search.placeholder='맵 이름 검색';
- search.value=typeof rosterState.query==='string'?rosterState.query.slice(0,120):'';
- mountCategorySearch(items,search,'맵 검색',signal);
- const remember=()=>{try{storage.setItem(roKey,JSON.stringify({query:search.value,top:Number(items.scrollTop)||0}));}catch{}};
- const normalize=v=>v.normalize('NFC').trim().toLocaleLowerCase();
+ const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:'맵 이름 검색',searchId:'map-search',
+  searchKey:'ngs:map-search:'+projectId,create:()=>opener,createLabel:'새 맵',deleteItem,confirmDelete:true,
+  onChange:()=>{renderRoster(0);remember();},refresh:refreshRoster});
+ const remember=()=>{try{storage.setItem(roKey,JSON.stringify({top:Number(items.scrollTop)||0}));}catch{}};
  function renderRoster(top){
-  const terms=normalize(search.value).split(/\s+/u).filter(Boolean);
-  const rows=maps.filter(m=>terms.every(term=>normalize(m.title).includes(term))).map(m=>{
-   const li=el('li'),a=el('a',undefined,'request-item npc-roster-entry');
-   a.href=navigate({item:m.mapId});if(m.mapId===item&&published)a.setAttribute('aria-current','page');
-   a.append(el('strong',m.title),el('span','버전 '+m.revision,'meta'));
-   li.append(a);edit?.decorate(li,m.mapId,m.title,{revision:m.revision,officialRequestId:m.officialRequestId});return li;
-  });
-  items.replaceChildren(...(rows.length?rows:[el('li',terms.length?'검색 결과가 없습니다.':'게시된 맵이 없습니다.','meta')]));
-  edit?.refresh();items.scrollTop=Math.max(0,Number(top)||0);
+  const matching=searchCatalogRoster(maps,layout.query,['title']).map(row=>({...row,id:row.mapId}));
+  const rows=layout.page(matching,item).map(m=>layout.row({id:m.mapId,title:m.title,subtitle:'버전 '+m.revision,
+   href:navigate({item:m.mapId}),current:m.mapId===item&&!!published,
+   expected:{revision:m.revision,officialRequestId:m.officialRequestId}}).entry);
+  layout.replace(rows.length?rows:[el('li',layout.query.trim()?'검색 결과가 없습니다.':'게시된 맵이 없습니다.','meta')]);
+  items.scrollTop=Math.max(0,Number(top)||0);
  }
- search.oninput=()=>{renderRoster(0);remember();};
  items.addEventListener('scroll',remember,{passive:true,...(signal?{signal}:{})});
  renderRoster(rosterState.top);
  function showDetail(){
@@ -147,19 +138,16 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  }
  showDetail();
  let refreshing=false,timer=null;
- if(signal){
-  signal.addEventListener('abort',()=>{clearInterval(timer);editorAbort?.abort();remember();
-   detail.classList?.remove('npc-detail','prop-detail');listOwners?.classList.remove('npc-roster-list','prop-roster');},{once:true});
-  timer=setInterval(async()=>{
-   if(refreshing||signal.aborted||globalThis.document?.hidden)return;
+ async function refreshRoster(){
+   if(refreshing||signal?.aborted||globalThis.document?.hidden)return;
    refreshing=true;
    try{
     const {maps:next}=await request(mapUrl);
-    if(signal.aborted)return;
+    if(signal?.aborted)return;
     const row=next.find(x=>x.mapId===item);
     if(published&&(!row||row.revision!==published.revision)&&editor?.canRefresh()){
      const current=row?await request(itemUrl):{map:null};
-     if(signal.aborted)return;
+     if(signal?.aborted)return;
      // Do not replace an editor that started submitting while the list request ran.
      if(editor?.canRefresh()&&(current.map===null||validMapState(current.map))){
       published=current.map;showDetail();
@@ -170,7 +158,11 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
     }
    }catch{/* keep the current list and draft during a temporary replica outage */}
    finally{refreshing=false;}
-  },5000);
+ }
+ if(signal){
+  signal.addEventListener('abort',()=>{clearInterval(timer);editorAbort?.abort();remember();
+   detail.classList?.remove('npc-detail','prop-detail');listOwners?.classList.remove('npc-roster-list','prop-roster');},{once:true});
+  timer=setInterval(refreshRoster,5000);
   timer.unref?.();
  }
  if(item==='new'&&enabled&&submit)openNew();

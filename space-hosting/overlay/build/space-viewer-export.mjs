@@ -19,6 +19,7 @@ const cinematicDirectScope='cinematics/@root';
 const backgroundDirectScope='cinematics/backgrounds/@root';
 const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','npcs'].includes(folder);
 const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/backgrounds':folder;
+const versionedScope=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const itemScope=/^(?:(?:concept|npcs|motion-presets|props)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:assemblies|backgrounds|maps|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
 const oldMotionMetadata=/^motion-presets\/presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/u;
@@ -60,18 +61,21 @@ const scopedLayout=search=>{
  const extra=canonical?1:0;
  if(layout==='folder-list'){
   if(search.size===1+extra)return {discover:true,canonical};
+  if(search.size===2+extra&&search.get('catalogScopes')==='3')return {discover:true,catalogScopes:3,canonical};
   if(search.size===2+extra&&search.get('catalogScopes')==='2')return {discover:true,catalogScopes:2,canonical};
   if(search.size===2+extra&&search.get('catalogScopes')==='1')return {discover:true,catalogScopes:true,canonical};
   if(search.size===2+extra&&search.get('motionPresetScopes')==='1')return {discover:true,motionPresetScopes:true,canonical};
  }
  const folder=search.get('folder');
  need(layout==='folder'&&search.size===2+extra&&folder!==null&&
-  (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)));
+  (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)||versionedScope.test(folder)));
  return {folder,canonical};
 };
+const audioScope=['bgm','effect','tts'];
+const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
 const canList=(resources,folder)=>['info','projectMeta'].includes(folder)&&resources.includes('project')||
- (['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly'))||
- resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
+ ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
+ resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
  await replica.head('info/project.json')?'info/':'';
 
@@ -82,6 +86,7 @@ export function viewerResource(path){
  if(parts.length<2||parts.length>64||parts.some(part=>!part||part.startsWith('.')||encoder.encode(part).length>255||
   /[\\\u0000-\u001f\u007f]/u.test(part)))return null;
  const root=parts[0];
+ if(audioScope.includes(root))return 'audio';
  return root==='cinematics'&&parts[1]==='assemblies'?'assembly':
   scopes.includes(root)&&root!=='project'&&root!=='assembly'?root:null;
 }
@@ -154,14 +159,18 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     need(result?.scope===projectId&&Array.isArray(result.folders),503,'VIEWER_EXPORT_UNAVAILABLE');
     const list=layout.canonical?result.folders:result.folders.filter(f=>f!=='projectMeta');
     if(!layout.canonical&&result.folders.includes('projectMeta')&&!list.includes('info'))list.push('info');
+    if(generic!==3&&list.some(folder=>audioScope.includes(folder))&&!list.includes('audio'))list.push('audio');
     const cinematic=generic&&resources.includes('cinematics')&&list.includes('cinematics/meta');
     const ui=generic&&(list.includes('ui/assets/meta')||list.includes('ui/titles/meta'));
-    const bg=generic===2&&cinematic&&list.includes('cinematics/backgrounds/meta');
-    const props=generic===2&&list.includes('props/meta');
-    const folders=list.filter(name=>canList(resources,name)&&
+    const bg=generic>=2&&cinematic&&list.includes('cinematics/backgrounds/meta');
+    const props=generic>=2&&list.includes('props/meta');
+    const maps=generic===3&&list.includes('cinematics/maps/meta');
+    const assemblies=generic===3&&list.includes('cinematics/assemblies/meta');
+    const folders=list.filter(name=>canList(resources,name)&&(generic===3||!audioScope.includes(name))&&
      (!name.startsWith('motion-presets/')||motion&&list.includes('motion-presets/meta'))&&
-     (!name.startsWith('cinematics/')||cinematic)&&(!name.startsWith('ui/')||ui)&&
-     (!name.startsWith('cinematics/backgrounds/')||bg)&&(!name.startsWith('props/')||props));
+     (!name.startsWith('cinematics/')||cinematic||(assemblies&&name.startsWith('cinematics/assemblies/')))&&(!name.startsWith('ui/')||ui)&&
+     (!name.startsWith('cinematics/backgrounds/')||bg)&&(!name.startsWith('props/')||props)&&
+     (!name.startsWith('cinematics/maps/')||maps)&&(!name.startsWith('cinematics/assemblies/')||assemblies));
     if(cinematic&&!folders.includes(cinematicDirectScope))folders.push(cinematicDirectScope);
     if(bg&&!folders.includes(backgroundDirectScope))folders.push(backgroundDirectScope);
     return Response.json({projectId,resources,folders},{headers:privateHeaders});
@@ -180,8 +189,20 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    if(layout)need(canList(resources,layout.folder),403,'PROJECT_OR_RESOURCE_DENIED');
    const folder=layout?.folder, physical=realScope(folder), rootOnly=directRoot(folder);
    const inventory=layout?await replica.listWithSizes(folder,{rootOnly}):await replica.listWithSizes();
+   // Older Viewers use nested audio aliases; physical canonical objects stay private to the same existing grant.
+   if(folder==='audio'&&resources.includes('audio')){
+    for(const audio of audioScope){
+     const rows=await replica.listWithSizes(audio);
+     const existing=new Set(inventory.map(item=>item.path));
+     for(const row of rows){const path='audio/'+row.path;if(!existing.has(path))inventory.push({...row,path});}
+    }
+   }
    let files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
     (layout?item.path.startsWith(physical+'/')&&(!rootOnly||!item.path.slice(physical.length+1).includes('/')):!item.path.startsWith('info/')&&!item.path.startsWith('projectMeta/')));
+   if(!layout){
+    const keys=new Set(files.map(item=>item.path));
+    files=files.flatMap(item=>audioScope.includes(item.path.split('/')[0])?(keys.has('audio/'+item.path)?[]:[{...item,path:'audio/'+item.path}]):[item]);
+   }
    if(!layout||layout.folder==='motion-presets')files=legacyMotionProjection(files);
    if(!layout||layout.folder==='cinematics'||layout.folder==='cinematics/backgrounds')files=legacyBackgroundProjection(files);
    if(!layout){
@@ -229,6 +250,8 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    if(background&&await replica.head(backgroundIndex))
     physicalPath='cinematics/backgrounds/'+background[1]+'/source.'+background[2];
   }
+   const alias=audioAlias(path);
+   if(alias&&(!await replica.head(physicalPath))&&await replica.head(alias))physicalPath=alias;
   info??=await replica.head(physicalPath);
   need(info,404,'VIEWER_FILE_NOT_FOUND');
   need(versionOK(info,sha256),409,'VIEWER_FILE_VERSION_CHANGED');

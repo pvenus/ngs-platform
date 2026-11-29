@@ -1,45 +1,35 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterEdit,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from './catalog-roster-edit.mjs';
+import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {assemblyPath,assemblyPuzzleType,spiritPuzzleType,validAssemblyRequest} from './assembly-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {decorationArt} from './assembly-sprite-layout.mjs';
 import {mountWellAssembly} from './well-assembly-ui.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const field=(label,node)=>{const n=el('label',label,'prop-form-field');n.append(node);return n;};
-const keyOf=text=>text.normalize('NFC').trim().toLocaleLowerCase();
-
 export async function mountAssemblyCatalog({items,detail,tools,request,projectId,item,panel,navigate,signal,submit,deleteItem,updateEnabled,puzzleCoreVersion}){
  const q=new URLSearchParams({projectId}),api=assemblyPath+'?'+q;
  const [catalog,{maps}]=await Promise.all([request(api),request('/api/map-workspace?'+q)]);
  let {assemblies}=catalog;
  if(signal.aborted)return;
  if(!Array.isArray(assemblies)||!Array.isArray(maps))throw Error('ASSEMBLY_CATALOG');
- const search=el('input',null,'npc-search');search.id='assembly-search';search.type='search';search.maxLength=120;search.placeholder='조립 이름 검색';
  items.parentElement.classList.add('npc-roster-list');
- const storageKey='ngs:assembly-search:'+projectId;
- try{search.value=sessionStorage.getItem(storageKey)??'';}catch{}
- mountCategorySearch(items,search,'조립 검색',signal);
- const toolbar=mountCategoryRosterToolbar(tools);
- let edit;
- function draw(){
-  const text=keyOf(search.value);
-  const rows=assemblies.filter(row=>keyOf(row.title).includes(text)).map(row=>{
-   const li=el('li'),a=el('a',null,'request-item npc-roster-entry');a.href=navigate({item:row.assemblyId});
-   if(row.assemblyId===item)a.setAttribute('aria-current','page');
-   a.append(el('strong',row.title),el('span','리비전 '+row.revision,'meta'));li.append(a);
-   edit?.decorate(li,row.assemblyId,row.title,{revision:row.revision,officialRequestId:row.officialRequestId});return li;
-  });
-  const top=items.scrollTop;items.replaceChildren(...(rows.length?rows:[el('li',text?'검색 결과가 없습니다.':'아직 게시된 조립본이 없어요.','meta')]));
-  edit?.refresh();items.scrollTop=top;
- }
- search.addEventListener('input',()=>{try{sessionStorage.setItem(storageKey,search.value);}catch{}draw();},{signal});
- draw();
+ signal.addEventListener('abort',()=>items.parentElement?.classList.remove('npc-roster-list'),{once:true});
  const info=el('p',null,'meta');info.setAttribute('role','status');
- if(submit){
-  const create=el('button','+','npc-one-stop-trigger');create.type='button';create.title='정식 조립 생성';create.setAttribute('aria-label',create.title);
-  create.disabled=!maps.length;
-  toolbar.actions.append(styleCategoryCreate(create,create.title));
-  create.addEventListener('click',()=>{
+ const pending=new Set();let polling=false;
+ const create=el('button','+','npc-one-stop-trigger');create.type='button';create.title='정식 조립 생성';
+ create.disabled=!submit||!maps.length;
+ const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:'조립 이름 검색',searchId:'assembly-search',
+  searchKey:'ngs:assembly-search:'+projectId,create:()=>create,createLabel:'정식 조립 생성',onChange:draw,
+  refresh:()=>refreshRoster(),deleteItem:deleteItem?async row=>{await deleteItem(row);pending.add(row.id);}:undefined,
+  confirmDelete:true,deleteMessage:'선택한 조립본만 삭제해요. 연결한 맵과 프랍은 남습니다. 조립본마다 정식 삭제 요청 1건을 보내요.'});
+ function draw(){
+  const matching=searchCatalogRoster(assemblies,layout.query,['title']).map(row=>({...row,id:row.assemblyId}));
+  const rows=layout.page(matching,item).map(row=>layout.row({id:row.id,title:row.title,subtitle:'리비전 '+row.revision,
+   href:navigate({item:row.id}),current:row.id===item,expected:{revision:row.revision,officialRequestId:row.officialRequestId}}).entry);
+  layout.replace(rows.length?rows:[el('li',layout.query.trim()?'검색 결과가 없습니다.':'아직 게시된 조립본이 없어요.','meta')]);
+ }
+ draw();
+ if(submit)create.addEventListener('click',()=>{
    const dialog=el('dialog',null,'prop-workspace-dialog'),form=el('form'),title=el('input'),map=el('select'),intent=el('textarea'),error=el('p',null,'meta');
    title.required=true;title.maxLength=100;title.placeholder='예: 굿터 · 물 올리기';
    intent.maxLength=2000;intent.rows=3;intent.placeholder='배치 의도가 있으면 남겨 주세요.';
@@ -125,25 +115,23 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
     finally{send.disabled=close.disabled=false;}
    },{signal});
   },{signal});
+ async function refreshRoster(){
+  if(polling||signal.aborted||document.hidden)return;
+  polling=true;
+  try{
+   const next=(await request(api)).assemblies;if(signal.aborted||!Array.isArray(next))return;
+   const live=new Set(next.map(row=>row.assemblyId));
+   for(const id of pending)if(!live.has(id))pending.delete(id);
+   assemblies=next;draw();
+   if(item&&!live.has(item)){
+    detail.replaceChildren(el('h3','조립·플레이'),el('p','왼쪽 목록에서 게시된 조립본을 선택하세요.','meta'),info);
+   }
+  }catch{if(!signal.aborted)info.textContent='조립 목록을 갱신하지 못했어요.';}finally{polling=false;}
  }
  if(deleteItem){
-  const pending=new Set();let polling=false;
-  edit=mountCatalogRosterEdit({items,tools:toolbar.actions,deleteTools:toolbar.destructive,signal,deleteItem:async row=>{await deleteItem(row);pending.add(row.id);},
-   deleteMessage:'선택한 조립본만 삭제해요. 연결한 맵과 프랍은 남습니다. 조립본마다 정식 삭제 요청 1건을 보내요.'});
-  draw();
-  const timer=setInterval(async()=>{
-   if(!pending.size||polling||signal.aborted||document.hidden)return;
-   polling=true;
-   try{
-    const next=(await request(api)).assemblies;if(signal.aborted||!Array.isArray(next))return;
-    const live=new Set(next.map(row=>row.assemblyId));
-    let changed=false;for(const id of pending)if(!live.has(id)){pending.delete(id);changed=true;}
-    if(changed){assemblies=next;draw();if(item&&!live.has(item))location.assign(navigate({item:'',assemblyTab:''}));}
-   }catch{}finally{polling=false;}
-  },3000);
+  const timer=setInterval(()=>{if(pending.size)void refreshRoster();},3000);
   signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
  }
- appendCategoryRefresh(toolbar.actions,navigate(item?{item,assemblyTab:panel}:{}));
  if(!item){
   detail.replaceChildren(el('h3','조립·플레이'),el('p',submit?'왼쪽 목록에서 게시된 조립본을 열거나 +로 새 조립을 요청하세요.':'정식 조립 요청 기능의 연결을 확인하는 중이에요.','meta'),info);
   return;

@@ -642,6 +642,7 @@ test('BGM, effects and TTS share the compact Chromium roster and permitted contr
   const create=tools.querySelector('.category-roster-create'),modify=tools.querySelector('[aria-label="목록 편집"]');
   const refresh=tools.querySelector('[aria-label="목록 새로고침"]');
   ok(search&&pager&&create&&modify&&refresh,'common toolbar incomplete');
+  ok(!items.querySelector('audio,video,[aria-label*=재생]')&&!tools.querySelector('audio,video,[aria-label*=재생]'),'playback leaked outside the detail');
   ok(calls.length===1&&calls[0]===audioIndex+(kind==='bgm'?'':'&kind='+kind),'non-scoped request');
   if(kind==='tts'){
    ok(create.disabled&&modify.disabled&&items.textContent.includes('게시된 TTS 항목이 없습니다'),'TTS action falsely supported');

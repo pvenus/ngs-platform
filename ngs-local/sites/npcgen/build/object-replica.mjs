@@ -30,8 +30,8 @@ const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
- {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]},projectMeta:{const:true}}),
-  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]},projectMeta:{const:true}}}},
+ {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true}}}},
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -289,8 +289,8 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function topFolders(args){
   const motion=args?.motionPresetScopes===true&&exact(args,'scope','motionPresetScopes');
-  const canonical=args?.projectMeta===true&&exact(args,'scope','catalogScopes','projectMeta')&&args.catalogScopes===2;
-  const catalog=canonical?2:[true,2].includes(args?.catalogScopes)&&exact(args,'scope','catalogScopes')?args.catalogScopes:false;
+  const canonical=args?.projectMeta===true&&exact(args,'scope','catalogScopes','projectMeta')&&[2,3].includes(args.catalogScopes);
+  const catalog=canonical?args.catalogScopes:[true,2,3].includes(args?.catalogScopes)&&exact(args,'scope','catalogScopes')?args.catalogScopes:false;
   need((motion||catalog||exact(args,'scope'))&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const names=new Set();
   async function collect(prefix,intermediate=false){
@@ -319,8 +319,9 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    await collect('cinematics/',true);
    await collect('cinematics/scenes/',true);
   }
-  if(catalog===2&&names.has('props'))await collect('props/',true);
-  if(catalog===2&&names.has('cinematics/backgrounds'))await collect('cinematics/backgrounds/',true);
+  if(catalog===3)for(const domain of ['cinematics/maps','cinematics/assemblies'])if(names.has(domain))await collect(domain+'/',true);
+  if(catalog>=2&&names.has('props'))await collect('props/',true);
+  if(catalog>=2&&names.has('cinematics/backgrounds'))await collect('cinematics/backgrounds/',true);
   if(catalog&&names.has('ui')){
    await collect('ui/',true);
    if(names.has('ui/assets'))await collect('ui/assets/',true);

@@ -83,6 +83,7 @@ export function replicaPathResource(path){
  const [part,child]=path.split('/');
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  if(part==='cinematics'&&child==='assemblies')return 'assembly';
+ if(path.includes('/')&&['bgm','effect','tts'].includes(part))return 'audio';
  return path.includes('/')&&scopeNames.has(part)&&!['project','assembly'].includes(part)?part:null;
 }
 const allowedBy=(resource,resources)=>resources.has(resource);

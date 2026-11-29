@@ -6,11 +6,27 @@ const componentNames=['start','portals','collisions'];
 const groupFields=['schemaVersion','projectId','mapId','revision','updatedAt','officialRequestId','title','regions','parts'];
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const maxMapMetadataBytes=65536;
-async function readMapRevision(project,base,id,rev){
+export async function readVersionedFolderCatalog(project,root,schemaVersion){
+ const row=await readReplicaObject(project,root+'/meta/content.json');
+ if(row===null)return null;
+ const {itemIds,entries}=row;
+ if(row.schemaVersion!==schemaVersion||!Array.isArray(itemIds)||itemIds.length>4096||
+    !entries||typeof entries!=='object'||Array.isArray(entries)||Object.keys(entries).length!==itemIds.length||
+    new Set(itemIds).size!==itemIds.length||!itemIds.every(id=>officialId(id)&&Object.hasOwn(entries,id)&&
+      Number.isSafeInteger(entries[id]?.revision)&&entries[id].revision>=1&&hash(entries[id].sha256)))throw replicaUnavailable();
+ return row;
+}
+export async function readVersionedFolderHead(project,path,limit,expected){
+ if(!expected)return readReplicaObject(project,path,limit);
+ const bytes=await project.readBytes(path,limit);
+ if(!(bytes instanceof Uint8Array)||bytes.length>limit||await hashReplicaBytes(bytes)!==expected)throw replicaUnavailable();
+ try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw replicaUnavailable();}
+}
+async function readMapRevision(project,base,id,rev,expected){
  const prefix=base+'/'+rev;
- const stored=await readReplicaObject(project,prefix+'.json',maxMapMetadataBytes);
+ const stored=await readVersionedFolderHead(project,prefix+'.json',maxMapMetadataBytes,expected);
  if(stored===null)return null;
- if(stored.mapId!==id||stored.revision!==rev)throw replicaUnavailable();
+ if(!stored||stored.mapId!==id||stored.revision!==rev)throw replicaUnavailable();
  if(stored.schemaVersion!=='ngs.map-group.v1'){
   if(!validMapState(stored))throw replicaUnavailable();
   return stored;
@@ -27,7 +43,7 @@ async function readMapRevision(project,base,id,rev){
  }));
  // Sync might copy the group manifest before a referenced part. Keep the
  // preceding complete revision visible without mixing any version's parts.
- if(parts.some(part=>part===null))return null;
+ if(parts.some(part=>part===null)){if(expected)throw replicaUnavailable();return null;}
  const [start,portals,collisions,decorations]=parts;
  if(!(mapFields(start,['startRegionId'])||mapFields(start,['startRegionId','startPoint']))||!mapFields(portals,['connections'])||
     !(mapFields(collisions,['colliders'])||mapFields(collisions,[]))||
@@ -45,7 +61,13 @@ export async function mapWorkspaceRead({query,openProject,authorize}){
  await authorize(projectId);
  const p=await openProject(projectId);
  if(!p)throw replicaUnavailable();
+ const catalog=await readVersionedFolderCatalog(p,mapRoot,'ngs.map-folder-catalog.v1');
  async function latest(id){
+  if(catalog){
+   if(!Object.hasOwn(catalog.entries,id))return null;
+   const {revision,sha256}=catalog.entries[id];
+   return readMapRevision(p,mapRoot+'/'+id,id,revision,sha256);
+  }
   const base=mapRoot+'/'+id, files=await p.listChildren(base);
   const revisions=files.filter(f=>f.kind==='file'&&/^[1-9]\d{0,15}\.json$/.test(f.name))
    .map(f=>Number(f.name.slice(0,-5))).filter(Number.isSafeInteger).sort((a,b)=>b-a);
@@ -56,11 +78,15 @@ export async function mapWorkspaceRead({query,openProject,authorize}){
   return null;
  }
  if(item!==null){
-  const map=version!==null?await readMapRevision(p,mapRoot+'/'+item,item,Number(version)):await latest(item);
+  const head=catalog&&Object.hasOwn(catalog.entries,item)?catalog.entries[item]:null;
+  const requested=version===null?null:Number(version);
+  if(head&&requested!==null&&requested!==head.revision)throw error('MAP_REVISION_STALE',409);
+  const map=version===null?await latest(item):catalog&&!head?null:
+   await readMapRevision(p,mapRoot+'/'+item,item,requested,head?.revision===requested?head.sha256:undefined);
   if(!map)throw error('MAP_NOT_FOUND',404);
   return {json:{map}};
  }
- const listing=await p.listChildren(mapRoot);
+ const listing=catalog?catalog.itemIds.map(name=>({kind:'directory',name})):await p.listChildren(mapRoot);
  if(listing.length>4096)throw replicaUnavailable();
  const maps=[];
  for(let i=0;i<listing.length;i+=12)maps.push(...(await Promise.all(listing.slice(i,i+12).filter(x=>x.kind==='directory'&&officialId(x.name))

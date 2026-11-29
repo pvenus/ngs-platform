@@ -18,7 +18,11 @@ function decodedBase64(encoded){
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
  const folders=async(scope,{motionPresetScopes=false,catalogScopes=false}={})=>{
-  if(catalogScopes===2){
+  if(catalogScopes===3){
+   try{return await call('npc_project_sync_folders',{scope,catalogScopes:3});}
+   catch{/* Fall back only during discovery. */}
+  }
+  if(catalogScopes===2||catalogScopes===3){
    try{return await call('npc_project_sync_folders',{scope,catalogScopes:2});}
    catch{/* Existing catalog version only. */}
   }
@@ -68,6 +72,7 @@ const layoutRules=[
  {root:'motion-presets',marker:'motion-presets/meta',level:'motion',cleanup:['motion-presets/assets','motion-presets/presets']},
  {root:'cinematics',marker:'cinematics/meta',level:'catalog',cleanup:[...['scene-index','sources','results','sequences'].map(x=>'cinematics/'+x),cinematicDirectScope]},
  {root:'cinematics/backgrounds',marker:'cinematics/backgrounds/meta',level:2,cleanup:[backgroundDirectScope]},
+ ...['maps','assemblies'].map(name=>({root:'cinematics/'+name,marker:'cinematics/'+name+'/meta',level:3,cleanup:[]})),
  {root:'props',marker:'props/meta',level:2,cleanup:[]},
  {root:'ui/assets',marker:'ui/assets/meta',level:'catalog',cleanup:[]},
  {root:'ui/titles',marker:'ui/titles/meta',level:'catalog',cleanup:[]},
@@ -79,8 +84,11 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
   const {root,marker,level}=rule;
   const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
   if(!canonical&&!wasCanonical){
-   combined=combined.filter(folder=>!under(folder,root)||folder===root);
-  }else if(!canonical||!(level===2?catalogScopes===2:catalogScopes||level==='motion'&&motionPresetScopes)){
+   const independentlyGranted=Number(catalogScopes)>=3&&root==='cinematics'?
+    ['maps','assemblies'].filter(name=>[...source,...destination].includes('cinematics/'+name+'/meta')):[];
+   combined=combined.filter(folder=>!under(folder,root)||folder===root&&!independentlyGranted.length||
+    independentlyGranted.some(name=>under(folder,'cinematics/'+name)));
+  }else if(!canonical||!(typeof level==='number'?Number(catalogScopes)>=level:catalogScopes||level==='motion'&&motionPresetScopes)){
    remove(root);
   }else{
    combined=combined.filter(folder=>folder!==root);

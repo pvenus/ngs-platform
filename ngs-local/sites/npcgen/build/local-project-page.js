@@ -1,4 +1,4 @@
-import {searchCatalogRoster,mountCatalogRosterLayout,mountCategoryRosterToolbar,mountCategorySearch,appendCategoryRefresh,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
+import {searchCatalogRoster,mountCatalogRosterLayout,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
 import {fileDeleteType,propFolderDeletePayload,npcFolderDeletePayload,motionFolderDeletePayload,backgroundDeletePayloads,cinematicDeletePayloads,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload,effectFolderDeletePayload} from './prop-folder-delete-contract.mjs';
@@ -828,22 +828,15 @@ async function loadWorkspace(search){
    if(demo)choices.push([wellDemoId,wellDemoTitle,'상태 전환 · 플레이테스트'],[spiritDemoId,demo.spiritDemoTitle,'단방향 스위치 · 플레이테스트']);
    items.parentElement.classList.add('npc-roster-list');
    detail.classList.add('npc-detail','puzzle-detail');
-   const search=nodeOf('input','npc-search');search.id='puzzle-search';search.type='search';search.placeholder='퍼즐 이름 검색';search.maxLength=120;
-   const toolbar=mountCategoryRosterToolbar(listToolbar);
-   appendCategoryRefresh(toolbar.actions,next(item?{item}:{}));
-   const searchKey='ngs:puzzle-search:'+projectId;
-   try{search.value=sessionStorage.getItem(searchKey)??'';}catch{}
-   mountCategorySearch(items,search,'퍼즐 검색',signal);
-   const draw=()=>{
-    const term=search.value.trim().normalize('NFC').toLocaleLowerCase();
-    const rows=choices.filter(([,title])=>title.normalize('NFC').toLocaleLowerCase().includes(term)).map(([key,name,badge])=>{
-     const row=nodeOf('li'),entry=nodeOf('a','request-item npc-roster-entry');entry.href=next({item:key});
-     if(item===key)entry.setAttribute('aria-current','page');
-     entry.append(nodeOf('strong','',name),nodeOf('span','meta',badge));row.append(entry);return row;
-    });
-    items.replaceChildren(...(rows.length?rows:[nodeOf('li','meta',term?'검색 결과가 없습니다.':'등록된 퍼즐이 없어요.')]));
-   };
-   search.addEventListener('input',()=>{try{sessionStorage.setItem(searchKey,search.value);}catch{}draw();},{signal});
+   const create=nodeOf('button','');create.type='button';create.disabled=true;create.title='퍼즐 플레이테스트는 코드에서 관리합니다.';
+   const layout=mountCatalogRosterLayout({items,tools:listToolbar,signal,searchLabel:'퍼즐 이름 검색',searchId:'puzzle-search',
+    searchKey:'ngs:puzzle-search:'+projectId,create:()=>create,createLabel:'퍼즐 추가',onChange:draw,refresh:draw});
+   function draw(){
+    const records=choices.map(([id,title,subtitle])=>({id,title,subtitle}));
+    const matching=searchCatalogRoster(records,layout.query,['title']);
+    const rows=layout.page(matching,item).map(row=>layout.row({...row,href:next({item:row.id}),current:item===row.id}).entry);
+    layout.replace(rows.length?rows:[nodeOf('li','meta',layout.query.trim()?'검색 결과가 없습니다.':'등록된 퍼즐이 없어요.')]);
+   }
    draw();
    const current=choices.find(([key])=>key===item);
    const header=nodeOf('header','npc-detail-heading'),identity=nodeOf('div','prop-identity');

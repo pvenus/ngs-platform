@@ -11,7 +11,7 @@ const exportsByTool=new Map([
 const schema=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 export const spaceViewerMcpTools=[
  {name:'ngs_viewer_manifest',description:'Read only the Binari replica inventory visible to the currently signed-in team member.',
-  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]},projectMeta:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
+  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
  {name:'ngs_viewer_file_chunk',description:'Read a bounded file chunk from the granted Binari replica, pinned to SHA-256.',
   inputSchema:schema({path:{type:'string'},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},offset:{type:'integer',minimum:0},projectMeta:{const:true}},['path','sha256','offset']),
   annotations:{readOnlyHint:true,destructiveHint:false}},
@@ -61,7 +61,7 @@ function base64(bytes){
 
 const validManifest=(a,canonical=false)=>keys(a,'')||
  (keys(a,'layout')||keys(a,'layout,motionPresetScopes')&&a.motionPresetScopes===true||
-  keys(a,'catalogScopes,layout')&&[true,2].includes(a.catalogScopes))&&a.layout==='folder-list'||
+  keys(a,'catalogScopes,layout')&&[true,2,3].includes(a.catalogScopes))&&a.layout==='folder-list'||
  keys(a,'folder,layout')&&a.layout==='folder'&&typeof a.folder==='string'&&a.folder.length<=146&&
   (a.folder!=='projectMeta'||canonical);
 const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
@@ -89,7 +89,7 @@ export async function spaceViewerMcpResponse(request,options){
   location.searchParams.set('layout',a.layout);
   if(a.layout==='folder')location.searchParams.set('folder',a.folder);
   if(a.motionPresetScopes===true)location.searchParams.set('motionPresetScopes','1');
-  if(a.catalogScopes)location.searchParams.set('catalogScopes',a.catalogScopes===2?'2':'1');
+  if(a.catalogScopes)location.searchParams.set('catalogScopes',a.catalogScopes===true?'1':String(a.catalogScopes));
  }
  if(p.name==='ngs_viewer_file_chunk'){
   if(typeof a.path!=='string'||typeof a.sha256!=='string'||!Number.isSafeInteger(a.offset))return fail(id,400);

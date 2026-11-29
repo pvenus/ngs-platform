@@ -54,7 +54,7 @@ function mapRehearsalRegions(map,backgrounds){
  return map.graph.regions.map(region=>{
   const asset=byBackground.get(region.backgroundId);
   const lane=[asset,asset?.pixel,asset?.cinematic].find(p=>p?.sha256===region.imageSha256);
-  if(!lane||!sha(lane.sha256)||!(lane.width>0&&lane.height>0))throw Error('MAP_ART_MISSING');
+  if(!lane||!sha(lane.sha256)||!(lane.width>0&&lane.height>0))return {id:region.id,name:region.name,width:1536,height:1024};
   const url=entry=>sha(entry?.sha256)&&entry.width>0&&entry.height>0
    ? '/api/background-workspace?'+new URLSearchParams({projectId:map.projectId,image:entry.sha256}) : undefined;
   const src=url(lane);
@@ -62,6 +62,20 @@ function mapRehearsalRegions(map,backgrounds){
  });
 }
 
+// A deleted map is not replaced by archived geometry or another map. Published
+// placement region IDs are enough to keep the blank inspector/play space open.
+export function blankAssemblyMap(assembly){
+ const mapId=assembly?.map?.mapId;
+ const regions=[...new Set((assembly?.puzzles??[]).flatMap(p=>Object.values(p.layout??{}).map(point=>point.regionId)))];
+ if(!regions.length)regions.push('blank');
+ const imageSha256='0'.repeat(64);
+ const row={schemaVersion:'ngs.map-metadata.v1',projectId:'binari',mapId,revision:1,updatedAt:0,officialRequestId:mapId,
+  graph:{title:'맵 원본 없음',startRegionId:regions[0],regions:regions.map(id=>({
+   id,name:id,description:'맵 원본 없음',backgroundId:'background.'+imageSha256,imageSha256,
+  })),connections:[]}};
+ if(!validMapState(row))throw Error('MAP_INVALID');
+ return row;
+}
 export function dragWellPlacement({role,regionId,clientX,clientY,rect,layout,attachments}){
  if(![clientX,clientY,rect.left,rect.top,rect.width,rect.height].every(Number.isFinite)||rect.width<=0||rect.height<=0||!regionId||
     clientX<rect.left||clientX>rect.left+rect.width||clientY<rect.top||clientY>rect.top+rect.height)return null;
@@ -198,7 +212,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  card.append(shell,feedback,stage,removeDialog);detail.replaceChildren(card);
  let drafts,previous;try{drafts=JSON.parse(sessionStorage.getItem(draftKey)??'null');previous=JSON.parse(sessionStorage.getItem('ngs:well-rehearsal:v1:'+projectId)??'null');}catch{}
  if(!drafts||typeof drafts!=='object'||Array.isArray(drafts))drafts={};
- let map,run,generation=0,busy=false,instances=[],selected=null,removing=null;
+ let map,mapMissing=false,run,generation=0,busy=false,instances=[],selected=null,removing=null;
  const overlays=new Map(),pins=new Map(),spriteViews=new Map(),artCache=new Map();let dragging=null;
  const lastMap=(()=>{try{return sessionStorage.getItem(stateKey+projectId+':active');}catch{return null;}})();
  mapSelect.append(option('','맵 선택'),...maps.map(x=>option(x.mapId,x.title)));
@@ -210,7 +224,12 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  const bindings=()=>Object.fromEntries(Object.entries(propInputs).filter(([k])=>applicable(selected,k)).map(([key,v])=>[key,v.value]));
  const setStatus=s=>{feedback.textContent=s;};
  async function latestMap(id){
-  const {map:next}=await request(api('map',{item:id}));
+  let next;
+  try{({map:next}=await request(api('map',{item:id})));mapMissing=false;}
+  catch(error){
+   if(published?.map.mapId===id&&error?.status===404){mapMissing=true;return blankAssemblyMap(published);}
+   throw error;
+  }
   if(!validMapState(next)||next.mapId!==id)throw Error('MAP_INVALID');
   return next;
  }
@@ -350,7 +369,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  },{signal});
  function ready(){return map&&selected&&Object.values(bindings()).every(Boolean)&&Object.values(layout()).every(viewPoint)&&Object.values(attachments()).every(offsetOk)&&Object.values(scale()).every(exactScale);}
  function refresh(){play.disabled=Boolean(busy||!ready());add.disabled=busy||!map;remove.disabled=busy||!selected;
-  apply.disabled=busy||!submit||!updateEnabled||!map;
+  apply.disabled=busy||!submit||!updateEnabled||!map||mapMissing;
   playPublished.disabled=busy||!map||!published?.puzzles.length;
  }
  function stopPlay(){run?.abort();run=null;stop.hidden=true;stage.replaceChildren();}
@@ -456,7 +475,9 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   for(const region of mapRehearsalRegions(map,backgrounds).filter(r=>!zoom.value||r.id===zoom.value)){
    const tile=el('section',null,'well-assembly-region');
    const image=el('img',null,'well-assembly-map-art'),layer=el('div',null,'well-assembly-layer prop-depth-scene');
-   image.src=region.src;image.alt='';image.draggable=false;image.loading='lazy';
+   if(region.src)image.src=region.src;else image.hidden=true;
+   image.addEventListener('error',()=>{image.hidden=true;},{once:true});
+   image.alt='';image.draggable=false;image.loading='lazy';
    layer.style.aspectRatio=String(region.width/region.height);layer.dataset.regionId=region.id;layer.assemblyRegion=region;
    const caption=el('header',null,'well-assembly-region-heading'),zoomButton=control(zoom.value?'전체 보기':'크게 보기');
    zoomButton.setAttribute('aria-label',zoom.value?'전체 구역 보기':region.name+' 크게 보기');
@@ -549,7 +570,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
      (usesSpirit(p)||['bowl','lid'].every(k=>offsetOk(p.attachments?.[k])))&&p.bindings&&typeof p.bindings==='object');
     for(const preset of instances)for(const [role] of slotsFor(preset))if(!preset.pinned?.[role]&&!props.some(row=>row.propId===preset.bindings[role]))preset.bindings[role]='';
    }
-   renderBoard();showList();remember();setStatus(instances.length?'목록이나 맵의 프랍 자리를 눌러 수정하세요.':'퍼즐을 추가하면 필요한 빈 프랍 자리가 맵에 표시돼요.');
+   renderBoard();showList();remember();setStatus(mapMissing?'맵 원본이 없어 배경을 비웠어요. 퍼즐 배치는 확인할 수 있지만 맵 저장과 구역 이동은 할 수 없어요.':instances.length?'목록이나 맵의 프랍 자리를 눌러 수정하세요.':'퍼즐을 추가하면 필요한 빈 프랍 자리가 맵에 표시돼요.');
   }catch{if(!signal.aborted&&ticket===generation)setStatus('선택한 맵을 읽지 못했어요.');}
   finally{if(!signal.aborted&&ticket===generation){busy=false;refresh();}}
  }
@@ -605,7 +626,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  },{signal});
  let lastApply;
  apply.addEventListener('click',async()=>{
-  if(!published||!submit||!updateEnabled||busy||!map)return;
+  if(!published||!submit||!updateEnabled||busy||!map||mapMissing)return;
   if(selected&&(!Object.values(layout()).every(viewPoint)||!Object.values(attachments()).every(offsetOk)||!Object.values(scale()).every(exactScale))){setStatus('선택한 퍼즐의 좌표 범위를 확인하세요.');return;}
   snapshotSelected();
   const puzzles=instances.map(p=>({id:p.id,type:p.type,layout:p.layout,attachments:p.attachments,...(p.scale?{scale:p.scale}:{}),

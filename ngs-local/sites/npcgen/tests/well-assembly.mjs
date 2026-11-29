@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildWellRehearsal,dragWellPlacement} from '../build/well-assembly-ui.mjs';
+import {blankAssemblyMap,buildWellRehearsal,dragWellPlacement} from '../build/well-assembly-ui.mjs';
 import {wellAssemblySlots} from '../build/well-puzzle-demo.mjs';
 
 const sha=s=>s.repeat(64),id='request.official.'+sha('c');
@@ -23,11 +23,25 @@ test('Assembly binds all design ports to exact published art, keeping separate p
  assert.match(a.regions[1].src,new RegExp(sha('b')));
  assert.match(a.art.lid,/lid-v1/);
 });
-test('Assembly refuses stale prop revisions, unpinned backgrounds and nonexistent placement regions',()=>{
+test('Assembly refuses stale props and invalid regions but renders an unpinned background blank',()=>{
  const f=fixture();
  assert.throws(()=>buildWellRehearsal({...f,media:{...f.media,lid:{...f.media.lid,source:{revision:2,sha256:sha('d')}}}}),/PROP_ART/);
- assert.throws(()=>buildWellRehearsal({...f,backgrounds:f.backgrounds.slice(1)}),/MAP_ART/);
+ const blank=buildWellRehearsal({...f,backgrounds:f.backgrounds.slice(1)});
+ assert.equal(blank.regions[0].src,undefined);
+ assert.match(blank.regions[1].src,new RegExp(sha('b')));
+ assert.deepEqual(blank.connections,f.map.graph.connections);
  assert.throws(()=>buildWellRehearsal({...f,layout:{...f.layout,well:{...f.layout.well,regionId:'zone-9'}}}),/PLACEMENT/);
+});
+
+test('deleted Map original creates only blank placement regions without old art or fabricated links',()=>{
+ const f=fixture();
+ const map=blankAssemblyMap({map:{mapId:id,revision:32},puzzles:[{layout:f.layout}]});
+ assert.deepEqual(map.graph.regions.map(x=>x.id),['zone-1','zone-2']);
+ assert.deepEqual(map.graph.connections,[]);
+ const rehearsal=buildWellRehearsal({...f,map});
+ assert.deepEqual(rehearsal.regions.map(x=>x.src),[undefined,undefined]);
+ assert.deepEqual(rehearsal.positions,f.layout);
+ assert.deepEqual(Object.keys(rehearsal.art),Object.keys(f.bindings));
 });
 
 test('Dragging a base can change zones but a child retains its owner and adjusts only by an offset',()=>{
