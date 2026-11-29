@@ -103,6 +103,9 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-detail-tabs a{flex:1;border:1px solid var(--border);border-radius:7px;padding:7px 9px;background:var(--card);color:var(--primary);text-align:center;text-decoration:none;font-size:.85rem}
 .npc-detail-tabs a[aria-selected=true]{background:var(--primary);border-color:var(--primary);color:var(--card)}
 .npc-tab-panel{padding:14px 18px;min-height:235px}
+.npc-detail-tabs:has(#npc-tab-portraits[aria-selected="true"]){padding-bottom:0}
+.npc-tab-panel[aria-labelledby="npc-tab-portraits"]{padding-top:0}
+
 .npc-planning-layout{display:grid;grid-template-columns:minmax(120px,24%) minmax(0,1fr);border:1px solid var(--border);border-radius:9px;overflow:hidden}
 .npc-planning-nav{display:flex;flex-direction:column;gap:6px;padding:10px;background:#f4f6ef;border-right:1px solid var(--border)}
 .npc-planning-nav h4,.npc-planning-page h4,.npc-media-heading{margin:0}

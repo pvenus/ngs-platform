@@ -196,6 +196,9 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   const split=el('detail').querySelector('[data-catalog-media="npc-portraits"]'),
    viewer=split.querySelector('.cinematic-animation-preview'),list=split.querySelector('.cinematic-animation-list');
   check(split.children[0]===list&&split.children[1]===viewer,'media columns not shared');
+  const tab=el('detail').querySelector('#npc-tab-portraits');
+  check(split.getBoundingClientRect().top-tab.getBoundingClientRect().bottom<=1.5,
+   'portrait tab must have no extra gap to its detail panel');
   check(!list.querySelector('.npc-media-heading')&&!viewer.querySelector('.npc-portrait-compass-heading h4'),'portrait list and detail headings must be hidden');
   check(viewer.querySelectorAll('.npc-portrait-representative img').length===1&&!viewer.querySelector('.npc-portrait-reference')
    &&!viewer.querySelector('[data-direction]'),'representative should show one intact original');
