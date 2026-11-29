@@ -3,6 +3,15 @@ import {backgroundLoopFrame} from './cinematic-timeline.mjs';
 export const spiritSightFlag='seojin.spiritSight';
 export const backgroundTransitionSeconds=.55;
 export const backgroundPhase=backgroundLoopFrame;
+/** Runtime views use only the two published gameplay artifacts, never source art. */
+export function backgroundSightVariants(row){
+ const variant=key=>{
+  const value=row?.[key]??row?.variants?.[key];
+  return typeof value?.sha256==='string'&&/^[a-f0-9]{64}$/u.test(value.sha256)&&value.sha256!==row?.original?.sha256&&
+   Number.isSafeInteger(value.width)&&value.width>0&&Number.isSafeInteger(value.height)&&value.height>0?value:null;
+ };
+ return {normal:variant('pixel'),spirit:variant('spiritual')};
+}
 export function createSpiritBlend(seconds=backgroundTransitionSeconds){
  let value=0,target=0,initial=0,elapsed=0,duration=0;
  return {
@@ -58,7 +67,7 @@ export function mountPlayableBackground(parent,{stills,loadPair,signal,onEnlarge
  let flag=false,prior,origin,raf,tracks,timeline,published=false;
  const frameIndices={normal:-1,spirit:-1};
  function updateStatus(){
-  if(onEnlarge)view.setAttribute('aria-label',(flag?'시네마틱 스타일 원본':'픽셀 보정본')+' 확대');
+  if(onEnlarge)view.setAttribute('aria-label',(flag?'영적 시야 이미지':'일반 픽셀 이미지')+' 확대');
   status.textContent=(flag?'영적 시야':'기본 시야')+' · '+(tracks?'반복 애니메이션':'이미지'+(published?' (두 애니메이션을 함께 불러오지 못했어요)':''));
  }
  function tick(now){

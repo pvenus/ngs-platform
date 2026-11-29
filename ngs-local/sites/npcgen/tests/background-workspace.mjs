@@ -203,7 +203,7 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  assert.equal((await fetch(origin+base,{headers:{cookie}})).status,503);
 });
 
-test('background two-track comparison uses one submission and a shared timeline in Chromium',{skip:!process.env.CHROME_BIN},async t=>{
+test('background preview and shared roster use only gameplay variants in Chromium',{skip:!process.env.CHROME_BIN},async t=>{
  const {createServer}=await import('node:http');const {createReadStream}=await import('node:fs');
  const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');
  const profile=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-pair-browser-'));t.after(()=>rmSync(profile,{force:true,recursive:true}));
@@ -214,10 +214,11 @@ test('background two-track comparison uses one submission and a shared timeline 
  const assert=(v,m)=>{if(!v)throw Error(m);};
  const pixel={sha256:'b'.repeat(64),width:1536,height:1024,title:'안뜰 · 픽셀 보정'};
  const original={...pixel,sha256:'a'.repeat(64),title:'안뜰 · 시네마틱 원본'};
+ const spiritual={...pixel,sha256:'9'.repeat(64),title:'안뜰 · 영적 시야'};
  const pr='request.official.'+'c'.repeat(64),co='request.official.'+'d'.repeat(64),px='request.official.'+'e'.repeat(64);
- const refs={cinematic:{id:co,sourceSha256:original.sha256},pixel:{id:px,sourceSha256:pixel.sha256}};
+ const refs={spiritual:{id:co,sourceSha256:spiritual.sha256},pixel:{id:px,sourceSha256:pixel.sha256}};
  const playback={durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]};
- const backgrounds=[{...pixel,displayTitle:'안뜰',cinematic:original,pixel}];
+ const backgrounds=[{...pixel,displayTitle:'안뜰',original,spiritual,pixel}];
  const sent=[];let groupLoads=0;
  // One decoded fixture pixel suffices for testing the player DOM and its frame URL contract.
  const sample=document.createElement('img');
@@ -238,7 +239,7 @@ test('background two-track comparison uses one submission and a shared timeline 
   const params=new URL(url,location.origin).searchParams;
   if(params.has('groups')){groupLoads++;return {groups:[{requestId:pr,variants:refs}]};}
   if(params.has('sequence')){
-   const id=params.get('sequence'),variant=id===co?'cinematic':'pixel';
+   const id=params.get('sequence'),variant=id===co?'spiritual':'pixel';
    return {playback,sequence:{schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:id,
     sourceSha256:refs[variant].sourceSha256,group:{requestId:pr,variant,backgroundSha256:pixel.sha256},width:1024,height:704,
     upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:352},
@@ -248,7 +249,7 @@ test('background two-track comparison uses one submission and a shared timeline 
  };
  let abort=new AbortController(),routed;
  const mount=panel=>mountBackgroundWorkspace({items:document.querySelector('#items'),detail:document.querySelector('#detail'),
-  tools:document.querySelector('#tools'),projectId:'binari',item:pixel.sha256,panel,animationEnabled:true,
+  tools:document.querySelector('#tools'),projectId:'binari',item:pixel.sha256,panel,pixelEnabled:true,animationEnabled:true,
   signal:abort.signal,request:call,navigate:options=>{routed=options;return '?'+new URLSearchParams(options);},submit:async req=>{
    sent.push(req);return Response.json({status:'queued',queueId:'ngs.local.a82bf7f5-c880-49e5-b490-3712b02eef72'},{status:202});
   }});
@@ -273,7 +274,7 @@ test('background two-track comparison uses one submission and a shared timeline 
    popup.querySelector('button').click();await new Promise(r=>setTimeout(r,25));
   };
   assert(spirit.style.opacity==='0'&&normal.style.opacity==='1','pixel still is not the default');
-  await enlarged('픽셀 보정본',pixel);
+  await enlarged('일반 픽셀 이미지',pixel);
   play.click();frame(0);frame(160);
   const incoming=Number(spirit.style.opacity);
   assert(play.getAttribute('aria-pressed')==='true'&&incoming>0&&incoming<1,'cannot blend toward spirit mode');
@@ -281,8 +282,20 @@ test('background two-track comparison uses one submission and a shared timeline 
   assert(Number(spirit.style.opacity)>0&&Number(spirit.style.opacity)<incoming,'cannot reverse an in-progress blend');
   frame(800);assert(spirit.style.opacity==='0'&&pending===undefined,'did not settle on pixel still');
   play.click();frame(900);frame(1500);
-  assert(spirit.style.opacity==='1'&&pending===undefined,'did not settle on cinematic still');
-  await enlarged('시네마틱 스타일 원본',original);
+  assert(spirit.style.opacity==='1'&&pending===undefined,'did not settle on spiritual still');
+  await enlarged('영적 시야 이미지',spiritual);
+  assert(![...stage.querySelectorAll('img')].some(img=>img.src.includes(original.sha256)),'play view exposed raw art');
+  document.querySelector('[aria-label="배경 생성 요청"]').click();
+  const sourceForm=document.querySelector('dialog[open] form'),source=sourceForm.querySelector('select');
+  assert([...source.options].some(option=>option.value===pixel.sha256),'visible scene pin missing from existing scene picker');
+  source.value=pixel.sha256;
+  for(const [key,value] of Object.entries({title:'변경된 안뜰',timeOfDay:'저녁',season:'가을',mood:'고요함',color:'붉은색',
+   location:'오래된 마당',requirements:'마당에 비가 내리는 구성'}))sourceForm.elements[key].value=value;
+  sourceForm.dispatchEvent(new Event('input',{bubbles:true}));
+  sourceForm.requestSubmit();await new Promise(r=>setTimeout(r,25));
+  assert(sent.length===1&&sent[0].requestType==='background.pixel.workflow'&&
+   sent[0].payload.schemaVersion==='ngs.background-pixel-workflow.v2'&&sent[0].payload.sourceSceneSha256===pixel.sha256,
+   'selected existing scene must send exactly the visible scene SHA');
   abort.abort();abort=new AbortController();
   globalThis.requestAnimationFrame=realRaf;globalThis.cancelAnimationFrame=realCancel;
   await mount('animations');
@@ -291,13 +304,20 @@ test('background two-track comparison uses one submission and a shared timeline 
   assert([...form.querySelectorAll('fieldset input')].filter(i=>i.checked).length===2,'two picks unavailable');
   text.value='바닥에서 옅은 안개가 흐른다';text.dispatchEvent(new Event('input',{bubbles:true}));
   form.requestSubmit();await new Promise(r=>setTimeout(r,25));
-  assert(sent.length===1&&sent[0].requestType==='background.animation.workflow'&&Object.keys(sent[0].payload.references).length===2&&sent[0].payload.motionPrompt.startsWith('Continuous seamless ambient loop')&&sent[0].payload.playback.durationFrames===84,'not one paired loop request');
-  [...document.querySelectorAll('#detail button')].find(b=>b.textContent==='두 영상 함께 재생').click();
+  assert(sent.length===2&&sent[1].requestType==='background.animation.workflow'&&
+   sent[1].payload.schemaVersion==='ngs.background-animation-workflow.v3'&&
+   sent[1].payload.references.spiritual===spiritual.sha256&&sent[1].payload.references.pixel===pixel.sha256&&
+   sent[1].payload.motionPrompt.startsWith('Continuous seamless ambient loop')&&sent[1].payload.playback.durationFrames===84,'not one paired gameplay loop request');
+  const split=document.querySelector('[data-catalog-media="background-animations"]');
+  const list=split.querySelector('.cinematic-animation-list'),right=split.querySelector('.cinematic-animation-preview');
+  const search=list.querySelector('input[type="search"]');
+  assert(split.children[0]===list&&split.children[1]===right&&search.nextElementSibling.matches('.concept-roster-pager')&&
+   list.querySelector('ul a[aria-current="page"]'),'animation list not using common split/search/pager');
   const host=document.querySelector('.background-pair-player'),range=await untilReady(host,'input[type=range]:enabled');
   assert(host.querySelectorAll('canvas').length===2&&range&&!range.disabled&&host.querySelectorAll('input[type=range]').length===1,'no shared player');
   range.value=48;range.dispatchEvent(new Event('input',{bubbles:true}));
   assert(host.textContent.includes('2.00초'),'shared clock could not seek');
-  for(const label of ['시네마틱 스타일 원본','픽셀 보정본']){
+  for(const label of ['영적 시야 이미지','일반 픽셀 이미지']){
    [...document.querySelectorAll('#detail button')].find(b=>b.textContent===label+' 확대').click();
    const popup=document.querySelector('dialog.background-media-dialog[open]');
    assert(popup?.querySelector('h3')?.textContent===label+' 애니메이션','wrong individual popup');

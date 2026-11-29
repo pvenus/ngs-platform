@@ -8,7 +8,7 @@ import {cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinema
  validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {mountCinematicPlayer,mountNativeCinematicPreview} from './cinematic-player.mjs';
-import {mountPlayableBackground} from './background-playback.mjs';
+import {backgroundSightVariants,mountPlayableBackground} from './background-playback.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const make=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(css)el.className=css;return el;};
 const url=(projectId,values={})=>cinematicPath+'?'+new URLSearchParams({projectId,...values});
@@ -350,7 +350,8 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
 export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,enabled,pixelEnabled,animationEnabled,deleteItem}){
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
  const routeSignal=signal,storageKey='ngs:background-roster:v1:'+projectId,searchKey=storageKey+':query';
- const notice=statusLine(),visible=new Map();
+ const plainClick=event=>!(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey);
+ const notice=statusLine(),visible=new Map(),animationSelections=new Map();
  let saved,detailAbort,pending,selectedItem=item;
  try{
   saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
@@ -365,27 +366,41 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  }
  let rows=await readRows();
  if(routeSignal.aborted)return;
- const find=id=>rows.find(x=>x.sha256===id||x.cinematic?.sha256===id||x.draftAlias===id);
+ const find=id=>rows.find(x=>x.sha256===id||x.original?.sha256===id||x.cinematic?.sha256===id||x.spiritual?.sha256===id||x.draftAlias===id);
+ const groupedScene=row=>Boolean(row?.original||row?.spiritual||row&&Object.hasOwn(row,'variants'));
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
  const rosterUrl=id=>navigate({item:id,cineTab:panel==='animations'?'animations':'source'});
- const caption=pixelEnabled?'배경 원본 + 픽셀 제작 요청':'배경 생성 요청';
+ const caption='배경 생성 요청';
  const layout=mountCatalogRosterLayout({items,tools,signal:routeSignal,modalOwner:detail,searchId:'background-search',searchKey,searchLabel:'배경 검색',
   createLabel:caption,onChange:()=>{renderRows();remember();},refresh,confirmDelete:true,
+  canDelete:row=>Boolean(row.expected?.sourceRequestId),
   deleteItem:deleteItem&&(async row=>{
    const entry=rows.find(x=>x.sha256===row.id);
+   if(groupedScene(entry))throw Error('BACKGROUND_GROUP_DELETE_UNAVAILABLE');
    if(entry?.cinematic)await deleteItem({id:entry.cinematic.sha256,expected:{sourceRequestId:entry.cinematic.officialRequestId}});
    await deleteItem(row);
   }),
   create:(enabled||pixelEnabled)&&submit?()=>action(null,()=>{
-   const inputs={},examples={title:'예: 의식 전의 한옥 안채',timeOfDay:'예: 해가 진 직후',season:'예: 늦가을',
+   const inputs={},reference=make('select'),examples={title:'예: 의식 전의 한옥 안채',timeOfDay:'예: 해가 진 직후',season:'예: 늦가을',
     mood:'예: 고요하지만 불길한 기운',color:'예: 먹색, 바랜 목재색, 옅은 등불색',
     location:'예: 한옥 안채에서 마당을 바라보는 구도',requirements:'예: 마루와 문턱이 분명하고 가운데에 이동 공간 확보',
     additionalNotes:'예: 바닥에 비친 부드러운 그림자'};
    requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,pixelEnabled?backgroundPixelType:backgroundSourceType),
     makePayload:()=>({schemaVersion:pixelEnabled?backgroundPixelSchema:backgroundSourceSchema,projectId,...Object.fromEntries(
-     backgroundFields.map(([field])=>[field,inputs[field]?.value.trim()??'']))}),isValid:pixelEnabled?validBackgroundPixelRequest:validBackgroundRequest,
+     backgroundFields.map(([field])=>[field,inputs[field]?.value.trim()??''])),
+     ...(pixelEnabled&&reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:pixelEnabled?validBackgroundPixelRequest:validBackgroundRequest,
     body(form){
-     form.append(make('p','새 배경 이미지 기준: 2560 × 1440 (16:9). 기존 이미지는 바뀌지 않아요.','meta'));
+     form.append(make('p',pixelEnabled?'새 배경은 원본, 일반 픽셀, 영적 시야 이미지로 제작해요. 기존 이미지는 바뀌지 않아요.':'새 배경 이미지 기준: 2560 × 1440 (16:9). 기존 이미지는 바뀌지 않아요.','meta'));
+     if(pixelEnabled){
+      const blank=make('option','참조 없이 생성');blank.value='';reference.append(blank);
+      const sources=new Set();
+      for(const row of rows){
+       const hash=row.sha256;
+       if(!cinematicHash(hash)||sources.has(hash))continue;
+       sources.add(hash);const option=make('option',sceneLabel(row));option.value=hash;reference.append(option);
+      }
+      form.append(labeled('기존 장면 참조 (선택)',reference),make('p','기존 장면의 장소와 구성을 바탕으로 요청한 변화를 반영해요. 이미지 스타일은 마스터 컨셉을 따릅니다.','meta'));
+     }
      for(const [field,label,maximum] of backgroundFields){
       const input=make(maximum>500?'textarea':'input');
       input.name=field;input.maxLength=pixelEnabled&&field==='title'?105:maximum;input.required=field!=='additionalNotes';input.placeholder=examples[field];
@@ -412,12 +427,13 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   const selected=find(selectedItem)?.sha256;
   const words=layout.query.trim().split(/\s+/u).filter(Boolean);
   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),
-   rows.map(row=>({id:row.sha256,title:sceneLabel(row),sourceRequestId:row.officialRequestId})));
+   rows.map(row=>({id:row.sha256,title:sceneLabel(row),sourceRequestId:row.officialRequestId,
+    isTriplet:groupedScene(row)})));
   const page=layout.page(matches,selected);
   visible.clear();
   const entries=page.map(row=>{
    const pair=layout.row({id:row.id,title:row.title,current:row.id===selected,href:rosterUrl(row.id),
-    expected:{sourceRequestId:row.sourceRequestId}});
+    expected:row.isTriplet?undefined:{sourceRequestId:row.sourceRequestId}});
    pair.link.addEventListener('click',event=>{
     if(event.defaultPrevented||event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
@@ -483,15 +499,15 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const section=make('section',null,'npc-tab-panel prop-tab-panel');section.id='background-tab-panel';section.tabIndex=0;
  section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(notice);
  detail.replaceChildren(header,tabs,section);
- const labels={cinematic:'시네마틱 스타일 원본',pixel:'픽셀 보정본'};
- const variants=selected.pixel?{cinematic:selected.cinematic,pixel:selected.pixel}:{cinematic:selected,pixel:null};
+ const labels={pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지'};
+ const sight=backgroundSightVariants(selected),variants={pixel:sight.normal,spiritual:sight.spirit};
  const available=Object.entries(variants).filter(([,v])=>v);
  if(active==='source'){
-  if(variants.pixel&&variants.cinematic){
+  if(variants.pixel&&variants.spiritual){
    const title=selected.displayTitle??selected.title;
    const still=source=>({url:url({image:source.sha256}),width:source.width,height:source.height});
-   mountPlayableBackground(section,{signal,stills:{normal:still(variants.pixel),spirit:still(variants.cinematic),title},
-    onEnlarge:enabled=>openStill(enabled?'cinematic':'pixel',enabled?variants.cinematic:variants.pixel)});
+   mountPlayableBackground(section,{signal,stills:{normal:still(variants.pixel),spirit:still(variants.spiritual),title},
+    onEnlarge:enabled=>openStill(enabled?'spiritual':'pixel',enabled?variants.spiritual:variants.pixel)});
    return;
   }
   const grid=backgroundComparison();section.append(grid);
@@ -525,73 +541,87 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  }
  const publishedResults=group=>Object.entries(group.variants??{}).filter(([variant,value])=>
   variants[variant]?.sha256===value?.sourceSha256&&cinematicId(value?.id));
- const card=make('section',null,'prop-surface'),bar=make('div',null,'prop-panel-heading');
- bar.append(make('h4','애니메이션','npc-media-heading'));card.append(bar);section.append(card);
- if(animationEnabled&&submit&&available.length){
-  const add=action('+',()=>{
+ const {rows:animationRows,tools:animationTools,viewer}=mountCatalogMediaSplit(section,{kind:'background-animations'});
+ const player=make('div',null,'background-pair-player'),playerTools=make('div',null,'prop-actions');
+ const playerTitle=make('h4',null,'npc-media-heading');
+ const playerHeader=make('div',null,'prop-panel-heading');playerHeader.append(playerTitle,playerTools);viewer.append(playerHeader,player);
+ let groups=[],running,current;
+ const links=new Map(),animationLayout=mountCatalogRosterLayout({
+  items:animationRows,tools:animationTools,modalOwner:detail,signal,refresh,
+  searchId:'background-animation-search',searchKey:'ngs:background-animation-search:'+projectId+':'+selected.sha256,
+  searchLabel:'애니메이션 검색',createLabel:'배경 애니메이션 추가',onChange:draw,
+  create:animationEnabled&&submit&&available.length?()=>action(null,()=>{
    const motion=make('textarea');motion.maxLength=650;motion.rows=5;motion.required=true;
-   const choices=new Map();const playback=backgroundLoopPlayback();
+   const choices=new Map(),playback=backgroundLoopPlayback();
    requestForm(detail,{caption:'배경 애니메이션 생성',signal,notice,send:queueAction(submit,backgroundAnimationType),
     makePayload:()=>({schemaVersion:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
      references:Object.fromEntries(available.filter(([variant])=>choices.get(variant)?.checked).map(([variant,source])=>[variant,source.sha256])),
      motionPrompt:motion.value.trim()?backgroundLoopPrompt(motion.value):'',playback}),isValid:validBackgroundAnimation,
     body(form){
-     const fields=make('fieldset');fields.append(make('legend','애니메이션에 사용할 원본'));
+     const fields=make('fieldset');fields.append(make('legend','애니메이션에 사용할 이미지'));
      for(const [variant] of available){
       const check=make('input');check.type='checkbox';check.checked=true;choices.set(variant,check);
       fields.append(labeled(labels[variant],check));
      }
-     form.append(fields,make('p','배경은 16:9 반복 애니메이션으로 제작해요. 두 원본을 고르면 같은 움직임으로 한 번에 요청할 수 있어요.','meta'),
+     form.append(fields,make('p','일반 픽셀과 영적 시야를 함께 선택하면 같은 움직임으로 16:9 반복 애니메이션을 만들어요.','meta'),
       labeled('반복해서 움직일 요소와 방식',motion));
     }});
    motion.focus();
-  },signal,'npc-one-stop-trigger');
-  add.setAttribute('aria-label','배경 애니메이션 추가');add.title='배경 애니메이션 추가';bar.append(add);
- }
- let response;
- try{response=await request(url({groups:selected.sha256}));}catch{
-  if(!signal.aborted)card.append(make('p','애니메이션 목록을 읽지 못했어요.','meta error'));return;
+  },signal,'npc-one-stop-trigger'):undefined,
+ });
+ signal.addEventListener('abort',()=>running?.abort(),{once:true});
+ try{
+  const response=await request(url({groups:selected.sha256}));
+  groups=(Array.isArray(response.groups)?response.groups:[]).filter(group=>cinematicId(group.requestId)&&publishedResults(group).length)
+   .map(group=>({...group,id:group.requestId,title:group.name??group.title??'애니메이션 '+short(group.requestId)}));
+ }catch{
+  if(!signal.aborted)player.append(make('p','애니메이션 목록을 읽지 못했어요.','meta error'));return;
  }
  if(signal.aborted)return;
- const groups=Array.isArray(response.groups)?response.groups:[];
- if(!groups.length){card.append(make('p','생성된 애니메이션이 없습니다.','meta'));return;}
- let running;
- signal.addEventListener('abort',()=>running?.abort(),{once:true});
- const entries=make('ul',null,'prop-animation-list cinematic-versions');
- for(const group of groups){
-  const results=publishedResults(group);
-  if(!results.length||!cinematicId(group.requestId))continue;
-  const row=make('li',null,'cinematic-version'),line=make('div',null,'prop-panel-heading'),view=make('div');
-  const count=results.length;
-  line.append(make('strong','요청 '+short(group.requestId)+' · '+results.map(([key])=>labels[key]).join(' / ')));
+ current=groups.find(row=>row.id===animationSelections.get(selected.sha256))??groups[0];
+ draw();if(current)void select(current);
+ else player.append(make('p','게시된 애니메이션을 선택하면 여기에 재생돼요.','meta'));
+ function draw(){
+  links.clear();
+  const matches=animationLayout.page(searchCatalogRoster(groups,animationLayout.query,['title']),current?.id);
+  const rows=matches.map(group=>{
+   const {entry,link}=animationLayout.row({id:group.id,title:group.title,
+    subtitle:publishedResults(group).map(([kind])=>labels[kind]).join(' / '),
+    current:group.id===current?.id,href:'#'+section.id});
+   entry.classList.add('cinematic-version');link.classList.add('cinematic-animation-select');links.set(group.id,link);
+   link.addEventListener('click',event=>{
+    if(!plainClick(event)||event.defaultPrevented)return;
+    event.preventDefault();if(current?.id!==group.id)void select(group);
+   },{signal});
+   return entry;
+  });
+  animationLayout.replace(rows.length?rows:[make('li',animationLayout.query.trim()?'검색 결과가 없습니다.':'게시된 애니메이션이 없습니다.','meta')]);
+ }
+ async function select(group){
+  current=group;animationSelections.set(selected.sha256,group.id);
+  running?.abort();running=new AbortController();
+  const playbackSignal=AbortSignal.any([signal,running.signal]),results=publishedResults(group);
+  for(const [id,link] of links)setCatalogRosterCurrent(link,id===group.id);
+  playerTitle.textContent=group.title;playerTools.replaceChildren();
   for(const entry of results){
-   const [variant]=entry;
-   const enlarge=action(labels[variant]+' 확대',async()=>{
-    const popup=backgroundMediaDialog(detail,labels[variant]+' 애니메이션',variant,signal);
+   const [variant]=entry,button=action(labels[variant]+' 확대',async()=>{
+    const popup=backgroundMediaDialog(detail,labels[variant]+' 애니메이션',variant,playbackSignal);
     popup.body.append(make('p','PNG 프레임을 읽고 있어요.','meta'));
     try{
-     const {manifest,frameUrl}=await loadTrack(group,entry);
-     popup.signal.throwIfAborted();
-     popup.body.replaceChildren(make('p',manifest.width+' × '+manifest.height+' · PNG 프레임'+(manifest.upscale?' · 2× 업스케일':'')+(manifest.upscale?.pixelCorrection?.downscale===2?' · ½ 크기 픽셀 보정':manifest.upscale?.pixelCorrection?' · 픽셀 보정':''),'meta'));
+     const {manifest,frameUrl}=await loadTrack(group,entry);popup.signal.throwIfAborted();
+     popup.body.replaceChildren(make('p',manifest.width+' × '+manifest.height+' · PNG 프레임'+(manifest.upscale?' · 2× 업스케일':''),'meta'));
      await mountCinematicPlayer(popup.body,{manifest,frameUrl,signal:popup.signal,edit:false,autoplay:true,inspectFrames:true,loop:true});
     }catch{if(!popup.signal.aborted)popup.body.replaceChildren(make('p','이 애니메이션을 재생할 수 없어요.','meta error'));}
-   },signal);
-   enlarge.setAttribute('aria-haspopup','dialog');line.append(enlarge);
+   },playbackSignal);
+   button.setAttribute('aria-haspopup','dialog');playerTools.append(button);
   }
-  line.append(action(count===2?'두 영상 함께 재생':'재생',async()=>{
-   running?.abort();const controller=new AbortController();running=controller;
-   for(const host of entries.querySelectorAll('.background-pair-player'))host.replaceChildren();
-   view.append(make('p','PNG 프레임을 읽고 있어요.','meta'));
-   try{
-    const data=await Promise.all(results.map(entry=>loadTrack(group,entry)));
-    controller.signal.throwIfAborted();
-    view.replaceChildren();
-    await mountBackgroundAnimationPair(view,data,{signal:controller.signal,autoplay:true});
-   }catch{if(!controller.signal.aborted)view.replaceChildren(make('p','이 요청의 애니메이션을 재생할 수 없어요.','meta error'));}
-  },signal));
-  view.className='background-pair-player';row.append(line,view);entries.append(row);
+  player.replaceChildren(make('p','PNG 프레임을 읽고 있어요.','meta'));
+  try{
+   const tracks=await Promise.all(results.map(entry=>loadTrack(group,entry)));
+   playbackSignal.throwIfAborted();player.replaceChildren();
+   await mountBackgroundAnimationPair(player,tracks,{signal:playbackSignal,autoplay:true});
+  }catch{if(!playbackSignal.aborted)player.replaceChildren(make('p','이 요청의 애니메이션을 재생할 수 없어요.','meta error'));}
  }
- card.append(entries);
  }
 }
 function backgroundMediaDialog(owner,title,variant,signal){

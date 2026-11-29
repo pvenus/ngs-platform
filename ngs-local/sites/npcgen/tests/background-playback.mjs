@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {backgroundPhase,createSpiritBlend,playableBackgroundManifest,spiritSightFlag} from '../build/background-playback.mjs';
+import {backgroundPhase,backgroundSightVariants,createSpiritBlend,playableBackgroundManifest,spiritSightFlag} from '../build/background-playback.mjs';
 
 test('spirit sight reverses from the current blend, not an endpoint, on a shared playback phase',()=>{
  const transition=createSpiritBlend();
@@ -75,4 +75,13 @@ test('mounted resource plays both decoded lanes, toggles programmatically, and r
    if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];
   }
  }
+});
+
+test('gameplay sight resolves explicit normal and spiritual artifacts, never original or cinematic aliases',()=>{
+ const media=sha256=>({sha256:sha256.repeat(64),width:2560,height:1440});
+ const original=media('a'),normal=media('b'),spirit=media('c');
+ assert.deepEqual(backgroundSightVariants({original,pixel:normal,spiritual:spirit}),{normal,spirit});
+ assert.deepEqual(backgroundSightVariants({original,pixel:normal,cinematic:original}),{normal,spirit:null});
+ assert.deepEqual(backgroundSightVariants({...original,cinematic:original}),{normal:null,spirit:null});
+ assert.deepEqual(backgroundSightVariants({original,pixel:original,spiritual:original}),{normal:null,spirit:null});
 });
