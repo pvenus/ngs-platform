@@ -113,7 +113,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v2';
+const detailCacheView='npc-workspace.native-dynamic.v3';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -237,9 +237,22 @@ async function planningDocuments(project,npc,markPartial){
   return [typed];
  })).flat();
 }
+function namedPicture(npc,key){
+ const set=npc.namedPortraits,entry=Object.hasOwn(set??{},key)?set[key]:null;
+ if(!/^[a-z0-9][a-z0-9_-]{0,47}$/u.test(key)||!mediaAsset(entry?.assetId,'.png')||typeof entry.name!=='string'||!entry.name.trim())return null;
+ return {asset:entry.assetId,path:'npcs/'+npc.id+'/assets/portraits/'+key+'/image.png',ext:'.png',name:entry.name};
+}
 async function detail(project,npc,markPartial){
  const np=npc.id,[planning,materialized]=await Promise.all([planningDocuments(project,npc,markPartial),mediaInventory(project,np)]);
- const portraits=[];
+ const portraits=[],portraitReferences=[];
+ for(const key of Object.keys(npc.namedPortraits??{})){
+  const binding=namedPicture(npc,key),locator='named-portrait/'+key;
+  if(!materialized(binding)){markPartial();continue;}
+  const reference={key,name:binding.name,assetId:binding.asset,url:url(np,locator,binding)};
+  portraitReferences.push(reference);
+  portraits.push({id:locator,label:binding.name,posePreset:'named-'+key,portraitKey:key,portraitName:binding.name,
+   referenceType:'portrait',direction:'center',url:reference.url});
+ }
  for(const pos of pose)for(const ref of Object.keys(portraitSlots)){
   const locator=['portrait',pos,ref].join('/');
   const binding=picture(npc,pos,ref);
@@ -278,11 +291,12 @@ async function detail(project,npc,markPartial){
   });
   return directions.length?[{posePreset:pos,presetId:preset,directions}]:[];
  })).flat();
- return {npc:pick(npc,npcKeys),planning,portraits,animations,frameSets:await nativeFrameSets(project,npc,frameSets,materialized,markPartial)};
+ return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,animations,frameSets:await nativeFrameSets(project,npc,frameSets,materialized,markPartial)};
 }
 async function media(project,npc,locator,sha256,mediaCache=false){
  const fields=locator.split('/'),[kind,pos,a,b,c,d]=fields;
  let source;
+ if(kind==='named-portrait'&&fields.length===2)source=namedPicture(npc,pos);
  if(kind==='portrait'&&fields.length===3)source=picture(npc,pos,a);
  if(kind==='pose'&&fields.length===4&&tokens(npc.poseViewKeys,3).some(k=>k.join('/')===pos+'/'+a+'/'+b))source=await view(project,npc,pos,a,b);
  if(kind==='animation'&&fields.length===4&&tokens(npc.animationSlotKeys,3).some(k=>k.join('/')===pos+'/'+a+'/'+b))source=await video(project,npc,pos,a,b);

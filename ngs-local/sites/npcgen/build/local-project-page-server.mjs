@@ -1,3 +1,4 @@
+import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
 import {workspaceReleaseCapabilities as released} from './workspace-release-capabilities.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
@@ -63,6 +64,8 @@ const assets=new Map([
  ['/cinematic-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-workspace-ui.mjs',import.meta.url)]],
  ['/prop-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-ui.mjs',import.meta.url)]],
  ['/prop-workspace-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-contract.mjs',import.meta.url)]],
+ ['/named-portrait-ui.mjs', ['text/javascript; charset=utf-8', new URL('./named-portrait-ui.mjs',import.meta.url)]],
+ ['/named-portrait-contract.mjs', ['text/javascript; charset=utf-8', new URL('./named-portrait-contract.mjs',import.meta.url)]],
  ['/local-npc-workspace-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-npc-workspace-ui.mjs',import.meta.url)]],
  ['/npc-motion-selection.mjs', ['text/javascript; charset=utf-8', new URL('./npc-motion-selection.mjs',import.meta.url)]],
  ['/local-npc-one-stop-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-npc-one-stop-ui.mjs',import.meta.url)]],
@@ -406,6 +409,10 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      throw failure('NGS_MOTION_PRESET_CONVERT_2D_PAYLOAD_INVALID',400);
     if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))
      throw failure('CONCEPT_CATEGORY_REQUEST_INVALID',400);
+    if(command.requestType===namedPortraitType){
+     try{validateNamedPortrait(command.payload);}
+     catch{throw failure('NGS_NAMED_PORTRAIT_INVALID',400);}
+    }
     if(command.requestType===npcPlanningAddType&&!validNpcPlanningAdd(command.payload))
      throw failure('NGS_NPC_PLANNING_ADD_PAYLOAD_INVALID',400);
     if(command.requestType===npcPlanningRequestType&&!validNpcPlanningUpdate(command.payload))

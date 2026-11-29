@@ -1,3 +1,4 @@
+import {namedPortraitAction} from './named-portrait-ui.mjs';
 import {mountCatalogRosterLayout,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
@@ -126,12 +127,12 @@ export function groupNpcPortraits(assets){
  }
  const order=[...portraitOrder.filter(key=>folders.has(key)),...[...folders.keys()].filter(key=>!portraitOrder.includes(key))];
  return order.map(pose=>{
-  const original=folders.get(pose),references=portraitReferenceOrder.filter(ref=>original.has(ref))
+  const original=folders.get(pose),name=original.get('portrait')?.get('center')?.portraitName,references=portraitReferenceOrder.filter(ref=>original.has(ref))
    .map(ref=>({type:ref,cells:original.get(ref)}));
   const visible=pose==='representative'?references.filter(ref=>ref.type==='portrait'):references;
   const pixel=visible.find(ref=>ref.type==='pixel');
   const raw=visible.find(ref=>ref.type==='portrait');
-  return {pose,defaultReference:pose==='representative'?'portrait':(pixel??raw??visible[0]).type,
+  return {pose,...(name?{name}:{}),defaultReference:pose==='representative'?'portrait':(pixel??raw??visible[0]).type,
           references:visible,pixelAvailable:pose!=='representative'&&Boolean(pixel)};
 
  });
@@ -248,8 +249,8 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
  tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','포트레이트 포즈');
  const activePanel=nodeOf('div','npc-portrait-pose-panel');
  activePanel.id='npc-portrait-pose-panel';activePanel.setAttribute('role','tabpanel');activePanel.tabIndex=0;
- const buttons=folders.map(({pose},index)=>{
-  const button=nodeOf('button','npc-portrait-pose-tab',portraitPoseLabels[pose]??pose);
+ const buttons=folders.map(({pose,name},index)=>{
+  const button=nodeOf('button','npc-portrait-pose-tab',name??portraitPoseLabels[pose]??pose);
   button.type='button';button.id='npc-portrait-pose-tab-'+index;button.dataset.posePreset=pose;
   button.setAttribute('role','tab');button.setAttribute('aria-controls',activePanel.id);
   button.addEventListener('click',()=>select(index));
@@ -269,7 +270,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
  function select(index,moveFocus=false){
   if(index===current){if(moveFocus)buttons[index].focus();return;}
   current=index;
-  const {pose,references,defaultReference,pixelAvailable}=folders[index];
+  const {pose,name,references,defaultReference,pixelAvailable}=folders[index];
   poses.set(data.npc.id,pose);
   buttons.forEach((button,i)=>{
    button.setAttribute('aria-selected',String(i===index));button.tabIndex=i===index?0:-1;
@@ -277,7 +278,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   activePanel.setAttribute('aria-labelledby',buttons[index].id);
 
   const section=nodeOf('section','npc-portrait-folder'),header=nodeOf('header','npc-portrait-compass-heading');
-  const folderLabel=portraitPoseLabels[pose]??pose;
+  const folderLabel=name??portraitPoseLabels[pose]??pose;
   const title=nodeOf('h4','',folderLabel+' 포트레이트');
   const grid=nodeOf('div','npc-portrait-compass');
   section.dataset.posePreset=pose;
@@ -430,7 +431,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
  return ()=>{mounted=false;disposeDialog();actions.remove();};
 }
 
-export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,deleteItem,listTools}){
+export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,listTools}){
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
  listPane.classList.add('npc-roster-list');
@@ -604,7 +605,8 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   panel.setAttribute('aria-labelledby','npc-tab-'+tab);panel.tabIndex=0;
   detail.replaceChildren(header,tabs,panel);
   if(tab==='portraits'){
-   const portraitActions=projectId==='binari'&&scopedPortraitRequests&&typeof submitOneStop==='function'?
+   const portraitActions=projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
+    namedPortraitAction(data,workspace,submitOneStop,portraitIntakes):projectId==='binari'&&scopedPortraitRequests&&typeof submitOneStop==='function'?
     scopedPortraitAction(data,workspace,submitOneStop,portraitIntakes,portraitPosePreferences):null;
    disposeMedia=renderNpcPortraitPanel(data,panel,{variants:portraitVariantPreferences,poses:portraitPosePreferences,portraitActions,
     originalOnly:basicPortraitRequests||scopedPortraitRequests});

@@ -256,3 +256,23 @@ test('same replica generation rebuilds pre-delete-pin roster and detail caches',
   assert.equal(reads,prior);
  }
 });
+
+test('named portrait provides its stable animation reference, without replacing default views', async()=>{
+ const data=new Map(initial);
+ const meta=JSON.parse(data.get(prefix+'metadata.json'));
+ meta.namedPortraits={combat:{name:'전투 준비',assetId:asset}};
+ data.set(prefix+'metadata.json',json(meta));
+ data.set(prefix+'assets/portraits/combat/image.png',png);
+ const openProject=async()=>({
+  listFiles:async relative=>[...data].flatMap(([path,bytes])=>path.startsWith(relative+'/')?[{path,size:bytes.length}]:[]),
+  readBytes:async file=>data.get(file)??null,
+ });
+ const load=query=>npcWorkspaceRead({openProject,query,authorize:()=>{}});
+ const {json:value}=await load(path({npcId:npc}));
+ assert.deepEqual(value.portraitReferences.map(({key,name,assetId})=>({key,name,assetId})),[{key:'combat',name:'전투 준비',assetId:asset}]);
+ assert.ok(value.portraits.some(p=>p.posePreset==='representative'));
+ assert.ok(groupNpcPortraits(value.portraits).some(p=>p.name==='전투 준비'));
+ const ref=value.portraitReferences[0];
+ assert.deepEqual((await load(new URLSearchParams(ref.url.split('?')[1]))).bytes,png);
+ await assert.rejects(load(path({npcId:npc,media:'named-portrait/combat',sha256:'f'.repeat(64)})));
+});
