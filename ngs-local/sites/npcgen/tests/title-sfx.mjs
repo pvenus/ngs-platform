@@ -29,7 +29,7 @@ const replica={async head(path){const b=fixtures.get(path);return b&&info(b);},a
 test('formal effect request is distinct from BGM and rejected outside supported duration',()=>{
  const v={schemaVersion:audioEffectSchema,projectId:version,title:'문턱의 방울',prompt:'Single brass handbell strike.',durationSeconds:2};
  assert.equal(validAudioEffectPayload(v),true);
- for(const patch of [{kind:'bgm'},{prompt:'x\ny'},{durationSeconds:0.24},{durationSeconds:8.01},{durationSeconds:'2'}])
+ for(const patch of [{kind:'bgm'},{title:'x\ny'},{durationSeconds:0.24},{durationSeconds:8.01},{durationSeconds:'2'}])
   assert.equal(validAudioEffectPayload({...v,...patch}),false);
  assert.equal(audioEffectSummary({...metadata,kind:'bgm'},effectId),null);
 });

@@ -391,7 +391,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     }
     if(command.requestType===audioEffectType){
      if(audioWorkspaceEnabled!==true)throw failure('AUDIO_WORKSPACE_UNAVAILABLE',404);
-     if(!validAudioEffectPayload(command.payload))throw failure('NGS_AUDIO_EFFECT_GENERATE_PAYLOAD_INVALID',400);
+     if(!validAudioEffectPayload(command.payload))throw failure('NGS_AUDIO_EFFECT_PAYLOAD_INVALID',400);
     }
     if(command.requestType===audioSeparationType){
      if(audioWorkspaceEnabled!==true||audioSeparationEnabled!==true)throw failure('AUDIO_SEPARATION_UNAVAILABLE',404);

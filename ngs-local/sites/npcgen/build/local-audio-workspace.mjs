@@ -2,9 +2,9 @@ import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 export const audioEffectType='audio.effect.generate',audioEffectSchema='ngs.audio-effect-generate.v1';
 export function validAudioEffectPayload(v){
- const validText=(x,n)=>typeof x==='string'&&x.isWellFormed()&&x===x.trim()&&[...x].length>=1&&[...x].length<=n&&!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(x);
+ const validText=(x,n,control)=>typeof x==='string'&&x.isWellFormed()&&x===x.trim()&&[...x].length>=1&&[...x].length<=n&&!control.test(x);
  return !!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')==='durationSeconds,projectId,prompt,schemaVersion,title'&&
-  v.schemaVersion===audioEffectSchema&&v.projectId==='binari'&&validText(v.title,120)&&validText(v.prompt,1000)&&
+  v.schemaVersion===audioEffectSchema&&v.projectId==='binari'&&validText(v.title,120,/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u)&&validText(v.prompt,2000,/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u)&&
   Number.isFinite(v.durationSeconds)&&v.durationSeconds>=.25&&v.durationSeconds<=8;
 }
 const audioRequestType='audio.generate',schemaVersion='ngs.audio-generate.v1';
@@ -31,7 +31,7 @@ const kinds=[['bgm','BGM'],['effect','효과음'],['tts','TTS']];
 const id=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const receiptId=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const definite=new Set(['REQUEST_SUBMIT_INVALID','NGS_AUDIO_GENERATE_PAYLOAD_INVALID',
- 'NGS_AUDIO_DELETE_PAYLOAD_INVALID','NGS_AUDIO_EFFECT_GENERATE_PAYLOAD_INVALID','NGS_AUDIO_SEPARATE_PAYLOAD_INVALID','AUDIO_SEPARATION_UNAVAILABLE',
+ 'NGS_AUDIO_DELETE_PAYLOAD_INVALID','NGS_AUDIO_EFFECT_PAYLOAD_INVALID','NGS_AUDIO_SEPARATE_PAYLOAD_INVALID','AUDIO_SEPARATION_UNAVAILABLE',
  'AUDIO_SEPARATION_SOURCE_NOT_FOUND','SPACE_QUEUE_WRITE_NOT_GRANTED','AUDIO_WORKSPACE_UNAVAILABLE','OFFICIAL_REQUEST_IDEMPOTENCY_CONFLICT','PROJECT_OR_RESOURCE_DENIED',
  'LOCAL_SIGN_IN_REQUIRED','LOCAL_SESSION_EXPIRED_OR_REVOKED','FRONTEND_SESSION_CONTEXT_CHANGED',
  'CSRF_INVALID','ORIGIN_OR_CSRF_REJECTED']);
@@ -671,7 +671,7 @@ export async function mountAudioEffects({items,detail,signal,submit,request,bgmH
   const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta'),
    name=node('input'),intent=node('textarea'),duration=node('input'),
    create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
-  name.required=intent.required=duration.required=true;name.maxLength=120;intent.maxLength=1000;intent.rows=4;
+  name.required=intent.required=duration.required=true;name.maxLength=120;intent.maxLength=2000;intent.rows=4;
   duration.type='number';duration.min='.25';duration.max='8';duration.step='any';duration.value='1.4';
   create.type='submit';close.type='button';notice.setAttribute('role','status');
   const field=(text,input)=>{const l=node('label','prop-form-field',text);l.append(input);return l;};
