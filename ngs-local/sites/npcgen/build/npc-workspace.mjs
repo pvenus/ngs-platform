@@ -114,7 +114,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v7';
+const detailCacheView='npc-workspace.native-dynamic.v8';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -227,11 +227,11 @@ function namedAnimation(npc,key){
   typeof item.generationId==='string'&&/^[a-f0-9]{48}$/u.test(item.generationId)&&
   typeof item.officialRequestId==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(item.officialRequestId)&&
   nativePoses.includes(item.posePreset)&&id(item.motion)&&hash(item.assetSetSha256)&&validAnimationPortraitPin(item.portraitExpansion)&&
-  item.directions&&Object.keys(item.directions).length===direction.length&&
-  direction.every(d=>hash(item.directions[d]?.rawSha256))?item:null;
+  item.directions&&typeof item.directions==='object'&&!Array.isArray(item.directions)&&Object.keys(item.directions).length>0&&
+  Object.entries(item.directions).every(([d,proof])=>direction.includes(d)&&hash(proof?.rawSha256))?item:null;
 }
 async function namedAnimationTrack(project,npc,item,d,layer){
- if(!direction.includes(d)||layer!=='raw')return null;
+ if(!direction.includes(d)||layer!=='raw'||!Object.hasOwn(item.directions,d))return null;
  const root=itemRoot(npc,item.id),read=async path=>{
   const bytes=await project.readBytes(root+path,nativeMetadataLimit);
   if(!(bytes instanceof Uint8Array)||bytes.length>nativeMetadataLimit)return null;
@@ -261,15 +261,28 @@ async function namedAnimationCatalog(project,npc,markPartial){
    if(!(meta instanceof Uint8Array)||canonicalJson(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(meta)))!==canonicalJson(item)){
     markPartial();return null;
    }
-   const angles=await sequenceMap(direction,async d=>{
-    const raw=await namedAnimationTrack(project,npc,item,d,'raw');
-    if(!raw)return null;
-    return {direction:d,fps:raw.row.fps,frameCount:raw.row.frameCount,frames:raw.row.frames.map((_,index)=>
-     ({index,pixelUrl:null,alphaUrl:null,rawUrl:url(npc.id,['named-animation-frame',key,d,index,'raw'].join('/'),
-      namedAnimationFrame(raw,d,'raw',index))}))};
+   const rawRoot=itemRoot(npc,key)+'assets/raw';
+   const files=new Map((await project.listFiles(rawRoot)).filter(row=>
+    typeof row?.path==='string'&&row.path.startsWith(rawRoot+'/')).map(row=>[row.path,row]));
+   const candidates=direction.filter(d=>Object.hasOwn(item.directions,d));
+   const complete=await sequenceMap(candidates,async d=>{
+    try{
+     const raw=await namedAnimationTrack(project,npc,item,d,'raw');
+     if(!raw)return null;
+     const frames=raw.row.frames.map((_,index)=>{
+      const binding=namedAnimationFrame(raw,d,'raw',index),entry=files.get(binding.path);
+      if(!entry||entry.size!==undefined&&(!Number.isSafeInteger(entry.size)||entry.size<8||entry.size>mediaLimit)||
+         entry.sha256!==undefined&&entry.sha256!==binding.asset.slice(0,64))return null;
+      return {index,pixelUrl:null,alphaUrl:null,rawUrl:url(npc.id,['named-animation-frame',key,d,index,'raw'].join('/'),binding)};
+     });
+     return frames.every(Boolean)?{direction:d,fps:raw.row.fps,frameCount:raw.row.frameCount,frames}:null;
+    }catch{return null;}
    });
-   if(angles.some(x=>!x)){markPartial();return null;}
+   const angles=complete.filter(Boolean);
+   if(angles.length!==direction.length)markPartial();
+   if(!angles.length)return null;
    return {id:key,name:item.name,posePreset:item.posePreset,presetId:item.motion,officialRequestId:item.officialRequestId,
+    directionCount:angles.length,totalDirections:direction.length,
     frameSets:[{posePreset:item.posePreset,presetId:item.motion,directions:angles}],animations:[]};
   }catch{markPartial();return null;}
  });

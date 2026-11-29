@@ -103,15 +103,11 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-detail-tabs a{flex:1;border:1px solid var(--border);border-radius:7px;padding:7px 9px;background:var(--card);color:var(--primary);text-align:center;text-decoration:none;font-size:.85rem}
 .npc-detail-tabs a[aria-selected=true]{background:var(--primary);border-color:var(--primary);color:var(--card)}
 .npc-tab-panel{padding:14px 18px;min-height:235px}
-.npc-detail-tabs:has(#npc-tab-portraits[aria-selected="true"]){padding-bottom:0}
-.npc-tab-panel[aria-labelledby="npc-tab-portraits"]{padding-top:0}
+.npc-detail-tabs:has(:is(#npc-tab-portraits,#npc-tab-animations)[aria-selected="true"]){padding-bottom:0}
+.npc-tab-panel:is([aria-labelledby="npc-tab-portraits"],[aria-labelledby="npc-tab-animations"]){padding-top:0}
 
-.npc-planning-layout{display:grid;grid-template-columns:minmax(120px,24%) minmax(0,1fr);border:1px solid var(--border);border-radius:9px;overflow:hidden}
-.npc-planning-nav{display:flex;flex-direction:column;gap:6px;padding:10px;background:#f4f6ef;border-right:1px solid var(--border)}
-.npc-planning-nav h4,.npc-planning-page h4,.npc-media-heading{margin:0}
-.npc-planning-nav h4{padding:1px 3px;font-size:.82rem}
-.npc-planning-nav a{display:block;padding:6px 8px;border:1px solid var(--border);border-radius:7px;background:var(--card);text-decoration:none;font-size:.81rem;overflow-wrap:anywhere}
-.npc-planning-nav a[aria-current=page]{background:#e4eadb;border-color:#9caf96;box-shadow:inset 3px 0 #b88d3c}
+.npc-planning-list-label h4{margin:.35rem 0 0;padding:1px 3px;font-size:.82rem}
+.npc-planning-page h4,.npc-media-heading{margin:0}
 .npc-planning-page{min-width:0;padding:13px 17px 16px;overflow-wrap:anywhere}
 .npc-planning-page h4{margin-bottom:9px;color:#103d30;font-size:1.02rem}
 .npc-planning-page h5{margin:.85rem 0 .3rem;color:#103d30;font-size:.95rem}
@@ -134,7 +130,7 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-frame-position{margin-left:auto;font-size:.78rem;color:var(--muted-foreground)}
 .npc-media-heading{padding:4px 0 8px;color:var(--primary);font-size:.95rem}
 @media(max-width:860px){.npc-folder-workspace .catalog-grid,.catalog-roster-workspace .catalog-grid{grid-template-columns:minmax(140px,25%) minmax(0,1fr)}}
-@media(max-width:690px){.npc-roster-list{min-height:0}.npc-roster-list ul:not(.category-roster-page-items){max-height:36vh}.npc-tab-panel{padding:10px}.npc-planning-layout{display:block}.npc-planning-nav{border-right:0;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;align-items:center}.npc-planning-page{padding:12px}}
+@media(max-width:690px){.npc-roster-list{min-height:0}.npc-roster-list ul:not(.category-roster-page-items){max-height:36vh}.npc-tab-panel{padding:10px}.npc-planning-page{padding:12px}}
 .npc-traits-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}
 .npc-traits-card{padding:11px 13px;border:1px solid var(--border);border-radius:9px;background:#faf9f2;min-width:0;overflow-wrap:anywhere}
 .npc-traits-card h4{margin:0 0 8px;color:var(--primary);font-size:.94rem}

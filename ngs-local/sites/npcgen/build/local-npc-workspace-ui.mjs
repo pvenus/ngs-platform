@@ -1,5 +1,5 @@
 import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
-import {mountCatalogMediaSplit,mountCatalogRosterLayout,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
 import {animationGenerateType,animationRegenerateType,motionSelectionOf,npcAnimationNamedRequest,npcAnimationRegenerateRequest,
@@ -594,25 +594,22 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const npc=data.npc,plans=(data.planning??[]).filter(row=>typeof row.id==='string'&&typeof row.name==='string');
   const wanted=search.get('npcCategory'),{choices,selected,legacy,custom,selectedCustom}=npcPlanningSelection(plans,wanted);
   const basic=wanted==='__basic',selectedPlan=selectedCustom??legacy??selected.document;
-  const layout=nodeOf('div','npc-planning-layout'),menu=nodeOf('nav','npc-planning-nav'),content=nodeOf('section','npc-planning-page');
-  layout.append(menu,content);
-  menu.setAttribute('aria-label','기획 문서');
-  const tool=nodeOf('div','npc-planning-document-heading');
-  tool.append(nodeOf('h4','','기획 문서'));
+  const {list,viewer:content,tools,rows}=mountCatalogMediaSplit(panel,{kind:'npc-planning'});
+  list.setAttribute('aria-label','기획 문서 목록');
+  content.classList.add('npc-planning-page');
   const add=planEditor?.addButton({npcId:npc.id,npcName:npc.name});
-  if(add)tool.append(add);
-  menu.append(tool);
-  for(const row of choices){
-   const link=nodeOf('a','',row.name);link.href=nav({item:npc.id,npcTab:'planning',npcCategory:row.role});
-   if(!selectedCustom&&!legacy&&!basic&&row.role===selected.role)link.setAttribute('aria-current','page');menu.append(link);
+  if(add)mountCategoryRosterToolbar(tools).actions.append(styleCategoryCreate(add,'기획 문서 추가'));
+  else tools.parentElement.hidden=true;
+  function appendRow(id,title,current){
+   const {entry}=createCatalogRosterRow(rows.ownerDocument,{title,current,
+    href:nav({item:npc.id,npcTab:'planning',npcCategory:id})});
+   entry.classList.add('cinematic-version');rows.append(entry);
   }
+  for(const row of choices)appendRow(row.role,row.name,!selectedCustom&&!legacy&&!basic&&row.role===selected.role);
   if(custom.length){
-   menu.append(nodeOf('h4','','추가 기획'));
-   for(const document of custom){
-    const link=nodeOf('a','',document.name);link.href=nav({item:npc.id,npcTab:'planning',npcCategory:document.id});
-    if(selectedCustom?.id===document.id)link.setAttribute('aria-current','page');
-    menu.append(link);
-   }
+   const group=nodeOf('li','npc-planning-list-label');
+   group.append(nodeOf('h4','','추가 기획'));rows.append(group);
+   for(const document of custom)appendRow(document.id,document.name,selectedCustom?.id===document.id);
   }
   content.setAttribute('aria-label','선택한 기획 문서');
   const heading=nodeOf('header','npc-planning-document-heading');
@@ -632,7 +629,6 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
    else content.append(nodeOf('p','meta','작성된 기본 정보가 없습니다.'));
   }else content.append(renderNpcPlanningDocument(selectedPlan,value=>present(value)?authoredValue(value):
    nodeOf('p','meta','작성된 기획 문서가 없습니다.')));
-  panel.append(layout);
  }
  function traitsPanel(data,panel){
   const npc=data.npc,groups=nodeOf('div','npc-traits-grid');
@@ -708,7 +704,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
     }))}:{})}):()=>{};
    const catalog=projectId==='binari'?readOneStopMotionPresets(request,signal).catch(()=>[]):Promise.resolve([]);
    const disposePlayback=renderNpcAnimationCatalog(data,panel,signal,animationSettings.get(npc.id),catalog,{
-    create:disposeRequest.trigger,refresh:()=>routeDetail(search),deleteAnimation,
+    create:disposeRequest.trigger,refresh:()=>routeDetail(search),readLatest:life=>get(npc.id,life),deleteAnimation,
    });
    disposeMedia=()=>{disposeRequest();disposePlayback();};
   }
@@ -933,13 +929,24 @@ export function npcAnimationCatalogRows(data){
  return [...named,...legacy.values()];
 }
 
-export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{create,refresh,deleteAnimation}={}){
+export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{create,refresh,readLatest,deleteAnimation}={}){
  const controller=new AbortController(),life=AbortSignal.any([controller.signal,signal]);
- const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{title:'애니메이션',kind:'npc-animations'});
- const choices=npcAnimationCatalogRows(data),links=new Map();
+ const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{kind:'npc-animations'});
+ let choices=npcAnimationCatalogRows(data);const links=new Map();
  const activePanel=nodeOf('section','npc-animation-catalog-detail');
  activePanel.id='npc-animation-catalog-detail';viewer.append(activePanel);
- let current=choices.find(row=>row.key===settings.selectedAnimation)??choices[0],dispose=()=>{};
+ let current=choices.find(row=>row.key===settings.selectedAnimation)??choices[0],dispose=()=>{},presetLabels=[],reading=false;
+ const viewKey=row=>JSON.stringify([row.key,row.name,row.frameSets?.flatMap(set=>set.directions??[]).map(d=>
+  [d.direction,d.fps,d.frameCount,d.frames?.[0]?.rawUrl,d.frames?.at(-1)?.rawUrl])]);
+ const catalogKey=rows=>JSON.stringify(rows.filter(row=>row.named).map(viewKey));
+ const decorate=row=>{
+  row.poseLabel=npcPoseLabels[row.posePreset]??row.posePreset;
+  if(!row.named)row.title=npcPublishedMotionLabel(row.posePreset,row.presetId,presetLabels)??row.title;
+ };
+ const progress=row=>{
+  const count=row.frameSets?.[0]?.directions?.length??0;
+  return row.named&&count>0&&count<8?count+'/8 방향 준비':'';
+ };
  const layout=mountCatalogRosterLayout({items:rows,tools,signal:life,modalOwner:panel,onChange:draw,
   searchLabel:'애니메이션 검색',searchId:'npc-animation-search',searchKey:'ngs:npc-animation-search:'+data.npc.id,
   create:create?()=>create:undefined,createLabel:'애니메이션 신규 생성',refresh,
@@ -952,7 +959,7 @@ export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{cr
   const visible=layout.page(searchCatalogRoster(choices,layout.query,['title','presetId','poseLabel']),current?.key);
   const nodes=visible.map(row=>{
    const {entry,link}=layout.row({id:row.key,title:row.title,
-    subtitle:row.poseLabel,current:row===current,href:'#'+activePanel.id,expected:row.named&&row.expected?{...row.expected,id:row.id}:undefined});
+    subtitle:[row.poseLabel,progress(row)].filter(Boolean).join(' · '),current:row===current,href:'#'+activePanel.id,expected:row.named&&row.expected?{...row.expected,id:row.id}:undefined});
    entry.classList.add('cinematic-version');link.classList.add('cinematic-animation-select');
    link.setAttribute('aria-controls',activePanel.id);link.dataset.animationId=row.id;links.set(row.key,link);
    link.addEventListener('click',event=>{
@@ -969,7 +976,8 @@ export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{cr
   if(!row){activePanel.replaceChildren(nodeOf('p','meta','왼쪽 목록에서 애니메이션을 선택하세요.'));return;}
   settings.selectedAnimation=row.key;
   const heading=nodeOf('h4','npc-media-heading',row.title),body=nodeOf('div','npc-animation-catalog-player');
-  activePanel.replaceChildren(heading,body);
+  const hint=progress(row);
+  activePanel.replaceChildren(heading,...(hint?[nodeOf('p','meta',hint+' · 준비된 방향부터 재생할 수 있어요.')]:[]),body);
   const frameSets=row.frameSets??[];
   const hasFrames=groupNpcAnimations(frameSets,npcAsset,row.named?{modes:namedFrameModes,withCenter:false}:undefined).length>0;
   if(hasFrames)dispose=renderNpcAnimations({...data,frameSets},body,life,settings,catalog,{single:true,named:row.named});
@@ -987,15 +995,41 @@ export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{cr
   }
   if(!hasFrames&&!videos.length)body.append(nodeOf('p','meta','게시된 애니메이션 프레임이 없습니다.'));
  }
- for(const row of choices)row.poseLabel=npcPoseLabels[row.posePreset]??row.posePreset;
+ for(const row of choices)decorate(row);
  draw();select(current);
  void catalog.then(presets=>{
   if(life.aborted)return;
-  for(const row of choices)if(!row.named)
-   row.title=npcPublishedMotionLabel(row.posePreset,row.presetId,presets)??row.title;
+  presetLabels=presets;choices.forEach(decorate);
   draw();const heading=activePanel.querySelector('h4');if(heading&&current)heading.textContent=current.title;
  }).catch(()=>{});
- return ()=>{dispose();controller.abort();};
+ async function tick(){
+  if(document.hidden||life.aborted||reading)return;
+  reading=true;
+  try{
+   const latest=await readLatest(life);
+   if(life.aborted)return;
+   const next=npcAnimationCatalogRows(latest);
+   if(catalogKey(next)===catalogKey(choices))return;
+   // Keep a verified display if a newer replica pass is still filling in.
+   const nextByKey=new Map(next.map(row=>[row.key,row]));
+   for(const old of choices)if(old.named&&nextByKey.has(old.key)){
+    const updated=nextByKey.get(old.key);
+    if((updated.frameSets?.[0]?.directions?.length??0)<(old.frameSets?.[0]?.directions?.length??0))
+     next[next.indexOf(updated)]=old;
+   }
+   if(catalogKey(next)===catalogKey(choices))return;
+   choices=next;choices.forEach(decorate);
+   const same=choices.find(row=>row.key===current?.key),replacement=same??choices[0];
+   const updateDetail=!current||!replacement||viewKey(current)!==viewKey(replacement);
+   if(!updateDetail)current=replacement;
+   draw();
+   if(updateDetail)select(replacement);
+  }catch{/* A temporary sync read must not interrupt playback. */}
+  finally{reading=false;}
+ }
+ const timer=typeof readLatest==='function'?setInterval(()=>void tick(),20_000):null;
+ if(timer!==null)window.addEventListener('focus',()=>void tick(),{signal:life});
+ return ()=>{if(timer!==null)clearInterval(timer);dispose();controller.abort();};
 }
 
 export function renderNpcAnimations(data,panel,signal,settings={percent:100,intervalMs:null},catalog=Promise.resolve([]),{single=false,named=false}={}){

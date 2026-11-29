@@ -326,7 +326,7 @@ test('pinned expansion overrides legacy directions, preserves original center an
  assert.deepEqual(value.portraitExpansionStates,[]);
 });
 
-test('named animation folders expose pinned originals only, all eight directions and no legacy overwrite',async()=>{
+test('named animation folders expose only fully replicated directions without overwriting legacy sets',async t=>{
  const data=new Map(initial),meta=JSON.parse(data.get(prefix+'metadata.json'));
  const key='animation.'+sha('새 걷기'),base=prefix+'animation-items/'+key+'/';
  const item={id:key,npcId:npc,name:'새 걷기',schemaVersion:'ngs.npc-animation-item.v1',
@@ -343,12 +343,25 @@ test('named animation folders expose pinned originals only, all eight directions
  }
  data.set(base+'metadata.json',json(item));
  data.set(prefix+'metadata.json',json({...meta,animationItems:{[key]:item}}));
+ const root=mkdtempSync(join(realpathSync(tmpdir()),'ngs-named-animation-parity-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const write=(path,body)=>{
+  data.set(path,body);
+  const file=join(root,'binari',path);mkdirSync(dirname(file),{recursive:true,mode:0o700});writeFileSync(file,body,{mode:0o600});
+ };
+ for(const [key,value] of data)write(key,value);
+ const remove=path=>{data.delete(path);rmSync(join(root,'binari',path));};
  const project={
   readBytes:async file=>data.get(file)??null,
-  listFiles:async dir=>[...data.keys()].filter(file=>file.startsWith(dir+'/')).map(path=>({path})),
+  listFiles:async dir=>[...data.keys()].filter(file=>file.startsWith(dir+'/')).map(path=>({path,size:data.get(path).length,sha256:sha(data.get(path))})),
  };
  const read=query=>npcWorkspaceRead({openProject:async()=>project,query,authorize:()=>{}});
- const result=await read(path({npcId:npc}));
+ const detail=async()=>{
+  const query=path({npcId:npc}),result=await read(query);
+  assert.deepEqual(result,await localNpcWorkspace({root,query,authorize:()=>{}}));
+  return result;
+ };
+ const result=await detail();
  const [row]=result.json.animationCatalog;
  assert.equal(row.name,'새 걷기');
  assert.equal(result.json.frameSets.length,1);
@@ -358,6 +371,19 @@ test('named animation folders expose pinned originals only, all eight directions
   const response=await read(new URL(frame.rawUrl,'http://localhost').searchParams);
   assert.equal(response.mime,'image/png');
  }
- data.delete(base+'raw/ne.json');
- assert.deepEqual((await read(path({npcId:npc}))).json.animationCatalog,[]);
+ remove(base+'raw/ne.json');
+ remove(base+'assets/raw/se/raw-0.png');
+ const [partial]=(await detail()).json.animationCatalog;
+ assert.equal(partial.directionCount,6);assert.equal(partial.totalDirections,8);
+ assert.deepEqual(partial.frameSets[0].directions.map(track=>track.direction),['n','e','s','sw','w','nw']);
+ for(const d of ['e','s','sw','w','nw'])remove(base+'assets/raw/'+d+'/raw-0.png');
+ const [first]=(await detail()).json.animationCatalog;
+ assert.deepEqual(first.frameSets[0].directions.map(track=>track.direction),['n']);
+ const oneDirection={...item,directions:{n:item.directions.n}};
+ write(base+'metadata.json',json(oneDirection));
+ write(prefix+'metadata.json',json({...meta,animationItems:{[key]:oneDirection}}));
+ assert.equal((await detail()).json.animationCatalog[0].directionCount,1);
+ remove(base+'assets/raw/n/raw-0.png');
+ assert.deepEqual((await detail()).json.animationCatalog,[]);
+
 });

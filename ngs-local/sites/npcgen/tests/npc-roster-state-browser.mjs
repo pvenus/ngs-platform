@@ -185,6 +185,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
   {id:'standard-idle',sha256:'b'.repeat(64),name:'아이들'},{id:'named-calm',sha256:'c'.repeat(64),name:'마음 가다듬기'}];
  const pin={sourceId:'named-calm',sourceSha256:'c'.repeat(64),officialRequestId:'request.official.'+'d'.repeat(64)};
+ let nextDirection=false;
  const read=async url=>{
   const q=new URL(url,location.origin).searchParams;
   if(q.get('tab')==='motion-presets')return {schemaVersion:'ngs.motion-selection-catalog.v1',presets:[
@@ -192,9 +193,10 @@ test('NPC portrait entry page shares the media list, keeps representative intact
     {presetId:'run',posePreset:'idle',assetSetSha256:'d'.repeat(64),label:'달리기'}]};
   const frames={posePreset:'idle',presetId:'walk',directions:[{direction:'s',fps:12,frameCount:1,frames:[
    {index:0,pixelUrl:'/api/npc-workspace?media=frame-walk',alphaUrl:'/api/npc-workspace?media=alpha-walk',rawUrl:'/api/npc-workspace?media=raw-walk'}]}]};
+  const namedFrames={...frames,directions:nextDirection?[...frames.directions,{...frames.directions[0],direction:'n'}]:frames.directions};
   return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,
    frameSets:[frames],animations:[{posePreset:'combat',presetId:'sword-attack',direction:'s',url:'/api/npc-workspace?media=legacy-mp4'}],
-   animationCatalog:[{id:'named.fixture',name:'회랑에서 걷기',posePreset:'idle',presetId:'walk',frameSets:[frames]}],
+   animationCatalog:[{id:'named.fixture',name:'회랑에서 걷기',posePreset:'idle',presetId:'walk',frameSets:[namedFrames]}],
    eightWayReferences:refs,portraitExpansionStates:[
     {...pin,complete:true},{sourceId:'standard-representative',sourceSha256:'a'.repeat(64),officialRequestId:'request.official.'+'e'.repeat(64),complete:true},
     {sourceId:'standard-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),complete:false}]}:{npcs:[npc]};
@@ -271,6 +273,13 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   await until(()=>Boolean(el('detail').querySelector('[aria-label="애니메이션 신규 생성"]')));
   const anim=el('detail').querySelector('[data-catalog-media="npc-animations"]'),
    animList=anim.querySelector('.cinematic-animation-list'),animPanel=anim.querySelector('.npc-animation-catalog-detail');
+  const animationTab=el('detail').querySelector('#npc-tab-animations');
+  check(!animList.querySelector('.npc-media-heading'),'animation list title must not repeat the tab');
+  check(anim.getBoundingClientRect().top-animationTab.getBoundingClientRect().bottom<=1.5,'animation tab must have no extra gap');
+  check(animPanel.textContent.includes('1/8 방향 준비'),'first direction must already be displayed');
+  nextDirection=true;window.dispatchEvent(new Event('focus'));
+  await until(()=>animPanel.textContent.includes('2/8 방향 준비'));
+  check(el('detail').querySelector('[data-catalog-media="npc-animations"]')===anim,'incremental refresh must keep list shell');
   check(animList.querySelector('[aria-label="목록 편집"]').disabled&&animList.querySelector('[aria-label="목록 새로고침"]'),
    'animation toolbar must not pretend delete is implemented');
   const search=animList.querySelector('#npc-animation-search');
