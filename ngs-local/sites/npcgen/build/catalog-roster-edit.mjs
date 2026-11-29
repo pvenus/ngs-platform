@@ -115,7 +115,7 @@ export function mountCategoryRosterToolbar(tools){
  return {destructive,actions};
 }
 
-export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,signal,deleteMessage}){
+export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,canDelete=()=>true,signal,deleteMessage}){
  if(typeof deleteItem!=='function'||!tools||!modalOwner||signal.aborted)return null;
  const doc=items.ownerDocument,selected=new Map(),boxes=new Map();
  let active=false,busy=false,opened=null;
@@ -138,7 +138,9 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
   }
  }
  function decorate(li,id,title,expected){
-  const row={id,title,...(expected?{expected}: {})},input=create('input','catalog-roster-checkbox');
+  const row={id,title,...(expected?{expected}: {})};
+  if(!canDelete(row))return;
+  const input=create('input','catalog-roster-checkbox');
   input.type='checkbox';input.hidden=!active;input.disabled=busy;input.checked=selected.has(id);
   input.setAttribute('aria-label',title+' 선택');
   input.addEventListener('change',()=>{if(!active||busy)return;if(input.checked)selected.set(id,row);else selected.delete(id);refresh();},{signal});
@@ -164,7 +166,7 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
    busy=true;confirm.disabled=cancel.disabled=true;refresh();
    try{
     const {accepted,failed}=await submitCatalogSelections(list,row=>{
-     if(signal.aborted)throw Error('CATALOG_VIEW_CHANGED');
+     if(signal.aborted||!canDelete(row))throw Error('CATALOG_VIEW_CHANGED');
      return deleteItem(row);
     });
     if(signal.aborted)return;

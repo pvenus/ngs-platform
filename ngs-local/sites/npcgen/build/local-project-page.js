@@ -575,7 +575,7 @@ async function loadWorkspace(search){
      void selectConcept(row.id);
     },{signal});
    }
-   if(tab==='concept'&&conceptEdit&&conceptCanRemove(row))conceptEdit.decorate(entry,row.id,row.title);
+   if(tab==='concept')conceptEdit?.decorate(entry,row.id,row.title);
    list.push(entry);
   }
   if(!list.length)list.push(nodeOf('li','meta',term?'검색 결과가 없습니다.':'게시된 항목이 없습니다.'));
@@ -689,7 +689,7 @@ async function loadWorkspace(search){
    if(conceptActions)toolbar.actions.append(styleCategoryCreate(conceptActions.trigger('add',{groups:data.groups??[]}),'마스터 컨셉 추가'));
    if(conceptActions)conceptEdit=mountCatalogRosterEdit({
     items,tools:toolbar.actions,deleteTools:toolbar.destructive,modalOwner:workspace,signal,
-    deleteItem:conceptActions.submitRemoval,deleteMessage:'선택한 마스터 컨셉마다 삭제 요청을 접수합니다. 기본 항목은 삭제할 수 없습니다.'
+    deleteItem:conceptActions.submitRemoval,canDelete:conceptCanRemove,deleteMessage:'선택한 마스터 컨셉마다 삭제 요청을 접수합니다. 기본 항목은 삭제할 수 없습니다.'
    });
    appendCategoryRefresh(toolbar.actions,next({item,file}),tab==='concept'?{refresh:refreshConceptView,signal}:undefined);
    if(!genericQuery){
