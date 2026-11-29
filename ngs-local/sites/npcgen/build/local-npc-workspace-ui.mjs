@@ -349,8 +349,41 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   const expansion=data.portraitExpansionStates?.find(row=>row.sourceId===sourceId&&row.complete);
   if(expansion&&typeof activateAnimation==='function'){
    const confirm=nodeOf('button','catalog-roster-icon','8방향 확정 후 애니메이션');
-   confirm.type='button';confirm.addEventListener('click',()=>activateAnimation(expansion),{signal:life});
-   controls.append(confirm);
+   confirm.type='button';
+   if(!representative)controls.append(confirm);
+   else{
+    // The default representative view remains a single intact original.
+    // Its derived views can still be reviewed before they become animation input.
+    const review=nodeOf('button','catalog-roster-icon','대표 8방향 미리보기');review.type='button';
+    review.setAttribute('aria-haspopup','dialog');controls.append(review);
+    review.addEventListener('click',()=>{
+     const modal=nodeOf('dialog','npc-one-stop-dialog'),heading=nodeOf('h3','','대표 8방향 미리보기'),
+      picker=nodeOf('select','npc-portrait-reference'),grid=nodeOf('div','npc-portrait-compass'),
+      dismiss=nodeOf('button','','닫기');
+     modal.setAttribute('aria-label',heading.textContent);picker.setAttribute('aria-label','대표 8방향 보기 형식');
+     dismiss.type='button';grid.style.marginBlock='0.75rem';
+     for(const value of formats){const option=nodeOf('option','',portraitReferenceLabels[value]);option.value=value;picker.append(option);}
+     picker.value='pixel';
+     function draw(){
+      grid.dataset.referenceType=picker.value;
+      grid.replaceChildren(...npcPortraitCompass.map(direction=>{
+       const asset=direction==='center'&&picker.value==='portrait'?
+        references.find(r=>r.type==='portrait')?.cells.get(direction):
+        data.portraits.find(row=>row.expansion&&row.posePreset===pose&&row.direction===direction&&row.referenceType===picker.value);
+       const tile=nodeOf('figure','npc-portrait-card npc-portrait-direction'),art=nodeOf('div','npc-portrait-art'),link=asset&&npcAsset(asset.url);
+       tile.dataset.direction=direction;tile.append(art);
+       if(link){const img=nodeOf('img');img.src=link;img.alt='대표 '+(direction==='center'?'중앙':directions[direction]);art.append(img);}
+       return tile;
+      }));
+     }
+     picker.addEventListener('change',draw);
+     dismiss.addEventListener('click',()=>modal.close());
+     modal.addEventListener('close',()=>{modal.remove();if(review.isConnected)review.focus();},{once:true});
+     life.addEventListener('abort',()=>{if(modal.open)modal.close();},{once:true});
+     modal.append(heading,picker,grid,confirm,dismiss);panel.append(modal);draw();modal.showModal();
+    },{signal:life});
+   }
+   confirm.addEventListener('click',()=>{confirm.closest('dialog')?.close();activateAnimation(expansion);},{signal:life});
   }
   if(controls.childElementCount)header.append(controls);
   section.append(header,media);activePanel.replaceChildren(section);show(selected);

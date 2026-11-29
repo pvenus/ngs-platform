@@ -170,7 +170,8 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   url:'/api/npc-workspace?media='+[pose,referenceType,direction].join('-')});
  const npc={id:'npc.test-1',name:'서진',creationTaskId:'creation-1'};
  const portraits=[ref('representative','portrait'),ref('idle','portrait'),ref('idle','quarter'),ref('named-calm','portrait'),
-  ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n')];
+  ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n'),
+  ...['center','n','ne','e','se','s','sw','w','nw'].map(d=>({...ref('representative','pixel',d),expansion:true}))];
  const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
   {id:'standard-idle',sha256:'b'.repeat(64),name:'아이들'},{id:'named-calm',sha256:'c'.repeat(64),name:'마음 가다듬기'}];
  const pin={sourceId:'named-calm',sourceSha256:'c'.repeat(64),officialRequestId:'request.official.'+'d'.repeat(64)};
@@ -179,7 +180,8 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   if(q.get('tab')==='motion-presets')return {schemaVersion:'ngs.motion-selection-catalog.v1',presets:[
     {presetId:'walk',posePreset:'idle',assetSetSha256:'e'.repeat(64),label:'걷기'}]};
   return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,eightWayReferences:refs,portraitExpansionStates:[
-    {...pin,complete:true},{sourceId:'standard-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),complete:false}]}:{npcs:[npc]};
+    {...pin,complete:true},{sourceId:'standard-representative',sourceSha256:'a'.repeat(64),officialRequestId:'request.official.'+'e'.repeat(64),complete:true},
+    {sourceId:'standard-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),complete:false}]}:{npcs:[npc]};
  };
  const until=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('timeout');};
  try{
@@ -196,6 +198,12 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(split.children[0]===list&&split.children[1]===viewer,'media columns not shared');
   check(viewer.querySelectorAll('.npc-portrait-representative img').length===1&&!viewer.querySelector('.npc-portrait-reference')
    &&!viewer.querySelector('[data-direction]'),'representative should show one intact original');
+  const repReview=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='대표 8방향 미리보기');
+  check(repReview,'representative derived views are not reviewable');repReview.click();
+  const review=el('detail').querySelector('dialog[open][aria-label="대표 8방향 미리보기"]');
+  check(review?.querySelectorAll('.npc-portrait-compass img').length===9,'representative preview must show 9 pixel views');
+  review.querySelector('button:last-child').click();
+  check(viewer.querySelectorAll('.npc-portrait-representative img').length===1,'representative must keep its original view');
   check(list.querySelector('[aria-label="포트레이트 추가"] svg'),'standard plus control missing');
   list.querySelector('[aria-label="포트레이트 추가"]').click();
   let form=el('workspace').querySelector('dialog[open] form');
@@ -241,7 +249,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   el('detail').querySelector('[aria-label="애니메이션 재생성 요청"]').click();
   form=el('workspace').querySelector('dialog[open] form');
   const reviewed=form.querySelector('fieldset input[type="checkbox"]'),choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]');
-  check(choice.options.length===2&&choice.value==='1'&&reviewed.checked,'only the confirmed complete expansion may be selected');
+  check(choice.options.length===3&&choice.value==='1'&&reviewed.checked,'only the confirmed complete expansion may be selected');
   reviewed.click();
   check(form.querySelector('button[type="submit"]').disabled&&form.querySelectorAll('fieldset')[1].hidden,'motion must stay disabled without confirmation');
   reviewed.click();
