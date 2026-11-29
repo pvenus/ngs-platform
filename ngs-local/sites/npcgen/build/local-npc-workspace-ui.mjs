@@ -461,7 +461,6 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   for(const entry of data.chapters??[])chapterLabels.set(entry.id,entry.label!==entry.id?entry.label:hierarchyLabel(entry.id,'챕터'));
  }
  const rosterLinks=new Map();
- const rosterGroups=new Map();
  function syncSelection(){
   for(const [id,link] of rosterLinks){
    link.href=nav({item:id,npcTab:search.get('npcTab')??''});
@@ -470,17 +469,17 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  }
  function roster(data,{keepScroll=false}={}){
   const scrollTop=items.scrollTop;
-  const groupScroll=new Map([...rosterGroups].map(([label,pool])=>[label,pool.scrollTop]));
   const focused=[...rosterLinks].find(([,link])=>link===document.activeElement)?.[0];
-  rosterLinks.clear();rosterGroups.clear();
+  rosterLinks.clear();
   const filter=layout.query.trim();
   const rows=layout.page(npcRosterRows(data.npcs,layout.query),search.get('item'));
-  const grouped=[['공통',rows.filter(npc=>!npc.chapters?.length)],['등장',rows.filter(npc=>npc.chapters?.length)]];
+  const grouped=[['공통',rows.filter(npc=>!npc.chapters?.length)],['',rows.filter(npc=>npc.chapters?.length)]];
   const content=[];
   for(const [label,group] of grouped){
    if(!group.length)continue;
-   const section=nodeOf('li','npc-roster-group'),pool=nodeOf('ul'),name=nodeOf('h4','',label);
-   section.append(name,pool);content.push(section);rosterGroups.set(label,pool);
+   const section=nodeOf('li','npc-roster-group'),pool=nodeOf('ul');
+   if(label)section.append(nodeOf('h4','',label));
+   section.append(pool);content.push(section);
    for(const npc of group){
     const {entry,link}=layout.row({
      id:npc.id,title:npc.name,subtitle:present(npc.role)?npc.role:'',href:nav({item:npc.id,npcTab:search.get('npcTab')??''}),
@@ -494,7 +493,6 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   layout.replace(content);syncSelection();
   if(keepScroll){
    if(focused)rosterLinks.get(focused)?.focus({preventScroll:true});
-   for(const [label,pool] of rosterGroups)pool.scrollTop=groupScroll.get(label)??0;
    items.scrollTop=scrollTop;
   }
  }

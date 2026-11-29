@@ -28,7 +28,7 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
  const profile=await mkdtemp(join(tmpdir(),'npc-roster-test-'));
  t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
- <style>aside{width:175px} #items ul {max-height:120px;overflow:auto} #items a{display:block;height:24px}</style>
+ <style>aside{width:175px} #items {max-height:120px;overflow:auto} #items a{display:block;height:24px}</style>
  <main id="workspace"><h2 class="project-content-heading">NPC</h2><aside><div class="concept-category-heading"><h3>목록</h3><span id="tools" hidden></span></div><ul id="items"></ul></aside><section id="detail"></section></main>
  <p id="result">running</p>
  <script type="module">
@@ -53,6 +53,7 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   await loadNpcFolder({search:params,projectId:'binari',signal:control.signal,request:read,post:async()=>fail('no sync calls are sent'),
    note:()=>{},items,detail,workspace,listTools:el('tools'),deleteItem:async row=>{deleted.push(row.id);},submitOneStop:()=>fail('no requests are sent'),basicPortraitRequests:params.get('basic')==='1'});
   if(workspace.querySelector('.npc-hierarchy-nav'))fail('Act filter should not render');
+  if([...items.querySelectorAll('h4')].some(x=>x.textContent==='등장'))fail('appearance heading should not render');
   const create=document.querySelector('.npc-one-stop-trigger');
   if(params.get('basic')==='1'){
    if(!create||create.getAttribute('aria-label')!=='NPC 기본 생성')fail('Basic NPC trigger missing');
@@ -106,12 +107,12 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
   await until(()=>deleted.length===1&&left.firstElementChild.hidden);
   if(deleted[0]!=='npc.test-1'||document.querySelector('dialog[open]'))fail('selected mock deletion was not submitted directly');
   input.value='서진';input.dispatchEvent(new Event('input'));
-  const list=items.querySelector('li ul');list.scrollTop=300;
-  const scroll=list.scrollTop;if(scroll<=0)fail('fixture must scroll');
+  const list=items.querySelector('li ul');items.scrollTop=300;
+  const scroll=items.scrollTop;if(scroll<=0)fail('fixture must scroll');
   const reads=rosterReads;
   items.querySelector('a[href*="npc.test-18"]').click();
   await until(()=>detail.querySelector('h3')?.textContent==='서진 18');
-  if(items.querySelector('li ul')!==list||list.scrollTop!==scroll||input.value!=='서진'||rosterReads!==reads)fail('selection reloaded roster or changed position');
+  if(items.querySelector('li ul')!==list||items.scrollTop!==scroll||input.value!=='서진'||rosterReads!==reads)fail('selection reloaded roster or changed position');
   if(items.querySelector('[aria-current="page"]')?.textContent!=='서진 18인물')fail('active marker incorrect');
   if(toolbar.parentElement.querySelector('h3').hidden!==true||refresh.tagName!=='BUTTON'||
    pager.querySelector('output')?.textContent!=='1 / 2'||items.querySelectorAll('.npc-roster-entry').length!==25||
@@ -123,13 +124,13 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
    pager.querySelector('[data-page="next"]').disabled!==true)fail('second page incorrect');
   items.querySelector('a[href*="npc.test-39"]').click();
   await until(()=>detail.querySelector('h3')?.textContent==='서진 39');
-  const pageTwoList=items.querySelector('li ul');pageTwoList.scrollTop=180;
-  const pageTwoScroll=pageTwoList.scrollTop,previousDetailReads=detailReads,selectedUrl=location.href;
+  items.scrollTop=180;
+  const pageTwoScroll=items.scrollTop,previousDetailReads=detailReads,selectedUrl=location.href;
   npcs=npcs.filter(n=>n.id!=='npc.test-40').concat(row(60)).map(n=>n.id==='npc.test-39'?{...n,name:'서진 39 수정'}:n);
   refresh.click();
   await until(()=>detail.querySelector('h3')?.textContent==='서진 39 수정');
   if(!items.querySelector('a[href*="npc.test-60"]')||items.querySelector('a[href*="npc.test-40"]')||
-    items.querySelector('li ul').scrollTop!==pageTwoScroll||input.value!=='서진'||
+    items.scrollTop!==pageTwoScroll||input.value!=='서진'||
     pager.querySelector('output').textContent!=='2 / 2')fail('refresh lost filter, scroll, page or deleted row');
   if(detailReads!==previousDetailReads+1||location.href!==selectedUrl||!items.querySelector('a[href*="npc.test-39"][aria-current="page"]'))
    fail('refresh did not update only the same selected detail');

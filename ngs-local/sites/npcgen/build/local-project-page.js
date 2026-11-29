@@ -514,7 +514,8 @@ async function loadWorkspace(search){
  itemsTitle.hidden=tab==='concept'||tab==='npcs';
  itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='audio'&&supported(tab,enabled)?'음원 종류':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
- workspace.classList.toggle('npc-folder-workspace',['npcs','props','cinematic','resources','maps','production','ui','title'].includes(tab));
+ workspace.classList.toggle('catalog-roster-workspace',tab==='concept'||tab==='npcs');
+ workspace.classList.toggle('npc-folder-workspace',['props','cinematic','resources','maps','production','ui','title'].includes(tab));
  document.querySelector('#project-home').hidden=true;
  for(const id of ['#project-workspace','#workspace-identity','#workspace-tools'])document.querySelector(id).hidden=false;
  document.querySelector('#workspace-title').textContent=projectId;
