@@ -52,28 +52,6 @@ function failureMessage(error,operation){
  return operation==='update'?'수정 요청을 1~4,000자로 입력해 주세요.':'카테고리 이름, 상위 그룹과 큰 줄기를 확인해 주세요.';
 }
 
-// A category's content and its shared visibility/hash index are separate replica scopes.
-export async function syncConceptDetail({projectId,item,post,readIndex,signal}){
- const root=projectId+'/concept',shared=root+'/meta',selectedScope=root+'/'+item;
- async function sync(scope,accept){
-  const delta=await post('compare',{scope});
-  if(signal.aborted)return;
-  if(delta.unavailable?.some(accept))throw Error('CONCEPT_REPLICA_SYNC_UNAVAILABLE');
-  for(const {folder} of delta.groups){
-   if(signal.aborted)return;
-   if(accept(folder))await post('refresh',{scope,folder});
-  }
- }
- await sync(shared,folder=>folder==='');
- if(signal.aborted)return null;
- const index=await readIndex();
- if(signal.aborted)return null;
- const selected=index.items.find(row=>row.id===item&&row.scope===selectedScope);
- if(!selected)return {index,selected:false};
- await sync(selected.scope,()=>true);
- return signal.aborted?null:{index,selected:true};
-}
-
 const requiredConceptIds=new Set(['experience','world','story','gameplay','character','timeSpace','expression','governance']);
 export function conceptCanRemove(item){
  return typeof item?.id==='string'&&id.test(item.id)&&typeof item.title==='string'&&item.title.trim().length>0&&

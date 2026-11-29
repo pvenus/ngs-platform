@@ -37,9 +37,17 @@ export function styleCategoryRefresh(control){
  control.classList.add('category-roster-button','category-roster-icon');
  return decorateIcon(control,'목록 새로고침',icons.refresh);
 }
-export function appendCategoryRefresh(tools,href){
- const control=el(tools.ownerDocument,'a');
- control.setAttribute('href',href);
+export function appendCategoryRefresh(tools,href,{refresh,signal}={}){
+ const control=el(tools.ownerDocument,refresh?'button':'a');
+ if(refresh){
+  control.type='button';
+  control.addEventListener('click',async()=>{
+   if(control.disabled||signal?.aborted)return;
+   control.disabled=true;control.setAttribute('aria-busy','true');
+   try{await refresh();}
+   finally{control.disabled=false;control.removeAttribute('aria-busy');}
+  },{signal});
+ }else control.setAttribute('href',href);
  tools.append(styleCategoryRefresh(control));
  return control;
 }

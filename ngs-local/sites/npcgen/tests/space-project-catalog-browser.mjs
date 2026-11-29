@@ -415,3 +415,21 @@ test('concept hides the generic heading and pages newest-first in 25-row slices'
  assert.equal(conceptRosterPage(rows,'컨셉 1',3).number,1);
  assert.equal(rows[0].id,'1');
 });
+
+test('concept refresh reads only the list and detail for the current session',async()=>{
+ const app=browser(url=>{
+  if(url==='/__npcgen_session')return Response.json({state:'authenticated'});
+  if(url.startsWith('/api/project-workspace?'))return Response.json({items:[{id:'custom',label:'새 항목'}],groups:[]});
+  return Response.json({projects:[]});
+ },'',{createConceptCategoryActions:()=>({trigger:()=>app.node('#mock-create')})});
+ await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=concept'));
+ const toolbar=app.node('#concept-category-tools');
+ const refresh=toolbar.children[1].children.at(-1);
+ const before=app.calls.length;
+ assert.equal(refresh.type,'button');
+ assert.equal(refresh.attrs.href,undefined);
+ refresh.fire('click');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(app.calls.slice(before).map(([path,method])=>[path,method]),[['/api/project-workspace?projectId=binari&tab=concept','GET']]);
+ assert.equal(app.node('#concept-category-tools'),toolbar);
+});
