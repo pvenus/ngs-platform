@@ -379,8 +379,8 @@ test('Space Basic NPC uses the same browser payload contract and relays it uncha
  const submit=(opts,value)=>call(opts,'/api/requests','POST',h,value);
  const input={name:'주모 테스트',slug:'tavern-keeper-test',role:'주막 주인',actId:'act01',chapterId:'chapter01',
   goal:'소문을 모은다',behavior:'상대의 눈치를 본다',palette:'짙은 빨강',appearance:'걷어 올린 치마'};
- const first=newNpcBasicRequest({...input,includeCombat:false});
- const extra=newNpcBasicRequest({...input,slug:'tavern-keeper-test-combat',includeCombat:true,combatRequirements:'부채를 펼쳐 든다'});
+ const first=newNpcBasicRequest(input);
+ const extra={...first,schemaVersion:'ngs.npc-one-stop.basic.v1',character:{...first.character,npcId:'npc.tavern-keeper-test-combat',slug:'tavern-keeper-test-combat'},includeCombat:true,combatRequirements:'부채를 펼쳐 든다'};
  const command=p=>({idempotencyKey:p.character.slug,requestType:'npc.workflow',payload:p});
  const rejected=await submit({...options,npcBasicPortraitEnabled:false},command(first));
  assert.equal(rejected.status,404);

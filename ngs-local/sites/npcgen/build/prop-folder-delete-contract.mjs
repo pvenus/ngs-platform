@@ -27,6 +27,21 @@ export function npcFolderDeletePayload({id,expected}){
  return out;
 }
 
+
+export const npcPortraitGroupDeleteRoot=npcDeleteRoot+'/portrait-groups';
+export function validNpcPortraitGroupDelete(p){
+ const t=p?.target,e=p?.expected;
+ return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
+  exact(t,['root','path','kind'])&&t.root===npcPortraitGroupDeleteRoot&&t.kind==='directory'&&
+  typeof t.path==='string'&&t.path===t.path.trim()&&/^(?:npc|character)\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}\/(?:standard-(?:idle|combat)|named-(?!(?:representative|idle|combat|con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9_-]{0,47})$/u.test(t.path)&&
+  exact(e,['sourceSha256'])&&propSha(e.sourceSha256);
+}
+export function npcPortraitGroupDeletePayload({npcId,sourceId,sourceSha256}){
+ const out={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root:npcPortraitGroupDeleteRoot,path:npcId+'/'+sourceId,kind:'directory'},expected:{sourceSha256}};
+ if(!validNpcPortraitGroupDelete(out))throw Error('NGS_NPC_PORTRAIT_GROUP_DELETE_PAYLOAD_INVALID');
+ return out;
+}
+
 export const motionDeleteRoot='canonical-files/binari/motion-presets';
 export function validMotionFolderDelete(p){
  const t=p?.target,e=p?.expected;
@@ -140,7 +155,7 @@ export function assemblyFolderDeletePayload({id,expected}){
 }
 
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validPropFolderDelete(p)||validBackgroundFileDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p);
+export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFileDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p);
 
 
 // Use the same protected target and payload classification for each intake.
@@ -153,6 +168,7 @@ const deleteFamilies=new Map([
  [mapDeleteRoot,{action:'mapDeleteEnabled',valid:validMapFolderDelete,unavailable:'MAP_DELETE_UNAVAILABLE',invalid:'NGS_MAP_DELETE_PAYLOAD_INVALID'}],
  [cinematicDeleteRoot,{action:'cinematicDeleteEnabled',valid:validCinematicFileDelete,unavailable:'CINEMATIC_DELETE_UNAVAILABLE',invalid:'NGS_CINEMATIC_DELETE_PAYLOAD_INVALID'}],
  [backgroundDeleteRoot,{action:'backgroundDeleteEnabled',valid:validBackgroundFileDelete,unavailable:'BACKGROUND_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_DELETE_PAYLOAD_INVALID'}],
+ [npcPortraitGroupDeleteRoot,{action:'npcPortraitGroupDeleteEnabled',valid:validNpcPortraitGroupDelete,unavailable:'NPC_PORTRAIT_GROUP_DELETE_UNAVAILABLE',invalid:'NGS_NPC_PORTRAIT_GROUP_DELETE_PAYLOAD_INVALID'}],
  [npcDeleteRoot,{action:'npcFolderDeleteEnabled',valid:validNpcFolderDelete,unavailable:'NPC_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_NPC_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [motionDeleteRoot,{action:'motionFolderDeleteEnabled',valid:validMotionFolderDelete,unavailable:'MOTION_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [propsDeleteRoot,{action:'propFolderDeleteEnabled',valid:validPropFolderDelete,unavailable:'PROP_WORKSPACE_ACTION_UNAVAILABLE',invalid:'NGS_PROP_FOLDER_DELETE_PAYLOAD_INVALID'}],

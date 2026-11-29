@@ -71,11 +71,14 @@ export function validNpcWorkflowIdentity(character,schema){
   character.chapterId===character.chapterId.trim()&&/^(?:ch|chapter0)[1-5]$/u.test(character.chapterId));
 }
 
-export const npcBasicSchema='ngs.npc-one-stop.basic.v1';
+export const npcBasicLegacySchema='ngs.npc-one-stop.basic.v1';
+export const npcBasicSchema='ngs.npc-one-stop.basic.v2';
+export const isNpcBasicSchema=schema=>schema===npcBasicSchema||schema===npcBasicLegacySchema;
 export function validNpcBasicRequest(value){
  const hasExtra=value!=null&&Object.hasOwn(value,'combatRequirements');
- const common=['schemaVersion','projectId','intent','character','sourceRefs','includeCombat',...(hasExtra?['combatRequirements']:[])];
- if(!exact(value,common)||value.schemaVersion!==npcBasicSchema||typeof value.includeCombat!=='boolean'||
+ const legacy=value?.schemaVersion===npcBasicLegacySchema;
+ const common=['schemaVersion','projectId','intent','character','sourceRefs',...(legacy?['includeCombat',...(hasExtra?['combatRequirements']:[])]:[])];
+ if(!exact(value,common)||!isNpcBasicSchema(value.schemaVersion)||(legacy&&typeof value.includeCombat!=='boolean')||
     typeof value.character?.slug!=='string'||value.character.slug.length<2||value.character.slug.length>80||
     !['act1','act01'].includes(value.character?.actId)||!(/^(?:ch[1-5]|chapter0[1-5])$/u.test(value.character?.chapterId)))return false;
  const {includeCombat,combatRequirements,...body}=value;
@@ -138,7 +141,7 @@ export function validNpcPortraitRegeneration(value){
 
 export function validNpcWorkflowRequest(v){
  if(v?.projectId!=='binari')return false;
- if(v.schemaVersion===npcBasicSchema)return validNpcBasicRequest(v);
+ if(isNpcBasicSchema(v.schemaVersion))return validNpcBasicRequest(v);
  if(isSelectionSchema(v.schemaVersion))return validNpcMotionSelectionRequest(v);
  const fields=['schemaVersion','projectId','character','intent','sourceRefs','includeCombat'];
  if(v.includeCombat===true)fields.push('combatMotionPresets');

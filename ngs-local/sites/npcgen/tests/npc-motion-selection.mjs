@@ -220,10 +220,14 @@ test('Local browser queue checks request shape without resolving NPC or preset r
  const accepted=await sendRegen('npc-motion-only',regen);assert.equal(accepted.status,202,JSON.stringify(await accepted.json()));
  assert.equal(regen.schemaVersion,'ngs.npc-animation.regenerate.v2');
  assert.deepEqual(queue.list().requests.filter(row=>row.requestType===animationRegenerateType).at(-1).payload,regen);
- const base=newNpcBasicRequest({...source,...brief,slug:'seojin-v2',chapterId:'chapter01',includeCombat:true});
+ const base=newNpcBasicRequest({...source,...brief,slug:'seojin-v2',chapterId:'chapter01'});
  assert.equal((await send('basic-v2',base)).status,202);
  assert.deepEqual(queue.list().requests.at(-1).payload,base);
  assert.equal((await send('basic-extra',{...base,priorNpcId:'character.seojin'})).status,400);
+ assert.equal((await send('combat-not-basic',{...base,includeCombat:false})).status,400);
+ const preserved={...base,schemaVersion:'ngs.npc-one-stop.basic.v1',includeCombat:true,combatRequirements:'환도'};
+ assert.equal((await send('basic-old-packet',preserved)).status,202);
+ assert.deepEqual(queue.list().requests.at(-1).payload,preserved);
  const scoped={schemaVersion:portraitRegenerateSchema,projectId:'binari',npcId:'character.seojin',posePreset:'idle',scope:'directions',intent:'정면과 실루엣 유지'};
  const sendPortrait=(key,payload)=>fetch(origin+'/api/requests',{method:'POST',headers,
   body:JSON.stringify({requestType:portraitRegenerateType,idempotencyKey:key,payload})});
@@ -330,18 +334,14 @@ test('empty selection only permits fresh NPC creation',()=>{
  }
 });
 
-test('basic creation is self-contained with optional combat and no inherited version or motion field',()=>{
- for(const includeCombat of [false,true]){
-  const body=newNpcBasicRequest({...source,...brief,slug:'seojin-v3',name:'서진 v3',chapterId:'chapter01',includeCombat});
-  assert.equal(body.character.npcId,'npc.seojin-v3');
-  for(const value of Object.values(brief))assert.ok(body.intent.includes(value));assert.equal(body.includeCombat,includeCombat);
-  assert.deepEqual(Object.keys(body).sort(),['character','includeCombat','intent','projectId','schemaVersion','sourceRefs']);
- }
- assert.throws(()=>newNpcBasicRequest({...source,...brief,chapterId:'chapter01',includeCombat:'yes'}));
- for(const key of Object.keys(brief)){
-  assert.throws(()=>newNpcBasicRequest({...source,...brief,chapterId:'chapter01',includeCombat:false,[key]:'  '}));
- }
- const optional=newNpcBasicRequest({...source,...brief,chapterId:'chapter01',includeCombat:false,notes:'과한 장신구 금지'});
+test('basic creation is representative only with no combat or motion fields',()=>{
+ const body=newNpcBasicRequest({...source,...brief,slug:'seojin-v3',name:'서진 v3',chapterId:'chapter01'});
+ assert.equal(body.schemaVersion,'ngs.npc-one-stop.basic.v2');
+ assert.equal(body.character.npcId,'npc.seojin-v3');
+ for(const value of Object.values(brief))assert.ok(body.intent.includes(value));
+ assert.deepEqual(Object.keys(body).sort(),['character','intent','projectId','schemaVersion','sourceRefs']);
+ for(const key of Object.keys(brief))assert.throws(()=>newNpcBasicRequest({...source,...brief,chapterId:'chapter01',[key]:'  '}));
+ const optional=newNpcBasicRequest({...source,...brief,chapterId:'chapter01',notes:'과한 장신구 금지'});
  assert.match(optional.intent,/추가 요청: 과한 장신구 금지/);
  assert.deepEqual(optional.sourceRefs,['사용자 기획 요청']);
 });
@@ -353,7 +353,7 @@ test('scoped portrait commands accept just the two mutable poses and two origina
  assert.equal(validNpcPortraitRegeneration({...scoped,posePreset:'idle',scope:'pixel'}),false);
 });
 
-test('combat request box opens only when selected and is sent apart from the common brief',async t=>{
+test('basic NPC form skips idle and combat choices and submits the exact representative-only packet',async t=>{
  class Element{
   constructor(tag){this.tag=tag;this.children=[];this.events={};this.dataset={};this.textContent='';this.isConnected=true;}
   append(...items){this.children.push(...items);}
@@ -377,20 +377,15 @@ test('combat request box opens only when selected and is sent apart from the com
   submit:async command=>{seen.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
  trigger.events.click();
  const form=all(owner,'form')[0],labels=all(form,'label');
- const combat=all(form,'input').find(el=>el.type==='checkbox');
- const box=labels.find(el=>el.textContent.startsWith('전투 추가 요청'));
- assert.equal(box.hidden,true);assert.equal(box.children[0].disabled,true);
- combat.checked=true;combat.events.change();assert.equal(box.hidden,false);assert.equal(box.children[0].disabled,false);
- box.children[0].value='오른손 환도';
- combat.checked=false;combat.events.change();assert.equal(box.hidden,true);
- combat.checked=true;combat.events.change();
+ assert.equal(all(form,'input').filter(el=>el.type==='checkbox').length,0);
+ assert.equal(labels.some(el=>el.textContent.startsWith('전투 추가 요청')),false);
  for(const [label,value] of Object.entries({'이름':'서진 v2','ID (식별 이름)':'seojin-v2','직업·이야기 속 역할 (필수)':'별감',
   '목표·등장 이유 (필수)':brief.goal,'성격·평소 행동 (필수)':brief.behavior,'퍼스널 컬러 (필수)':brief.palette,'외형·복식의 단서 (필수)':brief.appearance})){
   labels.find(el=>el.textContent===label).children[0].value=value;
  }
  await form.events.submit({preventDefault(){}});
- assert.equal(seen.length,1);assert.equal(seen[0].payload.includeCombat,true);
- assert.equal(seen[0].payload.combatRequirements,'오른손 환도');assert.doesNotMatch(seen[0].payload.intent,/환도/);
- assert(!Object.hasOwn(newNpcBasicRequest({...source,...brief,chapterId:'chapter01',includeCombat:false,combatRequirements:'오른손 환도'}),'combatRequirements'));
+ assert.equal(seen.length,1);assert.equal(seen[0].payload.schemaVersion,'ngs.npc-one-stop.basic.v2');
+ assert.equal(Object.hasOwn(seen[0].payload,'includeCombat'),false);
+ assert.equal(Object.hasOwn(seen[0].payload,'combatRequirements'),false);
  ac.abort();
 });

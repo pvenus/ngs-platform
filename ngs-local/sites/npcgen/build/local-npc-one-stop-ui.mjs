@@ -56,9 +56,7 @@ function oneStopRequest(values,_motionCatalog,target,poseSelectionV2Enabled,basi
  if(!sourceRefs.length||sourceRefs.length>64||sourceRefs.some(ref=>count(ref)>300))throw Error('근거 참조를 한 줄에 하나씩 입력해 주세요. 최대 64줄, 줄당 300자입니다.');
  const character={npcId:target?.npcId??'npc.'+slug,name:name.trim(),slug,role:role.trim(),actId,chapterId};
  if(basic){
-  const combatRequirements=typeof values.combatRequirements==='string'?values.combatRequirements.trim():'';
-  const body={schemaVersion:npcBasicSchema,projectId:'binari',character,intent,sourceRefs,includeCombat:values.includeCombat,
-   ...(values.includeCombat===true&&combatRequirements?{combatRequirements}:{})};
+  const body={schemaVersion:npcBasicSchema,projectId:'binari',character,intent,sourceRefs};
   if(target||!validNpcBasicRequest(body))throw Error('요청 입력 내용을 확인해 주세요.');
   return body;
  }
@@ -228,24 +226,9 @@ export function mountNpcOneStop(owner,{submit,request,signal,replaceNpc,modalOwn
   const pick=node('div','one-stop-motion-choices'),motionInfo=node('p','meta'),selectionInfo=node('p','meta');
   motionInfo.setAttribute('role','status');selectionInfo.setAttribute('role','status');
   presets.append(legend,quick,motionInfo,pick,selectionInfo);
-  const combatChoice=node('input');combatChoice.type='checkbox';
-  const combatRequest=field('전투 추가 요청 (선택)','textarea',{rows:3,maxLength:900,
-   placeholder:'예: 오른손에 환도를 낮게 들고, 반 걸음 물러서 경계하는 자세. 장부나 장식품은 제외.'});
-  function toggleCombatRequest(){
-   const enabled=basic&&combatChoice.checked===true;
-   combatRequest.root.hidden=!enabled;combatRequest.input.disabled=!enabled;
-   combatChoice.setAttribute('aria-expanded',String(enabled));
-  }
-  combatRequest.root.id=headingId+'-combat-request';
-  combatChoice.setAttribute('aria-controls',combatRequest.root.id);
-  combatChoice.addEventListener('change',toggleCombatRequest);
-  toggleCombatRequest();
-  if(basic){
-   const extra=node('label','one-stop-motion-option');
-   extra.append(combatChoice,node('span','','전투 대표 포트레이트 추가'));
-   options.append(node('h3','','생성 항목'),
-    node('p','meta','대표·아이들 원본은 기본으로 만들고, 8방향은 이후 별도로 요청합니다.'),extra,combatRequest.root);
-  }else options.append(node('h3','','생성 옵션'),presets);
+  if(basic)options.append(node('h3','','생성 항목'),
+   node('p','meta','기본 생성은 대표 포트레이트 한 장까지 진행합니다. 아이들·전투 등은 포트레이트 탭에서 별도로 요청할 수 있어요.'));
+  else options.append(node('h3','','생성 옵션'),presets);
   fields.append(options);
   const send=node('button','npc-one-stop-submit',action+' 요청');send.type='submit';
   form.append(fields,send);modal.append(header,intro,form,error,notice);
@@ -339,7 +322,7 @@ export function mountNpcOneStop(owner,{submit,request,signal,replaceNpc,modalOwn
      const body=oneStopRequest({name:name.input.value,slug:slug.input.value,role:role.input.value,actId:act.input.value,
       chapterId:chapter.input.value,intent:intent.input.value,sourceRefs:refs.input.value,
       ...(basic?{...Object.fromEntries(Object.entries(briefInputs).map(([key,control])=>[key,control.input.value])),notes:extraNotes.input.value}:{}),
-      motionSelection:[...selected.values()],includeCombat:combatChoice.checked===true,combatRequirements:combatRequest.input.value},motionCatalog??[],target,poseSelectionV2Enabled,basic);
+      motionSelection:[...selected.values()]},motionCatalog??[],target,poseSelectionV2Enabled,basic);
      requestBuilt=true;return body;
     });
     if(receipt&&!ended){

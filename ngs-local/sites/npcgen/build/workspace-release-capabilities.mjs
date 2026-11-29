@@ -4,7 +4,7 @@ import {propTypes} from './prop-workspace-contract.mjs';
 // or role grants. Only list features whose request path ships on every target.
 const ordinaryWrites=Object.freeze({
  mapEnabled:true,assemblyEnabled:true,fileUpdateEnabled:true,
- mapDeleteEnabled:true,assemblyDeleteEnabled:true,npcFolderDeleteEnabled:true,motionFolderDeleteEnabled:true,uiFolderDeleteEnabled:true,titleFolderDeleteEnabled:true,effectFolderDeleteEnabled:true,
+ mapDeleteEnabled:true,assemblyDeleteEnabled:true,npcFolderDeleteEnabled:true,npcPortraitGroupDeleteEnabled:true,motionFolderDeleteEnabled:true,uiFolderDeleteEnabled:true,titleFolderDeleteEnabled:true,effectFolderDeleteEnabled:true,
  propFolderDeleteEnabled:true,backgroundDeleteEnabled:true,cinematicDeleteEnabled:true,
 });
 export const workspaceReleaseCapabilities=Object.freeze({

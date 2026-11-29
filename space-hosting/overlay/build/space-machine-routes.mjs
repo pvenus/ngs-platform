@@ -6,7 +6,7 @@ import {mapAssemblyAction,spaceMapAssemblyCapabilities,validSpaceMapAssemblyComm
 import {SpaceRequestQueue,exact,record,machineTools,validMachineToken} from './space-request-queue.mjs';
 import {wholeFileSyncPath,parseWholeFileHeaders,wholeFileError} from '../ngs-local/sites/npcgen/build/replica-whole-file-wire.mjs';
 import {audioSeparationType,validAudioSeparationPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
-import {npcBasicSchema,isPoseSelectionV2} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
+import {isNpcBasicSchema,isPoseSelectionV2} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 export const machineTokenConfigured=validMachineToken;
 // Only call with the server-resolved participant, never browser-supplied roles.
 export const spaceQueueParticipant=grant=>grant?.projectId==='binari'&&
@@ -180,7 +180,7 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
    await admitMapAssembly(participant,value);
   }
 
-  if(value?.requestType==='npc.workflow'&&value.payload?.schemaVersion===npcBasicSchema)
+  if(value?.requestType==='npc.workflow'&&isNpcBasicSchema(value.payload?.schemaVersion))
    need(activeNpcBasic,404,'NPC_BASIC_PORTRAIT_UNAVAILABLE');
   if((value?.requestType==='npc.workflow'||value?.requestType==='npc.animation.regenerate')&&isPoseSelectionV2(value.payload?.schemaVersion))
    need(replicaReads&&workspaceReady&&poseSelectionV2Enabled===true,404,'NPC_POSE_SELECTION_V2_UNAVAILABLE');

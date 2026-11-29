@@ -60,7 +60,7 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
    create.click();
    const modal=document.querySelector('.npc-one-stop-dialog');
    if(!modal?.open||!modal.textContent.includes('목표·등장 이유')||!modal.textContent.includes('퍼스널 컬러')||
-      !modal.textContent.includes('전투 대표 포트레이트 추가')||modal.textContent.includes('모션 프리셋 선택')||
+      !modal.textContent.includes('대표 포트레이트 한 장까지')||modal.textContent.includes('전투 대표 포트레이트 추가')||modal.textContent.includes('모션 프리셋 선택')||
       modal.textContent.includes('근거 참조'))fail('Basic NPC popup incorrect');
    modal.querySelector('header button').click();
   }else if(create)fail('Basic unavailable must not fall back to legacy');
