@@ -114,7 +114,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v8';
+const detailCacheView='npc-workspace.native-dynamic.v9';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -283,6 +283,7 @@ async function namedAnimationCatalog(project,npc,markPartial){
    if(!angles.length)return null;
    return {id:key,name:item.name,posePreset:item.posePreset,presetId:item.motion,officialRequestId:item.officialRequestId,
     directionCount:angles.length,totalDirections:direction.length,
+    expected:{officialRequestId:item.officialRequestId,sha256:await hashReplicaBytes(meta)},
     frameSets:[{posePreset:item.posePreset,presetId:item.motion,directions:angles}],animations:[]};
   }catch{markPartial();return null;}
  });

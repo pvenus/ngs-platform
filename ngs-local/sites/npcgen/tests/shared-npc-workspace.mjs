@@ -379,6 +379,8 @@ test('named animation folders expose only fully replicated directions without ov
  for(const d of ['e','s','sw','w','nw'])remove(base+'assets/raw/'+d+'/raw-0.png');
  const [first]=(await detail()).json.animationCatalog;
  assert.deepEqual(first.frameSets[0].directions.map(track=>track.direction),['n']);
+ assert.equal(first.expected.officialRequestId,first.officialRequestId);
+ assert.match(first.expected.sha256,/^[a-f0-9]{64}$/u);
  const oneDirection={...item,directions:{n:item.directions.n}};
  write(base+'metadata.json',json(oneDirection));
  write(prefix+'metadata.json',json({...meta,animationItems:{[key]:oneDirection}}));

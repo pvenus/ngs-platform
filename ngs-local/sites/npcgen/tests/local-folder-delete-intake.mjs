@@ -4,14 +4,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
-import {fileDeleteType,npcFolderDeletePayload,npcPortraitGroupDeletePayload,propFolderDeletePayload,motionFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload} from '../build/prop-folder-delete-contract.mjs';
+import {fileDeleteType,npcFolderDeletePayload,npcAnimationItemDeletePayload,npcPortraitGroupDeletePayload,propFolderDeletePayload,motionFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload} from '../build/prop-folder-delete-contract.mjs';
 
 test('Local accepts pinned deletes without requiring an NPC or prop or motion replica to exist',async t=>{
  const dir=mkdtempSync(join(realpathSync(tmpdir()),'ngs-pinned-delete-'));
  t.after(()=>rmSync(dir,{force:true,recursive:true}));
  const root=join(dir,'projects');mkdirSync(root,{mode:0o700});
  const jobs=[];let ready=false;
- const server=createLocalProjectPageServer({root,readNpcFolderDeleteReady:async()=>ready,readNpcPortraitGroupDeleteReady:async()=>ready,readPropFolderDeleteReady:async()=>ready,readMotionFolderDeleteReady:async()=>ready,readUiFolderDeleteReady:async()=>ready,readTitleFolderDeleteReady:async()=>ready,
+ const server=createLocalProjectPageServer({root,readNpcFolderDeleteReady:async()=>ready,readNpcAnimationItemDeleteReady:async()=>ready,readNpcPortraitGroupDeleteReady:async()=>ready,readPropFolderDeleteReady:async()=>ready,readMotionFolderDeleteReady:async()=>ready,readUiFolderDeleteReady:async()=>ready,readTitleFolderDeleteReady:async()=>ready,
   requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
  t.after(()=>new Promise(ok=>server.close(ok)));
@@ -20,6 +20,7 @@ test('Local accepts pinned deletes without requiring an NPC or prop or motion re
  const auth={cookie,origin,'X-NPCGen-Csrf':session.csrfToken,'X-NPCGen-Frontend-Context':session.contextId};
  const npc=npcFolderDeletePayload({id:'character.replaced',expected:{creationTaskId:'workflow.task.'+'a'.repeat(64)}});
  const group=npcPortraitGroupDeletePayload({npcId:'character.replaced',sourceId:'named-happy',sourceSha256:'a'.repeat(64)});
+ const anim=npcAnimationItemDeletePayload({npcId:'character.replaced',id:'animation.'+'b'.repeat(64),expected:{officialRequestId:'request.official.'+'e'.repeat(64),sha256:'d'.repeat(64)}});
  const prop=propFolderDeletePayload({id:'missing-prop',expected:{revision:9,sha256:'b'.repeat(64)}});
  const motion=motionFolderDeletePayload({id:'test-motion',expected:{presetSha256:'c'.repeat(64)}});
  const id='request.official.'+'c'.repeat(64),expected={sha256:'c'.repeat(64)};
@@ -29,18 +30,22 @@ test('Local accepts pinned deletes without requiring an NPC or prop or motion re
  assert.equal((await send(npc,'no-auth',{origin})).status,401);
  assert.equal((await send(npc,'not-ready')).status,404);
  assert.equal((await send(group,'group-not-ready')).status,404);
+ assert.equal((await send(anim,'anim-not-ready')).status,404);
  assert.equal((await send(motion,'motion-not-ready')).status,404);
  assert.equal((await send(ui,'ui-not-ready')).status,404);
  assert.equal((await send(title,'title-not-ready')).status,404);
  ready=true;
  const after=await (await fetch(origin+'/__npcgen_session',{headers:{cookie}})).json();
  assert.equal(after.npcPortraitGroupDeleteEnabled,true);
+ assert.equal(after.npcAnimationItemDeleteEnabled,true);
  assert.equal(after.uiFolderDeleteEnabled,true);assert.equal(after.titleFolderDeleteEnabled,true);
  assert.equal((await send(npc,'bad-csrf',{...auth,'X-NPCGen-Csrf':'wrong'})).status,403);
  assert.equal((await send({...prop,expected:{revision:9}},'bad-pin')).status,400);
  assert.equal((await send(npc,'npc')).status,202);
  assert.equal((await send({...group,target:{...group.target,path:'character.replaced/standard-representative'}},'group-representative')).status,400);
  assert.equal((await send(group,'group')).status,202);
+ assert.equal((await send({...anim,target:{...anim.target,path:anim.target.path+'/raw'}},'anim-child')).status,400);
+ assert.equal((await send(anim,'anim')).status,202);
  assert.equal((await send(prop,'prop')).status,202);
  assert.equal((await send({...motion,expected:{presetSha256:'bad'}},'bad-motion')).status,400);
  assert.equal((await send({...motion,target:{...motion.target,path:'meta'}},'motion-meta')).status,400);
@@ -50,5 +55,5 @@ test('Local accepts pinned deletes without requiring an NPC or prop or motion re
   assert.equal((await send({...payload,target:{...payload.target,path:id+'/metadata.json'}},key+'-child')).status,400);
   assert.equal((await send(payload,key)).status,202);
  }
- assert.deepEqual(jobs.map(c=>c.payload),[npc,group,prop,motion,ui,title]);
+ assert.deepEqual(jobs.map(c=>c.payload),[npc,group,anim,prop,motion,ui,title]);
 });

@@ -28,6 +28,20 @@ export function npcFolderDeletePayload({id,expected}){
 }
 
 
+export const npcAnimationItemDeleteRoot=npcDeleteRoot+'/animation-items';
+const npcAnimationItemDeletePath=/^(?:npc|character|entity|enemy)\.[a-z0-9._-]{2,80}\/animation\.[a-f0-9]{64}$/u;
+export function validNpcAnimationItemDelete(p){
+ const t=p?.target,e=p?.expected;
+ return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
+  exact(t,['root','path','kind'])&&t.root===npcAnimationItemDeleteRoot&&t.kind==='directory'&&typeof t.path==='string'&&npcAnimationItemDeletePath.test(t.path)&&
+  exact(e,['officialRequestId','sha256'])&&officialId(e.officialRequestId)&&propSha(e.sha256);
+}
+export function npcAnimationItemDeletePayload({npcId,id,expected}){
+ const payload={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root:npcAnimationItemDeleteRoot,path:npcId+'/'+id,kind:'directory'},
+  expected:{officialRequestId:expected?.officialRequestId,sha256:expected?.sha256}};
+ if(!validNpcAnimationItemDelete(payload))throw Error('NGS_NPC_ANIMATION_ITEM_DELETE_PAYLOAD_INVALID');
+ return payload;
+}
 export const npcPortraitGroupDeleteRoot=npcDeleteRoot+'/portrait-groups';
 export function validNpcPortraitGroupDelete(p){
  const t=p?.target,e=p?.expected;
@@ -168,6 +182,7 @@ const deleteFamilies=new Map([
  [mapDeleteRoot,{action:'mapDeleteEnabled',valid:validMapFolderDelete,unavailable:'MAP_DELETE_UNAVAILABLE',invalid:'NGS_MAP_DELETE_PAYLOAD_INVALID'}],
  [cinematicDeleteRoot,{action:'cinematicDeleteEnabled',valid:validCinematicFileDelete,unavailable:'CINEMATIC_DELETE_UNAVAILABLE',invalid:'NGS_CINEMATIC_DELETE_PAYLOAD_INVALID'}],
  [backgroundDeleteRoot,{action:'backgroundDeleteEnabled',valid:validBackgroundFileDelete,unavailable:'BACKGROUND_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_DELETE_PAYLOAD_INVALID'}],
+ [npcAnimationItemDeleteRoot,{action:'npcAnimationItemDeleteEnabled',valid:validNpcAnimationItemDelete,unavailable:'NPC_ANIMATION_ITEM_DELETE_UNAVAILABLE',invalid:'NGS_NPC_ANIMATION_ITEM_DELETE_PAYLOAD_INVALID'}],
  [npcPortraitGroupDeleteRoot,{action:'npcPortraitGroupDeleteEnabled',valid:validNpcPortraitGroupDelete,unavailable:'NPC_PORTRAIT_GROUP_DELETE_UNAVAILABLE',invalid:'NGS_NPC_PORTRAIT_GROUP_DELETE_PAYLOAD_INVALID'}],
  [npcDeleteRoot,{action:'npcFolderDeleteEnabled',valid:validNpcFolderDelete,unavailable:'NPC_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_NPC_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [motionDeleteRoot,{action:'motionFolderDeleteEnabled',valid:validMotionFolderDelete,unavailable:'MOTION_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID'}],

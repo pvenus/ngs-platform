@@ -950,7 +950,7 @@ export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{cr
  const layout=mountCatalogRosterLayout({items:rows,tools,signal:life,modalOwner:panel,onChange:draw,
   searchLabel:'애니메이션 검색',searchId:'npc-animation-search',searchKey:'ngs:npc-animation-search:'+data.npc.id,
   create:create?()=>create:undefined,createLabel:'애니메이션 신규 생성',refresh,
-  deleteItem:typeof deleteAnimation==='function'&&choices.some(row=>row.expected)?
+  deleteItem:typeof deleteAnimation==='function'?
    row=>deleteAnimation({npcId:data.npc.id,id:row.expected.id,expected:row.expected}):undefined,
   canDelete:row=>Boolean(row.expected?.id),confirmDelete:true,
  });
