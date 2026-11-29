@@ -1,5 +1,5 @@
 /** Read the active PDS replica only. No request, worker, or archive access. */
-import {audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult} from './audio-result-index.mjs';
+import {audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolder,bgmLegacyFolder} from './audio-result-index.mjs';
 import {createHash} from 'node:crypto';
 import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
@@ -16,7 +16,10 @@ const unavailable=()=>fault('AUDIO_RESULT_UNAVAILABLE',503);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 function record(root,id){
- const directory='audio/'+id,meta=fs.readObject(root,directory+'/metadata.json');
+ return recordIn(root,id,bgmFolder(id))??recordIn(root,id,bgmLegacyFolder(id));
+}
+function recordIn(root,id,directory){
+ const meta=fs.readObject(root,directory+'/metadata.json');
  const a=meta?.audio,task=meta&&audioResultTaskKey(meta,id),manual=audioImportId.test(id);
  if(manual?!manualAudioSummary(meta,id):meta?.schemaVersion!=='workflow.audio-result.v1'||meta.officialRequestId!==id||meta.projectId!=='binari'||meta.kind!=='bgm'||
     !task||meta.taskId!=='workflow.task.'+hash(JSON.stringify([id,task]))||
@@ -89,8 +92,11 @@ export function localAudioResults({root,query,authorize}){
  const entries=readdirSync(directory,{withFileTypes:true});
  if(entries.length>4096||fs.safeDirectory(project,'audio')!==directory)throw unavailable();
  const results=[];
- for(const entry of entries){
-  if(!entry.isDirectory()||!isAudioResourceId(entry.name))continue;
+ const bgm=fs.safeDirectory(project,'audio/bgm');
+ const seen=new Set();
+ for(const entry of [...(bgm?readdirSync(bgm,{withFileTypes:true}):[]),...entries]){
+  if(!entry.isDirectory()||!isAudioResourceId(entry.name)||seen.has(entry.name))continue;
+  seen.add(entry.name);
   try{const row=record(project,entry.name);if(row)results.push(row);}
   catch{/* An unreadable result never becomes a playable or complete-looking item. */}
  }

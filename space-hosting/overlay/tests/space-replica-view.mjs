@@ -16,8 +16,9 @@ const mini=new Miniflare({d1Databases:['DB'],r2Buckets:['BUCKET'],compatibilityD
  export default {async fetch(request,env){
   const replica=createSpaceFileReplica({db:env.DB,bucket:env.BUCKET});
   const operation=new URL(request.url).pathname;
-  if(['/fixture-sync','/fixture-remove'].includes(operation)){
+  if(['/fixture-sync','/fixture-remove','/fixture-put'].includes(operation)){
    const result=await replica.call('ngs_file_sync_begin',{scope:'binari'});
+   if(operation==='/fixture-put')await replica.call('ngs_file_sync_file_chunk',{syncId:result.syncId,...await request.json()});
    if(operation==='/fixture-remove')await replica.call('ngs_file_sync_remove',{syncId:result.syncId,...await request.json()});
    await replica.call('ngs_file_sync_finish',{syncId:result.syncId});
    return Response.json({ok:true});
@@ -111,9 +112,21 @@ try{
  assert.equal((await send(url,{...auth,Range:'bytes=2000-3000'})).status,416);
  assert.equal((await send(url.replace(sha256,'f'.repeat(64)))).status,404);
  assert.equal((await send(path+'&rawPath=legacy/private.json')).status,400);
- assert.equal((await mini.dispatchFetch('http://site.invalid/fixture-remove',{method:'POST',body:JSON.stringify({path:'audio/'+one+'/audio.wav',sha256})})).status,200);
+ const put=async (path,bytes)=>{
+  const r=await mini.dispatchFetch('http://site.invalid/fixture-put',{method:'POST',body:JSON.stringify({path,sha256:hash(bytes),size:bytes.length,offset:0,dataBase64:bytes.toString('base64')})});
+  assert.equal(r.status,200);
+ };
+ const moved='audio/bgm/'+one+'/';
+ await put(moved+'metadata.json',Buffer.from(JSON.stringify(meta(one,200,title))));
+ assert.deepEqual(Buffer.from(await (await send(url)).arrayBuffer()),data);
+ await put(moved+'audio.wav',data);
+ assert.equal((await (await send(path)).json()).results.filter(r=>r.url===url).length,1);
+ const remove=async path=>assert.equal((await mini.dispatchFetch('http://site.invalid/fixture-remove',{method:'POST',body:JSON.stringify({path,sha256})})).status,200);
+ await remove('audio/'+one+'/audio.wav');
  assert.notEqual(await bucket.head(prefix+'audio/'+one+'/audio.wav'),null);
- assert.equal((await (await send(path+'&resultId='+one)).json()).result,null);
+ assert.equal((await (await send(path+'&resultId='+one)).json()).result.url,url);
+ assert.deepEqual(Buffer.from(await (await send(url)).arrayBuffer()),data);
+ await remove(moved+'audio.wav');
  assert.equal((await send(url)).status,404);
  assert.deepEqual((await (await send(path)).json()).results.map(r=>r.title),['Fixture BGM (반주)','Earlier fixture']);
  console.log('Space replica view: real workerd R2 project/icon, authorized sound options, BGM/range and fail-closed tests PASS');

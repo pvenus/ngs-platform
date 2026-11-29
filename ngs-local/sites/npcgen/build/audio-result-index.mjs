@@ -6,12 +6,16 @@ export const audioOfficialId=/^request\.official\.[a-f0-9]{64}$/u;
 export const audioImportId=/^audio\.import\.[a-f0-9]{64}$/u;
 export const isAudioResourceId=id=>typeof id==='string'&&(audioOfficialId.test(id)||audioImportId.test(id));
 const sha=/^[a-f0-9]{64}$/u,sourceId=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
-const resultPath=/^audio\/((?:request\.official|audio\.import)\.[a-f0-9]{64})\/(metadata\.json|audio\.wav)$/u;
+const resultPath=/^audio\/(?:bgm\/)?((?:request\.official|audio\.import)\.[a-f0-9]{64})\/(metadata\.json|audio\.wav)$/u;
 const cursorPattern=/^(a[12])\.(0|[1-9][0-9]{0,15})\.([a-f0-9]{64})$/u;
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const fits=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const invalid=()=>{throw Object.assign(Error('AUDIO_RESULT_INPUT_INVALID'),{status:400});};
 export function audioIndexPath(path){return resultPath.exec(path);}
+export const bgmFolder=id=>'audio/bgm/'+id;
+export const bgmLegacyFolder=id=>'audio/'+id;
+const scopeId=(path,id)=>path.startsWith('audio/bgm/')?'bgm/'+id:id;
+const folderFromKey=id=>id.startsWith('bgm/')?bgmFolder(id.slice(4)):bgmLegacyFolder(id);
 export function audioEffectSummary(meta,id){
  const a=meta?.audio,shaOK=x=>typeof x==='string'&&sha.test(x);
  if(!audioOfficialId.test(id)||!meta||Object.keys(meta).sort().join(',')!=='audio,durationSeconds,generatedAt,kind,officialRequestId,payloadSha256,projectId,schemaVersion,taskId,title'||
@@ -114,7 +118,7 @@ export function createAudioResultIndex(db){
  function publish(path,summary,key){
   const match=audioIndexPath(path);
   if(!match)return [];
-  const [,id,name]=match;
+  const [,publicId,name]=match,id=scopeId(path,publicId);
   const source=`SELECT version,sha256,size FROM ${versions} WHERE object_key=? AND path=?
    AND version=${current('?')}`;
   return [name==='metadata.json'?metadata(id,summary,source,key,path,path):wav(id,source,key,path,path)];
@@ -122,7 +126,7 @@ export function createAudioResultIndex(db){
  function remove(path,sha256,sync){
   const match=audioIndexPath(path);
   if(!match)return [];
-  const [,id,name]=match;
+  const [,publicId,name]=match,id=scopeId(path,publicId);
   const source=`SELECT version,NULL AS sha256,NULL AS size FROM ${versions} WHERE path=? AND sync_id=? AND sha256=?
     AND object_key IS NULL AND version=${current('?')}`;
   return [name==='metadata.json'?metadata(id,null,source,path,sync,sha256,path):wav(id,source,path,sync,sha256,path)];
@@ -132,7 +136,8 @@ export function createAudioResultIndex(db){
   return row??{version:0};
  }
  async function backfillOne(id,head,get){
-  const mp='audio/'+id+'/metadata.json',wp='audio/'+id+'/audio.wav';
+  const folder=folderFromKey(id),publicId=id.startsWith('bgm/')?id.slice(4):id;
+  const mp=folder+'/metadata.json',wp=folder+'/audio.wav';
   const [mv,wv]=await Promise.all([lookupVersion(mp),lookupVersion(wp)]);
   // Versioned WAV evidence was already byte-verified at publication. For a
   // pre-versioned legacy key verify its current replica digest and size once.
@@ -142,7 +147,7 @@ export function createAudioResultIndex(db){
    const object=await get(mp);
    if(object){
     if(mv.version>0&&object.customMetadata?.sha256!==mv.sha256)throw Error('AUDIO_INDEX_REPLICA_CHANGED');
-    if(fits(object.size,2,audioSummaryLimit))summary=readAudioIndexBytes(new Uint8Array(await object.arrayBuffer()),id,object.customMetadata.sha256);
+    if(fits(object.size,2,audioSummaryLimit))summary=readAudioIndexBytes(new Uint8Array(await object.arrayBuffer()),publicId,object.customMetadata.sha256);
     else await object.body?.cancel();
    }
   }
@@ -161,7 +166,7 @@ export function createAudioResultIndex(db){
   if(s?.complete===1)return;
   const last=s?.last_id??'';
   const found=inventory.flatMap(({path})=>{
-   const match=audioIndexPath(path);return match?.[2]==='metadata.json'&&match[1]>last?[match[1]]:[];
+   const match=audioIndexPath(path),key=match&&scopeId(path,match[1]);return match?.[2]==='metadata.json'&&key>last?[key]:[];
   }).sort();
   const picked=found.slice(0,12);
   for(const id of picked)await backfillOne(id,head,get);
@@ -176,13 +181,20 @@ export function createAudioResultIndex(db){
   const {projectId,resultId,cursor}=args;
   if((await first(`SELECT complete FROM ${progress} WHERE id=1`))?.complete!==1)
    throw Object.assign(Error('AUDIO_INDEX_PREPARING'),{status:503});
+  const visible=`WITH playable AS (
+   SELECT ${pageFields} FROM ${table} a WHERE ${visibility} AND id NOT LIKE 'bgm/%'
+   AND NOT EXISTS (SELECT 1 FROM ${table} b WHERE b.id='bgm/'||a.id AND b.title IS NOT NULL
+    AND b.metadata_audio_sha=b.wav_sha AND b.metadata_audio_size=b.wav_size)
+   UNION ALL SELECT substr(id,5) AS id,generated_at,title,bpm,separated,duration_seconds,metadata_audio_sha
+   FROM ${table} WHERE ${visibility} AND id LIKE 'bgm/%')
+  `;
   if(resultId!==undefined){
-   const row=await first(`SELECT ${pageFields} FROM ${table} WHERE id=? AND ${visibility}`,resultId);
+   const row=await first(visible+`SELECT ${pageFields} FROM playable WHERE id=?`,resultId);
    return {projectId,result:row?audioIndexResult(row):null};
   }
   const bound=cursor===undefined?null:parseAudioCursor(cursor);
-  const rows=(await stmt(`SELECT ${pageFields} FROM ${table} WHERE ${visibility}
-   ${bound?'AND (generated_at,id)<(?,?)':''} ORDER BY generated_at DESC,id DESC LIMIT ${audioPageSize+1}`,
+  const rows=(await stmt(visible+`SELECT ${pageFields} FROM playable
+   ${bound?'WHERE (generated_at,id)<(?,?)':''} ORDER BY generated_at DESC,id DESC LIMIT ${audioPageSize+1}`,
    ...(bound?[bound.date,bound.id]:[])).all()).results;
   const page=rows.slice(0,audioPageSize);
   return {projectId,results:page.map(audioIndexResult),nextCursor:rows.length>audioPageSize?audioCursor(page.at(-1)):null};

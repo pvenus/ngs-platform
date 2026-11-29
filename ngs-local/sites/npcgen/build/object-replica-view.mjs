@@ -1,4 +1,4 @@
-import {audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult} from './audio-result-index.mjs';
+import {audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolder,bgmLegacyFolder} from './audio-result-index.mjs';
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
 const projectId='binari',icon='/api/project-folders/icon',audio='/api/audio-workspace';
@@ -58,7 +58,14 @@ export async function projectIcon(request,replica,q){
  return new Response(body,{headers:responseHeaders});
 }
 async function audioRecord(replica,id,wavSha){
- const folder='audio/'+id,wav=folder+'/audio.wav';
+ for(const folder of [bgmFolder(id),bgmLegacyFolder(id)]){
+  const row=await audioRecordIn(replica,id,folder,wavSha);
+  if(row&&proof(await replica.head(row.wav),row.a.sha256,row.a.bytes))return row;
+ }
+ return null;
+}
+async function audioRecordIn(replica,id,folder,wavSha){
+ const wav=folder+'/audio.wav';
  const meta=await recordObject(replica,folder+'/metadata.json'),a=meta?.audio,task=meta&&audioResultTaskKey(meta,id);
  if(audioImportId.test(id))return manualAudioSummary(meta,id)&&(wavSha===undefined||a.sha256===wavSha)?{meta,a,wav,manual:true}:null;
  if(meta?.schemaVersion!=='workflow.audio-result.v1'||meta.officialRequestId!==id||meta.projectId!==projectId||meta.kind!=='bgm'||

@@ -42,13 +42,13 @@ function view(root,rows,openProject){
 }
 
 function objectView(local){
- const indexed=[];
  const head=path=>{
   const r=local?.inventory.get(path),h=r&&local.head(path);
   return h&&{size:r.size,etag:r.sha256,customMetadata:{sha256:r.sha256}};
  };
  return {
   head,
+  list(scope){return [...(local?.inventory??[])].filter(([path])=>path.startsWith(scope+'/')).map(([path,row])=>({path,sha256:row.sha256}));},
   get(path,{onlyIf,range}={}){
    const meta=head(path);
    if(!meta||onlyIf?.etagMatches&&meta.etag!==onlyIf.etagMatches)return null;
@@ -58,16 +58,18 @@ function objectView(local){
    return {...meta,body:bytes,arrayBuffer:async()=>Uint8Array.from(bytes).buffer};
   },
   audioIndex({projectId,resultId,cursor}){
+   const index=new Map();
    for(const [path,entry] of local?.inventory??[]){
     const pick=audioIndexPath(path);
     if(!pick||pick[2]!=='metadata.json'||entry.size>65536||resultId&&pick[1]!==resultId)continue;
     const id=pick[1],raw=local.readBytes(path,65536);
-    const summary=raw&&readAudioIndexBytes(raw,id,entry.sha256),wav=head('audio/'+id+'/audio.wav');
-    if(summary&&wav?.etag===summary.sha256&&wav.size===summary.bytes)
-     indexed.push({id,generated_at:summary.generatedAt,title:summary.title,bpm:summary.bpm,separated:summary.separated,
+    const summary=raw&&readAudioIndexBytes(raw,id,entry.sha256),wav=head(path.replace(/metadata\.json$/u,'audio.wav'));
+    if(summary&&wav?.etag===summary.sha256&&wav.size===summary.bytes&&(path.startsWith('audio/bgm/')||!index.has(id)))
+     index.set(id,{id,generated_at:summary.generatedAt,title:summary.title,bpm:summary.bpm,separated:summary.separated,
       metadata_audio_sha:summary.sha256,duration_seconds:summary.durationSeconds});
    }
-   if(resultId)return {projectId,results:indexed.map(audioIndexResult)};
+   const indexed=[...index.values()];
+   if(resultId)return {projectId,result:index.has(resultId)?audioIndexResult(index.get(resultId)):null};
    const boundary=cursor?parseAudioCursor(cursor):null;
    const sorted=indexed.sort((a,b)=>b.generated_at-a.generated_at||b.id.localeCompare(a.id))
       .filter(row=>!boundary||row.generated_at<boundary.date||row.generated_at===boundary.date&&row.id<boundary.id);
@@ -85,19 +87,20 @@ function pinnedObject(replica,snapshot){
   const boundary=cursor?parseAudioCursor(cursor):null;
   if(!boundary&&cursor)throw fault('NGS_AUDIO_CURSOR_INVALID',400);
   const index=new Map(snapshot.files.map(row=>[row.path,row]));
-  const rows=[];
+  const matches=new Map();
   for(const [path,entry] of index){
    const pick=audioIndexPath(path);
    if(!pick||pick[2]!=='metadata.json'||entry.size>65536||resultId&&pick[1]!==resultId)continue;
-   const id=pick[1],wav=index.get('audio/'+id+'/audio.wav');
+   const id=pick[1],wav=index.get(path.replace(/metadata\.json$/u,'audio.wav'));
    if(!wav)continue;
    const meta=await object.get(path);
    if(meta?.customMetadata?.sha256!==entry.sha256){await meta?.body?.cancel();continue;}
    const summary=readAudioIndexBytes(new Uint8Array(await meta.arrayBuffer()),id,entry.sha256);
-   if(summary&&wav.sha256===summary.sha256&&wav.size===summary.bytes)
-    rows.push({id,generated_at:summary.generatedAt,title:summary.title,bpm:summary.bpm,separated:summary.separated,
+   if(summary&&wav.sha256===summary.sha256&&wav.size===summary.bytes&&(path.startsWith('audio/bgm/')||!matches.has(id)))
+    matches.set(id,{id,generated_at:summary.generatedAt,title:summary.title,bpm:summary.bpm,separated:summary.separated,
       metadata_audio_sha:summary.sha256,duration_seconds:summary.durationSeconds});
   }
+  const rows=[...matches.values()];
   if(resultId)return {projectId,result:rows[0]?audioIndexResult(rows[0]):null};
   const sorted=rows.sort((a,b)=>b.generated_at-a.generated_at||b.id.localeCompare(a.id))
    .filter(row=>!boundary||row.generated_at<boundary.date||row.generated_at===boundary.date&&row.id<boundary.id);
