@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
-import {npcAnimationCatalogRows,npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
+import {createNpcFrameBuffer,npcAnimationCatalogRows,npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
 
 test('NPC pagination applies search and grouping first, opens selected page and clamps shrinking lists',()=>{
  const rows=Array.from({length:53},(_,i)=>({id:'npc.'+i,name:'항목 '+i,role:i===50?'검색역할':'',chapters:i%2?['c']:[]}));
@@ -333,4 +333,74 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
   '--user-data-dir='+profile,'--virtual-time-budget=4000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+});
+
+test('frame presentation keeps the last image visible while the next decodes or fails',async()=>{
+ const queued=[];
+ const images=[1,2].map(()=>({dataset:{presented:'false'},getAttribute(){return this.src;},
+  decode(){return new Promise((resolve,reject)=>queued.push({resolve,reject}));}}));
+ const frame=createNpcFrameBuffer(images),front=()=>images.filter(image=>image.dataset.presented==='true').map(image=>image.src);
+ const first=frame.stage('a');queued.shift().resolve();(await first)();
+ assert.deepEqual(front(),['a']);
+ const pending=frame.stage('b');assert.deepEqual(front(),['a']);
+ queued.shift().reject();assert.equal(await pending,null);assert.deepEqual(front(),['a']);
+ const older=frame.stage('c'),newer=frame.stage('d');
+ queued.shift().resolve();assert.equal((await older)(),false);assert.deepEqual(front(),['a']);
+ queued.shift().resolve();assert.equal((await newer)(),true);assert.deepEqual(front(),['d']);
+});
+
+test('Chrome NPC playback retains visible frame at 100 ms until offscreen decoding completes',{skip:!browser},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'npc-buffer-'));
+ t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset=utf-8><link rel=stylesheet href=/local-project-page.css><main></main><output>pending</output>
+ <script type=module>
+ import {renderNpcAnimations} from '/local-npc-workspace-ui.mjs';
+ const controller=new AbortController(),out=document.querySelector('output');
+ const check=(value,message)=>{if(!value)throw Error(message);};
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const until=async predicate=>{for(let n=0;n<200;n++){if(predicate())return;await delay(10);}throw Error('timed out');};
+ // Headless --dump-dom virtual time does not reliably present compositor frames.
+ requestAnimationFrame=fn=>setTimeout(()=>fn(performance.now()),16);
+ cancelAnimationFrame=clearTimeout;
+ const decode=HTMLImageElement.prototype.decode;
+ const held=[];let decoded=0;
+ HTMLImageElement.prototype.decode=async function(){
+  await decode.call(this);
+  if(++decoded>1)await new Promise(resolve=>held.push(resolve));
+ };
+ try{
+  const frames=[0,1,2].map(index=>({index,rawUrl:'/api/npc-workspace?projectId=binari&npcId=npc.fixture&media=x'+index}));
+  const data={npc:{name:'서진'},frameSets:[{posePreset:'idle',presetId:'walk',directions:[{direction:'n',fps:24,frameCount:3,frames}]}]};
+  renderNpcAnimations(data,document.querySelector('main'),controller.signal,{percent:100,intervalMs:100},Promise.resolve([]),{single:true,named:true});
+  const cell=document.querySelector('[data-direction=n]'),front=()=>cell.querySelector('img[data-presented=true]');
+  await until(()=>front());
+  const playback=document.querySelector('.npc-animation-transport [aria-pressed]');
+  if(playback.getAttribute('aria-pressed')==='false')playback.click();
+  await until(()=>held.length>0);
+  const before=front(),first=before.src;
+  await delay(180);
+  check(front()===before&&front().src===first&&getComputedStyle(before).visibility==='visible','front disappeared or changed during decoding');
+  check(cell.dataset.frameIndex==='0','counter advanced before frame was ready');
+  const back=cell.querySelector('img[data-presented=false]');
+  check(back!==before&&back.src!==first&&getComputedStyle(back).visibility==='hidden','pending frame is visible');
+  held.shift()();
+  await until(()=>front()===back&&cell.dataset.frameIndex!=='0');
+  check(cell.querySelectorAll('img[data-presented=true]').length===1,'multiple frames are visible');
+  out.textContent='PASS';
+ }catch(error){out.textContent=error.message;}
+ finally{controller.abort();}
+ </script>`;
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
+ const server=createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
+  if(path==='/api/npc-workspace')return res.writeHead(200,{'Content-Type':'image/png'}).end(png);
+  if(!/^\/[a-z0-9-]+\.(mjs|css)$/.test(path))return res.writeHead(404).end();
+  res.setHeader('Content-Type',path.endsWith('.css')?'text/css':'text/javascript');
+  createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const {stdout}=await promisify(execFile)(browser,['--headless','--disable-gpu','--disable-background-networking',
+  '--no-first-run','--user-data-dir='+profile,'--virtual-time-budget=4000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:20000});
+ assert.match(stdout,/<output>PASS<\/output>/,stdout.match(/<output>.*?<\/output>/)?.[0]);
 });

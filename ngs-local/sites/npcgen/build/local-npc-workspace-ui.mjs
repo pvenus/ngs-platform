@@ -1136,6 +1136,28 @@ export function renderNpcAnimations(data,panel,signal,settings={percent:100,inte
  return ()=>{signal.removeEventListener('abort',end);end();};
 }
 
+/** Decode the next bitmap in a hidden layer; never replace the currently painted image. */
+export function createNpcFrameBuffer(images){
+ let front=-1,revision=0;
+ return {
+  get ready(){return front>=0;},
+  async stage(src){
+   const id=++revision;
+   if(!src)return null;
+   if(front>=0&&images[front].getAttribute('src')===src)return ()=>id===revision;
+   const back=front===0?1:0,image=images[back];
+   image.src=src;
+   try{await image.decode();}catch{return null;}
+   return ()=>{
+    if(id!==revision)return false;
+    if(front>=0)images[front].dataset.presented='false';
+    image.dataset.presented='true';front=back;
+    return true;
+   };
+  },
+ };
+}
+
 function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=false}={}){
  const abort=new AbortController(),clock=()=>performance.now();
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1152,7 +1174,11 @@ function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=fal
    figure.classList.add('npc-animation-compass-spacer');figure.setAttribute('aria-hidden','true');
   }else{figure.dataset.direction=direction;figure.setAttribute('aria-label',label);}
   const note=nodeOf('span','meta',track?'프레임 준비 중':'게시 없음');
-  const image=nodeOf('img');image.alt=npcName+' '+label+' 방향';image.decoding='async';image.hidden=true;
+  const image=nodeOf('span','npc-animation-frame-buffer');
+  image.alt=npcName+' '+label+' 방향';image.hidden=true;
+  const buffers=[nodeOf('img'),nodeOf('img')];
+  for(const img of buffers){img.alt='';img.decoding='async';img.dataset.presented='false';image.append(img);}
+  const buffer=createNpcFrameBuffer(buffers);
   const trigger=track?enlargeButton(image.alt+' 애니메이션',image):null;
   if(trigger){
    trigger.hidden=true;
@@ -1161,7 +1187,7 @@ function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=fal
   art.append(note);
   if(trigger)art.append(trigger);
   figure.append(art);grid.append(figure);
-  const cell={figure,image,note,track,trigger};
+  const cell={figure,image,buffer,note,track,trigger,displayedUrl:null};
   return cell;
  });
  const controls=nodeOf('div','npc-frame-toolbar npc-animation-transport');
@@ -1189,7 +1215,7 @@ function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=fal
   note.hidden=!cell.image.hidden;note.textContent=cell.note.textContent;
  }
  function openDirection(cell){
-  if(preview||cell.image.hidden||!cell.image.getAttribute('src'))return;
+  if(preview||cell.image.hidden||!cell.buffer.ready)return;
   const toolbar=nodeOf('div','npc-frame-toolbar npc-media-enlarge-transport');
   const back=nodeOf('button','','이전'),play=nodeOf('button','','재생'),forward=nodeOf('button','','다음');
   for(const button of [back,play,forward])button.type='button';
@@ -1202,29 +1228,31 @@ function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=fal
  const frameAt=(track,t)=>npcFrameAt(track,t,mode,timings.get(track));
  const desiredAt=t=>cells.map(cell=>cell.track?frameAt(cell.track,t):null);
  const urls=desired=>[...new Set(desired.flatMap(frame=>frame?.url?[frame.url]:[]))];
- function paint(desired,t){
-  paintedTime=t;
+ async function paint(desired,t,mine){
   const signature=desired.map(frame=>frame?.index??'').join(':');
-  if(signature===lastPaintSignature)return;
-  lastPaintSignature=signature;
-  const nextUrls=urls(desired);
+  if(signature===lastPaintSignature){paintedTime=t;return true;}
+  const staged=await Promise.all(desired.map((frame,i)=>frame?
+   cells[i].buffer.stage(frame.url&&cache.value(frame.url)):null));
+  if(disposed||mine!==version)return false;
+  paintedTime=t;lastPaintSignature=signature;
   for(const [i,frame] of desired.entries()){
    if(!frame)continue;
-   const {figure,image,note,trigger}=cells[i],src=frame.url&&cache.value(frame.url);
-   if(!src){
-    note.textContent=frame.url?'읽기 실패':'게시 없음';note.hidden=false;image.hidden=true;
-    image.removeAttribute('src');trigger.hidden=false;
-    trigger.setAttribute('aria-disabled','true');trigger.tabIndex=-1;
-    delete figure.dataset.frameIndex;continue;
+   const cell=cells[i],{figure,image,buffer,note,trigger}=cell;
+   if(!staged[i]?.()){
+    if(buffer.ready)continue; // An unavailable next frame must not erase the previous paint.
+    note.textContent=frame.url?'읽기 실패':'게시 없음';
+    trigger.hidden=false;trigger.setAttribute('aria-disabled','true');trigger.tabIndex=-1;
+    continue;
    }
-   if(image.getAttribute('src')!==src)image.src=src;
    image.hidden=false;note.hidden=true;trigger.hidden=false;
-   trigger.removeAttribute('aria-disabled');trigger.tabIndex=0;figure.dataset.frameIndex=String(frame.index);
+   trigger.removeAttribute('aria-disabled');trigger.tabIndex=0;figure.dataset.frameIndex=String(frame.index);cell.displayedUrl=frame.url;
   }
   const frame=frameAt(reference,t);
   position.textContent=(frame.position+1)+' / '+referenceTiming.indices.length+' 프레임';
   grid.dataset.frameIndex=String(frame.index);
-  visible=nextUrls;cache.pin(visible);syncPreview();
+  // Decoded front nodes remain mounted; pin their encoded blobs as well until displaced.
+  visible=cells.flatMap(cell=>cell.displayedUrl?[cell.displayedUrl]:[]);
+  cache.pin(visible);syncPreview();return true;
  }
  function setPlaying(value){
   playing=value;
@@ -1239,17 +1267,20 @@ function mountFrameCompass(action,mode,body,npcName,settings,{directionsOnly=fal
   raf=0;
   if(!playing||disposed)return;
   const target=elapsed+Math.max(0,time-anchor),desired=desiredAt(target);
-  if(urls(desired).some(url=>cache.value(url)===undefined)){void seek(target);return;}
-  paint(desired,target);schedule();
+  if(desired.map(frame=>frame?.index??'').join(':')===lastPaintSignature){paintedTime=target;schedule();return;}
+  // Do not move the real-time clock for normal playback. A late frame can
+  // hold the front buffer, but cannot accumulate delay into the next loop.
+  void seek(target,{playback:true});
  }
- async function seek(target){
+ async function seek(target,{playback=false}={}){
   const mine=++version,desired=desiredAt(target),wanted=urls(desired);
   waiting=true;
   cache.pin([...visible,...wanted]);
   await Promise.all(wanted.map(url=>cache.load(url,true)));
+  if(disposed||mine!==version||!await paint(desired,target,mine))return false;
   if(disposed||mine!==version)return false;
-  paint(desired,target);elapsed=target;anchor=clock();waiting=false;
-  schedule();return true;
+  if(!playback){elapsed=target;anchor=clock();}
+  waiting=false;schedule();return true;
  }
  async function warm(){
   // Preload only the selected temporal sample; settings changes reuse stored bytes.

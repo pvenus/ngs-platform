@@ -160,6 +160,9 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-animation-transport .npc-frame-position{margin-left:7px}
 .npc-animation-transport .meta{margin:0 0 0 7px}
 .npc-animation-compass .npc-animation-direction img{width:100%;height:100%;min-height:0;object-fit:contain}
+.npc-animation-frame-buffer:not([hidden]){display:grid;place-items:center;width:100%;height:100%;min-width:0;min-height:0}
+.npc-animation-frame-buffer img{grid-area:1/1;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+.npc-animation-frame-buffer img[data-presented=false]{visibility:hidden}
 .npc-animation-compass .npc-animation-direction.empty .npc-portrait-art{background:#f1f1e9}
 
 .npc-animation-preview-settings{display:flex;flex-basis:100%;gap:6px;align-items:center;flex-wrap:wrap}
