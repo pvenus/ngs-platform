@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
-import {npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
+import {npcAnimationCatalogRows,npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
 
 test('NPC pagination applies search and grouping first, opens selected page and clamps shrinking lists',()=>{
  const rows=Array.from({length:53},(_,i)=>({id:'npc.'+i,name:'항목 '+i,role:i===50?'검색역할':'',chapters:i%2?['c']:[]}));
@@ -19,6 +19,16 @@ test('NPC pagination applies search and grouping first, opens selected page and 
  assert.equal(selected.number,3);
  assert.ok(selected.rows.some(x=>x.id==='npc.51'));
  assert.deepEqual(npcRosterPage(rows,'검색역할',3),{number:1,total:1,rows:[rows[50]]});
+});
+
+test('animation roster keeps named results separate and groups only legacy media by pose and motion',()=>{
+ const legacy={posePreset:'idle',presetId:'walk'},version={id:'first',name:'회랑 걷기',...legacy};
+ const rows=npcAnimationCatalogRows({animationCatalog:[version,{...version,id:'second'}],
+  frameSets:[legacy],animations:[{...legacy,direction:'e'},{...legacy,posePreset:'combat',direction:'n'}]});
+ assert.deepEqual(rows.map(row=>row.key),['named:first','named:second','legacy:idle:walk','legacy:combat:walk']);
+ assert.equal(rows[2].frameSets.length,1);
+ assert.equal(rows[2].animations.length,1);
+ assert.equal(rows[3].animations.length,1);
 });
 
 const browser=[process.env.CHROME_BIN].find(p=>{
@@ -178,8 +188,14 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  const read=async url=>{
   const q=new URL(url,location.origin).searchParams;
   if(q.get('tab')==='motion-presets')return {schemaVersion:'ngs.motion-selection-catalog.v1',presets:[
-    {presetId:'walk',posePreset:'idle',assetSetSha256:'e'.repeat(64),label:'걷기'}]};
-  return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,eightWayReferences:refs,portraitExpansionStates:[
+    {presetId:'walk',posePreset:'idle',assetSetSha256:'e'.repeat(64),label:'걷기'},
+    {presetId:'run',posePreset:'idle',assetSetSha256:'d'.repeat(64),label:'달리기'}]};
+  const frames={posePreset:'idle',presetId:'walk',directions:[{direction:'s',fps:12,frameCount:1,frames:[
+   {index:0,pixelUrl:'/api/npc-workspace?media=frame-walk',alphaUrl:'/api/npc-workspace?media=alpha-walk',rawUrl:'/api/npc-workspace?media=raw-walk'}]}]};
+  return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,
+   frameSets:[frames],animations:[{posePreset:'combat',presetId:'sword-attack',direction:'s',url:'/api/npc-workspace?media=legacy-mp4'}],
+   animationCatalog:[{id:'named.fixture',name:'회랑에서 걷기',posePreset:'idle',presetId:'walk',frameSets:[frames]}],
+   eightWayReferences:refs,portraitExpansionStates:[
     {...pin,complete:true},{sourceId:'standard-representative',sourceSha256:'a'.repeat(64),officialRequestId:'request.official.'+'e'.repeat(64),complete:true},
     {sourceId:'standard-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),complete:false}]}:{npcs:[npc]};
  };
@@ -252,8 +268,26 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   const jump=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='8방향 확정 후 애니메이션');
   check(jump,'confirmation action must appear only for complete named group');
   jump.click();
-  await until(()=>Boolean(el('detail').querySelector('[aria-label="애니메이션 재생성 요청"]')));
-  el('detail').querySelector('[aria-label="애니메이션 재생성 요청"]').click();
+  await until(()=>Boolean(el('detail').querySelector('[aria-label="애니메이션 신규 생성"]')));
+  const anim=el('detail').querySelector('[data-catalog-media="npc-animations"]'),
+   animList=anim.querySelector('.cinematic-animation-list'),animPanel=anim.querySelector('.npc-animation-catalog-detail');
+  check(animList.querySelector('[aria-label="목록 편집"]').disabled&&animList.querySelector('[aria-label="목록 새로고침"]'),
+   'animation toolbar must not pretend delete is implemented');
+  const search=animList.querySelector('#npc-animation-search');
+  check(search.nextElementSibling.matches('.concept-roster-pager')&&search.nextElementSibling.nextElementSibling.matches('ul'),
+   'animation tools must use search, pager, rows order');
+  check(animList.querySelectorAll('[data-animation-id]').length===3&&animPanel.textContent.includes('회랑에서 걷기'),
+   'named and legacy sets must coexist');
+  check(animPanel.querySelector('#npc-animation-variant')&&animPanel.querySelector('#npc-animation-percent')&&animPanel.querySelector('#npc-animation-interval'),
+   'animation timing and view options were removed');
+  check([...animPanel.querySelector('#npc-animation-variant').options].map(x=>x.textContent).join(',')==='원본 축소,픽셀 후처리',
+   'named animations must expose exactly the two final output modes');
+  animList.querySelector('[data-animation-id="combat:sword-attack"]').click();
+  check(animPanel.querySelector('video')?.getAttribute('aria-label').includes('검 공격'),'existing MP4 is not selectable');
+  search.value='회랑';search.dispatchEvent(new Event('input'));
+  check(animList.querySelectorAll('[data-animation-id]').length===1,'animation name search incorrect');
+  animList.querySelector('[data-animation-id="named.fixture"]').click();
+  animList.querySelector('[aria-label="애니메이션 신규 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
   const reviewed=form.querySelector('fieldset input[type="checkbox"]'),choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]');
   check(choice.options.length===3&&choice.value==='1'&&reviewed.checked,'only the confirmed complete expansion may be selected');
@@ -261,10 +295,17 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(form.querySelector('button[type="submit"]').disabled&&form.querySelectorAll('fieldset')[1].hidden,'motion must stay disabled without confirmation');
   reviewed.click();
   await until(()=>Boolean(form.querySelector('.one-stop-motion-choices input')));
-  form.querySelector('.one-stop-motion-choices input').click();form.requestSubmit();
+  const [walk,run]=form.querySelectorAll('.one-stop-motion-choices input[type="checkbox"]');
+  walk.click();run.click();
+  const [walkName,runName]=form.querySelectorAll('.npc-animation-name-field input');
+  walkName.value='회랑 걷기';walkName.dispatchEvent(new Event('input'));
+  check(form.querySelector('button[type="submit"]').disabled,'a selected preset without a name must block submit');
+  runName.value='회랑 달리기';runName.dispatchEvent(new Event('input'));form.requestSubmit();
   await until(()=>requests.length===3);
-  check(requests[2].payload.schemaVersion==='ngs.npc-animation.regenerate.v3'&&
-    JSON.stringify(requests[2].payload.portrait)===JSON.stringify(pin),'animation must bind the confirmed expansion');
+  const submitted=requests[2].payload;
+  check(requests[2].requestType==='npc.animation.generate'&&submitted.schemaVersion==='ngs.npc-animation.generate.v1'&&
+   JSON.stringify(submitted.portrait)===JSON.stringify(pin)&&JSON.stringify(submitted).includes('회랑 걷기')&&
+   JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and each motion name');
   el('result').textContent='PASS';
  }catch(e){el('result').textContent=e.message;}finally{control.abort();}
  </script>`;
