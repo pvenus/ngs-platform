@@ -184,7 +184,7 @@
     "sites/npcgen/tests/shared-npc-workspace.mjs": "62d092dfbf2bb529f1139c9975a0baa2b81c40637a0d484f6faac7c306aa132a",
     "sites/npcgen/tests/space-catalog-worker.mjs": "d8c01b7e94b27fc9088df57a4aa9c2a44bbbbfc5931a5eb3cf6a422d490e08b6",
     "sites/npcgen/tests/space-machine-mcp.mjs": "cda60731807a74308abb1176a11595b82682bcb877c1722d6a6172311e26a6df",
-    "sites/npcgen/tests/space-project-catalog-browser.mjs": "8c828d696f291eb0e8f8be5bd9866553a40b7356baa36575649e838a993b0503",
+    "sites/npcgen/tests/space-project-catalog-browser.mjs": "42cb82c6186ba8c473d109932eb68946f123b7c343e7912e4c1033a613b4dca0",
     "sites/npcgen/tests/spirit-manifestation.mjs": "9ff871e28641e9225f1b7cc68f967b57a1c098f2ca48b33387d80ffa2fdd20b1",
     "sites/npcgen/tests/title-sfx.mjs": "b132915a52f6dc9056c0b4c8a19e79ab8145375b925c04dbd652260975ebc159",
     "sites/npcgen/tests/title-workspace.mjs": "f5821a02d4e8f2449814f9de2265abda39ed396126eba0639e437f9ef7672aee",
