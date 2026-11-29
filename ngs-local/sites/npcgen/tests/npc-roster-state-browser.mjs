@@ -163,7 +163,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  <section id="detail"></section></main><p id="result">running</p>
  <script type="module">
  import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
- const el=id=>document.getElementById(id), control=new AbortController(), sent=[];
+ const el=id=>document.getElementById(id), control=new AbortController(), sent=[], requests=[];
  const check=(x,m)=>{if(!x)throw Error(m);};
  const ref=(pose,referenceType,direction='center')=>({posePreset:pose,referenceType,direction,
   portraitName:pose==='named-calm'?'마음 가다듬기':undefined,production:pose==='named-calm',
@@ -179,7 +179,11 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  try{
   await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:control.signal,request:read,
    note:()=>{},items:el('items'),detail:el('detail'),workspace:el('workspace'),listTools:el('tools'),
-   submitOneStop:async()=>{throw Error('unexpected create request');},namedPortraitRequests:true,
+   submitOneStop:async command=>{
+    requests.push(command);
+    return new Response(JSON.stringify({officialRequestId:'request.official.fixture',status:'registered'}),
+     {status:201,headers:{'Content-Type':'application/json'}});
+   },namedPortraitRequests:true,
    deletePortrait:async target=>{sent.push(target);}});
   const split=el('detail').querySelector('[data-catalog-media="npc-portraits"]'),
    viewer=split.querySelector('.cinematic-animation-preview'),list=split.querySelector('.cinematic-animation-list');
@@ -187,6 +191,25 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(viewer.querySelectorAll('.npc-portrait-representative img').length===1&&!viewer.querySelector('.npc-portrait-reference')
    &&!viewer.querySelector('[data-direction]'),'representative should show one intact original');
   check(list.querySelector('[aria-label="포트레이트 추가"] svg'),'standard plus control missing');
+  list.querySelector('[aria-label="포트레이트 추가"]').click();
+  let form=el('workspace').querySelector('dialog[open] form');
+  check(form.textContent.includes('중앙 원본 1장'),'add should explain one center original');
+  const [portraitName,key]=form.querySelectorAll('input');
+  portraitName.value='차분';key.value='new-calm';form.querySelector('textarea').value='차분하게 바라보는 얼굴';
+  form.requestSubmit();
+  await until(()=>requests.length===1&&form.querySelector('[role="status"]').textContent.includes('접수'));
+  check(requests[0].requestType==='npc.portrait.add'&&requests[0].payload.schemaVersion==='ngs.npc-portrait-add.v1','plus must use center-only v1');
+  form.querySelector('button[type="button"]').click();
+  viewer.querySelector('[aria-label="8방향 포트레이트 생성"]').click();
+  form=el('workspace').querySelector('dialog[open] form');
+  check(form.textContent.includes('중앙 원본은 바꾸지 않아요')&&form.textContent.includes('결과를 확인한 뒤 애니메이션'),'eight-way staging help missing');
+  form.querySelector('[value="standard-idle"]').click();form.querySelector('[value="named-calm"]').click();
+  form.requestSubmit();
+  await until(()=>requests.length===2&&form.querySelector('[role="status"]').textContent.includes('접수'));
+  check(requests[1].requestType==='npc.portrait.eight-way'&&requests[1].payload.schemaVersion==='ngs.npc-portrait-eight-way.v2','eight-way must use staged v2');
+  check(requests[1].payload.portraits.length===2&&requests[1].payload.portraits[0].sha256==='b'.repeat(64)&&
+   requests[1].payload.portraits[1].sha256==='c'.repeat(64),'eight-way must preserve pinned multi-select');
+  form.querySelector('button[type="button"]').click();
   list.querySelector('[aria-label="목록 편집"]').click();
   const locked=list.querySelector('[aria-label="대표 선택"]');
   check(locked?.disabled&&!locked.hidden,'representative can never be checked');

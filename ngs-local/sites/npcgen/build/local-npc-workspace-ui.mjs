@@ -123,7 +123,7 @@ export function groupNpcPortraits(assets){
   const refs=folders.get(pose);
   if(!refs.has(reference))refs.set(reference,new Map());
   const cells=refs.get(reference);
-  if(!cells.has(direction))cells.set(direction,asset);
+  if(!cells.has(direction)||asset.expansion===true)cells.set(direction,asset);
  }
  const order=[...portraitOrder.filter(key=>folders.has(key)),...[...folders.keys()].filter(key=>!portraitOrder.includes(key))];
  return order.map(pose=>{

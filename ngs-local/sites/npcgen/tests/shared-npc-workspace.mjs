@@ -276,3 +276,52 @@ test('named portrait provides its stable animation reference, without replacing 
  assert.deepEqual((await load(new URLSearchParams(ref.url.split('?')[1]))).bytes,png);
  await assert.rejects(load(path({npcId:npc,media:'named-portrait/combat',sha256:'f'.repeat(64)})));
 });
+
+test('pinned expansion overrides legacy directions, preserves original center and reports incomplete groups', async()=>{
+ const data=new Map(initial),meta=JSON.parse(data.get(prefix+'metadata.json'));
+ const sourceId='named-calm',officialRequestId='request.official.'+'b'.repeat(64);
+ const center=Buffer.concat([png,Buffer.from('center')]),centerSha=sha(center);
+ const group={sourceSha256:centerSha,officialRequestId,directions:{}};
+ meta.namedPortraits={calm:{name:'차분한 표정',assetId:centerSha+'.png'}};
+ meta.portraitEightWay={[sourceId]:{n:{assetId:asset,sourceSha256:centerSha}}};
+ meta.portraitExpansions={[sourceId]:group};
+ data.set(prefix+'assets/portraits/calm/image.png',center);
+ data.set(prefix+'assets/portraits/eight-way/'+sourceId+'/n.png',png);
+ for(const dir of ['center','n','ne','e','se','s','sw','w','nw']){
+  let sourceSha256=centerSha;const slots={};
+  group.directions[dir]=slots;
+  for(const stage of ['original','quarter','pixel-source','pixel']){
+   if(dir==='center'&&stage==='original')continue;
+   const bytes=Buffer.concat([png,Buffer.from(dir+stage)]),hash=sha(bytes);
+   slots[stage]={assetId:hash+'.png',sourceSha256,officialRequestId,width:96,height:144};
+   data.set(prefix+'assets/portraits/expansions/'+sourceId+'/'+dir+'/'+stage+'.png',bytes);
+   sourceSha256=hash;
+  }
+ }
+ const openProject=async()=>({
+  listFiles:async relative=>[...data].flatMap(([path,bytes])=>path.startsWith(relative+'/')?[{path,size:bytes.length}]:[]),
+  readBytes:async file=>data.get(file)??null,
+ });
+ const load=query=>npcWorkspaceRead({openProject,query,authorize:()=>{}});
+ const read=async()=>{data.set(prefix+'metadata.json',json(meta));return (await load(path({npcId:npc}))).json;};
+ let value=await read();
+ assert.deepEqual(value.portraitExpansionStates,[{sourceId,sourceSha256:centerSha,officialRequestId,complete:true}]);
+ assert.equal(value.portraits.filter(row=>row.expansion).length,35);
+ let groupUi=groupNpcPortraits(value.portraits).find(row=>row.pose===sourceId),original=groupUi.references.find(x=>x.type==='portrait');
+ assert.match(original.cells.get('center').url,/named-portrait%2Fcalm/);
+ assert.match(original.cells.get('n').url,/portrait-expansion%2Fnamed-calm%2Fn%2Foriginal/);
+ const wanted=groupUi.references.find(x=>x.type==='pixel').cells.get('center');
+ const request=new URLSearchParams(wanted.url.split('?')[1]);
+ assert.deepEqual((await load(request)).bytes,data.get(prefix+'assets/portraits/expansions/'+sourceId+'/center/pixel.png'));
+ data.delete(prefix+'assets/portraits/expansions/'+sourceId+'/e/pixel.png');
+ value=await read();
+ assert.equal(value.portraitExpansionStates[0].complete,false);
+ assert.equal(value.portraits.some(row=>row.expansion),false,'avoid mixing incomplete groups with previously published directions');
+ assert.ok(value.portraits.some(row=>row.id==='eight-way/'+sourceId+'/n'),'legacy directions are still readable');
+ group.directions.center.pixel.sourceSha256=centerSha;
+ value=await read();
+ await assert.rejects(load(request),error=>error.status===404);
+ group.sourceSha256='f'.repeat(64);
+ value=await read();
+ assert.deepEqual(value.portraitExpansionStates,[]);
+});
