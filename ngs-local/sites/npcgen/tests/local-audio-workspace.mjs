@@ -411,9 +411,9 @@ test('audio forms queue behind authenticated BFF; pending list clears only after
   const file=join(root,'binari/concept',path);
   mkdirSync(dirname(file),{recursive:true,mode:0o700});writeFileSync(file,JSON.stringify(data),{mode:0o600});
  };
- write('metadata.json',{sectionIds:[concept.id,'other','archived'],document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',
+ write('meta/content.json',{sectionIds:[concept.id,'other','archived'],document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',
   groups:[{...groups[0],categoryIds:[concept.id]},{id:'group.planning',title:'기획',categoryIds:['other']}],archivedCategoryIds:['archived']}}});
- for(const [id,title] of [[concept.id,concept.label],['other','기획'],['archived','보관']])write('sections/'+id+'/metadata.json',{id,title});
+ for(const [id,title] of [[concept.id,concept.label],['other','기획'],['archived','보관']])write(id+'/metadata.json',{id,title});
  async function fixtures(audioWorkspaceEnabled){
   const origin=await listen(t,createLocalProjectPageServer({root,requestQueue:queue,audioWorkspaceEnabled}));
   const session=await fetch(origin+'/__npcgen_session'),context=await session.json(),cookie=session.headers.get('set-cookie').split(';')[0];

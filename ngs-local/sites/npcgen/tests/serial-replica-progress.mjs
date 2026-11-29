@@ -79,7 +79,7 @@ test('folder discovery jumps through indexed prefixes and scoped begin never req
  for(const path of ['cinematics/one/one.png','cinematics/two/two.png','concept/a','info/project.json','project.json'])
   await db.prepare(`INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id)
    VALUES(?,?,?,2,'seed')`).bind(path,digest,'ngs-replica/v1/binari/v2/objects/'+crypto.randomUUID()).run();
- const bucket={async list(opts){calls.push(opts);return {objects:[],truncated:false,delimitedPrefixes:[prefix+'audio/']};}};
+ const bucket={async list(opts){calls.push(opts);return {objects:[],truncated:false,delimitedPrefixes:opts.prefix===prefix?[prefix+'audio/']:[]};}};
  const core=createObjectReplica({db,bucket});
  assert.deepEqual(await core.call(tool('folders'),{scope:'binari'}),{scope:'binari',folders:['audio','cinematics','concept','info']});
  assert.equal(calls.at(-1).delimiter,'/');assert.equal(calls.at(-1).include,undefined);
