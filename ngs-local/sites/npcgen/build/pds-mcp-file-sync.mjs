@@ -43,7 +43,8 @@ function senderPds(pdsUrl,signal){
 }
 
 function folderNames(value,scope){
- if(!(exact(value,'folders,scope')||exact(value,'folders,motionPresetScopes,scope')&&value.motionPresetScopes===true||exact(value,'catalogScopes,folders,scope')&&[true,2].includes(value.catalogScopes))||value.scope!==scope||!Array.isArray(value.folders)||
+ if(!(exact(value,'folders,scope')||exact(value,'folders,motionPresetScopes,scope')&&value.motionPresetScopes===true||exact(value,'catalogScopes,folders,scope')&&[true,2].includes(value.catalogScopes)||
+  exact(value,'catalogScopes,folders,projectMeta,scope')&&value.catalogScopes===2&&value.projectMeta===true)||value.scope!==scope||!Array.isArray(value.folders)||
   value.folders.length>maxEntries||new Set(value.folders).size!==value.folders.length||
   !value.folders.every(n=>typeof n==='string'&&n!==''&&(!n.includes('/')||nestedCatalogScope(n))&&validFolderPath(n)))throw invalid();
  return value.folders;
@@ -110,10 +111,23 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    try{return await ngs('ngs_file_sync_folders',{scope,motionPresetScopes:true});}
    catch{return ngs('ngs_file_sync_folders',{scope});}
   };
-  const [source,destination]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:2}),queryDestination()]);
-  const paths=orderSyncScopes(catalogSyncScopes(folderNames(source,scope),folderNames(destination,scope),
-   {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}));
-  if(base===undefined)return [...paths,''];
+  const [source,initial]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:2}),queryDestination()]);
+  const sourceFolders=folderNames(source,scope);
+  let destination=initial;
+  if(sourceFolders.includes('projectMeta')){
+   try{
+    const candidate=await ngs('ngs_file_sync_folders',{scope,catalogScopes:2,projectMeta:true});
+    if(candidate?.projectMeta===true){folderNames(candidate,scope);destination=candidate;}
+   }catch{/* Freeze legacy headers until the receiver can read canonical ones. */}
+  }
+  const stagedHeader=sourceFolders.includes('projectMeta')&&destination.projectMeta!==true;
+  const paths=orderSyncScopes(catalogSyncScopes(sourceFolders,folderNames(destination,scope),
+   {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}))
+   .filter(path=>!stagedHeader||!['projectMeta','info'].includes(path));
+  // Root-only contains the obsolete headers. Never prune it from an older
+  // recipient before that recipient can see the canonical folder.
+  if(base===undefined)return stagedHeader?paths:[...paths,''];
+  if(stagedHeader&&['projectMeta','info'].includes(base))return [];
   const matching=paths.filter(path=>relativeMatches(path,base));
   // A base below the shallow index can still be compared independently.
   return [...(matching.length?matching:[base]),...dependencies.filter(d=>!matching.includes(d))];

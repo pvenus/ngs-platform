@@ -11,11 +11,11 @@ const output={projects:[{projectId:'binari',name:'비나리',iconUrl:null,needsR
 const fixture=()=>({
  async discover(){return {projects:['hidden-project','binari']};},
  async compare(scope,files,{folder,includeDeleted}){
-  assert.equal(scope,'binari');assert.deepEqual(files,[]);assert.equal(folder,'info');assert.equal(includeDeleted,true);
-  return {scope,groups:[{folder:'info',files:[{path:'info/project.json',sha256:sha,size:data.length}]}],deleted:[]};
+  assert.equal(scope,'binari');assert.deepEqual(files,[]);assert.equal(folder,'projectMeta');assert.equal(includeDeleted,true);
+  return {scope,groups:[{folder:'projectMeta',files:[{path:'projectMeta/project.json',sha256:sha,size:data.length}]}],deleted:[]};
  },
  file(scope,path,digest,size){
-  assert.deepEqual([scope,path,digest,size],['binari','info/project.json',sha,data.length]);
+  assert.deepEqual([scope,path,digest,size],['binari','projectMeta/project.json',sha,data.length]);
   return {body:new Blob([data]).stream()};
  }
 });
@@ -52,7 +52,7 @@ test('pre-migration legacy metadata falls back after a confirmed missing info fo
  };
  pds.file=(scope,path)=>{assert.equal(path,'project.json');return {body:new Blob([data]).stream()};};
  assert.deepEqual(await readBinariCatalog(pds),output);
- assert.deepEqual(requested,['info','']);
+ assert.deepEqual(requested,['projectMeta','info','']);
 });
 
 test('absence comes only from successful authoritative discovery',async()=>{

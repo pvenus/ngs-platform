@@ -156,7 +156,7 @@ test('negotiated folder index exposes only granted scopes; checked folder manife
  const root=await viewer('/api/viewer/manifest?layout=folder&folder=',{replica});
  assert.deepEqual((await root.json()).files,[]);
  assert.deepEqual(requests.slice(0,3),[['ngs_file_sync_folders',{scope:'binari'}],['list','npcs'],['list','npcs/npc.abc']]);
- assert.deepEqual(requests.slice(3).map(x=>x[1]).sort(),['icon.png','info/icon.png','info/project.json','project.json']);
+ assert.deepEqual(requests.slice(3).map(x=>x[1]).sort(),['icon.png','info/project.json','project.json','projectMeta/project.json']);
 });
 
 test('motion scoped readers see owner folders, old readers see stable hash aliases without duplicate storage',async()=>{
@@ -231,4 +231,28 @@ test('catalog v2 requires opt-in for Background and Prop; older Viewer still rea
  assert.deepEqual(scopes.files.map(x=>x.path),[root+'/'+id+'.json']);
  const body=await request('/api/viewer/file?'+new URLSearchParams({path:root+'/'+id+'.png',offset:0,sha256}));
  assert.equal(body.status,200);assert.equal(await body.text(),'hello world');
+});
+
+test('projectMeta projects canonical pairs for current clients and legacy aliases for installed viewers',async()=>{
+ const nodes=['projectMeta/project.json','projectMeta/icon.png','info/project.json','info/icon.png'];
+ const entries=nodes.map((path,i)=>({path,sha256:(i+1).toString().repeat(64),size:11}));
+ const item=path=>entries.find(e=>e.path===path);
+ const requests=[];
+ const head=async path=>item(path)?{size:11,etag:'stored',customMetadata:{sha256:item(path).sha256}}:null;
+ const replica={
+  call:async()=>({scope:'binari',folders:['projectMeta','info']}),
+  listWithSizes:async folder=>entries.filter(row=>!folder||row.path.startsWith(folder+'/')),
+  head,get:async path=>{requests.push(path);return {...await head(path),body:new Response('hello world').body};},
+ };
+ const req=path=>viewer(path,{replica});
+ const root='/api/viewer/manifest?layout=';
+ assert.deepEqual((await (await req(root+'folder-list')).json()).folders,['info']);
+ assert.deepEqual((await (await req(root+'folder-list&projectMeta=1')).json()).folders,['projectMeta','info']);
+ assert.deepEqual((await (await req(root+'folder&folder=projectMeta&projectMeta=1')).json()).files,entries.slice(0,2));
+ assert.deepEqual((await (await req(root+'folder&folder=info&projectMeta=1')).json()).files,entries.slice(2));
+ const old=await (await req(root+'folder&folder=info')).json();
+ assert.deepEqual(old.files,entries.slice(0,2).map(e=>({...e,path:e.path.replace('projectMeta/','info/')})));
+ const res=await req('/api/viewer/file?'+new URLSearchParams({path:'info/project.json',sha256:entries[0].sha256,offset:0}));
+ assert.equal(res.status,200);assert.equal(await res.text(),'hello world');
+ assert.deepEqual(requests,['projectMeta/project.json']);
 });

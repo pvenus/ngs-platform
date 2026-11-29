@@ -1,7 +1,7 @@
 # Folder-scoped replica sync
 
-The canonical project root is a directory container. `info/project.json` and
-`info/icon.png` live together under `info/`, alongside content folders such
+The canonical project root is a directory container. `projectMeta/project.json` and
+`projectMeta/icon.png` live together under `projectMeta/`, alongside content folders such
 as `audio/`, `cinematics/`, `concept/`, `npcs/` and `props/`. Readers accept
 the legacy root pair during a staged migration, but prefer the new location.
 Neither the browser-facing project ID nor the icon URL changes.
@@ -47,3 +47,5 @@ root metadata and compare both file digests; publish the `info/` pair first.
 Verify the project card and icon through all environments that read it before
 retiring the old root files. Do not retire an existing root copy if any
 deployed reader still depends on it. No other content folder needs to move.
+
+Legacy `info/` and root header files remain readable during a staged change. A negotiated Viewer receives the canonical scope; older viewers only receive projected aliases.

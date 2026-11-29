@@ -30,8 +30,8 @@ const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
- {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]}}),
-  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]}}}},
+ {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]},projectMeta:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2}]},projectMeta:{const:true}}}},
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -53,7 +53,7 @@ function verifiedMeta(o){
  if(o&&!(hash(o.customMetadata?.sha256)&&typeof o.etag==='string'&&safeInt(o.size,0,nativeObjectMaximum)))unavailable();
  return o;
 }
-const projectInfoName=path=>path==='info/project.json'||path==='project.json'?'project.json':path==='info/icon.png'||path==='icon.png'?'icon.png':null;
+const projectInfoName=path=>/^(?:(?:projectMeta|info)\/)?(project\.json|icon\.png)$/u.exec(path)?.[1]??null;
 const headerBound=path=>projectInfoName(path)==='project.json'?64*1024:projectInfoName(path)==='icon.png'?2*chunkSize:nativeObjectMaximum;
 function headerCheck(path,first){
  if(projectInfoName(path)==='icon.png'&&![137,80,78,71,13,10,26,10].every((v,i)=>first[i]===v))content();
@@ -289,7 +289,8 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function topFolders(args){
   const motion=args?.motionPresetScopes===true&&exact(args,'scope','motionPresetScopes');
-  const catalog=[true,2].includes(args?.catalogScopes)&&exact(args,'scope','catalogScopes')?args.catalogScopes:false;
+  const canonical=args?.projectMeta===true&&exact(args,'scope','catalogScopes','projectMeta')&&args.catalogScopes===2;
+  const catalog=canonical?2:[true,2].includes(args?.catalogScopes)&&exact(args,'scope','catalogScopes')?args.catalogScopes:false;
   need((motion||catalog||exact(args,'scope'))&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const names=new Set();
   async function collect(prefix,intermediate=false){
@@ -325,7 +326,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(names.has('ui/assets'))await collect('ui/assets/',true);
    if(names.has('ui/titles'))await collect('ui/titles/',true);
   }
-  return {scope:project,folders:[...names].sort(),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{})};
+  return {scope:project,folders:[...names].sort(),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{}),...(canonical?{projectMeta:true}:{})};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&

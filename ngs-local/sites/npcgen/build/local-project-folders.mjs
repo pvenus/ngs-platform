@@ -51,8 +51,11 @@ export function createLocalProjectFolders({root=join(homedir(),'Workspaces','NGS
  };
  function readInfo(dir,name){
   if(!dir)return null;
-  const info=directory(join(dir,'info'));
-  return (info&&read(join(info,name)))??read(join(dir,name));
+  for(const label of ['projectMeta','info']){
+   const info=directory(join(dir,label));
+   if(info&&exists(join(info,'project.json')))return read(join(info,name));
+  }
+  return read(join(dir,name));
  }
  function summary(projectId,dir){
   const bytes=readInfo(dir,'project.json');

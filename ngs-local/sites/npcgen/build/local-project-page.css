@@ -26,8 +26,9 @@ ul{padding:0;list-style:none}
 .project-icon-card{display:block;width:100%;height:100%;position:relative;text-align:left;padding:22px;border:1px solid var(--border);border-radius:24px;background:var(--card);color:var(--foreground);text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}
 .project-icon-card[href]:hover{transform:translateY(-4px);border-color:var(--primary);box-shadow:0 12px 30px #13543f12}
 .project-icon-card[aria-disabled=true] .project-card-arrow{visibility:hidden}
-.project-icon-art{height:220px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:linear-gradient(145deg,#eaf0e2,#d7e5d7);margin-bottom:20px;font-size:2.2rem;font-weight:700;color:var(--primary);letter-spacing:.15em}
-.project-icon-art img{width:112px;height:112px;object-fit:contain;border-radius:8px}
+.project-icon-art{width:100%;display:flex;align-items:center;justify-content:center;margin-bottom:20px;font-size:2.2rem;font-weight:700;color:var(--primary);letter-spacing:.15em}
+.project-icon-art:not(:has(img)){min-height:220px}
+.project-icon-art img{display:block;width:100%;height:auto;object-fit:contain;border-radius:16px}
 .project-icon-card>strong{font-size:1.25rem;display:block;overflow-wrap:anywhere}
 .project-card-description{display:block;color:var(--muted-foreground);font-size:.875rem;margin-top:5px;padding-right:24px}
 .project-card-arrow{position:absolute;right:24px;bottom:24px;font-size:1.4rem;color:var(--primary)}

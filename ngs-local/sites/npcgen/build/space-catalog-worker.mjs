@@ -27,7 +27,8 @@ export async function readBinariCatalog(pds=createFolderMcpClient({call:loopback
   if(!exact(group,['folder','files'])||group.folder!==folder||!Array.isArray(group.files))throw fail();
   return group.files.filter(row=>row?.path===name);
  };
- let records=await readMetadata('info','info/project.json');
+ let records=await readMetadata('projectMeta','projectMeta/project.json');
+ if(!records.length)records=await readMetadata('info','info/project.json');
  if(!records.length)records=await readMetadata('','project.json');
  if(records.length!==1||!exact(records[0],['path','sha256','size'])||!hash(records[0].sha256)||
   !Number.isSafeInteger(records[0].size)||records[0].size<1||records[0].size>maxBytes)throw fail();

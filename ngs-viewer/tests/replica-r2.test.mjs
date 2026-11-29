@@ -122,6 +122,18 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  assert.ok(await old.replica.head('project.json'));
  assert.equal((await project(old.replica,freshOld.snapshot)).name,'비나리');
  assert.ok(full>0);
+ // Canonical rollout to existing replicas, with stale physical info/ removed.
+ version.delete('info/project.json');version.delete('info/icon.png');
+ version.set('projectMeta/project.json',body);version.set('projectMeta/icon.png',icon);
+ const established=await use(existing.replica,true);
+ assert.equal((await project(existing.replica,established.snapshot)).name,'비나리');
+ assert.ok(await existing.replica.head('projectMeta/project.json'));
+ assert.equal(await existing.replica.head('info/project.json'),null);
+ assert.equal(await existing.replica.head('project.json'),null);
+ const flat=await use(old.replica,false,legacyRemote);
+ assert.equal((await project(old.replica,flat.snapshot)).name,'비나리');
+ assert.ok(await old.replica.head('project.json'));
+ assert.equal(await old.replica.head('projectMeta/project.json'),null);
 });
 
 test('master concept item scopes list independently and publish their catalog last',{skip:!installed},async t=>{

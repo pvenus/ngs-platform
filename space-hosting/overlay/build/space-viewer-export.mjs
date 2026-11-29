@@ -56,23 +56,28 @@ function legacyBackgroundProjection(files){
 const scopedLayout=search=>{
  if(!search.size)return undefined; // v1 compatibility, including installed copies.
  const layout=search.get('layout');
+ const canonical=search.get('projectMeta')==='1';
+ const extra=canonical?1:0;
  if(layout==='folder-list'){
-  if(search.size===1)return {discover:true};
-  if(search.size===2&&search.get('catalogScopes')==='2')return {discover:true,catalogScopes:2};
-  if(search.size===2&&search.get('catalogScopes')==='1')return {discover:true,catalogScopes:true};
-  if(search.size===2&&search.get('motionPresetScopes')==='1')return {discover:true,motionPresetScopes:true};
+  if(search.size===1+extra)return {discover:true,canonical};
+  if(search.size===2+extra&&search.get('catalogScopes')==='2')return {discover:true,catalogScopes:2,canonical};
+  if(search.size===2+extra&&search.get('catalogScopes')==='1')return {discover:true,catalogScopes:true,canonical};
+  if(search.size===2+extra&&search.get('motionPresetScopes')==='1')return {discover:true,motionPresetScopes:true,canonical};
  }
  const folder=search.get('folder');
- need(layout==='folder'&&search.size===2&&folder!==null&&
-  (folder===''||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)));
- return {folder};
+ need(layout==='folder'&&search.size===2+extra&&folder!==null&&
+  (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)));
+ return {folder,canonical};
 };
-const canList=(resources,folder)=>folder==='info'||(['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly'))||
+const canList=(resources,folder)=>['info','projectMeta'].includes(folder)&&resources.includes('project')||
+ (['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
+const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
+ await replica.head('info/project.json')?'info/':'';
 
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
- if(['info/project.json','info/icon.png','project.json','icon.png'].includes(path))return 'project';
+ if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  const parts=path.split('/');
  if(parts.length<2||parts.length>64||parts.some(part=>!part||part.startsWith('.')||encoder.encode(part).length>255||
   /[\\\u0000-\u001f\u007f]/u.test(part)))return null;
@@ -147,7 +152,8 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     const motion=(generic||layout.motionPresetScopes===true)&&resources.includes('motion-presets');
     const result=await replica.call('ngs_file_sync_folders',{scope:projectId,...(generic?{catalogScopes:generic}:motion?{motionPresetScopes:true}:{})});
     need(result?.scope===projectId&&Array.isArray(result.folders),503,'VIEWER_EXPORT_UNAVAILABLE');
-    const list=result.folders;
+    const list=layout.canonical?result.folders:result.folders.filter(f=>f!=='projectMeta');
+    if(!layout.canonical&&result.folders.includes('projectMeta')&&!list.includes('info'))list.push('info');
     const cinematic=generic&&resources.includes('cinematics')&&list.includes('cinematics/meta');
     const ui=generic&&(list.includes('ui/assets/meta')||list.includes('ui/titles/meta'));
     const bg=generic===2&&cinematic&&list.includes('cinematics/backgrounds/meta');
@@ -160,46 +166,50 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     if(bg&&!folders.includes(backgroundDirectScope))folders.push(backgroundDirectScope);
     return Response.json({projectId,resources,folders},{headers:privateHeaders});
    }
-   if(layout?.folder===''){
-    // Resolve just the two headers. A Viewer discards an alias only after
-    // its own info/ pass verified the same digest, so concurrent relocation
-    // can't leave the project card missing across two scoped reads.
-    const headers=await Promise.all(headerPaths.map(async path=>{
-     const item=(await replica.head('info/'+path))??await replica.head(path);
-     return item?{path,sha256:item.customMetadata?.sha256,size:item.size}:null;
-    }));
+   if(layout?.folder===''||layout?.folder==='info'&&!layout.canonical){
+    // Old negotiated clients can still receive info/; flat and root-only
+    // clients keep their original aliases. No additional R2 objects are made.
+    const prefix=await headerFolder(replica);
+    const output=layout.folder==='info'?'info/':'';
+    const headers=prefix||!output?await Promise.all(headerPaths.map(async path=>{
+     const item=await replica.head(prefix+path);
+     return item?{path:output+path,sha256:item.customMetadata?.sha256,size:item.size}:null;
+    })):[];
     return Response.json({projectId,resources,files:headers.filter(Boolean)},{headers:privateHeaders});
    }
    if(layout)need(canList(resources,layout.folder),403,'PROJECT_OR_RESOURCE_DENIED');
    const folder=layout?.folder, physical=realScope(folder), rootOnly=directRoot(folder);
    const inventory=layout?await replica.listWithSizes(folder,{rootOnly}):await replica.listWithSizes();
    let files=inventory.filter(item=>resources.includes(viewerResource(item.path))&&
-    (layout?item.path.startsWith(physical+'/')&&(!rootOnly||!item.path.slice(physical.length+1).includes('/')):!item.path.startsWith('info/')));
+    (layout?item.path.startsWith(physical+'/')&&(!rootOnly||!item.path.slice(physical.length+1).includes('/')):!item.path.startsWith('info/')&&!item.path.startsWith('projectMeta/')));
    if(!layout||layout.folder==='motion-presets')files=legacyMotionProjection(files);
    if(!layout||layout.folder==='cinematics'||layout.folder==='cinematics/backgrounds')files=legacyBackgroundProjection(files);
    if(!layout){
     // Older viewers only accept root metadata. Project new files onto their
     // old names without duplicating canonical objects or changing the grant.
     for(const path of headerPaths){
-     const info=inventory.find(row=>row.path==='info/'+path);
-     if(!info)continue;
-     const old=files.findIndex(row=>row.path===path),alias={...info,path};
-     if(old<0)files.push(alias);else files[old]=alias;
+     const canonical=inventory.some(row=>row.path==='projectMeta/project.json')?'projectMeta/':
+      inventory.some(row=>row.path==='info/project.json')?'info/':'';
+     if(!canonical)continue;
+     files=files.filter(row=>row.path!==path);
+     const item=inventory.find(row=>row.path===canonical+path);
+     if(item)files.push({...item,path});
     }
    }
    return Response.json({projectId,resources,files},{headers:privateHeaders});
   }
   const q=url.searchParams;
-  need([...q.keys()].sort().join(',')==='offset,path,sha256');
+  const canonical=q.get('projectMeta')==='1';
+  need([...q.keys()].sort().join(',')===(canonical?'offset,path,projectMeta,sha256':'offset,path,sha256'));
   const path=q.get('path'),sha256=q.get('sha256'),rawOffset=q.get('offset'),resource=viewerResource(path);
   need(resource&&hash(sha256)&&/^(?:0|[1-9][0-9]{0,15})$/u.test(rawOffset));
   need(await granted(resource),403,'PROJECT_OR_RESOURCE_DENIED');
   const offset=Number(rawOffset);
   need(sizeOK(offset));
   let physicalPath=path,info;
-  if(headerPaths.includes(path)){
-   const canonical='info/'+path,preferred=await replica.head(canonical);
-   if(preferred){physicalPath=canonical;info=preferred;}
+  const legacyName=!canonical&&path.startsWith('info/')?path.slice(5):path;
+  if(headerPaths.includes(legacyName)){
+   physicalPath=(await headerFolder(replica))+legacyName;
   }
   if(resource==='motion-presets'){
    const metadata=oldMotionMetadata.exec(path),asset=oldMotionAsset.exec(path);

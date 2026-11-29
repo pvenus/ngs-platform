@@ -81,7 +81,7 @@ function atomicJson(path,value){
 
 export function replicaPathResource(path){
  const [part,child]=path.split('/');
- if(['info/project.json','info/icon.png','project.json','icon.png'].includes(path))return 'project';
+ if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  if(part==='cinematics'&&child==='assemblies')return 'assembly';
  return path.includes('/')&&scopeNames.has(part)&&!['project','assembly'].includes(part)?part:null;
 }

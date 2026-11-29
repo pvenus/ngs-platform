@@ -119,7 +119,7 @@ export function createLocalFileSyncReceiver({root,projects,now=()=>performance.n
     if(f.fd===null||live?.pin!==f.before?.pin)stale();
     const dest=join(root,s.scope,path),folder=owned(s.scope,path,true);
     if(!folder)stale();
-    const header=path.replace(/^info\//u,'');
+    const header=path.replace(/^(?:projectMeta|info)\//u,'');
     if(header==='project.json'||header==='icon.png'){
      if(size>(header==='project.json'?64*1024:2*1024*1024))fail('NGS_FILE_SYNC_CONTENT_MISMATCH',409);
      fs.validateProjectFolderFile(header,readFileSync(f.temp));

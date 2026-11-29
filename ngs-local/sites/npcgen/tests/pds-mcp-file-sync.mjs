@@ -360,3 +360,29 @@ test('catalog v2 isolates background items and keeps v1 cinematic and prop repli
  assert.equal(scopeContains(bg+'/'+id+'.json',bg+'/@root'),true);
  assert.equal(scopeContains(bg+'/'+id+'/source.json',bg+'/@root'),false);
 });
+
+test('projectMeta transitions on each explicitly configured project without pruning installed old receivers',async()=>{
+ const projects=['binari','neighbor'];
+ let supports=false;
+ const seen=[],writes=[];
+ for(const v of [false,true]){
+  supports=v;
+  const controller=new AbortController();
+  await watchPdsMcpFileSync({projects,folderMode:true,signal:controller.signal,
+   pds:{discover:async()=>({projects:[...projects,'unapproved']}),folders:async scope=>({scope,folders:['projectMeta','props']})},
+   ngs:async(name,args)=>{
+    assert.equal(name,'ngs_file_sync_folders');
+    assert.ok(projects.includes(args.scope));
+    if(args.projectMeta&&!supports)throw Error('unrecognized option');
+    return {scope:args.scope,folders:['info'],catalogScopes:2,...(args.projectMeta?{projectMeta:true}:{})};
+   },
+   push:async({scope,folder})=>{writes.push([v,scope,folder]);return {written:0,failed:0};},
+   onError:(_scope,error)=>assert.fail(error),onResult:scope=>{seen.push([v,scope]);if(scope==='neighbor')controller.abort();}
+  });
+ }
+ assert.deepEqual(seen,[...projects.map(p=>[false,p]),...projects.map(p=>[true,p])]);
+ assert.deepEqual(writes,[
+  ...projects.map(p=>[false,p,'props']),
+  ...projects.flatMap(p=>['projectMeta','info','props',''].map(f=>[true,p,f])),
+ ]);
+});

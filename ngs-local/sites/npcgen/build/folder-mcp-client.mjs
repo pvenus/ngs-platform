@@ -98,6 +98,11 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
 export const motionPresetSyncScopes=catalogSyncScopes;
 export function orderSyncScopes(values){
  const folders=[...new Set(values)].sort();
+ // Complete the canonical header folder before retiring its older alias.
+ if(folders.includes('projectMeta')&&folders.includes('info')){
+  folders.splice(folders.indexOf('projectMeta'),1);
+  folders.splice(folders.indexOf('info'),0,'projectMeta');
+ }
  for(const {root,marker,cleanup} of [...layoutRules,...['concept','npcs'].map(root=>({root,marker:root+'/meta',cleanup:[]}))]){
   if(!folders.includes(marker))continue;
   const prefix=root+'/';

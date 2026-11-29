@@ -81,3 +81,18 @@ test('native request submission uses the existing signed-in actor, one call, no 
  const session=await(await nativeCall('ngs_viewer_request_session',{},actor,settings)).json();
  assert.deepEqual(session.result.structuredContent.data,{state:'authenticated',requestWritable:true});
 });
+
+test('native Codex MCP negotiates case-sensitive projectMeta under original project grant',async()=>{
+ const modern={...item,path:'projectMeta/project.json'};
+ const settings={...options,replica:{...options.replica,call:async()=>({scope:'binari',folders:['projectMeta']}),
+   listWithSizes:async folder=>{assert.equal(folder,'projectMeta');return [modern];}}};
+ const remote=nativeViewerRemote({origin,accessToken:async()=>'test.token',request:(url,init)=>
+  spaceViewerMcpResponse(new Request(url,{...init,headers:{...init.headers,...actor}}),settings)});
+ const metadata=await remote('/api/viewer/manifest?layout=folder-list&catalogScopes=2&projectMeta=1');
+ assert.equal(metadata.status,200);
+ assert.deepEqual(JSON.parse(metadata.bytes).folders,['projectMeta']);
+ const scope=await remote('/api/viewer/manifest?layout=folder&folder=projectMeta&projectMeta=1');
+ assert.deepEqual(JSON.parse(scope.bytes).files,[modern]);
+ const data=await remote('/api/viewer/file?'+new URLSearchParams({path:modern.path,sha256:hash,offset:0,projectMeta:1}));
+ assert.equal(data.status,200);assert.deepEqual(data.bytes,payload);
+});

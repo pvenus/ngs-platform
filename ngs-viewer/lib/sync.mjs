@@ -7,18 +7,18 @@ import {pushProjectFiles,shareFileTransferSlot} from '../../ngs-local/sites/npcg
 import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mirror.mjs';
 
 const scope='binari', oneMiB=mirrorChunkBytes;
-const folderName=value=>typeof value==='string'&&(/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
+const folderName=value=>typeof value==='string'&&(value==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
-const readable=(resources,folder)=>folder==='info'||['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly')||
+const readable=(resources,folder)=>['projectMeta','info'].includes(folder)&&resources.includes('project')||['cinematics','cinematics/assemblies'].includes(folder)&&resources.includes('assembly')||
  resources.includes(folder.split('/')[0])&&!['project','assembly'].includes(folder);
-const manifestPath=folder=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder});
+const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
 const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
 
-function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest}={}){
+function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical}={}){
  const rows=new Map();
  const chunkSlot=shareFileTransferSlot(sourceParallelism);
  let manifest,comparisonCount=0;
@@ -27,7 +27,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
   require(args.scope===scope);
   if(name==='npc_folders_compare'){
    require(args.folder===folder);
-   const r=await remote(manifestPath(folder));require(r.status===200);
+   const r=await remote(manifestPath(folder,canonical));require(r.status===200);
    const source=validateMirrorManifest(decode(r));
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
    if(folder!==undefined){
@@ -59,7 +59,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
   const row=rows.get(args.path),offset=args.offset;
   require(row?.sha256===args.sha256&&Number.isSafeInteger(offset)&&offset>=0&&offset<=row.size);
   return chunkSlot(async()=>{
-   const r=await remote('/api/viewer/file?'+new URLSearchParams({path:row.path,sha256:row.sha256,offset}));
+   const r=await remote('/api/viewer/file?'+new URLSearchParams({path:row.path,sha256:row.sha256,offset,...(canonical?{projectMeta:'1'}:{})}));
    const len=Math.min(oneMiB,row.size-offset);
    require(r.status===200&&r.fileSize===String(row.size)&&r.fileSha256===row.sha256&&r.fileOffset===String(offset)&&r.bytes.length===len);
    return {scope,path:row.path,sha256:row.sha256,offset,size:row.size,base64:Buffer.from(r.bytes).toString('base64'),
@@ -73,17 +73,18 @@ export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
  const {replica,remote,signal,onManifest=()=>{},sleep=pause}=options;
  const endpoint='/api/viewer/manifest?layout=folder-list';
- let response,catalogScopes=false;
- for(const option of ['catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
-  try{response=await remote(endpoint+(option?'&'+option:''),{signal});}
+ let response,catalogScopes=false,canonical=false;
+ for(const candidate of ['projectMeta=1&catalogScopes=2','projectMeta=1&catalogScopes=1','projectMeta=1&motionPresetScopes=1','projectMeta=1','catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
+  try{response=await remote(endpoint+(candidate?'&'+candidate:''),{signal});}
   catch(error){
    signal?.throwIfAborted();
-   if(!option||error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
+   if(!candidate||error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
    response=undefined;
   }
   // Only the read-only discovery probe may fall back for an old transport.
-  if(option&&(!response||[400,404].includes(response.status)))continue;
-  catalogScopes=option==='catalogScopes=2'?2:option==='catalogScopes=1';
+  if(candidate&&(!response||[400,404].includes(response.status)))continue;
+  canonical=candidate.includes('projectMeta=1');
+  catalogScopes=candidate.includes('catalogScopes=2')?2:candidate.includes('catalogScopes=1');
   break;
  }
  if(!response||[400,404].includes(response.status))return pullObjectSlice(options);
@@ -102,17 +103,20 @@ export async function pullSpaceToObject(options){
  require(owned?.scope===scope&&(!motion||owned.catalogScopes===2)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
  const folders=orderSyncScopes(catalogSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
   {motionPresetScopes:motion,catalogScopes}));
- folders.push(''); // Retire old metadata only after its info/ replacement was committed.
+ folders.push(''); // Replicate root aliases only after scoped replacements were committed.
  const files=[],canonicalHeaders=new Map();
  let changed=0,removed=0;
  for(const folder of folders){
   for(;;){
    signal?.throwIfAborted();
    try{
-    const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders});
+    const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders,canonical});
     changed+=result.changed;removed+=result.removed;
     if(result.failed)throw Error('VIEWER_MCP_SYNC_FOLDER_PARTIAL');
-    if(folder==='info')for(const row of result.snapshot.files)canonicalHeaders.set(row.path.slice(5),row.sha256);
+    if(folder==='projectMeta'||folder==='info')for(const row of result.snapshot.files){
+     const name=row.path.slice(folder.length+1);
+     if(!canonicalHeaders.has(name))canonicalHeaders.set(name,row.sha256);
+    }
     files.push(...result.snapshot.files);
     break;
    }catch(error){
@@ -125,8 +129,8 @@ export async function pullSpaceToObject(options){
  return {ok:true,written:changed,failed:0,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
   snapshot:{projectId:scope,resources,files,version:await replica.checkpoint()}};
 }
-async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders}){
- const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest});
+async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical}){
+ const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical});
  const fileSlot=shareFileTransferSlot(parallelism);
  let failed=0,removed=0;
  const ngs=async(name,args)=>{

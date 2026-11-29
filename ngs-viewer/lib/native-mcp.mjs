@@ -24,21 +24,22 @@ function toolFor(path,site){
  if(route.pathname==='/api/viewer/manifest'){
   const layout=route.searchParams.get('layout'),folder=route.searchParams.get('folder');
   if(!route.search)return {name:'ngs_viewer_manifest',args:{}};
+  const canonical=route.searchParams.get('projectMeta')==='1',extra=canonical?1:0;
+  const manifest=args=>({name:'ngs_viewer_manifest',args:{...args,...(canonical?{projectMeta:true}:{})}});
   if(layout==='folder-list'){
-   if(route.searchParams.size===1)return {name:'ngs_viewer_manifest',args:{layout}};
-   if(route.searchParams.size===2&&route.searchParams.get('catalogScopes')==='2')
-    return {name:'ngs_viewer_manifest',args:{layout,catalogScopes:2}};
-   if(route.searchParams.size===2&&route.searchParams.get('catalogScopes')==='1')
-    return {name:'ngs_viewer_manifest',args:{layout,catalogScopes:true}};
-   if(route.searchParams.size===2&&route.searchParams.get('motionPresetScopes')==='1')
-    return {name:'ngs_viewer_manifest',args:{layout,motionPresetScopes:true}};
+   if(route.searchParams.size===1+extra)return manifest({layout});
+   if(route.searchParams.size===2+extra&&route.searchParams.get('catalogScopes')==='2')return manifest({layout,catalogScopes:2});
+   if(route.searchParams.size===2+extra&&route.searchParams.get('catalogScopes')==='1')return manifest({layout,catalogScopes:true});
+   if(route.searchParams.size===2+extra&&route.searchParams.get('motionPresetScopes')==='1')return manifest({layout,motionPresetScopes:true});
   }
-  if(layout==='folder'&&route.searchParams.size===2&&folder!==null&&
-     (folder===''||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||nestedCatalogScope(folder)))return {name:'ngs_viewer_manifest',args:{layout,folder}};
+  if(layout==='folder'&&route.searchParams.size===2+extra&&folder!==null&&
+     (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||nestedCatalogScope(folder)))return manifest({layout,folder});
  }
- if(route.pathname==='/api/viewer/file'&&[...route.searchParams.keys()].sort().join(',')==='offset,path,sha256'){
+ const canonical=route.searchParams.get('projectMeta')==='1';
+ if(route.pathname==='/api/viewer/file'&&[...route.searchParams.keys()].sort().join(',')===
+   (canonical?'offset,path,projectMeta,sha256':'offset,path,sha256')){
   const args={path:route.searchParams.get('path'),sha256:route.searchParams.get('sha256'),
-   offset:Number(route.searchParams.get('offset'))};
+   offset:Number(route.searchParams.get('offset')),...(canonical?{projectMeta:true}:{})};
   if(!Number.isSafeInteger(args.offset)||args.offset<0)throw Error('VIEWER_NATIVE_MCP_ROUTE');
   return {name:'ngs_viewer_file_chunk',args};
  }
@@ -82,7 +83,7 @@ export function nativeViewerRemote({origin,accessToken,request=fetch}){
     body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})});
    if(r.status===401&&attempt===0){await r.body?.cancel();continue;}
    if(!r.ok){await r.body?.cancel();return deny(
-     r.status===400&&name==='ngs_viewer_manifest'&&(args.motionPresetScopes===true||[true,2].includes(args.catalogScopes))?400:
+     r.status===400&&name==='ngs_viewer_manifest'&&(args.projectMeta===true||args.motionPresetScopes===true||[true,2].includes(args.catalogScopes))?400:
      [401,403,429].includes(r.status)?r.status:503);}
    if(!r.headers.get('content-type')?.startsWith('application/json')){await r.body?.cancel();return deny();}
    const packet=await readReply(r);
