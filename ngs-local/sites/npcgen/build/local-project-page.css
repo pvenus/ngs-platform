@@ -78,9 +78,11 @@ ul{padding:0;list-style:none}
 /* Original NPC roster/detail hierarchy and planning surface, without its legacy transport. */
 .npc-folder-workspace .catalog-grid,.catalog-roster-workspace .catalog-grid{grid-template-columns:minmax(175px,23%) minmax(0,1fr);gap:12px}
 .catalog-roster-workspace .catalog-list{padding:15px}
-.npc-roster-list{min-height:315px}
+.npc-roster-list{padding:15px;min-height:315px}
 .npc-search-label{display:block;color:var(--muted-foreground);font-size:.78rem;margin:8px 0 3px}
 .npc-search{width:100%;border:1px solid #cbd9ca;border-radius:7px;padding:7px 9px;background:var(--card);font:inherit;font-size:.83rem;color:var(--foreground)}
+.npc-roster-list ul{max-height:56vh;overflow:auto}
+.catalog-roster-workspace .catalog-list ul ul{max-height:none;overflow:visible}
 /* A single common scroller reserves the same width in both rosters. */
 .catalog-roster-workspace .catalog-list>#workspace-items{max-height:56vh;overflow:auto;scrollbar-gutter:stable}
 .npc-roster-list li.npc-roster-group{margin:12px 0 0}
@@ -126,7 +128,7 @@ ul{padding:0;list-style:none}
 .npc-frame-position{margin-left:auto;font-size:.78rem;color:var(--muted-foreground)}
 .npc-media-heading{padding:4px 0 8px;color:var(--primary);font-size:.95rem}
 @media(max-width:860px){.npc-folder-workspace .catalog-grid,.catalog-roster-workspace .catalog-grid{grid-template-columns:minmax(140px,25%) minmax(0,1fr)}}
-@media(max-width:690px){.npc-roster-list{min-height:0}.catalog-roster-workspace .catalog-list>#workspace-items{max-height:36vh}.npc-tab-panel{padding:10px}.npc-planning-layout{display:block}.npc-planning-nav{border-right:0;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;align-items:center}.npc-planning-page{padding:12px}}
+@media(max-width:690px){.npc-roster-list{min-height:0}.npc-roster-list ul{max-height:36vh}.catalog-roster-workspace .catalog-list>#workspace-items{max-height:36vh}.npc-tab-panel{padding:10px}.npc-planning-layout{display:block}.npc-planning-nav{border-right:0;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;align-items:center}.npc-planning-page{padding:12px}}
 .npc-traits-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}
 .npc-traits-card{padding:11px 13px;border:1px solid var(--border);border-radius:9px;background:#faf9f2;min-width:0;overflow-wrap:anywhere}
 .npc-traits-card h4{margin:0 0 8px;color:var(--primary);font-size:.94rem}
