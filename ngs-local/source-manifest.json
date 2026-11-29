@@ -188,6 +188,7 @@
     "sites/npcgen/tests/spirit-manifestation.mjs": "9ff871e28641e9225f1b7cc68f967b57a1c098f2ca48b33387d80ffa2fdd20b1",
     "sites/npcgen/tests/title-sfx.mjs": "b132915a52f6dc9056c0b4c8a19e79ab8145375b925c04dbd652260975ebc159",
     "sites/npcgen/tests/title-workspace.mjs": "312ad78ffbe8a1b280e2930809c0bce24a47502c355dac198935dc13f14695de",
+    "sites/npcgen/tests/ui-folder-catalog.mjs": "7ade44b3a91641f72a7a6636a4d2b78cb7040534ecc2c41ff938b3813d364732",
     "sites/npcgen/tests/ui-workspace.mjs": "b02310f2fbf324f3d8276bfa48c49f09800315927982417737ed428bde58998d",
     "sites/npcgen/tests/well-assembly.mjs": "e793a64b0d6120beaf5aa3453a441dd08a5fbf7ac8887bc84362c5f6045b8be3",
     "sites/npcgen/tests/workspace-storage-boundary.mjs": "670e32380fdc50d2d93ed6e369b94fb0f3fb2aff0c0dfc2236196c13af4f012c"
