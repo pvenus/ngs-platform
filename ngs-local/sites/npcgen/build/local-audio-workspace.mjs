@@ -708,7 +708,7 @@ function ttsVoiceCreate({detail,signal,submit,status,onAccepted,loadNpcs}){
   create.type='submit';create.disabled=true;close.type='button';notice.setAttribute('role','status');
   intent.placeholder='예: 낮고 단호하게 시작, 질문 뒤에 한 박자 쉬고, 끝은 따뜻하게.';
   form.append(node('h3','','NPC 기준 목소리 생성'),field('NPC',npcs),field('음성 이름',label),field('목소리·감정 연기 요청',intent),
-   node('p','meta','선택한 NPC의 최신 기획을 기본으로 읽습니다. 아래 대본은 모든 기준 목소리에 공통으로 사용합니다.'),
+   node('p','meta','선택한 NPC의 최신 기획을 기본으로 읽습니다. 아래는 공통 시작 대본입니다. 생성할 때 Codex가 연기 지시를 붙이고 대사를 다듬을 수 있습니다.'),
    node('blockquote','',ttsVoiceSample),notice,create,close);
   dialog.append(form);detail.append(dialog);dialog.showModal();
   dialog.addEventListener('close',()=>{opened=null;dialog.remove();},{once:true});

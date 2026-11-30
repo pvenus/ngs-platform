@@ -50,7 +50,7 @@
     "sites/npcgen/build/folder-mcp-client.mjs": "8ce8c23d7b01343af5ba832a03c56042efd17e6958435e215a40d4688594e17e",
     "sites/npcgen/build/folder-mcp-loopback.mjs": "0c9fd8fb0738c2d7d04be604e20ebd394df77dbcf0fed714ad14198961b3a35e",
     "sites/npcgen/build/local-audio-results.mjs": "e157abb47bee16e6c74bba4d20b8665ba0f526e7e41777effd2df9a4cdba6de4",
-    "sites/npcgen/build/local-audio-workspace.mjs": "15a1c10dc96189c817cdf9fd9a542fe4c20a6a2597d45914673b0e84e0b49f4a",
+    "sites/npcgen/build/local-audio-workspace.mjs": "34e5c04d6771fd062bdfed902dbaeedf3c6737d7ae5d45cd3a03ec7db534b35d",
     "sites/npcgen/build/local-concept-category-contract.mjs": "aa00aa854f65063065174404c233994ab2a51f595f2e9dee1dcaf157ce9a3c9f",
     "sites/npcgen/build/local-concept-category-ui.mjs": "0f986c1639f0668c71733cbc38836790516cafb5f22793ca33c51a4ba4ae0e34",
     "sites/npcgen/build/local-miniflare-app.mjs": "39691649498c49fb0eccf6186a4ccf9733bfab50f8907dbe900b806d770641d9",
