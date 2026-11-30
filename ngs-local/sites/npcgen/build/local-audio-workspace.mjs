@@ -8,6 +8,15 @@ export function validAudioEffectPayload(v){
   v.schemaVersion===audioEffectSchema&&v.projectId==='binari'&&validText(v.title,120,/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u)&&validText(v.prompt,2000,/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u)&&
   Number.isFinite(v.durationSeconds)&&v.durationSeconds>=.25&&v.durationSeconds<=8;
 }
+export const ttsVoiceType='audio.tts.voice.generate',ttsVoiceSchema='ngs.audio-tts-voice.v1';
+export const ttsVoiceSample='쉿, 잠깐. 저 문 너머에서 들었느냐? … 괜찮다. 내 손을 잡아라. 내가 먼저 가마.';
+export function validTtsVoicePayload(v){
+ const text=(x,n)=>typeof x==='string'&&x.isWellFormed()&&x.trim()===x&&x.normalize('NFC')===x&&x.length>0&&
+  !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(x)&&new TextEncoder().encode(x).length<=n;
+ return !!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='label,npcId,projectId,schemaVersion,voiceDirection'&&
+  v.projectId==='binari'&&v.schemaVersion===ttsVoiceSchema&&typeof v.npcId==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u.test(v.npcId)&&
+  text(v.label,160)&&text(v.voiceDirection,3200);
+}
 const audioRequestType='audio.generate',schemaVersion='ngs.audio-generate.v1';
 export const audioSeparationType='audio.separate',audioSeparationSchema='ngs.audio-separate.v1';
 const officialAudioId=/^request\.official\.[a-f0-9]{64}$/u;
@@ -685,6 +694,51 @@ function effectCreate({detail,signal,submit,status,onAccepted}){
  return add;
 }
 
+function ttsVoiceCreate({detail,signal,submit,status,onAccepted,loadNpcs}){
+ const add=node('button');add.type='button';add.disabled=typeof submit!=='function'||typeof loadNpcs!=='function';
+ if(add.disabled){add.title='로컬 TTS 생성 워커가 준비되지 않았습니다.';return add;}
+ let opened=null;
+ add.addEventListener('click',async()=>{
+  if(opened||signal.aborted)return;
+  const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta'),
+   npcs=node('select'),label=node('input'),intent=node('textarea'),
+   create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
+  const field=(text,input)=>{const l=node('label','prop-form-field',text);l.append(input);return l;};
+  npcs.required=label.required=intent.required=true;label.maxLength=160;intent.maxLength=2000;intent.rows=5;
+  create.type='submit';create.disabled=true;close.type='button';notice.setAttribute('role','status');
+  intent.placeholder='예: 낮고 단호하게 시작, 질문 뒤에 한 박자 쉬고, 끝은 따뜻하게.';
+  form.append(node('h3','','NPC 기준 목소리 생성'),field('NPC',npcs),field('음성 이름',label),field('목소리·감정 연기 요청',intent),
+   node('p','meta','선택한 NPC의 최신 기획을 기본으로 읽습니다. 아래 대본은 모든 기준 목소리에 공통으로 사용합니다.'),
+   node('blockquote','',ttsVoiceSample),notice,create,close);
+  dialog.append(form);detail.append(dialog);dialog.showModal();
+  dialog.addEventListener('close',()=>{opened=null;dialog.remove();},{once:true});
+  close.addEventListener('click',()=>dialog.close(),{signal});
+  const intake=createAudioIntake(submit,{requestType:ttsVoiceType});
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();if(create.disabled)return;
+   const payload={npcId:npcs.value,label:label.value.trim().normalize('NFC'),voiceDirection:intent.value.trim().normalize('NFC'),
+    schemaVersion:ttsVoiceSchema,projectId:'binari'};
+   if(!intake.uncertain&&!validTtsVoicePayload(payload)){notice.textContent='NPC를 선택하고 이름과 목소리 요청을 입력해 주세요.';return;}
+   create.disabled=close.disabled=true;
+   try{const receipt=await intake.send(()=>payload);
+    if(receipt&&!signal.aborted){status.textContent='기준 목소리 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}}
+   catch(error){if(!signal.aborted){notice.textContent=error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';npcs.disabled=label.disabled=intent.disabled=intake.uncertain;}}
+   finally{create.disabled=close.disabled=false;}
+  },{signal});
+  try{
+   const rows=await loadNpcs();
+   if(signal.aborted||opened!==dialog)return;
+   const first=node('option','','NPC를 선택하세요.');first.value='';npcs.append(first);
+   for(const row of rows){const option=node('option','',row.name);option.value=row.id;npcs.append(option);}
+   npcs.addEventListener('change',()=>{const row=rows.find(x=>x.id===npcs.value);
+    if(row&&!label.value.trim())label.value=row.name+' · 기준 목소리';},{signal});
+   create.disabled=!rows.length;if(!rows.length)notice.textContent='등록된 NPC가 없습니다.';npcs.focus();
+  }catch{if(!signal.aborted&&opened===dialog)notice.textContent='NPC 목록을 읽지 못했습니다.';}
+ },{signal});
+ signal.addEventListener('abort',()=>opened?.close(),{once:true});
+ return add;
+}
+
 const libraryLabels={bgm:'BGM',effect:'효과음',tts:'TTS'};
 const resourceId=/^(?:request\.official|audio\.import)\.[a-f0-9]{64}$/u;
 export function normalizeAudioCatalogArea(area,kind){
@@ -728,14 +782,13 @@ export async function readAudioCatalogRows({kind,request,signal}){
 }
 
 export async function mountAudioCatalog({kind,items,detail,tools,item,request,submit,navigate,signal,loadConcepts,
- allowFullLength,allowSeparation,deleteFolder,onAccepted,autoRefreshSeconds=60}){
+ allowFullLength,allowSeparation,deleteFolder,onAccepted,ttsVoiceEnabled=false,loadNpcs,autoRefreshSeconds=60}){
  const name=libraryLabels[kind],state=node('p','meta'),surface=node('section','audio-catalog-detail');
  state.setAttribute('role','status');detail.replaceChildren(surface,state);
  const accepted=new Set(),deleteIntakes=new Map();let rows=[],reading=null,rendered=null,selected=item;
  const createButton=kind==='bgm'
   ?mountAudioWorkspace({items,detail,signal,submit,loadConcepts,allowFullLength,onAccepted,rosterCreate:true})
-  :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):node('button');
- if(kind==='tts'){createButton.type='button';createButton.disabled=true;createButton.title='TTS 생성은 아직 지원하지 않습니다.';}
+  :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):ttsVoiceCreate({detail,signal,submit:ttsVoiceEnabled?submit:undefined,status:state,onAccepted,loadNpcs});
  const canDelete=({id,expected})=>!accepted.has(id)&&(deleteFolder?Boolean(expected):kind==='bgm'&&Boolean(submit)&&officialAudioId.test(id));
  async function remove(row){
   if(!canDelete(row))throw Error('AUDIO_DELETE_UNAVAILABLE');
@@ -787,13 +840,14 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
   if(identity===rendered&&surface.childNodes.length)return;
   rendered=identity;
   if(!row){
-   surface.replaceChildren(node('p','meta',kind==='tts'&&!rows.length?'게시된 TTS가 없습니다. TTS 생성은 아직 지원하지 않습니다.':'목록에서 '+name+' 항목을 선택해 주세요.'));
+   surface.replaceChildren(node('p','meta',kind==='tts'&&!rows.length?'게시된 TTS가 없습니다.':'목록에서 '+name+' 항목을 선택해 주세요.'));
    return;
   }
   const player=node('audio');player.controls=true;player.preload='none';player.src=row.url;
   player.setAttribute('aria-label',row.title+' 재생');
   const download=node('a','prop-control','WAV 다운로드');download.href=row.url;download.download=row.title+'.wav';
   surface.replaceChildren(node('h3','',row.title),node('p','meta',formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':'')),player,download);
+  if(kind==='tts'&&typeof row.referenceText==='string')surface.append(node('blockquote','',row.referenceText));
   const pin=kind==='bgm'&&allowSeparation&&submit?audioSeparationSource(row):null;
   if(pin&&!row.separated){
    const separation=node('button','prop-control','반주 만들기'),intake=createAudioIntake(submit,{requestType:audioSeparationType});

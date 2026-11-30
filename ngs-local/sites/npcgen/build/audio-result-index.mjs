@@ -210,3 +210,18 @@ export function createAudioResultIndex(db){
  }
  return {publish,remove,backfill,read};
 }
+
+export function audioTtsVoiceSummary(meta,id){
+ const a=meta?.audio,hash=v=>typeof v==='string'&&sha.test(v);
+ if(!audioOfficialId.test(id)||meta?.schemaVersion!=='ngs.audio-tts-voice-result.v1'||meta.projectId!=='binari'||meta.kind!=='tts'||
+  meta.ttsKind!=='voice'||meta.officialRequestId!==id||meta.language!=='ko'||!sourceId.test(meta.npcId??'')||
+  !hash(meta.payloadSha256)||!hash(meta.planningSha256)||meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,'tts_voice_generate']))||
+  !fits(meta.generatedAt,1,Number.MAX_SAFE_INTEGER)||typeof meta.title!=='string'||!meta.title.trim()||new TextEncoder().encode(meta.title).length>160||
+  typeof meta.referenceText!=='string'||!meta.referenceText.trim()||new TextEncoder().encode(meta.referenceText).length>3200||
+  a?.path!=='audio.wav'||a.mimeType!=='audio/wav'||a.channels!==1||a.bitsPerSample!==16||
+  !hash(a.sha256)||!fits(a.bytes,46,4*1024*1024)||!fits(a.sampleRate,8000,96000)||!fits(a.frames,1,60*a.sampleRate)||
+  a.bytes!==44+a.frames*2||a.durationSeconds!==a.frames/a.sampleRate||a.durationSeconds<.25)return null;
+ return {id,title:meta.title,npcId:meta.npcId,referenceText:meta.referenceText,sha256:a.sha256,bytes:a.bytes,
+  durationSeconds:a.durationSeconds,generatedAt:meta.generatedAt,
+  url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',kind:'tts',id,sha256:a.sha256})};
+}

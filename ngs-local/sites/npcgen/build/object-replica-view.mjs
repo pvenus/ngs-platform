@@ -1,4 +1,4 @@
-import {audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
+import {audioTtsVoiceSummary,audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
 const projectId='binari',icon='/api/project-folders/icon',audio='/api/audio-workspace';
@@ -128,11 +128,33 @@ async function effectRecord(replica,id,onlyRoot){
  }
  return null;
 }
+async function ttsVoiceRecord(replica,id){
+ const wav='tts/'+id+'/audio.wav';
+ const a=audioTtsVoiceSummary(await recordObject(replica,'tts/'+id+'/metadata.json'),id);
+ return a?{a,wav}:null;
+}
 export async function playlist(replica,query){
  const kind=query.get('kind');
  if(!['effect','tts'].includes(kind))return replica.audioIndex(audioIndexQuery(query));
  need(exactKeys(query,'kind,projectId')&&query.get('projectId')===projectId,400,'AUDIO_RESULT_INPUT_INVALID');
- if(kind==='tts')return {projectId,results:[]}; // No admitted TTS publication contract yet.
+ if(kind==='tts'){
+  const index=await recordObject(replica,'tts/meta/content.json',2*1024*1024);
+  if(!index)return {projectId,results:[]};
+  need(index.schemaVersion==='ngs.audio-folder-catalog.v1'&&index.kind==='tts'&&Array.isArray(index.itemIds)&&
+   index.itemIds.every(id=>typeof id==='string'&&audioOfficialId.test(id)&&digest(index.entries?.[id]?.sha256)),
+   503,'AUDIO_RESULT_UNAVAILABLE');
+  const rows=[];
+  for(let i=0;i<index.itemIds.length;i+=12){
+   const batch=await Promise.all(index.itemIds.slice(i,i+12).map(async id=>{
+    const head=await replica.head('tts/'+id+'/metadata.json');
+    if(head?.customMetadata?.sha256!==index.entries[id].sha256)return null;
+    const row=await ttsVoiceRecord(replica,id);
+    return row&&proof(await replica.head(row.wav),row.a.sha256,row.a.bytes)?row.a:null;
+   }));
+   rows.push(...batch.filter(Boolean));
+  }
+  return {projectId,results:rows.sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))};
+ }
  const indexed=new Map();
  for(const root of effectRoots){
   const listings=await replica.list(root);
@@ -210,10 +232,10 @@ function rangeOf(value,size){
 }
 export async function audioFile(request,replica,q){
  const id=q.get('id'),sha256=q.get('sha256');
- const effect=q.get('kind')==='effect';
- need(q.get('projectId')===projectId&&exactKeys(q,effect?'id,kind,projectId,sha256':'id,projectId,sha256')&&
-  (effect?audioOfficialId.test(id):isAudioResourceId(id))&&digest(sha256),400,'AUDIO_RESULT_INPUT_INVALID');
- const row=effect?await effectRecord(replica,id):await audioRecord(replica,id,sha256);
+ const effect=q.get('kind')==='effect',tts=q.get('kind')==='tts';
+ need(q.get('projectId')===projectId&&exactKeys(q,effect||tts?'id,kind,projectId,sha256':'id,projectId,sha256')&&
+  (effect||tts?audioOfficialId.test(id):isAudioResourceId(id))&&digest(sha256),400,'AUDIO_RESULT_INPUT_INVALID');
+ const row=tts?await ttsVoiceRecord(replica,id):effect?await effectRecord(replica,id):await audioRecord(replica,id,sha256);
  if(!row||row.a.sha256!==sha256)missingAudio();
  const file=await replica.head(row.wav),size=row.a.bytes;
  if(!proof(file,sha256,size))missingAudio();

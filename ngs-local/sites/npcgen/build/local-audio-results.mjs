@@ -1,5 +1,5 @@
 /** Read the active PDS replica only. No request, worker, or archive access. */
-import {audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
+import {audioTtsVoiceSummary,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 import {createHash} from 'node:crypto';
 import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
@@ -53,7 +53,27 @@ function userResult({meta,a,separated,manual}){
 export function localAudioResults({root,query,authorize}){
  const projectId=query.get('projectId'),id=query.get('id'),digest=query.get('sha256'),keys=[...query.keys()].sort().join(',');
  const kind=query.get('kind'),effect=kind==='effect';
- if(kind==='tts'&&keys==='kind,projectId'){authorize(projectId);if(projectId!=='binari')throw missing();return {json:{projectId,results:[]}};}
+ if(kind==='tts'){
+  if(projectId!=='binari'||keys!==(id===null?'kind,projectId':'id,kind,projectId,sha256')||
+     id!==null&&(!audioOfficialId.test(id)||!sha.test(digest??'')))throw invalid();
+  authorize(projectId);
+  const project=fs.safeDirectory(root,projectId),idx=project&&fs.readObject(project,'tts/meta/content.json');
+  const read=id=>{
+   if(!sha.test(idx?.entries?.[id]?.sha256??''))return null;
+   const meta=fs.readBytes(project,'tts/'+id+'/metadata.json',64*1024);
+   if(!meta||hash(meta)!==idx.entries[id].sha256)return null;
+   return audioTtsVoiceSummary(JSON.parse(meta),id);
+  };
+  if(id!==null){
+   const row=read(id);if(!row||row.sha256!==digest)throw missing();
+   const bytes=fs.readBytes(project,'tts/'+id+'/audio.wav',row.bytes);
+   if(!bytes||bytes.length!==row.bytes||hash(bytes)!==digest)throw unavailable();
+   return {bytes,mime:'audio/wav'};
+  }
+  const items=idx?.schemaVersion==='ngs.audio-folder-catalog.v1'&&idx.kind==='tts'&&Array.isArray(idx.itemIds)?idx.itemIds:[];
+  const results=items.filter(id=>typeof id==='string'&&audioOfficialId.test(id)).map(read).filter(Boolean);
+  return {json:{projectId,results:results.sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))}};
+ }
  if(!projectId||keys!==(effect?(id===null?'kind,projectId':'id,kind,projectId,sha256'):(id===null?'projectId':'id,projectId,sha256'))||
     id!==null&&(!(effect?audioOfficialId.test(id):isAudioResourceId(id))||typeof digest!=='string'||!sha.test(digest)))throw invalid();
  authorize(projectId);
