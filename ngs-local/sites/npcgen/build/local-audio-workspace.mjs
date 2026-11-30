@@ -695,9 +695,9 @@ function effectCreate({detail,signal,submit,status,onAccepted}){
  return add;
 }
 
-function ttsVoiceCreate({detail,signal,submit,status,onAccepted,loadNpcs}){
+function ttsVoiceCreate({detail,signal,submit,status,onAccepted,loadNpcs,unavailableReason}){
  const add=node('button');add.type='button';add.disabled=typeof submit!=='function'||typeof loadNpcs!=='function';
- if(add.disabled){add.title='로컬 TTS 생성 워커가 준비되지 않았습니다.';return add;}
+ if(add.disabled){add.title=unavailableReason??'TTS 생성 기능이 준비되지 않았습니다.';return add;}
  let opened=null;
  add.addEventListener('click',async()=>{
   if(opened||signal.aborted)return;
@@ -789,7 +789,8 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
  const accepted=new Set(),deleteIntakes=new Map();let rows=[],reading=null,rendered=null,selected=item;
  const createButton=kind==='bgm'
   ?mountAudioWorkspace({items,detail,signal,submit,loadConcepts,allowFullLength,onAccepted,rosterCreate:true})
-  :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):ttsVoiceCreate({detail,signal,submit:ttsVoiceEnabled?submit:undefined,status:state,onAccepted,loadNpcs});
+  :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):ttsVoiceCreate({detail,signal,submit:ttsVoiceEnabled?submit:undefined,status:state,onAccepted,loadNpcs,
+   unavailableReason:!submit?'정식 요청 연결이 필요합니다.':undefined});
  const canDelete=({id,expected})=>!accepted.has(id)&&(deleteFolder?Boolean(expected):kind==='bgm'&&Boolean(submit)&&officialAudioId.test(id));
  async function remove(row){
   if(!canDelete(row))throw Error('AUDIO_DELETE_UNAVAILABLE');

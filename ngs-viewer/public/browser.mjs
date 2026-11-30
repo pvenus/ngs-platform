@@ -10,6 +10,7 @@ const storageKey='ngs-viewer.bridge-nonce.v1';
 const port=Number(location.port)||config.port||5281;
 let nonce=sessionStorage.getItem(storageKey),popup,ready=false,booted=false,syncing=false,timer=null,deadline;
 let reset=Promise.resolve();
+const sessionChanged=()=>{if(booted)window.dispatchEvent(new Event('ngs-session-changed'));};
 const startUi=async()=>{if(!booted){booted=true;await import('/local-project-page.js');}};
 const pending=new Map();
 function update(text){if(status.textContent!==text)status.textContent=text;}
@@ -81,6 +82,7 @@ window.addEventListener('message',event=>{
  if(event.data.type===types.response&&popup)pending.get(event.data.id)?.deliver(event.data);
  if(event.data.type!==types.ready||ready)return;
  popup=event.source; ready=true; sync.disabled=false;clearTimeout(deadline);
+ if(modern)sessionChanged();
  void refresh();
 });
 
@@ -101,8 +103,10 @@ window.fetch=async (input,init)=>{
 };
 
 connect.addEventListener('click',()=>{
+ const wasReady=ready;
  rejectAll('VIEWER_SPACE_LINK_CHANGED');ready=false;sync.disabled=true;
  reset=local('disconnect',{}).catch(()=>{});
+ if(modern&&wasReady)sessionChanged();
  nonce=random();sessionStorage.setItem(storageKey,nonce);
  popup=window.open(space+'/viewer/bridge#'+nonce+'.'+port,'ngs-viewer-space-'+port,'popup,width=540,height=620');
  if(!popup){update('팝업이 차단됐어요. 팝업을 허용한 뒤 다시 연결하세요.');return;}
@@ -129,9 +133,11 @@ async function relay(id,job){
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const schedule=()=>{timer=setTimeout(()=>void refresh(),modern?300_000:60_000);};
 function detach(revoked=false){
+ const wasReady=ready;
  ready=false;popup=null;sync.disabled=true;clearTimeout(timer);
  rejectAll('VIEWER_SPACE_LINK_REQUIRED');
  reset=local(revoked?'disconnect':'sync/detach',{}).catch(()=>{});
+ if(wasReady)void reset.then(()=>{if(!ready)sessionChanged();});
  update(revoked?'Space 로그인이나 팀 권한을 다시 확인해 주세요.':'Space 연결 창이 닫혔어요. 기존 로컬 사본은 볼 수 있고 새 동기화·요청은 다시 연결하면 됩니다.');
 }
 if(modern){

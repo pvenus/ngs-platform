@@ -4,11 +4,11 @@ import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
-test('approved Space popup receives only the native request envelope and returns exact reply',async()=>{
+for(const committed of [false,true])test('approved Space popup relays requests and refreshes previously mounted sessions (cached '+committed+')',async()=>{
  const code=(await readFile(new URL('../public/browser.mjs',import.meta.url),'utf8'))
   .replaceAll("await import('/local-project-page.js')","boot()");
  const local='http://127.0.0.1:5281',space='https://fixture.binari.chatgpt.site';
- const events=new Map(),buttons=new Map(),status={textContent:''},store=new Map(),sent=[],localWrites=[];
+ const events=new Map(),buttons=new Map(),status={textContent:''},store=new Map(),sent=[],localWrites=[],sessionChanges=[];
  const queuePayload={requestType:'fixture.create',idempotencyKey:'viewer-test:1',payload:{projectId:'binari'}};
  const bridge={
   closed:false,
@@ -23,6 +23,7 @@ test('approved Space popup receives only the native request envelope and returns
     events.get('message')({origin:space,data:response,source:bridge});
    };
    if(msg.path==='/api/viewer/manifest')return deliver(200,{projectId:'binari',files:[],resources:['project']});
+   if(msg.path==='/__npcgen_session')return deliver(200,{requestWritable:true,ttsVoiceEnabled:true});
    assert.equal(msg.path,'/api/requests');assert.equal(msg.method,'POST');
    assert.deepEqual(JSON.parse(msg.body),queuePayload);
    assert.equal(msg.headers['x-npcgen-csrf'],'0'.repeat(64));
@@ -32,7 +33,8 @@ test('approved Space popup receives only the native request envelope and returns
  let polled=0;
  const window={
   fetch:async(path,params)=>{
-   if(path==='/__viewer/config')return Response.json({backend:'browser',spaceOrigin:space,guardKey:'f'.repeat(64)});
+   if(path==='/__viewer/config')return Response.json({backend:'browser',committed,spaceOrigin:space,guardKey:'f'.repeat(64)});
+   if(path==='/__viewer/local-session')return Response.json({requestWritable:false});
    localWrites.push(path);assert.equal(params.headers['x-ngs-viewer-key'],'f'.repeat(64));
    if(path==='/__viewer/sync/start')return Response.json({id:'abc'},{status:202});
    if(path==='/__viewer/sync/poll')return Response.json(++polled===1?{state:'running',jobs:[{id:'j1',path:'/api/viewer/manifest'}]}:{state:'completed',result:{files:0,changed:0,removed:0}});
@@ -40,24 +42,32 @@ test('approved Space popup receives only the native request envelope and returns
    assert.equal(path,'/__viewer/disconnect');return Response.json({ok:true});
   },
   addEventListener:(name,fn)=>events.set(name,fn),
+  dispatchEvent(event){assert.equal(event.type,'ngs-session-changed');sessionChanges.push(window.fetch('/__npcgen_session').then(r=>r.json()));},
   open(url){assert.match(url,/\/viewer\/bridge#[a-f0-9]{64}\.5281$/);return bridge;},
  };
  let started;
+ let done;
  const booted=new Promise(resolve=>{started=resolve;});
+ const syncFinished=new Promise(resolve=>{done=resolve;});
+ Object.defineProperty(status,'textContent',{set(value){this.value=value;if(value.includes('파일 0개'))done();},get(){return this.value;}});
  await runInNewContext('(async()=>{'+code+'})()',{
-  ArrayBuffer,performance,crypto,URL,URLSearchParams,Response,Error,location:{origin:local},window,
+  ArrayBuffer,performance,crypto,URL,URLSearchParams,Response,Error,Event,location:{origin:local},window,
   setTimeout:(cb,ms)=>ms===1000||ms>=20_000?0:setTimeout(cb,ms),clearTimeout,
   Request:class extends Request{constructor(input,init){super(new URL(input,local),init);}},
   sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   document:{querySelector:selector=>selector==='#viewer-state'?status:
    {addEventListener:(name,fn)=>buttons.set(selector+name,fn)}},boot:started,
  });
+ if(committed){await booted;assert.deepEqual(await (await window.fetch('/__npcgen_session')).json(),{requestWritable:false});}
  buttons.get('#viewer-linkclick')();
  const nonce=store.get('ngs-viewer.bridge-nonce.v1');
  events.get('message')({origin:'https://evil.example',source:bridge,data:{type:'ngs-viewer.ready.v1',nonce}});
  assert.equal(sent.length,0);
  events.get('message')({origin:space,source:bridge,data:{type:'ngs-viewer.ready.v1',nonce}});
- await booted;
+ events.get('message')({origin:space,source:bridge,data:{type:'ngs-viewer.ready.v1',nonce}});
+ if(committed)assert.deepEqual(await Promise.all(sessionChanges),[{requestWritable:true,ttsVoiceEnabled:true}]);
+ else assert.deepEqual(sessionChanges,[]);
+ await booted;await syncFinished;
  assert.match(status.textContent,/로컬 R2\/D1 파일 0개/);
  const result=await window.fetch('/api/requests',{method:'POST',
   headers:{'Content-Type':'application/json','X-NPCGen-Csrf':'0'.repeat(64),'X-NPCGen-Frontend-Context':'space.'+'0'.repeat(64)},

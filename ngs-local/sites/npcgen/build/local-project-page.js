@@ -918,4 +918,6 @@ function route(){
 document.querySelector('#reload').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)route();});
 window.addEventListener('pagehide',()=>run?.abort());
+// A connected client can establish or lose a write session after showing a cached copy.
+window.addEventListener('ngs-session-changed',route);
 route();
