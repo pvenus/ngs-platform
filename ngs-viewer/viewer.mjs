@@ -67,16 +67,24 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  const assets=viewerAssets(), guardKey=randomBytes(32).toString('hex'), validKey=comparator(guardKey);
  const receiver=storage??mirror??await openMirror(root);
  const replica=storage?.replica;
- let snapshot=null;
+ const snapshots=storage?.snapshots;
+ let snapshot=await snapshots?.read(origin)??null;
+ const clearSnapshot=()=>{snapshot=null;snapshots?.clear();};
+ const commitSnapshot=value=>{
+  if(!value){clearSnapshot();return;}
+  // A temporary save error should not discard the complete in-memory projection.
+  try{snapshots?.save(origin,value);}catch{/* Cold start falls back to Space. */}
+  snapshot=value;
+ };
  const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,categoryGapMs:browserCategoryGapMs,
-  onFinish:value=>{snapshot=replica?value.snapshot:receiver.snapshot();},onAccessLost:()=>{snapshot=null;},
-  onManifest:manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))snapshot=null;}});
+  onFinish:value=>commitSnapshot(replica?value.snapshot:receiver.snapshot()),onAccessLost:clearSnapshot,
+  onManifest:manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))clearSnapshot();}});
  const browser=Boolean(sync&&replica);
  let state={state:'waiting'}, updating=false, submissions=0, lease=null, pauseId=null, pauseConfirmed=false;
  const releasePause=()=>{clearTimeout(lease);updating=false;pauseId=null;pauseConfirmed=false;(background??sync)?.resume();};
  const armPauseLease=()=>{clearTimeout(lease);lease=setTimeout(releasePause,120_000);lease.unref();};
  const background=codexClient&&backgroundViewerSync({mirror:receiver,replica,remote:codexViewerRemote({origin,client:codexClient}),
-  onSnapshot:v=>{snapshot=v;},onState:v=>{state=v;}});
+  onSnapshot:commitSnapshot,onState:v=>{state=v;}});
 
  const server=createServer(async(req,res)=>{
   for(const [k,v] of Object.entries(sourceHeaders))res.setHeader(k,v);
@@ -186,7 +194,7 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
      return json(200,sync.respond(q.get('id'),q.get('job'),{status,bytes,
       fileSize:req.headers['x-ngs-file-size'],fileSha256:req.headers['x-ngs-file-sha256'],fileOffset:req.headers['x-ngs-file-offset']}));
     }
-    if(path==='/__viewer/disconnect'&&!url.search){await jsonBody(req);await sync.close();snapshot=null;return json(200,{ok:true});}
+    if(path==='/__viewer/disconnect'&&!url.search){await jsonBody(req);await sync.close();clearSnapshot();return json(200,{ok:true});}
     if(browser&&path==='/__viewer/sync/detach'&&!url.search){await jsonBody(req);await sync.close();return json(200,{ok:true});}
     throw fault('NOT_FOUND',404);
    }

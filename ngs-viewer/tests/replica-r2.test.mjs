@@ -293,23 +293,31 @@ test('R2 Viewer rests between top-level folders, then waits five minutes after a
  assert.equal(timers.at(-1).ms,300_000);
 });
 
-test('browser connection verifies modern folder snapshots on real local R2, detaches without deleting data, and invalidates revoked access',{skip:!installed},async t=>{
+test('browser verifies and restores only a completed R2 snapshot across restart; revocation clears it without deleting files',{skip:!installed},async t=>{
  const {createViewer,binariSpace}=await import('../viewer.mjs');
  const {checkedRelay,relayFetch}=await import('../../space-hosting/overlay/build/space-viewer-bridge.mjs');
  const {spaceViewerResponse}=await import('../../space-hosting/overlay/build/space-viewer-export.mjs');
  const disk=await mkdtemp(join(await realpath(tmpdir()),'viewer-browser-private-'));
- const root=join(disk,'replica'),storage=await openViewerReplica(root,{create:true});
- let closed;
- const released=new Promise(resolve=>{closed=resolve;});
- const server=await createViewer({root,storage:{...storage,async close(){try{await storage.close();}finally{closed();}}},browserCategoryGapMs:0});
- await new Promise((resolve,reject)=>server.listen(0,'127.0.0.1',resolve).once('error',reject));
- t.after(async()=>{await new Promise(resolve=>server.close(resolve));await released;await rm(disk,{recursive:true,force:true});});
- const origin='http://127.0.0.1:'+server.address().port;
+ const root=join(disk,'replica');
+ let storage,server,released,origin,conf;
+ const startViewer=async()=>{
+  storage=await openViewerReplica(root,{create:true});
+  const opened=storage;
+  let closed;
+  released=new Promise(resolve=>{closed=resolve;});
+  server=await createViewer({root,storage:{...opened,async close(){try{await opened.close();}finally{closed();}}},browserCategoryGapMs:0});
+  await new Promise((resolve,reject)=>server.listen(0,'127.0.0.1',resolve).once('error',reject));
+  origin='http://127.0.0.1:'+server.address().port;
+  conf=await (await local('/__viewer/config')).json();
+ };
+ const stopViewer=async()=>{const live=server;server=null;await new Promise(resolve=>live.close(resolve));await released;};
  const local=(path,init)=>fetch(origin+path,init);
- const conf=await (await local('/__viewer/config')).json();
- assert.equal(conf.backend,'browser');
  const p=(action,value,extra={})=>local('/__viewer/'+action,{method:'POST',headers:{Origin:origin,'x-ngs-viewer-key':conf.guardKey,
   'Content-Type':'application/json',...extra},body:value instanceof Uint8Array?value:JSON.stringify(value)});
+ t.after(async()=>{try{if(server)await stopViewer();}finally{await rm(disk,{recursive:true,force:true});}});
+ await startViewer();
+ assert.equal(conf.backend,'browser');assert.equal(conf.committed,false);
+ assert.equal((await local('/api/project-folders')).status,503);
  const source=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')],['npcs/npc.a/metadata.json',Buffer.from('{"id":"npc.a"}')]]);
  const file=key=>{const b=source.get(key);return b?{size:b.length,etag:digest(b),customMetadata:{sha256:digest(b)}}:null;};
  const actor={'oai-authenticated-user-id':'team-fixture','oai-authenticated-user-email':'team@example.test'};
@@ -367,8 +375,20 @@ test('browser connection verifies modern folder snapshots on real local R2, deta
  assert.equal((await local('/api/project-folders')).status,200);
  assert.equal((await (await local('/__viewer/local-session')).json()).requestWritable,false);
  assert.equal((await local('/api/requests',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})).status,404);
+ const trafficBeforeRestart=seen.length;
+ await stopViewer();await startViewer();
+ assert.equal(conf.committed,true);
+ assert.deepEqual(await (await local('/__viewer/status')).json(),{state:'waiting',committed:true});
+ assert.equal((await (await local('/api/project-folders')).json()).projects[0].name,'비나리');
+ assert.equal((await (await local('/__viewer/local-session')).json()).requestWritable,false);
+ assert.equal((await local('/api/audio-workspace?projectId=binari&kind=tts')).status,200);
+ assert.equal(seen.length,trafficBeforeRestart,'cached project should open before any Space traffic');
  granted=false;
  const denied=await run();assert.equal(denied.error,'VIEWER_SPACE_ACCESS_LOST');
+ assert.equal((await local('/api/project-folders')).status,503);
+ assert.ok(await storage.replica.head('projectMeta/project.json'));
+ await stopViewer();await startViewer();
+ assert.equal(conf.committed,false);
  assert.equal((await local('/api/project-folders')).status,503);
  assert.ok(await storage.replica.head('projectMeta/project.json'));
 });

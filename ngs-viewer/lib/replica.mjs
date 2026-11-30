@@ -1,5 +1,7 @@
 /** Viewer owns an independent instance of the same R2/D1 replica as Local NGS. */
-import {mkdirSync,lstatSync,realpathSync,rmdirSync,readFileSync,unlinkSync,writeFileSync} from 'node:fs';
+import {constants,mkdirSync,lstatSync,realpathSync,rmdirSync,readFileSync,unlinkSync,writeFileSync,openSync,closeSync,fstatSync,fsyncSync,renameSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {validateMirrorManifest} from './mirror.mjs';
 import {dirname,isAbsolute,join,resolve} from 'node:path';
 import {openViewerMiniflareReplica} from './viewer-miniflare-runtime.mjs';
 import {verifyNtfsRoot} from './windows-storage.mjs';
@@ -30,6 +32,55 @@ function lock(path){
  writeFileSync(owner,String(process.pid),{flag:'wx',mode:0o600});
  return ()=>{unlinkSync(owner);rmdirSync(dir);};
 }
+// Store only a completed, permission-scoped commit, never current R2
+// inventory. An interrupted sync can have partially published objects.
+const snapshotSchema='ngs-viewer.verified-snapshot.v1', snapshotLimit=17*1024*1024;
+function savedSnapshots(storage,replica){
+ const path=join(storage,'verified-snapshot.json');
+ const normalize=raw=>{
+  const {version,projectId,resources,files}=raw??{};
+  if(!Number.isSafeInteger(version)||version<1||!resources?.includes('project'))throw invalid();
+  return {version,...validateMirrorManifest({projectId,resources,files})};
+ };
+ const clear=()=>{try{unlinkSync(path);}catch(e){if(e?.code!=='ENOENT')throw e;}};
+ return Object.freeze({
+  async read(origin){
+   try{
+    const info=lstatSync(path);
+    if(!info.isFile()||info.isSymbolicLink()||info.nlink!==1||!canonical(path)||info.size<2||info.size>snapshotLimit||
+       (!nativeWindows&&(info.uid!==process.getuid()||info.mode&0o077)))return null;
+    const fd=openSync(path,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
+    let value;
+    try{
+     const actual=fstatSync(fd);
+     if(!actual.isFile()||actual.dev!==info.dev||actual.ino!==info.ino||actual.size!==info.size)return null;
+     value=JSON.parse(readFileSync(fd,'utf8'));
+    }finally{closeSync(fd);}
+    if(value?.schema!==snapshotSchema||value.origin!==origin||!value.snapshot)return null;
+    const snapshot=normalize(value.snapshot);
+    if(snapshot.version>await replica.checkpoint())return null;
+    const project=snapshot.files.find(x=>/^(?:(?:projectMeta|info)\/)?project\.json$/u.test(x.path));
+    const head=project&&await replica.atVersion(snapshot.version).head(project.path);
+    return head?.customMetadata?.sha256===project?.sha256&&head?.size===project?.size&&head? snapshot:null;
+   }catch{return null;}
+  },
+  save(origin,value){
+   const snapshot=normalize(value);
+   const bytes=JSON.stringify({schema:snapshotSchema,origin,snapshot});
+   if(Buffer.byteLength(bytes)>snapshotLimit)throw invalid();
+   const temp=join(storage,'.verified-snapshot-'+randomUUID());
+   const fd=openSync(temp,'wx',0o600);
+   try{
+    try{writeFileSync(fd,bytes);fsyncSync(fd);}
+    finally{closeSync(fd);}
+    renameSync(temp,path);
+   }finally{
+    try{unlinkSync(temp);}catch(e){if(e?.code!=='ENOENT')throw e;}
+   }
+  },
+  clear,
+ });
+}
 export async function openViewerReplica(root,{create=false,load}={}){
  privateFolder(root,create);
  const storage=join(root,'miniflare-replica');
@@ -37,6 +88,6 @@ export async function openViewerReplica(root,{create=false,load}={}){
  const release=lock(storage);
  try{
   const object=await openViewerMiniflareReplica({persistRoot:storage,verifyRoot:path=>privateFolder(path,false),load});
-  return {replica:object.replica,close:async()=>{try{await object.close();}finally{release();}}};
+  return {replica:object.replica,snapshots:savedSnapshots(storage,object.replica),close:async()=>{try{await object.close();}finally{release();}}};
  }catch(e){release();throw e;}
 }

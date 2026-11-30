@@ -191,4 +191,5 @@ async function refresh(){
  }finally{syncing=false;sync.disabled=!ready;connect.disabled=false;}
 }
 if(nonce)update('열려 있는 Space 연결 창을 찾는 중…');
+else if(config.committed)update('저장된 로컬 R2/D1 자료 표시 중 · 새 동기화와 정식 요청은 Space 연결이 필요합니다.');
 }
