@@ -1,9 +1,9 @@
 import {createImageFramePresenter} from './animation-frame-player.mjs';
 import {namedPortraitAction,eightWayPortraitAction,directionRepairAction} from './named-portrait-ui.mjs';
-import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,styleCategoryMediaResize,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
-import {makeNpcAnimationScale,npcAnimationUpscaleType,npcAnimationDownscaleType,animationGenerateType,animationRegenerateType,motionSelectionOf,npcAnimationNamedRequest,npcAnimationRegenerateRequest,
+import {animationGenerateType,animationRegenerateType,motionSelectionOf,npcAnimationNamedRequest,npcAnimationRegenerateRequest,
  npcPublishedMotionLabel,validNpcAnimationTarget,portraitRegenerateType,portraitRegenerateSchema,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 /* Only the typed NPC read model is used here; no generic files or legacy transport. */
@@ -420,7 +420,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
   const title=nodeOf('h2','','애니메이션 신규 생성'),head=nodeOf('header'),close=nodeOf('button','','닫기');
   title.id='npc-animation-request-heading';modal.setAttribute('aria-labelledby',title.id);
   close.type='button';head.append(title,close);
-  const intro=nodeOf('p','meta',expansionFlow?'모션 한 종을 선택해 주세요. 축소 포트레이트와 픽셀 포트레이트로 각각 8방향 원본을 생성합니다.':
+  const intro=nodeOf('p','meta',expansionFlow?'모션 한 종을 선택해 주세요. 두 버전 모두 8방향 생성 후 2× 업스케일과 1/4 축소를 거칩니다. 픽셀판만 픽셀 후처리를 더하며 최종 프레임만 저장합니다.':
    npc.name+'의 선택한 모션만 8방향으로 생성합니다. 기존 방향별 포트레이트를 사용하며, 기획·포트레이트·다른 모션은 그대로 둡니다.');
   const form=nodeOf('form'),fields=nodeOf('fieldset','one-stop-section'),legend=nodeOf('legend','','등록된 모션 프리셋');
   const choices=nodeOf('div','one-stop-motion-choices'),count=nodeOf('p','meta'),status=nodeOf('p','meta');
@@ -528,8 +528,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
  return Object.assign(()=>{mounted=false;disposeDialog();trigger.remove();actions.remove();},{trigger});
 }
 
-export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,submitAnimationScale,listTools}){
- const animationScaleIntakes=new Map();
+export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,listTools}){
 
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
@@ -712,7 +711,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
     }))}:{})}):()=>{};
    const catalog=projectId==='binari'?readOneStopMotionPresets(request,signal).catch(()=>[]):Promise.resolve([]);
    const disposePlayback=renderNpcAnimationCatalog(data,panel,signal,animationSettings.get(npc.id),catalog,{
-    create:disposeRequest.trigger,refresh:()=>routeDetail(search),readLatest:life=>get(npc.id,life),deleteAnimation,submitAnimationScale,scaleIntakes:animationScaleIntakes,
+    create:disposeRequest.trigger,refresh:()=>routeDetail(search),readLatest:life=>get(npc.id,life),deleteAnimation,
    });
    disposeMedia=()=>{disposeRequest();disposePlayback();};
   }
@@ -937,72 +936,7 @@ export function npcAnimationCatalogRows(data){
  return [...named,...legacy.values()];
 }
 
-function mountNpcAnimationScaleActions(owner,row,npcId,{submit,signal,intakes}){
- if(typeof submit!=='function'||row.named!==true||row.directionCount!==8||row.totalDirections!==8||
-    !row.frameSets?.some(set=>{
-     const found=new Set(set.directions?.map(track=>track.direction));
-     return npcPortraitCompass.every(direction=>direction==='center'||found.has(direction));
-    }))return null;
- try{makeNpcAnimationScale(npcAnimationUpscaleType,npcId,row.id,row.expected);}catch{return null;}
- const tools=nodeOf('div','prop-actions npc-animation-scale-actions'),status=nodeOf('p','meta');
- status.setAttribute('role','status');status.hidden=true;
- for(const type of [npcAnimationUpscaleType,npcAnimationDownscaleType]){
-  const down=type===npcAnimationDownscaleType,label=down?'1/4 다운스케일링 요청':'2× 업스케일링 요청';
-  const button=styleCategoryMediaResize(nodeOf('button'),label,down);
-  button.type='button';button.setAttribute('aria-haspopup','dialog');tools.append(button);
-  button.addEventListener('click',()=>{
-   if(signal.aborted||owner.querySelector('dialog.npc-animation-scale-dialog[open]'))return;
-   const key=JSON.stringify([type,npcId,row.id,row.expected]);
-   const record=intakes.get(key)??{intake:createNpcOneStopIntake(submit,{requestType:type}),pixel:false};
-   const {intake}=record,dialog=nodeOf('dialog','npc-one-stop-dialog npc-animation-scale-dialog'),
-    title=nodeOf('h3','',label),form=nodeOf('form','one-stop-intake'),
-    message=nodeOf('p','meta'),send=nodeOf('button','npc-one-stop-submit','요청 보내기'),
-    close=nodeOf('button','','닫기'),pixel=nodeOf('input');
-   const intro=down?'가로·세로를 각각 1/4로 줄여 새 애니메이션을 만들어요.':
-    '가로·세로를 각각 2배로 늘려 새 애니메이션을 만들어요.';
-   dialog.setAttribute('aria-label',label);message.setAttribute('role','status');send.type='submit';close.type='button';
-   form.append(nodeOf('p','meta',intro+' 기존 원본, 프레임 수, FPS와 8방향은 그대로 유지됩니다.'));
-   pixel.type='checkbox';pixel.checked=record.pixel;
-   if(down){
-    const option=nodeOf('label');option.append(pixel,nodeOf('span','','픽셀 후처리 추가'));form.append(option);
-   }
-   form.append(message,send,close);dialog.append(title,form);owner.append(dialog);
-   let busy=false,closed=false;
-   function update(){
-    pixel.disabled=busy||intake.waitingConfirmation;
-    send.disabled=busy;close.disabled=busy;
-    send.textContent=busy?'접수 중…':intake.waitingConfirmation?'같은 접수 다시 확인':'요청 보내기';
-   }
-   function closeDialog(){
-    if(closed)return;
-    closed=true;if(dialog.open)dialog.close();dialog.remove();
-    signal.removeEventListener('abort',closeDialog);
-    if(!signal.aborted&&button.isConnected)button.focus();
-   }
-   signal.addEventListener('abort',closeDialog,{once:true});
-   close.addEventListener('click',closeDialog);dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)closeDialog();});
-   form.addEventListener('submit',async event=>{
-    event.preventDefault();if(busy||closed)return;
-    if(!intake.waitingConfirmation)record.pixel=down&&pixel.checked;
-    intakes.set(key,record);busy=true;update();
-    try{
-     const receipt=await intake.send(()=>makeNpcAnimationScale(type,npcId,row.id,row.expected,record.pixel));
-     if(!receipt)return;
-     intakes.delete(key);
-     if(!closed){status.textContent='요청을 접수했어요. 완료되면 기존 원본과 별도 항목으로 표시됩니다.';status.hidden=false;closeDialog();}
-    }catch(error){
-     if(!intake.waitingConfirmation)intakes.delete(key);
-     if(!closed)message.textContent=error.definitive?'요청을 접수하지 못했어요. 페이지를 갱신한 뒤 다시 시도해 주세요.':
-      '접수 응답을 확인하지 못했어요. 같은 접수를 다시 확인해 주세요.';
-    }finally{busy=false;if(!closed)update();}
-   });
-   update();dialog.showModal();
-  },{signal});
- }
- return {tools,status};
-}
-
-export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{create,refresh,readLatest,deleteAnimation,submitAnimationScale,scaleIntakes=new Map()}={}){
+export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{create,refresh,readLatest,deleteAnimation}={}){
  const controller=new AbortController(),life=AbortSignal.any([controller.signal,signal]);
  const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{kind:'npc-animations'});
  let choices=npcAnimationCatalogRows(data);const links=new Map();
@@ -1050,11 +984,8 @@ export function renderNpcAnimationCatalog(data,panel,signal,settings,catalog,{cr
   settings.selectedAnimation=row.key;
   const heading=nodeOf('h4','npc-media-heading',row.title),body=nodeOf('div','npc-animation-catalog-player');
   const hint=progress(row),header=nodeOf('div','prop-panel-heading cinematic-preview-heading');
-  const actions=mountNpcAnimationScaleActions(activePanel,row,data.npc.id,{submit:submitAnimationScale,
-   signal:AbortSignal.any([life,selectionLife.signal]),intakes:scaleIntakes});
   header.append(heading);
-  if(actions)header.append(actions.tools);
-  activePanel.replaceChildren(header,...(actions?[actions.status]:[]),...(hint?[nodeOf('p','meta',hint+' · 준비된 방향부터 재생할 수 있어요.')]:[]),body);
+  activePanel.replaceChildren(header,...(hint?[nodeOf('p','meta',hint+' · 준비된 방향부터 재생할 수 있어요.')]:[]),body);
   const frameSets=row.frameSets??[];
   const hasFrames=groupNpcAnimations(frameSets,npcAsset,row.named?{modes:namedFrameModes,withCenter:false}:undefined).length>0;
   if(hasFrames)dispose=renderNpcAnimations({...data,frameSets},body,life,settings,catalog,{single:true,named:row.named});

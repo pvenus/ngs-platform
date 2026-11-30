@@ -94,33 +94,23 @@ test('installed Local release exposes its workspace actions without probing Work
  assert.ok((await asset.text()).length>100);
 });
 
-test('Local NPC animation resize requires live capability and exact source pins before queueing',async t=>{
+test('Local NPC animation only publishes a generation entry point',async t=>{
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-npc-resize-admission-'));
  t.after(()=>rmSync(parent,{recursive:true,force:true}));
  const root=join(parent,'projects');
- let ready=false,probes=0;const received=[];
+ const received=[];
  const origin=await listen(t,createLocalProjectPageServer({root,
-  readNpcAnimationScaleReady:async()=>{probes++;return ready;},
   requestQueue:{enqueue:row=>{received.push(row);return {status:'queued',queueId:'ngs.local.00000000-0000-4000-8000-000000000000'};}},
  }));
  const session=async()=>{const r=await fetch(origin+'/__npcgen_session');return {...await r.json(),cookie:r.headers.get('set-cookie').split(';')[0]};};
- let credentials=await session();assert.equal(credentials.npcAnimationScaleEnabled,undefined);
+ const credentials=await session();assert.equal(credentials.npcAnimationScaleEnabled,undefined);
  const payload={schemaVersion:'ngs.npc-animation-scale.v1',projectId:'binari',npcId:'npc.fixture',animationId:'animation.'+'1'.repeat(64),
   expected:{officialRequestId:'request.official.'+'2'.repeat(64),sha256:'3'.repeat(64)},pixelPostprocess:false};
  const post=(requestType,value=payload)=>fetch(origin+'/api/requests',{method:'POST',headers:{origin,cookie:credentials.cookie,
   'content-type':'application/json','x-npcgen-csrf':credentials.csrfToken,'x-npcgen-frontend-context':credentials.contextId},
   body:JSON.stringify({requestType,idempotencyKey:'npc-scale-fixture',payload:value})});
- let r=await post('npc.animation.upscale');assert.equal(r.status,404);assert.deepEqual(await r.json(),{error:'NPC_ANIMATION_SCALE_UNAVAILABLE'});
- assert.equal(received.length,0);
- ready=true;credentials=await session();assert.equal(credentials.npcAnimationScaleEnabled,true);
- const before=probes;
- r=await post('npc.animation.upscale',{...payload,pixelPostprocess:true});assert.equal(r.status,400);
- assert.deepEqual(await r.json(),{error:'NGS_NPC_ANIMATION_SCALE_PAYLOAD_INVALID'});assert.equal(probes,before);
- assert.equal((await post('npc.animation.downscale',{...payload,expected:{...payload.expected,sha256:'stale'}})).status,400);
- assert.equal((await post('npc.animation.upscale')).status,202);
- assert.equal((await post('npc.animation.downscale',{...payload,pixelPostprocess:true})).status,202);
- assert.deepEqual(received.map(row=>[row.requestType,row.payload]),[
-  ['npc.animation.upscale',payload],['npc.animation.downscale',{...payload,pixelPostprocess:true}],
- ]);
- ready=false;assert.equal((await post('npc.animation.upscale')).status,404);
+ for(const type of ['npc.animation.upscale','npc.animation.downscale']){
+  assert.equal((await post(type)).status,410);
+ }
+ assert.deepEqual(received,[]);
 });

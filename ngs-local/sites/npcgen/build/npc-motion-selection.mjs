@@ -162,14 +162,15 @@ export function validNpcWorkflowRequest(v){
 }
 
 export const animationGenerateType='npc.animation.generate-named';
-export const animationGenerateSchema='ngs.npc-animation.generate.v3';
+export const animationGenerateSchema='ngs.npc-animation.generate.v4';
+const diagonalOriginalSchema='ngs.npc-animation.generate.v3';
 const previousAnimationGenerateSchema='ngs.npc-animation.generate.v2';
 const legacyAnimationGenerateSchema='ngs.npc-animation.generate.v1';
 const validAnimationName=name=>typeof name==='string'&&name.length>0&&name.length<=100&&name===name.trim().normalize('NFC')&&
  !/[\x00-\x1f\x7f-\x9f\u2028\u2029\\/\uD800-\uDFFF]/u.test(name);
 export function validNpcAnimationGenerate(value){
  if(!exact(value,['schemaVersion','projectId','npcId','motionSelection','portrait','animationNames'])||
-  ![animationGenerateSchema,previousAnimationGenerateSchema,legacyAnimationGenerateSchema].includes(value.schemaVersion)||value.projectId!=='binari'||!validNpcAnimationTarget(value.npcId)||
+  ![animationGenerateSchema,diagonalOriginalSchema,previousAnimationGenerateSchema,legacyAnimationGenerateSchema].includes(value.schemaVersion)||value.projectId!=='binari'||!validNpcAnimationTarget(value.npcId)||
   !validMotionSelection(value.motionSelection)||!validAnimationPortraitPin(value.portrait))return false;
  const names=value.animationNames;
  if(value.schemaVersion!==legacyAnimationGenerateSchema&&(value.motionSelection.length!==1||typeof names?.[0]?.name!=='string'||names[0].name.length>90))return false;
@@ -181,23 +182,5 @@ export function npcAnimationNamedRequest(npcId,selected,portrait,namesByPreset){
  const payload={schemaVersion:animationGenerateSchema,projectId:'binari',npcId,motionSelection:selected,portrait,
   animationNames:selected.map(({presetId})=>({presetId,name:(namesByPreset.get(presetId)??'').trim().normalize('NFC')}))};
  if(!validNpcAnimationGenerate(payload))throw Error('모션 하나를 선택하고 애니메이션 이름을 입력해 주세요.');
- return payload;
-}
-
-export const npcAnimationUpscaleType='npc.animation.upscale';
-export const npcAnimationDownscaleType='npc.animation.downscale';
-export const npcAnimationScaleSchema='ngs.npc-animation-scale.v1';
-export const npcAnimationScaleTypes=Object.freeze([npcAnimationUpscaleType,npcAnimationDownscaleType]);
-export function validNpcAnimationScale(type,value){
- return npcAnimationScaleTypes.includes(type)&&exact(value,['schemaVersion','projectId','npcId','animationId','expected','pixelPostprocess'])&&
-  value.schemaVersion===npcAnimationScaleSchema&&value.projectId==='binari'&&validNpcAnimationTarget(value.npcId)&&
-  typeof value.animationId==='string'&&/^animation\.[a-f0-9]{64}$/u.test(value.animationId)&&
-  exact(value.expected,['officialRequestId','sha256'])&&typeof value.expected.officialRequestId==='string'&&
-  /^request\.official\.[a-f0-9]{64}$/u.test(value.expected.officialRequestId)&&sha(value.expected.sha256)&&
-  typeof value.pixelPostprocess==='boolean'&&(type===npcAnimationDownscaleType||value.pixelPostprocess===false);
-}
-export function makeNpcAnimationScale(type,npcId,animationId,expected,pixelPostprocess=false){
- const payload={schemaVersion:npcAnimationScaleSchema,projectId:'binari',npcId,animationId,expected,pixelPostprocess};
- if(!validNpcAnimationScale(type,payload))throw Error('NGS_NPC_ANIMATION_SCALE_PAYLOAD_INVALID');
  return payload;
 }

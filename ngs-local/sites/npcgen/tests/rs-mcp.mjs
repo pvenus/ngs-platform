@@ -446,21 +446,11 @@ test('common folder delete route delegates target-family admission to Request Se
  assert.equal(forwarded,1);assert.equal(result.rejected,1);assert.equal(result.acknowledged,0);
 });
 
-test('NPC animation scale relay forwards exact Local jobs only; Space never picks up the new types',async()=>{
- const row={...makeQueue(),requestType:'npc.animation.downscale',payload:{schemaVersion:'ngs.npc-animation-scale.v1',
-  projectId:'binari',npcId:'npc.fixture',animationId:'animation.'+'1'.repeat(64),
-  expected:{officialRequestId:'request.official.'+'2'.repeat(64),sha256:'3'.repeat(64)},pixelPostprocess:true}};
- const invalid={...makeQueue(),requestType:'npc.animation.upscale',payload:row.payload};
- let calls=0;
- const local=createRSQueueConsumer({callNGS:async(name,args)=>{
-  if(name===list)return {requests:[row,invalid]};
-  assert.equal(name,ack);assert.equal(args.queueId,row.queueId);
-  return {queueId:args.queueId,status:'acknowledged'};
- },callRS:async(name,args)=>{
-  assert.equal(name,submit);assert.deepEqual(args,{sourceId:'local',requestType:row.requestType,idempotencyKey:row.queueId,payload:row.payload});
-  calls++;return receipt(row);
- }});
- assert.deepEqual(await local.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});assert.equal(calls,1);
+test('NPC animation scale jobs are never forwarded as new requests',async()=>{
+ const row={...makeQueue(),requestType:'npc.animation.downscale',payload:{schemaVersion:'ngs.npc-animation-scale.v1'}};
+ const local=createRSQueueConsumer({callNGS:async name=>{assert.equal(name,list);return {requests:[row]};},
+   callRS:async()=>assert.fail('Local relay must not dispatch retired scale type')});
+ assert.deepEqual(await local.pollOnce(),{seen:1,acknowledged:0,unresolved:0,rejected:1,deferred:0});
  const queueId=row.queueId.replace('ngs.local.','ngs.space.');
  const space=createSpaceRSQueueConsumer({callNGS:async name=>{
   assert.equal(name,'space_requests_pending');return {requests:[{...row,queueId,idempotencyKey:queueId}]};

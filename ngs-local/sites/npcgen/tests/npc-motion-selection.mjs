@@ -428,7 +428,7 @@ test('named animation modal visibly picks a completed portrait, an independent s
  assert.equal(send.disabled,false);
  await form.events.submit({preventDefault(){}});
  assert.deepEqual(calls.map(x=>[x.requestType,x.payload]),[['npc.animation.generate-named',{
-  schemaVersion:'ngs.npc-animation.generate.v3',projectId:'binari',npcId:'npc.ch1_dajeong',
+  schemaVersion:'ngs.npc-animation.generate.v4',projectId:'binari',npcId:'npc.ch1_dajeong',
   motionSelection:[motionSelectionOf(attack)],animationNames:[{presetId:attack.presetId,name:'달빛 아래 검사'}],
   portrait:{sourceId:portrait.sourceId,sourceSha256:portrait.sourceSha256,officialRequestId:portrait.officialRequestId},
  }]]);

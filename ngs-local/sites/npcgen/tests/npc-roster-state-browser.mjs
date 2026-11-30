@@ -174,7 +174,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  <section id="detail"></section></main><p id="result">running</p>
  <script type="module">
  import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
- const el=id=>document.getElementById(id), control=new AbortController(), sent=[], requests=[], scales=[], repairs=[];
+ const el=id=>document.getElementById(id), control=new AbortController(), sent=[], requests=[], repairs=[];
  const check=(x,m)=>{if(!x)throw Error(m);};
  const ref=(pose,referenceType,direction='center')=>({posePreset:pose,referenceType,direction,
   portraitName:pose==='named-calm'?'마음 가다듬기':undefined,production:pose==='named-calm',
@@ -213,10 +213,6 @@ test('NPC portrait entry page shares the media list, keeps representative intact
     (command.requestType==='npc.portrait.regenerate-direction'?repairs:requests).push(command);
     return new Response(JSON.stringify({officialRequestId:'request.official.fixture',status:'registered'}),
      {status:201,headers:{'Content-Type':'application/json'}});
-   },submitAnimationScale:async command=>{
-    scales.push(command);
-    if(scales.length===1)throw Error('synthetic lost reply');
-    return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});
    },namedPortraitRequests:true,
    deletePortrait:async target=>{sent.push(target);}});
   const split=el('detail').querySelector('[data-catalog-media="npc-portraits"]'),
@@ -317,25 +313,9 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   animList.querySelector('[data-animation-id="'+itemId+'"]').click();
   check(!animPanel.querySelector('.npc-animation-scale-actions'),'partial row enabled resize');
   completeDirections=true;window.dispatchEvent(new Event('focus'));
-  await until(()=>!!animPanel.querySelector('[aria-label="1/4 다운스케일링 요청"]'));
-  check(animPanel.querySelector('[aria-label="2× 업스케일링 요청"] svg'),'resize actions must use accessible media icons');
-  animPanel.querySelector('[aria-label="1/4 다운스케일링 요청"]').click();
-  let resize=animPanel.querySelector('dialog[open] form'),pixel=resize.querySelector('input[type="checkbox"]');
-  check(!pixel.checked&&resize.textContent.includes('가로·세로를 각각 1/4')&&resize.textContent.includes('프레임 수, FPS와 8방향'),'downscale confirmation incorrect');
-  pixel.click();resize.requestSubmit();
-  await until(()=>resize.textContent.includes('같은 접수'));
-  check(pixel.disabled,'uncertain request should preserve immutable options');
-  resize.requestSubmit();
-  await until(()=>!animPanel.querySelector('dialog[open]'));
-  check(scales.length===2&&JSON.stringify(scales[0])===JSON.stringify(scales[1])&&
-   scales[1].requestType==='npc.animation.downscale'&&scales[1].payload.pixelPostprocess&&
-   scales[1].payload.animationId===itemId&&JSON.stringify(scales[1].payload.expected)===JSON.stringify(expected),'downscale retry/pin incorrect');
-  animPanel.querySelector('[aria-label="2× 업스케일링 요청"]').click();
-  resize=animPanel.querySelector('dialog[open] form');
-  check(!resize.querySelector('input[type="checkbox"]'),'upscale must not expose pixel option');
-  resize.requestSubmit();
-  await until(()=>scales.length===3&&!animPanel.querySelector('dialog[open]'));
-  check(scales[2].requestType==='npc.animation.upscale'&&!scales[2].payload.pixelPostprocess,'upscale request incorrect');
+  await until(()=>animPanel.querySelectorAll('.npc-animation-direction[data-direction]').length===8);
+  check(!animPanel.querySelector('[aria-label="1/4 다운스케일링 요청"],[aria-label="2× 업스케일링 요청"],.npc-animation-scale-actions'),
+   'standalone scale buttons must not be present even on a complete direction set');
   animList.querySelector('[aria-label="애니메이션 신규 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
   const choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]'),preset=form.querySelector('[aria-label="모션 프리셋"]'),
@@ -351,7 +331,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   form.requestSubmit();
   await until(()=>requests.length===3);
   const submitted=requests[2].payload;
-  check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v3'&&
+  check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v4'&&
    JSON.stringify(submitted.portrait)===JSON.stringify(pin)&&!JSON.stringify(submitted).includes('회랑 걷기')&&submitted.motionSelection.length===1&&
    JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and one motion name');
   el('result').textContent='PASS';
