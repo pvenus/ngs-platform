@@ -362,6 +362,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(command.requestType===titleType&&!validTitleGenerate(command.payload))throw failure('NGS_TITLE_GENERATE_PAYLOAD_INVALID',400);
     if(command.requestType===titleType&&!await fileUpdateReady())throw failure('TITLE_WORKFLOW_UNAVAILABLE',404);
     if(command.requestType.startsWith('ui.asset.')&&(!Object.hasOwn(uiSchemas,command.requestType)||!validUiRequest(command.requestType,command.payload)))throw failure('NGS_UI_PAYLOAD_INVALID',400);
+    if(command.requestType===backgroundAnimationType&&Object.keys(command.payload.references??{}).length!==1)
+     throw failure('NGS_CINEMATIC_PAYLOAD_INVALID',400);
     if(Object.hasOwn(cinematicReads,command.requestType)){
      if(!await activeCinematic(command.requestType))throw failure('CINEMATIC_GENERATION_UNAVAILABLE',404);
      await admitCinematicRequest({openProject,command,authorize:id=>projectPermission(session.principal,id,undefined,false)});

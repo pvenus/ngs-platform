@@ -542,22 +542,30 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   searchId:'background-animation-search',searchKey:'ngs:background-animation-search:'+projectId+':'+selected.sha256,
   searchLabel:'애니메이션 검색',createLabel:'배경 애니메이션 추가',onChange:draw,
   create:animationEnabled&&submit&&selected.variants&&available.length?()=>action(null,()=>{
-   const motion=make('textarea');motion.maxLength=650;motion.rows=5;motion.required=true;
-   const choices=new Map(),playback=backgroundLoopPlayback();
+   const motion=make('textarea'),sourceSelect=make('select');
+   motion.name='requirements';motion.maxLength=650;motion.rows=5;motion.required=true;
+   sourceSelect.name='imageVariant';sourceSelect.required=true;
+   const opts=new Map(available),playback=backgroundLoopPlayback();
+   if(opts.size>1){
+    const placeholder=make('option','이미지 선택');placeholder.value='';placeholder.disabled=true;placeholder.selected=true;sourceSelect.append(placeholder);
+   }
+   for(const [variant] of available){
+    const option=make('option',variant==='pixel'?'픽셀 이미지':'영안 이미지');option.value=variant;
+    sourceSelect.append(option);
+   }
    requestForm(detail,{caption:'배경 애니메이션 생성',signal,notice,send:queueAction(submit,backgroundAnimationType),
-    makePayload:()=>({schemaVersion:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
-     references:Object.fromEntries(available.filter(([variant])=>choices.get(variant)?.checked).map(([variant,source])=>[variant,source.sha256])),
-     motionPrompt:motion.value.trim()?backgroundLoopPrompt(motion.value):'',playback}),isValid:validBackgroundAnimation,
-    body(form){
-     const fields=make('fieldset');fields.append(make('legend','애니메이션에 사용할 이미지'));
-     for(const [variant] of available){
-      const check=make('input');check.type='checkbox';check.checked=true;choices.set(variant,check);
-      fields.append(labeled(labels[variant],check));
-     }
-     form.append(fields,make('p','일반 픽셀과 영적 시야를 함께 선택해도 결과는 각각 별도의 16:9 반복 애니메이션으로 표시돼요.','meta'),
-      labeled('반복해서 움직일 요소와 방식',motion));
+    makePayload:()=>{
+     const variant=sourceSelect.value,source=opts.get(variant);
+     return {schemaVersion:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
+      references:source?{[variant]:source.sha256}:{},
+      motionPrompt:motion.value.trim()?backgroundLoopPrompt(motion.value):'',playback};
+    },isValid:validBackgroundAnimation,
+    body(form,changed,formSignal){
+     sourceSelect.addEventListener('change',changed,{signal:formSignal});
+     form.append(labeled('애니메이션에 사용할 이미지',sourceSelect),
+      labeled('요청 사항',motion));
     }});
-   motion.focus();
+   (opts.size>1?sourceSelect:motion).focus();
   },signal,'npc-one-stop-trigger'):undefined,
  });
  signal.addEventListener('abort',()=>running?.abort(),{once:true});

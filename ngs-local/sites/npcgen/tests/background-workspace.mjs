@@ -132,7 +132,7 @@ test('background create dialog marks each required field and submits optional no
  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
 });
 
-test('one gallery item owns both published stills, never the draft, and accepts one paired animation request',async t=>{
+test('one gallery item owns both published stills, never the draft, and accepts only a single reference on new Local requests',async t=>{
  const {backgroundAnimationType:type,priorBackgroundAnimationSchema:schema}=await import('../build/cinematic-sequence-contract.mjs');
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-animation-'));t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
@@ -164,8 +164,10 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  assert.equal((await post({...payload,references:{cinematic:draft}})).status,404);
  assert.equal((await post({...payload,motionPrompt:'A leaf stops.'})).status,400);
  assert.equal((await post({...payload,playback:{...playback,durationFrames:135}})).status,400);
- assert.equal((await post(payload)).status,202);
- assert.deepEqual(jobs.map(x=>x.payload),[payload]);
+ assert.equal((await post(payload)).status,400);
+ const single={...payload,references:{pixel}};
+ assert.equal((await post(single)).status,202);
+ assert.deepEqual(jobs.map(x=>x.payload),[single]);
  const group='request.official.'+'8'.repeat(64);
  const seq='request.official.'+sha(JSON.stringify([group,'background_animation_cinematic']));
  const seqDir=join(project,'cinematics','sequences',seq);
@@ -197,7 +199,7 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  assert.equal((await fetch(origin+base+'&image='+orphan,{headers:{cookie}})).status,404);
  const image=await fetch(origin+base+'&image='+pixel,{headers:{cookie}});
  assert.equal(image.status,200);assert.equal(sha(Buffer.from(await image.arrayBuffer())),pixel);
- assert.equal((await post(payload)).status,202);
+ assert.equal((await post(single)).status,202);
  assert.deepEqual((await (await fetch(origin+base+'&groups='+pixel,{headers:{cookie}})).json()).groups.map(x=>[x.requestId,x.variants]),
   [[group,{cinematic:{id:seq,sourceSha256:cinematic}}]]);
  const pointer=join(folder,pixel,'source.json');writeFileSync(pointer,Buffer.concat([readFileSync(pointer),Buffer.from(' ')]));
@@ -308,14 +310,21 @@ test('background preview lists gameplay variants as independently playable rows 
   globalThis.requestAnimationFrame=realRaf;globalThis.cancelAnimationFrame=realCancel;
   await mount('animations');
   document.querySelector('[aria-label="배경 애니메이션 추가"]').click();
-  const form=document.querySelector('dialog form'),text=form.querySelector('textarea');
-  assert([...form.querySelectorAll('fieldset input')].filter(i=>i.checked).length===2,'two picks unavailable');
-  text.value='바닥에서 옅은 안개가 흐른다';text.dispatchEvent(new Event('input',{bubbles:true}));
-  form.requestSubmit();await new Promise(r=>setTimeout(r,25));
-  assert(sent.length===2&&sent[1].requestType==='background.animation.workflow'&&
-   sent[1].payload.schemaVersion==='ngs.background-animation-workflow.v3'&&
-   sent[1].payload.references.spiritual===spiritual.sha256&&sent[1].payload.references.pixel===pixel.sha256&&
-   sent[1].payload.motionPrompt.startsWith('Continuous seamless ambient loop')&&sent[1].payload.playback.durationFrames===84,'not one paired gameplay loop request');
+  for(const [index,variant,source] of [[1,'spiritual',spiritual],[2,'pixel',pixel]]){
+   if(index===2)document.querySelector('[aria-label="배경 애니메이션 추가"]').click();
+   const form=document.querySelector('dialog[open] form'),text=form.querySelector('textarea'),select=form.querySelector('select[name="imageVariant"]');
+   const send=form.querySelector('button[type="submit"]');
+   assert(select?.options.length===3&&!select.multiple&&select.value===''&&send.disabled,'must start with one explicit image choice');
+   select.value=variant;select.dispatchEvent(new Event('change',{bubbles:true}));
+   assert(send.disabled&&text.labels[0].textContent.includes('요청 사항'),'request details must be required');
+   text.value='바닥에서 옅은 안개가 흐른다';text.dispatchEvent(new Event('input',{bubbles:true}));
+   assert(!send.disabled,'one selection and an intent must enable send');
+   form.requestSubmit();await new Promise(r=>setTimeout(r,25));
+   assert(sent.length===index+1&&sent[index].requestType==='background.animation.workflow'&&
+    sent[index].payload.schemaVersion==='ngs.background-animation-workflow.v3'&&
+    JSON.stringify(sent[index].payload.references)===JSON.stringify({[variant]:source.sha256})&&
+    sent[index].payload.motionPrompt.endsWith('바닥에서 옅은 안개가 흐른다')&&sent[index].payload.playback.durationFrames===84,'one selected source and its intent must be sent');
+  }
   const split=document.querySelector('[data-catalog-media="background-animations"]');
   const list=split.querySelector('.cinematic-animation-list'),right=split.querySelector('.cinematic-animation-preview');
   const search=list.querySelector('input[type="search"]');
@@ -453,8 +462,10 @@ test('modern sources publish one paired item and cannot serve or animate origina
  assert.equal((await post({spiritual:original})).status,404);
  assert.equal((await post({spiritual:foreign})).status,404);
  assert.equal((await post({pixel:pixel},draft)).status,404);
- assert.equal((await post(refs)).status,202);
- assert.deepEqual(jobs.map(x=>x.payload.references),[refs]);
+ assert.equal((await post(refs)).status,400);
+ assert.equal((await post({spiritual})).status,202);
+ assert.deepEqual(jobs.map(x=>x.payload.references),[{spiritual}]);
+
  const refPost=sourceSceneSha256=>fetch(origin+'/api/requests',{method:'POST',headers,
   body:JSON.stringify({requestType:backgroundPixelType,idempotencyKey:'test-modern-scene-ref-'+sourceSceneSha256,payload:{
    projectId:'binari',schemaVersion:backgroundPixelSchema,sourceSceneSha256,title:'다른 시간의 안뜰',
