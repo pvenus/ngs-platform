@@ -306,14 +306,22 @@ test('pinned expansion overrides legacy directions, preserves original center an
  const read=async()=>{data.set(prefix+'metadata.json',json(meta));return (await load(path({npcId:npc}))).json;};
  let value=await read();
  assert.deepEqual(value.portraitExpansionStates,[{sourceId,sourceSha256:centerSha,officialRequestId,complete:true}]);
- assert.equal(value.portraits.filter(row=>row.expansion).length,35);
+ assert.equal(value.portraits.filter(row=>row.expansion).length,27);
+ assert.ok(value.portraits.filter(row=>row.expansion).every(row=>!['e','w'].includes(row.direction)));
  let groupUi=groupNpcPortraits(value.portraits).find(row=>row.pose===sourceId),original=groupUi.references.find(x=>x.type==='portrait');
  assert.match(original.cells.get('center').url,/named-portrait%2Fcalm/);
  assert.match(original.cells.get('n').url,/portrait-expansion%2Fnamed-calm%2Fn%2Foriginal/);
  const wanted=groupUi.references.find(x=>x.type==='pixel').cells.get('center');
  const request=new URLSearchParams(wanted.url.split('?')[1]);
  assert.deepEqual((await load(request)).bytes,data.get(prefix+'assets/portraits/expansions/'+sourceId+'/center/pixel.png'));
- data.delete(prefix+'assets/portraits/expansions/'+sourceId+'/e/pixel.png');
+ for(const d of ['e','w']){
+  delete group.directions[d];
+  for(const stage of ['original','quarter','pixel-source','pixel'])
+   data.delete(prefix+'assets/portraits/expansions/'+sourceId+'/'+d+'/'+stage+'.png');
+ }
+ value=await read();
+ assert.equal(value.portraitExpansionStates[0].complete,true);
+ data.delete(prefix+'assets/portraits/expansions/'+sourceId+'/nw/pixel.png');
  value=await read();
  assert.equal(value.portraitExpansionStates[0].complete,false);
  assert.equal(value.portraits.some(row=>row.expansion),false,'avoid mixing incomplete groups with previously published directions');
