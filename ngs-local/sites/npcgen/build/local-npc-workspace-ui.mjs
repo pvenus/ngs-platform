@@ -107,6 +107,7 @@ function authoredValue(value,depth=0){
  return fields;
 }
 
+const portraitDiamond=Object.freeze(['n','nw','ne','center','sw','se','s']);
 export const npcPortraitCompass=Object.freeze(['nw','n','ne','w','center','e','sw','s','se']);
 const portraitReferenceLabels={portrait:'원본',quarter:'원본 축소','pixel-source':'픽셀 처리용 원본',pixel:'픽셀 후처리'};
 const portraitPoseLabels={representative:'대표',idle:'아이들',combat:'전투'};
@@ -206,7 +207,7 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
   intent.setAttribute('aria-label','수정 요청');intent.placeholder='바꾸려는 내용을 입력하세요 (선택)';intent.maxLength=3500;
   function option(select,value,label){const option=nodeOf('option','',label);option.value=value;select.append(option);return option;}
   option(pose,'idle','아이들');option(pose,'combat','전투');
-  option(scope,'reference-and-directions','기준 원본 + 8방향');const directionOnly=option(scope,'directions','8방향만');
+  option(scope,'reference-and-directions','기준 원본 + 6방향');const directionOnly=option(scope,'directions','6방향만');
   pose.value=poses.get(npcId)==='combat'?'combat':'idle';scope.value='reference-and-directions';
   const explain=nodeOf('p','meta'),send=nodeOf('button','npc-one-stop-submit','생성 요청'),cancel=nodeOf('button','','닫기');
   send.type='submit';cancel.type='button';
@@ -214,8 +215,8 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
   function available(){
    directionOnly.disabled=!(data.portraits??[]).some(p=>p.posePreset===pose.value&&p.referenceType==='portrait'&&(p.direction??'center')==='center');
    if(directionOnly.disabled&&scope.value==='directions')scope.value='reference-and-directions';
-   explain.textContent=directionOnly.disabled?'원본이 아직 없어 기준 원본과 8방향을 함께 생성합니다.':scope.value==='directions'
-    ?'기준 원본을 그대로 두고 8방향만 바꿉니다.':'기준 원본을 새로 만들고 그 원본으로 8방향도 바꿉니다.';
+   explain.textContent=directionOnly.disabled?'원본이 아직 없어 기준 원본과 6방향을 함께 생성합니다.':scope.value==='directions'
+    ?'기준 원본을 그대로 두고 6방향만 바꿉니다.':'기준 원본을 새로 만들고 그 원본으로 6방향도 바꿉니다.';
   }
   function controls(){
    pose.disabled=scope.disabled=intent.disabled=pending||intake.waitingConfirmation||intake.accepted;
@@ -332,7 +333,8 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
     if(repair)tile.append(repair);
     return tile;
    };
-   media.replaceChildren(...(representative?['center']:npcPortraitCompass).map(render));
+   media.classList.toggle('npc-portrait-diamond',!representative);
+   media.replaceChildren(...(representative?['center']:portraitDiamond).map(render));
   }
   const controls=nodeOf('div','npc-portrait-actions');
   const allowed=type=>(representative?type==='portrait':formats.includes(type))&&references.some(ref=>ref.type===type);
@@ -353,19 +355,19 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   if(expansion&&representative){
     // The default representative view remains a single intact original.
     // Its derived views can still be reviewed before they become animation input.
-    const review=nodeOf('button','catalog-roster-icon','대표 8방향 미리보기');review.type='button';
+    const review=nodeOf('button','catalog-roster-icon','대표 6방향 미리보기');review.type='button';
     review.setAttribute('aria-haspopup','dialog');controls.append(review);
     review.addEventListener('click',()=>{
-     const modal=nodeOf('dialog','npc-one-stop-dialog'),heading=nodeOf('h3','','대표 8방향 미리보기'),
-      picker=nodeOf('select','npc-portrait-reference'),grid=nodeOf('div','npc-portrait-compass'),
+     const modal=nodeOf('dialog','npc-one-stop-dialog'),heading=nodeOf('h3','','대표 6방향 미리보기'),
+      picker=nodeOf('select','npc-portrait-reference'),grid=nodeOf('div','npc-portrait-compass npc-portrait-diamond'),
       dismiss=nodeOf('button','','닫기');
-     modal.setAttribute('aria-label',heading.textContent);picker.setAttribute('aria-label','대표 8방향 보기 형식');
+     modal.setAttribute('aria-label',heading.textContent);picker.setAttribute('aria-label','대표 6방향 보기 형식');
      dismiss.type='button';grid.style.marginBlock='0.75rem';
      for(const value of formats){const option=nodeOf('option','',portraitReferenceLabels[value]);option.value=value;picker.append(option);}
      picker.value='pixel';
      function draw(){
       grid.dataset.referenceType=picker.value;
-      grid.replaceChildren(...npcPortraitCompass.map(direction=>{
+      grid.replaceChildren(...portraitDiamond.map(direction=>{
        const asset=direction==='center'&&picker.value==='portrait'?
         references.find(r=>r.type==='portrait')?.cells.get(direction):
         data.portraits.find(row=>row.expansion&&row.posePreset===pose&&row.direction===direction&&row.referenceType===picker.value);
@@ -409,8 +411,8 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
  trigger.type='button';trigger.setAttribute('aria-label','애니메이션 신규 생성');trigger.setAttribute('aria-haspopup','dialog');
  trigger.title='애니메이션 신규 생성';actions.append(trigger);if(!detached)owner.append(actions);
  if(expansionFlow&&!complete.length&&!intakes.get(npc.id)?.waitingConfirmation){
-  trigger.disabled=true;trigger.title='8방향 포트레이트 확장 완료 후 생성할 수 있어요.';
-  actions.append(nodeOf('span','meta','포트레이트 탭에서 8방향 생성·후처리를 먼저 완료해 주세요.'));
+  trigger.disabled=true;trigger.title='6방향 포트레이트 확장 완료 후 생성할 수 있어요.';
+  actions.append(nodeOf('span','meta','포트레이트 탭에서 6방향 생성·후처리를 먼저 완료해 주세요.'));
  }
  let disposeDialog=()=>{},mounted=true;
  trigger.addEventListener('click',()=>{
@@ -431,7 +433,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
   if(expansionFlow){
    portraitFields=nodeOf('fieldset','one-stop-section');portraitFields.append(nodeOf('legend','','기준 포트레이트'));
    const portraitLabel=nodeOf('label','prop-form-field','포트레이트'),presetLabel=nodeOf('label','prop-form-field','모션 프리셋'),nameLabel=nodeOf('label','prop-form-field','애니메이션 이름');
-   sourceSelect=nodeOf('select');sourceSelect.setAttribute('aria-label','8방향 기준 포트레이트');sourceSelect.required=true;
+   sourceSelect=nodeOf('select');sourceSelect.setAttribute('aria-label','6방향 기준 포트레이트');sourceSelect.required=true;
    presetSelect=nodeOf('select');presetSelect.setAttribute('aria-label','모션 프리셋');presetSelect.required=true;
    animationName=nodeOf('input');animationName.type='text';animationName.maxLength=90;animationName.required=true;
    animationName.setAttribute('aria-label','애니메이션 이름');animationName.placeholder='예: 처마 밑 걷기';
@@ -444,7 +446,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
    sourceSelect.value=confirmedIndex<0?'':String(confirmedIndex+1);
    presetSelect.value='';
    portraitLabel.append(sourceSelect);presetLabel.append(presetSelect);nameLabel.append(animationName);
-   portraitFields.append(portraitLabel,nodeOf('p','meta','8방향 후처리가 끝난 포트레이트만 선택할 수 있어요.'));
+   portraitFields.append(portraitLabel,nodeOf('p','meta','6방향 후처리가 끝난 포트레이트만 선택할 수 있어요.'));
    choices.append(presetLabel,nameLabel);
    form.append(portraitFields);
    sourceSelect.addEventListener('change',update);presetSelect.addEventListener('change',update);

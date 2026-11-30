@@ -183,7 +183,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  const portraits=[ref('representative','portrait'),ref('idle','portrait'),ref('idle','quarter'),ref('named-calm','portrait'),
   ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n'),
   ...['center','n','ne','e','se','s','sw','w','nw'].map(d=>({...ref('representative','pixel',d),expansion:true})),
-  ...['e','w'].map(d=>({...ref('named-calm','portrait',d),expansion:true,sha256:(d==='e'?'a':'b').repeat(64)}))];
+  ...['se','nw'].map(d=>({...ref('named-calm','portrait',d),expansion:true,sha256:(d==='se'?'a':'b').repeat(64)}))];
  const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
   {id:'standard-idle',sha256:'b'.repeat(64),name:'아이들'},{id:'named-calm',sha256:'c'.repeat(64),name:'마음 가다듬기'}];
  const pin={sourceId:'named-calm',sourceSha256:'c'.repeat(64),officialRequestId:'request.official.'+'d'.repeat(64)};
@@ -224,10 +224,10 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(!list.querySelector('.npc-media-heading')&&!viewer.querySelector('.npc-portrait-compass-heading h4'),'portrait list and detail headings must be hidden');
   check(viewer.querySelectorAll('.npc-portrait-representative img').length===1&&!viewer.querySelector('.npc-portrait-reference')
    &&!viewer.querySelector('[data-direction]'),'representative should show one intact original');
-  const repReview=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='대표 8방향 미리보기');
+  const repReview=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='대표 6방향 미리보기');
   check(repReview,'representative derived views are not reviewable');repReview.click();
-  const review=el('detail').querySelector('dialog[open][aria-label="대표 8방향 미리보기"]');
-  check(review?.querySelectorAll('.npc-portrait-compass img').length===9,'representative preview must show 9 pixel views');
+  const review=el('detail').querySelector('dialog[open][aria-label="대표 6방향 미리보기"]');
+  check(review?.querySelectorAll('.npc-portrait-compass img').length===7,'representative preview must show 7 pixel views');
   review.querySelector('button:last-child').click();
   check(viewer.querySelectorAll('.npc-portrait-representative img').length===1,'representative must keep its original view');
   check(list.querySelector('[aria-label="포트레이트 추가"] svg'),'standard plus control missing');
@@ -240,13 +240,13 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   await until(()=>requests.length===1&&form.querySelector('[role="status"]').textContent.includes('접수'));
   check(requests[0].requestType==='npc.portrait.add'&&requests[0].payload.schemaVersion==='ngs.npc-portrait-add.v3','plus must use direct center-only v3');
   form.querySelector('button[type="button"]').click();
-  viewer.querySelector('[aria-label="8방향 포트레이트 생성"]').click();
+  viewer.querySelector('[aria-label="6방향 포트레이트 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
   check(form.textContent.includes('중앙 원본은 바꾸지 않아요')&&form.textContent.includes('결과를 확인한 뒤 애니메이션'),'eight-way staging help missing');
   form.querySelector('[value="standard-idle"]').click();form.querySelector('[value="named-calm"]').click();
   form.requestSubmit();
   await until(()=>requests.length===2&&form.querySelector('[role="status"]').textContent.includes('접수'));
-  check(requests[1].requestType==='npc.portrait.eight-way'&&requests[1].payload.schemaVersion==='ngs.npc-portrait-eight-way.v2','eight-way must use staged v2');
+  check(requests[1].requestType==='npc.portrait.eight-way'&&requests[1].payload.schemaVersion==='ngs.npc-portrait-six-way.v1','eight-way must use staged v2');
   check(requests[1].payload.portraits.length===2&&requests[1].payload.portraits[0].sha256==='b'.repeat(64)&&
    requests[1].payload.portraits[1].sha256==='c'.repeat(64),'eight-way must preserve pinned multi-select');
   form.querySelector('button[type="button"]').click();
@@ -258,22 +258,24 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   list.querySelector('[data-pose-preset="named-calm"]').click();
   const grid=viewer.querySelector('.npc-portrait-compass'),picker=viewer.querySelector('select');
   const bar=picker.parentElement.getBoundingClientRect(), pr=picker.getBoundingClientRect(),
-   er=viewer.querySelector('[aria-label="8방향 포트레이트 생성"]').getBoundingClientRect();
+   er=viewer.querySelector('[aria-label="6방향 포트레이트 생성"]').getBoundingClientRect();
   check(pr.left<=bar.left+1&&er.right>=bar.right-1&&pr.right<er.left,'portrait variants must align left and eight-way align right');
-  check(grid.children.length===9&&getComputedStyle(grid).gridTemplateColumns.split(' ').length===3,'named portrait is not 3×3');
+  check(grid.children.length===7&&grid.classList.contains('npc-portrait-diamond')&&!grid.querySelector('[data-direction="e"],[data-direction="w"]'),'portrait must have 6 directions plus center, no E/W');
+  const rowTop=d=>grid.querySelector('[data-direction="'+d+'"]').getBoundingClientRect().top;
+  check(rowTop('n')<rowTop('ne')&&rowTop('ne')<rowTop('center')&&rowTop('center')<rowTop('se')&&rowTop('se')<rowTop('s'),'portrait is not staggered in a diamond');
   check([...picker.options].map(x=>x.value).join(',')==='portrait,quarter,pixel','variant choices incorrect');
   picker.value='pixel';picker.dispatchEvent(new Event('change'));
   check(grid.dataset.referenceType==='pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('pixel-n'),'pixel variant not applied');
-  const repair=grid.querySelector('[data-direction="e"] [aria-label="오른쪽 포트레이트 재생성"]');
+  const repair=grid.querySelector('[data-direction="se"] [aria-label="오른쪽 아래 포트레이트 재생성"]');
   check(repair,'right-direction repair not shown');repair.click();
   const repairForm=el('workspace').querySelector('dialog[open] form');
-  check(repairForm.querySelector('select').value==='w','opposite pose reference not preselected');
+  check(repairForm.querySelector('select').value==='nw','opposite pose reference not preselected');
   repairForm.querySelector('textarea').value='왼쪽처럼 두 다리가 분리되어 보이게.';
   repairForm.requestSubmit();
   await until(()=>repairs.length===1&&repairForm.querySelector('[role="status"]').textContent.includes('접수'));
   const rp=repairs[0].payload;
-  check(rp.schemaVersion==='ngs.npc-portrait-regenerate-direction.v1'&&rp.target.direction==='e'&&rp.target.sha256==='a'.repeat(64)&&
-   rp.reference.direction==='w'&&rp.reference.sha256==='b'.repeat(64)&&rp.requirements==='왼쪽처럼 두 다리가 분리되어 보이게.',
+  check(rp.schemaVersion==='ngs.npc-portrait-regenerate-direction.v1'&&rp.target.direction==='se'&&rp.target.sha256==='a'.repeat(64)&&
+   rp.reference.direction==='nw'&&rp.reference.sha256==='b'.repeat(64)&&rp.requirements==='왼쪽처럼 두 다리가 분리되어 보이게.',
    'repair did not submit an exact target, separate reference, and explicit intent');
   repairForm.querySelector('button[type="button"]').click();
   list.querySelector('[aria-label="마음 가다듬기 선택"]').click();
@@ -318,7 +320,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
    'standalone scale buttons must not be present even on a complete direction set');
   animList.querySelector('[aria-label="애니메이션 신규 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
-  const choice=form.querySelector('[aria-label="8방향 기준 포트레이트"]'),preset=form.querySelector('[aria-label="모션 프리셋"]'),
+  const choice=form.querySelector('[aria-label="6방향 기준 포트레이트"]'),preset=form.querySelector('[aria-label="모션 프리셋"]'),
    name=form.querySelector('[aria-label="애니메이션 이름"]'),submitButton=form.querySelector('button[type="submit"]');
   check(choice.options.length===3&&choice.value===''&&!form.querySelector('fieldset input[type="checkbox"]'),'only completed portrait options should appear');
   await until(()=>preset.options.length===3);

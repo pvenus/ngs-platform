@@ -415,7 +415,7 @@ test('named animation modal visibly picks a completed portrait, an independent s
  const all=(root,tag)=>[...(root.tag===tag?[root]:[]),...root.children.flatMap(item=>all(item,tag))];
  ui.trigger.events.click();await new Promise(resolve=>setImmediate(resolve));
  const form=all(owner,'form')[0], [source,preset]=all(form,'select'), [name]=all(form,'input'), [send]=all(form,'button');
- assert.equal(source.attrs['aria-label'],'8방향 기준 포트레이트');
+ assert.equal(source.attrs['aria-label'],'6방향 기준 포트레이트');
  assert.equal(preset.attrs['aria-label'],'모션 프리셋');
  assert.equal(send.disabled,true);
  assert.ok(all(form,'fieldset').every(x=>!x.hidden&&!x.disabled));

@@ -1,4 +1,4 @@
-import {eightExpansionSchema,eightType,validateEight,directionRepairType,directionRepairSchema,validateDirectionRepair} from './portrait-eight-contract.mjs';
+import {sixExpansionSchema,eightType,validateEight,directionRepairType,directionRepairSchema,validateDirectionRepair} from './portrait-eight-contract.mjs';
 import {namedPortraitDirectSchema,namedPortraitType,namedPortraitKeyPattern,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 
@@ -26,7 +26,7 @@ export function namedPortraitAction(data,owner,submit,intakes){
   name.maxLength=100;name.placeholder='예: 전투';
   key.maxLength=48;key.pattern=namedPortraitKeyPattern.slice(1,-1);key.placeholder='예: combat';key.autocapitalize='off';key.spellcheck=false;
   requirements.maxLength=3500;requirements.rows=6;requirements.placeholder='예: 대표 이미지의 복장을 유지하되 검을 낮게 들고 방어 자세를 취합니다.';
-  const note=el('p','입력한 요청 사항으로 별도 기획 문서 없이 중앙 원본 1장만 만들어요. 방향별 이미지가 필요하면 중앙 원본을 확인한 뒤 8방향 생성을 요청하세요.');
+  const note=el('p','입력한 요청 사항으로 별도 기획 문서 없이 중앙 원본 1장만 만들어요. 방향별 이미지가 필요하면 중앙 원본을 확인한 뒤 6방향 생성을 요청하세요.');
   note.className='meta';
   const notice=el('p');notice.className='meta';notice.setAttribute('role','status');
   const send=el('button','생성 요청'),cancel=el('button','닫기');
@@ -62,7 +62,7 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
  const npcId=data.npc.id,refs=data.eightWayReferences??[];
  const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n;};
  const trigger=el('button');trigger.type='button';trigger.className='npc-one-stop-trigger';
- trigger.setAttribute('aria-label','8방향 포트레이트 생성');trigger.title='8방향 포트레이트 생성';trigger.setAttribute('aria-haspopup','dialog');
+ trigger.setAttribute('aria-label','6방향 포트레이트 생성');trigger.title='6방향 포트레이트 생성';trigger.setAttribute('aria-haspopup','dialog');
  trigger.disabled=refs.length===0&&!intakes.get(npcId)?.waitingConfirmation;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'19',height:'19','aria-hidden':'true',fill:'currentColor'}))svg.setAttribute(key,value);
@@ -74,7 +74,7 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
  let dialog,close=()=>{};
  trigger.addEventListener('click',()=>{
   if(dialog)return;
-  const modal=dialog=el('dialog'),title=el('h3','8방향 포트레이트 생성');
+  const modal=dialog=el('dialog'),title=el('h3','6방향 포트레이트 생성');
   modal.className='npc-one-stop-dialog';modal.setAttribute('aria-label',title.textContent);
   const form=el('form');form.className='one-stop-intake';
   const help=el('p','선택한 포트레이트마다 방향 원본 8장을 생성하고, 기존 중앙 원본을 더해 9장씩 ¼ 축소와 픽셀 후처리를 진행해요. 중앙 원본은 바꾸지 않아요. 결과를 확인한 뒤 애니메이션을 요청하세요.');
@@ -103,10 +103,10 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(pending||intake.accepted)return;
    const portraits=selected.filter(({box})=>box.checked).map(({ref:{id,sha256}})=>({id,sha256}));
-   const payload={schemaVersion:eightExpansionSchema,projectId:'binari',npcId,portraits};
+   const payload={schemaVersion:sixExpansionSchema,projectId:'binari',npcId,portraits};
    if(!intake.waitingConfirmation)try{validateEight(payload);}catch{note.textContent='기준 포트레이트를 1~32개 선택해 주세요.';return;}
    pending=true;controls();
-   try{const receipt=await intake.send(()=>payload);if(dialog===modal&&receipt)note.textContent='선택한 포트레이트의 8방향 생성 요청을 접수했습니다.';}
+   try{const receipt=await intake.send(()=>payload);if(dialog===modal&&receipt)note.textContent='선택한 포트레이트의 6방향 생성 요청을 접수했습니다.';}
    catch(error){if(dialog===modal)note.textContent=error.definitive?'요청을 접수하지 못했습니다.':'접수 응답을 확인하지 못했어요. 같은 접수를 다시 확인해 주세요.';}
    finally{pending=false;if(dialog===modal)controls();else if(!intake.waitingConfirmation)intakes.delete(npcId);}
   });
@@ -116,8 +116,8 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
 
 export function directionRepairAction(data,owner,submit,intakes,signal){
  const make=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
- const labels={n:'위',ne:'오른쪽 위',e:'오른쪽',se:'오른쪽 아래',s:'아래',sw:'왼쪽 아래',w:'왼쪽',nw:'왼쪽 위'};
- const reverse={n:'s',ne:'sw',e:'w',se:'nw',s:'n',sw:'ne',w:'e',nw:'se'};
+ const labels={n:'위',ne:'오른쪽 위',se:'오른쪽 아래',s:'아래',sw:'왼쪽 아래',nw:'왼쪽 위'};
+ const reverse={n:'s',ne:'sw',se:'nw',s:'n',sw:'ne',nw:'se'};
  let close=()=>{};
  signal?.addEventListener('abort',()=>close(),{once:true});
  const pin=(source,direction)=>data.portraits.find(p=>p.expansion&&p.posePreset===source&&p.direction===direction&&p.referenceType==='portrait')?.sha256;

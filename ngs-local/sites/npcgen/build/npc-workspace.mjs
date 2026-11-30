@@ -337,7 +337,7 @@ function productionPicture(npc,key,d,stage){
  return {asset:item.assetId,path:'npcs/'+npc.id+'/assets/portraits/production/'+key+'/'+d+'/'+stage+'.png',ext:'.png',width:item.width,height:item.height};
 }
 const expansionVariants={...productionVariants,'pixel-source':'pixel-source'};
-const expansionDirections=['center',...direction];
+const expansionDirections=['center',...direction.filter(d=>d!=='e'&&d!=='w')];
 function portraitExpansionGroup(npc,source){
  if(typeof source!=='string'||!/^(?:standard-(?:representative|idle|combat)|named-[a-z0-9][a-z0-9_-]{0,47})$/u.test(source))return null;
  const center=eightSourcePicture(npc,source),groups=npc.portraitExpansions;
