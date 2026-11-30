@@ -76,7 +76,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
 
 export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
- const {replica,remote,signal,onManifest=()=>{},onProgress=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
+ const {replica,remote,signal,onManifest=()=>{},onAuthorizedIndex=()=>{},onProgress=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
  const boundary=()=>{signal?.throwIfAborted();if(shouldPause())throw viewerFolderPaused;};
  boundary();
  const endpoint='/api/viewer/manifest?layout=folder-list';
@@ -107,6 +107,8 @@ export async function pullSpaceToObject(options){
   index.folders.every(folder=>folderName(folder)&&readable(index.resources,folder)));
  const {resources}=index;
  onManifest({resources});
+ await onAuthorizedIndex({projectId:index.projectId,resources},signal);
+ boundary();
  const motion=index.folders.includes('motion-presets/meta');
  const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:catalogScopes===3?3:2});
  require(owned?.scope===scope&&(!motion||owned.catalogScopes>=2)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
@@ -264,7 +266,7 @@ export async function pullSpaceToP2({mirror,remote,signal,parallelism=viewerDown
 }
 
 const queueError=()=>Object.assign(Error('VIEWER_SYNC_SESSION_INVALID'),{status:409});
-export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},categoryGapMs=30_000}={}){
+export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},categoryGapMs=30_000}={}){
  let pass,paused=false,gap;
  const isRunning=()=>pass?.state==='running';
  const pauseQueue=({atFolderBoundary=false}={})=>{
@@ -315,7 +317,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
    finally{gap=null;}
   };
   const job=replica?pullSpaceToObject({replica,remote,signal,folderMode:true,requireFolderMode:true,
-   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onProgress:progress=>{run.progress=progress;}}):
+   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onAuthorizedIndex,onProgress:progress=>{run.progress=progress;}}):
    pullSpaceToP2({mirror,remote,signal,parallelism:20,sourceParallelism:2});
   run.settled=job.then(value=>{
    onFinish(value);const {snapshot,...result}=value;

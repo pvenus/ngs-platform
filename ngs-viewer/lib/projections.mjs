@@ -85,12 +85,27 @@ function objectView(local){
 
 // Audio uses the same replica files; use the committed manifest to enumerate
 // candidates for historical reads while the shared live D1 index is ahead.
+const snapshotInventory=new WeakMap();
 function pinnedObject(replica,snapshot){
  const object=replica.atVersion(snapshot.version);
- return {...object,async audioIndex({projectId,resultId,cursor}){
+ let index=snapshotInventory.get(snapshot);
+ if(!index){index=new Map(snapshot.files.map(row=>[row.path,row]));snapshotInventory.set(snapshot,index);}
+ const matches=(key,metadata)=>metadata?.customMetadata?.sha256===index.get(key)?.sha256;
+ return {async head(key){
+  if(!index.has(key))return null;
+  const meta=await object.head(key);
+  return matches(key,meta)?meta:null;
+ },async get(key,opts){
+  if(!index.has(key))return null;
+  const result=await object.get(key,opts);
+  if(matches(key,result))return result;
+  await result?.body?.cancel();
+  return null;
+ },async list(...args){
+  return (await object.list(...args)).filter(r=>r.sha256===index.get(r.path)?.sha256);
+ },async audioIndex({projectId,resultId,cursor}){
   const boundary=cursor?parseAudioCursor(cursor):null;
   if(!boundary&&cursor)throw fault('NGS_AUDIO_CURSOR_INVALID',400);
-  const index=new Map(snapshot.files.map(row=>[row.path,row]));
   const matches=new Map();
   for(const [path,entry] of index){
    const pick=audioIndexPath(path);

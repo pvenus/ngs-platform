@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp,realpath,rm,readdir} from 'node:fs/promises';
+import {mkdtemp,realpath,rm,readdir,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
@@ -293,7 +293,7 @@ test('R2 Viewer rests between top-level folders, then waits five minutes after a
  assert.equal(timers.at(-1).ms,300_000);
 });
 
-test('browser verifies and restores only a completed R2 snapshot across restart; revocation clears it without deleting files',{skip:!installed},async t=>{
+test('browser restores an R2 snapshot, upgrades existing caches before the folder pass, and respects explicit revocation',{skip:!installed},async t=>{
  const {createViewer,binariSpace}=await import('../viewer.mjs');
  const {checkedRelay,relayFetch}=await import('../../space-hosting/overlay/build/space-viewer-bridge.mjs');
  const {spaceViewerResponse}=await import('../../space-hosting/overlay/build/space-viewer-export.mjs');
@@ -343,14 +343,18 @@ test('browser verifies and restores only a completed R2 snapshot across restart;
      return [...source].filter(([path])=>scopeContains(path,folder)).map(([path,b])=>({path,size:b.length,sha256:digest(b)}));
     }}});
  };
- const run=async()=>{
+ const run=async({beforeFirstFolder}={})=>{
   const start=await p('sync/start',{});assert.equal(start.status,202);
   const {id}=await start.json();
+  let checked=false;
   for(let i=0;i<200;i++){
    const result=await (await p('sync/poll',{id})).json();
    if(result.state!=='running')return result;
    for(const job of result.jobs){
     seen.push(job.path);
+    if(beforeFirstFolder&&!checked&&new URL(job.path,binariSpace).searchParams.get('layout')==='folder'){
+     checked=true;await beforeFirstFolder(result);
+    }
     const spec=checkedRelay({path:job.path,method:'GET'},binariSpace);
     assert.ok(spec,job.path);
     const reply=await relayFetch(spec,request), raw=new Uint8Array(await reply.arrayBuffer());
@@ -375,6 +379,24 @@ test('browser verifies and restores only a completed R2 snapshot across restart;
  assert.equal((await local('/api/project-folders')).status,200);
  assert.equal((await (await local('/__viewer/local-session')).json()).requestWritable,false);
  assert.equal((await local('/api/requests',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})).status,404);
+ // Simulate an upgrade from the older Viewer: preserve only the on-disk
+ // R2/D1 replica, since the legacy binary did not write a scope sidecar.
+ await stopViewer();
+ await unlink(join(root,'miniflare-replica','verified-snapshot.json'));
+ await startViewer();
+ assert.equal(conf.committed,false);
+ assert.equal((await local('/api/project-folders')).status,503,'legacy disk does not authorize a private read by itself');
+ let readBeforeFolder=false;
+ const upgraded=await run({beforeFirstFolder:async progress=>{
+  assert.equal(progress.state,'running');
+  assert.equal(progress.committed,true);
+  assert.equal(progress.progress.completedFolders,0);
+  assert.equal((await (await local('/api/project-folders')).json()).projects[0].name,'비나리');
+  assert.equal((await (await local('/__viewer/local-session')).json()).requestWritable,false);
+  readBeforeFolder=true;
+ }});
+ assert.equal(readBeforeFolder,true);
+ assert.equal(upgraded.state,'completed');
  const trafficBeforeRestart=seen.length;
  await stopViewer();await startViewer();
  assert.equal(conf.committed,true);

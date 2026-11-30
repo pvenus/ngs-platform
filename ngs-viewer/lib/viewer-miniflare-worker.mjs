@@ -3,7 +3,7 @@ import {createObjectReplica} from './object-replica.mjs';
 import {parseWholeFileHeaders,wholeFileError} from './replica-whole-file-wire.mjs';
 
 const json=(value,status=200)=>Response.json(value,{status});
-const api=new Set(['checkpoint','call','list','head','get','progress','audioIndex','cache-version','cache-read','cache-store','verified-png']);
+const api=new Set(['checkpoint','call','list','head','get','progress','audioIndex','cache-version','cache-read','cache-store','verified-png','committed-inventory']);
 const info=o=>({size:o.size,etag:o.etag,customMetadata:o.customMetadata??{}});
 function permitted(r,env){
  const cap=r.headers.get('x-ngs-internal');
@@ -32,6 +32,17 @@ export default {async fetch(r,env){
    const bytes=await replica.readVerifiedPng(...args);
    return bytes===undefined?new Response(null,{status:204}):bytes===null?new Response(null,{status:404}):
     new Response(bytes,{headers:{'Content-Type':'image/png','Content-Length':String(bytes.byteLength)}});
+  }
+  if(op==='committed-inventory'){
+   if(pin!==null||args.length!==1||!Number.isSafeInteger(args[0])||args[0]<1)
+    return json({error:'NGS_MINIFLARE_INVALID'},400);
+   // Published version rows only: no receive scratch, unindexed R2 objects or
+   // tombstones. Read the latest committed object at the selected checkpoint.
+   const {results}=await env.DB.prepare(`SELECT v.path,v.sha256,v.size FROM ngs_replica_version_v2 v
+    JOIN (SELECT path,MAX(version) AS newest FROM ngs_replica_version_v2 WHERE version<=? GROUP BY path) x
+     ON v.path=x.path AND v.version=x.newest
+    WHERE v.object_key IS NOT NULL ORDER BY v.path LIMIT 32769`).bind(args[0]).all();
+   return json({value:results});
   }
   if(op==='get'){
    const o=await replica.get(...args);

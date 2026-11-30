@@ -76,15 +76,26 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
   try{snapshots?.save(origin,value);}catch{/* Cold start falls back to Space. */}
   snapshot=value;
  };
- const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,categoryGapMs:browserCategoryGapMs,
-  onFinish:value=>commitSnapshot(replica?value.snapshot:receiver.snapshot()),onAccessLost:clearSnapshot,
-  onManifest:manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))clearSnapshot();}});
+ // A legacy store can already have a fully usable local project even though
+ // the first launch of this Viewer has no origin/permission sidecar yet.
+ // Never infer authority from the disk: adopt only after Space authorizes
+ // the fixed project and resource set. Revoke it through the usual handlers.
+ const recoverGranted=async (grant,signal)=>{
+  if(snapshot||!snapshots?.recoverGranted)return;
+  try{
+   const recovered=await snapshots.recoverGranted(grant,signal);
+   if(recovered&&!signal?.aborted&&!snapshot)commitSnapshot(recovered);
+  }catch{/* The regular folder sync can still reconstruct the projection. */}
+ };
+ const onManifest=manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))clearSnapshot();};
+ const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,onAuthorizedIndex:recoverGranted,categoryGapMs:browserCategoryGapMs,
+  onFinish:value=>commitSnapshot(replica?value.snapshot:receiver.snapshot()),onAccessLost:clearSnapshot,onManifest});
  const browser=Boolean(sync&&replica);
  let state={state:'waiting'}, updating=false, submissions=0, lease=null, pauseId=null, pauseConfirmed=false;
  const releasePause=()=>{clearTimeout(lease);updating=false;pauseId=null;pauseConfirmed=false;(background??sync)?.resume();};
  const armPauseLease=()=>{clearTimeout(lease);lease=setTimeout(releasePause,120_000);lease.unref();};
  const background=codexClient&&backgroundViewerSync({mirror:receiver,replica,remote:codexViewerRemote({origin,client:codexClient}),
-  onSnapshot:commitSnapshot,onState:v=>{state=v;}});
+  onSnapshot:commitSnapshot,onAuthorizedIndex:recoverGranted,onManifest,onState:v=>{state=v;}});
 
  const server=createServer(async(req,res)=>{
   for(const [k,v] of Object.entries(sourceHeaders))res.setHeader(k,v);
@@ -184,7 +195,7 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     if(path==='/__viewer/sync/poll'&&!url.search){
      const v=await jsonBody(req);
      if(!v||Object.keys(v).join(',')!=='id'||typeof v.id!=='string')throw fault('VIEWER_SYNC_INVALID',400);
-     return json(200,sync.poll(v.id));
+     return json(200,{...sync.poll(v.id),committed:snapshot!==null});
     }
     if(path==='/__viewer/sync/reply'){
      const q=url.searchParams,status=Number(req.headers['x-ngs-viewer-upstream-status']);
