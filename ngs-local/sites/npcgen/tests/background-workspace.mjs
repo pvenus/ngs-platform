@@ -204,7 +204,7 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  assert.equal((await fetch(origin+base,{headers:{cookie}})).status,503);
 });
 
-test('background preview and shared roster use only gameplay variants in Chromium',{skip:!process.env.CHROME_BIN},async t=>{
+test('background preview lists gameplay variants as independently playable rows in Chromium',{skip:!process.env.CHROME_BIN},async t=>{
  const {createServer}=await import('node:http');const {createReadStream}=await import('node:fs');
  const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');
  const profile=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-pair-browser-'));t.after(()=>rmSync(profile,{force:true,recursive:true}));
@@ -224,7 +224,7 @@ test('background preview and shared roster use only gameplay variants in Chromiu
  const soloSpirit={id:spiritOnlySequence,sourceSha256:spiritual.sha256};
  const playback={durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]};
  const backgrounds=[{...pixel,displayTitle:'안뜰',variants:{spiritual,pixel}}];
- const sent=[];let groupLoads=0;
+ const sent=[],loadedSequences=[];let groupLoads=0;
  // One decoded fixture pixel suffices for testing the player DOM and its frame URL contract.
  const sample=document.createElement('img');
  sample.src='data:image/png;base64,${image.toString('base64')}';
@@ -242,10 +242,11 @@ test('background preview and shared roster use only gameplay variants in Chromiu
  });
  const call=async url=>{
   const params=new URL(url,location.origin).searchParams;
-  if(params.has('groups')){groupLoads++;return {groups:[{requestId:pr,variants:refs},{requestId:soloGroup,title:'픽셀만',variants:{pixel:soloPixel}},
+  if(params.has('groups')){groupLoads++;return {groups:[{requestId:pr,title:'안개',variants:refs},{requestId:soloGroup,title:'픽셀만',variants:{pixel:soloPixel}},
     {requestId:spiritOnlyGroup,title:'영적만',variants:{spiritual:soloSpirit}}]};}
   if(params.has('sequence')){
    const id=params.get('sequence'),variant=id===co||id===spiritOnlySequence?'spiritual':'pixel';
+   loadedSequences.push(id);
    const groupId=id===soloSequence?soloGroup:id===spiritOnlySequence?spiritOnlyGroup:pr;
    return {playback,revision:0,sequence:{schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:id,
     sourceSha256:refs[variant].sourceSha256,group:{requestId:groupId,variant,backgroundSha256:pixel.sha256},width:1024,height:576,
@@ -320,26 +321,37 @@ test('background preview and shared roster use only gameplay variants in Chromiu
   const search=list.querySelector('input[type="search"]');
   assert(split.children[0]===list&&split.children[1]===right&&search.nextElementSibling.matches('.concept-roster-pager')&&
    list.querySelector('ul a[aria-current="page"]'),'animation list not using common split/search/pager');
-  const host=document.querySelector('.background-pair-player'),range=await untilReady(host,'input[type=range]:enabled');
-  assert(host.querySelectorAll('canvas').length===2&&range&&!range.disabled&&host.querySelectorAll('input[type=range]').length===1,'no shared player');
+  const host=document.querySelector('.background-animation-player');
+  const subTitles=()=>[...list.querySelectorAll('a.cinematic-animation-select')].map(link=>link.textContent.trim());
+  const selectAnimation=async(title,id)=>{
+   const entry=[...list.querySelectorAll('a.cinematic-animation-select')].find(link=>link.textContent.trim()===title);
+   assert(entry,'missing animation row '+title);
+   if(entry.getAttribute('aria-current')!=='page')entry.click();
+   const range=await untilReady(host,'input[type=range]:enabled');
+   assert(entry.getAttribute('aria-current')==='page'&&host.querySelectorAll('canvas').length===1&&
+    host.querySelectorAll('input[type=range]').length===1&&!host.querySelector('[data-flag="seojin.spiritSight"]')&&
+    loadedSequences.at(-1)===id,'preview should render only the selected animation '+title);
+   return range;
+  };
+  assert(JSON.stringify(subTitles())===JSON.stringify(['안개 · 일반 픽셀','안개 · 영적 시야','픽셀만 · 일반 픽셀','영적만 · 영적 시야']),
+   'request containing both results should be two rows alongside standalone rows');
+  const range=await selectAnimation('안개 · 일반 픽셀',px);
+  assert(loadedSequences.length===1,'the unselected result must not load');
   range.value=48;range.dispatchEvent(new Event('input',{bubbles:true}));
-  assert(host.textContent.includes('2.00초'),'shared clock could not seek');
-  const animSight=host.querySelector('[data-flag="seojin.spiritSight"]');
-  const visible=()=>[...host.querySelectorAll('[data-sight-variant]:not([hidden])')].map(pane=>pane.dataset.sightVariant).join();
-  assert(!animSight.disabled&&visible()==='pixel'&&animSight.textContent==='영적 시야 켜기','pixel preview should be the default');
-  animSight.click();
-  assert(visible()==='spiritual'&&animSight.getAttribute('aria-pressed')==='true'&&animSight.textContent==='영적 시야 끄기'&&range.value==='48'&&
-   host.textContent.includes('2.00초'),'spiritual mode should show only its track at the same preview time');
-  animSight.click();
-  assert(visible()==='pixel'&&animSight.getAttribute('aria-pressed')==='false'&&range.value==='48','return to pixel should not reset shared playback');
+  assert(host.textContent.includes('2.00초'),'selected player could not seek');
 
-  document.querySelector('[aria-label="일반 픽셀 이미지 업스케일링 요청"]').click();
-  document.querySelector('dialog[open] form').requestSubmit();await new Promise(r=>setTimeout(r,25));
-  assert(sent[2]?.requestType==='background.animation.upscale'&&sent[2].payload.schemaVersion==='ngs.background-animation-upscale.v1'&&
-   sent[2].payload.sequenceId===px&&sent[2].payload.sourceSha256===pixel.sha256&&sent[2].payload.expectedRevision===0&&
-   JSON.stringify(sent[2].payload.playback)===JSON.stringify(playback),'upscale request did not preserve exact selected track');
+  for(const [title,label,sequenceId,source] of [
+   ['안개 · 일반 픽셀','일반 픽셀 이미지',px,pixel],['안개 · 영적 시야','영적 시야 이미지',co,spiritual],
+  ]){
+   await selectAnimation(title,sequenceId);
+   assert(split.querySelectorAll('button[aria-label$="업스케일링 요청"]').length===1,'unselected upscale control was rendered');
+   const count=sent.length;
+   document.querySelector('[aria-label="'+label+' 업스케일링 요청"]').click();
+   document.querySelector('dialog[open] form').requestSubmit();await new Promise(r=>setTimeout(r,25));
+   assert(sent.length===count+1&&sent.at(-1)?.requestType==='background.animation.upscale'&&sent.at(-1).payload.schemaVersion==='ngs.background-animation-upscale.v1'&&
+    sent.at(-1).payload.sequenceId===sequenceId&&sent.at(-1).payload.sourceSha256===source.sha256&&sent.at(-1).payload.expectedRevision===0&&
+    JSON.stringify(sent.at(-1).payload.playback)===JSON.stringify(playback),'upscale request did not preserve exact selected track');
 
-  for(const label of ['영적 시야 이미지','일반 픽셀 이미지']){
    [...document.querySelectorAll('#detail button')].find(b=>b.textContent===label+' 확대').click();
    const popup=document.querySelector('dialog.background-media-dialog[open]');
    assert(popup?.querySelector('h3')?.textContent===label+' 애니메이션','wrong individual popup');
@@ -351,12 +363,11 @@ test('background preview and shared roster use only gameplay variants in Chromiu
    assert(popup.textContent.includes('PNG 원본 프레임 5 / 45'),'native stepping failed');
    popup.querySelector('button').click();await new Promise(r=>setTimeout(r,25));
   }
-  for(const [title,variant,pressed] of [['픽셀만','pixel','false'],['영적만','spiritual','true']]){
-   [...list.querySelectorAll('a')].find(link=>link.textContent.includes(title)).click();
-   await untilReady(host,'input[type=range]:enabled');
-   const sight=host.querySelector('[data-flag="seojin.spiritSight"]');
-   assert(sight?.disabled&&sight.getAttribute('aria-pressed')===pressed&&visible()===variant,'single-track preview must keep its animation playable without offering a false switch');
-  }
+  await selectAnimation('픽셀만 · 일반 픽셀',soloSequence);
+  await selectAnimation('영적만 · 영적 시야',spiritOnlySequence);
+  search.value='일반 픽셀';search.dispatchEvent(new Event('input',{bubbles:true}));
+  assert(JSON.stringify(subTitles())===JSON.stringify(['안개 · 일반 픽셀','픽셀만 · 일반 픽셀']),
+   'animation search should match the type shown in each title');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent=e.message;}
  </script>`;

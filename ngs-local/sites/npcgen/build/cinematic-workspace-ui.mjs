@@ -8,7 +8,7 @@ import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBac
  validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {mountCinematicPlayer,mountNativeCinematicPreview} from './cinematic-player.mjs';
-import {backgroundSightVariants,mountPlayableBackground,spiritSightFlag} from './background-playback.mjs';
+import {backgroundSightVariants,mountPlayableBackground} from './background-playback.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const make=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(css)el.className=css;return el;};
 const url=(projectId,values={})=>cinematicPath+'?'+new URLSearchParams({projectId,...values});
@@ -524,21 +524,19 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   stage.append(full);body.append(stage,make('p',source.width+' × '+source.height+' · PNG','meta'));
  }
  const urlForCine=values=>cinematicPath+'?'+new URLSearchParams({projectId,...values});
- async function loadTrack(group,[variant,result]){
-  const {sequence,playback,revision}=await request(urlForCine({sequence:result.id}));
+ async function loadTrack({id,variant,sourceSha256,requestId}){
+  const {sequence,playback,revision}=await request(urlForCine({sequence:id}));
   const proof=sequence?.group;
-  if(!validCinematicSequenceResult(sequence)||!validBackgroundLoopPlayback(playback)||sequence.officialRequestId!==result.id||
-     sequence.sourceSha256!==result.sourceSha256||proof?.requestId!==group.requestId||proof?.variant!==variant||
+  if(!validCinematicSequenceResult(sequence)||!validBackgroundLoopPlayback(playback)||sequence.officialRequestId!==id||
+     sequence.sourceSha256!==sourceSha256||proof?.requestId!==requestId||proof?.variant!==variant||
      proof?.backgroundSha256!==selected.sha256)throw Error('BACKGROUND_ANIMATION_INVALID');
-  return {variant,label:labels[variant],manifest:{...sequence,playback},revision,frameUrl:i=>urlForCine({sequence:result.id,frame:i})};
+  return {variant,label:labels[variant],manifest:{...sequence,playback},revision,frameUrl:i=>urlForCine({sequence:id,frame:i})};
  }
- const publishedResults=group=>Object.entries(group.variants??{}).filter(([variant,value])=>
-  variants[variant]?.sha256===value?.sourceSha256&&cinematicId(value?.id));
  const {rows:animationRows,tools:animationTools,viewer}=mountCatalogMediaSplit(section,{kind:'background-animations'});
- const player=make('div',null,'background-pair-player'),playerTools=make('div',null,'prop-actions');
+ const player=make('div',null,'background-animation-player'),playerTools=make('div',null,'prop-actions');
  const playerTitle=make('h4',null,'npc-media-heading');
  const playerHeader=make('div',null,'prop-panel-heading');playerHeader.append(playerTitle,playerTools);viewer.append(playerHeader,player);
- let groups=[],running,current;
+ let animations=[],running,current;
  const links=new Map(),animationLayout=mountCatalogRosterLayout({
   items:animationRows,tools:animationTools,modalOwner:detail,signal,refresh,
   searchId:'background-animation-search',searchKey:'ngs:background-animation-search:'+projectId+':'+selected.sha256,
@@ -556,7 +554,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
       const check=make('input');check.type='checkbox';check.checked=true;choices.set(variant,check);
       fields.append(labeled(labels[variant],check));
      }
-     form.append(fields,make('p','일반 픽셀과 영적 시야를 함께 선택하면 같은 움직임으로 16:9 반복 애니메이션을 만들어요.','meta'),
+     form.append(fields,make('p','일반 픽셀과 영적 시야를 함께 선택해도 결과는 각각 별도의 16:9 반복 애니메이션으로 표시돼요.','meta'),
       labeled('반복해서 움직일 요소와 방식',motion));
     }});
    motion.focus();
@@ -565,55 +563,57 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  signal.addEventListener('abort',()=>running?.abort(),{once:true});
  try{
   const response=await request(url({groups:selected.sha256}));
-  groups=(Array.isArray(response.groups)?response.groups:[]).filter(group=>cinematicId(group.requestId)&&publishedResults(group).length)
-   .map(group=>({...group,id:group.requestId,title:group.name??group.title??(group.upscaled?'업스케일링 2× ':'애니메이션 ')+short(group.requestId)}));
+  animations=(Array.isArray(response.groups)?response.groups:[]).flatMap(group=>{
+   if(!cinematicId(group?.requestId))return [];
+   const title=group.name??group.title??(group.upscaled?'업스케일링 2× ':'애니메이션 ')+short(group.requestId);
+   return ['pixel','spiritual'].flatMap(variant=>{
+    const result=group.variants?.[variant];
+    return cinematicId(result?.id)&&variants[variant]?.sha256===result.sourceSha256?
+     [{id:result.id,sourceSha256:result.sourceSha256,variant,requestId:group.requestId,
+      title:title+' · '+(variant==='pixel'?'일반 픽셀':'영적 시야')}]:[];
+   });
+  });
  }catch{
   if(!signal.aborted)player.append(make('p','애니메이션 목록을 읽지 못했어요.','meta error'));return;
  }
  if(signal.aborted)return;
- current=groups.find(row=>row.id===animationSelections.get(selected.sha256))??groups[0];
+ const savedAnimation=animationSelections.get(selected.sha256);
+ current=animations.find(row=>row.id===savedAnimation)??animations.find(row=>row.requestId===savedAnimation)??animations[0];
  draw();if(current)void select(current);
  else player.append(make('p','게시된 애니메이션을 선택하면 여기에 재생돼요.','meta'));
  function draw(){
   links.clear();
-  const matches=animationLayout.page(searchCatalogRoster(groups,animationLayout.query,['title']),current?.id);
-  const rows=matches.map(group=>{
-   const {entry,link}=animationLayout.row({id:group.id,title:group.title,
-    subtitle:publishedResults(group).map(([kind])=>labels[kind]).join(' / '),
-    current:group.id===current?.id,href:'#'+section.id});
-   entry.classList.add('cinematic-version');link.classList.add('cinematic-animation-select');links.set(group.id,link);
+  const matches=animationLayout.page(searchCatalogRoster(animations,animationLayout.query,['title']),current?.id);
+  const rows=matches.map(row=>{
+   const {entry,link}=animationLayout.row({id:row.id,title:row.title,current:row.id===current?.id,href:'#'+section.id});
+   entry.classList.add('cinematic-version');link.classList.add('cinematic-animation-select');links.set(row.id,link);
    link.addEventListener('click',event=>{
     if(!plainClick(event)||event.defaultPrevented)return;
-    event.preventDefault();if(current?.id!==group.id)void select(group);
+    event.preventDefault();if(current?.id!==row.id)void select(row);
    },{signal});
    return entry;
   });
   animationLayout.replace(rows.length?rows:[make('li',animationLayout.query.trim()?'검색 결과가 없습니다.':'게시된 애니메이션이 없습니다.','meta')]);
  }
- async function select(group){
-  current=group;animationSelections.set(selected.sha256,group.id);
+ async function select(row){
+  current=row;animationSelections.set(selected.sha256,row.id);
   running?.abort();running=new AbortController();
-  const playbackSignal=AbortSignal.any([signal,running.signal]),results=publishedResults(group);
-  for(const [id,link] of links)setCatalogRosterCurrent(link,id===group.id);
-  playerTitle.textContent=group.title;playerTools.replaceChildren();
-  for(const entry of results){
-   const [variant]=entry,button=action(labels[variant]+' 확대',async()=>{
-    const popup=backgroundMediaDialog(detail,labels[variant]+' 애니메이션',variant,playbackSignal);
-    popup.body.append(make('p','PNG 프레임을 읽고 있어요.','meta'));
+  const playbackSignal=AbortSignal.any([signal,running.signal]),{variant}=row;
+  for(const [id,link] of links)setCatalogRosterCurrent(link,id===row.id);
+  playerTitle.textContent=row.title;playerTools.replaceChildren();
+  player.replaceChildren(make('p','PNG 프레임을 읽고 있어요.','meta'));
+  try{
+   const {label,manifest,frameUrl,revision}=await loadTrack(row);
+   playbackSignal.throwIfAborted();player.replaceChildren();
+   const button=action(label+' 확대',async()=>{
+    const popup=backgroundMediaDialog(detail,label+' 애니메이션',variant,playbackSignal);
+    popup.body.append(make('p',manifest.width+' × '+manifest.height+' · PNG 프레임'+(manifest.upscale?' · 2× 업스케일':''),'meta'));
     try{
-     const {manifest,frameUrl}=await loadTrack(group,entry);popup.signal.throwIfAborted();
-     popup.body.replaceChildren(make('p',manifest.width+' × '+manifest.height+' · PNG 프레임'+(manifest.upscale?' · 2× 업스케일':''),'meta'));
      await mountCinematicPlayer(popup.body,{manifest,frameUrl,signal:popup.signal,edit:false,autoplay:true,inspectFrames:true,loop:true});
     }catch{if(!popup.signal.aborted)popup.body.replaceChildren(make('p','이 애니메이션을 재생할 수 없어요.','meta error'));}
    },playbackSignal);
    button.setAttribute('aria-haspopup','dialog');playerTools.append(button);
-  }
-  player.replaceChildren(make('p','PNG 프레임을 읽고 있어요.','meta'));
-  try{
-   const tracks=await Promise.all(results.map(entry=>loadTrack(group,entry)));
-   playbackSignal.throwIfAborted();player.replaceChildren();
-   if(animationUpscaleEnabled&&typeof submit==='function')for(const {label,manifest,revision} of tracks){
-    if(manifest.upscale?.sourceSequenceId||manifest.width*9!==manifest.height*16)continue;
+   if(animationUpscaleEnabled&&typeof submit==='function'&&!manifest.upscale?.sourceSequenceId&&manifest.width*9===manifest.height*16){
     const payload={schemaVersion:backgroundAnimationUpscaleSchema,projectId,sequenceId:manifest.officialRequestId,
      sourceSha256:manifest.sourceSha256,expectedRevision:revision,playback:manifest.playback};
     if(validBackgroundAnimationUpscale(payload))playerTools.append(toolbarIcon(action(null,()=>{
@@ -622,8 +622,9 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
       body:form=>form.append(make('p','16:9 비율, 프레임 순서와 왕복 재생을 유지한 2× 버전을 만들어요. 원본은 그대로 유지해요.','meta'))});
     },playbackSignal,'prop-control category-roster-icon'),label+' 업스케일링 요청','M12 17V4m-5 5 5-5 5 5M5 16v4h14v-4'));
    }
-   await mountBackgroundAnimationPair(player,tracks,{signal:playbackSignal,autoplay:true});
+   await mountCinematicPlayer(player,{manifest,frameUrl,signal:playbackSignal,edit:false,autoplay:true,loop:true});
   }catch{if(!playbackSignal.aborted)player.replaceChildren(make('p','이 요청의 애니메이션을 재생할 수 없어요.','meta error'));}
+
  }
  }
 }
@@ -650,58 +651,4 @@ function backgroundComparison(){
  const grid=make('div',null,'background-comparison');
  grid.style.display='grid';grid.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%, 14rem),1fr))';grid.style.gap='1rem';
  return grid;
-}
-async function mountBackgroundAnimationPair(parent,tracks,{signal,autoplay}){
- const viewport=make('div',null,'background-animation-viewport'),sight=make('button','영적 시야 켜기','prop-control');
- const sightStatus=statusLine(),toggle=make('button','재생','prop-control'),scrub=make('input'),clock=make('span',null,'meta');
- const preferred=tracks.some(track=>track.variant==='pixel')?'pixel':'spiritual';
- sight.type='button';sight.disabled=true;sight.dataset.flag=spiritSightFlag;
- sight.setAttribute('aria-pressed','false');sight.setAttribute('aria-controls','background-animation-viewport');
- viewport.id='background-animation-viewport';
- toggle.type='button';toggle.disabled=true;scrub.type='range';scrub.min='0';scrub.step='1';scrub.disabled=true;scrub.setAttribute('aria-label','배경 애니메이션 재생 위치');
- parent.append(sight,sightStatus,viewport,toggle,scrub,clock);
- const ready=await Promise.all(tracks.map(async ({variant,label,manifest,frameUrl})=>{
-  const pane=make('section');pane.dataset.sightVariant=variant;pane.hidden=variant!==preferred;viewport.append(pane);
-  try{
-   const paint=await mountCinematicPlayer(pane,{manifest,frameUrl,signal,edit:false,externalClock:true,loop:true});
-   pane.querySelector('canvas')?.setAttribute('aria-label',label+' 애니메이션');
-   return {variant,pane,paint,manifest};
-  }catch{
-   pane.remove();
-   return null;
-  }
- }));
- signal.throwIfAborted();
- const players=new Map(ready.filter(Boolean).map(player=>[player.variant,player]));
- if(!players.size)throw Error('BACKGROUND_ANIMATION_UNAVAILABLE');
- const paired=players.has('pixel')&&players.has('spiritual');
- let active=players.has(preferred)?preferred:players.keys().next().value;
- const end=Math.max(...[...players.values()].map(t=>t.manifest.playback.durationFrames))-1;
- function showSight(){
-  for(const [variant,{pane}] of players)pane.hidden=variant!==active;
-  const enabled=active==='spiritual';
-  sight.setAttribute('aria-pressed',String(enabled));
-  sight.textContent=enabled?'영적 시야 끄기':'영적 시야 켜기';
-  sightStatus.textContent=(enabled?'영적 시야':'기본 시야')+' · 반복 애니메이션'+
-   (paired?'':enabled?' (일반 픽셀 애니메이션이 없거나 불러오지 못했어요)':' (영적 시야 애니메이션이 없거나 불러오지 못했어요)');
- }
- sight.disabled=!paired;showSight();
- let position=0,timer=null,origin=null,base=0;
- const paint=frame=>{position=frame;players.get(active).paint(frame);scrub.value=String(frame);clock.textContent=(frame/24).toFixed(2)+'초';};
- const pause=()=>{if(timer!==null)cancelAnimationFrame(timer);timer=null;origin=null;toggle.textContent='재생';};
- function step(now){
-  if(signal.aborted)return pause();
-  origin??=now;paint((base+Math.floor((now-origin)*24/1000))%(end+1));
-  timer=requestAnimationFrame(step);
- }
- function play(){base=position;toggle.textContent='일시 정지';timer=requestAnimationFrame(step);}
- scrub.max=String(end);scrub.disabled=false;toggle.disabled=false;paint(0);
- sight.addEventListener('click',()=>{
-  if(!paired)return;
-  active=active==='pixel'?'spiritual':'pixel';showSight();paint(position);
- },{signal});
- toggle.addEventListener('click',()=>timer===null?play():pause(),{signal});
- scrub.addEventListener('input',()=>{pause();paint(Number(scrub.value));},{signal});
- signal.addEventListener('abort',pause,{once:true});
- if(autoplay)play();
 }
