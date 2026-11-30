@@ -131,3 +131,15 @@ test('fresh team install opens signed Space browser approval without requiring C
   register:async options=>{assert.equal(options.codex,undefined);steps.push('register');}});
  assert.deepEqual(steps,['browser approval','register']);
 });
+
+test('macOS updater bootstraps after a transient launchd teardown without ever changing its label',async()=>{
+ const {bootstrapViewerLaunchAgent}=await import('../update-macos.mjs');
+ const calls=[],delays=[],gui='gui/501',service=gui+'/com.vinus.ngs-viewer.5281',plist='/fixture/viewer.plist';
+ let attempt=0;
+ await bootstrapViewerLaunchAgent({service,gui,plist,launch(args){
+  calls.push(args);
+  if(args[0]==='print'||++attempt<3)throw Error('launchd still unloading');
+ },sleep:async ms=>{delays.push(ms);}});
+ assert.deepEqual(delays,[500,1000]);
+ assert.deepEqual(calls,Array.from({length:3},()=>[['print',service],['bootstrap',gui,plist]]).flat());
+});

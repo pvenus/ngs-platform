@@ -1284,8 +1284,8 @@
       "sha256": "5234e9116a59cad6cbf5bfcbf9e34d105b1b8ff25221530ba9da0cf1928fb3d4"
     },
     "ngs-viewer/lib/assets.mjs": {
-      "bytes": 2689,
-      "sha256": "7d8914db030e070aa2e66a3e765fc7b5af38401181f31bbc1a9cc137a2f68d03"
+      "bytes": 2699,
+      "sha256": "1e8a6f2a8a62193f6df1245b752f8b1b7d05cb4cf92e45bc2ffca5822ae78dcf"
     },
     "ngs-viewer/lib/mirror.mjs": {
       "bytes": 23087,
@@ -1332,8 +1332,8 @@
       "sha256": "c7b48a128764036d14cb88cb5a4c865c958a51802856b60d09abefc4da1b9d99"
     },
     "space-hosting/overlay/build/space-viewer-bridge.mjs": {
-      "bytes": 9900,
-      "sha256": "f0cfd16c18bf5add06e4d2db55c4b46ba620aa048b8ca7f31a20feda47d48e23"
+      "bytes": 10291,
+      "sha256": "3cedcf71e6211f8d1cca33bdcec32b133e9aa4c4c53c6ee25b65e8a9d50968b2"
     },
     "space-hosting/overlay/build/space-viewer-export.d.mts": {
       "bytes": 396,
@@ -1348,8 +1348,8 @@
       "sha256": "2923655dfa185a80ca9a66f96511642e63a79e5089aaaab0e882c7fe0270b261"
     },
     "space-hosting/overlay/tests/space-viewer-export.mjs": {
-      "bytes": 20439,
-      "sha256": "a9d5193f64671b69d73aa5972466023bb043a8d7c8386fd25e8fcdb0a027daad"
+      "bytes": 20703,
+      "sha256": "73b5b608dc4d765f839c15e422a822e6ad61af8d9241858f27ac94010973b6ca"
     },
     "tools/release/validate-ngs-source.sh": {
       "bytes": 1089,
@@ -1376,8 +1376,8 @@
       "sha256": "8f7dcba8aa13f3980a30ba3c4687f1ef072177b9ce570726089c2ede88559ddb"
     },
     "ngs-viewer/tests/install.test.mjs": {
-      "bytes": 8133,
-      "sha256": "11b8d33458cebc707071e16e4545e6a61790d7518a5b67639489853f3a39c14a"
+      "bytes": 8795,
+      "sha256": "ae238da4eb31a162f94fb4c2c874c81a24a2f254bae95587be6da261d88578d0"
     },
     "space-hosting/overlay/build/space-browser-auth.mjs": {
       "bytes": 1344,
@@ -1584,8 +1584,8 @@
       "sha256": "977517f1a1b93bac4a6f1e66dfd200f38de449682465ad67bf3457fe2f9858d8"
     },
     "ngs-viewer/update-macos.mjs": {
-      "bytes": 6613,
-      "sha256": "74959599fa395c8ca37f79b4466043ba24665c6acfce3be2e6a568e06edc6d14"
+      "bytes": 7188,
+      "sha256": "b22ccc0fcf11ba657c19d2eb30f16da3ec3ba1f07ce1a57032fe4572973abb97"
     },
     "ngs-local/sites/npcgen/build/assembly-catalog-ui.mjs": {
       "bytes": 11792,

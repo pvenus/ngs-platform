@@ -121,7 +121,8 @@ export function runBridge(runtime=globalThis){
  const {window,document,location}=runtime;
  const request=runtime.fetch??fetch;
  const node=document.getElementById('viewer-status'),button=document.getElementById('viewer-allow');
- const peer=window.opener,fragment=/^#([a-f0-9]{64})(?:\.([1-9][0-9]{3,4}))?$/u.exec(location.hash);
+ const initialHash=location.hash;
+ const peer=window.opener,fragment=/^#([a-f0-9]{64})(?:\.([1-9][0-9]{3,4}))?$/u.exec(initialHash);
  const nonce=fragment?.[1],port=fragment?.[2]?Number(fragment[2]):defaultViewerPort;
  const viewerOrigin='http://127.0.0.1:'+port;
  if(window.top!==window||!peer||!nonce||port<1024||port>65535){
@@ -130,6 +131,14 @@ export function runBridge(runtime=globalThis){
   return;
  }
  const seen=new Set();let active=0,approved=false;
+ // Opening the same named popup with a new nonce is a fragment navigation.
+ // Rebuild from the new fragment and ask for consent again; never reuse the
+ // previous nonce's approval in a newly established connection.
+ runtime.addEventListener('hashchange',()=>{
+  if(location.hash===initialHash)return;
+  approved=false;
+  location.reload();
+ });
  const respond=(id,status,headers,body)=>{if(!peer.closed)peer.postMessage({type:prefix+'response.v1',nonce,id,status,headers,body},viewerOrigin,[body]);};
  const error=async(id,status,error)=>respond(id,status,{'content-type':'application/json'},encoder.encode(JSON.stringify({error})).buffer);
  runtime.addEventListener('message',async event=>{
@@ -158,7 +167,7 @@ export function runBridge(runtime=globalThis){
   approved=true;button.hidden=true;
   const ready=()=>peer.postMessage({type:prefix+'ready.v1',nonce},viewerOrigin);
   ready();
-  const timer=runtime.setInterval(()=>{if(peer.closed)runtime.clearInterval(timer);else ready();},2000);
+  const timer=runtime.setInterval(()=>{if(peer.closed||!approved)runtime.clearInterval(timer);else ready();},2000);
   node.textContent='Space와 연결됐어요. Viewer를 사용하는 동안 이 창을 열어 두세요.';
  });
 }

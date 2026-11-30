@@ -14,7 +14,7 @@ export function viewerAssets(){
  if(source.split(tag).length!==2||source.split(body).length!==2)throw Error('VIEWER_SHARED_UI_CONTRACT');
  const panel=`<aside class="viewer-panel" aria-label="NGS Viewer 동기화">
  <div class="viewer-panel-title"><strong>NGS Viewer</strong><span>팀원용 로컬 사본</span></div>
- <button id="viewer-link" type="button">Space 연결</button><button id="viewer-sync" type="button" disabled>P2 동기화</button>
+ <button id="viewer-link" type="button">Space 연결</button><button id="viewer-sync" type="button" disabled>로컬 R2/D1 동기화</button>
  <span id="viewer-state" role="status" aria-live="polite">Space에 연결하면 요청과 파일 동기화를 사용할 수 있어요.</span>
  </aside>`;
  const html=source.replace(tag,'<link rel="stylesheet" href="/__viewer/style.css"><script type="module" src="/__viewer/browser.mjs"></script>')

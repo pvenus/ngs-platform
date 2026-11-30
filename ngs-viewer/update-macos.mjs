@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {closeSync,lstatSync,mkdtempSync,openSync,readFileSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join,sep} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {viewerOptions,viewerPort,binariSpace,validViewerPort} from './viewer.mjs';
 import {labelFor} from './setup/os-targets.mjs';
 
@@ -20,6 +20,16 @@ function privatePath(path,isDirectory){
   (isDirectory?s.isDirectory():s.isFile()&&s.nlink===1);
 }
 function plistArgv(path){return JSON.parse(run('/usr/bin/plutil',['-extract','ProgramArguments','json','-o','-',path]));}
+// launchd can still be removing a booted-out job on the first bootstrap.
+export async function bootstrapViewerLaunchAgent({service,gui,plist,launch,sleep=ms=>new Promise(r=>setTimeout(r,ms))}){
+ let failure;
+ for(const wait of [0,500,1000,2000,4000,6000]){
+  if(wait)await sleep(wait);
+  try{launch(['print',service]);return;}catch{}
+  try{launch(['bootstrap',gui,plist]);return;}catch(error){failure=error;}
+ }
+ throw failure;
+}
 async function main(){
  if(process.platform!=='darwin')throw Error('This update command is macOS only.');
  const params=process.argv.slice(2),allowLegacy=params.includes('--allow-legacy-idle'),plain=params.filter(x=>x!=='--allow-legacy-idle');
@@ -47,6 +57,7 @@ async function main(){
  const pauseId=randomBytes(16).toString('hex');
  const guard=async action=>fetch(origin+'/__viewer/update/'+action,{method:'POST',redirect:'error',signal:AbortSignal.timeout(3000),
   headers:{Origin:origin,'Content-Type':'application/json','X-NGS-Viewer-Key':previous.guardKey},body:JSON.stringify({pauseId})});
+ const bootstrap=()=>bootstrapViewerLaunchAgent({service,gui,plist,launch:args=>run('/bin/launchctl',args,{timeout:3000})});
  const dir=mkdtempSync(join(base,'runtime-')),bundle=join(dir,'source.tar'),candidate=join(dir,'next.plist');
  let pauseAccepted=false,stopped=false,installed=false,confirmed=false;
  try{
@@ -72,7 +83,7 @@ async function main(){
   if(!readFileSync(plist).equals(saved))throw Error('Viewer service record changed while staging.');
   run('/bin/launchctl',['bootout',service]);stopped=true;
   renameSync(candidate,plist);installed=true;
-  run('/bin/launchctl',['bootstrap',gui,plist]);
+  await bootstrap();
   for(let i=0;i<40;i++){
    try{const x=await get('/__viewer/config');if(x.releaseCommit===tip&&x.spaceOrigin===binariSpace&&x.port===port&&x.storage==='miniflare-r2'){confirmed=true;break;}}catch{}
    await new Promise(resolve=>setTimeout(resolve,500));
@@ -83,9 +94,9 @@ async function main(){
   if(stopped){
    if(installed)try{run('/bin/launchctl',['bootout',service]);}catch{}
    const backup=join(dir,'prior.plist');closeSync(openSync(backup,'wx',0o600));writeFileSync(backup,saved);renameSync(backup,plist);
-   try{run('/bin/launchctl',['bootstrap',gui,plist]);}catch{throw Error('Previous Viewer could not be restarted; its configuration was restored.');}
+   try{await bootstrap();}catch{throw Error('Previous Viewer could not be restarted; its configuration was restored.');}
   }else if(pauseAccepted)await guard('resume').catch(()=>{});
   throw e;
  }finally{if(!installed)rmSync(dir,{recursive:true,force:true});}
 }
-main().catch(e=>{console.error(e.message);process.exitCode=1;});
+if(import.meta.url===pathToFileURL(process.argv[1]??'').href)main().catch(e=>{console.error(e.message);process.exitCode=1;});

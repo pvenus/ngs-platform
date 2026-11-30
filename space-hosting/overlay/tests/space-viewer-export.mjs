@@ -111,8 +111,10 @@ test('approved browser broker binds opener source, fixed origin, nonce and reque
  const button={addEventListener(type,handler){hooks[type]=handler;}};
  const peer={postMessage(message,origin){out.push({message,origin});}};
  const window={opener:peer};window.top=window;
+ let reloaded=0;
+ const location={origin:space,hash:'#'+nonce,reload(){reloaded++;}};
  runBridge({window,document:{getElementById:id=>id==='viewer-status'?textNode:button},
-  location:{origin:space,hash:'#'+nonce},addEventListener:(type,handler)=>{hooks[type]=handler;},
+  location,addEventListener:(type,handler)=>{hooks[type]=handler;},
   setInterval:(fn,ms)=>{assert.equal(ms,2000);timer.tick=fn;return 3;},
   clearInterval:(n)=>{assert.equal(n,3);delete timer.tick;},
   fetch:async()=>Response.json({queue:[]})});
@@ -133,7 +135,11 @@ test('approved browser broker binds opener source, fixed origin, nonce and reque
  assert.equal(origin,loop);assert.equal(message.type,'ngs-viewer.response.v1');assert.equal(message.id,'42');
  assert.equal(message.nonce,nonce);assert.deepEqual(JSON.parse(new TextDecoder().decode(message.body)),{queue:[]});
  await hooks.message({origin:loop,source:peer,data});assert.equal(out.length,1);
- peer.closed=true;timer.tick();assert.equal(timer.tick,undefined);
+ hooks.hashchange();assert.equal(reloaded,0);
+ location.hash='#'+'c'.repeat(64);hooks.hashchange();assert.equal(reloaded,1);
+ timer.tick();assert.equal(timer.tick,undefined);
+ await hooks.message({origin:loop,source:peer,data:{...data,id:'43'}});assert.equal(out.length,1);
+
 });
 
 test('negotiated folder index exposes only granted scopes; checked folder manifests never enumerate the project',async()=>{
