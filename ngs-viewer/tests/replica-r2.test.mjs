@@ -287,3 +287,83 @@ test('R2 Viewer rests between top-level folders, then waits five minutes after a
  assert.deepEqual(trace,['concept/a','concept/b',30_000,'npcs/sample',30_000,'']);
  assert.equal(timers.at(-1).ms,300_000);
 });
+
+test('browser connection verifies modern folder snapshots on real local R2, detaches without deleting data, and invalidates revoked access',{skip:!installed},async t=>{
+ const {createViewer,binariSpace}=await import('../viewer.mjs');
+ const {checkedRelay,relayFetch}=await import('../../space-hosting/overlay/build/space-viewer-bridge.mjs');
+ const {spaceViewerResponse}=await import('../../space-hosting/overlay/build/space-viewer-export.mjs');
+ const disk=await mkdtemp(join(await realpath(tmpdir()),'viewer-browser-private-'));
+ const root=join(disk,'replica'),storage=await openViewerReplica(root,{create:true});
+ let closed;
+ const released=new Promise(resolve=>{closed=resolve;});
+ const server=await createViewer({root,storage:{...storage,async close(){try{await storage.close();}finally{closed();}}},browserCategoryGapMs:0});
+ await new Promise((resolve,reject)=>server.listen(0,'127.0.0.1',resolve).once('error',reject));
+ t.after(async()=>{await new Promise(resolve=>server.close(resolve));await released;await rm(disk,{recursive:true,force:true});});
+ const origin='http://127.0.0.1:'+server.address().port;
+ const local=(path,init)=>fetch(origin+path,init);
+ const conf=await (await local('/__viewer/config')).json();
+ assert.equal(conf.backend,'browser');
+ const p=(action,value,extra={})=>local('/__viewer/'+action,{method:'POST',headers:{Origin:origin,'x-ngs-viewer-key':conf.guardKey,
+  'Content-Type':'application/json',...extra},body:value instanceof Uint8Array?value:JSON.stringify(value)});
+ const source=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')],['npcs/npc.a/metadata.json',Buffer.from('{"id":"npc.a"}')]]);
+ const file=key=>{const b=source.get(key);return b?{size:b.length,etag:digest(b),customMetadata:{sha256:digest(b)}}:null;};
+ const actor={'oai-authenticated-user-id':'team-fixture','oai-authenticated-user-email':'team@example.test'};
+ const {scopeContains}=await import('../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs');
+ const uploaded=[];
+ let granted=true,formalCount=0,seen=[];
+ const request=async(url,init)=>{
+  assert.equal(url.origin,binariSpace);
+  assert.equal(init.credentials,'same-origin');
+  const headers=new Headers(init.headers);for(const [k,v] of Object.entries(actor))headers.set(k,v);
+  if(url.pathname==='/__npcgen_session')return Response.json({state:'authenticated',backend:'space',requestWritable:true,
+   csrfToken:'fixture-site-csrf',contextId:'fixture-context'});
+  if(url.pathname==='/api/requests'){
+   formalCount++;assert.equal(init.headers.get('x-npcgen-csrf'),'fixture-site-csrf');uploaded.push(JSON.parse(init.body));
+   return Response.json({queueId:'fixture',status:'queued'},{status:202});
+  }
+  return spaceViewerResponse(new Request(url,{headers,method:init.method}),{
+   authorizeParticipant:async()=>granted,authorizeResource:async(_,__,r)=>r==='npcs',
+   replica:{head:async key=>file(key),get:async (key,{range:{offset,length}})=>({...file(key),body:new Response(source.get(key).subarray(offset,offset+length)).body}),
+    call:async()=>({scope:'binari',folders:['projectMeta','npcs','npcs/npc.a']}),
+    listWithSizes:async folder=>{
+     assert.notEqual(folder,undefined,'whole-project manifest was unexpectedly used');
+     return [...source].filter(([path])=>scopeContains(path,folder)).map(([path,b])=>({path,size:b.length,sha256:digest(b)}));
+    }}});
+ };
+ const run=async()=>{
+  const start=await p('sync/start',{});assert.equal(start.status,202);
+  const {id}=await start.json();
+  for(let i=0;i<200;i++){
+   const result=await (await p('sync/poll',{id})).json();
+   if(result.state!=='running')return result;
+   for(const job of result.jobs){
+    seen.push(job.path);
+    const spec=checkedRelay({path:job.path,method:'GET'},binariSpace);
+    assert.ok(spec,job.path);
+    const reply=await relayFetch(spec,request), raw=new Uint8Array(await reply.arrayBuffer());
+    const headers={'Content-Type':'application/octet-stream','x-ngs-viewer-upstream-status':String(reply.status)};
+    for(const name of ['x-ngs-file-size','x-ngs-file-sha256','x-ngs-file-offset'])if(reply.headers.has(name))headers[name]=reply.headers.get(name);
+    assert.equal((await p('sync/reply?'+new URLSearchParams({id,job:job.id}),raw,headers)).status,200);
+   }
+   await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  throw Error('browser relay never settled');
+ };
+ const initial=await run();assert.equal(initial.state,'completed',JSON.stringify(initial));
+ assert.equal(initial.result.syncMode,'folders');assert.equal(initial.result.changed,2);
+ assert.ok(seen.some(x=>x.includes('layout=folder-list'))&&seen.some(x=>x.includes('folder=npcs%2Fnpc.a')));
+ assert.equal((await (await local('/api/project-folders')).json()).projects[0].name,'비나리');
+ const sent={requestType:'fixture.create',idempotencyKey:'one',payload:{projectId:'binari'}};
+ const write=checkedRelay({path:'/api/requests',method:'POST',headers:{'content-type':'application/json','x-npcgen-csrf':'0'.repeat(64),
+  'x-npcgen-frontend-context':'space.'+'0'.repeat(64)},body:JSON.stringify(sent)},binariSpace);
+ assert.equal((await relayFetch(write,request)).status,202);
+ assert.equal(formalCount,1);assert.deepEqual(uploaded,[sent]);
+ assert.equal((await p('sync/detach',{})).status,200);
+ assert.equal((await local('/api/project-folders')).status,200);
+ assert.equal((await (await local('/__viewer/local-session')).json()).requestWritable,false);
+ assert.equal((await local('/api/requests',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})).status,404);
+ granted=false;
+ const denied=await run();assert.equal(denied.error,'VIEWER_SPACE_ACCESS_LOST');
+ assert.equal((await local('/api/project-folders')).status,503);
+ assert.ok(await storage.replica.head('projectMeta/project.json'));
+});

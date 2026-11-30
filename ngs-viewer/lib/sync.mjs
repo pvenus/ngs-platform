@@ -92,10 +92,11 @@ export async function pullSpaceToObject(options){
   break;
  }
  boundary();
- if(!response||[400,404].includes(response.status))return pullObjectSlice(options);
+ const old=()=>{if(options.requireFolderMode)throw Error('VIEWER_SPACE_FOLDER_SYNC_REQUIRED');return pullObjectSlice(options);};
+ if(!response||[400,404].includes(response.status))return old();
  require(response.status===200);
  const index=decode(response);
- if(Array.isArray(index.files)&&!Object.hasOwn(index,'folders'))return pullObjectSlice(options);
+ if(Array.isArray(index.files)&&!Object.hasOwn(index,'folders'))return old();
  require(index&&Object.keys(index).sort().join(',')==='folders,projectId,resources'&&index.projectId===scope&&
   Array.isArray(index.resources)&&index.resources.includes('project')&&index.resources.length<=knownResources.size&&
   new Set(index.resources).size===index.resources.length&&index.resources.every(r=>knownResources.has(r))&&
@@ -244,18 +245,30 @@ export async function pullSpaceToP2({mirror,remote,signal,parallelism=viewerDown
 }
 
 const queueError=()=>Object.assign(Error('VIEWER_SYNC_SESSION_INVALID'),{status:409});
-export function createViewerSyncQueue(mirror,{onFinish=()=>{},onAccessLost=()=>{}}={}){
- let pass;
+export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},categoryGapMs=30_000}={}){
+ let pass,paused=false,gap;
+ const isRunning=()=>pass?.state==='running';
+ const pauseQueue=({atFolderBoundary=false}={})=>{
+  if(isRunning()&&(!atFolderBoundary||!replica))return false;
+  paused=true;gap?.abort();return true;
+ };
+ const resume=()=>{paused=false;};
+ const status=()=>({state:pass?.state??'waiting',...(pass?.error?{error:pass.error}:{})});
  function lookup(id){
   if(!pass||pass.id!==id)throw queueError();
   return pass;
  }
  function start(){
-  if(pass?.state==='running')throw Object.assign(Error('VIEWER_SYNC_BUSY'),{status:409});
-  const run={id:randomUUID(),state:'running',jobs:new Map(),control:new AbortController()};
+  if(paused||isRunning()&&!replica)throw Object.assign(Error('VIEWER_SYNC_BUSY'),{status:409});
+  if(isRunning())return {id:pass.id}; // same loopback viewer tab can reload and resume polling
+  const run={id:randomUUID(),state:'running',jobs:new Map(),control:new AbortController(),lastPoll:Date.now()};
   pass=run;
   const stop=()=>run.control.abort(Error('VIEWER_SYNC_TIMED_OUT'));
-  const cap=setTimeout(stop,60*60_000);cap.unref();
+  const cap=replica?null:setTimeout(stop,60*60_000);cap?.unref();
+  const linkWatch=replica?setInterval(()=>{
+   if(Date.now()-run.lastPoll>60_000)run.control.abort(Error('VIEWER_SPACE_LINK_REQUIRED'));
+  },5000):null;
+  linkWatch?.unref();
   const remote=path=>new Promise((resolve,reject)=>{
    if(run.control.signal.aborted){reject(run.control.signal.reason);return;}
    const id=randomUUID();
@@ -274,16 +287,28 @@ export function createViewerSyncQueue(mirror,{onFinish=()=>{},onAccessLost=()=>{
     resolve(dto);
    }});
   });
-  // Preserve the legacy browser bridge limits. Team Viewer uses the Codex background path.
-  void pullSpaceToP2({mirror,remote,signal:run.control.signal,parallelism:20,sourceParallelism:2}).then(value=>{
-   run.result=value;run.state='completed';onFinish(value);
+  const signal=run.control.signal;
+  const betweenCategories=async()=>{
+   if(paused||!categoryGapMs)return;
+   const idle=new AbortController();gap=idle;
+   try{await pause(categoryGapMs,undefined,{signal:AbortSignal.any([idle.signal,signal])});}
+   catch(error){if(!idle.signal.aborted||signal.aborted)throw error;}
+   finally{gap=null;}
+  };
+  const job=replica?pullSpaceToObject({replica,remote,signal,folderMode:true,requireFolderMode:true,
+   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest}):
+   pullSpaceToP2({mirror,remote,signal,parallelism:20,sourceParallelism:2});
+  run.settled=job.then(value=>{
+   onFinish(value);const {snapshot,...result}=value;
+   run.result=result;run.state='completed';
   },e=>{
+   if(e===viewerFolderPaused){run.state='paused';return;}
    run.error=/^[A-Z0-9_]+$/u.test(e?.message??'')?e.message:'VIEWER_SPACE_SYNC_FAILED';run.state='failed';
-  }).finally(()=>clearTimeout(cap));
+  }).finally(()=>{clearTimeout(cap);clearInterval(linkWatch);});
   return {id:run.id};
  }
  function poll(id){
-  const run=lookup(id),jobs=[];
+  const run=lookup(id),jobs=[];run.lastPoll=Date.now();
   for(const item of run.jobs.values())if(!item.taken){
    item.taken=true;jobs.push({id:item.id,path:item.path});
   }
@@ -294,8 +319,10 @@ export function createViewerSyncQueue(mirror,{onFinish=()=>{},onAccessLost=()=>{
   if(!current?.taken)throw queueError();
   current.reply(dto);return {ok:true};
  }
- function close(){
-  pass?.control.abort(Error('VIEWER_SYNC_CLOSED'));
+ async function close(){
+  const run=pass;
+  run?.control.abort(Error('VIEWER_SYNC_CLOSED'));
+  await run?.settled;
  }
- return {start,poll,respond,close};
+ return {start,poll,respond,close,status,pause:pauseQueue,isPaused:()=>paused&&!isRunning(),resume};
 }

@@ -37,7 +37,7 @@ async function main(){
   if(!r.ok)throw Error('Viewer did not respond.');return r.json();
  };
  const previous=await get('/__viewer/config');
- if(previous.port!==port||previous.spaceOrigin!==binariSpace||previous.backend!=='codex')throw Error('Wrong Viewer instance.');
+ if(previous.port!==port||previous.spaceOrigin!==binariSpace||!['codex','browser'].includes(previous.backend))throw Error('Wrong Viewer instance.');
  if(git('remote','get-url','origin')!==upstream)throw Error('Use the official GitHub checkout.');
  const tip=/^([a-f0-9]{40})\s+refs\/heads\/team-viewer-stable$/u.exec(git('ls-remote','--exit-code',upstream,branch))?.[1];
  if(!tip)throw Error('Verified Viewer version unavailable.');

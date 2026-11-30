@@ -32,7 +32,7 @@ test('approved Space popup receives only the native request envelope and returns
  let polled=0;
  const window={
   fetch:async(path,params)=>{
-   if(path==='/__viewer/config')return Response.json({spaceOrigin:space,guardKey:'f'.repeat(64)});
+   if(path==='/__viewer/config')return Response.json({backend:'browser',spaceOrigin:space,guardKey:'f'.repeat(64)});
    localWrites.push(path);assert.equal(params.headers['x-ngs-viewer-key'],'f'.repeat(64));
    if(path==='/__viewer/sync/start')return Response.json({id:'abc'},{status:202});
    if(path==='/__viewer/sync/poll')return Response.json(++polled===1?{state:'running',jobs:[{id:'j1',path:'/api/viewer/manifest'}]}:{state:'completed',result:{files:0,changed:0,removed:0}});
@@ -46,7 +46,7 @@ test('approved Space popup receives only the native request envelope and returns
  const booted=new Promise(resolve=>{started=resolve;});
  await runInNewContext('(async()=>{'+code+'})()',{
   ArrayBuffer,performance,crypto,URL,URLSearchParams,Response,Error,location:{origin:local},window,
-  setTimeout:(cb,ms)=>ms>=20_000?0:setTimeout(cb,ms),clearTimeout,
+  setTimeout:(cb,ms)=>ms===1000||ms>=20_000?0:setTimeout(cb,ms),clearTimeout,
   Request:class extends Request{constructor(input,init){super(new URL(input,local),init);}},
   sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   document:{querySelector:selector=>selector==='#viewer-state'?status:

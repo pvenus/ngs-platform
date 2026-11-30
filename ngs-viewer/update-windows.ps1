@@ -32,7 +32,7 @@ function Get-ViewerConfig {
   Invoke-RestMethod -Uri "$url/__viewer/config" -TimeoutSec 3 -MaximumRedirection 0
 }
 $before = Get-ViewerConfig
-if ($before.port -ne $Port -or $before.spaceOrigin -ne $space -or $before.backend -ne 'codex' -or
+if ($before.port -ne $Port -or $before.spaceOrigin -ne $space -or $before.backend -notin @('codex','browser') -or
     $before.guardKey -notmatch '^[a-f0-9]{64}$') { throw 'Cannot verify the local Viewer.' }
 $headers = @{ Origin=$url; 'x-ngs-viewer-key'=$before.guardKey }
 function Set-ViewerGate([string]$operation) {
@@ -103,7 +103,7 @@ try {
   Start-ScheduledTask -TaskName $name -TaskPath '\'
   for ($i=0; $i -lt 24; $i++) {
     try { $live = Get-ViewerConfig } catch { $live = $null }
-    if ($live -and $live.port -eq $Port -and $live.spaceOrigin -eq $space -and $live.backend -eq 'codex' -and $live.storage -eq 'miniflare-r2' -and $live.releaseCommit -eq $sha) {
+    if ($live -and $live.port -eq $Port -and $live.spaceOrigin -eq $space -and $live.backend -eq $before.backend -and $live.storage -eq 'miniflare-r2' -and $live.releaseCommit -eq $sha) {
       $done=$true; break
     }
     Start-Sleep -Milliseconds 500

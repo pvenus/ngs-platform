@@ -5,10 +5,12 @@ const types={ready:'ngs-viewer.ready.v1',request:'ngs-viewer.request.v1',respons
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 
 const config=await (await nativeFetch('/__viewer/config',{cache:'no-store'})).json();
-const key=config.guardKey, space=config.spaceOrigin;
+const key=config.guardKey, space=config.spaceOrigin, modern=config.backend==='browser';
 const storageKey='ngs-viewer.bridge-nonce.v1';
 const port=Number(location.port)||config.port||5281;
 let nonce=sessionStorage.getItem(storageKey),popup,ready=false,booted=false,syncing=false,timer=null,deadline;
+let reset=Promise.resolve();
+const startUi=async()=>{if(!booted){booted=true;await import('/local-project-page.js');}};
 const pending=new Map();
 function update(text){status.textContent=text;}
 function rejectAll(reason){for(const p of pending.values())p.stop(Error(reason));}
@@ -63,6 +65,7 @@ if(config.backend==='codex'){
 window.addEventListener('message',event=>{
  if(event.origin!==space||!event.source||!event.data||event.data.nonce!==nonce||!nonce)return;
  if(popup&&event.source!==popup)return;
+ if(modern&&!popup&&event.source.opener!==window)return;
  if(event.data.type===types.response&&popup)pending.get(event.data.id)?.deliver(event.data);
  if(event.data.type!==types.ready||ready)return;
  popup=event.source; ready=true; sync.disabled=false;clearTimeout(deadline);
@@ -73,14 +76,21 @@ window.fetch=async (input,init)=>{
  const request=new Request(input,init);
  const url=new URL(request.url,location.origin);
  if(url.origin!==location.origin||!allowRemote.has(url.pathname))return nativeFetch(input,init);
- return remote(url.pathname+url.search,request.method,Object.fromEntries([...request.headers].filter(([name])=>
+ if(modern&&!ready){
+  if(url.pathname==='/__npcgen_session'&&request.method==='GET'&&!url.search)
+   return nativeFetch('/__viewer/local-session',{cache:'no-store',signal:request.signal});
+  return Response.json({error:'VIEWER_SPACE_LINK_REQUIRED'},{status:503});
+ }
+ const r=await remote(url.pathname+url.search,request.method,Object.fromEntries([...request.headers].filter(([name])=>
    ['content-type','accept','x-npcgen-csrf','x-npcgen-frontend-context'].includes(name))),
    request.method==='GET'||request.method==='HEAD'?undefined:await request.text(),request.signal);
+ if(modern&&url.pathname==='/__npcgen_session'&&(r.status===401||r.status===403))detach(true);
+ return r;
 };
 
 connect.addEventListener('click',()=>{
  rejectAll('VIEWER_SPACE_LINK_CHANGED');ready=false;sync.disabled=true;
- void local('disconnect',{}).catch(()=>{});
+ reset=local('disconnect',{}).catch(()=>{});
  nonce=random();sessionStorage.setItem(storageKey,nonce);
  popup=window.open(space+'/viewer/bridge#'+nonce+'.'+port,'ngs-viewer-space-'+port,'popup,width=540,height=620');
  if(!popup){update('팝업이 차단됐어요. 팝업을 허용한 뒤 다시 연결하세요.');return;}
@@ -105,11 +115,27 @@ async function relay(id,job){
   {'x-ngs-viewer-upstream-status':String(status),...headers});
 }
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const schedule=()=>{timer=setTimeout(()=>void refresh(),modern?300_000:60_000);};
+function detach(revoked=false){
+ ready=false;popup=null;sync.disabled=true;clearTimeout(timer);
+ rejectAll('VIEWER_SPACE_LINK_REQUIRED');
+ reset=local(revoked?'disconnect':'sync/detach',{}).catch(()=>{});
+ update(revoked?'Space 로그인이나 팀 권한을 다시 확인해 주세요.':'Space 연결 창이 닫혔어요. 기존 로컬 사본은 볼 수 있고 새 동기화·요청은 다시 연결하면 됩니다.');
+}
+if(modern){
+ const watch=()=>{
+  if(ready&&popup?.closed)detach();
+  setTimeout(watch,1000);
+ };
+ setTimeout(watch,1000);
+ if(config.committed)void startUi().catch(()=>{update('로컬 사본 화면을 열지 못했어요.');});
+}
 async function refresh(){
  if(syncing||!ready)return;
  syncing=true; sync.disabled=true;connect.disabled=true;clearTimeout(timer);
- const start=performance.now();
  try{
+  await reset;
+  if(!ready)return;
   update('Space 파일과 P2 사본을 비교하는 중…');
   const {id}=await local('sync/start',{});
   const inflight=new Set();
@@ -118,25 +144,30 @@ async function refresh(){
    const step=await local('sync/poll',{id});
    if(step.state==='completed'){installed=step.result;break;}
    if(step.state==='failed')throw Error(step.error??'VIEWER_SPACE_SYNC_FAILED');
+   if(step.state==='paused'){update('업데이트를 위해 로컬 동기화를 멈췄어요.');schedule();return;}
    if(!popup||popup.closed)throw Error('VIEWER_SPACE_ACCESS_LOST');
    for(const job of step.jobs){
     const task=relay(id,job).catch(()=>{});
     inflight.add(task);void task.finally(()=>inflight.delete(task));
    }
    if(inflight.size)await Promise.race(inflight);
-   else await delay(120);
+   else await delay(modern?500:120);
   }
   update('Space 연결됨 · P2 파일 '+installed.files+'개 · 변경 '+installed.changed+'개'+
    (installed.failed?' · 실패 '+installed.failed+'개 (다음 동기화에서 다시 시도)':''));
-  if(!booted){booted=true;await import('/local-project-page.js');}
-  timer=setTimeout(()=>void refresh(),Math.max(0,60_000-(performance.now()-start)));
+  await startUi();schedule();
  }catch(e){
   if(e.message==='VIEWER_SPACE_ACCESS_LOST'||!popup||popup.closed){
-   ready=false;popup=null;void local('disconnect',{}).catch(()=>{});
-   update('Space 연결이 끊겼어요. 다시 로그인하고 연결해주세요.');
+   if(modern)detach(e.message==='VIEWER_SPACE_ACCESS_LOST');
+   else{
+    ready=false;popup=null;void local('disconnect',{}).catch(()=>{});
+    update('Space 연결이 끊겼어요. 다시 로그인하고 연결해주세요.');
+   }
+  }else if(e.message==='VIEWER_SPACE_FOLDER_SYNC_REQUIRED'){
+   update('Space 연결은 됐지만 폴더 동기화는 새 Space 배포가 필요해요.');
   }else{
    update('동기화를 완료하지 못했어요. 기존 P2 파일은 보존됩니다. 잠시 뒤 다시 시도하세요.');
-   timer=setTimeout(()=>void refresh(),Math.max(0,60_000-(performance.now()-start)));
+   schedule();
   }
  }finally{syncing=false;sync.disabled=!ready;connect.disabled=false;}
 }

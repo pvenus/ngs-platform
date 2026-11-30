@@ -272,3 +272,17 @@ test('catalog v3 grants map and assembly item folders independently',async()=>{
  assert.deepEqual(read.files,[entries[1]]);
  assert.equal((await req('folder&folder='+encodeURIComponent(assembly),'cinematics')).status,403);
 });
+
+test('browser relay accepts narrow folder exports without allowing arbitrary upload, credential headers, or path traversal',()=>{
+ const get=path=>checkedRelay({method:'GET',path},space);
+ for(const path of ['/api/viewer/manifest','/api/viewer/manifest?layout=folder-list&projectMeta=1&catalogScopes=3',
+  '/api/viewer/manifest?layout=folder&folder=projectMeta&projectMeta=1',
+  '/api/viewer/manifest?layout=folder&folder=cinematics%2Fmaps%2Frequest.official.'+'a'.repeat(64)+'&projectMeta=1',
+  '/api/viewer/manifest?layout=folder&folder=&projectMeta=1',
+  '/api/viewer/file?path=projectMeta%2Fproject.json&sha256='+'b'.repeat(64)+'&offset=0&projectMeta=1'])assert.ok(get(path),path);
+ for(const path of ['/api/viewer/manifest?layout=folder&folder=..%2Fsecret',
+  '/api/viewer/manifest?layout=folder&folder=npcs&folder=concept','/api/viewer/manifest?layout=folder&folder=projectMeta',
+  '/api/viewer/manifest?layout=folder-list&catalogScopes=7','/api/viewer/file?projectMeta=1','/api/ngs-file-sync-file'])assert.equal(get(path),null,path);
+ assert.equal(checkedRelay({method:'GET',path:'/api/viewer/manifest',headers:{cookie:'untouchable'}},space),null);
+ assert.equal(checkedRelay({method:'POST',path:'/api/viewer/file',body:'{}'},space),null);
+});

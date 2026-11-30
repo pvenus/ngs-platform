@@ -119,3 +119,15 @@ test('Windows updater exits for same SHA before fetching or changing tasks',asyn
  assert.match(script,/ -Action \$old \| Out-Null/u);
  assert.match(script,/\$live\.releaseCommit -eq \$sha/u);
 });
+
+test('fresh team install opens signed Space browser approval without requiring Codex',async()=>{
+ const {viewerInstallOptions}=await import('../install.mjs');
+ const {codex,...plain}=opts;
+ const selected=viewerInstallOptions(plain),steps=[];
+ assert.equal(selected.codex,undefined);
+ await officialInstall(selected,{target:{service:'launchagent'},
+  authenticate:async options=>{assert.equal(options.space,space);steps.push('browser approval');},
+  authenticateCodex:()=>assert.fail('unexpected Codex check'),
+  register:async options=>{assert.equal(options.codex,undefined);steps.push('register');}});
+ assert.deepEqual(steps,['browser approval','register']);
+});

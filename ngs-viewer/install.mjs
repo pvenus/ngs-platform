@@ -111,6 +111,9 @@ export async function verifyCodexViewer(options,makeClient=codexViewerClient){
  }finally{client.close();}
 }
 
+// Existing explicit Codex installations keep their path. Fresh team
+// installations use the native Space browser approval, with no Codex dependency.
+export const viewerInstallOptions=input=>input.codex?defaultTeamCodex(input):input;
 export async function officialInstall(options,{register=registerViewer,target=installTarget(),
  authenticate=waitForInstallProof,authenticateCodex=verifyCodexViewer,announce}={}){
  // Canonical issuer validation before any network request or local registration.
@@ -144,7 +147,8 @@ async function checkWorker(port){
 }
 if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
  try{
-  const options=defaultTeamCodex(await cliOptions()),target=installTarget();
+  const input=await cliOptions();
+  const options=viewerInstallOptions(input),target=installTarget();
   const result=await officialInstall(options,{target,announce:url=>{
    console.log('아래 주소에서 Space 로그인을 승인해야 자동 실행 항목을 등록합니다.\n'+url);
    if(target.service==='launchagent')execFile('/usr/bin/open',[url],()=>{});
@@ -159,7 +163,7 @@ if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
    VIEWER_ARGUMENTS:'Space 주소·P2 절대 경로·1024~65535 포트를 확인하세요.',
    VIEWER_CODEX_BINARY_REQUIRED:'Codex 실행 파일을 찾지 못했습니다. ChatGPT/Codex를 설치하거나 --codex-bin으로 절대 경로를 지정하세요.',
    VIEWER_CODEX_CONNECTION_REQUIRED:'등록하지 않았습니다. Codex 앱 연결과 비나리 Space MCP를 확인한 뒤 다시 시도하세요.',
-   VIEWER_SPACE_SIGN_IN_REQUIRED:'등록하지 않았습니다. Codex에서 비나리 Space MCP에 팀 계정으로 연결하세요.',
+   VIEWER_SPACE_SIGN_IN_REQUIRED:'등록하지 않았습니다. 초대받은 팀 계정으로 비나리 Space에 로그인해 주세요.',
    VIEWER_SPACE_ORIGIN_INVALID:'이 설치 프로그램에서 승인한 비나리 Space 주소가 아닙니다.',
    VIEWER_SPACE_INSTALL_UNAVAILABLE:'입력한 Space에 설치 인증이 연결되지 않아 자동 실행 항목을 등록하지 않았습니다.',
    VIEWER_INSTALL_AUTH_TIMEOUT:'팀원 인증 대기 시간이 끝났습니다. 등록하지 않았습니다.',

@@ -2,9 +2,10 @@
 const defaultViewerPort=5281;
 const installIssue='/api/viewer/install/issue';
 const prefix='ngs-viewer.';
-const noQuery=new Set(['/__npcgen_session','/api/project-folders','/api/viewer/manifest','/api/space/audio-concepts']);
+const noQuery=new Set(['/__npcgen_session','/api/project-folders','/api/space/audio-concepts']);
 const keysByPath=new Map([
- ['/api/viewer/file',new Set(['path','sha256','offset'])],
+ ['/api/viewer/file',new Set(['path','sha256','offset','projectMeta'])],
+ ['/api/viewer/manifest',new Set(['layout','folder','projectMeta','catalogScopes','motionPresetScopes'])],
  ['/api/requests',new Set(['queueId'])],
  ['/api/space/project-catalog',new Set(['requestId'])],
  ['/api/ngs-sync-progress',new Set(['projectId'])],
@@ -17,6 +18,17 @@ const csrfPlaceholder='0'.repeat(64),contextPlaceholder='space.'+'0'.repeat(64);
 const fail=(status,error)=>Response.json({error},{status});
 const maxResponse=24*1024*1024;
 const encoder=new TextEncoder();
+
+const folder=/^(?:[a-z][a-z0-9-]{0,63}|projectMeta|(?:concept|npcs|motion-presets|props)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:@root|assemblies|backgrounds|maps|meta|scene-index|sources|results|sequences|scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})))$/u;
+function validManifestQuery(q){
+ if(!q.size)return true; // old browser clients
+ const canonical=q.get('projectMeta')==='1',extra=canonical?1:0;
+ const layout=q.get('layout');
+ if(layout==='folder-list')return q.size===1+extra||q.size===2+extra&&
+  (['1','2','3'].includes(q.get('catalogScopes'))||q.get('motionPresetScopes')==='1');
+ const path=q.get('folder');
+ return layout==='folder'&&q.size===2+extra&&path!==null&&(path===''||folder.test(path))&&(path!=='projectMeta'||canonical);
+}
 
 export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
  if(!message||typeof message!=='object'||Array.isArray(message)||typeof message.path!=='string'||
@@ -55,6 +67,11 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
   const query=[...url.searchParams.keys()];
   if(!noQuery.has(url.pathname)&&!permitted||noQuery.has(url.pathname)&&url.search||
      permitted&&(query.some(k=>!permitted.has(k))||query.length!==new Set(query).size))return null;
+  if(url.pathname==='/api/viewer/manifest'&&!validManifestQuery(url.searchParams))return null;
+  if(url.pathname==='/api/viewer/file'){
+   const q=url.searchParams;
+   if(!['path','sha256','offset'].every(k=>q.has(k))||q.has('projectMeta')&&q.get('projectMeta')!=='1')return null;
+  }
  }
  return {url,method,headers,body:method==='POST'?message.body:undefined,
   ...(message.workspaceProtocol===4?{workspaceProtocol:4}:{})};

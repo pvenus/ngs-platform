@@ -61,16 +61,19 @@ async function send(res,response,method){
  await pipeline(Readable.fromWeb(response.body),res);
 }
 
-export async function createViewer({root,space=binariSpace,mirror=null,codexClient=null,releaseCommit=null,storage=null}={}){
+export async function createViewer({root,space=binariSpace,mirror=null,codexClient=null,releaseCommit=null,storage=null,browserCategoryGapMs=30_000}={}){
  if(typeof root!=='string'||!isAbsolute(root)||resolve(root)!==root)throw Error('VIEWER_P2_ABSOLUTE_REQUIRED');
  const origin=viewerSpaceOrigin(space);
  const assets=viewerAssets(), guardKey=randomBytes(32).toString('hex'), validKey=comparator(guardKey);
  const receiver=storage??mirror??await openMirror(root);
  const replica=storage?.replica;
  let snapshot=null;
- const sync=codexClient?null:createViewerSyncQueue(receiver,{onFinish:()=>{snapshot=receiver.snapshot();},onAccessLost:()=>{snapshot=null;}});
+ const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,categoryGapMs:browserCategoryGapMs,
+  onFinish:value=>{snapshot=replica?value.snapshot:receiver.snapshot();},onAccessLost:()=>{snapshot=null;},
+  onManifest:manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))snapshot=null;}});
+ const browser=Boolean(sync&&replica);
  let state={state:'waiting'}, updating=false, submissions=0, lease=null, pauseId=null, pauseConfirmed=false;
- const releasePause=()=>{clearTimeout(lease);updating=false;pauseId=null;pauseConfirmed=false;background.resume();};
+ const releasePause=()=>{clearTimeout(lease);updating=false;pauseId=null;pauseConfirmed=false;(background??sync)?.resume();};
  const armPauseLease=()=>{clearTimeout(lease);lease=setTimeout(releasePause,120_000);lease.unref();};
  const background=codexClient&&backgroundViewerSync({mirror:receiver,replica,remote:codexViewerRemote({origin,client:codexClient}),
   onSnapshot:v=>{snapshot=v;},onState:v=>{state=v;}});
@@ -91,8 +94,16 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     return await send(res,asset,method);
    }
    if(path==='/__viewer/config'&&method==='GET'&&!url.search)
-    return json(200,{spaceOrigin:origin,guardKey,committed:snapshot!==null,port,...(replica?{storage:'miniflare-r2'}:{}),...(background?{backend:'codex'}:{}),...(releaseCommit?{releaseCommit}:{})});
-   if(background&&path==='/__viewer/status'&&method==='GET'&&!url.search)return json(200,{...state,committed:snapshot!==null});
+    return json(200,{spaceOrigin:origin,guardKey,committed:snapshot!==null,port,...(replica?{storage:'miniflare-r2'}:{}),...(background?{backend:'codex'}:browser?{backend:'browser'}:{}),...(releaseCommit?{releaseCommit}:{})});
+   if((background||browser)&&path==='/__viewer/status'&&method==='GET'&&!url.search)
+    return json(200,{...(background?state:sync.status()),committed:snapshot!==null});
+   // Offline session describes the previously verified local projection only.
+   // It is not sent to Space and cannot authorize any request or live read.
+   if(browser&&path==='/__viewer/local-session'&&method==='GET'&&!url.search){
+    if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
+    return json(200,{backend:'space',state:'authenticated',readOnly:false,queueEnabled:true,
+     workspaceReady:true,requestWritable:false,csrfToken:'0'.repeat(64),contextId:'space.'+'0'.repeat(64)});
+   }
    if(background&&path==='/__npcgen_session'&&method==='GET'&&!url.search){
     if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
     // Prefer the current response shape; older deployed Space accepts only {}.
@@ -129,7 +140,8 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
    }
    if(path.startsWith('/__viewer/')&&method==='POST'){
     if(!validKey(req.headers['x-ngs-viewer-key']))throw fault('VIEWER_WRITE_DENIED',403);
-    if(background){
+    if(background||browser){
+     const syncGate=background??sync;
      if(path==='/__viewer/update/pause'&&!url.search){
       const body=await jsonBody(req),id=body?.pauseId;
       const boundary=typeof id==='string'&&/^[a-f0-9]{32}$/u.test(id)&&Object.keys(body).length===1;
@@ -138,10 +150,10 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
       if(updating){
        if(!boundary||pauseId!==id)throw fault('VIEWER_UPDATE_BUSY',409);
       }else{
-       if(submissions||!background.pause({atFolderBoundary:boundary}))throw fault('VIEWER_UPDATE_BUSY',409);
+       if(submissions||!syncGate.pause({atFolderBoundary:boundary}))throw fault('VIEWER_UPDATE_BUSY',409);
        updating=true;pauseId=boundary?id:null;armPauseLease();
       }
-      if(!background.isPaused())return json(202,{paused:false,pending:true});
+      if(!syncGate.isPaused())return json(202,{paused:false,pending:true});
       if(!pauseConfirmed){pauseConfirmed=true;armPauseLease();}
       return json(200,{paused:true});
      }
@@ -151,8 +163,10 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
       releasePause();return json(200,{paused:false});
      }
      if(updating)throw fault('VIEWER_UPDATE_IN_PROGRESS',409);
-     if(path==='/__viewer/sync/now'&&!url.search){await jsonBody(req);void background.start();return json(202,{ok:true});}
-     throw fault('NOT_FOUND',404);
+     if(background){
+      if(path==='/__viewer/sync/now'&&!url.search){await jsonBody(req);void background.start();return json(202,{ok:true});}
+      throw fault('NOT_FOUND',404);
+     }
     }
     if(path==='/__viewer/sync/start'&&!url.search){
      const v=await jsonBody(req);
@@ -172,7 +186,8 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
      return json(200,sync.respond(q.get('id'),q.get('job'),{status,bytes,
       fileSize:req.headers['x-ngs-file-size'],fileSha256:req.headers['x-ngs-file-sha256'],fileOffset:req.headers['x-ngs-file-offset']}));
     }
-    if(path==='/__viewer/disconnect'&&!url.search){sync.close();snapshot=null;return json(200,{ok:true});}
+    if(path==='/__viewer/disconnect'&&!url.search){await jsonBody(req);await sync.close();snapshot=null;return json(200,{ok:true});}
+    if(browser&&path==='/__viewer/sync/detach'&&!url.search){await jsonBody(req);await sync.close();return json(200,{ok:true});}
     throw fault('NOT_FOUND',404);
    }
    if(viewerReadRoute(path)){
@@ -192,7 +207,7 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
   }
  });
  if(background)server.on('listening',()=>void background.start());
- server.on('close',()=>{clearTimeout(lease);sync?.close();codexClient?.close();void (async()=>{await background?.close();await receiver.close?.();})();});
+ server.on('close',()=>{clearTimeout(lease);codexClient?.close();void (async()=>{await (background??sync)?.close();await receiver.close?.();})();});
  return server;
 }
 
@@ -223,7 +238,6 @@ if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
   try{const v=readFileSync(new URL('./runtime-commit.txt',import.meta.url),'utf8').trim();
    if(/^[0-9a-f]{40}$/u.test(v))releaseCommit=v;
   }catch{}
-  if(!codexClient)throw Error('VIEWER_CODEX_CONFIGURATION');
   const storage=await openViewerReplica(root,{create:true});
   const server=await createViewer({root,space,codexClient,releaseCommit,storage});
   server.on('error',error=>{console.error(error?.code==='EADDRINUSE'?'That Viewer port is already in use.':'Viewer startup failed.');process.exitCode=1;});
