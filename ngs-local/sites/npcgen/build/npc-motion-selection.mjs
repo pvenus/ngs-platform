@@ -162,16 +162,17 @@ export function validNpcWorkflowRequest(v){
 }
 
 export const animationGenerateType='npc.animation.generate-named';
-export const animationGenerateSchema='ngs.npc-animation.generate.v2';
+export const animationGenerateSchema='ngs.npc-animation.generate.v3';
+const previousAnimationGenerateSchema='ngs.npc-animation.generate.v2';
 const legacyAnimationGenerateSchema='ngs.npc-animation.generate.v1';
 const validAnimationName=name=>typeof name==='string'&&name.length>0&&name.length<=100&&name===name.trim().normalize('NFC')&&
  !/[\x00-\x1f\x7f-\x9f\u2028\u2029\\/\uD800-\uDFFF]/u.test(name);
 export function validNpcAnimationGenerate(value){
  if(!exact(value,['schemaVersion','projectId','npcId','motionSelection','portrait','animationNames'])||
-  ![animationGenerateSchema,legacyAnimationGenerateSchema].includes(value.schemaVersion)||value.projectId!=='binari'||!validNpcAnimationTarget(value.npcId)||
+  ![animationGenerateSchema,previousAnimationGenerateSchema,legacyAnimationGenerateSchema].includes(value.schemaVersion)||value.projectId!=='binari'||!validNpcAnimationTarget(value.npcId)||
   !validMotionSelection(value.motionSelection)||!validAnimationPortraitPin(value.portrait))return false;
  const names=value.animationNames;
- if(value.schemaVersion===animationGenerateSchema&&(value.motionSelection.length!==1||typeof names?.[0]?.name!=='string'||names[0].name.length>90))return false;
+ if(value.schemaVersion!==legacyAnimationGenerateSchema&&(value.motionSelection.length!==1||typeof names?.[0]?.name!=='string'||names[0].name.length>90))return false;
  return Array.isArray(names)&&names.length===value.motionSelection.length&&names.every((row,i)=>
   exact(row,['presetId','name'])&&row.presetId===value.motionSelection[i].presetId&&validAnimationName(row.name))&&
   new Set(names.map(row=>row.name.toLowerCase())).size===names.length;

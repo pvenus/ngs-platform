@@ -351,7 +351,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   form.requestSubmit();
   await until(()=>requests.length===3);
   const submitted=requests[2].payload;
-  check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v2'&&
+  check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v3'&&
    JSON.stringify(submitted.portrait)===JSON.stringify(pin)&&!JSON.stringify(submitted).includes('회랑 걷기')&&submitted.motionSelection.length===1&&
    JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and one motion name');
   el('result').textContent='PASS';
