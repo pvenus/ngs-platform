@@ -172,7 +172,7 @@
     "sites/npcgen/tests/motion-preset-convert-2d.mjs": "dfbe2053a1a7cbb10f066f223f54e32933e8ac9c309615c34afade676eacbcd8",
     "sites/npcgen/tests/npc-motion-selection.mjs": "aaacae11747f47471b6a2b12c33b96a03b30b1e7b89a4ef591b9f5da15a63bf5",
     "sites/npcgen/tests/npc-planning-split-browser.mjs": "5f239db9dd77d97a5ce07ad6bd5ce66b4613a755025e4732ac9e9ea0735e5b88",
-    "sites/npcgen/tests/npc-roster-state-browser.mjs": "30a89511633aa4b9458ed9c0dddb2da895464a84b04afde8ee0c88edf13aa919",
+    "sites/npcgen/tests/npc-roster-state-browser.mjs": "92734a75d77b7223ecbe180d6e4119a7e48816a4364324bd9d3f66d2f23cd8fe",
     "sites/npcgen/tests/pds-mcp-file-sync.mjs": "be182b996bf5ed1538451fd4ae9a46e86620d585f42c65c5825660c6bd808620",
     "sites/npcgen/tests/pds-ngs-push-e2e.mjs": "47827b3f7a52877575c6b64f0037428c8d93440ebe2b13a8a540765c9d2fc9f0",
     "sites/npcgen/tests/private-lan-http.mjs": "ad48227b6941cc7437de41ae57aa25fbaad9a433fb1c0514f956250c75198ad6",

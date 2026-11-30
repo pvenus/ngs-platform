@@ -174,7 +174,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
  <section id="detail"></section></main><p id="result">running</p>
  <script type="module">
  import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
- const el=id=>document.getElementById(id), control=new AbortController(), sent=[], requests=[], repairs=[];
+ const el=id=>document.getElementById(id), control=new AbortController(), sent=[], requests=[];
  const check=(x,m)=>{if(!x)throw Error(m);};
  const ref=(pose,referenceType,direction='center')=>({posePreset:pose,referenceType,direction,
   portraitName:pose==='named-calm'?'마음 가다듬기':undefined,production:pose==='named-calm',
@@ -210,7 +210,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:control.signal,request:read,
    note:()=>{},items:el('items'),detail:el('detail'),workspace:el('workspace'),listTools:el('tools'),
    submitOneStop:async command=>{
-    (command.requestType==='npc.portrait.regenerate-direction'?repairs:requests).push(command);
+    requests.push(command);
     return new Response(JSON.stringify({officialRequestId:'request.official.fixture',status:'registered'}),
      {status:201,headers:{'Content-Type':'application/json'}});
    },namedPortraitRequests:true,
@@ -266,18 +266,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check([...picker.options].map(x=>x.value).join(',')==='portrait,quarter,pixel','variant choices incorrect');
   picker.value='pixel';picker.dispatchEvent(new Event('change'));
   check(grid.dataset.referenceType==='pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('pixel-n'),'pixel variant not applied');
-  const repair=grid.querySelector('[data-direction="se"] [aria-label="오른쪽 아래 포트레이트 재생성"]');
-  check(repair,'right-direction repair not shown');repair.click();
-  const repairForm=el('workspace').querySelector('dialog[open] form');
-  check(repairForm.querySelector('select').value==='nw','opposite pose reference not preselected');
-  repairForm.querySelector('textarea').value='왼쪽처럼 두 다리가 분리되어 보이게.';
-  repairForm.requestSubmit();
-  await until(()=>repairs.length===1&&repairForm.querySelector('[role="status"]').textContent.includes('접수'));
-  const rp=repairs[0].payload;
-  check(rp.schemaVersion==='ngs.npc-portrait-regenerate-direction.v1'&&rp.target.direction==='se'&&rp.target.sha256==='a'.repeat(64)&&
-   rp.reference.direction==='nw'&&rp.reference.sha256==='b'.repeat(64)&&rp.requirements==='왼쪽처럼 두 다리가 분리되어 보이게.',
-   'repair did not submit an exact target, separate reference, and explicit intent');
-  repairForm.querySelector('button[type="button"]').click();
+  check(!grid.querySelector('[aria-label$="포트레이트 재생성"]'),'retired per-direction regeneration must not return');
   list.querySelector('[aria-label="마음 가다듬기 선택"]').click();
   list.querySelector('.category-roster-delete button').click();
   check(!sent.length,'delete submitted before confirmation');
