@@ -16,6 +16,8 @@ const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest'
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
 const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.split('/')[0];
+const publicSyncError=error=>/^(?:VIEWER_SPACE_(?:HTTP_[45][0-9]{2}|READ_TIMEOUT|LINK_REQUIRED)|VIEWER_MCP_SYNC_(?:INVALID|FOLDER_PARTIAL)|NGS_FILE_SYNC_FILE_ACK_UNRESOLVED|PDS_NGS_FILE_SYNC_TOMBSTONE_CHANGED)$/u.test(error?.message??'')?error.message:'VIEWER_SPACE_SYNC_FAILED';
+const checkResponse=r=>{if(!r)return require(false);if(r.status!==200){if(Number.isInteger(r.status)&&r.status>=400&&r.status<=599)throw Error('VIEWER_SPACE_HTTP_'+r.status);require(false);}};
 const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
@@ -29,7 +31,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
   require(args.scope===scope);
   if(name==='npc_folders_compare'){
    require(args.folder===folder);
-   const r=await remote(manifestPath(folder,canonical));require(r.status===200);
+   const r=await remote(manifestPath(folder,canonical));checkResponse(r);
    const source=validateMirrorManifest(decode(r));
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
    if(folder!==undefined){
@@ -63,7 +65,8 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
   return chunkSlot(async()=>{
    const r=await remote('/api/viewer/file?'+new URLSearchParams({path:row.path,sha256:row.sha256,offset,...(canonical?{projectMeta:'1'}:{})}));
    const len=Math.min(oneMiB,row.size-offset);
-   require(r.status===200&&r.fileSize===String(row.size)&&r.fileSha256===row.sha256&&r.fileOffset===String(offset)&&r.bytes.length===len);
+   checkResponse(r);
+   require(r.fileSize===String(row.size)&&r.fileSha256===row.sha256&&r.fileOffset===String(offset)&&r.bytes.length===len);
    return {scope,path:row.path,sha256:row.sha256,offset,size:row.size,base64:Buffer.from(r.bytes).toString('base64'),
     nextOffset:offset+len===row.size?null:offset+len};
   });
@@ -73,7 +76,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
 
 export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
- const {replica,remote,signal,onManifest=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
+ const {replica,remote,signal,onManifest=()=>{},onProgress=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
  const boundary=()=>{signal?.throwIfAborted();if(shouldPause())throw viewerFolderPaused;};
  boundary();
  const endpoint='/api/viewer/manifest?layout=folder-list';
@@ -121,42 +124,54 @@ export async function pullSpaceToObject(options){
  categories.delete('projectMeta');
  const folders=[...[...categories.values()].flat(),...headers,''];
  const files=[],canonicalHeaders=new Map();
- let changed=0,removed=0,previousCategory;
+ let changed=0,removed=0,previousCategory,completedFolders=0;
  for(const folder of folders){
   const category=categoryFor(folder);
+  const info={folder,category,completedFolders,totalFolders:folders.length};
+  const report=(phase,detail={})=>onProgress({...info,phase,...detail});
   boundary();
-  if(previousCategory!==undefined&&category!==previousCategory)await betweenCategories();
+  if(previousCategory!==undefined&&category!==previousCategory){
+   report('category-wait');await betweenCategories();
+  }
   previousCategory=category;
+  let retries=0,retryError;
   for(;;){
    boundary();
+   report('comparing',{retries,error:retryError});
    try{
-    const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders,canonical});
+    const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders,canonical,
+     onTransferProgress:detail=>report('transferring',{retries,error:retryError,...detail})});
     changed+=result.changed;removed+=result.removed;
-    if(result.failed)throw Error('VIEWER_MCP_SYNC_FOLDER_PARTIAL');
+    if(result.failed)throw Error(result.lastFileError??'VIEWER_MCP_SYNC_FOLDER_PARTIAL');
     if(folder==='projectMeta'||folder==='info')for(const row of result.snapshot.files){
      const name=row.path.slice(folder.length+1);
      if(!canonicalHeaders.has(name))canonicalHeaders.set(name,row.sha256);
     }
     files.push(...result.snapshot.files);
+    completedFolders++;
     break;
    }catch(error){
     signal?.throwIfAborted();
     if(error?.message==='VIEWER_FOLDER_GRANTS_CHANGED')throw error;
     boundary();
+    retryError=publicSyncError(error);
+    report('retrying',{retries:++retries,error:retryError});
     await sleep(5000,undefined,{signal});
    }
   }
  }
+ onProgress({phase:'finalizing',completedFolders,totalFolders:folders.length});
  return {ok:true,written:changed,failed:0,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
   snapshot:{projectId:scope,resources,files,version:await replica.checkpoint()}};
 }
-async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical}){
+async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,onTransferProgress=()=>{}}){
  const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical});
  const fileSlot=shareFileTransferSlot(parallelism);
- let failed=0,removed=0;
+ let failed=0,removed=0,totalFiles=0,completedFiles=0,lastFileError;
+ const reportFiles=()=>onTransferProgress({totalFiles,completedFiles,failedFiles:failed});
  const ngs=async(name,args)=>{
-  if(name==='ngs_file_sync_plan')onManifest(source.manifest);
-  if(name==='ngs_file_sync_file_failed')failed++;
+  if(name==='ngs_file_sync_plan'){onManifest(source.manifest);totalFiles=args.totalFiles;reportFiles();}
+  if(name==='ngs_file_sync_file_failed'){failed++;reportFiles();}
   // Never remove an old path in a pass with an unpublished replacement.
   if(name==='ngs_file_sync_remove'){
    if(failed)return {removed:false};
@@ -166,9 +181,13 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
   if(name==='ngs_file_sync_remove'&&result.removed)removed++;
   return result;
  };
- const upload=async(args,body)=>replica.receiveWholeFile(args,body());
- const result=await pushProjectFiles({scope,folder,pds:source.pds,ngs,upload,signal,fileSlot,parallelism,onFileError});
- if(result.failed)return {...result,files:source.manifest.files.length,removed:0,changed:result.written,snapshot:null};
+ const upload=async(args,body)=>{
+  const result=await replica.receiveWholeFile(args,body());
+  if(result?.ok===true&&Object.keys(result).length===1){completedFiles++;reportFiles();}
+  return result;
+ };
+ const result=await pushProjectFiles({scope,folder,pds:source.pds,ngs,upload,signal,fileSlot,parallelism,onFileError:(scope,row,reason,attempts)=>{lastFileError=publicSyncError(reason);onFileError(scope,row,reason,attempts);}});
+ if(result.failed)return {...result,lastFileError,files:source.manifest.files.length,removed:0,changed:result.written,snapshot:null};
  const rows=folder===undefined?await replica.list():await replica.list(folder,{rootOnly:folder===''||directCatalogRoot(folder)});
  const inventory=new Map(rows.map(row=>[row.path,row.sha256]));
  require(source.manifest.files.every(row=>inventory.get(row.path)===row.sha256));
@@ -253,7 +272,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
   paused=true;gap?.abort();return true;
  };
  const resume=()=>{paused=false;};
- const status=()=>({state:pass?.state??'waiting',...(pass?.error?{error:pass.error}:{})});
+ const status=()=>({state:pass?.state??'waiting',...(pass?.error?{error:pass.error}:{}),...(isRunning()&&pass.progress?{progress:pass.progress}:{})});
  function lookup(id){
   if(!pass||pass.id!==id)throw queueError();
   return pass;
@@ -261,7 +280,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
  function start(){
   if(paused||isRunning()&&!replica)throw Object.assign(Error('VIEWER_SYNC_BUSY'),{status:409});
   if(isRunning())return {id:pass.id}; // same loopback viewer tab can reload and resume polling
-  const run={id:randomUUID(),state:'running',jobs:new Map(),control:new AbortController(),lastPoll:Date.now()};
+  const run={id:randomUUID(),state:'running',progress:{phase:'discovering'},jobs:new Map(),control:new AbortController(),lastPoll:Date.now()};
   pass=run;
   const stop=()=>run.control.abort(Error('VIEWER_SYNC_TIMED_OUT'));
   const cap=replica?null:setTimeout(stop,60*60_000);cap?.unref();
@@ -296,7 +315,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
    finally{gap=null;}
   };
   const job=replica?pullSpaceToObject({replica,remote,signal,folderMode:true,requireFolderMode:true,
-   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest}):
+   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onProgress:progress=>{run.progress=progress;}}):
    pullSpaceToP2({mirror,remote,signal,parallelism:20,sourceParallelism:2});
   run.settled=job.then(value=>{
    onFinish(value);const {snapshot,...result}=value;
@@ -312,7 +331,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
   for(const item of run.jobs.values())if(!item.taken){
    item.taken=true;jobs.push({id:item.id,path:item.path});
   }
-  return {state:run.state,jobs,...(run.result?{result:run.result}:{}),...(run.error?{error:run.error}:{})};
+  return {state:run.state,jobs,...(run.state==='running'?{progress:run.progress}:{}),...(run.result?{result:run.result}:{}),...(run.error?{error:run.error}:{})};
  }
  function respond(id,job,dto){
   const run=lookup(id),current=run.jobs.get(job);

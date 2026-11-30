@@ -140,6 +140,7 @@ export default {
       }):undefined,
       npcBasicPortraitEnabled:released.npcBasicPortraitEnabled,
       poseSelectionV2Enabled:released.poseSelectionV2Enabled,
+      ttsVoiceAvailable:user=>workspaceAuthorize(user,"binari","npcs"),
       hasAudioSeparationSource:replicaReads&&released.audioSeparationEnabled
         ?payload=>objectAudioSeparationSource(fileReplica!,payload):undefined,
       authorizeWrite:user=>authorizeSpaceQueueWrite(user,workspacePrincipal),

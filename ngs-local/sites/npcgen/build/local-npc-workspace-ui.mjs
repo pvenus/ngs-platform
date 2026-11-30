@@ -1,5 +1,5 @@
 import {createImageFramePresenter} from './animation-frame-player.mjs';
-import {namedPortraitAction,eightWayPortraitAction,directionRepairAction} from './named-portrait-ui.mjs';
+import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
 import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
@@ -553,7 +553,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  });
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
  let selected='',disposeMedia=()=>{};
- const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map(),eightWayIntakes=new Map(),directionRepairIntakes=new Map();
+ const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map(),eightWayIntakes=new Map();
  signal.addEventListener('abort',()=>{disposeMedia();},{once:true});
  const nav=values=>navigation({projectId,catalogArea:'npcs',...values});
  const get=(npcId='',readSignal=signal)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal});
@@ -697,8 +697,6 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
     scopedPortraitAction(data,workspace,submitOneStop,portraitIntakes,portraitPosePreferences):null;
    disposeMedia=renderNpcPortraitPanel(data,panel,{variants:portraitVariantPreferences,poses:portraitPosePreferences,portraitActions,
     originalOnly:!namedPortraitRequests&&(basicPortraitRequests||scopedPortraitRequests),deletePortrait,signal,
-    repairPortrait:projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
-      directionRepairAction(data,workspace,submitOneStop,directionRepairIntakes,signal):null,
     refresh:async()=>{
      try{await routeDetail(search);}catch{note('포트레이트 목록을 갱신하지 못했습니다.',true);}
     }});

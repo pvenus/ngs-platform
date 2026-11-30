@@ -93,7 +93,8 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
   if(path==='/api/viewer/manifest')assert.ok(JSON.parse(out.bytes).files.every(row=>!row.path.startsWith('info/')));
   return out;
  };
- const use=(replica,folderMode,api=remote)=>pullSpaceToObject({replica,remote:api,folderMode,parallelism:1,
+ const progress=[];
+ const use=(replica,folderMode,api=remote)=>pullSpaceToObject({replica,remote:api,folderMode,parallelism:1,onProgress:item=>progress.push(item),
   sleep:async()=>{assert.equal(fault,'info/project.json');assert.ok(await replica.head('project.json'));fault=undefined;}});
  const project=async (replica,snapshot)=>(await (await localProjection({snapshot,url:new URL('http://127.0.0.1/api/project-folders'),method:'GET',replica})).json()).projects[0];
  const previous=await use(existing.replica,true);
@@ -106,12 +107,16 @@ test('mixed Space rollout keeps old Viewer alive and new Viewer migrates existin
  assert.ok(await existing.replica.head('project.json'));
  assert.equal(await existing.replica.head('info/project.json'),null);
  // A failed new-header download retries the same folder and doesn't retire aliases prematurely.
- fault='info/project.json';seen=[];
+ fault='info/project.json';seen=[];progress.length=0;
  const migrated=await use(existing.replica,true);
  assert.equal((await project(existing.replica,migrated.snapshot)).name,'비나리');
  assert.equal(await existing.replica.head('project.json'),null);
  assert.ok(await existing.replica.head('info/project.json'));
  assert.deepEqual(seen,['cinematics','info','info','','']);
+ assert.ok(progress.some(x=>x.phase==='category-wait'&&x.folder==='info'&&x.completedFolders===1));
+ assert.ok(progress.some(x=>x.phase==='retrying'&&x.folder==='info'&&x.retries===1&&x.error==='VIEWER_SPACE_HTTP_503'));
+ assert.ok(progress.some(x=>x.phase==='transferring'&&x.folder==='info'&&x.totalFiles>0&&x.completedFiles===x.totalFiles));
+ assert.deepEqual(progress.at(-1),{phase:'finalizing',completedFolders:3,totalFolders:3});
  const freshModern=await use(fresh.replica,true);
  assert.equal(freshModern.syncMode,'folders');
  assert.equal(freshModern.completedFolders,3);

@@ -13,6 +13,6 @@ export const workspaceReleaseCapabilities=Object.freeze({
  cinematicSourceEnabled:true,cinematicCropEnabled:true,cinematicRemoveEnabled:true,
  backgroundSourceEnabled:true,backgroundPixelEnabled:true,backgroundAnimationEnabled:true,backgroundAnimationUpscaleEnabled:true,
  propAnimationRemoveEnabled:true,propActions:Object.freeze(Object.keys(propTypes)),
- npcBasicPortraitEnabled:true,poseSelectionV2Enabled:true,
+ npcBasicPortraitEnabled:true,npcNamedPortraitEnabled:true,poseSelectionV2Enabled:true,
  audioFullLengthEnabled:true,audioSeparationEnabled:true,
 });

@@ -12,7 +12,19 @@ let nonce=sessionStorage.getItem(storageKey),popup,ready=false,booted=false,sync
 let reset=Promise.resolve();
 const startUi=async()=>{if(!booted){booted=true;await import('/local-project-page.js');}};
 const pending=new Map();
-function update(text){status.textContent=text;}
+function update(text){if(status.textContent!==text)status.textContent=text;}
+function syncProgress(p){
+ if(!p||p.phase==='discovering')return 'Space와 로컬 R2/D1의 동기화 대상 폴더를 확인하는 중…';
+ const done='로컬 R2/D1 · 폴더 '+p.completedFolders+'/'+p.totalFolders+' 완료';
+ if(p.phase==='finalizing')return done+' · 로컬 목록 확인 중…';
+ const folder=p.folder||'프로젝트 루트';
+ if(p.phase==='category-wait')return done+' · 다음 폴더: '+folder+' (폴더 그룹 전환 대기)';
+ if(p.phase==='retrying')return done+' · '+folder+' · 재시도 '+p.retries+'회 ('+p.error+')';
+ const retry=p.retries?' · 재시도 '+p.retries+'회'+(p.error?' ('+p.error+')':''):'';
+ if(p.phase==='transferring')return done+' · '+folder+' · 변경 파일 '+p.completedFiles+'/'+p.totalFiles+
+  (p.failedFiles?' · 실패 '+p.failedFiles+'개':'')+retry;
+ return done+' · '+folder+' · 변경분 확인 중…'+retry;
+}
 function rejectAll(reason){for(const p of pending.values())p.stop(Error(reason));}
 async function local(path,input,raw=false,extra={}){
  const headers={'x-ngs-viewer-key':key,'Content-Type':raw?'application/octet-stream':'application/json',...extra};
@@ -51,11 +63,11 @@ if(config.backend==='codex'){
  const poll=async()=>{
   try{
    const s=await (await nativeFetch('/__viewer/status',{cache:'no-store'})).json();
-   if(s.state==='completed')update('P2 파일 '+s.files+'개 · 변경 '+s.changed+'개 · 실패 '+s.failed+'개');
+   if(s.state==='completed')update('로컬 R2/D1 파일 '+s.files+'개 · 변경 '+s.changed+'개 · 실패 '+s.failed+'개');
    else if(s.error==='VIEWER_CODEX_CONNECTION_REQUIRED'||s.error==='VIEWER_SPACE_SIGN_IN_REQUIRED')
-    update('Codex 연결 필요. Codex 앱과 비나리 Space MCP 연결을 확인하세요. 기존 P2는 보존됩니다.');
-   else if(s.state==='failed')update('동기화 실패. 기존 P2는 보존됩니다.');
-   else update('Codex MCP로 Space 파일을 동기화하는 중…');
+    update('Codex 연결 필요. Codex 앱과 비나리 Space MCP 연결을 확인하세요. 기존 로컬 R2/D1 사본은 보존됩니다.');
+   else if(s.state==='failed')update('동기화 실패. 기존 로컬 R2/D1 사본은 보존됩니다.');
+   else update(s.progress?syncProgress(s.progress):'Codex MCP로 Space 파일을 동기화하는 중…');
    if(s.committed&&!booted){booted=true;await import('/local-project-page.js');}
   }catch{update('로컬 Viewer 서비스에 연결할 수 없어요.');}
   setTimeout(()=>void poll(),2000);
@@ -136,7 +148,7 @@ async function refresh(){
  try{
   await reset;
   if(!ready)return;
-  update('Space 파일과 P2 사본을 비교하는 중…');
+  update('Space 파일과 로컬 R2/D1 사본을 비교하는 중…');
   const {id}=await local('sync/start',{});
   const inflight=new Set();
   let installed;
@@ -146,6 +158,7 @@ async function refresh(){
    if(step.state==='failed')throw Error(step.error??'VIEWER_SPACE_SYNC_FAILED');
    if(step.state==='paused'){update('업데이트를 위해 로컬 동기화를 멈췄어요.');schedule();return;}
    if(!popup||popup.closed)throw Error('VIEWER_SPACE_ACCESS_LOST');
+   if(modern)update(syncProgress(step.progress));
    for(const job of step.jobs){
     const task=relay(id,job).catch(()=>{});
     inflight.add(task);void task.finally(()=>inflight.delete(task));
@@ -153,7 +166,7 @@ async function refresh(){
    if(inflight.size)await Promise.race(inflight);
    else await delay(modern?500:120);
   }
-  update('Space 연결됨 · P2 파일 '+installed.files+'개 · 변경 '+installed.changed+'개'+
+  update('Space 연결됨 · 로컬 R2/D1 파일 '+installed.files+'개 · 변경 '+installed.changed+'개'+
    (installed.failed?' · 실패 '+installed.failed+'개 (다음 동기화에서 다시 시도)':''));
   await startUi();schedule();
  }catch(e){
@@ -166,7 +179,7 @@ async function refresh(){
   }else if(e.message==='VIEWER_SPACE_FOLDER_SYNC_REQUIRED'){
    update('Space 연결은 됐지만 폴더 동기화는 새 Space 배포가 필요해요.');
   }else{
-   update('동기화를 완료하지 못했어요. 기존 P2 파일은 보존됩니다. 잠시 뒤 다시 시도하세요.');
+   update('동기화를 완료하지 못했어요. 기존 로컬 R2/D1 파일은 보존됩니다. 잠시 뒤 다시 시도하세요.');
    schedule();
   }
  }finally{syncing=false;sync.disabled=!ready;connect.disabled=false;}

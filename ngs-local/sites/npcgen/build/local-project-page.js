@@ -222,9 +222,9 @@ const spaceTicket=/^space\.catalog\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][
 const exact=(row,keys)=>row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).sort().join(',')===keys;
 const queueSpaceSession='backend,contextId,csrfToken,queueEnabled,readOnly,requestWritable,state';
 const spaceSession=value=>{
- const {puzzleCoreVersion,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
+ const {puzzleCoreVersion,ttsVoiceEnabled,npcNamedPortraitEnabled,npcScopedPortraitEnabled,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
  if([mapReadEnabled,assemblyReadEnabled].some(v=>v!==undefined&&(v!==true||session.workspaceReady!==true)))return false;
- if([audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
+ if([ttsVoiceEnabled,npcNamedPortraitEnabled,npcScopedPortraitEnabled,audioFullLengthEnabled,fileUpdateEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,propFolderDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundSourceEnabled,backgroundPixelEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
  if(propActions!==undefined&&(!validPropActions(propActions)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(puzzleCoreVersion!==undefined&&(!/^[a-f0-9]{64}$/u.test(puzzleCoreVersion)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(poseSelectionV2Enabled!==undefined&&poseSelectionV2Enabled!==true)return false;
@@ -732,8 +732,8 @@ async function loadWorkspace(search){
   const session=await request('/__npcgen_session');
   const {hosted,post,submit}=workspaceTransport(session,request,signal);
   const legacySpace=hosted&&!spaceWorkspaceReady(session);
-  if(!legacySpace)motionSubmit=submit;
-  if(!legacySpace&&session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
+  motionSubmit=submit;
+  if(session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
    const filter=id=>projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
@@ -767,12 +767,12 @@ async function loadWorkspace(search){
    return;
   }
   if(tab==='title'){
-   await mountTitleWorkspace({deleteItem:!legacySpace&&submit&&session.titleFolderDeleteEnabled===true?row=>submitFolderDelete(submit,titleFolderDeletePayload(row)):undefined,items,detail,tools:listToolbar,request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,item,navigate:next,signal});
+   await mountTitleWorkspace({deleteItem:submit&&session.titleFolderDeleteEnabled===true?row=>submitFolderDelete(submit,titleFolderDeletePayload(row)):undefined,items,detail,tools:listToolbar,request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,item,navigate:next,signal});
    if(!signal.aborted)note('');
    return;
   }
   if(tab==='ui'){
-   await mountUiWorkspace({deleteItem:!legacySpace&&submit&&session.uiFolderDeleteEnabled===true?row=>submitFolderDelete(submit,uiFolderDeletePayload(row)):undefined,items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal});
+   await mountUiWorkspace({deleteItem:submit&&session.uiFolderDeleteEnabled===true?row=>submitFolderDelete(submit,uiFolderDeletePayload(row)):undefined,items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal});
    if(!signal.aborted)note('');
    return;
   }
@@ -857,8 +857,8 @@ async function loadWorkspace(search){
     allowFullLength:session.audioFullLengthEnabled===true,allowSeparation:session.audioSeparationEnabled===true,
     deleteFolder:tab==='effect'&&session.effectFolderDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,effectFolderDeletePayload(row)):undefined,
     autoRefreshSeconds:tab==='bgm'?60:15,
-    ttsVoiceEnabled:tab==='tts'&&!hosted&&session.ttsVoiceEnabled===true,
-    loadNpcs:tab==='tts'&&!hosted?async()=>{
+    ttsVoiceEnabled:session.ttsVoiceEnabled===true,
+    loadNpcs:tab==='tts'?async()=>{
      const data=await request('/api/npc-workspace?'+new URLSearchParams({projectId}));
      return (data.npcs??[]).filter(row=>typeof row.id==='string'&&typeof row.name==='string');
     }:undefined,
@@ -873,7 +873,7 @@ async function loadWorkspace(search){
     row=>submitFolderDelete(submit,npcAnimationItemDeletePayload(row)):undefined;
    const deletePortrait=session.npcPortraitGroupDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,npcPortraitGroupDeletePayload(row)):undefined;
-   await loadNpcFolder({search,projectId,signal,request,post,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:!hosted,scopedPortraitRequests:!hosted&&session.npcScopedPortraitEnabled===true});
+   await loadNpcFolder({search,projectId,signal,request,post,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:session.npcNamedPortraitEnabled===true,scopedPortraitRequests:session.npcScopedPortraitEnabled===true});
    return;
   }
   if((tab==='concept'||tab==='motion-presets')&&projectId==='binari'){

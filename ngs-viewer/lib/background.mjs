@@ -24,7 +24,7 @@ export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,c
      try{await sleep(categoryGapMs,undefined,{signal:AbortSignal.any([signal,waiting.signal])});}
      catch(error){if(!waiting.signal.aborted||signal.aborted)throw error;}
      finally{gap=null;}
-    },onManifest:manifest=>{
+    },onProgress:progress=>onState({state:'running',progress}),onManifest:manifest=>{
      if(granted?.some(r=>!manifest.resources.includes(r))){granted=null;onSnapshot(null);}
     },remote:async path=>{
      let response;

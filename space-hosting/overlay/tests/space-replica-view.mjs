@@ -72,6 +72,20 @@ try{
    separation:{sourceOfficialRequestId:one,sourceSha256:sha256},bpm:null,bpmBasis:'unavailable'});
   await publish('audio/'+id+'/audio.wav',data);
  }
+ const ttsId='request.official.'+'3'.repeat(64);
+ const ttsWave=Buffer.alloc(4844);ttsWave.write('RIFF',0);ttsWave.write('WAVE',8);
+ const ttsMeta=Buffer.from(JSON.stringify({schemaVersion:'ngs.audio-tts-voice-result.v1',projectId:'binari',kind:'tts',ttsKind:'voice',
+  officialRequestId:ttsId,npcId:'npc.seojin',language:'ko',payloadSha256:'1'.repeat(64),planningSha256:'2'.repeat(64),
+  taskId:'workflow.task.'+hash(JSON.stringify([ttsId,'tts_voice_generate'])),generatedAt:100,title:'서진 · 테스트',referenceText:'잠깐.',
+  audio:{path:'audio.wav',mimeType:'audio/wav',channels:1,bitsPerSample:16,sha256:hash(ttsWave),bytes:ttsWave.length,sampleRate:8000,frames:2400,durationSeconds:.3}}));
+ await publish('audio/tts/'+ttsId+'/metadata.json',ttsMeta);
+ await publish('audio/tts/'+ttsId+'/audio.wav',ttsWave);
+ await publish('audio/tts/meta/content.json',{schemaVersion:'ngs.audio-folder-catalog.v1',kind:'tts',itemIds:[ttsId],entries:{[ttsId]:{sha256:hash(ttsMeta)}}});
+ const ttsList=await (await send(path+'&kind=tts')).json();
+ assert.equal(ttsList.results.length,1);
+ const ttsAudio=await send(ttsList.results[0].url,{...auth,Range:'bytes=0-11'});
+ assert.equal(ttsAudio.status,206);
+ assert.deepEqual(Buffer.from(await ttsAudio.arrayBuffer()),ttsWave.subarray(0,12));
  await bucket.put('legacy/private.json','not a replica');
  const markdown=Buffer.from('# Sound fixture');
  await publish('concept/category.audio/content.md',markdown);

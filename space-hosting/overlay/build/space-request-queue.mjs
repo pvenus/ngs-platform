@@ -3,9 +3,11 @@ import {validSpaceMapAssemblyCommand} from './space-map-assembly.mjs';
 import {uiGenerate,validUiRequest} from '../ngs-local/sites/npcgen/build/ui-asset-contract.mjs';
 import {validConceptCategoryRequest} from '../ngs-local/sites/npcgen/build/local-concept-category-contract.mjs';
 import {validNpcPlanningAdd,validNpcPlanningUpdate} from '../ngs-local/sites/npcgen/build/local-npc-planning-ui.mjs';
-import {audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
+import {namedPortraitType,validateNamedPortrait} from '../ngs-local/sites/npcgen/build/named-portrait-contract.mjs';
+import {sixExpansionSchema,eightType,validateEight} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
+import {audioEffectType,ttsVoiceType,validTtsVoicePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
 import {motionPresetConvertType,validMotionPresetConvert} from '../ngs-local/sites/npcgen/build/motion-preset-convert-2d.mjs';
-import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
+import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
 import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundSourceType,validBackgroundRequest,backgroundPixelType,validBackgroundPixelRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
 import {cinematicType,validCinematicPayload} from '../ngs-local/sites/npcgen/build/cinematic-contract.mjs';
@@ -53,6 +55,7 @@ function commandOK(cmd){
  case cinematicSequencesRemoveType:return validCinematicSequencesRemove(p);
  case propAnimationRemoveType:return validPropAnimationRemove(p);
  case 'audio.generate':return validLocalAudioPayload(p);
+ case ttsVoiceType:return validTtsVoicePayload(p);
  case audioEffectType:return validAudioEffectPayload(p);
  case audioSeparationType:return validAudioSeparationPayload(p);
  case 'audio.delete':return exact(p,['schemaVersion','projectId','officialRequestId'])&&p.schemaVersion==='ngs.audio-delete.v1'&&
@@ -63,6 +66,9 @@ function commandOK(cmd){
  case uiGenerate:return validUiRequest(uiGenerate,p);
  case 'concept.category.workflow':return validConceptCategoryRequest(p);
  case 'npc.workflow':return validNpcWorkflowRequest(p);
+ case namedPortraitType:try{return Boolean(validateNamedPortrait(p));}catch{return false;}
+ case eightType:try{return p.schemaVersion===sixExpansionSchema&&Boolean(validateEight(p));}catch{return false;}
+ case animationGenerateType:return p.schemaVersion===animationGenerateSchema&&validNpcAnimationGenerate(p);
  case animationRegenerateType:return validNpcAnimationRegenerate(p);
  default:return validSpaceMapAssemblyCommand(cmd.requestType,p)||!!propAction(cmd.requestType)&&validPropPayload(cmd.requestType,p);
  }

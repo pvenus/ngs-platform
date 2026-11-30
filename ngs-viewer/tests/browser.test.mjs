@@ -58,7 +58,7 @@ test('approved Space popup receives only the native request envelope and returns
  assert.equal(sent.length,0);
  events.get('message')({origin:space,source:bridge,data:{type:'ngs-viewer.ready.v1',nonce}});
  await booted;
- assert.match(status.textContent,/P2 파일 0개/);
+ assert.match(status.textContent,/로컬 R2\/D1 파일 0개/);
  const result=await window.fetch('/api/requests',{method:'POST',
   headers:{'Content-Type':'application/json','X-NPCGen-Csrf':'0'.repeat(64),'X-NPCGen-Frontend-Context':'space.'+'0'.repeat(64)},
   body:JSON.stringify(queuePayload)});
