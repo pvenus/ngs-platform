@@ -143,3 +143,19 @@ test('macOS updater bootstraps after a transient launchd teardown without ever c
  assert.deepEqual(delays,[500,1000]);
  assert.deepEqual(calls,Array.from({length:3},()=>[['print',service],['bootstrap',gui,plist]]).flat());
 });
+
+test('macOS updater waits until both prior launchd job and loopback socket are gone',async()=>{
+ const {waitForViewerDrain}=await import('../update-macos.mjs');
+ const service='gui/501/com.vinus.ngs-viewer.5281', events=[];
+ let turn=0;
+ await waitForViewerDrain({service,port:5281,launch(args){
+  assert.deepEqual(args,['print',service]);events.push('launchd');
+  if(turn>0)throw Object.assign(new Error('not loaded'),{status:113});
+ },listener(port){
+  assert.equal(port,5281);events.push('socket');return turn===1;
+ },sleep:async()=>{turn++;}});
+ assert.deepEqual(events,['launchd','launchd','socket','launchd','socket']);
+ await assert.rejects(waitForViewerDrain({service,port:5281,launch(){},listener(){return true;},sleep:async()=>{},attempts:2}),/VIEWER_DRAIN_TIMEOUT/u);
+ await assert.rejects(waitForViewerDrain({service,port:5281,launch(){throw Object.assign(new Error('denied'),{status:1});},
+  listener(){assert.fail('must not treat denied launchd inspection as drained');}}),/VIEWER_DRAIN_STATUS_FAILED/u);
+});
