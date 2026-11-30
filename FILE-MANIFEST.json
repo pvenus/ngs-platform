@@ -1344,8 +1344,8 @@
       "sha256": "86bbe20d6502f26c0098785195492aaa14d8496b9b4370f7477b2ed333513347"
     },
     "space-hosting/overlay/tests/space-file-replica.mjs": {
-      "bytes": 19050,
-      "sha256": "18125b9d338e7d09662e05040be377ea64d680495c6a640fd536b3e5bf5c5f17"
+      "bytes": 19145,
+      "sha256": "2923655dfa185a80ca9a66f96511642e63a79e5089aaaab0e882c7fe0270b261"
     },
     "space-hosting/overlay/tests/space-viewer-export.mjs": {
       "bytes": 20439,
