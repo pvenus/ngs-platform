@@ -6,6 +6,7 @@ import {createFolderMcpClient,nestedCatalogScope,scopeContains as inFolder,order
 import {pushProjectFiles,shareFileTransferSlot} from '../../ngs-local/sites/npcgen/build/mcp-file-sync-engine.mjs';
 import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mirror.mjs';
 
+export const viewerFolderPaused=Symbol('viewerFolderPaused');
 const scope='binari', oneMiB=mirrorChunkBytes;
 const folderName=value=>typeof value==='string'&&(value==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
@@ -14,6 +15,7 @@ const readable=(resources,folder)=>['projectMeta','info'].includes(folder)&&reso
 const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
+const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.split('/')[0];
 const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
@@ -71,7 +73,9 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
 
 export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
- const {replica,remote,signal,onManifest=()=>{},sleep=pause}=options;
+ const {replica,remote,signal,onManifest=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
+ const boundary=()=>{signal?.throwIfAborted();if(shouldPause())throw viewerFolderPaused;};
+ boundary();
  const endpoint='/api/viewer/manifest?layout=folder-list';
  let response,catalogScopes=false,canonical=false;
  for(const candidate of ['projectMeta=1&catalogScopes=3','projectMeta=1&catalogScopes=2','projectMeta=1&catalogScopes=1','projectMeta=1&motionPresetScopes=1','projectMeta=1','catalogScopes=3','catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
@@ -87,6 +91,7 @@ export async function pullSpaceToObject(options){
   catalogScopes=candidate.includes('catalogScopes=3')?3:candidate.includes('catalogScopes=2')?2:candidate.includes('catalogScopes=1');
   break;
  }
+ boundary();
  if(!response||[400,404].includes(response.status))return pullObjectSlice(options);
  require(response.status===200);
  const index=decode(response);
@@ -101,14 +106,28 @@ export async function pullSpaceToObject(options){
  const motion=index.folders.includes('motion-presets/meta');
  const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:catalogScopes===3?3:2});
  require(owned?.scope===scope&&(!motion||owned.catalogScopes>=2)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
- const folders=orderSyncScopes(catalogSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
+ const ordered=orderSyncScopes(catalogSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
   {motionPresetScopes:motion,catalogScopes}));
- folders.push(''); // Replicate root aliases only after scoped replacements were committed.
+ // Keep each root contiguous while preserving the scoped items-before-index
+ // order. Project header aliases remain last; canonical headers precede them.
+ const categories=new Map();
+ for(const folder of ordered){
+  const category=categoryFor(folder);
+  if(!categories.has(category))categories.set(category,[]);
+  categories.get(category).push(folder);
+ }
+ const headers=categories.get('projectMeta')??[];
+ categories.delete('projectMeta');
+ const folders=[...[...categories.values()].flat(),...headers,''];
  const files=[],canonicalHeaders=new Map();
- let changed=0,removed=0;
+ let changed=0,removed=0,previousCategory;
  for(const folder of folders){
+  const category=categoryFor(folder);
+  boundary();
+  if(previousCategory!==undefined&&category!==previousCategory)await betweenCategories();
+  previousCategory=category;
   for(;;){
-   signal?.throwIfAborted();
+   boundary();
    try{
     const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders,canonical});
     changed+=result.changed;removed+=result.removed;
@@ -122,6 +141,7 @@ export async function pullSpaceToObject(options){
    }catch(error){
     signal?.throwIfAborted();
     if(error?.message==='VIEWER_FOLDER_GRANTS_CHANGED')throw error;
+    boundary();
     await sleep(5000,undefined,{signal});
    }
   }

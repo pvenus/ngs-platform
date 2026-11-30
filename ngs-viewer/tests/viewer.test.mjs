@@ -187,3 +187,50 @@ test('Viewer serves the bundled C# browser runtime at the version in its shell',
  assert.equal(result.status,200);assert.match(result.headers.get('content-type'),/javascript/);
  assert.ok((await result.text()).length>100);
 });
+
+test('an update reserves the next R2 folder boundary without interrupting the current folder',async t=>{
+ let release,entered,finished=false;
+ const blocked=new Promise(resolve=>{release=resolve;}),first=new Promise(resolve=>{entered=resolve;});
+ const seen=[],resources=['project','concept','npcs'];
+ const client={close:release,async tool(name,{layout,folder}){
+  assert.equal(name,'ngs_viewer_manifest');
+  let manifest={projectId:'binari',resources};
+  if(layout==='folder-list')manifest={...manifest,folders:['concept/first','npcs/next']};
+  else{
+   assert.equal(layout,'folder');seen.push(folder);entered();await blocked;
+   manifest={...manifest,files:[]};
+  }
+  return {isError:false,structuredContent:{status:200,manifest}};
+ }};
+ const replica={list:async()=>[],checkpoint:async()=>1,async call(name,{scope}){
+  if(name.endsWith('_folders'))return {scope,folders:[],catalogScopes:3};
+  if(name.endsWith('_begin'))return {scope,syncId:'ngs.sync.'+'4fc29a6f-783d-4ae2-bc4f-46b7a53e7b21',inventoryAt:Date.now(),files:[]};
+  if(name.endsWith('_plan'))return {ok:true};
+  if(name.endsWith('_finish')){finished=true;return {ok:true,written:0};}
+  throw Error(name);
+ }};
+ const {write,get}=await fixture(t,{codexClient:client,storage:{replica,close:async()=>{}}});
+ try{
+  await first;
+  const pauseId='a'.repeat(32),other='b'.repeat(32);
+  const requested=await write('update/pause',{pauseId});
+  assert.equal(requested.status,202);
+  assert.deepEqual(await requested.json(),{paused:false,pending:true});
+  assert.equal(finished,false);
+  assert.equal((await write('update/pause',{pauseId:other})).status,409);
+  assert.equal((await write('update/resume',{pauseId:other})).status,409);
+  release();
+  let result;
+  for(let i=0;i<50;i++){
+   result=await write('update/pause',{pauseId});
+   if(result.status!==202)break;
+   await new Promise(r=>setTimeout(r,5));
+  }
+  assert.equal(result.status,200);
+  assert.equal(finished,true);
+  assert.deepEqual(seen,['concept/first']);
+  assert.equal((await (await get('/__viewer/status')).json()).state,'paused');
+  assert.equal((await write('sync/now',{})).status,409);
+  assert.equal((await write('update/resume',{pauseId})).status,200);
+ }finally{release();}
+});

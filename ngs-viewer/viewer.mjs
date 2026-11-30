@@ -69,7 +69,9 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  const replica=storage?.replica;
  let snapshot=null;
  const sync=codexClient?null:createViewerSyncQueue(receiver,{onFinish:()=>{snapshot=receiver.snapshot();},onAccessLost:()=>{snapshot=null;}});
- let state={state:'waiting'}, updating=false, submissions=0, lease=null;
+ let state={state:'waiting'}, updating=false, submissions=0, lease=null, pauseId=null, pauseConfirmed=false;
+ const releasePause=()=>{clearTimeout(lease);updating=false;pauseId=null;pauseConfirmed=false;background.resume();};
+ const armPauseLease=()=>{clearTimeout(lease);lease=setTimeout(releasePause,120_000);lease.unref();};
  const background=codexClient&&backgroundViewerSync({mirror:receiver,replica,remote:codexViewerRemote({origin,client:codexClient}),
   onSnapshot:v=>{snapshot=v;},onState:v=>{state=v;}});
 
@@ -129,14 +131,24 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     if(!validKey(req.headers['x-ngs-viewer-key']))throw fault('VIEWER_WRITE_DENIED',403);
     if(background){
      if(path==='/__viewer/update/pause'&&!url.search){
-      await jsonBody(req);
-      if(updating||submissions||!background.pause())throw fault('VIEWER_UPDATE_BUSY',409);
-      updating=true;
-      lease=setTimeout(()=>{updating=false;background.resume();},120_000);lease.unref();
+      const body=await jsonBody(req),id=body?.pauseId;
+      const boundary=typeof id==='string'&&/^[a-f0-9]{32}$/u.test(id)&&Object.keys(body).length===1;
+      if(!boundary&&(body===null||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length))
+       throw fault('VIEWER_SYNC_INVALID',400);
+      if(updating){
+       if(!boundary||pauseId!==id)throw fault('VIEWER_UPDATE_BUSY',409);
+      }else{
+       if(submissions||!background.pause({atFolderBoundary:boundary}))throw fault('VIEWER_UPDATE_BUSY',409);
+       updating=true;pauseId=boundary?id:null;armPauseLease();
+      }
+      if(!background.isPaused())return json(202,{paused:false,pending:true});
+      if(!pauseConfirmed){pauseConfirmed=true;armPauseLease();}
       return json(200,{paused:true});
      }
      if(path==='/__viewer/update/resume'&&!url.search){
-      await jsonBody(req);clearTimeout(lease);updating=false;background.resume();return json(200,{paused:false});
+      const body=await jsonBody(req);
+      if(pauseId!==null&&body?.pauseId!==pauseId)throw fault('VIEWER_UPDATE_BUSY',409);
+      releasePause();return json(200,{paused:false});
      }
      if(updating)throw fault('VIEWER_UPDATE_IN_PROGRESS',409);
      if(path==='/__viewer/sync/now'&&!url.search){await jsonBody(req);void background.start();return json(202,{ok:true});}

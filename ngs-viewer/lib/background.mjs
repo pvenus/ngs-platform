@@ -1,20 +1,30 @@
-import {performance} from 'node:perf_hooks';
-import {pullSpaceToP2,pullSpaceToObject} from './sync.mjs';
+import {setTimeout as delay} from 'node:timers/promises';
+import {pullSpaceToP2,pullSpaceToObject,viewerFolderPaused} from './sync.mjs';
 
 /** Single serial pull loop, independent of the browser and request relay. */
-export function backgroundViewerSync({mirror,replica,remote,intervalMs=60_000,now=()=>performance.now(),onSnapshot=()=>{},onState=()=>{}}){
+export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,categoryGapMs=30_000,sleep=delay,schedule=setTimeout,cancel=clearTimeout,onSnapshot=()=>{},onState=()=>{}}){
  let granted=null;
- let control=null,timer=null,closed=false,pending=null,paused=false;
+ let control=null,timer=null,closed=false,pending=null,paused=false,gap=null;
+ const arm=()=>{
+  cancel(timer);
+  timer=schedule(start,intervalMs);
+  timer?.unref?.();
+ };
  const start=()=>{
   if(closed||paused||pending)return pending;
-  clearTimeout(timer);
-  const started=now();
+  cancel(timer);
   control=new AbortController();
   const {signal}=control;
   pending=Promise.resolve().then(async()=>{
    onState({state:'running'});
    try{
-    const result=await (replica?pullSpaceToObject:pullSpaceToP2)({mirror,replica,signal,folderMode:Boolean(replica),onManifest:manifest=>{
+    const result=await (replica?pullSpaceToObject:pullSpaceToP2)({mirror,replica,signal,folderMode:Boolean(replica),shouldPause:()=>paused,betweenCategories:async()=>{
+     if(!(categoryGapMs>0)||paused)return;
+     const waiting=new AbortController();gap=waiting;
+     try{await sleep(categoryGapMs,undefined,{signal:AbortSignal.any([signal,waiting.signal])});}
+     catch(error){if(!waiting.signal.aborted||signal.aborted)throw error;}
+     finally{gap=null;}
+    },onManifest:manifest=>{
      if(granted?.some(r=>!manifest.resources.includes(r))){granted=null;onSnapshot(null);}
     },remote:async path=>{
      let response;
@@ -36,24 +46,26 @@ export function backgroundViewerSync({mirror,replica,remote,intervalMs=60_000,no
      ...(result.syncMode?{syncMode:result.syncMode,completedFolders:result.completedFolders}:{})});
    }catch(e){
     if(closed)return;
+    if(e===viewerFolderPaused){onState({state:'paused'});return;}
     onState({state:'failed',error:signal.reason?.message==='VIEWER_SPACE_SIGN_IN_REQUIRED'?
      'VIEWER_SPACE_SIGN_IN_REQUIRED':
      (e?.message==='VIEWER_CODEX_CONNECTION_REQUIRED'||signal.reason?.message==='VIEWER_CODEX_CONNECTION_REQUIRED')?'VIEWER_CODEX_CONNECTION_REQUIRED':'VIEWER_SPACE_SYNC_FAILED'});
    }finally{
     pending=null;control=null;
-    if(!closed){timer=setTimeout(start,Math.max(0,Math.ceil(intervalMs-(now()-started))));timer.unref?.();}
+    if(!closed&&!paused)arm();
    }
   });
   return pending;
  };
- const pause=()=>{
-  if(pending||closed)return false;
-  paused=true;clearTimeout(timer);return true;
+ const pause=({atFolderBoundary=false}={})=>{
+  if(closed||pending&&(!atFolderBoundary||!replica))return false;
+  paused=true;cancel(timer);gap?.abort();return true;
  };
+ const isPaused=()=>paused&&!pending&&!closed;
  const resume=()=>{
   if(!paused||closed)return;
-  paused=false;timer=setTimeout(start,intervalMs);timer.unref?.();
+  paused=false;if(!pending)arm();
  };
- const close=async()=>{closed=true;clearTimeout(timer);control?.abort(Error('VIEWER_SYNC_CLOSED'));await pending;};
- return {start,pause,resume,close};
+ const close=async()=>{closed=true;cancel(timer);control?.abort(Error('VIEWER_SYNC_CLOSED'));await pending;};
+ return {start,pause,isPaused,resume,close};
 }

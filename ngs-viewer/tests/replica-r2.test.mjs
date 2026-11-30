@@ -261,3 +261,29 @@ test('Viewer publishes scene and two UI subgroup catalogs before legacy cinemati
   'ui/assets/asset1','ui/assets/meta','ui/titles/title1','ui/titles/meta','']);
  assert.deepEqual((await replica.list()).map(r=>r.path),[...canonical.keys()].sort());
 });
+
+test('R2 Viewer rests between top-level folders, then waits five minutes after an unchanged pass',{skip:!installed},async t=>{
+ const {backgroundViewerSync}=await import('../lib/background.mjs');
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-sync-pace-'));
+ const handle=await openViewerReplica(join(sandbox,'replica'),{create:true});
+ const trace=[],timers=[],snapshots=[],resources=['project','concept','npcs'];
+ const remote=async path=>{
+  const q=new URL(path,'https://fixtures.invalid').searchParams,folder=q.get('folder');
+  const common={projectId:'binari',resources};
+  const manifest=q.get('layout')==='folder-list'?{...common,folders:['npcs/sample','concept/b','concept/a']}:{...common,files:[]};
+  if(folder!==null)trace.push(folder);
+  return {status:200,bytes:Buffer.from(JSON.stringify(manifest))};
+ };
+ const bg=backgroundViewerSync({replica:handle.replica,remote,onSnapshot:x=>snapshots.push(x),
+  sleep:async ms=>trace.push(ms),schedule:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer;},cancel:()=>{}});
+ t.after(async()=>{try{await bg.close();await handle.close();}finally{await rm(sandbox,{recursive:true,force:true});}});
+ await bg.start();
+ assert.deepEqual(trace,['concept/a','concept/b',30_000,'npcs/sample',30_000,'']);
+ assert.equal(timers.length,1);assert.equal(timers[0].ms,300_000);
+ assert.equal(snapshots.length,1);assert.deepEqual(snapshots[0].files,[]);
+ trace.length=0;
+ assert.equal(trace.length,0);
+ await timers[0].fn();
+ assert.deepEqual(trace,['concept/a','concept/b',30_000,'npcs/sample',30_000,'']);
+ assert.equal(timers.at(-1).ms,300_000);
+});

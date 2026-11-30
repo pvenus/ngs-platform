@@ -1,4 +1,5 @@
 /** Reversible update from the verified team branch; identical SHA is a no-op. */
+import {randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {closeSync,lstatSync,mkdtempSync,openSync,readFileSync,realpathSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -43,10 +44,11 @@ async function main(){
  if(previous.releaseCommit===tip){console.log('Viewer is already at the tested version.');return;}
  git('fetch','--no-tags',upstream,branch);
  if(git('rev-parse','--verify','FETCH_HEAD^{commit}')!==tip)throw Error('The verified branch moved; retry.');
+ const pauseId=randomBytes(16).toString('hex');
  const guard=async action=>fetch(origin+'/__viewer/update/'+action,{method:'POST',redirect:'error',signal:AbortSignal.timeout(3000),
-  headers:{Origin:origin,'Content-Type':'application/json','X-NGS-Viewer-Key':previous.guardKey},body:'{}'});
+  headers:{Origin:origin,'Content-Type':'application/json','X-NGS-Viewer-Key':previous.guardKey},body:JSON.stringify({pauseId})});
  const dir=mkdtempSync(join(base,'runtime-')),bundle=join(dir,'source.tar'),candidate=join(dir,'next.plist');
- let paused=false,stopped=false,installed=false,confirmed=false;
+ let pauseAccepted=false,stopped=false,installed=false,confirmed=false;
  try{
   git('archive','--format=tar','--output='+bundle,tip,...layout);
   run('/usr/bin/tar',['-xf',bundle,'-C',dir]);rmSync(bundle);
@@ -57,8 +59,14 @@ async function main(){
   writeFileSync(candidate,saved,{mode:0o600,flag:'wx'});
   run('/usr/bin/plutil',['-replace','ProgramArguments','-json',JSON.stringify([argv[0],entry,...argv.slice(2)]),candidate]);
   run('/usr/bin/plutil',['-lint',candidate]);
-  const action=await guard('pause');
-  if(action.ok){if((await action.json()).paused!==true)throw Error('Viewer did not pause.');paused=true;}
+  let action=await guard('pause');
+  const deadline=Date.now()+115_000;
+  while(action.status===202){
+   pauseAccepted=true;
+   if(Date.now()>=deadline)throw Error('Viewer has not reached the next folder boundary yet.');
+   await new Promise(resolve=>setTimeout(resolve,1000));action=await guard('pause');
+  }
+  if(action.ok){pauseAccepted=true;if((await action.json()).paused!==true)throw Error('Viewer did not pause.');}
   else if(!(allowLegacy&&action.status===404&&['completed','failed'].includes((await get('/__viewer/status')).state)))
    throw Error(action.status===409?'Viewer is busy; retry after sync.':'Viewer did not confirm an idle state.');
   if(!readFileSync(plist).equals(saved))throw Error('Viewer service record changed while staging.');
@@ -76,7 +84,7 @@ async function main(){
    if(installed)try{run('/bin/launchctl',['bootout',service]);}catch{}
    const backup=join(dir,'prior.plist');closeSync(openSync(backup,'wx',0o600));writeFileSync(backup,saved);renameSync(backup,plist);
    try{run('/bin/launchctl',['bootstrap',gui,plist]);}catch{throw Error('Previous Viewer could not be restarted; its configuration was restored.');}
-  }else if(paused)await guard('resume').catch(()=>{});
+  }else if(pauseAccepted)await guard('resume').catch(()=>{});
   throw e;
  }finally{if(!installed)rmSync(dir,{recursive:true,force:true});}
 }
