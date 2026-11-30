@@ -9,7 +9,7 @@ const key=config.guardKey, space=config.spaceOrigin, modern=config.backend==='br
 const storageKey='ngs-viewer.bridge-nonce.v1';
 const port=Number(location.port)||config.port||5281;
 let nonce=sessionStorage.getItem(storageKey),popup,ready=false,booted=false,syncing=false,timer=null,deadline;
-let reset=Promise.resolve();
+let reset=Promise.resolve(),sessionRetry=null;
 const sessionChanged=()=>{if(booted)window.dispatchEvent(new Event('ngs-session-changed'));};
 const startUi=async()=>{if(!booted){booted=true;await import('/local-project-page.js');}};
 const pending=new Map();
@@ -90,22 +90,38 @@ window.fetch=async (input,init)=>{
  const request=new Request(input,init);
  const url=new URL(request.url,location.origin);
  if(url.origin!==location.origin||!allowRemote.has(url.pathname))return nativeFetch(input,init);
+ const session=modern&&url.pathname==='/__npcgen_session'&&request.method==='GET'&&!url.search;
+ const localSession=()=>nativeFetch('/__viewer/local-session',{cache:'no-store',signal:request.signal});
+ const retrySession=()=>{
+  if(sessionRetry!==null||!ready)return;
+  sessionRetry=setTimeout(()=>{sessionRetry=null;if(ready)sessionChanged();},5000);
+ };
  if(modern&&!ready){
-  if(url.pathname==='/__npcgen_session'&&request.method==='GET'&&!url.search)
-   return nativeFetch('/__viewer/local-session',{cache:'no-store',signal:request.signal});
+  if(session)return localSession();
   return Response.json({error:'VIEWER_SPACE_LINK_REQUIRED'},{status:503});
  }
- const r=await remote(url.pathname+url.search,request.method,Object.fromEntries([...request.headers].filter(([name])=>
-   ['content-type','accept','x-npcgen-csrf','x-npcgen-frontend-context'].includes(name))),
-   request.method==='GET'||request.method==='HEAD'?undefined:await request.text(),request.signal);
- if(modern&&url.pathname==='/__npcgen_session'&&(r.status===401||r.status===403))detach(true);
+ let r;
+ try{
+  r=await remote(url.pathname+url.search,request.method,Object.fromEntries([...request.headers].filter(([name])=>
+    ['content-type','accept','x-npcgen-csrf','x-npcgen-frontend-context'].includes(name))),
+    request.method==='GET'||request.method==='HEAD'?undefined:await request.text(),request.signal);
+ }catch(error){
+  if(!session||request.signal.aborted)throw error;
+  retrySession();return localSession();
+ }
+ if(session&&(r.status===401||r.status===403)){detach(true);return r;}
+ if(session&&r.status>=500){retrySession();return localSession();}
+ if(session){clearTimeout(sessionRetry);sessionRetry=null;}
  return r;
 };
 
 connect.addEventListener('click',()=>{
  const wasReady=ready;
  rejectAll('VIEWER_SPACE_LINK_CHANGED');ready=false;sync.disabled=true;
- reset=local('disconnect',{}).catch(()=>{});
+ // Reconnecting is not signing out. Retain the verified, read-only
+ // snapshot; the real Space grant is checked before replacing it.
+ reset=local(modern?'sync/detach':'disconnect',{}).catch(()=>{});
+ clearTimeout(sessionRetry);sessionRetry=null;
  if(modern&&wasReady)sessionChanged();
  nonce=random();sessionStorage.setItem(storageKey,nonce);
  popup=window.open(space+'/viewer/bridge#'+nonce+'.'+port,'ngs-viewer-space-'+port,'popup,width=540,height=620');
@@ -134,6 +150,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const schedule=()=>{timer=setTimeout(()=>void refresh(),modern?300_000:60_000);};
 function detach(revoked=false){
  const wasReady=ready;
+ clearTimeout(sessionRetry);sessionRetry=null;
  ready=false;popup=null;sync.disabled=true;clearTimeout(timer);
  rejectAll('VIEWER_SPACE_LINK_REQUIRED');
  reset=local(revoked?'disconnect':'sync/detach',{}).catch(()=>{});

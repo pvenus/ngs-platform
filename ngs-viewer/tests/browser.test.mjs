@@ -9,6 +9,7 @@ for(const committed of [false,true])test('approved Space popup relays requests a
   .replaceAll("await import('/local-project-page.js')","boot()");
  const local='http://127.0.0.1:5281',space='https://fixture.binari.chatgpt.site';
  const events=new Map(),buttons=new Map(),status={textContent:''},store=new Map(),sent=[],localWrites=[],sessionChanges=[];
+ let failSession=false;
  const queuePayload={requestType:'fixture.create',idempotencyKey:'viewer-test:1',payload:{projectId:'binari'}};
  const bridge={
   closed:false,
@@ -23,7 +24,7 @@ for(const committed of [false,true])test('approved Space popup relays requests a
     events.get('message')({origin:space,data:response,source:bridge});
    };
    if(msg.path==='/api/viewer/manifest')return deliver(200,{projectId:'binari',files:[],resources:['project']});
-   if(msg.path==='/__npcgen_session')return deliver(200,{requestWritable:true,ttsVoiceEnabled:true});
+   if(msg.path==='/__npcgen_session')return failSession?deliver(503,{error:'UPSTREAM_TEMPORARILY_UNAVAILABLE'}):deliver(200,{requestWritable:true,ttsVoiceEnabled:true});
    assert.equal(msg.path,'/api/requests');assert.equal(msg.method,'POST');
    assert.deepEqual(JSON.parse(msg.body),queuePayload);
    assert.equal(msg.headers['x-npcgen-csrf'],'0'.repeat(64));
@@ -39,7 +40,7 @@ for(const committed of [false,true])test('approved Space popup relays requests a
    if(path==='/__viewer/sync/start')return Response.json({id:'abc'},{status:202});
    if(path==='/__viewer/sync/poll')return Response.json(++polled===1?{state:'running',jobs:[{id:'j1',path:'/api/viewer/manifest'}]}:{state:'completed',result:{files:0,changed:0,removed:0}});
    if(path==='/__viewer/sync/reply?id=abc&job=j1')return Response.json({ok:true});
-   assert.equal(path,'/__viewer/disconnect');return Response.json({ok:true});
+   assert.equal(path,'/__viewer/sync/detach');return Response.json({ok:true});
   },
   addEventListener:(name,fn)=>events.set(name,fn),
   dispatchEvent(event){assert.equal(event.type,'ngs-session-changed');sessionChanges.push(window.fetch('/__npcgen_session').then(r=>r.json()));},
@@ -52,7 +53,7 @@ for(const committed of [false,true])test('approved Space popup relays requests a
  Object.defineProperty(status,'textContent',{set(value){this.value=value;if(value.includes('파일 0개'))done();},get(){return this.value;}});
  await runInNewContext('(async()=>{'+code+'})()',{
   ArrayBuffer,performance,crypto,URL,URLSearchParams,Response,Error,Event,location:{origin:local},window,
-  setTimeout:(cb,ms)=>ms===1000||ms>=20_000?0:setTimeout(cb,ms),clearTimeout,
+  setTimeout:(cb,ms)=>ms===1000||ms===5000||ms>=20_000?0:setTimeout(cb,ms),clearTimeout,
   Request:class extends Request{constructor(input,init){super(new URL(input,local),init);}},
   sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   document:{querySelector:selector=>selector==='#viewer-state'?status:
@@ -68,6 +69,10 @@ for(const committed of [false,true])test('approved Space popup relays requests a
  if(committed)assert.deepEqual(await Promise.all(sessionChanges),[{requestWritable:true,ttsVoiceEnabled:true}]);
  else assert.deepEqual(sessionChanges,[]);
  await booted;await syncFinished;
+ failSession=true;
+ assert.deepEqual(await (await window.fetch('/__npcgen_session')).json(),{requestWritable:false});
+ failSession=false;
+ assert.deepEqual(await (await window.fetch('/__npcgen_session')).json(),{requestWritable:true,ttsVoiceEnabled:true});
  assert.match(status.textContent,/로컬 R2\/D1 파일 0개/);
  const result=await window.fetch('/api/requests',{method:'POST',
   headers:{'Content-Type':'application/json','X-NPCGen-Csrf':'0'.repeat(64),'X-NPCGen-Frontend-Context':'space.'+'0'.repeat(64)},
@@ -75,5 +80,5 @@ for(const committed of [false,true])test('approved Space popup relays requests a
  assert.equal(result.status,202);
  assert.deepEqual(await result.json(),{status:'pending'});
  assert.equal(sent.filter(msg=>msg.path==='/api/requests').length,1);
- assert.deepEqual(localWrites,['/__viewer/disconnect','/__viewer/sync/start','/__viewer/sync/poll','/__viewer/sync/reply?id=abc&job=j1','/__viewer/sync/poll']);
+ assert.deepEqual(localWrites,['/__viewer/sync/detach','/__viewer/sync/start','/__viewer/sync/poll','/__viewer/sync/reply?id=abc&job=j1','/__viewer/sync/poll']);
 });
