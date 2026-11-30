@@ -1300,16 +1300,16 @@
       "sha256": "3d0b8981c1547cd91ead5610718904b40a4a05ebeb95aa9c24ba9da15dc2fffa"
     },
     "ngs-viewer/public/browser.mjs": {
-      "bytes": 10751,
-      "sha256": "e4b43f322f9ee57a6226241e8de2aea4cc2e986bbfcdbf552cb144b4dbaf3b82"
+      "bytes": 11466,
+      "sha256": "ab2662f6c002ea61ea51f02e117b5e6c665eac0e790f09235cde4f5ebf1815e4"
     },
     "ngs-viewer/public/style.css": {
       "bytes": 631,
       "sha256": "14493bc406037379d25ecf67e777c133cda0b36f54c8d8dbf0405b679bec9bfa"
     },
     "ngs-viewer/tests/browser.test.mjs": {
-      "bytes": 5277,
-      "sha256": "19b092e7f36f3304bd8fe559ba3b4dca2b8be206e282256dbdbeb6158562e974"
+      "bytes": 5639,
+      "sha256": "e6ff5c0aa64d3e510d790a5650ec299de40747e14b3ad33273a32d8828be3b5e"
     },
     "ngs-viewer/tests/mirror.test.mjs": {
       "bytes": 9995,
@@ -1580,8 +1580,8 @@
       "sha256": "8996d796ee02934cd4e9133bf45bd92f4882fb1e9795ed614f77e01b7b3f87bf"
     },
     "ngs-viewer/tests/replica-r2.test.mjs": {
-      "bytes": 26383,
-      "sha256": "8e5cf282b8be35f8cce183b3d1fcd0a721cabde0b1f5232c98ba4516abf4c3b0"
+      "bytes": 26736,
+      "sha256": "21e6dbb00c6c992f43aa730c3a26f1689d26e6646fe4291cc88aa019c47c53f2"
     },
     "ngs-viewer/update-macos.mjs": {
       "bytes": 7188,
