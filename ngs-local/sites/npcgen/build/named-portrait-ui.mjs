@@ -1,4 +1,4 @@
-import {eightExpansionSchema,eightType,validateEight} from './portrait-eight-contract.mjs';
+import {eightExpansionSchema,eightType,validateEight,directionRepairType,directionRepairSchema,validateDirectionRepair} from './portrait-eight-contract.mjs';
 import {namedPortraitDirectSchema,namedPortraitType,namedPortraitKeyPattern,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 
@@ -112,4 +112,58 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   });
  });
  return {button:trigger,close:()=>close()};
+}
+
+export function directionRepairAction(data,owner,submit,intakes,signal){
+ const make=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
+ const labels={n:'위',ne:'오른쪽 위',e:'오른쪽',se:'오른쪽 아래',s:'아래',sw:'왼쪽 아래',w:'왼쪽',nw:'왼쪽 위'};
+ const reverse={n:'s',ne:'sw',e:'w',se:'nw',s:'n',sw:'ne',w:'e',nw:'se'};
+ let close=()=>{};
+ signal?.addEventListener('abort',()=>close(),{once:true});
+ const pin=(source,direction)=>data.portraits.find(p=>p.expansion&&p.posePreset===source&&p.direction===direction&&p.referenceType==='portrait')?.sha256;
+ return {close:()=>close(),forTile(pose,direction){
+  if(!labels[direction])return null;
+  const sourceId=pose.startsWith('named-')?pose:'standard-'+pose;
+  const group=data.portraitExpansionStates?.find(x=>x.sourceId===sourceId&&x.complete);
+  const targetSha=pin(pose,direction);
+  if(!group||!targetSha)return null;
+  const btn=make('button','↻'),title=labels[direction]+' 포트레이트 재생성';
+  btn.type='button';btn.className='catalog-roster-icon';btn.title=title;
+  btn.setAttribute('aria-label',title);btn.setAttribute('aria-haspopup','dialog');
+  btn.addEventListener('click',()=>{
+   close();
+   const key=[data.npc.id,sourceId,direction,targetSha].join(':');
+   const intake=intakes.get(key)??createNpcOneStopIntake(submit,{requestType:directionRepairType});
+   intakes.set(key,intake);
+   const modal=make('dialog'),form=make('form'),pick=make('select'),prompt=make('textarea'),
+    note=make('p'),refLabel=make('label','참고 방향'),intentLabel=make('label','수정 요청 사항');
+   const send=make('button','정식 재생성 요청'),cancel=make('button','닫기');
+   modal.className='npc-one-stop-dialog';form.className='one-stop-intake';
+   modal.setAttribute('aria-label',title);note.setAttribute('role','status');prompt.maxLength=1000;prompt.required=true;prompt.rows=5;
+   for(const [d,label] of Object.entries(labels))if(d!==direction&&pin(pose,d)){const opt=make('option',label);opt.value=d;pick.append(opt);}
+   if(Array.from(pick.options).some(o=>o.value===reverse[direction]))pick.value=reverse[direction];
+   send.type='submit';send.className='npc-one-stop-submit';cancel.type='button';
+   let pending=false;
+   function state(){pick.disabled=prompt.disabled=pending||intake.waitingConfirmation||intake.accepted;send.disabled=pending||intake.accepted;
+    send.textContent=intake.waitingConfirmation?'접수 다시 확인':'정식 재생성 요청';}
+   close=()=>{if(!modal.isConnected)return;modal.close();modal.remove();if(!pending&&!intake.waitingConfirmation)intakes.delete(key);};
+   cancel.addEventListener('click',close);modal.addEventListener('cancel',e=>{e.preventDefault();close();});
+   refLabel.append(pick);intentLabel.append(prompt);
+   form.append(refLabel,intentLabel,make('p','선택한 한 방향만 바뀝니다. 원본, 1/4 축소, 픽셀판이 모두 준비된 뒤 교체돼요.'),send,cancel,note);
+   modal.append(make('h3',title),form);owner.append(modal);modal.showModal();state();
+   form.addEventListener('submit',async e=>{
+    e.preventDefault();if(pending||intake.accepted)return;
+    const {sourceId,sourceSha256,officialRequestId}=group;
+    const payload={schemaVersion:directionRepairSchema,projectId:'binari',npcId:data.npc.id,
+      portrait:{sourceId,sourceSha256,officialRequestId},target:{direction,sha256:targetSha},
+      reference:{direction:pick.value,sha256:pin(pose,pick.value)},requirements:prompt.value.trim().replace(/\s+/gu,' ')};
+    if(!intake.waitingConfirmation)try{validateDirectionRepair(payload);}catch{note.textContent='참고 방향과 수정 요청을 입력해 주세요.';return;}
+    pending=true;state();
+    try{const receipt=await intake.send(()=>payload);if(receipt)note.textContent='한 방향 재생성 요청을 접수했어요.';}
+    catch(error){note.textContent=error.definitive?'요청을 접수하지 못했어요.':'접수 응답을 확인하지 못했어요. 같은 접수를 다시 확인해 주세요.';}
+    finally{pending=false;if(modal.isConnected)state();else if(!intake.waitingConfirmation)intakes.delete(key);}
+   });
+  },{signal});
+  return btn;
+ }};
 }

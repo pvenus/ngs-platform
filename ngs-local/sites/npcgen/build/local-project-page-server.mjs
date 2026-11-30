@@ -1,4 +1,4 @@
-import {eightType,validateEight} from './portrait-eight-contract.mjs';
+import {eightType,validateEight,directionRepairType,validateDirectionRepair} from './portrait-eight-contract.mjs';
 import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
 import {workspaceReleaseCapabilities as released} from './workspace-release-capabilities.mjs';
@@ -420,6 +420,10 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      throw failure('NGS_MOTION_PRESET_CONVERT_2D_PAYLOAD_INVALID',400);
     if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))
      throw failure('CONCEPT_CATEGORY_REQUEST_INVALID',400);
+    if(command.requestType===directionRepairType){
+     try{validateDirectionRepair(command.payload);}
+     catch{throw failure('NGS_NPC_PORTRAIT_DIRECTION_REPAIR_INVALID',400);}
+    }
     if(command.requestType===eightType){
      try{validateEight(command.payload);}
      catch{throw failure('NGS_NPC_EIGHT_WAY_INVALID',400);}

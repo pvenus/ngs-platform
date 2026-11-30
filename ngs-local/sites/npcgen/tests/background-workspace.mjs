@@ -218,6 +218,10 @@ test('background preview and shared roster use only gameplay variants in Chromiu
  const spiritual={...pixel,sha256:'9'.repeat(64),title:'안뜰 · 영적 시야'};
  const pr='request.official.'+'c'.repeat(64),co='request.official.'+'d'.repeat(64),px='request.official.'+'e'.repeat(64);
  const refs={spiritual:{id:co,sourceSha256:spiritual.sha256},pixel:{id:px,sourceSha256:pixel.sha256}};
+ const soloGroup='request.official.'+'1'.repeat(64),soloSequence='request.official.'+'2'.repeat(64);
+ const soloPixel={id:soloSequence,sourceSha256:pixel.sha256};
+ const spiritOnlyGroup='request.official.'+'3'.repeat(64),spiritOnlySequence='request.official.'+'4'.repeat(64);
+ const soloSpirit={id:spiritOnlySequence,sourceSha256:spiritual.sha256};
  const playback={durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]};
  const backgrounds=[{...pixel,displayTitle:'안뜰',variants:{spiritual,pixel}}];
  const sent=[];let groupLoads=0;
@@ -238,11 +242,13 @@ test('background preview and shared roster use only gameplay variants in Chromiu
  });
  const call=async url=>{
   const params=new URL(url,location.origin).searchParams;
-  if(params.has('groups')){groupLoads++;return {groups:[{requestId:pr,variants:refs}]};}
+  if(params.has('groups')){groupLoads++;return {groups:[{requestId:pr,variants:refs},{requestId:soloGroup,title:'픽셀만',variants:{pixel:soloPixel}},
+    {requestId:spiritOnlyGroup,title:'영적만',variants:{spiritual:soloSpirit}}]};}
   if(params.has('sequence')){
-   const id=params.get('sequence'),variant=id===co?'spiritual':'pixel';
+   const id=params.get('sequence'),variant=id===co||id===spiritOnlySequence?'spiritual':'pixel';
+   const groupId=id===soloSequence?soloGroup:id===spiritOnlySequence?spiritOnlyGroup:pr;
    return {playback,revision:0,sequence:{schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:id,
-    sourceSha256:refs[variant].sourceSha256,group:{requestId:pr,variant,backgroundSha256:pixel.sha256},width:1024,height:576,
+    sourceSha256:refs[variant].sourceSha256,group:{requestId:groupId,variant,backgroundSha256:pixel.sha256},width:1024,height:576,
     upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:288},
     masterFps:24,frameCount:45,frames:Array.from({length:45},(_,index)=>({index,sha256:'f'.repeat(64),bytes:90})),playback}};
   }
@@ -318,6 +324,15 @@ test('background preview and shared roster use only gameplay variants in Chromiu
   assert(host.querySelectorAll('canvas').length===2&&range&&!range.disabled&&host.querySelectorAll('input[type=range]').length===1,'no shared player');
   range.value=48;range.dispatchEvent(new Event('input',{bubbles:true}));
   assert(host.textContent.includes('2.00초'),'shared clock could not seek');
+  const animSight=host.querySelector('[data-flag="seojin.spiritSight"]');
+  const visible=()=>[...host.querySelectorAll('[data-sight-variant]:not([hidden])')].map(pane=>pane.dataset.sightVariant).join();
+  assert(!animSight.disabled&&visible()==='pixel'&&animSight.textContent==='영적 시야 켜기','pixel preview should be the default');
+  animSight.click();
+  assert(visible()==='spiritual'&&animSight.getAttribute('aria-pressed')==='true'&&animSight.textContent==='영적 시야 끄기'&&range.value==='48'&&
+   host.textContent.includes('2.00초'),'spiritual mode should show only its track at the same preview time');
+  animSight.click();
+  assert(visible()==='pixel'&&animSight.getAttribute('aria-pressed')==='false'&&range.value==='48','return to pixel should not reset shared playback');
+
   document.querySelector('[aria-label="일반 픽셀 이미지 업스케일링 요청"]').click();
   document.querySelector('dialog[open] form').requestSubmit();await new Promise(r=>setTimeout(r,25));
   assert(sent[2]?.requestType==='background.animation.upscale'&&sent[2].payload.schemaVersion==='ngs.background-animation-upscale.v1'&&
@@ -335,6 +350,12 @@ test('background preview and shared roster use only gameplay variants in Chromiu
    [...popup.querySelectorAll('button')].find(b=>b.textContent==='다음 프레임').click();
    assert(popup.textContent.includes('PNG 원본 프레임 5 / 45'),'native stepping failed');
    popup.querySelector('button').click();await new Promise(r=>setTimeout(r,25));
+  }
+  for(const [title,variant,pressed] of [['픽셀만','pixel','false'],['영적만','spiritual','true']]){
+   [...list.querySelectorAll('a')].find(link=>link.textContent.includes(title)).click();
+   await untilReady(host,'input[type=range]:enabled');
+   const sight=host.querySelector('[data-flag="seojin.spiritSight"]');
+   assert(sight?.disabled&&sight.getAttribute('aria-pressed')===pressed&&visible()===variant,'single-track preview must keep its animation playable without offering a false switch');
   }
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent=e.message;}

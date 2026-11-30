@@ -432,7 +432,7 @@ async function detail(project,npc,markPartial){
    if(!materialized(binding)){complete=false;continue;}
    const locator=['portrait-expansion',source.id,d,stage].join('/');
    expanded.push({id:locator,label:source.name,posePreset:pos,portraitName:source.name,
-    referenceType:ref,direction:d,production:true,expansion:true,width:binding.width,height:binding.height,url:url(np,locator,binding)});
+    referenceType:ref,direction:d,production:true,expansion:true,sha256:binding.asset.slice(0,-4),width:binding.width,height:binding.height,url:url(np,locator,binding)});
   }
   portraitExpansionStates.push({sourceId:source.id,sourceSha256:group.sourceSha256,officialRequestId:group.officialRequestId,complete});
   if(complete)portraits.push(...expanded);

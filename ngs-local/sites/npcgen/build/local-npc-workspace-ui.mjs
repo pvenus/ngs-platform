@@ -1,5 +1,5 @@
 import {createImageFramePresenter} from './animation-frame-player.mjs';
-import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
+import {namedPortraitAction,eightWayPortraitAction,directionRepairAction} from './named-portrait-ui.mjs';
 import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,styleCategoryMediaResize,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
@@ -242,7 +242,7 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,
- deletePortrait,refresh,signal}={}){
+ deletePortrait,refresh,signal,repairPortrait}={}){
  const folders=groupNpcPortraits((data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true)));
  const controller=new AbortController();
  const life=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
@@ -286,7 +286,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   layout.replace(nodes.length?nodes:[nodeOf('li','meta',layout.query.trim()?'검색 결과가 없습니다.':'게시된 포트레이트가 없습니다.')]);
  }
  function select(pose){
-  closePreview();
+  closePreview();repairPortrait?.close();
   const folder=choices.find(row=>row.pose===pose);
   if(!folder){
    activePanel.replaceChildren(nodeOf('p','meta','왼쪽 목록에서 포트레이트를 선택하세요.'));return;
@@ -327,7 +327,10 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
      tile.classList.add('empty');
      art.append(nodeOf('span','meta',choice.type==='pixel'?'픽셀 미게시':'게시 없음'));
     }
-    tile.append(art);return tile;
+    tile.append(art);
+    const repair=representative?null:repairPortrait?.forTile(pose,direction);
+    if(repair)tile.append(repair);
+    return tile;
    };
    media.replaceChildren(...(representative?['center']:npcPortraitCompass).map(render));
   }
@@ -384,7 +387,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   section.append(media);activePanel.replaceChildren(section);show(selected);
  }
  renderRows();select(current);
- return ()=>{controller.abort();closePreview();portraitActions?.close();portraitActions?.eightWay?.close();};
+ return ()=>{controller.abort();closePreview();repairPortrait?.close();portraitActions?.close();portraitActions?.eightWay?.close();};
 }
 
 function npcDetailNavigation(item,npcTab){
@@ -549,7 +552,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  });
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
  let selected='',disposeMedia=()=>{};
- const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map(),eightWayIntakes=new Map();
+ const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map(),eightWayIntakes=new Map(),directionRepairIntakes=new Map();
  signal.addEventListener('abort',()=>{disposeMedia();},{once:true});
  const nav=values=>navigation({projectId,catalogArea:'npcs',...values});
  const get=(npcId='',readSignal=signal)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal});
@@ -693,6 +696,8 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
     scopedPortraitAction(data,workspace,submitOneStop,portraitIntakes,portraitPosePreferences):null;
    disposeMedia=renderNpcPortraitPanel(data,panel,{variants:portraitVariantPreferences,poses:portraitPosePreferences,portraitActions,
     originalOnly:!namedPortraitRequests&&(basicPortraitRequests||scopedPortraitRequests),deletePortrait,signal,
+    repairPortrait:projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
+      directionRepairAction(data,workspace,submitOneStop,directionRepairIntakes,signal):null,
     refresh:async()=>{
      try{await routeDetail(search);}catch{note('포트레이트 목록을 갱신하지 못했습니다.',true);}
     }});

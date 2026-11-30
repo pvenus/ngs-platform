@@ -8,7 +8,7 @@ import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBac
  validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {mountCinematicPlayer,mountNativeCinematicPreview} from './cinematic-player.mjs';
-import {backgroundSightVariants,mountPlayableBackground} from './background-playback.mjs';
+import {backgroundSightVariants,mountPlayableBackground,spiritSightFlag} from './background-playback.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const make=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(css)el.className=css;return el;};
 const url=(projectId,values={})=>cinematicPath+'?'+new URLSearchParams({projectId,...values});
@@ -530,7 +530,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   if(!validCinematicSequenceResult(sequence)||!validBackgroundLoopPlayback(playback)||sequence.officialRequestId!==result.id||
      sequence.sourceSha256!==result.sourceSha256||proof?.requestId!==group.requestId||proof?.variant!==variant||
      proof?.backgroundSha256!==selected.sha256)throw Error('BACKGROUND_ANIMATION_INVALID');
-  return {label:labels[variant],manifest:{...sequence,playback},revision,frameUrl:i=>urlForCine({sequence:result.id,frame:i})};
+  return {variant,label:labels[variant],manifest:{...sequence,playback},revision,frameUrl:i=>urlForCine({sequence:result.id,frame:i})};
  }
  const publishedResults=group=>Object.entries(group.variants??{}).filter(([variant,value])=>
   variants[variant]?.sha256===value?.sourceSha256&&cinematicId(value?.id));
@@ -652,17 +652,42 @@ function backgroundComparison(){
  return grid;
 }
 async function mountBackgroundAnimationPair(parent,tracks,{signal,autoplay}){
- const grid=backgroundComparison(),toggle=make('button','재생','prop-control'),scrub=make('input'),clock=make('span',null,'meta');
- toggle.type='button';toggle.disabled=true;scrub.type='range';scrub.min='0';scrub.step='1';scrub.disabled=true;scrub.setAttribute('aria-label','두 영상 공통 재생 위치');
- parent.append(grid,toggle,scrub,clock);
- const painters=await Promise.all(tracks.map(({label,manifest,frameUrl})=>{
-  const pane=make('section');pane.append(make('h5',label));grid.append(pane);
-  return mountCinematicPlayer(pane,{manifest,frameUrl,signal,edit:false,externalClock:true,loop:true});
+ const viewport=make('div',null,'background-animation-viewport'),sight=make('button','영적 시야 켜기','prop-control');
+ const sightStatus=statusLine(),toggle=make('button','재생','prop-control'),scrub=make('input'),clock=make('span',null,'meta');
+ const preferred=tracks.some(track=>track.variant==='pixel')?'pixel':'spiritual';
+ sight.type='button';sight.disabled=true;sight.dataset.flag=spiritSightFlag;
+ sight.setAttribute('aria-pressed','false');sight.setAttribute('aria-controls','background-animation-viewport');
+ viewport.id='background-animation-viewport';
+ toggle.type='button';toggle.disabled=true;scrub.type='range';scrub.min='0';scrub.step='1';scrub.disabled=true;scrub.setAttribute('aria-label','배경 애니메이션 재생 위치');
+ parent.append(sight,sightStatus,viewport,toggle,scrub,clock);
+ const ready=await Promise.all(tracks.map(async ({variant,label,manifest,frameUrl})=>{
+  const pane=make('section');pane.dataset.sightVariant=variant;pane.hidden=variant!==preferred;viewport.append(pane);
+  try{
+   const paint=await mountCinematicPlayer(pane,{manifest,frameUrl,signal,edit:false,externalClock:true,loop:true});
+   pane.querySelector('canvas')?.setAttribute('aria-label',label+' 애니메이션');
+   return {variant,pane,paint,manifest};
+  }catch{
+   pane.remove();
+   return null;
+  }
  }));
  signal.throwIfAborted();
- const end=Math.max(...tracks.map(t=>t.manifest.playback.durationFrames))-1;
+ const players=new Map(ready.filter(Boolean).map(player=>[player.variant,player]));
+ if(!players.size)throw Error('BACKGROUND_ANIMATION_UNAVAILABLE');
+ const paired=players.has('pixel')&&players.has('spiritual');
+ let active=players.has(preferred)?preferred:players.keys().next().value;
+ const end=Math.max(...[...players.values()].map(t=>t.manifest.playback.durationFrames))-1;
+ function showSight(){
+  for(const [variant,{pane}] of players)pane.hidden=variant!==active;
+  const enabled=active==='spiritual';
+  sight.setAttribute('aria-pressed',String(enabled));
+  sight.textContent=enabled?'영적 시야 끄기':'영적 시야 켜기';
+  sightStatus.textContent=(enabled?'영적 시야':'기본 시야')+' · 반복 애니메이션'+
+   (paired?'':enabled?' (일반 픽셀 애니메이션이 없거나 불러오지 못했어요)':' (영적 시야 애니메이션이 없거나 불러오지 못했어요)');
+ }
+ sight.disabled=!paired;showSight();
  let position=0,timer=null,origin=null,base=0;
- const paint=frame=>{position=frame;painters.forEach(p=>p(frame));scrub.value=String(frame);clock.textContent=(frame/24).toFixed(2)+'초';};
+ const paint=frame=>{position=frame;players.get(active).paint(frame);scrub.value=String(frame);clock.textContent=(frame/24).toFixed(2)+'초';};
  const pause=()=>{if(timer!==null)cancelAnimationFrame(timer);timer=null;origin=null;toggle.textContent='재생';};
  function step(now){
   if(signal.aborted)return pause();
@@ -671,6 +696,10 @@ async function mountBackgroundAnimationPair(parent,tracks,{signal,autoplay}){
  }
  function play(){base=position;toggle.textContent='일시 정지';timer=requestAnimationFrame(step);}
  scrub.max=String(end);scrub.disabled=false;toggle.disabled=false;paint(0);
+ sight.addEventListener('click',()=>{
+  if(!paired)return;
+  active=active==='pixel'?'spiritual':'pixel';showSight();paint(position);
+ },{signal});
  toggle.addEventListener('click',()=>timer===null?play():pause(),{signal});
  scrub.addEventListener('input',()=>{pause();paint(Number(scrub.value));},{signal});
  signal.addEventListener('abort',pause,{once:true});
