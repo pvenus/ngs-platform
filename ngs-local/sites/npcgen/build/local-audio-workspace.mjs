@@ -40,7 +40,7 @@ export function audioResultTaskKey(meta,id){
 const kinds=[['bgm','BGM'],['effect','효과음'],['tts','TTS']];
 const id=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const receiptId=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const definite=new Set(['REQUEST_SUBMIT_INVALID','NGS_AUDIO_GENERATE_PAYLOAD_INVALID',
+const definite=new Set(['NGS_AUDIO_TTS_PAYLOAD_INVALID','REQUEST_SUBMIT_INVALID','NGS_AUDIO_GENERATE_PAYLOAD_INVALID',
  'NGS_AUDIO_DELETE_PAYLOAD_INVALID','NGS_AUDIO_EFFECT_PAYLOAD_INVALID','NGS_AUDIO_SEPARATE_PAYLOAD_INVALID','AUDIO_SEPARATION_UNAVAILABLE',
  'AUDIO_SEPARATION_SOURCE_NOT_FOUND','SPACE_QUEUE_WRITE_NOT_GRANTED','AUDIO_WORKSPACE_UNAVAILABLE','OFFICIAL_REQUEST_IDEMPOTENCY_CONFLICT','PROJECT_OR_RESOURCE_DENIED',
  'LOCAL_SIGN_IN_REQUIRED','LOCAL_SESSION_EXPIRED_OR_REVOKED','FRONTEND_SESSION_CONTEXT_CHANGED',
@@ -115,7 +115,8 @@ export function createAudioIntake(submit,{uuid=()=>browserRequestId(),requestTyp
        receiptId.test(value.officialRequestId)&&Object.keys(value).sort().join(',')==='officialRequestId,status'){
      receipt=value;return value;
     }
-    if(response.status>=400&&response.status<500&&definite.has(value?.error)){
+    if((response.status>=400&&response.status<500&&definite.has(value?.error))||
+       (requestType===ttsVoiceType&&response.status===503&&value?.error==='NGS_AUDIO_TTS_UNAVAILABLE')){
      pending=null;throw Object.assign(Error(value.error),{definitive:true});
     }
     throw Error('AUDIO_RECEIPT_UNCONFIRMED');
@@ -721,8 +722,8 @@ function ttsVoiceCreate({detail,signal,submit,status,onAccepted,loadNpcs}){
    if(!intake.uncertain&&!validTtsVoicePayload(payload)){notice.textContent='NPC를 선택하고 이름과 목소리 요청을 입력해 주세요.';return;}
    create.disabled=close.disabled=true;
    try{const receipt=await intake.send(()=>payload);
-    if(receipt&&!signal.aborted){status.textContent='기준 목소리 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}}
-   catch(error){if(!signal.aborted){notice.textContent=error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';npcs.disabled=label.disabled=intent.disabled=intake.uncertain;}}
+    if(receipt&&!signal.aborted){status.textContent=receipt.status==='queued'?'요청을 전송 대기열에 저장했습니다. 정식 접수 상태는 요청 목록에서 확인해 주세요.':'기준 목소리 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}}
+   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';npcs.disabled=label.disabled=intent.disabled=intake.uncertain;}}
    finally{create.disabled=close.disabled=false;}
   },{signal});
   try{
