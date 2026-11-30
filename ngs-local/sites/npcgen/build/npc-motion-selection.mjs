@@ -168,8 +168,13 @@ const previousAnimationGenerateSchema='ngs.npc-animation.generate.v2';
 const legacyAnimationGenerateSchema='ngs.npc-animation.generate.v1';
 const validAnimationName=name=>typeof name==='string'&&name.length>0&&name.length<=100&&name===name.trim().normalize('NFC')&&
  !/[\x00-\x1f\x7f-\x9f\u2028\u2029\\/\uD800-\uDFFF]/u.test(name);
+export const npcAnimationPresentations=Object.freeze(['quarter','pixel']);
+const validPresentations=v=>Array.isArray(v)&&v.length>=1&&v.length<=2&&
+ [...v].every(x=>npcAnimationPresentations.includes(x))&&new Set(v).size===v.length;
 export function validNpcAnimationGenerate(value){
- if(!exact(value,['schemaVersion','projectId','npcId','motionSelection','portrait','animationNames'])||
+ const explicit=value&&Object.hasOwn(value,'presentations');
+ if(!exact(value,['schemaVersion','projectId','npcId','motionSelection','portrait','animationNames',...(explicit?['presentations']:[])])||
+  explicit&&(value.schemaVersion!==animationGenerateSchema||!validPresentations(value.presentations))||
   ![animationGenerateSchema,diagonalOriginalSchema,previousAnimationGenerateSchema,legacyAnimationGenerateSchema].includes(value.schemaVersion)||value.projectId!=='binari'||!validNpcAnimationTarget(value.npcId)||
   !validMotionSelection(value.motionSelection)||!validAnimationPortraitPin(value.portrait))return false;
  const names=value.animationNames;
@@ -178,8 +183,9 @@ export function validNpcAnimationGenerate(value){
   exact(row,['presetId','name'])&&row.presetId===value.motionSelection[i].presetId&&validAnimationName(row.name))&&
   new Set(names.map(row=>row.name.toLowerCase())).size===names.length;
 }
-export function npcAnimationNamedRequest(npcId,selected,portrait,namesByPreset){
+export function npcAnimationNamedRequest(npcId,selected,portrait,namesByPreset,presentations){
  const payload={schemaVersion:animationGenerateSchema,projectId:'binari',npcId,motionSelection:selected,portrait,
+  ...(presentations===undefined?{}:{presentations}),
   animationNames:selected.map(({presetId})=>({presetId,name:(namesByPreset.get(presetId)??'').trim().normalize('NFC')}))};
  if(!validNpcAnimationGenerate(payload))throw Error('모션 하나를 선택하고 애니메이션 이름을 입력해 주세요.');
  return payload;

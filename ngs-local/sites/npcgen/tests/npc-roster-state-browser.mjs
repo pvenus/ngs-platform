@@ -311,7 +311,9 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   form=el('workspace').querySelector('dialog[open] form');
   const choice=form.querySelector('[aria-label="6방향 기준 포트레이트"]'),preset=form.querySelector('[aria-label="모션 프리셋"]'),
    name=form.querySelector('[aria-label="애니메이션 이름"]'),submitButton=form.querySelector('button[type="submit"]');
-  check(choice.options.length===3&&choice.value===''&&!form.querySelector('fieldset input[type="checkbox"]'),'only completed portrait options should appear');
+  const boxes=[...form.querySelectorAll('[aria-label="생성할 버전"] input[type="checkbox"]')];
+  check(choice.options.length===3&&choice.value===''&&boxes.length===2&&boxes.every(x=>x.checked),
+   'only completed portrait options should appear, with both presentations enabled');
   await until(()=>preset.options.length===3);
   check(!form.querySelectorAll('fieldset')[1].hidden&&!preset.disabled&&preset.value==='','the preset selector must be visible independently');
   preset.value='run';preset.dispatchEvent(new Event('change'));
@@ -319,12 +321,15 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(submitButton.disabled,'a portrait is required');
   choice.value='1';choice.dispatchEvent(new Event('change'));
   check(preset.value==='run'&&!submitButton.disabled,'changing the portrait cleared the separate preset');
+  boxes[0].click();boxes[1].click();
+  check(submitButton.disabled,'no presentation must not submit');
+  boxes[1].click();check(!submitButton.disabled,'one presentation should submit');
   form.requestSubmit();
   await until(()=>requests.length===3);
   const submitted=requests[2].payload;
   check(requests[2].requestType==='npc.animation.generate-named'&&submitted.schemaVersion==='ngs.npc-animation.generate.v4'&&
    JSON.stringify(submitted.portrait)===JSON.stringify(pin)&&!JSON.stringify(submitted).includes('회랑 걷기')&&submitted.motionSelection.length===1&&
-   JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and one motion name');
+   JSON.stringify(submitted.presentations)==='["pixel"]'&&JSON.stringify(submitted).includes('회랑 달리기'),'animation must bind the confirmed expansion and one motion name');
   el('result').textContent='PASS';
  }catch(e){el('result').textContent=e.message;}finally{control.abort();}
  </script>`;

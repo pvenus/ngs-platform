@@ -422,7 +422,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
   const title=nodeOf('h2','','애니메이션 신규 생성'),head=nodeOf('header'),close=nodeOf('button','','닫기');
   title.id='npc-animation-request-heading';modal.setAttribute('aria-labelledby',title.id);
   close.type='button';head.append(title,close);
-  const intro=nodeOf('p','meta',expansionFlow?'모션 한 종을 선택해 주세요. 두 버전 모두 8방향 생성 후 2× 업스케일과 1/4 축소를 거칩니다. 픽셀판만 픽셀 후처리를 더하며 최종 프레임만 저장합니다.':
+  const intro=nodeOf('p','meta',expansionFlow?'모션 한 종과 생성할 버전을 선택해 주세요. 선택한 버전마다 8방향 생성 후 2× 업스케일과 1/4 축소를 거칩니다. 픽셀판만 픽셀 후처리를 더하며 최종 프레임만 저장합니다.':
    npc.name+'의 선택한 모션만 8방향으로 생성합니다. 기존 방향별 포트레이트를 사용하며, 기획·포트레이트·다른 모션은 그대로 둡니다.');
   const form=nodeOf('form'),fields=nodeOf('fieldset','one-stop-section'),legend=nodeOf('legend','','등록된 모션 프리셋');
   const choices=nodeOf('div','one-stop-motion-choices'),count=nodeOf('p','meta'),status=nodeOf('p','meta');
@@ -430,6 +430,8 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
   status.setAttribute('role','status');fields.append(legend,choices,count);
   const selected=new Map(),namesByPreset=new Map();let rows=null,busy=false,closed=false;
   let sourceSelect,presetSelect,animationName,portraitFields;
+  const presentationBoxes=new Map();
+  const presentations=()=>[...presentationBoxes].filter(([,box])=>box.checked).map(([key])=>key);
   if(expansionFlow){
    portraitFields=nodeOf('fieldset','one-stop-section');portraitFields.append(nodeOf('legend','','기준 포트레이트'));
    const portraitLabel=nodeOf('label','prop-form-field','포트레이트'),presetLabel=nodeOf('label','prop-form-field','모션 프리셋'),nameLabel=nodeOf('label','prop-form-field','애니메이션 이름');
@@ -447,7 +449,17 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
    presetSelect.value='';
    portraitLabel.append(sourceSelect);presetLabel.append(presetSelect);nameLabel.append(animationName);
    portraitFields.append(portraitLabel,nodeOf('p','meta','6방향 후처리가 끝난 포트레이트만 선택할 수 있어요.'));
-   choices.append(presetLabel,nameLabel);
+   const outputs=nodeOf('div','one-stop-motion-group');
+   outputs.setAttribute('role','group');outputs.setAttribute('aria-label','생성할 버전');
+   outputs.append(nodeOf('strong','','생성할 버전'));
+   for(const [key,label] of [['quarter','축소'],['pixel','픽셀']]){
+    const item=nodeOf('label'),box=nodeOf('input');
+    box.type='checkbox';box.checked=true;
+    box.addEventListener('change',update);
+    presentationBoxes.set(key,box);
+    item.append(box,nodeOf('span','',label));outputs.append(item);
+   }
+   choices.append(presetLabel,nameLabel,outputs);
    form.append(portraitFields);
    sourceSelect.addEventListener('change',update);presetSelect.addEventListener('change',update);
    animationName.addEventListener('input',update);
@@ -465,10 +477,11 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
     const row=rows?.find(row=>row.presetId===presetSelect.value);
     if(row){selected.set(row.presetId,motionSelectionOf(row));namesByPreset.set(row.presetId,animationName.value?.trim()??'');}
    }
-   const missingName=expansionFlow&&![...namesByPreset.values()][0];
-   close.disabled=busy;send.disabled=busy||intake.accepted||(!intake.waitingConfirmation&&(!confirmed||!selected.size||missingName));
+   const picked=presentations(),missingName=expansionFlow&&![...namesByPreset.values()][0];
+   close.disabled=busy;send.disabled=busy||intake.accepted||(!intake.waitingConfirmation&&(!confirmed||!selected.size||missingName||expansionFlow&&!picked.length));
    send.textContent=busy?'접수 중…':intake.waitingConfirmation?'같은 접수 다시 확인':'생성 요청';
-   count.textContent=selected.size+'개 선택'+(expansionFlow&&selected.size?' · 축소 8방향 + 픽셀 8방향':'');
+   count.textContent=expansionFlow&&!picked.length?'축소 또는 픽셀을 하나 이상 선택해 주세요.':
+    selected.size+'개 선택'+(expansionFlow&&selected.size?' · '+picked.map(key=>(key==='quarter'?'축소':'픽셀')+' 8방향').join(' + '):'');
   }
   function dismiss(restore=true){
    if(closed)return;closed=true;controller.abort();if(modal.open)modal.close();modal.remove();
@@ -484,7 +497,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
     const receipt=await intake.send(()=>{
      const row=confirmedPortrait();
      const pin=row?{sourceId:row.sourceId,sourceSha256:row.sourceSha256,officialRequestId:row.officialRequestId}:undefined;
-     if(expansionFlow)return npcAnimationNamedRequest(npc.id,[...selected.values()],pin,namesByPreset);
+     if(expansionFlow)return npcAnimationNamedRequest(npc.id,[...selected.values()],pin,namesByPreset,presentations());
      return npcAnimationRegenerateRequest(npc.id,[...selected.values()],rows??[],poseSelectionV2Enabled,pin);
     });
     if(receipt)intakes.delete(npc.id);
