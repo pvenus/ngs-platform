@@ -94,6 +94,18 @@ test('installed Local release exposes its workspace actions without probing Work
  assert.ok((await asset.text()).length>100);
 });
 
+test('installed Local session exposes TTS once the Local request backend is enabled',async t=>{
+ const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-release-tts-'));
+ t.after(()=>rmSync(parent,{recursive:true,force:true}));
+ let ready=false;
+ const config=configuration({NGS_PROJECT_CATALOG_ROOT:join(parent,'catalog')});
+ const origin=await listen(t,createLocalProjectPageServer({...config,requestQueue:{},readTtsVoiceReady:async()=>ready}));
+ const session=async()=>await (await fetch(origin+'/__npcgen_session')).json();
+ assert.equal((await session()).ttsVoiceEnabled,undefined);
+ ready=true;
+ assert.equal((await session()).ttsVoiceEnabled,true);
+});
+
 test('Local NPC animation only publishes a generation entry point',async t=>{
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-npc-resize-admission-'));
  t.after(()=>rmSync(parent,{recursive:true,force:true}));
