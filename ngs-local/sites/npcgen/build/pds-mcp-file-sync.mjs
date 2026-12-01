@@ -43,7 +43,7 @@ function senderPds(pdsUrl,signal){
 }
 
 function folderNames(value,scope){
- if(!(exact(value,'folders,scope')||exact(value,'folders,motionPresetScopes,scope')&&value.motionPresetScopes===true||exact(value,'catalogScopes,folders,scope')&&[true,2,3].includes(value.catalogScopes)||
+ if(!(value?.actorScopes===true&&value.catalogScopes===3&&(exact(value,'actorScopes,catalogScopes,folders,scope')||value.projectMeta===true&&exact(value,'actorScopes,catalogScopes,folders,projectMeta,scope'))||exact(value,'folders,scope')||exact(value,'folders,motionPresetScopes,scope')&&value.motionPresetScopes===true||exact(value,'catalogScopes,folders,scope')&&[true,2,3].includes(value.catalogScopes)||
   exact(value,'catalogScopes,folders,projectMeta,scope')&&[2,3].includes(value.catalogScopes)&&value.projectMeta===true)||value.scope!==scope||!Array.isArray(value.folders)||
   value.folders.length>maxEntries||new Set(value.folders).size!==value.folders.length||
   !value.folders.every(n=>typeof n==='string'&&n!==''&&(!n.includes('/')||nestedCatalogScope(n))&&validFolderPath(n)))throw invalid();
@@ -105,6 +105,8 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
  let projectMeta='not-in-plan';
  const discover=async()=>{
   const queryDestination=async()=>{
+   try{return await ngs('ngs_file_sync_folders',{scope,catalogScopes:3,actorScopes:true});}
+   catch{/* Previous receiver supports version 3 without Actors. */}
    try{return await ngs('ngs_file_sync_folders',{scope,catalogScopes:3});}
    catch{/* Previous receiver supports version 2. */}
    try{return await ngs('ngs_file_sync_folders',{scope,catalogScopes:2});}
@@ -114,12 +116,12 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    try{return await ngs('ngs_file_sync_folders',{scope,motionPresetScopes:true});}
    catch{return ngs('ngs_file_sync_folders',{scope});}
   };
-  const [source,initial]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:3}),queryDestination()]);
+  const [source,initial]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:3,actorScopes:true}),queryDestination()]);
   const sourceFolders=folderNames(source,scope);
   let destination=initial;
   if(sourceFolders.includes('projectMeta')){
    try{
-    const candidate=await ngs('ngs_file_sync_folders',{scope,catalogScopes:initial.catalogScopes===3?3:2,projectMeta:true});
+    const candidate=await ngs('ngs_file_sync_folders',{scope,catalogScopes:initial.catalogScopes===3?3:2,projectMeta:true,...(initial.actorScopes===true?{actorScopes:true}:{})});
     if(candidate?.projectMeta===true){folderNames(candidate,scope);destination=candidate;}
    }catch{/* Freeze legacy headers until the receiver can read canonical ones. */}
   }
@@ -127,7 +129,10 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   projectMeta=stagedHeader?'legacy-held':sourceFolders.includes('projectMeta')?'acknowledged':'not-in-plan';
   const audioScopes=['bgm','effect','tts'];
   const stagedAudio=sourceFolders.some(path=>audioScopes.includes(path))&&destination.catalogScopes!==3;
-  const paths=orderSyncScopes(catalogSyncScopes(sourceFolders,folderNames(destination,scope),
+  const actorScope='cinematics/actors',receiverFolders=folderNames(destination,scope);
+  const actorsReady=destination.actorScopes===true&&source.actorScopes===true;
+  const actorCompatible=path=>path!==actorScope||actorsReady;
+  const paths=orderSyncScopes(catalogSyncScopes(sourceFolders.filter(actorCompatible),receiverFolders.filter(actorCompatible),
    {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}))
    .filter(path=>(!stagedHeader||!['projectMeta','info'].includes(path))&&(!stagedAudio||!['audio',...audioScopes].includes(path)));
   // Registration of a missing project header is a dependency, not an ordinary catalog sweep.

@@ -147,7 +147,7 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
   const activePropRemove=replicaReads&&workspaceReady&&propAnimationRemoveEnabled===true&&typeof admitPropAnimationRemove==='function';
   const participant={userId:id,email};
   const workspaceCapabilities=async writable=>replicaReads&&workspaceReady&&typeof mapAssemblyGrant==='function'
-   ?spaceMapAssemblyCapabilities(await mapAssemblyGrant(participant),writable&&typeof admitMapAssembly==='function',cinematicSceneDeleteEnabled===true,releaseCapabilities?.motionFolderDeleteEnabled===true,releaseCapabilities?.uiFolderDeleteEnabled===true,releaseCapabilities?.titleFolderDeleteEnabled===true):{};
+   ?spaceMapAssemblyCapabilities(await mapAssemblyGrant(participant),writable&&typeof admitMapAssembly==='function',cinematicSceneDeleteEnabled===true,releaseCapabilities?.motionFolderDeleteEnabled===true,releaseCapabilities?.uiFolderDeleteEnabled===true,releaseCapabilities?.titleFolderDeleteEnabled===true,releaseCapabilities?.actorEnabled===true):{};
 
   const ttsReady=()=>replicaReads&&workspaceReady&&typeof ttsVoiceAvailable==='function'&&ttsVoiceAvailable(participant);
 
@@ -155,7 +155,7 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
    need(request.method==='GET'&&!url.search,405,'METHOD_NOT_ALLOWED');
    await service.ready();
    const requestWritable=typeof authorizeWrite==='function'&&await authorizeWrite({userId:id,email})===true;
-   const {motionFolderDeleteEnabled:motionRequiresProjectGrant,uiFolderDeleteEnabled:uiDeleteRequiresProjectGrant,titleFolderDeleteEnabled:titleDeleteRequiresProjectGrant,...releasedSession}=releaseCapabilities??{};
+   const {actorEnabled:actorRequiresProjectGrant,motionFolderDeleteEnabled:motionRequiresProjectGrant,uiFolderDeleteEnabled:uiDeleteRequiresProjectGrant,titleFolderDeleteEnabled:titleDeleteRequiresProjectGrant,...releasedSession}=releaseCapabilities??{};
    return json({state:'authenticated',backend:'space',readOnly:!replicaReads,queueEnabled:true,requestWritable,...(requestWritable&&replicaReads&&workspaceReady?{audioFullLengthEnabled:true}:{}),...(requestWritable&&activeCinematic?{cinematicEnabled:true}:{}),...(requestWritable&&activeSequence?{cinematicSequenceEnabled:true}:{}),...(requestWritable&&activePlayback?{cinematicPlaybackEnabled:true}:{}),...(requestWritable&&activeSource?{cinematicSourceEnabled:true}:{}),...(requestWritable&&activeBackground?{backgroundSourceEnabled:true,backgroundPixelEnabled:true,backgroundAnimationEnabled:true}:{}),...(requestWritable&&activeRemove?{cinematicRemoveEnabled:true}:{}),...(requestWritable&&activePropRemove?{propAnimationRemoveEnabled:true}:{}),...(requestWritable&&activeProps.length?{propActions:activeProps}:{}),...(replicaReads&&workspaceReady?{workspaceReady:true}:{}),...(requestWritable&&activeNpcBasic?{npcBasicPortraitEnabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&poseSelectionV2Enabled===true?{poseSelectionV2Enabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&typeof hasAudioSeparationSource==='function'?{audioSeparationEnabled:true}:{}),...await workspaceCapabilities(requestWritable),...(requestWritable&&await ttsReady()?{ttsVoiceEnabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&releaseCapabilities?releasedSession:{}),...(requestWritable&&replicaReads&&workspaceReady&&puzzleCoreVersion?{puzzleCoreVersion}:{}),...tokens});
   }
   if(request.method==='GET'){

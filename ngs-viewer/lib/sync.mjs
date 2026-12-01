@@ -80,8 +80,8 @@ export async function pullSpaceToObject(options){
  const boundary=()=>{signal?.throwIfAborted();if(shouldPause())throw viewerFolderPaused;};
  boundary();
  const endpoint='/api/viewer/manifest?layout=folder-list';
- let response,catalogScopes=false,canonical=false;
- for(const candidate of ['projectMeta=1&catalogScopes=3','projectMeta=1&catalogScopes=2','projectMeta=1&catalogScopes=1','projectMeta=1&motionPresetScopes=1','projectMeta=1','catalogScopes=3','catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
+ let response,catalogScopes=false,canonical=false,actorScopes=false;
+ for(const candidate of ['projectMeta=1&catalogScopes=3&actorScopes=1','projectMeta=1&catalogScopes=3','projectMeta=1&catalogScopes=2','projectMeta=1&catalogScopes=1','projectMeta=1&motionPresetScopes=1','projectMeta=1','catalogScopes=3','catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
   try{response=await remote(endpoint+(candidate?'&'+candidate:''),{signal});}
   catch(error){
    signal?.throwIfAborted();
@@ -90,6 +90,10 @@ export async function pullSpaceToObject(options){
   }
   // Only the read-only discovery probe may fall back for an old transport.
   if(candidate&&(!response||[400,404].includes(response.status)))continue;
+  if(candidate.includes('actorScopes=1')&&response.status===403){
+   try{if(decode(response).error==='VIEWER_RELAY_ROUTE_DENIED')continue;}catch{}
+  }
+  actorScopes=candidate.includes('actorScopes=1');
   canonical=candidate.includes('projectMeta=1');
   catalogScopes=candidate.includes('catalogScopes=3')?3:candidate.includes('catalogScopes=2')?2:candidate.includes('catalogScopes=1');
   break;
@@ -110,7 +114,7 @@ export async function pullSpaceToObject(options){
  await onAuthorizedIndex({projectId:index.projectId,resources},signal);
  boundary();
  const motion=index.folders.includes('motion-presets/meta');
- const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:catalogScopes===3?3:2});
+ const owned=await replica.call('ngs_file_sync_folders',{scope,catalogScopes:catalogScopes===3?3:2,...(actorScopes?{actorScopes:true}:{})});
  require(owned?.scope===scope&&(!motion||owned.catalogScopes>=2)&&Array.isArray(owned.folders)&&owned.folders.every(folderName));
  const ordered=orderSyncScopes(catalogSyncScopes(index.folders,owned.folders.filter(folder=>readable(resources,folder)),
   {motionPresetScopes:motion,catalogScopes}));

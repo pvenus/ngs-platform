@@ -96,7 +96,7 @@ test('ungranted visitors cannot run storage reads, and files outside selected as
  ])assert.equal((await spaceWorkspaceReadResponse(request(string),space,{authorize:async()=>true})).status,404);
 });
 test('one registry declares workspace routes and the view cannot import either storage engine',()=>{
- assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/assembly-workspace':'assembly'});
+ assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor'});
  for(const path of ['project-workspace-view','workspace-read-storage','workspace-read-registry']){
   const source=readFileSync(new URL('../ngs-local/sites/npcgen/build/'+path+'.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(source,/(?:from ['"](?:node:fs|node:path|cloudflare:workers)|\b(?:process\.env|R2Bucket|D1Database)\b)/);
@@ -190,4 +190,19 @@ test('Space map, background and assembly reads remain scoped to their own native
   assert.equal((await spaceWorkspaceReadResponse(new Request(url,{headers}),space,
    {authorize:async(u,id,r)=>u.userId==='viewer'&&id==='binari'&&r===resource})).status,200);
  }
+});
+
+test('published Actor metadata has identical Local and Space rows with the cinematics grant',async t=>{
+ const {root,space,add}=fixture(t);
+ const row={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:official,officialRequestId:official,revision:1,
+  settings:{npcId:'da',name:'다정',tts:null,motions:[]},intent:'대사 톤을 작성',characterNotes:'부드럽고 또렷하다.'};
+ add('cinematics/actors/'+official+'/metadata.json',row);
+ const pathname='/api/actor-workspace',query=new URLSearchParams({projectId:'binari'});
+ const local=await dispatchWorkspaceRead({pathname,query,authorize:()=>{},openProject:id=>openLocalWorkspaceProject(root,id)});
+ const response=await spaceWorkspaceReadResponse(new Request('https://fixture.invalid'+pathname+'?'+query,{
+  headers:{'oai-authenticated-user-id':'fixture','oai-authenticated-user-email':'fixture@example.invalid'}
+ }),space,{authorize:async(_user,project,resource)=>project==='binari'&&resource==='cinematics'});
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),local.json);
+ assert.deepEqual(local.json.actors,[row]);
 });

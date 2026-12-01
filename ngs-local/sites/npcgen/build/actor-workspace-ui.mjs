@@ -1,42 +1,32 @@
-import {npcSpriteId,validNpcSpriteFrameGeometry} from './npc-spritesheet-contract.mjs';
+import {createImageFramePresenter} from './animation-frame-player.mjs';
+import {validNpcSpriteFrameGeometry} from './npc-spritesheet-contract.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {readAudioCatalogRows} from './local-audio-workspace.mjs';
 
-export const actorDirections=[['nw','북서'],['n','북'],['ne','북동'],['w','서'],['e','동'],['sw','남서'],['s','남'],['se','남동']];
+import {actorDirections,actorFrameFolderInfo,validActorSettings,validActorRequest,actorTypes,actorSchemas,actorPath,validActorRecord,validActorInputId as validId} from './actor-contract.mjs';
+import {isQueuedRequest} from './local-request-queue-browser.mjs';
+export {actorDirections,actorFrameFolderInfo};
 const directions=new Set(actorDirections.map(([id])=>id));
-const safeId=/^[a-z0-9][a-z0-9._:-]{0,159}$/iu;
 const hash=/^[a-f0-9]{64}$/u;
 const motionKey=/^[a-z][a-z0-9_-]{0,63}$/iu;
 const schemaVersion='ngs.actor-assembly.v2';
-const validId=id=>typeof id==='string'&&safeId.test(id);
 const frameFolderKey=pin=>pin.folderPath;
 const voiceKey=({id,sha256})=>JSON.stringify([id,sha256]);
+const sourceLabels={v2v:'V2V',i2v:'I2V',spritesheet:'SpriteSheet'};
 const layerLabels={raw:'원본',alpha:'투명',pixel:'픽셀'};
-const pathComponent=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
-const nativeLayers={'animation-sequences':'raw','animation-alpha':'alpha','animation-processed-directions':'pixel','animation-frames':'pixel'};
-export function actorFrameFolderInfo(folderPath,npcId){
- if(typeof folderPath!=='string'||folderPath.length>700)return null;
- const p=folderPath.split('/');
- if(!p.every(x=>pathComponent.test(x))||p[0]!=='npcs'||p[1]!==npcId)return null;
- if(p.length===7&&p[2]==='spritesheets'&&npcSpriteId.test(p[3])&&directions.has(p[4])&&['quarter','pixel'].includes(p[5])&&p[6]==='frames')
-  return {direction:p[4],layer:p[5]==='pixel'?'pixel':'raw'};
- if(p.length===7&&p[2]==='animation-items'&&/^animation\.[a-f0-9]{64}$/u.test(p[3])&&p[4]==='assets'&&p[5]==='raw'&&directions.has(p[6]))
-  return {direction:p[6],layer:'raw'};
- if(p.length===7&&p[2]==='assets'&&Object.hasOwn(nativeLayers,p[3])&&
-    ['idle','combat','representative'].includes(p[4])&&directions.has(p[6]))
-  return {direction:p[6],layer:nativeLayers[p[3]]};
- return null;
-}
 
 export function actorAnimationChoices(data){
  const rows=new Map(),npcId=data?.npc?.id;
- const add=(track,label)=>{
+ const add=(track,label,source='v2v')=>{
   for(const pin of track.frameFolders??[]){
    const info=actorFrameFolderInfo(pin.folderPath,npcId);
    if(!info||info.direction!==track.direction||info.layer!==pin.layer)continue;
    const directionLabel=actorDirections.find(([d])=>d===info.direction)[1];
-   rows.set(pin.folderPath,{pin:{folderPath:pin.folderPath},direction:info.direction,label:label+' · '+directionLabel+' · '+layerLabels[info.layer]});
+   const urls=(track.frames??[]).map(f=>source==='spritesheet'?f.url:f[info.layer+'Url']);
+   const preview=urls.length&&urls.every(url=>typeof url==='string'&&url)?{kind:'frames',urls,fps:track.fps}:null;
+   rows.set(pin.folderPath,{pin:{folderPath:pin.folderPath},key:pin.folderPath,source,direction:info.direction,
+    label:label+' · '+directionLabel+' · '+layerLabels[info.layer],preview});
   }
  };
  for(const row of data?.animationCatalog??[])
@@ -45,7 +35,13 @@ export function actorAnimationChoices(data){
   for(const d of set.directions??[])add(d,set.presetId+' · '+set.posePreset);
  for(const row of data?.spriteAnimations??[])
   for(const d of row.directions??[])for(const [variant,a] of Object.entries(d.artifacts??{}))
-   if(Array.isArray(a.frames)&&a.frames.length===a.frameCount&&validNpcSpriteFrameGeometry(a))add({direction:d.direction,frameFolders:a.frameFolders},row.name+' · SpriteSheet'+(variant==='quarter'?' 축소':' 픽셀'));
+   if(Array.isArray(a.frames)&&a.frames.length===a.frameCount&&validNpcSpriteFrameGeometry(a))add({...a,direction:d.direction,fps:d.fps??row.fps,frameFolders:a.frameFolders},row.name+' · '+(variant==='quarter'?'축소':'픽셀'),'spritesheet');
+ for(const row of data?.i2vAnimations??[]){
+  if(typeof row.name!=='string'||typeof row.url!=='string'||!row.url||!validId(row.id))continue;
+  const key='i2v:'+row.id;
+  rows.set(key,{key,source:'i2v',pin:null,direction:row.portrait?.direction,
+   label:row.name+(row.directionLabel?' · '+row.directionLabel:''),preview:{kind:'video',url:row.url}});
+ }
  return [...rows.values()];
 }
 
@@ -69,7 +65,7 @@ export function actorAssemblyRecord({id,name,npcId,tts,motions}){
  return {schemaVersion,id,name,npcId,motions:list,tts:tts===null?null:{id:tts.id,sha256:tts.sha256}};
 }
 
-export async function mountActorWorkspace({items,detail,tools,projectId,request,signal,storage}){
+export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,signal,storage}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text)=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -78,17 +74,49 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
  const storeKey='ngs:actor-drafts:v2:'+projectId;
  let actors=[];
  try{storage??=globalThis.localStorage;actors=(JSON.parse(storage.getItem(storeKey)??'[]')??[]).map(actorAssemblyRecord);}catch{}
- let roster=[],voices=[],active=null,readSequence=0,refreshEditor;
- const add=button('+');
- const layout=mountCatalogRosterLayout({items,tools,signal,create:()=>add,createLabel:'Actor 추가',searchLabel:'Actor 이름 검색',
-  searchId:'actor-search',searchKey:'ngs:actor-search:'+projectId,onChange:draw,refresh:async()=>{await loadChoices();if(!signal.aborted){draw();await refreshEditor?.();}}});
+ let roster=[],voices=[],published=[],active=null,readSequence=0,refreshEditor,closeFramePicker,closeActorDialog,listError=false;
+ const add=button('+');add.disabled=!submit;
+ const message=el('p',undefined,'meta');message.setAttribute('role','status');
+ const content=el('section');
+ detail.replaceChildren(content,message);
+ const layout=mountCatalogRosterLayout({items,tools,signal,create:()=>add,createLabel:'Actor 생성 요청',searchLabel:'Actor 이름 검색',
+  searchId:'actor-search',searchKey:'ngs:actor-search:'+projectId,onChange:draw,refresh:async()=>{
+   await loadActors();if(signal.aborted)return;
+   draw();if(active)showActor(published.find(a=>a.actorId===active)??null);
+   if(refreshEditor){await loadChoices();if(!signal.aborted)await refreshEditor?.();}
+  }});
  function draw(){
-  const records=layout.page(searchCatalogRoster(actors,layout.query,['name']));
+  const all=[...published.map(row=>({id:row.actorId,name:row.settings.name,published:row})),
+    ...actors.map(draft=>({id:draft.id,name:draft.name+' · 브라우저 초안',draft}))];
+  const records=layout.page(searchCatalogRoster(all,layout.query,['name']));
   const rows=records.map(row=>{
    const r=layout.row({id:row.id,title:row.name,href:'#actor-'+row.id,current:row.id===active});
-   r.link.addEventListener('click',e=>{e.preventDefault();edit(row);});return r.entry;
+   r.link.addEventListener('click',e=>{e.preventDefault();if(row.published)showActor(row.published);else if(submit)void openEditor(row.draft);});
+   return r.entry;
   });
-  layout.replace(rows.length?rows:[el('li','저장된 Actor 초안이 없습니다.','meta')]);
+  layout.replace(rows.length?rows:[el('li',listError?'게시 목록을 불러오지 못했어요. 새로고침으로 다시 확인할 수 있습니다.':'게시된 Actor가 없습니다.','meta')]);
+ }
+ const actorUrl=actorPath+'?'+new URLSearchParams({projectId});
+ function showActor(row){
+  active=row?.actorId??null;draw();
+  if(!row){
+   content.replaceChildren(el('h3','Actor 제작'),el('p',submit?'+를 눌러 새 Actor를 요청하세요.':'게시된 Actor를 목록에서 확인할 수 있어요.','meta'));
+   return;
+  }
+  const editButton=button('메타 수정');editButton.hidden=!submit;
+  editButton.addEventListener('click',()=>void openEditor({id:row.actorId,...row.settings},row));
+  const motions=el('ul');
+  for(const motion of row.settings.motions){
+   const count=Object.values(motion.slots).filter(Boolean).length;
+   motions.append(el('li',motion.key+' · '+count+'/8 방향 연결'));
+  }
+  content.replaceChildren(el('h3',row.settings.name),el('p','리비전 '+row.revision+' · NPC '+row.settings.npcId,'meta'),
+   el('h4','캐릭터 메타'),el('p',row.characterNotes,'actor-notes'),el('h4','생성 요청 사항'),el('p',row.intent,'actor-notes'),
+   el('p','TTS: '+(row.settings.tts?.id??'없음'),'meta'),motions,editButton);
+ }
+ async function loadActors(){
+  try{const index=await request(actorUrl);if(!Array.isArray(index.actors))throw Error('ACTOR_READ_INVALID');published=index.actors.filter(validActorRecord);listError=false;}
+  catch{listError=true;}
  }
  const npcUrl=(id)=>'/api/npc-workspace?'+new URLSearchParams({projectId,...(id?{npcId:id}:{})});
  async function loadChoices(){
@@ -96,11 +124,33 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   roster=(index.npcs??[]).filter(x=>validId(x.id));
   voices=await readAudioCatalogRows({kind:'tts',request,signal}).catch(()=>[]);
  }
- function edit(initial){
-  active=initial.id;readSequence++;draw();if(signal.aborted)return;
+ let opening=false;
+ async function openEditor(initial,record=null){
+  if(!submit||opening||closeActorDialog)return;
+  opening=true;
+  try{await loadChoices();if(!signal.aborted)edit(initial,record);}
+  catch{message.textContent='NPC 목록을 읽지 못했어요. 다시 시도해 주세요.';}
+  finally{opening=false;}
+ }
+ function edit(initial,publishedActor){
+  closeFramePicker?.();readSequence++;if(signal.aborted)return;
+  const dialog=el('dialog',undefined,'actor-frame-picker actor-editor');
+  dialog.setAttribute('aria-label',publishedActor?'Actor 메타 수정':'Actor 생성 요청');
+  const returnFocus=doc.activeElement;
+  let closed=false,saving=false;
+  const cleanup=()=>{
+   if(closed)return;
+   closed=true;closeFramePicker?.();readSequence++;refreshEditor=null;closeActorDialog=null;
+   signal.removeEventListener('abort',close);dialog.remove();if(!signal.aborted&&returnFocus?.isConnected)returnFocus.focus();
+  };
+  const close=()=>{if(dialog.open)dialog.close();cleanup();};
+  closeActorDialog=close;signal.addEventListener('abort',close,{once:true});
+  dialog.addEventListener('close',cleanup,{once:true});
+  dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
   const name=el('input'),npc=el('select'),tts=el('select'),motionList=el('div',undefined,'actor-motion-list');
   const note=el('p',undefined,'meta');note.setAttribute('role','status');
-  const save=button('초안 저장'),download=button('JSON 내보내기'),addMotion=button('모션 추가');
+  const save=button(publishedActor?'메타 수정 요청':'생성 요청'),cancel=button('닫기'),addMotion=button('모션 추가'),brief=el('textarea');
+  brief.maxLength=4000;brief.value=publishedActor?.characterNotes??'';brief.rows=5;
   const audio=el('audio');audio.controls=true;audio.preload='none';audio.hidden=true;
   const id=initial.id,motions=structuredClone(initial.motions);
   let choices=[],wantedTts=initial.tts,loading=false;
@@ -111,11 +161,99 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    npc.value=value;
   }
   npcOptions(initial.npcId);
-  detail.replaceChildren(el('h3','Actor 제작'),el('p','이 브라우저에 초안을 저장하거나 JSON으로 내보낼 수 있어요.','meta'),
-   field('Actor 이름',name),field('NPC',npc),field('TTS',tts),audio,motionList,addMotion,save,download,note);
+  dialog.append(el('h3',dialog.getAttribute('aria-label')),
+   el('p',publishedActor?'게시된 메타만 수정합니다. 기존 프레임과 음원은 그대로 둡니다.':'선택한 NPC·프레임·TTS를 바탕으로 문서 워커가 캐릭터 메타를 작성합니다.','meta'),
+   field('Actor 이름',name),field('NPC',npc),field('TTS',tts),audio,motionList,addMotion,
+   field(publishedActor?'캐릭터 메타':'요청 사항',brief),save,cancel,note);
+  cancel.addEventListener('click',close);
+
+  function pickFrameFolder(motion,direction,label,initial,trigger){
+   closeFramePicker?.();
+   const modal=el('dialog',undefined,'actor-frame-picker');
+   const heading=el('h3',label+' 프레임 폴더 선택'),types=el('div',undefined,'actor-frame-types');
+   modal.setAttribute('aria-label',heading.textContent);types.setAttribute('role','group');types.setAttribute('aria-label','애니메이션 종류');
+   const list=el('ul',undefined,'actor-frame-choices'),stage=el('div',undefined,'actor-frame-preview');
+   const info=el('p','애니메이션 종류를 먼저 선택하세요.','meta');info.setAttribute('role','status');
+   const confirm=button('프레임 폴더 사용'),clear=button('연결 해제'),cancel=button('닫기');
+   const body=el('div',undefined,'actor-frame-picker-body'),foot=el('div',undefined,'actor-frame-picker-actions');
+   body.append(list,stage);foot.append(clear,cancel,confirm);modal.append(heading,types,body,info,foot);
+   let selected=null,source=null,closed=false,stopPreview;
+   const cleanup=()=>{
+    if(closed)return;
+    closed=true;stopPreview?.();signal.removeEventListener('abort',close);modal.remove();
+    if(closeFramePicker===close)closeFramePicker=null;
+   };
+   const close=()=>{if(modal.open)modal.close();cleanup();};
+   closeFramePicker=close;signal.addEventListener('abort',close,{once:true});
+   modal.addEventListener('close',cleanup,{once:true});
+   function play(row){
+    stopPreview?.();stopPreview=null;stage.replaceChildren();
+    const p=row?.preview;
+    if(!p)return;
+    if(p.kind==='video'){
+     const v=el('video');v.src=p.url;v.loop=v.muted=v.autoplay=v.playsInline=true;v.controls=true;
+     v.addEventListener('error',()=>{info.textContent='동영상 미리보기를 불러오지 못했어요.';},{once:true});
+     stage.append(v);void v.play().catch(()=>{});
+     stopPreview=()=>{v.pause();v.removeAttribute('src');v.load();};
+     return;
+    }
+    const images=[el('img'),el('img')];images.forEach(i=>{i.alt='';i.dataset.presented='false';});
+    stage.append(...images);
+    const presenter=createImageFramePresenter(images);
+    let stopped=false,timer,index=0;
+    const fps=Number.isFinite(p.fps)&&p.fps>0?Math.min(60,p.fps):16;
+    async function tick(){
+     const start=performance.now(),commit=await presenter.stage(p.urls[index]);
+     if(stopped)return;
+     if(!commit?.()){info.textContent='프레임 미리보기를 불러오지 못했어요.';return;}
+     index=(index+1)%p.urls.length;
+     timer=setTimeout(tick,Math.max(0,1000/fps-(performance.now()-start)));
+    }
+    stopPreview=()=>{stopped=true;clearTimeout(timer);};
+    void tick();
+   }
+   function drawChoices(selectedKey){
+    const rows=choices.filter(r=>r.source===source).sort((a,b)=>Number(b.direction===direction)-Number(a.direction===direction)||a.label.localeCompare(b.label,'ko'));
+    const buttons=new Map();
+    function highlight(row){
+     selected=row;confirm.disabled=!row?.pin;
+     for(const [key,b] of buttons)b.setAttribute('aria-pressed',String(key===row?.key));
+     info.textContent=!row?'목록에서 항목을 선택하면 미리보기가 재생됩니다.':!row.pin?'I2V MP4는 미리보기만 가능해요. Actor 연결에는 프레임 폴더가 필요합니다.':row.pin.folderPath;
+     play(row);
+    }
+    list.replaceChildren(...rows.map(row=>{
+     const li=el('li'),b=button(row.label);buttons.set(row.key,b);li.append(b);
+     b.addEventListener('click',()=>highlight(row));return li;
+    }));
+    if(!rows.length)list.append(el('li','표시할 애니메이션이 없어요.','meta'));
+    highlight(rows.find(r=>r.key===selectedKey)??null);
+   }
+   const tabs=Object.entries(sourceLabels).map(([id,title])=>{
+    const b=button(title);b.setAttribute('aria-pressed','false');
+    b.addEventListener('click',()=>chooseSource(id));
+    return [id,b];
+   });
+   function chooseSource(id,key){
+    source=id;for(const [candidate,b] of tabs)b.setAttribute('aria-pressed',String(candidate===id));
+    drawChoices(key);
+   }
+   types.append(...tabs.map(([,b])=>b));
+   confirm.disabled=true;clear.hidden=!motion.slots[direction];
+   const apply=pin=>{
+    motion.slots[direction]=pin;close();renderMotions();
+    motionList.querySelectorAll('[data-actor-frame-slot]')[slotIndex]?.focus();
+   };
+   const slotIndex=[...motionList.querySelectorAll('[data-actor-frame-slot]')].indexOf(trigger);
+   confirm.addEventListener('click',()=>{if(selected?.pin)apply(selected.pin);});
+   clear.addEventListener('click',()=>apply(null));
+   cancel.addEventListener('click',()=>{close();trigger.focus();});
+   if(initial)chooseSource(initial.source,initial.key);
+   doc.body.append(modal);modal.showModal();
+  }
 
   function renderMotions(){
-   const entries=new Map(choices.map(row=>[frameFolderKey(row.pin),row]));
+   closeFramePicker?.();
+   const entries=new Map(choices.filter(row=>row.pin).map(row=>[frameFolderKey(row.pin),row]));
    motionList.replaceChildren(...motions.map((motion,index)=>{
     const box=el('section',undefined,'actor-motion'),key=el('input'),remove=button('모션 제거'),grid=el('div',undefined,'actor-direction-grid');
     key.value=motion.key;key.maxLength=64;key.placeholder='walk, run, heavy_attack';
@@ -123,18 +261,13 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
     remove.addEventListener('click',()=>{motions.splice(index,1);renderMotions();});
     for(const cell of [...actorDirections.slice(0,4),null,...actorDirections.slice(4)]){
      if(!cell){const center=el('span','8방향','actor-direction-center');center.setAttribute('aria-hidden','true');grid.append(center);continue;}
-     const [direction,label]=cell,select=el('select');select.append(option('프레임 폴더 선택'));
-     select.disabled=loading||!npc.value;select.setAttribute('aria-label',label+' 프레임 폴더');
-     const chosen=motion.slots[direction],value=chosen?frameFolderKey(chosen):'';
-     if(chosen&&!entries.has(value)){const lost=option('기존 참조를 찾을 수 없음',value);lost.disabled=true;select.append(lost);}
-     const sorted=[...choices].sort((a,b)=>Number(b.direction===direction)-Number(a.direction===direction)||a.label.localeCompare(b.label,'ko'));
-     select.append(...sorted.map(row=>option(row.label,frameFolderKey(row.pin))));select.value=value;
+     const [direction,label]=cell,chosen=motion.slots[direction],current=chosen&&entries.get(frameFolderKey(chosen));
+     const open=button(current?.label??(chosen?'기존 참조를 찾을 수 없음':'프레임 폴더 선택'));
+     open.dataset.actorFrameSlot=direction;open.disabled=loading||saving||!npc.value;open.setAttribute('aria-label',label+' 프레임 폴더');
+     open.setAttribute('aria-haspopup','dialog');
+     open.addEventListener('click',()=>pickFrameFolder(motion,direction,label,current,open));
      const path=el('code',chosen?.folderPath??'', 'actor-frame-folder');path.hidden=!chosen;
-     select.addEventListener('change',()=>{
-      const pin=entries.get(select.value)?.pin??null;motion.slots[direction]=pin;
-      path.textContent=pin?.folderPath??'';path.hidden=!pin;
-     });
-     const control=field(label,select);control.append(path);grid.append(control);
+     const control=el('div',undefined,'prop-form-field');control.append(el('span',label),open,path);grid.append(control);
     }
     box.append(field('모션 키 (영문)',key),remove,grid);return box;
    }));
@@ -153,20 +286,20 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    if(voice)audio.src=voice.url;else audio.removeAttribute('src');
   }
   async function refreshNpc(){
-   const seq=++readSequence;loading=Boolean(npc.value);save.disabled=download.disabled=loading;
+   const seq=++readSequence;loading=Boolean(npc.value);save.disabled=loading||saving;
    choices=[];refreshVoice();renderMotions();
    if(!npc.value)return;
    try{
     const result=await request(npcUrl(npc.value));
     if(signal.aborted||seq!==readSequence)return;
     choices=actorAnimationChoices(result);
-    note.textContent=choices.length?'':'이 NPC에 선택할 수 있는 프레임 폴더가 없어요.';
+    note.textContent=choices.some(row=>row.pin)?'':'이 NPC에 선택할 수 있는 프레임 폴더가 없어요.';
    }catch{
     if(signal.aborted||seq!==readSequence)return;
     note.textContent='이 NPC의 애니메이션을 읽지 못했어요.';
    }
    if(signal.aborted||seq!==readSequence)return;
-   loading=false;save.disabled=download.disabled=false;renderMotions();
+   loading=false;save.disabled=saving;renderMotions();
   }
   npc.addEventListener('change',()=>{
    for(const motion of motions)motion.slots={};wantedTts=null;void refreshNpc();
@@ -175,28 +308,49 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    const voice=voiceOptions.get(tts.value);
    wantedTts=voice?{id:voice.id,sha256:voice.sha256}:null;refreshVoice();
   });
-  addMotion.addEventListener('click',()=>{motions.push({key:'',slots:{}});renderMotions();});
-  function record(){
-   try{return actorAssemblyRecord({id,name:name.value,npcId:npc.value,tts:wantedTts,motions});}
-   catch(e){note.textContent=e.message==='ACTOR_MOTION_KEY_INVALID'?'모션 키는 영문자로 시작하고 영문·숫자·_·-를 사용할 수 있어요. 같은 키는 한 번만 써 주세요.':'Actor 이름, NPC와 연결 정보를 확인해 주세요.';return null;}
-  }
-  save.addEventListener('click',()=>{
-   const row=record();if(!row)return;
-   const next=[row,...actors.filter(x=>x.id!==id)];
-   try{storage.setItem(storeKey,JSON.stringify(next));actors=next;draw();note.textContent='브라우저에 Actor 초안을 저장했어요.';}
-   catch{note.textContent='이 브라우저에 저장할 수 없어요. JSON 내보내기를 사용해 주세요.';}
-  });
-  download.addEventListener('click',()=>{
-   const row=record();if(!row)return;
-   const a=el('a'),url=URL.createObjectURL(new Blob([JSON.stringify(row,null,2)+'\n'],{type:'application/json'}));
-   a.href=url;a.download=row.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  addMotion.addEventListener('click',()=>{if(motions.length>=24)return;motions.push({key:'',slots:{}});renderMotions();});
+  let previous=null;
+  save.addEventListener('click',async()=>{
+   if(saving||loading)return;
+   let settings;
+   try{
+    const {name:actorName,npcId,tts:ttsPin,motions:motionPins}=actorAssemblyRecord({id,name:name.value,npcId:npc.value,tts:wantedTts,motions});
+    settings={name:actorName,npcId,tts:ttsPin,motions:motionPins};
+   }catch(e){note.textContent=e.message==='ACTOR_MOTION_KEY_INVALID'?'모션 키는 영문자로 시작하며 중복될 수 없어요.':'Actor 이름, NPC와 연결 정보를 확인해 주세요.';return;}
+   const i=publishedActor?1:0,requestType=actorTypes[i];
+   const payload={schemaVersion:actorSchemas[i],projectId,settings,...(publishedActor?
+    {actorId:publishedActor.actorId,expectedRevision:publishedActor.revision,expectedOfficialRequestId:publishedActor.officialRequestId,characterNotes:brief.value.trim()}:
+    {intent:brief.value.trim()})};
+   if(!validActorSettings(settings)||!validActorRequest(payload,requestType)){
+    note.textContent=publishedActor?'수정할 메타와 연결 정보를 확인해 주세요.':'요청 사항과 연결 정보를 확인해 주세요.';return;
+   }
+   const fingerprint=JSON.stringify(payload);
+   if(previous?.fingerprint!==fingerprint)previous={fingerprint,command:{requestType,payload,idempotencyKey:browserRequestId()}};
+   saving=true;
+   const controls=[...dialog.querySelectorAll('input,select,textarea,button')].map(node=>[node,node.disabled]);
+   for(const [node] of controls)node.disabled=true;
+   note.textContent='접수 확인 중입니다.';
+   try{
+    const response=await submit(previous.command);
+    const outcome=await response.json().catch(()=>null);
+    if(closed)return;
+    if(!isQueuedRequest(response,outcome)){
+     note.textContent=response.status===409?'게시본이 변경됐어요. 목록을 갱신하고 다시 열어 주세요.':
+      response.status===503||response.status===404?'Actor 요청 서비스를 사용할 수 없어요.':'요청 접수를 확인하지 못했어요.';
+     return;
+    }
+    message.textContent=publishedActor?'메타 수정 요청을 접수했어요. 게시 후 목록에 반영됩니다.':
+     'Actor 생성 요청을 접수했어요. 게시 후 목록에서 확인할 수 있습니다.';
+    close();
+   }catch{if(!closed)note.textContent='접수 여부를 확인하지 못했어요. 같은 요청으로 다시 확인할 수 있습니다.';}
+   finally{saving=false;for(const [node,disabled] of controls)node.disabled=disabled;}
   });
   refreshEditor=()=>{npcOptions(npc.value);return refreshNpc();};
-  void refreshNpc();
+  doc.body.append(dialog);dialog.showModal();name.focus();void refreshNpc();
  }
- function newActor(){edit({id:'actor.'+browserRequestId(),name:'',npcId:'',tts:null,motions:[{key:'',slots:{}}]});}
+ function newActor(){void openEditor({id:'actor.'+browserRequestId(),name:'',npcId:'',tts:null,motions:[]});}
  add.addEventListener('click',newActor,{signal});
- await loadChoices();
+ await loadActors();
  if(signal.aborted)return;
- if(actors[0])edit(actors[0]);else newActor();
+ showActor(published[0]??null);
 }

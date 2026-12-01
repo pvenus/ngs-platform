@@ -30,3 +30,51 @@ test('Actor uses actual catalog folder paths, rejects wrong layer and ignores al
  });
  assert.deepEqual(rows.map(x=>[x.direction,x.pin.folderPath]),[['se',named],['nw',walk]]);
 });
+
+test('preview sources preserve the folder layer and never make I2V MP4 bindable',()=>{
+ const [frames,video]=actorAnimationChoices({npc:{id:npcId},
+  frameSets:[{posePreset:'idle',presetId:'walk',directions:[
+   {direction:'nw',fps:12,frameFolders:[{layer:'pixel',folderPath:walk}],frames:[{rawUrl:'/raw.png',pixelUrl:'/a.png'},{pixelUrl:'/b.png'}]},
+  ]}],
+  i2vAnimations:[{id:'request.old',name:'I2V 시안',url:'/i2v.mp4',portrait:{direction:'se'}}],
+ });
+ assert.deepEqual(frames.preview,{kind:'frames',urls:['/a.png','/b.png'],fps:12});
+ assert.equal(frames.source,'v2v');
+ assert.equal(video.source,'i2v');
+ assert.equal(video.pin,null);
+ assert.deepEqual(video.preview,{kind:'video',url:'/i2v.mp4'});
+});
+
+test('Actor request contracts and read adapter reject unstable references and revision conflicts',async()=>{
+ const {actorPath,actorRoot,validActorRequest}=await import('../build/actor-contract.mjs');
+ const {dispatchWorkspaceRead}=await import('../build/workspace-read-registry.mjs');
+ const {admitWorkspaceMapAssembly}=await import('../build/workspace-map-assembly-admission.mjs');
+ const id='request.official.'+'d'.repeat(64),oid='request.official.'+'e'.repeat(64);
+ const record=actorAssemblyRecord({id:'actor.test',name:'서진',npcId,tts:null,motions:[{key:'walk',slots:{n:{folderPath:walk}}}]});
+ const settings={name:record.name,npcId,tts:record.tts,motions:record.motions};
+ const gen={schemaVersion:'ngs.actor-generate.v1',projectId:'binari',settings,intent:'메타를 작성'};
+ const update={schemaVersion:'ngs.actor-update.v1',projectId:'binari',actorId:id,expectedRevision:2,expectedOfficialRequestId:oid,settings,characterNotes:'메타 수정'};
+ assert.equal(validActorRequest(gen,'actor.generate'),true);
+ assert.equal(validActorRequest({...gen,actorId:id},'actor.generate'),false);
+ assert.equal(validActorRequest({...update,intent:'replacement'},'actor.update'),false);
+ const published={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:id,officialRequestId:oid,revision:2,settings,intent:gen.intent,characterNotes:'원래 내용'};
+ const file=actorRoot+'/'+id+'/metadata.json';
+ const read=async(pathname,query)=>(await dispatchWorkspaceRead({pathname,query,authorize:(projectId,resource)=>{
+  assert.equal(projectId,'binari');assert.equal(resource,'cinematics');
+ },openProject:async()=>({
+  listChildren:async root=>{assert.equal(root,actorRoot);return [{name:'..',kind:'directory'},{name:id,kind:'directory'}];},
+  readBytes:async path=>path===file?new TextEncoder().encode(JSON.stringify(published)):null
+ })})).json;
+ assert.deepEqual((await read(actorPath,new URLSearchParams({projectId:'binari'}))).actors,[published]);
+ await assert.rejects(read(actorPath,new URLSearchParams({projectId:'binari',item:'..'})),{status:400});
+ await admitWorkspaceMapAssembly({command:{requestType:'actor.generate',payload:gen},read:()=>assert.fail('generate must not use replica for final authority')});
+ await admitWorkspaceMapAssembly({command:{requestType:'actor.update',payload:update},read});
+ await assert.rejects(admitWorkspaceMapAssembly({command:{requestType:'actor.update',payload:{...update,expectedRevision:1}},read}),{status:409});
+});
+
+test('Actor metadata is synced as a scoped cinematics folder even before the first map exists',async()=>{
+ const {nestedCatalogScope,catalogSyncScopes}=await import('../build/folder-mcp-client.mjs');
+ const folder='cinematics/actors';
+ assert.equal(nestedCatalogScope(folder),true);
+ assert.deepEqual(catalogSyncScopes(['cinematics',folder],[],{catalogScopes:3}),[folder]);
+});

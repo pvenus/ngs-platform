@@ -1,6 +1,7 @@
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
 import {titleType,titleUpdateRoot,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,assemblyUpdateRoot,spriteUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
+import {actorTypes,actorPath,validActorRequest} from './actor-contract.mjs';
 import {mapTypes,validMapRequest} from './map-contract.mjs';
 import {assemblyTypes,validAssemblyRequest,assemblyReachable} from './assembly-contract.mjs';
 import {fileDeleteType,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
@@ -9,6 +10,7 @@ export function mapAssemblyAction(type,payload){
  if(type===titleType)return 'fileUpdateEnabled';
  if(type===fileUpdateType)return 'fileUpdateEnabled';
  if(mapTypes.includes(type))return 'mapEnabled';
+ if(actorTypes.includes(type))return 'actorEnabled';
  if(assemblyTypes.includes(type))return 'assemblyEnabled';
  if(type===fileDeleteType){
   const family=workspaceDeleteFamily(payload);
@@ -21,6 +23,7 @@ export function validWorkspaceMapAssemblyCommand(type,payload){
  if(type===titleType)return validTitleGenerate(payload);
  if(type===fileUpdateType)return validFileUpdate(payload);
  if(mapTypes.includes(type))return validMapRequest(payload,type);
+ if(actorTypes.includes(type))return validActorRequest(payload,type);
  if(assemblyTypes.includes(type))return validAssemblyRequest(payload,type);
  return type===fileDeleteType&&workspaceDeleteFamily(payload)?.valid(payload)===true;
 }
@@ -29,13 +32,21 @@ const need=(okay,status,code)=>{if(!okay)throw Object.assign(Error(code),{status
 export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=false}){
  const type=command.requestType,p=command.payload;
  need(validWorkspaceMapAssemblyCommand(type,p),400,type===titleType?'NGS_TITLE_GENERATE_PAYLOAD_INVALID':type===fileUpdateType?'NGS_FILE_UPDATE_PAYLOAD_INVALID':
-  mapTypes.includes(type)?'NGS_MAP_PAYLOAD_INVALID':assemblyTypes.includes(type)?'NGS_ASSEMBLY_PAYLOAD_INVALID':'NGS_FILE_DELETE_PAYLOAD_INVALID');
+  actorTypes.includes(type)?'NGS_ACTOR_PAYLOAD_INVALID':mapTypes.includes(type)?'NGS_MAP_PAYLOAD_INVALID':assemblyTypes.includes(type)?'NGS_ASSEMBLY_PAYLOAD_INVALID':'NGS_FILE_DELETE_PAYLOAD_INVALID');
  need(p.schemaVersion!=='ngs.assembly-generate.v4'||puzzleProofReady===true,503,'PUZZLE_CSHARP_NOT_READY');
  // Deletes are bound to an exact protected root, directory, revision and
  // producing request. Filex validates the current head under its write lock;
  // using the hosted replica as authority would reject a valid retry after sync.
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
+ if(actorTypes.includes(type)){
+  if(type===actorTypes[1]){
+   query.set('item',p.actorId);
+   const {actor}=await read(actorPath,query);
+   need(actor.revision===p.expectedRevision&&actor.officialRequestId===p.expectedOfficialRequestId,409,'ACTOR_REVISION_CONFLICT');
+  }
+  return;
+ }
  if(type===fileUpdateType&&p.target.root===assemblyUpdateRoot){
   query.set('item',p.target.path);
   const {assembly}=await read('/api/assembly-workspace',query);
