@@ -87,6 +87,7 @@ export async function openViewerMiniflareReplica({persistRoot,load=defaultLoad,v
  };
  const replica=Object.freeze({
   checkpoint:()=>json('checkpoint'),
+  committedInventory:pin=>json('committed-inventory',pin),
   atVersion:pin=>Object.freeze({head:(...args)=>at(pin,'head',args),list:(...args)=>at(pin,'list',args),get:(...args)=>getAt(pin,...args)}),
   call:(...args)=>json('call',...args),list:(...args)=>json('list',...args),head:(...args)=>json('head',...args),
   progress:()=>json('progress'),audioIndex:(...args)=>json('audioIndex',...args),

@@ -1,5 +1,6 @@
 const nativeFetch=window.fetch.bind(window), status=document.querySelector('#viewer-state');
 const connect=document.querySelector('#viewer-link'), sync=document.querySelector('#viewer-sync');
+const projectStatus=document.querySelector('#status');
 const allowRemote=new Set(['/__npcgen_session','/api/requests','/api/ngs-sync-progress']);
 const types={ready:'ngs-viewer.ready.v1',request:'ngs-viewer.request.v1',response:'ngs-viewer.response.v1'};
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -12,6 +13,8 @@ let nonce=sessionStorage.getItem(storageKey),popup,ready=false,booted=false,sync
 let reset=Promise.resolve(),sessionRetry=null;
 const sessionChanged=()=>{if(booted)window.dispatchEvent(new Event('ngs-session-changed'));};
 const startUi=async()=>{if(!booted){booted=true;await import('/local-project-page.js');}};
+const showNoProject=()=>{if(!booted&&projectStatus)projectStatus.textContent='아직 열 수 있는 프로젝트가 없어요. Space를 연결해 저장된 사본을 확인하세요.';};
+if(config.backend&&!config.committed)showNoProject();
 const pending=new Map();
 function update(text){if(status.textContent!==text)status.textContent=text;}
 function syncProgress(p){
@@ -177,6 +180,7 @@ async function refresh(){
   let installed;
   for(;;){
    const step=await local('sync/poll',{id});
+   if(modern&&step.committed)await startUi();
    if(step.state==='completed'){installed=step.result;break;}
    if(step.state==='failed')throw Error(step.error??'VIEWER_SPACE_SYNC_FAILED');
    if(step.state==='paused'){update('업데이트를 위해 로컬 동기화를 멈췄어요.');schedule();return;}

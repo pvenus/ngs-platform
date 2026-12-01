@@ -1,7 +1,7 @@
 /** Viewer owns an independent instance of the same R2/D1 replica as Local NGS. */
 import {constants,mkdirSync,lstatSync,realpathSync,rmdirSync,readFileSync,unlinkSync,writeFileSync,openSync,closeSync,fstatSync,fsyncSync,renameSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {validateMirrorManifest} from './mirror.mjs';
+import {replicaPathResource,validateMirrorManifest} from './mirror.mjs';
 import {dirname,isAbsolute,join,resolve} from 'node:path';
 import {openViewerMiniflareReplica} from './viewer-miniflare-runtime.mjs';
 import {verifyNtfsRoot} from './windows-storage.mjs';
@@ -34,6 +34,8 @@ function lock(path){
 }
 // Store only a completed, permission-scoped commit, never current R2
 // inventory. An interrupted sync can have partially published objects.
+// Legacy recovery uses a freshly authenticated grant for fixed Binari Space
+// and only the published version ledger before the new pull transfers files.
 const snapshotSchema='ngs-viewer.verified-snapshot.v1', snapshotLimit=17*1024*1024;
 function savedSnapshots(storage,replica){
  const path=join(storage,'verified-snapshot.json');
@@ -43,7 +45,27 @@ function savedSnapshots(storage,replica){
   return {version,...validateMirrorManifest({projectId,resources,files})};
  };
  const clear=()=>{try{unlinkSync(path);}catch(e){if(e?.code!=='ENOENT')throw e;}};
+ const projectHeader=/^(?:(?:projectMeta|info)\/)?project\.json$/u;
+ async function hasProject(snapshot){
+  const object=replica.atVersion(snapshot.version);
+  for(const project of snapshot.files.filter(x=>projectHeader.test(x.path))){
+   const head=await object.head(project.path);
+   if(head?.customMetadata?.sha256===project.sha256&&head.size===project.size)return true;
+  }
+  return false;
+ }
  return Object.freeze({
+  async recoverGranted({projectId,resources},signal){
+   const grants=new Set(resources);
+   const version=await replica.checkpoint();
+   if(!Number.isSafeInteger(version)||version<1)return null;
+   const rows=await replica.committedInventory(version);
+   if(!Array.isArray(rows)||rows.length>32_768)return null;
+   signal?.throwIfAborted();
+   const snapshot=normalize({projectId,resources,version,
+    files:rows.filter(row=>grants.has(replicaPathResource(row.path)))});
+   return await hasProject(snapshot)?snapshot:null;
+  },
   async read(origin){
    try{
     const info=lstatSync(path);
@@ -59,9 +81,7 @@ function savedSnapshots(storage,replica){
     if(value?.schema!==snapshotSchema||value.origin!==origin||!value.snapshot)return null;
     const snapshot=normalize(value.snapshot);
     if(snapshot.version>await replica.checkpoint())return null;
-    const project=snapshot.files.find(x=>/^(?:(?:projectMeta|info)\/)?project\.json$/u.test(x.path));
-    const head=project&&await replica.atVersion(snapshot.version).head(project.path);
-    return head?.customMetadata?.sha256===project?.sha256&&head?.size===project?.size&&head? snapshot:null;
+    return await hasProject(snapshot)?snapshot:null;
    }catch{return null;}
   },
   save(origin,value){

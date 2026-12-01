@@ -32,20 +32,22 @@ for(const committed of [false,true])test('approved Space popup relays requests a
   }
  };
  let polled=0;
+ const projectStatus={textContent:'프로젝트를 불러오고 있습니다.'};
  const window={
   fetch:async(path,params)=>{
    if(path==='/__viewer/config')return Response.json({backend:'browser',committed,spaceOrigin:space,guardKey:'f'.repeat(64)});
    if(path==='/__viewer/local-session')return Response.json({requestWritable:false});
    localWrites.push(path);assert.equal(params.headers['x-ngs-viewer-key'],'f'.repeat(64));
    if(path==='/__viewer/sync/start')return Response.json({id:'abc'},{status:202});
-   if(path==='/__viewer/sync/poll')return Response.json(++polled===1?{state:'running',jobs:[{id:'j1',path:'/api/viewer/manifest'}]}:{state:'completed',result:{files:0,changed:0,removed:0}});
-   if(path==='/__viewer/sync/reply?id=abc&job=j1')return Response.json({ok:true});
+   if(path==='/__viewer/sync/poll')return Response.json(++polled===1?{state:'running',committed:true,jobs:[{id:'j1',path:'/api/viewer/manifest'}]}:{state:'completed',result:{files:0,changed:0,removed:0}});
+   if(path==='/__viewer/sync/reply?id=abc&job=j1'){assert.equal(bootStarted,true);return Response.json({ok:true});}
    assert.equal(path,'/__viewer/sync/detach');return Response.json({ok:true});
   },
   addEventListener:(name,fn)=>events.set(name,fn),
   dispatchEvent(event){assert.equal(event.type,'ngs-session-changed');sessionChanges.push(window.fetch('/__npcgen_session').then(r=>r.json()));},
   open(url){assert.match(url,/\/viewer\/bridge#[a-f0-9]{64}\.5281$/);return bridge;},
  };
+ let bootStarted=false;
  let started;
  let done;
  const booted=new Promise(resolve=>{started=resolve;});
@@ -56,9 +58,10 @@ for(const committed of [false,true])test('approved Space popup relays requests a
   setTimeout:(cb,ms)=>ms===1000||ms===5000||ms>=20_000?0:setTimeout(cb,ms),clearTimeout,
   Request:class extends Request{constructor(input,init){super(new URL(input,local),init);}},
   sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
-  document:{querySelector:selector=>selector==='#viewer-state'?status:
-   {addEventListener:(name,fn)=>buttons.set(selector+name,fn)}},boot:started,
+  document:{querySelector:selector=>selector==='#viewer-state'?status:selector==='#status'?projectStatus:
+   {addEventListener:(name,fn)=>buttons.set(selector+name,fn)}},boot:()=>{bootStarted=true;started();},
  });
+ if(!committed)assert.match(projectStatus.textContent,/아직 열 수 있는 프로젝트가 없어요/);
  if(committed){await booted;assert.deepEqual(await (await window.fetch('/__npcgen_session')).json(),{requestWritable:false});}
  buttons.get('#viewer-linkclick')();
  const nonce=store.get('ngs-viewer.bridge-nonce.v1');

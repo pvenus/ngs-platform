@@ -2,7 +2,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {pullSpaceToP2,pullSpaceToObject,viewerFolderPaused} from './sync.mjs';
 
 /** Single serial pull loop, independent of the browser and request relay. */
-export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,categoryGapMs=30_000,sleep=delay,schedule=setTimeout,cancel=clearTimeout,onSnapshot=()=>{},onState=()=>{}}){
+export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,categoryGapMs=30_000,sleep=delay,schedule=setTimeout,cancel=clearTimeout,onSnapshot=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},onState=()=>{}}){
  let granted=null;
  let control=null,timer=null,closed=false,pending=null,paused=false,gap=null;
  const arm=()=>{
@@ -18,13 +18,14 @@ export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,c
   pending=Promise.resolve().then(async()=>{
    onState({state:'running'});
    try{
-    const result=await (replica?pullSpaceToObject:pullSpaceToP2)({mirror,replica,signal,folderMode:Boolean(replica),shouldPause:()=>paused,betweenCategories:async()=>{
+    const result=await (replica?pullSpaceToObject:pullSpaceToP2)({mirror,replica,signal,folderMode:Boolean(replica),shouldPause:()=>paused,onAuthorizedIndex,betweenCategories:async()=>{
      if(!(categoryGapMs>0)||paused)return;
      const waiting=new AbortController();gap=waiting;
      try{await sleep(categoryGapMs,undefined,{signal:AbortSignal.any([signal,waiting.signal])});}
      catch(error){if(!waiting.signal.aborted||signal.aborted)throw error;}
      finally{gap=null;}
     },onProgress:progress=>onState({state:'running',progress}),onManifest:manifest=>{
+     onManifest(manifest);
      if(granted?.some(r=>!manifest.resources.includes(r))){granted=null;onSnapshot(null);}
     },remote:async path=>{
      let response;
