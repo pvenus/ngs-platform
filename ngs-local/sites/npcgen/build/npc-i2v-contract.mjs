@@ -30,7 +30,7 @@ export function validateNpcI2v(p,project='binari'){
  const fields=['schemaVersion','projectId','npcId','name','portrait','motionPrompt'];
  if(!(keys(p,fields)||keys(p,[...fields,'seed'])&&validNpcI2vSeed(p.seed))||project!=='binari'||p.projectId!==project||
   p.schemaVersion!==npcI2vSchema||!matches(p.npcId,npcI2vId)||!text(p.name,90)||/[\r\n\t]/u.test(p.name)||
-  !npcI2vPortraitInfo(p.portrait,p.npcId)||!matches(p.portrait.sha256,hash)||
+  !keys(p.portrait,['referencePath','sha256'])||!npcI2vReferenceInfo(p.portrait.referencePath,p.npcId)||!matches(p.portrait.sha256,hash)||
   !text(p.motionPrompt,1000)||new TextEncoder().encode(p.motionPrompt).length>2000||/\bembedding:/iu.test(p.motionPrompt))
    throw Error('NGS_NPC_I2V_PAYLOAD_INVALID');
  return p;
@@ -39,11 +39,7 @@ export const npcI2vPayloadSchema={type:'object',additionalProperties:false,
  required:['schemaVersion','projectId','npcId','name','portrait','motionPrompt'],
  properties:{seed:{type:'integer',minimum:0,maximum:npcI2vSeedMax},schemaVersion:{const:npcI2vSchema},projectId:{const:'binari'},npcId:{type:'string',pattern:npcI2vId.source},
  name:{type:'string',minLength:1,maxLength:90},motionPrompt:{type:'string',minLength:1,maxLength:1000},
- portrait:{oneOf:[
-  {type:'object',additionalProperties:false,required:['referencePath','sha256'],
-   properties:{referencePath:{type:'string',pattern:npcI2vReferencePath.source},sha256:{type:'string',pattern:hash.source}}},
-  {type:'object',additionalProperties:false,required:['sourceId','direction','sha256'],
-   properties:{stage:{enum:npcI2vStages},sourceId:{type:'string',pattern:npcI2vSource.source},direction:{enum:npcI2vDirections},sha256:{type:'string',pattern:hash.source}}}
- ]}}};
+ portrait:{type:'object',additionalProperties:false,required:['referencePath','sha256'],
+  properties:{referencePath:{type:'string',pattern:npcI2vReferencePath.source},sha256:{type:'string',pattern:hash.source}}}}};
 
 export const npcI2vResultRef=(npcId,oid)=>'binari/npcs/'+npcId+'/i2v-animations/'+oid+'/metadata.json';
