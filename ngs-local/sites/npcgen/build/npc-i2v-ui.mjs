@@ -1,6 +1,6 @@
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-import {npcI2vType,npcI2vSchema,npcI2vDirections,npcI2vSource,npcI2vStages,npcI2vSeedMax,validateNpcI2v} from './npc-i2v-contract.mjs';
+import {npcI2vType,npcI2vSchema,npcI2vDirections,npcI2vSource,npcI2vStages,npcI2vSeedMax,npcI2vReferenceInfo,validateNpcI2v} from './npc-i2v-contract.mjs';
 
 // Six bytes fit exactly in a JavaScript integer and avoid modulo bias.
 export function randomNpcI2vSeed(crypto=globalThis.crypto){
@@ -22,7 +22,7 @@ export function npcI2vPortraitChoices(data){
   if(!groups.has(sourceId))groups.set(sourceId,{id:sourceId,name:row.portraitName??sourceId,variants:new Map()});
   const group=groups.get(sourceId);
   if(!group.variants.has(stage))group.variants.set(stage,new Map());
-  group.variants.get(stage).set(direction,{sourceId,direction,stage,sha256:row.sha256});
+  group.variants.get(stage).set(direction,{sourceId,direction,stage,sha256:row.sha256,referencePath:row.referencePath});
  }
  return groups;
 }
@@ -101,7 +101,10 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(send.disabled)return;
    try{
-    const payload=validateNpcI2v({schemaVersion:npcI2vSchema,projectId:'binari',npcId:data.npc.id,name:name.value.trim(),portrait:directions()?.get(dir.value),motionPrompt:prompt.value.trim(),seed:seed.valueAsNumber});
+    const pin=directions()?.get(dir.value);
+    const portrait=pin&&{referencePath:pin.referencePath,sha256:pin.sha256};
+    if(!npcI2vReferenceInfo(portrait?.referencePath,data.npc.id))throw Error('NGS_NPC_I2V_PAYLOAD_INVALID');
+    const payload=validateNpcI2v({schemaVersion:npcI2vSchema,projectId:'binari',npcId:data.npc.id,name:name.value.trim(),portrait,motionPrompt:prompt.value.trim(),seed:seed.valueAsNumber});
     send.disabled=true;const v=await intake.send(()=>payload);
     if(v){status.textContent='생성 요청을 접수했어요. 게시되면 갱신으로 확인할 수 있어요.';send.textContent='접수 완료';intake=createNpcOneStopIntake(submit,{requestType:npcI2vType});}
     else send.disabled=false;

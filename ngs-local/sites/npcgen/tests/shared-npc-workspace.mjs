@@ -403,7 +403,7 @@ test('NPC I2V gallery reads only published result pairs and serves the exact MP4
  const clip=Buffer.from('0000ftypfixture-video-mp4-bytes');
  const file=id=>prefix+'i2v-animations/'+id+'/';
  const meta={schemaVersion:'ngs.npc-animation-i2v-result.v1',projectId:'binari',npcId:npc,officialRequestId:oid,
-  name:'서진 시안',portrait:{sourceId:'named-combat',direction:'ne',sha256:'b'.repeat(64)},motionPrompt:'Same prompt.\nSecond line.',
+  name:'서진 시안',portrait:{referencePath:'npcs/'+npc+'/assets/portraits/production/combat/ne/quarter.png',sha256:'b'.repeat(64)},motionPrompt:'Same prompt.\nSecond line.',
   mimeType:'video/mp4',bytes:clip.length,sha256:sha(clip),publishedAt:'2026-12-01T06:00:00Z'};
  const files=new Map(initial);
  files.set(file(oid)+'metadata.json',json(meta));files.set(file(oid)+'video.mp4',clip);
@@ -412,6 +412,7 @@ test('NPC I2V gallery reads only published result pairs and serves the exact MP4
   listFiles:async root=>[...files.keys()].filter(k=>k.startsWith(root+'/')).map(path=>({path}))});
  const result=await npcWorkspaceRead({openProject,authorize:()=>{},query:path({npcId:npc})});
  assert.deepEqual(result.json.i2vAnimations.map(x=>[x.id,x.motionPrompt,x.directionLabel]),[[oid,meta.motionPrompt,'북동']]);
+ assert.equal(result.json.i2vAnimations[0].portrait.stage,'quarter');
  const v=await npcWorkspaceRead({openProject,authorize:()=>{},query:path({npcId:npc,media:'i2v-video/'+oid,sha256:sha(clip)})});
  assert.equal(v.mime,'video/mp4');assert.deepEqual(v.bytes,clip);
 });

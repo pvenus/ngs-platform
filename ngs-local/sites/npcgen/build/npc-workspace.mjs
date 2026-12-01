@@ -1,4 +1,4 @@
-import {npcI2vResultId,npcI2vDirections,npcI2vSource} from './npc-i2v-contract.mjs';
+import {npcI2vResultId,npcI2vPortraitInfo} from './npc-i2v-contract.mjs';
 /** Shared NPC presentation from exact roster, category, and typed media records. */
 import {validAnimationPortraitPin} from './npc-motion-selection.mjs';
 import {readReplicaObject,hashReplicaBytes} from './workspace-read-storage.mjs';
@@ -366,11 +366,12 @@ const i2vRoot=npc=>'npcs/'+npc.id+'/i2v-animations/';
 async function i2vItem(project,npc,key){
  if(!npcI2vResultId.test(key))return null;
  const root=i2vRoot(npc)+key+'/',row=await readReplicaObject(project,root+'metadata.json');
+ const portrait=npcI2vPortraitInfo(row?.portrait,npc.id);
  if(row?.schemaVersion!=='ngs.npc-animation-i2v-result.v1'||row.officialRequestId!==key||row.npcId!==npc.id||
     row.projectId!=='binari'||!hash(row.sha256)||row.mimeType!=='video/mp4'||!Number.isSafeInteger(row.bytes)||row.bytes<24||row.bytes>mediaLimit||
-    !npcI2vDirections.includes(row.portrait?.direction)||!npcI2vSource.test(row.portrait?.sourceId??'')||!hash(row.portrait?.sha256)||
+    !portrait||!hash(row.portrait?.sha256)||
     typeof row.name!=='string'||typeof row.motionPrompt!=='string'||typeof row.publishedAt!=='string')return null;
- return {row,video:{asset:row.sha256+'.mp4',path:root+'video.mp4',ext:'.mp4'}};
+ return {row,portrait,video:{asset:row.sha256+'.mp4',path:root+'video.mp4',ext:'.mp4'}};
 }
 async function i2vCatalog(project,npc,markPartial){
  const root=i2vRoot(npc);let listing;
@@ -384,10 +385,10 @@ async function i2vCatalog(project,npc,markPartial){
  const rows=(await sequenceMap(keys,async key=>{
   const item=await i2vItem(project,npc,key);
   if(!item||!files.has(item.video.path)){markPartial();return null;}
-  const {row,video}=item;
-  const label=eightSourcePicture(npc,row.portrait.sourceId)?.name??row.portrait.sourceId;
-  return {id:key,npcId:npc.id,name:row.name,motionPrompt:row.motionPrompt,portrait:row.portrait,publishedAt:row.publishedAt,...(Number.isSafeInteger(row.seed)&&row.seed>=0&&row.seed<2**48?{seed:row.seed}:{}),
-    sha256:row.sha256,sourceLabel:label,directionLabel:i2vDirections[row.portrait.direction],url:url(npc.id,'i2v-video/'+key,video)};
+  const {row,video,portrait}=item;
+  const label=eightSourcePicture(npc,portrait.sourceId)?.name??portrait.sourceId;
+  return {id:key,npcId:npc.id,name:row.name,motionPrompt:row.motionPrompt,portrait:{...row.portrait,...portrait},publishedAt:row.publishedAt,...(Number.isSafeInteger(row.seed)&&row.seed>=0&&row.seed<2**48?{seed:row.seed}:{}),
+    sha256:row.sha256,sourceLabel:label,directionLabel:i2vDirections[portrait.direction],url:url(npc.id,'i2v-video/'+key,video)};
  })).filter(Boolean);
  return rows.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
 }
@@ -447,7 +448,7 @@ async function detail(project,npc,markPartial){
      const binding=productionPicture(npc,key,d,stage);
      if(!materialized(binding))continue;
      const locator=['portrait-production',key,d,stage].join('/');
-     i2vPortraits.push({id:locator,sourceId:source.id,stage,portraitName:source.name,direction:d,referenceType:ref,
+     i2vPortraits.push({id:locator,sourceId:source.id,referencePath:binding.path,stage,portraitName:source.name,direction:d,referenceType:ref,
       sha256:binding.asset.slice(0,-4),width:binding.width,height:binding.height,url:url(np,locator,binding)});
     }
    }
@@ -473,7 +474,7 @@ async function detail(project,npc,markPartial){
    const binding=expansionPicture(npc,source.id,d,stage,group);
    if(!materialized(binding)){complete=false;continue;}
    const locator=['portrait-expansion',source.id,d,stage].join('/');
-   expanded.push({id:locator,label:source.name,posePreset:pos,portraitName:source.name,
+   expanded.push({id:locator,referencePath:binding.path,label:source.name,posePreset:pos,portraitName:source.name,
     referenceType:ref,direction:d,production:true,expansion:true,sha256:binding.asset.slice(0,-4),width:binding.width,height:binding.height,url:url(np,locator,binding)});
   }
   portraitExpansionStates.push({sourceId:source.id,sourceSha256:group.sourceSha256,officialRequestId:group.officialRequestId,complete});
