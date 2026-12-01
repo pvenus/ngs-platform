@@ -19,7 +19,7 @@ const fail=(status,error)=>Response.json({error},{status});
 const maxResponse=24*1024*1024;
 const encoder=new TextEncoder();
 
-const folder=/^(?:[a-z][a-z0-9-]{0,63}|projectMeta|(?:concept|npcs|motion-presets|props)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:@root|actors|assemblies|backgrounds|maps|meta|scene-index|sources|results|sequences|scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})))$/u;
+const folder=/^(?:[a-z][a-z0-9-]{0,63}|projectMeta|(?:concept|npcs|motion-presets|props)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:@root|actors|assemblies|backgrounds|maps|stories|meta|scene-index|sources|results|sequences|scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})))$/u;
 function validManifestQuery(q){
  if(!q.size)return true; // old browser clients
  const canonical=q.get('projectMeta')==='1',extra=canonical?1:0;
@@ -96,7 +96,7 @@ export async function relayFetch(spec,request=fetch){
   const session=await response.json();
   if(!session||session.backend!=='space'||session.state!=='authenticated'||
     typeof session.csrfToken!=='string'||typeof session.contextId!=='string')return fail(503,'VIEWER_SPACE_SESSION_UNAVAILABLE');
-  if(spec.workspaceProtocol!==5)delete session.actorEnabled;
+  if(spec.workspaceProtocol!==5){delete session.actorEnabled;delete session.storyEnabled;}
   if(![4,5].includes(spec.workspaceProtocol)){delete session.motionFolderDeleteEnabled;delete session.uiFolderDeleteEnabled;delete session.titleFolderDeleteEnabled;}
   return Response.json({...session,csrfToken:csrfPlaceholder,contextId:contextPlaceholder},{status:response.status});
  }

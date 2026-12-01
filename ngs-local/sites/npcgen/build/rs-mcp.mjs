@@ -3,6 +3,7 @@ import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot} from './file-update-envelope.mjs';
+import {storyTypes} from './story-contract.mjs';
 import {actorTypes} from './actor-contract.mjs';
 import {assemblyTypes} from './assembly-contract.mjs';
 // Accept the reference-rendered spirit-v2 pipeline as well as frozen spirit-v1 queue rows.
@@ -30,8 +31,8 @@ import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admissi
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
-const workspaceMutations=new Set([...mapTypes,...assemblyTypes,...actorTypes,fileUpdateType]);
-const kinds=new Set([npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+const workspaceMutations=new Set([...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileUpdateType]);
+const kinds=new Set([npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -40,6 +41,7 @@ const falseReceipt=()=>Error('NGS_RS_RECEIPT_UNCONFIRMED');
 const localUnavailable=()=>Error('NGS_RS_MCP_UNAVAILABLE');
 const invalid=()=>Error('NGS_REQUEST_QUEUE_RESPONSE_INVALID');
 const definitive=new Map([
+ ['NGS_STORY_PAYLOAD_INVALID',400],['STORY_REVISION_CONFLICT',409],
  ['NGS_ACTOR_PAYLOAD_INVALID',400],['ACTOR_REVISION_CONFLICT',409],
  ['NGS_NPC_SPRITESHEET_PAYLOAD_INVALID',400],['NGS_NPC_SPRITESHEET_FRAME_REDRAW_INVALID',400],
  ['NGS_NPC_I2V_UNAVAILABLE',503],['NGS_NPC_I2V_PAYLOAD_INVALID',400],

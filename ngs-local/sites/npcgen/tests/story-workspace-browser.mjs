@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {accessSync,createReadStream} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+
+const chrome=process.env.CHROME_BIN;
+function available(){try{accessSync(chrome);return true;}catch{return false;}}
+test('Story UI queues a free-standing draft, edits speech separately from presentation, and assembles published resources',{skip:!available()},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'story-workspace-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset="utf-8"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
+ <script type="module">
+ import {sha256Hex} from '/browser-sha256.mjs';
+ import {mountStoryWorkspace} from '/story-workspace-ui.mjs';
+ const get=id=>document.getElementById(id),check=(ok,label)=>{if(!ok)throw Error(label);};
+ const wait=async f=>{for(let i=0;i<60;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
+ const id='request.official.'+'a'.repeat(64),actorId='request.official.'+'b'.repeat(64),sha='7'.repeat(64),voiceId='request.official.'+'d'.repeat(64),cinematicId='request.official.'+'e'.repeat(64);
+ const script={roles:[{id:'hero',label:'주인공',description:'굿터의 방문객'}],beats:[
+  {id:'begin',kind:'cinematic',roleId:null,text:'',direction:'굿터의 깃발 클로즈업'},
+  {id:'speak',kind:'dialogue',roleId:'hero',text:'북이 울린다.',direction:'차분하게'},
+ ]};
+ const row={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,
+  title:'굿터',intent:'대사와 지문을 나누어 작성',script,bindings:{actors:[],cinematics:[],tts:[]}};
+ const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId,officialRequestId:actorId,revision:1,
+  settings:{name:'서진',npcId:'npc.seojin',tts:null,motions:[]},intent:'입장',characterNotes:'모자와 도포'};
+ const lineTextSha256=await sha256Hex(new TextEncoder().encode(script.beats[1].text));
+ const sent=[];
+ let handle;
+ const mount=async assembly=>{handle?.abort();handle=new AbortController();await mountStoryWorkspace({
+  items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:({item})=>'#'+item,
+  request:async path=>path.startsWith('/api/story-workspace')?{stories:[row]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:
+   path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
+   {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256}]},
+  submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
+ });};
+ const click=(root,caption)=>[...root.querySelectorAll('button')].find(b=>b.textContent===caption).click();
+ const set=(node,value,event='input')=>{node.value=value;node.dispatchEvent(new Event(event,{bubbles:true}));};
+ const dialog=()=>document.querySelector('dialog[open]');
+ try {
+  await mount(false);
+  get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
+  set(dialog().querySelector('input'),'굿판 A');set(dialog().querySelector('textarea'),'첫 장면과 대사 작성');
+  click(dialog(),'생성 요청 보내기');
+  check(await wait(()=>sent.length===1&&!dialog()),'generate not submitted');
+  check(sent[0].requestType==='story.generate'&&Object.keys(sent[0].payload).length===4,'generate unexpectedly requires Actor');
+  click(get('detail'),'대본 메타 수정');
+  const boxes=dialog().querySelectorAll('textarea');
+  set(boxes[2],'낭독할 문장.');set(boxes[3],'긴장한 낮은 목소리');
+  click(dialog(),'수정 요청 보내기');
+  check(await wait(()=>sent.length===2&&!dialog()),'edit not submitted');
+  check(sent[1].payload.expectedRevision===1&&sent[1].payload.script.beats[1].text==='낭독할 문장.'&&sent[1].payload.script.beats[1].direction==='긴장한 낮은 목소리','speech/direction mixed');
+  await mount(true);click(get('detail'),'연결 수정');
+  check(await wait(()=>dialog()?.querySelectorAll('select').length===3),'resources not offered');
+  const [actors,clips,tts]=dialog().querySelectorAll('select');
+  set(actors,actorId,'change');set(clips,cinematicId,'change');set(tts,voiceId+'#'+sha,'change');
+  click(dialog(),'수정 요청 보내기');
+  check(await wait(()=>sent.length===3&&!dialog()),'assembly not submitted');
+  check(sent[2].payload.bindings.actors[0].actorId===actorId&&sent[2].payload.bindings.cinematics[0].cinematicId===cinematicId&&sent[2].payload.bindings.tts[0].sha256===sha,'assembly failed to preserve explicit pins');
+  check(JSON.stringify(sent[2].payload.script)===JSON.stringify(script),'assembly rewrote script');
+  get('result').textContent='PASS';
+ }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
+ </script>`;
+ const server=createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+  if(!/^\/[a-z0-9-]+\.mjs$/.test(path))return res.writeHead(404).end();
+  res.setHeader('Content-Type','text/javascript; charset=utf-8');
+  createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const {stdout}=await promisify(execFile)(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run',
+  '--user-data-dir='+profile,'--virtual-time-budget=6000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:25000});
+ assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+});

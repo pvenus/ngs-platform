@@ -33,6 +33,8 @@ import cinematicContract from "../ngs-local/sites/npcgen/build/cinematic-contrac
 import propWorkspace from "../ngs-local/sites/npcgen/build/prop-workspace-ui.mjs?raw";
 import propContract from "../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs?raw";
 import workspace from "../ngs-local/sites/npcgen/build/local-npc-workspace-ui.mjs?raw";
+import storyContract from "../ngs-local/sites/npcgen/build/story-contract.mjs?raw";
+import storyWorkspace from "../ngs-local/sites/npcgen/build/story-workspace-ui.mjs?raw";
 import actorContract from "../ngs-local/sites/npcgen/build/actor-contract.mjs?raw";
 import actorWorkspace from "../ngs-local/sites/npcgen/build/actor-workspace-ui.mjs?raw";
 import npcSpritesheetUI from "../ngs-local/sites/npcgen/build/npc-spritesheet-ui.mjs?raw";
@@ -93,6 +95,8 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/prop-workspace-ui.mjs",{type:javascript,body:propWorkspace}],
  ["/prop-workspace-contract.mjs",{type:javascript,body:propContract}],
  ["/local-npc-workspace-ui.mjs", {type: javascript, body: workspace}],
+ ["/story-contract.mjs", {type: javascript, body: storyContract}],
+ ["/story-workspace-ui.mjs", {type: javascript, body: storyWorkspace}],
  ["/actor-contract.mjs", {type: javascript, body: actorContract}],
  ["/actor-workspace-ui.mjs", {type: javascript, body: actorWorkspace}],
  ["/npc-spritesheet-ui.mjs", {type: javascript, body: npcSpritesheetUI}],

@@ -96,7 +96,7 @@ test('ungranted visitors cannot run storage reads, and files outside selected as
  ])assert.equal((await spaceWorkspaceReadResponse(request(string),space,{authorize:async()=>true})).status,404);
 });
 test('one registry declares workspace routes and the view cannot import either storage engine',()=>{
- assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor'});
+ assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor','/api/story-workspace':'story'});
  for(const path of ['project-workspace-view','workspace-read-storage','workspace-read-registry']){
   const source=readFileSync(new URL('../ngs-local/sites/npcgen/build/'+path+'.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(source,/(?:from ['"](?:node:fs|node:path|cloudflare:workers)|\b(?:process\.env|R2Bucket|D1Database)\b)/);
@@ -205,4 +205,21 @@ test('published Actor metadata has identical Local and Space rows with the cinem
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),local.json);
  assert.deepEqual(local.json.actors,[row]);
+});
+
+test('published Story metadata and the byte-accurate speech pin match on Local and Space',async t=>{
+ const {root,space,add}=fixture(t);
+ const row={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:official,officialRequestId:official,
+  revision:1,title:'굿터',intent:'첫 장면',script:{roles:[{id:'lead',label:'주인공',description:'처음 온 사람'}],beats:[
+   {id:'first',kind:'dialogue',roleId:'lead',text:'보이십니까?',direction:'낮고 침착하게'}]},bindings:{actors:[],cinematics:[],tts:[]}};
+ const body=Buffer.from(JSON.stringify(row,null,2)+'\n');
+ add('cinematics/stories/'+official+'/metadata.json',body);
+ const pathname='/api/story-workspace',query=new URLSearchParams({projectId:'binari',item:official});
+ const local=await dispatchWorkspaceRead({pathname,query,authorize:()=>{},openProject:id=>openLocalWorkspaceProject(root,id)});
+ const response=await spaceWorkspaceReadResponse(new Request('https://fixture.invalid'+pathname+'?'+query,{
+  headers:{'oai-authenticated-user-id':'fixture','oai-authenticated-user-email':'fixture@example.invalid'}
+ }),space,{authorize:async(_user,project,resource)=>project==='binari'&&resource==='cinematics'});
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),local.json);
+ assert.deepEqual(local.json,{story:row,sha256:hash(body)});
 });

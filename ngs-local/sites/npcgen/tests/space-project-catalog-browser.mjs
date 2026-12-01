@@ -530,7 +530,7 @@ test('category rail switches menus in place and deep links select the matching g
  const n=app.calls.length;
  rail.children[0].fire('click');
  assert.equal(selected(),'제작');
- assert.deepEqual(labels(),['조립 플레이','맵 제작','타이틀 제작','Actor 제작']);
+ assert.deepEqual(labels(),['조립 플레이','맵 제작','타이틀 제작','Actor 제작','스토리 조립']);
  assert.equal(app.calls.length,n);
  rail.children[1].fire('click');
  assert.deepEqual(labels(),resources);

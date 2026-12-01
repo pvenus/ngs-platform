@@ -89,7 +89,7 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
   const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
   if(!canonical&&!wasCanonical){
    const independentlyGranted=Number(catalogScopes)>=3&&root==='cinematics'?
-    ['maps','assemblies','actors'].filter(name=>[...source,...destination].includes('cinematics/'+name+(name==='actors'?'':'/meta'))):[];
+    ['maps','assemblies','actors','stories'].filter(name=>[...source,...destination].includes('cinematics/'+name+(['actors','stories'].includes(name)?'':'/meta'))):[];
    combined=combined.filter(folder=>!under(folder,root)||folder===root&&!independentlyGranted.length||
     independentlyGranted.some(name=>under(folder,'cinematics/'+name)));
   }else if(!canonical||!(typeof level==='number'?Number(catalogScopes)>=level:catalogScopes||level==='motion'&&motionPresetScopes)){
