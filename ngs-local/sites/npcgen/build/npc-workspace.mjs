@@ -1,4 +1,4 @@
-import {npcSpriteId,npcSpriteDirections,validNpcSpriteResult} from './npc-spritesheet-contract.mjs';
+import {npcSpriteId,npcSpriteDirections,validNpcSpriteResult,npcSpriteFrameIndex} from './npc-spritesheet-contract.mjs';
 import {npcI2vResultId,npcI2vPortraitInfo,npcI2vFps,npcI2vSteps,npcI2vFrameCounts} from './npc-i2v-contract.mjs';
 /** Shared NPC presentation from exact roster, category, and typed media records. */
 import {validAnimationPortraitPin} from './npc-motion-selection.mjs';
@@ -116,7 +116,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v14';
+const detailCacheView='npc-workspace.native-dynamic.v15';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -466,8 +466,14 @@ async function spriteCatalog(project,npc,markPartial){
  const items=[...new Set(candidates)].map(key=>key.split('/')).sort(([ak,ad],[bk,bd])=>ak.localeCompare(bk)||npcSpriteDirections.indexOf(ad)-npcSpriteDirections.indexOf(bd));
  const parsed=await sequenceMap(items,async ([key,direction])=>{
   const item=await spriteItem(project,npc,key,direction);
-  if(!item||Object.values(item.artifacts).some(x=>x.frames?x.frames.some(f=>!files.has(f.binding.path)):!files.has(x.binding.path))){markPartial();return null;}
-  return [key,direction,item];
+  if(!item){markPartial();return null;}
+  const artifacts=Object.fromEntries(Object.entries(item.artifacts).filter(([,x])=>{
+   const present=x.frames?x.frames.every(f=>files.has(f.binding.path)):files.has(x.binding.path);
+   if(!present)markPartial();
+   return present;
+  }));
+  const variants=Object.keys(artifacts);
+  return variants.length?[key,direction,{row:{...item.row,variants},artifacts}]:null;
  });
  const groups=new Map(),invalid=new Set();
  for(const found of parsed.filter(Boolean)){
@@ -631,7 +637,7 @@ async function media(project,npc,locator,sha256,mediaCache=false){
   const item=await spriteItem(project,npc,pos,a);
   if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].binding;
  }
- if(kind==='sprite-frame'&&fields.length===5&&/^(?:[0-9]|1[01])$/.test(c)){
+ if(kind==='sprite-frame'&&fields.length===5&&npcSpriteFrameIndex.test(c)){
   const item=await spriteItem(project,npc,pos,a);
   if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].frames?.[Number(c)]?.binding;
  }

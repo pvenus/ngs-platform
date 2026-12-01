@@ -2,7 +2,7 @@ import {fileUpdateType,fileUpdateSchema,spriteUpdateRoot,validFileUpdate} from '
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
+import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest,validNpcSpriteFrameGeometry,validNpcSpriteSourceSize} from './npc-spritesheet-contract.mjs';
 
 const labels={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
 const grid=['nw','n','ne','w',null,'e','sw','s','se'];
@@ -28,16 +28,25 @@ export function spritePortraitChoices(data){
  return (data.eightWayReferences??[]).filter(row=>typeof row.id==='string'&&npcSpritePortrait.test(row.id)&&available.get(row.id)?.size===6);
 }
 
+export function npcSpriteRosterRows(data){
+ return (data?.spriteAnimations??[]).filter(row=>typeof row.id==='string'&&npcSpriteId.test(row.id)&&
+  typeof row.name==='string'&&row.name.trim()&&Array.isArray(row.variants)&&Array.isArray(row.directions)).flatMap(row=>
+   npcSpriteVariants.filter(variant=>row.variants.includes(variant)).map(variant=>{
+    const directions=row.directions.filter(d=>d?.artifacts?.[variant]).map(d=>({direction:d.direction,sheet:d.artifacts[variant]}));
+    return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+variantLabels[variant],directions};
+   }).filter(entry=>entry.directions.length));
+}
+
 export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest,selection}={}){
  const doc=panel.ownerDocument,local=new AbortController(),life=AbortSignal.any([signal,local.signal]);
  const node=(tag,cls,value)=>{const el=doc.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;};
  const button=(cls,title)=>{const b=node('button',cls,title);b.type='button';return b;};
  const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{kind:'npc-spritesheet'});
  const owner=node('section','npc-animation-catalog-detail');owner.id='npc-spritesheet-catalog-detail';viewer.append(owner);
- let dialog=null,preview=null,reading=false,selectedVariant;
+ let dialog=null,preview=null,reading=false;
  let availableData=data;
- const choices=d=>(d.spriteAnimations??[]).filter(row=>typeof row.id==='string'&&npcSpriteId.test(row.id)&&typeof row.name==='string'&&row.name.trim()&&Array.isArray(row.variants)&&row.variants.length).map(row=>({...row,title:row.name}));
- let roster=choices(data),current=roster.find(row=>row.id===selection?.selectedSprite)??roster[0];
+ let roster=npcSpriteRosterRows(data),current=roster.find(row=>row.key===selection?.selectedSprite)
+  ??roster.find(row=>row.id===selection?.selectedSprite)??roster[0];
  const links=new Map(),create=typeof submit==='function'&&data.projectId==='binari'?button('','+'):null;
  const status=node('p','meta');status.setAttribute('role','status');panel.append(status);
  const layout=mountCatalogRosterLayout({items:rows,tools,signal:life,modalOwner:panel,onChange:draw,
@@ -46,10 +55,10 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
  });
  function draw(){
   links.clear();
-  const visible=layout.page(searchCatalogRoster(roster,layout.query,['title','portraitLabel']),current?.id);
+  const visible=layout.page(searchCatalogRoster(roster,layout.query,['title','portraitLabel']),current?.key);
   layout.replace(visible.length?visible.map(row=>{
-   const {entry,link}=layout.row({id:row.id,title:row.title,subtitle:[row.portraitLabel,row.directions.length+'/8 방향'].filter(Boolean).join(' · '),current:row===current,href:'#'+owner.id});
-   link.classList.add('cinematic-animation-select');entry.classList.add('cinematic-version');link.setAttribute('aria-controls',owner.id);links.set(row.id,link);
+   const {entry,link}=layout.row({id:row.key,title:row.title,subtitle:[row.portraitLabel,row.directions.length+'/8 방향'].filter(Boolean).join(' · '),current:row===current,href:'#'+owner.id});
+   link.classList.add('cinematic-animation-select');entry.classList.add('cinematic-version');link.setAttribute('aria-controls',owner.id);links.set(row.key,link);
    link.addEventListener('click',event=>{
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();if(row!==current)show(row);
@@ -59,36 +68,29 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
  }
  function show(row,{keepPreview=false}={}){
   if(!keepPreview&&preview?.open)preview.close();
-  current=row;for(const [id,link] of links)setCatalogRosterCurrent(link,id===row?.id);
-  if(selection)selection.selectedSprite=row?.id;
+  current=row;for(const [id,link] of links)setCatalogRosterCurrent(link,id===row?.key);
+  if(selection)selection.selectedSprite=row?.key;
   if(!row){owner.replaceChildren(node('p','meta','왼쪽 목록에서 SpriteSheet를 선택하세요.'));return;}
-  selectedVariant=row.variants.includes(selectedVariant)?selectedVariant:row.variants[0];
-  const heading=node('div','prop-panel-heading cinematic-preview-heading'),select=node('select','npc-portrait-reference');
-  select.setAttribute('aria-label','SpriteSheet 결과 형식');
-  for(const variant of row.variants){const o=node('option','',variantLabels[variant]);o.value=variant;select.append(o);}
-  select.value=selectedVariant;heading.append(node('h4','npc-media-heading',row.name),select);
+  const heading=node('div','prop-panel-heading cinematic-preview-heading');
+  heading.append(node('h4','npc-media-heading',row.title));
   const compass=node('div','npc-portrait-compass npc-spritesheet-compass');
   compass.setAttribute('role','group');compass.setAttribute('aria-label','8방향 SpriteSheet');
   const notes=node('details','npc-i2v-metadata');notes.append(node('summary','','동작 요청 사항'),node('p','npc-i2v-prompt',row.motionPrompt));
   owner.replaceChildren(heading,node('p','meta',row.portraitLabel+' · '+row.directions.length+'/8 방향 게시'),compass,notes);
-  function paint(){
-   compass.replaceChildren(...grid.map(direction=>{
+  compass.replaceChildren(...grid.map(direction=>{
     if(!direction)return node('div','npc-spritesheet-compass-center');
-    const d=row.directions.find(value=>value.direction===direction),sheet=d?.artifacts?.[select.value],url=sheet&&sheetUrl(sheet.frames?.[0]?.url??sheet.url,data.npc.id,row.id,direction,select.value,sheet.frames?0:null);
+    const d=row.directions.find(value=>value.direction===direction),sheet=d?.sheet,url=sheet&&sheetUrl(sheet.frames?.[0]?.url??sheet.url,data.npc.id,row.id,direction,row.variant,sheet.frames?0:null);
     const label=labels[direction],tile=node('figure','npc-portrait-card npc-portrait-direction npc-spritesheet-tile');
     tile.dataset.direction=direction;const art=node('div','npc-portrait-art'),caption=node('figcaption','',label);
     if(url){
-     const image=node('img');image.src=url;image.alt=[row.title,label,variantLabels[select.value]].join(' · ');image.loading='lazy';image.decoding='async';
+     const image=node('img');image.src=url;image.alt=[row.title,label].join(' · ');image.loading='lazy';image.decoding='async';
      const open=button('npc-spritesheet-open');open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-label',image.alt+' 자세히 보기');const first=node('span','npc-spritesheet-first');
      first.style.aspectRatio=String(sheet.frames?sheet.width:sheet.width/sheet.columns)+' / '+String(sheet.frames?sheet.height:sheet.height/sheet.rows);
      image.style.width=((sheet.frames?1:sheet.columns)*100)+'%';first.append(image);open.append(first);
-     open.addEventListener('click',()=>openPreview(open,sheet,url,image.alt,{rowId:row.id,direction,variant:select.value}),{signal:life});art.append(open);
+     open.addEventListener('click',()=>openPreview(open,sheet,url,image.alt,{rowId:row.id,direction,variant:row.variant}),{signal:life});art.append(open);
     }else art.append(node('span','meta','미게시'));
     tile.append(art,caption);return tile;
    }));
-  }
-  select.addEventListener('change',()=>{selectedVariant=select.value;paint();},{signal:life});
-  paint();
  }
  function openPreview(trigger,sheet,url,title,target){
   if(preview)return;
@@ -130,20 +132,21 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   const state=node('p','meta','시트를 불러오는 중입니다.'),index=node('span','meta'),strip=node('div','npc-spritesheet-frames');
   state.setAttribute('role','status');strip.setAttribute('role','group');strip.setAttribute('aria-label','프레임 선택');
   const shifts=Array.from({length:sheet.frameCount},()=>({x:0,y:0}));
-  const editable=typeof submit==='function'&&separate&&[9,12].includes(sheet.frameCount)&&w===448&&[352,448].includes(h);
+  const editable=typeof submit==='function'&&separate&&validNpcSpriteFrameGeometry(sheet);
   let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,revision=0,savedRevision=0,pending=null;
   const accepted=new Set();
   const locked=()=>saving||pending!==null||accepted.has(frame);
   function syncSave(){save.disabled=!ready||!editable||saving||accepted.has(frame)||(pending?pending.frame!==frame:!shifts[frame].x&&!shifts[frame].y);}
   preview.notice=latest=>{
-   const nextSheet=latest.find(row=>row.id===target.rowId)?.directions.find(d=>d.direction===target.direction)?.artifacts?.[target.variant];
+   const nextSheet=latest.find(row=>row.key===target.rowId+'/'+target.variant)?.directions.find(d=>d.direction===target.direction)?.sheet;
    if(!separate||!nextSheet?.frames?.some((f,i)=>f.editBasis.revision!==sheet.frames[i].editBasis.revision))return;
    pause();syncSave();
    state.textContent='게시본이 갱신됐습니다. 닫고 다시 열면 최신 시트를 볼 수 있어요.';
   };
   const thumbs=shifts.map((_,i)=>{
    const b=button('npc-spritesheet-frame-choice','');b.setAttribute('aria-label',(i+1)+'번 프레임');
-   const thumb=node('canvas');thumb.width=72;thumb.height=Math.round(72*h/w);
+   const thumb=node('canvas'),scale=72/Math.max(w,h);
+   thumb.width=Math.max(1,Math.round(w*scale));thumb.height=Math.max(1,Math.round(h*scale));
    b.append(thumb,node('span','',String(i+1)));strip.append(b);
    on(b,'click',()=>{pause();frame=i;draw();});return {b,thumb};
   });
@@ -247,7 +250,8 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   if(separate)on(download,'click',()=>{download.href=images[frame].src;download.download='frame-'+(frame+1)+'.png';});
   const actions=node('div','npc-one-stop-actions');actions.append(prev,play,next,reset,save,download,close);
   modal.setAttribute('aria-label',title+' 상세 편집');
-  modal.append(node('h3','',title),node('p','meta',sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps · 200%'),viewport,index,strip,state,actions);
+  const actualSize='프레임 '+w+'×'+h+'px',sourceSize=validNpcSpriteSourceSize(sheet.sourceWidth,sheet.sourceHeight)?'원본 '+sheet.sourceWidth+'×'+sheet.sourceHeight+'px · ':'';
+  modal.append(node('h3','',title),node('p','meta',sourceSize+actualSize+' · '+sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps · 200%'),viewport,index,strip,state,actions);
   panel.append(modal);for(const [i,picture] of images.entries())picture.src=separate?sheetUrl(sheet.frames[i].url,data.npc.id,target.rowId,target.direction,target.variant,i):url;
   modal.addEventListener('close',()=>{pause();closed.abort();preview=null;modal.remove();if(trigger.isConnected)trigger.focus();},{once:true});
   modal.showModal();canvas.focus();
@@ -294,22 +298,27 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   });
   const actions=node('div','npc-one-stop-actions');actions.append(cancel,send);
   form.append(field('이름',name),field('방향 포트레이트',portrait),results,field('동작 요청 사항',prompt),
-   promptLimit,node('p','meta','방향당 12프레임 · 4열×3행 · 4:3 시트 · 칸당 448×448px'),node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
+   promptLimit,node('p','meta','방향당 16프레임 · 4열×4행 · 생성된 프레임 크기 유지'),node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
   modal.append(node('h3','','SpriteSheet 신규 생성'),form);panel.append(modal);
   modal.addEventListener('close',()=>{dialog=null;modal.remove();if(create?.isConnected)create.focus();},{once:true});
   modal.showModal();name.focus();
  }
  create?.addEventListener('click',openRequest,{signal:life});
- const stamp=list=>JSON.stringify(list.map(row=>[row.id,row.directions.map(d=>[d.direction,d.artifacts])]));
+ const stamp=list=>JSON.stringify(list.map(row=>[row.key,row.name,row.motionPrompt,row.directions.map(d=>[d.direction,d.sheet])]));
  async function tick(){
   if(doc.hidden||life.aborted||reading)return;reading=true;
   try{
    const latest=await readLatest(life);if(life.aborted)return;
-   availableData=latest;const next=choices(latest);if(stamp(roster)===stamp(next))return;
-   // A temporary replica read should not replace a previously verified sheet.
-   for(const row of roster){const i=next.findIndex(x=>x.id===row.id);if(i>=0&&next[i].directions.length<row.directions.length)next[i]=row;}
+   availableData=latest;const next=npcSpriteRosterRows(latest);if(stamp(roster)===stamp(next))return;
+   // A variant missing just one direction must not hide a different variant's progress.
+   for(const row of roster){
+    const i=next.findIndex(x=>x.key===row.key);if(i<0)continue;
+    const known=new Map(row.directions.map(d=>[d.direction,d]));
+    for(const direction of next[i].directions)known.set(direction.direction,direction);
+    next[i]={...next[i],directions:[...known.values()]};
+   }
    if(stamp(roster)===stamp(next))return;
-   roster=next;preview?.notice?.(next);const previous=current;current=next.find(row=>row.id===current?.id)??next[0];draw();
+   roster=next;preview?.notice?.(next);const previous=current;current=next.find(row=>row.key===current?.key)??next[0];draw();
    if(stamp(previous?[previous]:[])!==stamp(current?[current]:[]))show(current,{keepPreview:true});
   }catch{/* A transient read is not a request or publication failure. */}
   finally{reading=false;}

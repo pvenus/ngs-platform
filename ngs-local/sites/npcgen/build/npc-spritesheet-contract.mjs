@@ -5,6 +5,10 @@ export const npcSpriteId=/^request\.official\.[a-f0-9]{64}$/u;
 export const npcSpritePortrait=/^(?:standard-(?:idle|combat)|named-[a-z0-9][a-z0-9_-]{0,47})$/u;
 export const spriteMotionPromptByteLimit=2000;
 export const npcSpriteFps=16;
+export const npcSpriteMaxEdge=1024;
+export const npcSpriteNativeFrameCount=16;
+export const npcSpriteFrameIndex=/^(?:[0-9]|1[0-5])$/u;
+export const validNpcSpriteSourceSize=(width,height)=>[width,height].every(value=>Number.isSafeInteger(value)&&value>=4&&value<=4096)&&width*height<=8388608;
 export const npcSpriteVariants=Object.freeze(['quarter','pixel']);
 export const npcSpriteDirections=Object.freeze(['n','ne','e','se','s','sw','w','nw']);
 const fields=['schemaVersion','projectId','npcId','name','portraitName','variants','motionPrompt'];
@@ -22,8 +26,14 @@ export function validNpcSpriteRequest(payload){
   new Set(payload.variants).size===payload.variants.length&&payload.variants.every(value=>npcSpriteVariants.includes(value));
 }
 
+export const validNpcSpriteFrameGeometry=value=>(
+ (value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&value.frameCount===9)||(value.height===448&&value.columns===4&&value.frameCount===12)))||
+ (value.frameCount===npcSpriteNativeFrameCount&&value.columns===4&&value.rows===4&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
+  value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4))
+);
+
 export function validNpcSpriteArtifact(value,mediaLimit=5*1024*1024){
- if(plain(value)&&Array.isArray(value.frames))return value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&value.frameCount===9)||(value.height===448&&value.columns===4&&value.frameCount===12))&&value.frames.length===value.frameCount&&value.frames.every(f=>
+ if(plain(value)&&Array.isArray(value.frames))return validNpcSpriteFrameGeometry(value)&&value.frames.length===value.frameCount&&value.frames.every(f=>
   plain(f)&&matches(f.sha256,hash)&&Number.isSafeInteger(f.bytes)&&f.bytes>=24&&f.bytes<=mediaLimit&&
   (!Object.hasOwn(f,'edit')||plain(f.edit)&&Number.isSafeInteger(f.edit.revision)&&f.edit.revision>=2&&matches(f.edit.officialRequestId,npcSpriteId)));
  if(!plain(value)||!matches(value.sha256,hash)||!Number.isSafeInteger(value.bytes)||value.bytes<24||value.bytes>Math.min(5*1024*1024,mediaLimit))return false;

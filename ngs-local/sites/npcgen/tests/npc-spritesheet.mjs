@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
-import {npcSpriteType,npcSpriteSchema,npcSpriteResultSchema,npcSpriteDirections,validNpcSpriteRequest} from '../build/npc-spritesheet-contract.mjs';
-import {spritePortraitChoices} from '../build/npc-spritesheet-ui.mjs';
+import {npcSpriteType,npcSpriteSchema,npcSpriteResultSchema,npcSpriteDirections,validNpcSpriteRequest,validNpcSpriteArtifact} from '../build/npc-spritesheet-contract.mjs';
+import {spritePortraitChoices,npcSpriteRosterRows} from '../build/npc-spritesheet-ui.mjs';
+import {spriteTargetId,spriteUpdateContent} from '../build/file-update-envelope.mjs';
 import {npcWorkspaceRead} from '../build/npc-workspace.mjs';
 import {createRSQueueConsumer,createSpaceRSQueueConsumer} from '../build/rs-mcp.mjs';
 
@@ -49,7 +50,9 @@ test('typed NPC read returns eight progressively published directions and only v
  const valid=await read(query);assert.equal(valid.mime,'image/png');assert.deepEqual(Buffer.from(valid.bytes),png);
  query.set('sha256','b'.repeat(64));await assert.rejects(read(query),{status:409});
  query.set('media','spritesheet/'+key+'/n/original');await assert.rejects(read(query),{status:404});
- data.delete(resultDir+'ne/pixel.png');assert.equal((await detail())[0].directions.length,7);
+ data.delete(resultDir+'ne/pixel.png');
+ const split=npcSpriteRosterRows({spriteAnimations:await detail()});
+ assert.deepEqual(split.map(r=>[r.key,r.title,r.directions.length]),[[key+'/quarter',payload.name+' · 축소',8],[key+'/pixel',payload.name+' · 픽셀',7]]);
 });
 test('split edition manifests appear independently and each resolves its own PNG',async()=>{
  const data=new Map([['npcs/meta/content.json',json({characterOrder:[npcId]})],['npcs/'+npcId+'/metadata.json',json({id:npcId,name:'서진'})]]);
@@ -84,15 +87,23 @@ test('split edition manifests appear independently and each resolves its own PNG
  assert.equal(editedAsset.editBasis,undefined);
  assert.deepEqual(Buffer.from((await read(new URL(editedAsset.url,'http://localhost').searchParams)).bytes),edited);
 });
-test('ordered separate PNGs resolve individually and expose a stable Actor folder',async()=>{
+for(const version of [{columns:3,rows:3,width:448,height:352,frameCount:9},{columns:4,rows:3,width:448,height:448,frameCount:12},{columns:4,rows:4,width:301,height:259,frameCount:16,sourceWidth:1207,sourceHeight:1039}]){
+test('ordered '+version.frameCount+' separate PNGs resolve individually and expose an Actor folder',async()=>{
  const root=resultDir+'se/pixel/',data=new Map([['npcs/meta/content.json',json({characterOrder:[npcId]})],
   ['npcs/'+npcId+'/metadata.json',json({id:npcId,name:'서진'})]]);
- const frames=Array.from({length:12},(_,i)=>{
+ const frames=Array.from({length:version.frameCount},(_,i)=>{
   const b=Buffer.concat([png,Buffer.from([i])]);data.set(root+'frames/pixel-'+i+'.png',b);return {sha256:sha(b),bytes:b.length};
  });
+ // Outcome metadata and URL are bound to actual native per-frame geometry.
+ const expectedArtifact={...version,frames};assert.equal(validNpcSpriteArtifact(expectedArtifact),true);
+ if(version.frameCount===16){
+  assert.equal(validNpcSpriteArtifact({...expectedArtifact,sourceWidth:undefined}),false);
+  assert.equal(validNpcSpriteArtifact({...expectedArtifact,width:300}),false);
+  assert.equal(validNpcSpriteArtifact({...expectedArtifact,sourceWidth:4096,sourceHeight:4096,width:1024,height:1024}),false);
+ }
  data.set(root+'metadata.json',json({...payload,variants:['pixel'],schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:'se',fps:16,
   reference:{referencePath:'npcs/'+npcId+'/assets/portraits/pixel.png',sha256:sha(png),direction:'se',stage:'original'},
-  publishedAt:'2026-12-01T00:00:00Z',artifacts:{pixel:{width:448,height:448,columns:4,rows:3,frameCount:12,frames}}}));
+  publishedAt:'2026-12-01T00:00:00Z',artifacts:{pixel:expectedArtifact}}));
  const read=query=>npcWorkspaceRead({query,mediaCache:true,authorize:()=>{},openProject:async()=>({
   async readVerifiedPng(){assert.fail('frame must use the general reader');},
   async listFiles(path){return [...data].filter(([name])=>name.startsWith(path+'/')).map(([name,body])=>({path:name,size:body.length}));},
@@ -100,11 +111,20 @@ test('ordered separate PNGs resolve individually and expose a stable Actor folde
  })});
  const details=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
  const artifact=details.spriteAnimations[0].directions[0].artifacts.pixel;
- assert.equal(artifact.frames.length,12);
- const one=artifact.frames[11],image=await read(new URL(one.url,'http://localhost').searchParams);
- assert.deepEqual(image.bytes,data.get(root+'frames/pixel-11.png'));
+ assert.equal(artifact.frames.length,version.frameCount);assert.equal(artifact.sourceWidth,version.sourceWidth);
+ const index=version.frameCount-1,one=artifact.frames[index],image=await read(new URL(one.url,'http://localhost').searchParams);
+ assert.deepEqual(image.bytes,data.get(root+'frames/pixel-'+index+'.png'));
  const {actorAnimationChoices}=await import('../build/actor-workspace-ui.mjs');
  assert.deepEqual(actorAnimationChoices(details).map(x=>x.pin.folderPath),[root+'frames']);
+});
+}
+test('SpriteSheet edit envelope accepts native offsets and index 15, not index 16 or an invalid layer',()=>{
+ const root=npcId+'/spritesheets/'+key+'/se/pixel/frames/';
+ assert.equal(spriteTargetId(root+'pixel-15.png'),true);
+ assert.equal(spriteTargetId(root+'pixel-16.png'),false);
+ assert.equal(spriteTargetId(root+'raw-15.png'),false);
+ assert.equal(spriteUpdateContent({sha256:sha(png),x:-1024,y:1000}),true);
+ assert.equal(spriteUpdateContent({sha256:sha(png),x:1025,y:0}),false);
 });
 test('formal SpriteSheet passes the Local RS MCP relay unchanged but never uses the hosted relay',async()=>{
  function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload};}
