@@ -22,7 +22,7 @@ export function npcI2vPortraitChoices(data){
   if(!groups.has(sourceId))groups.set(sourceId,{id:sourceId,name:row.portraitName??sourceId,variants:new Map()});
   const group=groups.get(sourceId);
   if(!group.variants.has(stage))group.variants.set(stage,new Map());
-  group.variants.get(stage).set(direction,{sourceId,direction,stage,sha256:row.sha256,referencePath:row.referencePath,fits:!(row.width>416||row.height>416)});
+  group.variants.get(stage).set(direction,{sourceId,direction,stage,sha256:row.sha256,referencePath:row.referencePath,fits:!(row.width>480||row.height>480)});
  }
  return groups;
 }
@@ -87,7 +87,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
   const updateDirections=()=>{dir.replaceChildren(option('방향 선택'));const d=directions();
    dir.disabled=!d;if(d)for(const k of npcI2vDirections)if(d.has(k)){
     const fits=d.get(k).fits;
-    const o=option(labels[k]+(fits?'':' (416×416 초과)'),k);o.disabled=!fits;dir.append(o);
+    const o=option(labels[k]+(fits?'':' (480×480 초과)'),k);o.disabled=!fits;dir.append(o);
    }};
   const updateVariants=()=>{variant.replaceChildren(option('이미지 종류 선택'));const g=groups.get(source.value);
    variant.disabled=!g?.variants.size;if(g)for(const k of npcI2vStages)if(g.variants.has(k))variant.append(option(variantLabels[k],k));

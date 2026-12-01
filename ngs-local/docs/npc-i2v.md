@@ -4,7 +4,7 @@ directional portrait, not a still copy or motion preset, and the entered I2V pro
 Choose a non-representative portrait, then original, quarter-size or pixel, and
 then a direction available for that stage. Both registered production and
 expansion portrait families are supported. NGS sends the selected PNG’s project-relative path and hash; the Filex
-reader validates scope and the file hash without rebuilding the path. The model input is padded to 416×416 and centered without resizing or cropping.
+reader validates scope and the file hash without rebuilding the path. The model input is padded to 480×480 and centered without resizing or cropping.
 Inputs that exceed the canvas cannot be submitted; choose a smaller portrait
 variant. Existing result sizes are displayed as published.
 A page contains at most 25 muted looping MP4s; videos and the collapsed request
