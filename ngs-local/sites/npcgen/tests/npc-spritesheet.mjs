@@ -30,7 +30,7 @@ test('typed NPC read returns eight progressively published directions and only v
  ]);
  function add(d){
   const spec={sha256:sha(png),bytes:png.length,width:1600,height:1280,columns:5,rows:4,frameCount:20};
-  data.set(resultDir+d+'/metadata.json',json({...payload,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:d,
+  data.set(resultDir+d+'/metadata.json',json({...payload,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:d,fps:16,
    reference:{referencePath:'npcs/'+npcId+'/assets/portraits/expansions/standard-combat/'+d+'/original.png',sha256:sha(png),direction:d,stage:'original'},
    publishedAt:'2026-12-01T00:00:00Z',artifacts:{quarter:spec,pixel:spec}}));
   data.set(resultDir+d+'/quarter.png',png);data.set(resultDir+d+'/pixel.png',png);

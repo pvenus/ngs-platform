@@ -4,11 +4,12 @@ export const npcSpriteResultSchema='ngs.npc-animation-spritesheet-result.v1';
 export const npcSpriteId=/^request\.official\.[a-f0-9]{64}$/u;
 export const npcSpritePortrait=/^(?:standard-(?:idle|combat)|named-[a-z0-9][a-z0-9_-]{0,47})$/u;
 export const spriteMotionPromptByteLimit=2000;
+export const npcSpriteFps=16;
 export const npcSpriteVariants=Object.freeze(['quarter','pixel']);
 export const npcSpriteDirections=Object.freeze(['n','ne','e','se','s','sw','w','nw']);
 const fields=['schemaVersion','projectId','npcId','name','portraitName','variants','motionPrompt'];
 const hash=/^[a-f0-9]{64}$/u;
-const npcId=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const npcId=/^(?:npc|character)\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/u;
 const matches=(value,pattern)=>typeof value==='string'&&!/[\r\n]/u.test(value)&&pattern.test(value);
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const text=(value,max)=>typeof value==='string'&&value.isWellFormed()&&value===value.trim()&&value.length>0&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(value);
@@ -21,16 +22,15 @@ export function validNpcSpriteRequest(payload){
   new Set(payload.variants).size===payload.variants.length&&payload.variants.every(value=>npcSpriteVariants.includes(value));
 }
 
-export function validNpcSpriteArtifact(value,mediaLimit=8*1024*1024){
- if(!plain(value)||!matches(value.sha256,hash)||!Number.isSafeInteger(value.bytes)||value.bytes<24||value.bytes>mediaLimit)return false;
+export function validNpcSpriteArtifact(value,mediaLimit=5*1024*1024){
+ if(!plain(value)||!matches(value.sha256,hash)||!Number.isSafeInteger(value.bytes)||value.bytes<24||value.bytes>Math.min(5*1024*1024,mediaLimit))return false;
  for(const k of ['width','height','columns','rows','frameCount'])if(!Number.isSafeInteger(value[k])||value[k]<1)return false;
- return value.width<=4096&&value.height<=4096&&value.width%value.columns===0&&value.height%value.rows===0&&
-  value.frameCount<=120&&value.frameCount<=value.columns*value.rows;
+ return value.width===1600&&value.height===1280&&value.columns===5&&value.rows===4&&value.frameCount===20;
 }
 
 export function validNpcSpriteResult(row,{npc,key,direction,mediaLimit}){
  if(!plain(row)||row.schemaVersion!==npcSpriteResultSchema||row.officialRequestId!==key||!matches(key,npcSpriteId)||
-    row.npcId!==npc||row.direction!==direction||!npcSpriteDirections.includes(direction)||
+    row.npcId!==npc||row.fps!==npcSpriteFps||row.direction!==direction||!npcSpriteDirections.includes(direction)||
     typeof row.publishedAt!=='string'||row.publishedAt.length>48||!Number.isFinite(Date.parse(row.publishedAt))||
     !plain(row.artifacts)||!plain(row.reference)||typeof row.reference.referencePath!=='string'||
     !row.reference.referencePath.startsWith('npcs/'+npc+'/assets/portraits/')||!matches(row.reference.sha256,hash)||

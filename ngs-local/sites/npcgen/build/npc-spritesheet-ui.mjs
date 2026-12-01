@@ -1,6 +1,6 @@
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteVariants,spriteMotionPromptByteLimit,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
+import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 
 const labels={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
 const grid=['nw','n','ne','w',null,'e','sw','s','se'];
@@ -96,7 +96,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   const download=node('a','','PNG 저장');download.href=url;download.download='spritesheet.png';
   const canvas=node('canvas','npc-spritesheet-preview'),playback=button('','프레임 재생');
   canvas.hidden=true;canvas.width=sheet.width/sheet.columns;canvas.height=sheet.height/sheet.rows;
-  canvas.setAttribute('aria-label',title+' 16fps 반복 미리보기');
+  canvas.setAttribute('aria-label',title+' '+npcSpriteFps+'fps 반복 미리보기');
   const ctx=canvas.getContext('2d');let interval=null,frame=0;
   function stop(){if(interval!==null)clearInterval(interval);interval=null;canvas.hidden=true;png.hidden=false;playback.textContent='프레임 재생';}
   function drawFrame(){
@@ -111,7 +111,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   png.addEventListener('error',updatePlayable,{once:true,signal:life});
   playback.addEventListener('click',()=>{
    if(interval!==null){stop();return;}
-   frame=0;png.hidden=true;canvas.hidden=false;playback.textContent='시트 보기';drawFrame();interval=setInterval(drawFrame,1000/16);
+   frame=0;png.hidden=true;canvas.hidden=false;playback.textContent='시트 보기';drawFrame();interval=setInterval(drawFrame,1000/npcSpriteFps);
   },{signal:life});
   const actions=node('div','npc-one-stop-actions');actions.append(playback,download,close);
   modal.append(node('h3','',title),info,png,canvas,actions);panel.append(modal);
@@ -160,7 +160,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   });
   const actions=node('div','npc-one-stop-actions');actions.append(cancel,send);
   form.append(field('이름',name),field('방향 포트레이트',portrait),results,field('동작 요청 사항',prompt),
-   promptLimit,node('p','meta','원본 방향 포트레이트 6종이 확인된 무장·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
+   promptLimit,node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
   modal.append(node('h3','','SpriteSheet 신규 생성'),form);panel.append(modal);
   modal.addEventListener('close',()=>{dialog=null;modal.remove();if(create?.isConnected)create.focus();},{once:true});
   modal.showModal();name.focus();
