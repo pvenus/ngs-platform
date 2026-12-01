@@ -40,3 +40,5 @@ logs/
 *.jpeg
 *.webp
 *.gif
+
+/ngs-local/local-miniflare/node_modules
