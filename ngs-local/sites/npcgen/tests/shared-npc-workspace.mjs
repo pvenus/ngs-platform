@@ -319,6 +319,30 @@ test('pinned expansion overrides legacy directions, preserves original center an
  const wanted=groupUi.references.find(x=>x.type==='pixel').cells.get('center');
  const request=new URLSearchParams(wanted.url.split('?')[1]);
  assert.deepEqual((await load(request)).bytes,data.get(prefix+'assets/portraits/expansions/'+sourceId+'/center/pixel.png'));
+ const normalQuarter=groupUi.references.find(x=>x.type==='quarter').cells.get('n');
+ const normalPixel=groupUi.references.find(x=>x.type==='pixel').cells.get('n');
+ const originalDirection=group.directions.n.original;
+ const spritePath=stage=>prefix+'assets/portraits/expansions/'+sourceId+'/n/'+stage+'.png';
+ for(const stage of ['sprite-quarter','sprite-pixel']){
+  const bytes=Buffer.concat([png,Buffer.from(stage)]);
+  group.directions.n[stage]={assetId:sha(bytes)+'.png',sourceSha256:originalDirection.assetId.slice(0,64),officialRequestId,width:19,height:29};
+  data.set(spritePath(stage),bytes);
+ }
+ value=await read();
+ groupUi=groupNpcPortraits(value.portraits).find(row=>row.pose===sourceId);
+ assert.deepEqual(groupUi.references.find(x=>x.type==='quarter').cells.get('n'),normalQuarter);
+ assert.deepEqual(groupUi.references.find(x=>x.type==='pixel').cells.get('n'),normalPixel);
+ for(const stage of ['sprite-quarter','sprite-pixel']){
+  const item=groupUi.references.find(x=>x.type===stage).cells.get('n');
+  assert.deepEqual((await load(new URLSearchParams(item.url.split('?')[1]))).bytes,data.get(spritePath(stage)));
+ }
+ assert.equal(value.portraitExpansionStates[0].complete,true);
+ assert.ok(!value.i2vPortraits.some(row=>row.stage.startsWith('sprite-')));
+ group.directions.n['sprite-pixel'].sourceSha256=normalPixel.sha256;
+ value=await read();
+ assert.ok(!value.portraits.some(row=>row.referenceType==='sprite-pixel'),'ordinary pixel stage is not the original source');
+ assert.equal(value.portraitExpansionStates[0].complete,true);
+ delete group.directions.n['sprite-pixel'];delete group.directions.n['sprite-quarter'];
  for(const d of ['e','w']){
   delete group.directions[d];
   for(const stage of ['original','quarter','pixel-source','pixel'])

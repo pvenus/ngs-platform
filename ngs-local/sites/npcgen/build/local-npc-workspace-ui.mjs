@@ -111,10 +111,10 @@ function authoredValue(value,depth=0){
 
 const portraitDiamond=Object.freeze(['n','nw','ne','center','sw','se','s']);
 export const npcPortraitCompass=Object.freeze(['nw','n','ne','w','center','e','sw','s','se']);
-const portraitReferenceLabels={portrait:'원본',quarter:'원본 축소','pixel-source':'픽셀 처리용 원본',pixel:'픽셀 후처리'};
+const portraitReferenceLabels={portrait:'원본',quarter:'원본 축소','pixel-source':'픽셀 처리용 원본',pixel:'픽셀 후처리','sprite-quarter':'축소-스프라이트','sprite-pixel':'픽셀-스프라이트'};
 const portraitPoseLabels={representative:'대표',idle:'아이들',combat:'전투'};
 const portraitOrder=['representative','idle','combat'];
-const portraitReferenceOrder=['portrait','quarter','pixel-source','pixel'];
+const portraitReferenceOrder=['portrait','quarter','pixel-source','pixel','sprite-quarter','sprite-pixel'];
 
 export function groupNpcPortraits(assets){
  const folders=new Map();
@@ -302,7 +302,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   section.dataset.posePreset=pose;activePanel.setAttribute('aria-label',folderLabel+' 포트레이트');
   const media=nodeOf('div',representative?'npc-portrait-representative':'npc-portrait-compass');
   if(!representative){media.setAttribute('role','group');media.setAttribute('aria-label',folderLabel+' 9방향 포트레이트');}
-  const preferenceKey=data.npc.id+':'+pose,formats=['portrait','quarter','pixel'];
+  const preferenceKey=data.npc.id+':'+pose,formats=['portrait','quarter','pixel','sprite-quarter','sprite-pixel'];
   function show(reference){
    closePreview();
    const choice=references.find(entry=>entry.type===reference)??{type:reference,cells:new Map()};
@@ -318,7 +318,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
      const trigger=enlargeButton(image.alt,image);
      trigger.addEventListener('click',()=>{
       if(preview)return;
-      preview=openMediaPreview(panel,trigger,image,{label:image.alt,kind:'portrait',pixel:choice.type==='pixel',
+      preview=openMediaPreview(panel,trigger,image,{label:image.alt,kind:'portrait',pixel:choice.type==='pixel'||choice.type==='sprite-pixel',
        onClose:()=>{preview=null;}});
      },{signal:life});
      image.addEventListener('error',()=>{
@@ -328,7 +328,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
      art.append(trigger);
     }else{
      tile.classList.add('empty');
-     art.append(nodeOf('span','meta',choice.type==='pixel'?'픽셀 미게시':'게시 없음'));
+     art.append(nodeOf('span','meta',choice.type.startsWith('sprite-')&&direction==='center'?'방향 전용':choice.type==='pixel'?'픽셀 미게시':'게시 없음'));
     }
     tile.append(art);
     const repair=representative?null:repairPortrait?.forTile(pose,direction);
@@ -365,7 +365,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
       dismiss=nodeOf('button','','닫기');
      modal.setAttribute('aria-label',heading.textContent);picker.setAttribute('aria-label','대표 6방향 보기 형식');
      dismiss.type='button';grid.style.marginBlock='0.75rem';
-     for(const value of formats){const option=nodeOf('option','',portraitReferenceLabels[value]);option.value=value;picker.append(option);}
+     for(const value of formats.filter(value=>!value.startsWith('sprite-')||data.portraits.some(row=>row.expansion&&row.posePreset===pose&&row.referenceType===value))){const option=nodeOf('option','',portraitReferenceLabels[value]);option.value=value;picker.append(option);}
      picker.value='pixel';
      function draw(){
       grid.dataset.referenceType=picker.value;
