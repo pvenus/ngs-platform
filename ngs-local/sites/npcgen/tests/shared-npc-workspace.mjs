@@ -415,3 +415,11 @@ test('NPC I2V gallery reads only published result pairs and serves the exact MP4
  const v=await npcWorkspaceRead({openProject,authorize:()=>{},query:path({npcId:npc,media:'i2v-video/'+oid,sha256:sha(clip)})});
  assert.equal(v.mime,'video/mp4');assert.deepEqual(v.bytes,clip);
 });
+
+import {randomNpcI2vSeed} from '../build/npc-i2v-ui.mjs';
+import {npcI2vSeedMax} from '../build/npc-i2v-contract.mjs';
+test('NPC I2V popup seed source covers the unsigned 48-bit range',()=>{
+ const mock=n=>({getRandomValues:a=>a.fill(n)});
+ assert.equal(randomNpcI2vSeed(mock(0)),0);
+ assert.equal(randomNpcI2vSeed(mock(255)),npcI2vSeedMax);
+});

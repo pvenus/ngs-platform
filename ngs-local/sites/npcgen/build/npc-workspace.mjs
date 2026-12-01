@@ -386,7 +386,7 @@ async function i2vCatalog(project,npc,markPartial){
   if(!item||!files.has(item.video.path)){markPartial();return null;}
   const {row,video}=item;
   const label=eightSourcePicture(npc,row.portrait.sourceId)?.name??row.portrait.sourceId;
-  return {id:key,npcId:npc.id,name:row.name,motionPrompt:row.motionPrompt,portrait:row.portrait,publishedAt:row.publishedAt,
+  return {id:key,npcId:npc.id,name:row.name,motionPrompt:row.motionPrompt,portrait:row.portrait,publishedAt:row.publishedAt,...(Number.isSafeInteger(row.seed)&&row.seed>=0&&row.seed<2**48?{seed:row.seed}:{}),
     sha256:row.sha256,sourceLabel:label,directionLabel:i2vDirections[row.portrait.direction],url:url(npc.id,'i2v-video/'+key,video)};
  })).filter(Boolean);
  return rows.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
