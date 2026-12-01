@@ -559,3 +559,27 @@ test('only compact grouped background frames publish QHD, and large QHD PNGs rem
    assert.ok(bytes===null||bytes.length<=max);return bytes;}})});
  assert.equal(result.bytes,frame);
 });
+
+test('Local NPC I2V MP4 streams verified byte ranges after project authorization',async t=>{
+ const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-i2v-http-')),root=join(parent,'projects');
+ t.after(()=>rmSync(parent,{force:true,recursive:true}));
+ const npc='character.fixture',npcs=join(root,'binari','npcs'),folder=join(npcs,npc,'i2v-animations',id);
+ mkdirSync(folder,{recursive:true,mode:0o700});mkdirSync(join(npcs,'meta'),{mode:0o700});
+ writeFileSync(join(root,'binari','project.json'),'{"name":"비나리"}',{mode:0o600});
+ writeFileSync(join(npcs,'meta','content.json'),JSON.stringify({characterOrder:[npc]}),{mode:0o600});
+ writeFileSync(join(npcs,npc,'metadata.json'),JSON.stringify({id:npc,name:'NPC'}),{mode:0o600});
+ writeFileSync(join(folder,'metadata.json'),JSON.stringify({schemaVersion:'ngs.npc-animation-i2v-result.v1',projectId:'binari',
+  officialRequestId:id,npcId:npc,name:'시안',motionPrompt:'Move once.',portrait:{sourceId:'named-combat',direction:'ne',sha256:sourceSha256},
+  mimeType:'video/mp4',sha256:sha(mp4),bytes:mp4.length,publishedAt:'2026-12-01T06:00:00Z'}),{mode:0o600});
+ writeFileSync(join(folder,'video.mp4'),mp4,{mode:0o600});
+ const server=createLocalProjectPageServer({root});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const uri=origin+'/api/npc-workspace?'+new URLSearchParams({projectId:'binari',npcId:npc,media:'i2v-video/'+id,sha256:sha(mp4)});
+ assert.equal((await fetch(uri,{headers:{range:'bytes=0-1'}})).status,401);
+ const boot=await fetch(origin+'/__npcgen_session'),cookie=boot.headers.get('set-cookie').split(';')[0];await boot.arrayBuffer();
+ const partial=await fetch(uri,{headers:{cookie,range:'bytes=0-1'}});
+ assert.equal(partial.status,206);assert.equal(partial.headers.get('content-range'),'bytes 0-1/40');
+ assert.deepEqual(Buffer.from(await partial.arrayBuffer()),mp4.subarray(0,2));
+});

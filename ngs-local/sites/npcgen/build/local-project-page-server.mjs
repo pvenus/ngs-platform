@@ -565,7 +565,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(object&&auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     res.setHeader('X-NPCGen-Frontend-Context',session.contextId);
     if(result.json)return json(200,result.json);
-    if(url.pathname===cinematicPath&&result.mime==='video/mp4'){
+    if(result.mime==='video/mp4'&&(url.pathname===cinematicPath||url.pathname==='/api/npc-workspace'&&
+       url.searchParams.get('media')?.startsWith('i2v-video/'))){
      const clip=cinematicVideoResponse(result.bytes,req.headers.range);
      res.statusCode=clip.status;
      for(const [k,v] of Object.entries(clip.headers))res.setHeader(k,v);
