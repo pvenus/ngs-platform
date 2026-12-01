@@ -44,7 +44,7 @@ import {conceptCategoryRequestType,validConceptCategoryRequest} from './local-co
 import {npcPlanningAddType,npcPlanningRequestType,validNpcPlanningAdd,validNpcPlanningUpdate} from './local-npc-planning-ui.mjs';
 import {audioResponseRange,localAudioResults,localAudioSeparationSource} from './local-audio-results.mjs';
 import {openPuzzleBundle,puzzlePrefix} from './local-puzzle-media.mjs';
-import {ttsVoiceType,validTtsVoicePayload,audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
+import {ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
 import {motionPresetConvertType,validMotionPresetConvert} from './motion-preset-convert-2d.mjs';
 import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
@@ -412,6 +412,10 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(command.requestType==='audio.generate'){
      if(audioWorkspaceEnabled!==true)throw failure('AUDIO_WORKSPACE_UNAVAILABLE',404);
      if(!validLocalAudioPayload(command.payload))throw failure('NGS_AUDIO_GENERATE_PAYLOAD_INVALID',400);
+    }
+    if(command.requestType===ttsDialogueType){
+     if(audioWorkspaceEnabled!==true)throw failure('AUDIO_WORKSPACE_UNAVAILABLE',404);
+     if(!validTtsDialoguePayload(command.payload))throw failure('NGS_AUDIO_TTS_PAYLOAD_INVALID',400);
     }
     if(command.requestType===ttsVoiceType){
      if(audioWorkspaceEnabled!==true||!await (readTtsVoiceReady??readLocalTtsVoiceReady)())throw failure('NGS_AUDIO_TTS_UNAVAILABLE',503);

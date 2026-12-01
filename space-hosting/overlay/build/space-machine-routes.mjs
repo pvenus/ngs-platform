@@ -5,7 +5,7 @@ import {titleType} from '../ngs-local/sites/npcgen/build/title-contract.mjs';
 import {mapAssemblyAction,spaceMapAssemblyCapabilities,validSpaceMapAssemblyCommand} from './space-map-assembly.mjs';
 import {SpaceRequestQueue,exact,record,machineTools,validMachineToken} from './space-request-queue.mjs';
 import {wholeFileSyncPath,parseWholeFileHeaders,wholeFileError} from '../ngs-local/sites/npcgen/build/replica-whole-file-wire.mjs';
-import {ttsVoiceType,validTtsVoicePayload,audioSeparationType,validAudioSeparationPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
+import {ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,audioSeparationType,validAudioSeparationPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
 import {isNpcBasicSchema,isPoseSelectionV2} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 export const machineTokenConfigured=validMachineToken;
 // Only call with the server-resolved participant, never browser-supplied roles.
@@ -199,6 +199,10 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
   if(action){
    need(activeProps.includes(action),404,'PROP_WORKSPACE_ACTION_UNAVAILABLE');
    await admitProp({userId:id,email},value,activeProps);
+  }
+  if(value?.requestType===ttsDialogueType){
+   need((await workspaceCapabilities(true)).actorEnabled===true,403,'SPACE_QUEUE_WRITE_NOT_GRANTED');
+   need(validTtsDialoguePayload(value.payload),400,'NGS_AUDIO_TTS_PAYLOAD_INVALID');
   }
   if(value?.requestType===ttsVoiceType){
    need(await ttsReady(),403,'NGS_AUDIO_TTS_UNAVAILABLE');

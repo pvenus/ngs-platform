@@ -5,7 +5,7 @@ import {validConceptCategoryRequest} from '../ngs-local/sites/npcgen/build/local
 import {validNpcPlanningAdd,validNpcPlanningUpdate} from '../ngs-local/sites/npcgen/build/local-npc-planning-ui.mjs';
 import {namedPortraitType,validateNamedPortrait} from '../ngs-local/sites/npcgen/build/named-portrait-contract.mjs';
 import {sixExpansionSchema,eightType,validateEight} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
-import {audioEffectType,ttsVoiceType,validTtsVoicePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
+import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
 import {motionPresetConvertType,validMotionPresetConvert} from '../ngs-local/sites/npcgen/build/motion-preset-convert-2d.mjs';
 import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
@@ -56,6 +56,7 @@ function commandOK(cmd){
  case propAnimationRemoveType:return validPropAnimationRemove(p);
  case 'audio.generate':return validLocalAudioPayload(p);
  case ttsVoiceType:return validTtsVoicePayload(p);
+ case ttsDialogueType:return validTtsDialoguePayload(p);
  case audioEffectType:return validAudioEffectPayload(p);
  case audioSeparationType:return validAudioSeparationPayload(p);
  case 'audio.delete':return exact(p,['schemaVersion','projectId','officialRequestId'])&&p.schemaVersion==='ngs.audio-delete.v1'&&
