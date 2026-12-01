@@ -70,7 +70,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
   check(alpha(pixels,11,10)===0&&alpha(pixels,31,10)===255,'first frame moved');
-  key('a');check(editor.querySelector('[aria-label="16번 프레임"]').getAttribute('aria-pressed')==='true','A wraps from first to last');
+  screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ㅁ',code:'KeyA',bubbles:true}));check(editor.querySelector('[aria-label="16번 프레임"]').getAttribute('aria-pressed')==='true','A wraps from first to last');
   key('D');check(editor.querySelector('[aria-label="1번 프레임"]').getAttribute('aria-pressed')==='true','D wraps from last to first');
   key('d');
   check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'second frame unchanged');

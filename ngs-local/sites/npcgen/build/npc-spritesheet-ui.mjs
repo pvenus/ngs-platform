@@ -227,7 +227,8 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   for(const event of ['pointerup','pointercancel','lostpointercapture'])on(canvas,event,e=>{if(e.pointerId===drag?.id)drag=null;});
   on(modal,'keydown',e=>{
    if(!ready||e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||promptDialog?.open||e.target?.closest?.('input,textarea,select,[contenteditable]'))return;
-   if(e.key.toLowerCase()==='a'||e.key.toLowerCase()==='d'){e.preventDefault();step(e.key.toLowerCase()==='a'?-1:1);canvas.focus();return;}
+   const key=e.key.toLowerCase(),direction=e.code==='KeyA'?-1:e.code==='KeyD'?1:key==='a'?-1:key==='d'?1:0;
+   if(direction){e.preventDefault();step(direction);canvas.focus();return;}
    const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
    if(!Array.isArray(delta))return;e.preventDefault();pause();
    const factor=e.shiftKey?10:1,{x,y}=shifts[selected()];move(x+factor*delta[0],y+factor*delta[1]);
