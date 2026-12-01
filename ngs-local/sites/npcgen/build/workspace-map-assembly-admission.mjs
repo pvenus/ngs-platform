@@ -1,6 +1,6 @@
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
 import {titleType,titleUpdateRoot,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
+import {fileUpdateType,assemblyUpdateRoot,spriteUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
 import {mapTypes,validMapRequest} from './map-contract.mjs';
 import {assemblyTypes,validAssemblyRequest,assemblyReachable} from './assembly-contract.mjs';
 import {fileDeleteType,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
@@ -34,7 +34,7 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  // Deletes are bound to an exact protected root, directory, revision and
  // producing request. Filex validates the current head under its write lock;
  // using the hosted replica as authority would reject a valid retry after sync.
- if(type===fileDeleteType||type===titleType||type===fileUpdateType&&p.target.root===titleUpdateRoot)return;
+ if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
  if(type===fileUpdateType&&p.target.root===assemblyUpdateRoot){
   query.set('item',p.target.path);

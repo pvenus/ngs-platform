@@ -440,8 +440,12 @@ async function spriteItem(project,npc,key,direction){
  const [row]=parsed[0];
  if(parsed.some(([p])=>p.name!==row.name||p.portraitName!==row.portraitName||p.motionPrompt!==row.motionPrompt))return null;
  const artifacts=Object.fromEntries(parsed.flatMap(([row,dir])=>row.variants.map(variant=>{
-  const info=row.artifacts[variant],binding={asset:info.sha256+'.png',path:dir+variant+'.png',ext:'.png'};
-  return [variant,{info,binding}];
+  const info=row.artifacts[variant],split=dir!==root;
+  const edit=split&&row.edit&&Number.isSafeInteger(row.edit.revision)&&row.edit.revision>=2&&npcSpriteId.test(row.edit.officialRequestId)?row.edit:null;
+  const binding={asset:info.sha256+'.png',path:dir+variant+(edit?'-'+info.sha256:'')+'.png',ext:'.png'};
+  const basis=split&&info.columns===3&&info.rows===3&&info.frameCount===9?
+   {revision:edit?.revision??1,officialRequestId:edit?.officialRequestId??key}:null;
+  return [variant,{info:{...info,...(basis?{editBasis:basis}:{})},binding}];
  })));
  return {row:{...row,variants:Object.keys(artifacts)},artifacts};
 }

@@ -1,3 +1,5 @@
+import {fileUpdateType,fileUpdateSchema,spriteUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
+import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
@@ -80,7 +82,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
      const open=button('npc-spritesheet-open');open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-label',image.alt+' 자세히 보기');const first=node('span','npc-spritesheet-first');
      first.style.aspectRatio=String(sheet.width/sheet.columns)+' / '+String(sheet.height/sheet.rows);
      image.style.width=(sheet.columns*100)+'%';first.append(image);open.append(first);
-     open.addEventListener('click',()=>openPreview(open,sheet,url,image.alt),{signal:life});art.append(open);
+     open.addEventListener('click',()=>openPreview(open,sheet,url,image.alt,{rowId:row.id,direction,variant:select.value}),{signal:life});art.append(open);
     }else art.append(node('span','meta','미게시'));
     tile.append(art,caption);return tile;
    }));
@@ -88,22 +90,54 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   select.addEventListener('change',()=>{selectedVariant=select.value;paint();},{signal:life});
   paint();
  }
- function openPreview(trigger,sheet,url,title){
+ function openPreview(trigger,sheet,url,title,target){
   if(preview)return;
   const modal=preview=node('dialog','npc-i2v-preview-dialog npc-spritesheet-editor');
   const closed=new AbortController(),sig=AbortSignal.any([life,closed.signal]);
   const on=(el,event,fn)=>el.addEventListener(event,fn,{signal:sig});
-  const close=button('','닫기'),play=button('','재생'),prev=button('','이전 프레임'),next=button('','다음 프레임');
-  const reset=button('','현재 프레임 되돌리기'),save=button('','수정본 PNG 저장');
+  const iconPaths={close:'M6 6l12 12M18 6L6 18',play:'M9 5l11 7-11 7z',pause:'M9 5v14m6-14v14',prev:'M15 5l-10 7 10 7zM4 5v14',next:'M9 5l10 7-10 7zM20 5v14',reset:'M4 11a8 8 0 1 1 2 6M4 4v7h7',save:'M5 4h12l3 3v13H4V4zM8 4v6h8V4M8 20v-6h8v6',download:'M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4'};
+  function setIcon(el,key,label,hint=label){
+   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg'),path=doc.createElementNS(svg.namespaceURI,'path');
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',iconPaths[key]);svg.append(path);
+   el.replaceChildren(svg);el.setAttribute('aria-label',label);el.title=hint;
+  }
+  const close=button('npc-spritesheet-icon'),play=button('npc-spritesheet-icon'),prev=button('npc-spritesheet-icon'),next=button('npc-spritesheet-icon');
+  const reset=button('npc-spritesheet-icon'),save=button('npc-spritesheet-icon');
+  setIcon(close,'close','닫기');setIcon(play,'play','재생');setIcon(prev,'prev','이전 프레임','이전 프레임 (A)');setIcon(next,'next','다음 프레임','다음 프레임 (D)');
+  setIcon(reset,'reset','현재 프레임 되돌리기');setIcon(save,'save','게시 시트 수정 요청');
   const w=sheet.width/sheet.columns,h=sheet.height/sheet.rows;
   const canvas=node('canvas','npc-spritesheet-preview npc-spritesheet-edit-canvas');
   canvas.width=w;canvas.height=h;canvas.tabIndex=0;
   canvas.setAttribute('aria-label','프레임 편집 캔버스. 드래그 또는 방향키로 이동');
   const ctx=canvas.getContext('2d'),png=new Image();
+  const stage=node('div','npc-spritesheet-stage'),viewport=node('div','npc-spritesheet-viewport'),guide=node('canvas','npc-spritesheet-guide');
+  stage.style.width=w*2+'px';stage.style.height=h*2+'px';
+  guide.width=w*2;guide.height=h*2;guide.setAttribute('aria-hidden','true');
+  stage.append(canvas,guide);viewport.append(stage);
+  const g=guide.getContext('2d');
+  if(g){
+   const cx=Math.floor(guide.width/2),cy=Math.floor(guide.height/2);
+   for(const [gap,color] of [[20,'rgba(33,75,62,.25)'],[200,'rgba(16,65,53,.62)'],[0,'rgba(10,74,59,.90)']]){
+    g.beginPath();g.strokeStyle=color;
+    const lineX=x=>{g.moveTo(x+.5,0);g.lineTo(x+.5,guide.height);};
+    const lineY=y=>{g.moveTo(0,y+.5);g.lineTo(guide.width,y+.5);};
+    if(gap){for(let x=cx%gap;x<guide.width;x+=gap)lineX(x);for(let y=cy%gap;y<guide.height;y+=gap)lineY(y);}
+    else{lineX(cx);lineY(cy);}
+    g.stroke();
+   }
+  }
   const state=node('p','meta','시트를 불러오는 중입니다.'),index=node('span','meta'),strip=node('div','npc-spritesheet-frames');
   state.setAttribute('role','status');strip.setAttribute('role','group');strip.setAttribute('aria-label','프레임 선택');
   const shifts=Array.from({length:sheet.frameCount},()=>({x:0,y:0}));
-  let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,revision=0,savedRevision=0;
+  const editable=typeof submit==='function'&&sheet.editBasis&&sheet.frameCount===9&&w===448&&h===352;
+  let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,revision=0,savedRevision=0,pending=null,accepted=false;
+  function syncSave(){save.disabled=!ready||!editable||saving||accepted||(!pending&&!shifts.some(o=>o.x||o.y));}
+  preview.notice=latest=>{
+   const nextSheet=latest.find(row=>row.id===target.rowId)?.directions.find(d=>d.direction===target.direction)?.artifacts?.[target.variant];
+   if(!nextSheet?.editBasis||nextSheet.editBasis.revision===sheet.editBasis?.revision)return;
+   pause();accepted=true;syncSave();
+   state.textContent='게시본이 갱신됐습니다. 닫고 다시 열면 최신 시트를 볼 수 있어요.';
+  };
   const thumbs=shifts.map((_,i)=>{
    const b=button('npc-spritesheet-frame-choice','');b.setAttribute('aria-label',(i+1)+'번 프레임');
    const thumb=node('canvas');thumb.width=72;thumb.height=Math.round(72*h/w);
@@ -126,26 +160,27 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    const {x,y}=shifts[frame];
    index.textContent=(frame+1)+' / '+sheet.frameCount+' · X '+x+' · Y '+y+'px';
    thumbs.forEach(({b},i)=>b.setAttribute('aria-pressed',String(frame===i)));
-   reset.disabled=x===0&&y===0;
+   reset.disabled=!editable||accepted||Boolean(pending)||x===0&&y===0;syncSave();
   }
-  function pause(){if(interval!==null)clearInterval(interval);interval=null;play.textContent='재생';}
+  function pause(){if(interval!==null)clearInterval(interval);interval=null;setIcon(play,'play','재생');}
   function start(){
    if(!ready||interval!==null)return;
-   play.textContent='일시정지';
+   setIcon(play,'pause','일시정지');
    interval=setInterval(()=>{if(!doc.hidden){frame=(frame+1)%shifts.length;draw();}},1000/npcSpriteFps);
   }
   function move(x,y){
+   if(!editable||accepted||pending)return;
    const clamp=(v,max)=>Math.max(-max,Math.min(max,Math.round(v)));
    x=clamp(x,w);y=clamp(y,h);
    if(shifts[frame].x===x&&shifts[frame].y===y)return;
-   shifts[frame]={x,y};revision++;armed=false;close.textContent='닫기';
+   shifts[frame]={x,y};revision++;armed=false;setIcon(close,'close','닫기');
    draw();thumbAt(frame);state.textContent='아직 저장하지 않은 위치 변경이 있습니다.';
   }
   const step=n=>{pause();frame=(frame+n+shifts.length)%shifts.length;draw();};
   on(play,'click',()=>interval===null?start():pause());on(prev,'click',()=>step(-1));on(next,'click',()=>step(1));
   on(reset,'click',()=>{pause();move(0,0);});
   on(canvas,'pointerdown',e=>{
-   if(!ready||e.button!==0||drag)return;
+   if(!ready||!editable||accepted||pending||e.button!==0||drag)return;
    pause();canvas.focus();canvas.setPointerCapture(e.pointerId);
    const rect=canvas.getBoundingClientRect();
    drag={id:e.pointerId,px:e.clientX,py:e.clientY,x:shifts[frame].x,y:shifts[frame].y,sx:w/rect.width,sy:h/rect.height};
@@ -155,8 +190,9 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    move(drag.x+(e.clientX-drag.px)*drag.sx,drag.y+(e.clientY-drag.py)*drag.sy);
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])on(canvas,event,e=>{if(e.pointerId===drag?.id)drag=null;});
-  on(canvas,'keydown',e=>{
-   if(!ready)return;
+  on(modal,'keydown',e=>{
+   if(!ready||e.altKey||e.metaKey||e.ctrlKey)return;
+   if(e.key.toLowerCase()==='a'||e.key.toLowerCase()==='d'){e.preventDefault();step(e.key.toLowerCase()==='a'?-1:1);return;}
    const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
    if(!Array.isArray(delta))return;e.preventDefault();pause();
    const factor=e.shiftKey?10:1,{x,y}=shifts[frame];move(x+factor*delta[0],y+factor*delta[1]);
@@ -164,42 +200,48 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   function requestClose(){
    pause();
    if(saving)return;
-   if(revision!==savedRevision&&!armed){armed=true;close.textContent='저장하지 않고 닫기';state.textContent='편집을 버리려면 닫기를 한 번 더 누르세요.';return;}
+   if(revision!==savedRevision&&!armed){armed=true;setIcon(close,'close','저장하지 않고 닫기');state.textContent='편집을 버리려면 닫기를 한 번 더 누르세요.';return;}
    modal.close();
   }
   on(close,'click',requestClose);on(modal,'cancel',e=>{e.preventDefault();requestClose();});
-  on(save,'click',()=>{
-   if(!ready||saving)return;pause();saving=true;save.disabled=true;
-   const edited=revision,atlas=node('canvas');atlas.width=sheet.width;atlas.height=sheet.height;
-   const c=atlas.getContext('2d');
-   if(!c){saving=false;save.disabled=false;state.textContent='PNG를 만들지 못했습니다.';return;}
-   for(let i=0;i<shifts.length;i++)render(c,i,i%sheet.columns*w,Math.floor(i/sheet.columns)*h);
-   atlas.toBlob(blob=>{
-    if(sig.aborted)return;
-    saving=false;save.disabled=false;
-    if(!blob){state.textContent='PNG를 만들지 못했습니다.';return;}
-    const link=node('a'),objectUrl=URL.createObjectURL(blob);
-    link.href=objectUrl;link.download=title.replaceAll(/[^\p{L}\p{N} _·.-]/gu,'_').slice(0,100)+'-edited.png';
-    link.hidden=true;modal.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
-    savedRevision=edited;armed=false;close.textContent='닫기';
-    state.textContent=revision===edited?'수정한 전체 시트를 PNG로 내보냈습니다. 원본은 그대로입니다.':'내보낸 이후의 변경은 아직 저장하지 않았습니다.';
-   },'image/png');
+  on(save,'click',async()=>{
+   if(save.disabled)return;
+   pause();
+   const payload={schemaVersion:fileUpdateSchema,projectId:data.projectId,
+    target:{root:spriteUpdateRoot,kind:'spritesheet',path:[data.npc.id,'spritesheets',target.rowId,target.direction,target.variant].join('/')},
+    expected:sheet.editBasis,content:{sha256:sheet.sha256,offsets:shifts.map(o=>({...o}))}};
+   if(!validFileUpdate(payload)){state.textContent='시트 수정 요청의 대상과 이동값을 확인해 주세요.';return;}
+   pending??={requestType:fileUpdateType,idempotencyKey:browserRequestId(),payload};
+   saving=true;syncSave();
+   try{
+    const res=await submit(pending),result=await res.json();
+    if(res.ok&&(result?.status==='queued'||result?.status==='registered')&&(result.queueId||result.officialRequestId)){
+     accepted=true;savedRevision=revision;armed=false;setIcon(close,'close','닫기');
+     state.textContent='게시 시트 수정 요청을 접수했습니다. 파일 게시가 끝나면 반영됩니다.';
+     pending=null;draw();return;
+    }
+    if([400,401,403,404,409].includes(res.status)){
+     pending=null;state.textContent=res.status===409?'게시본이 바뀌었거나 요청이 충돌했습니다. 최신 시트를 다시 열어 주세요.':'시트 수정 요청이 거절되었습니다.';return;
+    }
+    throw Error('RECEIPT_UNCERTAIN');
+   }catch{state.textContent='접수 여부를 확인하지 못했습니다. 저장 아이콘을 다시 누르면 같은 요청을 확인합니다.';}
+   finally{saving=false;syncSave();}
   });
   for(const control of [play,prev,next,save,reset,...thumbs.map(t=>t.b)])control.disabled=true;
   on(png,'load',()=>{
    if(!ctx||png.naturalWidth!==sheet.width||png.naturalHeight!==sheet.height){state.textContent='시트 크기를 확인할 수 없습니다.';return;}
-   ready=true;for(const control of [play,prev,next,save,...thumbs.map(t=>t.b)])control.disabled=false;
+   ready=true;for(const control of [play,prev,next,...thumbs.map(t=>t.b)])control.disabled=false;
    thumbs.forEach((_,i)=>thumbAt(i));draw();start();
-   state.textContent='프레임을 선택하고 드래그하거나 방향키로 옮길 수 있어요. 저장하면 전체 시트를 한 번에 내보냅니다.';
+   state.textContent=editable?'방향키로 이동 · A/D로 프레임 전환 · 저장 아이콘으로 게시 시트 수정 요청':'이 시트는 재생과 다운로드만 지원합니다.';
   });
   on(png,'error',()=>{state.textContent='시트 이미지를 불러오지 못했습니다.';});
-  const download=node('a','','원본 시트 다운로드');download.href=url;download.download='spritesheet.png';
+  const download=node('a','npc-spritesheet-icon');setIcon(download,'download','원본 시트 다운로드');download.href=url;download.download='spritesheet.png';
   const actions=node('div','npc-one-stop-actions');actions.append(prev,play,next,reset,save,download,close);
   modal.setAttribute('aria-label',title+' 상세 편집');
-  modal.append(node('h3','',title),node('p','meta',sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps'),canvas,index,strip,state,actions);
+  modal.append(node('h3','',title),node('p','meta',sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps · 200%'),viewport,index,strip,state,actions);
   panel.append(modal);png.src=url;
   modal.addEventListener('close',()=>{pause();closed.abort();preview=null;modal.remove();if(trigger.isConnected)trigger.focus();},{once:true});
-  modal.showModal();close.focus();
+  modal.showModal();canvas.focus();
  }
  function openRequest(){
   if(dialog)return;
@@ -258,7 +300,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    // A temporary replica read should not replace a previously verified sheet.
    for(const row of roster){const i=next.findIndex(x=>x.id===row.id);if(i>=0&&next[i].directions.length<row.directions.length)next[i]=row;}
    if(stamp(roster)===stamp(next))return;
-   roster=next;const previous=current;current=next.find(row=>row.id===current?.id)??next[0];draw();
+   roster=next;preview?.notice?.(next);const previous=current;current=next.find(row=>row.id===current?.id)??next[0];draw();
    if(stamp(previous?[previous]:[])!==stamp(current?[current]:[]))show(current,{keepPreview:true});
   }catch{/* A transient read is not a request or publication failure. */}
   finally{reading=false;}

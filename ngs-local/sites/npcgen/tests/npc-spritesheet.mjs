@@ -76,6 +76,13 @@ test('split edition manifests appear independently and each resolves its own PNG
  assert.deepEqual(Object.keys(group.directions[1].artifacts),['quarter','pixel']);
  const media=await read(new URL(group.directions[1].artifacts.pixel.url,'http://localhost').searchParams);
  assert.deepEqual(Buffer.from(media.bytes),expected);
+ const edited=Buffer.concat([png,Buffer.from('edited')]),root=resultDir+'sw/pixel/';
+ const m=JSON.parse(data.get(root+'metadata.json'));m.edit={revision:2,officialRequestId:'request.official.'+'e'.repeat(64)};
+ m.artifacts.pixel={...m.artifacts.pixel,sha256:sha(edited),bytes:edited.length};
+ data.set(root+'metadata.json',json(m));data.delete(root+'pixel.png');data.set(root+'pixel-'+sha(edited)+'.png',edited);
+ const editedAsset=(await list()).directions[1].artifacts.pixel;
+ assert.deepEqual(editedAsset.editBasis,m.edit);
+ assert.deepEqual(Buffer.from((await read(new URL(editedAsset.url,'http://localhost').searchParams)).bytes),edited);
 });
 test('formal SpriteSheet passes the Local RS MCP relay unchanged but never uses the hosted relay',async()=>{
  function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload};}

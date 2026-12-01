@@ -2,7 +2,7 @@ import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType} from './file-update-envelope.mjs';
+import {fileUpdateType,spriteUpdateRoot} from './file-update-envelope.mjs';
 import {assemblyTypes} from './assembly-contract.mjs';
 // Accept the reference-rendered spirit-v2 pipeline as well as frozen spirit-v1 queue rows.
 import {fileDeleteType} from './prop-folder-delete-contract.mjs';
@@ -107,7 +107,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
   for(const row of rows){
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
-      (row.requestType===npcSpriteType&&!local)||
+      (!local&&(row.requestType===npcSpriteType||row.requestType===fileUpdateType&&row.payload?.target?.root===spriteUpdateRoot))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
