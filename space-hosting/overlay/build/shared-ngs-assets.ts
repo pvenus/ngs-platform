@@ -33,6 +33,8 @@ import cinematicContract from "../ngs-local/sites/npcgen/build/cinematic-contrac
 import propWorkspace from "../ngs-local/sites/npcgen/build/prop-workspace-ui.mjs?raw";
 import propContract from "../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs?raw";
 import workspace from "../ngs-local/sites/npcgen/build/local-npc-workspace-ui.mjs?raw";
+import npcI2vUI from "../ngs-local/sites/npcgen/build/npc-i2v-ui.mjs?raw";
+import npcI2vContract from "../ngs-local/sites/npcgen/build/npc-i2v-contract.mjs?raw";
 import namedPortraitUi from "../ngs-local/sites/npcgen/build/named-portrait-ui.mjs?raw";
 import productionPortraitContract from "../ngs-local/sites/npcgen/build/portrait-production-contract.mjs?raw";
 import eightPortraitContract from "../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs?raw";
@@ -87,6 +89,8 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/prop-workspace-ui.mjs",{type:javascript,body:propWorkspace}],
  ["/prop-workspace-contract.mjs",{type:javascript,body:propContract}],
  ["/local-npc-workspace-ui.mjs", {type: javascript, body: workspace}],
+ ["/npc-i2v-ui.mjs", {type: javascript, body: npcI2vUI}],
+ ["/npc-i2v-contract.mjs", {type: javascript, body: npcI2vContract}],
  ["/named-portrait-ui.mjs", {type: javascript, body: namedPortraitUi}],
  ["/portrait-production-contract.mjs", {type: javascript, body: productionPortraitContract}],
  ["/portrait-eight-contract.mjs", {type: javascript, body: eightPortraitContract}],
