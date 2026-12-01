@@ -1,3 +1,4 @@
+import {mountNpcSpritesheet} from './npc-spritesheet-ui.mjs';
 import {mountNpcI2v} from './npc-i2v-ui.mjs';
 import {createImageFramePresenter} from './animation-frame-player.mjs';
 import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
@@ -20,7 +21,7 @@ function navigation(values){
  return params.size?'/?'+params:'/';
 }
 
-const npcPanels=[['portraits','포트레이트'],['traits','성향'],['planning','기획'],['animations','T2V'],['i2v','I2V']];
+const npcPanels=[['portraits','포트레이트'],['traits','성향'],['planning','기획'],['animations','V2V'],['i2v','I2V'],['spritesheet','SpriteSheet']];
 const npcStates={active:'활성',approved:'승인',draft:'초안',published:'게시',archived:'보관',retired:'보관'};
 const npcKinds={player:'플레이어',npc:'NPC',combat:'전투',noncombat:'비전투',nonCombat:'비전투',support:'조연'};
 const directions={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
@@ -728,6 +729,11 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
     create:disposeRequest.trigger,refresh:()=>routeDetail(search),readLatest:life=>get(npc.id,life),deleteAnimation,
    });
    disposeMedia=()=>{disposeRequest();disposePlayback();};
+  }
+  else if(tab==='spritesheet'){
+   if(!animationSettings.has(npc.id))animationSettings.set(npc.id,{percent:100,intervalMs:null});
+   disposeMedia=mountNpcSpritesheet(data,panel,signal,{submit:submitOneStop,refresh:()=>routeDetail(search),
+    readLatest:life=>get(npc.id,life),selection:animationSettings.get(npc.id)});
   }
   else if(tab==='i2v')disposeMedia=mountNpcI2v(data,panel,signal,{submit:submitOneStop,refresh:()=>routeDetail(search),remove:deleteI2v});
   else planPanel(data,panel);

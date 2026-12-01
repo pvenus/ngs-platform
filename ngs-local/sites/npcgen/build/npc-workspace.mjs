@@ -1,3 +1,4 @@
+import {npcSpriteId,npcSpriteDirections,validNpcSpriteResult} from './npc-spritesheet-contract.mjs';
 import {npcI2vResultId,npcI2vPortraitInfo,npcI2vFps,npcI2vSteps,npcI2vFrameCounts} from './npc-i2v-contract.mjs';
 /** Shared NPC presentation from exact roster, category, and typed media records. */
 import {validAnimationPortraitPin} from './npc-motion-selection.mjs';
@@ -115,7 +116,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v11';
+const detailCacheView='npc-workspace.native-dynamic.v12';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -400,6 +401,50 @@ async function i2vCatalog(project,npc,markPartial){
  return rows.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
 }
 
+const spriteRoot=npc=>'npcs/'+npc.id+'/spritesheets/';
+async function spriteItem(project,npc,key,direction){
+ if(!npcSpriteId.test(key)||!npcSpriteDirections.includes(direction))return null;
+ const root=spriteRoot(npc)+key+'/'+direction+'/',row=await readReplicaObject(project,root+'metadata.json');
+ if(!validNpcSpriteResult(row,{npc:npc.id,key,direction,mediaLimit}))return null;
+ const artifacts=Object.fromEntries(row.variants.map(variant=>{
+  const info=row.artifacts[variant];
+  const binding={asset:info.sha256+'.png',path:root+variant+'.png',ext:'.png'};
+  return [variant,{info,binding}];
+ }));
+ return {row,artifacts};
+}
+async function spriteCatalog(project,npc,markPartial){
+ const root=spriteRoot(npc);let listing;
+ try{listing=await project.listFiles(root.slice(0,-1));}catch{markPartial();return [];}
+ const files=new Set(listing.map(row=>row.path));
+ const items=[...files].flatMap(path=>{
+  if(typeof path!=='string'||!path.startsWith(root))return [];
+  const [key,direction,file,...more]=path.slice(root.length).split('/');
+  return !more.length&&file==='metadata.json'&&npcSpriteId.test(key)&&npcSpriteDirections.includes(direction)?[[key,direction]]:[];
+ }).sort(([ak,ad],[bk,bd])=>ak.localeCompare(bk)||npcSpriteDirections.indexOf(ad)-npcSpriteDirections.indexOf(bd));
+ const parsed=await sequenceMap(items,async ([key,direction])=>{
+  const item=await spriteItem(project,npc,key,direction);
+  if(!item||Object.values(item.artifacts).some(x=>!files.has(x.binding.path))){markPartial();return null;}
+  return [key,direction,item];
+ });
+ const groups=new Map(),invalid=new Set();
+ for(const found of parsed.filter(Boolean)){
+  const [key,direction,{row,artifacts}]=found;
+  if(!groups.has(key))groups.set(key,{id:key,npcId:npc.id,name:row.name,portraitName:row.portraitName,
+   portraitLabel:eightSourcePicture(npc,row.portraitName)?.name??row.portraitName,variants:row.variants,
+   motionPrompt:row.motionPrompt,publishedAt:row.publishedAt,directions:[]});
+  const group=groups.get(key);
+  if(group.name!==row.name||group.portraitName!==row.portraitName||group.motionPrompt!==row.motionPrompt||
+     group.variants.length!==row.variants.length||group.variants.some(variant=>!row.variants.includes(variant))){
+   invalid.add(key);markPartial();continue;
+  }
+  group.directions.push({direction,artifacts:Object.fromEntries(Object.entries(artifacts).map(([variant,{info,binding}])=>
+   [variant,{...info,url:url(npc.id,['spritesheet',key,direction,variant].join('/'),binding)}]))});
+  if(Date.parse(group.publishedAt)<Date.parse(row.publishedAt))group.publishedAt=row.publishedAt;
+ }
+ return [...groups.values()].filter(row=>!invalid.has(row.id)).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)||a.id.localeCompare(b.id));
+}
+
 async function detail(project,npc,markPartial){
  const np=npc.id,[planning,materialized]=await Promise.all([planningDocuments(project,npc,markPartial),mediaInventory(project,np)]);
  const portraits=[],portraitReferences=[],eightWayReferences=[];
@@ -517,14 +562,18 @@ async function detail(project,npc,markPartial){
   });
   return directions.length?[{posePreset:pos,presetId:preset,directions}]:[];
  })).flat();
- const [legacyFrames,animationCatalog,i2vAnimations]=await Promise.all([
-  nativeFrameSets(project,npc,frameSets,materialized,markPartial),namedAnimationCatalog(project,npc,markPartial),i2vCatalog(project,npc,markPartial),
+ const [legacyFrames,animationCatalog,i2vAnimations,spriteAnimations]=await Promise.all([
+  nativeFrameSets(project,npc,frameSets,materialized,markPartial),namedAnimationCatalog(project,npc,markPartial),i2vCatalog(project,npc,markPartial),spriteCatalog(project,npc,markPartial),
  ]);
- return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits};
+ return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits,spriteAnimations};
 }
 async function media(project,npc,locator,sha256,mediaCache=false){
  const fields=locator.split('/'),[kind,pos,a,b,c,d]=fields;
  let source;
+ if(kind==='spritesheet'&&fields.length===4){
+  const item=await spriteItem(project,npc,pos,a);
+  if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].binding;
+ }
  if(kind==='i2v-video'&&fields.length===2)source=(await i2vItem(project,npc,pos))?.video;
  if(kind==='portrait-expansion'&&fields.length===4)source=expansionPicture(npc,pos,a,b);
  if(kind==='portrait-production'&&fields.length===4)source=productionPicture(npc,pos,a,b);
@@ -560,7 +609,7 @@ async function media(project,npc,locator,sha256,mediaCache=false){
 }
 const mediaFolderParts=Object.freeze({
  portraits:['assets/portraits','pose-views','assets/pose-views'],
- animations:['i2v-animations','animation-frames','assets/animation-frames',
+ animations:['spritesheets','i2v-animations','animation-frames','assets/animation-frames',
   ...Object.values(nativeFiles).flatMap(([dir])=>[dir,'assets/'+dir])],
 });
 function mediaScopes(projectId,npcId){

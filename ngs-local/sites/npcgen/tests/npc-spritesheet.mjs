@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createHash,randomUUID} from 'node:crypto';
+import {npcSpriteType,npcSpriteSchema,npcSpriteResultSchema,npcSpriteDirections,validNpcSpriteRequest} from '../build/npc-spritesheet-contract.mjs';
+import {spritePortraitChoices} from '../build/npc-spritesheet-ui.mjs';
+import {npcWorkspaceRead} from '../build/npc-workspace.mjs';
+import {createRSQueueConsumer,createSpaceRSQueueConsumer} from '../build/rs-mcp.mjs';
+
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+const json=v=>Buffer.from(JSON.stringify(v));
+const npcId='npc.fixture',key='request.official.'+'a'.repeat(64);
+const payload={schemaVersion:npcSpriteSchema,projectId:'binari',npcId,name:'연속 베기',portraitName:'standard-combat',variants:['quarter','pixel'],motionPrompt:'제자리에서 크게 베기'};
+const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),Buffer.alloc(50)]);
+const resultDir='npcs/'+npcId+'/spritesheets/'+key+'/';
+
+test('SpriteSheet request uses a stable non-representative portrait and permits one or both formats',()=>{
+ for(const variants of [['quarter'],['pixel'],['quarter','pixel']])assert.equal(validNpcSpriteRequest({...payload,variants}),true);
+ for(const invalid of [{variants:[]},{variants:['quarter','quarter']},{portraitName:'standard-representative'},{motionPrompt:' '},{motionPrompt:'가'.repeat(700)},{name:'이름\n두 줄'},{direction:'s'}])
+  assert.equal(validNpcSpriteRequest({...payload,...invalid}),false);
+ const directional=['n','ne','se','s','sw','nw'];
+ const data={eightWayReferences:[{id:'standard-combat',name:'전투'},{id:'standard-idle',name:'아이들'},{id:'standard-representative',name:'대표'}],
+  i2vPortraits:['standard-combat','standard-idle','standard-representative'].flatMap((sourceId,i)=>
+    directional.slice(0,i===1?4:6).map(direction=>({direction,sourceId,stage:'original'})))};
+ assert.deepEqual(spritePortraitChoices(data),[data.eightWayReferences[0]]);
+});
+test('typed NPC read returns eight progressively published directions and only verified PNG URLs',async()=>{
+ const data=new Map([
+  ['npcs/meta/content.json',json({characterOrder:[npcId]})],
+  ['npcs/'+npcId+'/metadata.json',json({id:npcId,name:'서진'})],
+ ]);
+ function add(d){
+  const spec={sha256:sha(png),bytes:png.length,width:1600,height:1280,columns:5,rows:4,frameCount:20};
+  data.set(resultDir+d+'/metadata.json',json({...payload,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:d,
+   reference:{referencePath:'npcs/'+npcId+'/assets/portraits/expansions/standard-combat/'+d+'/original.png',sha256:sha(png),direction:d,stage:'original'},
+   publishedAt:'2026-12-01T00:00:00Z',artifacts:{quarter:spec,pixel:spec}}));
+  data.set(resultDir+d+'/quarter.png',png);data.set(resultDir+d+'/pixel.png',png);
+ }
+ const read=query=>npcWorkspaceRead({query,authorize:id=>assert.equal(id,'binari'),openProject:async()=>({
+  async listFiles(path){return [...data].filter(([name])=>name.startsWith(path+'/')).map(([name,body])=>({path:name,size:body.length}));},
+  async readBytes(path){return data.get(path)??null;},
+ })});
+ const detail=async()=>(await read(new URLSearchParams({projectId:'binari',npcId}))).json.spriteAnimations;
+ add('ne');
+ let rows=await detail();assert.equal(rows.length,1);assert.deepEqual(rows[0].directions.map(d=>d.direction),['ne']);
+ for(const d of npcSpriteDirections)add(d);
+ rows=await detail();assert.deepEqual(rows[0].directions.map(d=>d.direction),npcSpriteDirections);
+ const media=rows[0].directions[0].artifacts.pixel.url;
+ const query=new URL(media,'http://localhost').searchParams;
+ const valid=await read(query);assert.equal(valid.mime,'image/png');assert.deepEqual(Buffer.from(valid.bytes),png);
+ query.set('sha256','b'.repeat(64));await assert.rejects(read(query),{status:409});
+ query.set('media','spritesheet/'+key+'/n/original');await assert.rejects(read(query),{status:404});
+ data.delete(resultDir+'ne/pixel.png');assert.equal((await detail())[0].directions.length,7);
+});
+test('formal SpriteSheet passes the Local RS MCP relay unchanged but never uses the hosted relay',async()=>{
+ function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload};}
+ const local=row('local'),space=row('space');
+ const reply={officialRequestId:'request.official.'+sha(JSON.stringify(['request.official.v1','local','binari',local.queueId])),status:'registered'};
+ const localConsumer=createRSQueueConsumer({callNGS:async(name,args)=>{
+  if(name==='ngs_request_queue_list')return {requests:[local]};
+  assert.equal(name,'ngs_request_queue_ack');assert.deepEqual(args,{queueId:local.queueId,receipt:reply});return {queueId:local.queueId,status:'acknowledged'};
+ },callRS:async(name,args)=>{
+  assert.equal(name,'request_submit');assert.deepEqual(args,{sourceId:'local',requestType:npcSpriteType,idempotencyKey:local.queueId,payload});return reply;
+ }});
+ assert.equal((await localConsumer.pollOnce()).acknowledged,1);
+ const hosted=createSpaceRSQueueConsumer({callNGS:async()=>({requests:[space]}),callRS:async()=>assert.fail('hosted route must not be called')});
+ assert.equal((await hosted.pollOnce()).rejected,1);
+});

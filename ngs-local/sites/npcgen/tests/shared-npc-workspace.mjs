@@ -183,7 +183,7 @@ test('selected mixed NPC animations discover exact published scopes, preserve le
  assert.deepEqual(detail.json.frameSets.map(x=>x.posePreset+'/'+x.presetId),
   ['combat/sword-attack-flat','idle/run-2d','idle/run-flat','idle/walk']);
  assert.ok(seen.every(name=>!name.endsWith('.png')&&!name.endsWith('.mp4')));
- assert.deepEqual([...new Set(listed)].sort(),[prefix+'animation-processed-directions',prefix+'animation-sequences',prefix+'assets',prefix+'i2v-animations'].sort());
+ assert.deepEqual([...new Set(listed)].sort(),[prefix+'animation-processed-directions',prefix+'animation-sequences',prefix+'assets',prefix+'i2v-animations',prefix+'spritesheets'].sort());
  for(const output of [run2d,attack,also]){
   const track=detail.json.frameSets.find(x=>output.suffix.startsWith(x.posePreset+'/'+x.presetId+'/')).directions[0];
   assert.equal(track.frameCount,2);

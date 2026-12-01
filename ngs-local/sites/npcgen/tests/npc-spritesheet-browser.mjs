@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {accessSync,createReadStream} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+
+const browser=process.env.CHROME_BIN;
+const available=()=>{try{accessSync(browser);return true;}catch{return false;}};
+test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked format and motion prompt',{skip:!available()},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'npc-spritesheet-browser-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
+ <main id="workspace"><h2 class="project-content-heading">NPC</h2><aside><h3>목록</h3><span id="tools"></span><ul id="items"></ul></aside>
+ <section id="detail"></section></main><p id="result">running</p>
+ <script type="module">
+ import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
+ const el=id=>document.getElementById(id),controller=new AbortController(),fail=m=>{throw Error(m);};
+ const check=(ok,m)=>{if(!ok)fail(m);};
+ const npc={id:'npc.fixture',name:'서진'},id='request.official.'+'a'.repeat(64),sha='b'.repeat(64);
+ const media='/api/npc-workspace?'+new URLSearchParams({projectId:'binari',npcId:npc.id,media:'spritesheet/'+id+'/se/quarter',sha256:sha});
+ const sheet={url:media,sha256:sha,width:1600,height:1280,columns:5,rows:4,frameCount:20};
+ const published={id,name:'기존 동작',variants:['quarter'],portraitLabel:'전투',motionPrompt:'짧은 베기',directions:[{direction:'se',artifacts:{quarter:sheet}}]};
+ const data={projectId:'binari',npc,npcs:[npc],spriteAnimations:[published],
+  eightWayReferences:[{id:'standard-combat',name:'전투'}],i2vPortraits:['n','ne','se','s','sw','nw'].map(direction=>({direction,sourceId:'standard-combat',stage:'original'}))};
+ let posted;
+ try{
+  await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:controller.signal,note:()=>{},
+   request:async url=>new URL(url,location.origin).searchParams.has('npcId')?data:{npcs:[npc]},
+   submitOneStop:async command=>{posted=command;return new Response(JSON.stringify({officialRequestId:id,status:'registered'}),{status:201});},
+   items:el('items'),detail:el('detail'),workspace:el('workspace'),listTools:el('tools')});
+  const detail=el('detail'),split=detail.querySelector('[data-catalog-media="npc-spritesheet"]'),tab=detail.querySelector('#npc-tab-animations');
+  check(tab.textContent==='V2V'&&tab.href.includes('npcTab=animations'),'V2V route');
+  check(split.firstElementChild.matches('.cinematic-animation-list')&&split.lastElementChild.matches('.cinematic-animation-preview'),'shared split');
+  check(split.querySelectorAll('[data-direction]').length===8&&split.querySelector('[data-direction=se] img').src.includes('spritesheet'),'direction display');
+  split.querySelector('[aria-label="SpriteSheet 신규 생성"]').click();
+  const dialog=detail.querySelector('dialog[open]'),form=dialog.querySelector('form'),fields=form.querySelectorAll('input');
+  fields[0].value='회전 베기';fields[1].checked=false;fields[1].dispatchEvent(new Event('change'));form.querySelector('textarea').value='바깥에서 크게 벤다.';
+  form.requestSubmit();
+  for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(posted.requestType==='npc.animation.spritesheet','request type');
+  check(JSON.stringify(posted.payload)===JSON.stringify({schemaVersion:'ngs.npc-animation-spritesheet.v1',projectId:'binari',
+   npcId:npc.id,name:'회전 베기',portraitName:'standard-combat',variants:['pixel'],motionPrompt:'바깥에서 크게 벤다.'}),'request body');
+  el('result').textContent='PASS';
+ }catch(error){el('result').textContent=error.message;}finally{controller.abort();}
+ </script>`;
+ const server=createServer((req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
+  if(!/^\/[a-z0-9-]+\.(mjs|css)$/.test(url.pathname)){res.writeHead(404).end();return;}
+  res.setHeader('Content-Type',url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');
+  createReadStream(new URL('../build'+url.pathname,import.meta.url)).on('error',()=>res.end()).pipe(res);
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const url='http://127.0.0.1:'+server.address().port+'/?projectId=binari&catalogArea=npcs&item=npc.fixture&npcTab=spritesheet';
+ const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
+  '--user-data-dir='+profile,'--window-size=1200,900','--virtual-time-budget=5000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
+ assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+});

@@ -27,9 +27,10 @@ import {propTypes} from './prop-workspace-contract.mjs';
 import {mapTypes} from './map-contract.mjs';
 import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admission.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
-// Request Service owns file.delete target-family admission. Relay only checks the shared envelope.
+// Request Service owns request family payload admission. Do not import a new relay dependency.
+const npcSpriteType='npc.animation.spritesheet';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
-const kinds=new Set([npcI2vType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+const kinds=new Set([npcI2vType,npcSpriteType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -38,6 +39,7 @@ const falseReceipt=()=>Error('NGS_RS_RECEIPT_UNCONFIRMED');
 const localUnavailable=()=>Error('NGS_RS_MCP_UNAVAILABLE');
 const invalid=()=>Error('NGS_REQUEST_QUEUE_RESPONSE_INVALID');
 const definitive=new Map([
+ ['NGS_NPC_SPRITESHEET_PAYLOAD_INVALID',400],
  ['NGS_NPC_I2V_UNAVAILABLE',503],['NGS_NPC_I2V_PAYLOAD_INVALID',400],
  ['NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410],
  ['NGS_NPC_EIGHT_WAY_INVALID',400],['NGS_NAMED_PORTRAIT_INVALID',400],['NGS_TITLE_GENERATE_PAYLOAD_INVALID',400],['NGS_FILE_UPDATE_PAYLOAD_INVALID',400],['NGS_MAP_PAYLOAD_INVALID',400],['NGS_CINEMATIC_PAYLOAD_INVALID',400],['CINEMATIC_PLAYBACK_REVISION_CONFLICT',409],['CINEMATIC_SOURCE_NOT_FOUND',404],
@@ -105,6 +107,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
   for(const row of rows){
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
+      (row.requestType===npcSpriteType&&!local)||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
