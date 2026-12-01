@@ -21,7 +21,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
  const check=(ok,m)=>{if(!ok)fail(m);};
  const npc={id:'npc.fixture',name:'서진'},id='request.official.'+'a'.repeat(64),sha='b'.repeat(64);
  const media='/api/npc-workspace?'+new URLSearchParams({projectId:'binari',npcId:npc.id,media:'spritesheet/'+id+'/se/quarter',sha256:sha});
- const sheet={url:media,sha256:sha,width:1600,height:1280,columns:5,rows:4,frameCount:20};
+ const sheet={url:media,sha256:sha,width:1344,height:1056,columns:3,rows:3,frameCount:9};
  const published={id,name:'기존 동작',variants:['quarter'],portraitLabel:'전투',motionPrompt:'짧은 베기',directions:[{direction:'se',artifacts:{quarter:sheet}}]};
  const data={projectId:'binari',npc,npcs:[npc],spriteAnimations:[published],
   eightWayReferences:[{id:'standard-combat',name:'전투'}],i2vPortraits:['n','ne','se','s','sw','nw'].map(direction=>({direction,sourceId:'standard-combat',stage:'original'}))};

@@ -25,7 +25,8 @@ export function validNpcSpriteRequest(payload){
 export function validNpcSpriteArtifact(value,mediaLimit=5*1024*1024){
  if(!plain(value)||!matches(value.sha256,hash)||!Number.isSafeInteger(value.bytes)||value.bytes<24||value.bytes>Math.min(5*1024*1024,mediaLimit))return false;
  for(const k of ['width','height','columns','rows','frameCount'])if(!Number.isSafeInteger(value[k])||value[k]<1)return false;
- return value.width===1600&&value.height===1280&&value.columns===5&&value.rows===4&&value.frameCount===20;
+ return (value.width===1344&&value.height===1056&&value.columns===3&&value.rows===3&&value.frameCount===9)||
+  (value.width===1600&&value.height===1280&&value.columns===5&&value.rows===4&&value.frameCount===20);
 }
 
 export function validNpcSpriteResult(row,{npc,key,direction,mediaLimit}){

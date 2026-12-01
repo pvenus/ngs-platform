@@ -160,7 +160,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   });
   const actions=node('div','npc-one-stop-actions');actions.append(cancel,send);
   form.append(field('이름',name),field('방향 포트레이트',portrait),results,field('동작 요청 사항',prompt),
-   promptLimit,node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
+   promptLimit,node('p','meta','방향당 9프레임 · 3×3 · 칸당 448×352px'),node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
   modal.append(node('h3','','SpriteSheet 신규 생성'),form);panel.append(modal);
   modal.addEventListener('close',()=>{dialog=null;modal.remove();if(create?.isConnected)create.focus();},{once:true});
   modal.showModal();name.focus();
