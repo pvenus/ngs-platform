@@ -428,24 +428,33 @@ async function i2vCatalog(project,npc,markPartial){
 const spriteRoot=npc=>'npcs/'+npc.id+'/spritesheets/';
 async function spriteItem(project,npc,key,direction){
  if(!npcSpriteId.test(key)||!npcSpriteDirections.includes(direction))return null;
- const root=spriteRoot(npc)+key+'/'+direction+'/',row=await readReplicaObject(project,root+'metadata.json');
- if(!validNpcSpriteResult(row,{npc:npc.id,key,direction,mediaLimit}))return null;
- const artifacts=Object.fromEntries(row.variants.map(variant=>{
-  const info=row.artifacts[variant];
-  const binding={asset:info.sha256+'.png',path:root+variant+'.png',ext:'.png'};
+ const root=spriteRoot(npc)+key+'/'+direction+'/';
+ const legacy=await readReplicaObject(project,root+'metadata.json');
+ const parsed=validNpcSpriteResult(legacy,{npc:npc.id,key,direction,mediaLimit})?
+  [[legacy,root]]:
+  (await Promise.all(['quarter','pixel'].map(async variant=>{
+   const dir=root+variant+'/',row=await readReplicaObject(project,dir+'metadata.json');
+   return validNpcSpriteResult(row,{npc:npc.id,key,direction,mediaLimit})&&row.variants.length===1&&row.variants[0]===variant?[row,dir]:null;
+  }))).filter(Boolean);
+ if(!parsed.length)return null;
+ const [row]=parsed[0];
+ if(parsed.some(([p])=>p.name!==row.name||p.portraitName!==row.portraitName||p.motionPrompt!==row.motionPrompt))return null;
+ const artifacts=Object.fromEntries(parsed.flatMap(([row,dir])=>row.variants.map(variant=>{
+  const info=row.artifacts[variant],binding={asset:info.sha256+'.png',path:dir+variant+'.png',ext:'.png'};
   return [variant,{info,binding}];
- }));
- return {row,artifacts};
+ })));
+ return {row:{...row,variants:Object.keys(artifacts)},artifacts};
 }
 async function spriteCatalog(project,npc,markPartial){
  const root=spriteRoot(npc);let listing;
  try{listing=await project.listFiles(root.slice(0,-1));}catch{markPartial();return [];}
  const files=new Set(listing.map(row=>row.path));
- const items=[...files].flatMap(path=>{
+ const candidates=[...files].flatMap(path=>{
   if(typeof path!=='string'||!path.startsWith(root))return [];
-  const [key,direction,file,...more]=path.slice(root.length).split('/');
-  return !more.length&&file==='metadata.json'&&npcSpriteId.test(key)&&npcSpriteDirections.includes(direction)?[[key,direction]]:[];
- }).sort(([ak,ad],[bk,bd])=>ak.localeCompare(bk)||npcSpriteDirections.indexOf(ad)-npcSpriteDirections.indexOf(bd));
+  const [key,direction,leaf,file,...more]=path.slice(root.length).split('/');
+  return !more.length&&(leaf==='metadata.json'&&!file||['quarter','pixel'].includes(leaf)&&file==='metadata.json')&&npcSpriteId.test(key)&&npcSpriteDirections.includes(direction)?[key+'/'+direction]:[];
+ });
+ const items=[...new Set(candidates)].map(key=>key.split('/')).sort(([ak,ad],[bk,bd])=>ak.localeCompare(bk)||npcSpriteDirections.indexOf(ad)-npcSpriteDirections.indexOf(bd));
  const parsed=await sequenceMap(items,async ([key,direction])=>{
   const item=await spriteItem(project,npc,key,direction);
   if(!item||Object.values(item.artifacts).some(x=>!files.has(x.binding.path))){markPartial();return null;}
@@ -458,10 +467,10 @@ async function spriteCatalog(project,npc,markPartial){
    portraitLabel:eightSourcePicture(npc,row.portraitName)?.name??row.portraitName,variants:row.variants,
    motionPrompt:row.motionPrompt,publishedAt:row.publishedAt,directions:[]});
   const group=groups.get(key);
-  if(group.name!==row.name||group.portraitName!==row.portraitName||group.motionPrompt!==row.motionPrompt||
-     group.variants.length!==row.variants.length||group.variants.some(variant=>!row.variants.includes(variant))){
+  if(group.name!==row.name||group.portraitName!==row.portraitName||group.motionPrompt!==row.motionPrompt){
    invalid.add(key);markPartial();continue;
   }
+  group.variants=[...new Set([...group.variants,...row.variants])];
   group.directions.push({direction,artifacts:Object.fromEntries(Object.entries(artifacts).map(([variant,{info,binding}])=>
    [variant,{...info,url:url(npc.id,['spritesheet',key,direction,variant].join('/'),binding)}]))});
   if(Date.parse(group.publishedAt)<Date.parse(row.publishedAt))group.publishedAt=row.publishedAt;

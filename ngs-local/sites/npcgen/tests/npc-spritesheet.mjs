@@ -51,6 +51,31 @@ test('typed NPC read returns eight progressively published directions and only v
  query.set('media','spritesheet/'+key+'/n/original');await assert.rejects(read(query),{status:404});
  data.delete(resultDir+'ne/pixel.png');assert.equal((await detail())[0].directions.length,7);
 });
+test('split edition manifests appear independently and each resolves its own PNG',async()=>{
+ const data=new Map([['npcs/meta/content.json',json({characterOrder:[npcId]})],['npcs/'+npcId+'/metadata.json',json({id:npcId,name:'서진'})]]);
+ function add(d,v){
+  const root=resultDir+d+'/'+v+'/',bytes=Buffer.concat([png,Buffer.from(d+v)]);
+  const info={sha256:sha(bytes),bytes:bytes.length,width:1344,height:1056,columns:3,rows:3,frameCount:9};
+  data.set(root+v+'.png',bytes);
+  data.set(root+'metadata.json',json({...payload,variants:[v],schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:d,fps:16,
+   reference:{referencePath:'npcs/'+npcId+'/assets/portraits/'+v+'.png',sha256:sha(png),direction:d,stage:'original'},
+   publishedAt:'2026-12-01T00:00:00Z',artifacts:{[v]:info}}));
+  return bytes;
+ }
+ const read=query=>npcWorkspaceRead({query,authorize:()=>{},openProject:async()=>({
+  async listFiles(path){return [...data].filter(([name])=>name.startsWith(path+'/')).map(([name,body])=>({path:name,size:body.length}));},
+  async readBytes(path){return data.get(path)??null;},
+ })});
+ const list=async()=>(await read(new URLSearchParams({projectId:'binari',npcId}))).json.spriteAnimations[0];
+ const expected=add('sw','pixel');
+ assert.deepEqual((await list()).variants,['pixel']);
+ add('ne','quarter');add('sw','quarter');
+ const group=await list();assert.equal(group.directions.length,2);
+ assert.deepEqual(Object.keys(group.directions[0].artifacts),['quarter']);
+ assert.deepEqual(Object.keys(group.directions[1].artifacts),['quarter','pixel']);
+ const media=await read(new URL(group.directions[1].artifacts.pixel.url,'http://localhost').searchParams);
+ assert.deepEqual(Buffer.from(media.bytes),expected);
+});
 test('formal SpriteSheet passes the Local RS MCP relay unchanged but never uses the hosted relay',async()=>{
  function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload};}
  const local=row('local'),space=row('space');
