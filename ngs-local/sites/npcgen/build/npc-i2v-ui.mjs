@@ -128,6 +128,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
    const {entry,link}=layout.row({id:item.id,title:item.name,subtitle:item.directionLabel,href:'#'+anchor,expected:item});
    const card=node('article','npc-i2v-card');card.id=anchor;
    const video=clipVideo(node,item),detail=node('button','npc-i2v-open-detail');
+   if(item.width&&item.height)video.style.aspectRatio=item.width+' / '+item.height;
    detail.type='button';detail.setAttribute('aria-label',item.name+' 상세 보기');detail.setAttribute('aria-haspopup','dialog');
    detail.append(video,node('strong','',item.name));card.append(detail);gallery.append(card);
    const openDetail=trigger=>{

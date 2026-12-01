@@ -388,7 +388,7 @@ async function i2vCatalog(project,npc,markPartial){
   const {row,video,portrait}=item;
   const label=eightSourcePicture(npc,portrait.sourceId)?.name??portrait.sourceId;
   return {id:key,npcId:npc.id,name:row.name,motionPrompt:row.motionPrompt,portrait:{...row.portrait,...portrait},publishedAt:row.publishedAt,...(Number.isSafeInteger(row.seed)&&row.seed>=0&&row.seed<2**48?{seed:row.seed}:{}),
-    sha256:row.sha256,sourceLabel:label,directionLabel:i2vDirections[portrait.direction],url:url(npc.id,'i2v-video/'+key,video)};
+    sha256:row.sha256,...(Number.isSafeInteger(row.width)&&Number.isSafeInteger(row.height)&&row.width>0&&row.height>0&&row.width<=512&&row.height<=512?{width:row.width,height:row.height}:{}),sourceLabel:label,directionLabel:i2vDirections[portrait.direction],url:url(npc.id,'i2v-video/'+key,video)};
  })).filter(Boolean);
  return rows.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
 }
