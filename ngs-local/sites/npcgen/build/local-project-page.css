@@ -747,3 +747,6 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-i2v-preview-source img{display:block;width:auto;height:auto;max-width:80px;max-height:110px;object-fit:contain}
 .npc-i2v-preview-info h3,.npc-i2v-preview-info dt{font-size:.86rem;font-weight:600;margin:.45rem 0 .2rem}
 .npc-i2v-preview-info dl,.npc-i2v-preview-info dd,.npc-i2v-preview-info p{margin:0}
+
+.npc-i2v-load-list{display:grid;gap:.35rem;list-style:none;padding:0;max-height:min(60vh,28rem);overflow:auto}
+.npc-i2v-load-list button{display:block;text-align:start;width:100%}

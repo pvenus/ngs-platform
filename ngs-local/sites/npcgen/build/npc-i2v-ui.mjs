@@ -1,6 +1,6 @@
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-import {npcI2vType,npcI2vSchema,npcI2vDirections,npcI2vSource,npcI2vStages,npcI2vSeedMax,npcI2vReferenceInfo,validateNpcI2v} from './npc-i2v-contract.mjs';
+import {npcI2vType,npcI2vSchema,npcI2vDirections,npcI2vSource,npcI2vFps,npcI2vSteps,npcI2vStages,npcI2vSeedMax,npcI2vReferenceInfo,validateNpcI2v} from './npc-i2v-contract.mjs';
 
 // Six bytes fit exactly in a JavaScript integer and avoid modulo bias.
 export function randomNpcI2vSeed(crypto=globalThis.crypto){
@@ -45,7 +45,8 @@ export function openNpcI2vPreview(panel,item,portrait,trigger){
  if(portrait?.url){const image=node('img');image.src=portrait.url;image.alt=portraitDescription(item);source.append(image);}
  const fields=node('dl');
  fields.append(node('dt','','포트레이트'),node('dd','',portraitDescription(item)),
-  node('dt','','시드'),node('dd','',Number.isSafeInteger(item.seed)?String(item.seed):'기록 없음'));
+  node('dt','','시드'),node('dd','',Number.isSafeInteger(item.seed)?String(item.seed):'기록 없음'),
+  node('dt','','FPS'),node('dd','',(item.fps??16)+'fps'),node('dt','','스텝'),node('dd','',String(item.steps??4)));
  source.append(fields);
  info.append(source,node('h3','','프롬프트'),node('p','npc-i2v-prompt',item.motionPrompt??''));
  dialog.append(header,video,info);panel.append(dialog);
@@ -59,6 +60,13 @@ export function npcI2vPreviewPortrait(item,rows=[]){
  return rows.find(x=>x.sourceId===pin.sourceId&&x.direction===pin.direction&&x.stage===(pin.stage??'original')&&x.sha256===pin.sha256)??null;
 }
 
+export function npcI2vLoadValues(item,groups){
+ const {sourceId,direction,stage='original',sha256}=item.portrait??{};
+ const pin=groups.get(sourceId)?.variants.get(stage)?.get(direction);
+ return {name:item.name??'',motionPrompt:item.motionPrompt??'',seed:Number.isSafeInteger(item.seed)?item.seed:null,
+  fps:npcI2vFps.includes(item.fps)?item.fps:16,steps:npcI2vSteps.includes(item.steps)?item.steps:4,
+  portrait:pin?.fits&&pin.sha256===sha256?{sourceId,direction,stage}:null};
+}
 export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
  const doc=panel.ownerDocument,abort=new AbortController(),life=AbortSignal.any([abort.signal,signal]);
  const node=(tag,cls,value)=>{const el=doc.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;};
@@ -69,17 +77,20 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
  const groups=npcI2vPortraitChoices(data);
  const known=data.i2vAnimations??[];
  let intake=submit?createNpcOneStopIntake(submit,{requestType:npcI2vType}):null;
- let modal,preview,lastSeed;
+ let modal,preview,loadDialog,lastSeed;
  function open(){
   if(modal)return;
   modal=node('dialog','npc-one-stop-dialog');modal.setAttribute('aria-label','I2V 애니메이션 생성');
   const heading=node('h2','','I2V 애니메이션 생성'),form=node('form');
-  const name=node('input'),source=node('select'),variant=node('select'),dir=node('select'),prompt=node('textarea'),seed=node('input');
+  const name=node('input'),source=node('select'),variant=node('select'),dir=node('select'),prompt=node('textarea'),seed=node('input'),fps=node('select'),steps=node('select');
   let next=randomNpcI2vSeed();
   if(next===lastSeed)next=(next+1)%(npcI2vSeedMax+1);
   lastSeed=next;seed.type='number';seed.min='0';seed.max=String(npcI2vSeedMax);seed.step='1';seed.required=true;seed.value=String(next);
   name.maxLength=90;name.required=true;source.required=true;variant.required=true;dir.required=true;prompt.required=true;prompt.maxLength=1000;prompt.rows=7;
   const option=(label,value='')=>{const o=node('option','',label);o.value=value;return o;};
+  fps.append(...npcI2vFps.map(v=>option(v+'fps',String(v))));
+  steps.append(...npcI2vSteps.map(v=>option('×'+v/4,String(v))));
+  fps.value='16';steps.value='4';
   source.append(option('포트레이트 선택'),...[...groups.values()].map(g=>{
    const el=option(g.variants.size?g.name:g.name+' (방향 이미지 없음)',g.id);el.disabled=!g.variants.size;return el;
   }));
@@ -94,12 +105,42 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
    updateDirections();};
   source.addEventListener('change',updateVariants);variant.addEventListener('change',updateDirections);updateVariants();
   const status=node('p','meta');status.setAttribute('role','status');
+  const load=node('button','npc-i2v-load','⤓');load.type='button';load.title='기존 애니메이션 설정 불러오기';
+  load.setAttribute('aria-label',load.title);load.setAttribute('aria-haspopup','dialog');load.disabled=!known.length;
+  load.addEventListener('click',()=>{
+   if(loadDialog?.open)return;
+   const dialog=node('dialog','npc-one-stop-dialog npc-i2v-load-dialog');loadDialog=dialog;
+   dialog.setAttribute('aria-label','기존 애니메이션 설정 불러오기');
+   const title=node('h2','','기존 애니메이션 설정 불러오기'), search=node('input'), results=node('ul','npc-i2v-load-list'), back=node('button','','닫기');
+   search.type='search';search.placeholder='애니메이션 검색';search.setAttribute('aria-label',search.placeholder);
+   back.type='button';back.addEventListener('click',()=>dialog.close());
+   const drawList=()=>{
+    const items=searchCatalogRoster(known,search.value,['name','sourceLabel']);
+    results.replaceChildren(...items.map(item=>{
+     const li=node('li'),pick=node('button','',item.name);pick.type='button';
+     pick.addEventListener('click',()=>{
+      const v=npcI2vLoadValues(item,groups);
+      name.value=v.name;prompt.value=v.motionPrompt;fps.value=String(v.fps);steps.value=String(v.steps);
+      if(v.seed!==null)seed.value=String(v.seed);
+      source.value=v.portrait?.sourceId??'';updateVariants();
+      if(v.portrait){variant.value=v.portrait.stage;updateDirections();dir.value=v.portrait.direction;}
+      status.textContent=v.portrait?'설정을 불러왔어요. 자유롭게 수정할 수 있어요.':'설정을 불러왔어요. 기존 참조를 찾을 수 없어 포트레이트를 다시 선택해 주세요.';
+      dialog.close();
+     });
+     li.append(pick);return li;
+    }));
+   };
+   search.addEventListener('input',drawList);drawList();
+   dialog.append(title,search,results,back);panel.append(dialog);
+   dialog.addEventListener('close',()=>{dialog.remove();loadDialog=null;if(load.isConnected)load.focus();},{once:true});
+   dialog.showModal();search.focus();
+  });
   const close=node('button','','닫기'),send=node('button','npc-one-stop-submit','생성 요청');close.type='button';send.type='submit';
   close.addEventListener('click',()=>modal?.close());
-  for(const [label,input] of [['애니메이션 이름',name],['포트레이트',source],['이미지 종류',variant],['방향',dir],['시드',seed],['I2V 프롬프트',prompt]]){
+  for(const [label,input] of [['애니메이션 이름',name],['포트레이트',source],['이미지 종류',variant],['방향',dir],['FPS',fps],['스텝',steps],['시드',seed],['I2V 프롬프트',prompt]]){
    const field=node('label','prop-form-field',label);field.append(input);form.append(field);
   }
-  form.append(status,close,send);modal.append(heading,form);panel.append(modal);
+  form.append(status,close,send);const header=node('header','npc-i2v-preview-header');header.append(heading,load);modal.append(header,form);panel.append(modal);
   modal.addEventListener('close',()=>{modal?.remove();modal=null;},{once:true});
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(send.disabled)return;
@@ -107,7 +148,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
     const pin=directions()?.get(dir.value);
     const portrait=pin&&{referencePath:pin.referencePath,sha256:pin.sha256};
     if(!pin?.fits||!npcI2vReferenceInfo(portrait?.referencePath,data.npc.id))throw Error('NGS_NPC_I2V_PAYLOAD_INVALID');
-    const payload=validateNpcI2v({schemaVersion:npcI2vSchema,projectId:'binari',npcId:data.npc.id,name:name.value.trim(),portrait,motionPrompt:prompt.value.trim(),seed:seed.valueAsNumber});
+    const payload=validateNpcI2v({schemaVersion:npcI2vSchema,projectId:'binari',npcId:data.npc.id,name:name.value.trim(),portrait,motionPrompt:prompt.value.trim(),seed:seed.valueAsNumber,fps:Number(fps.value),steps:Number(steps.value)});
     send.disabled=true;const v=await intake.send(()=>payload);
     if(v){status.textContent='생성 요청을 접수했어요. 게시되면 갱신으로 확인할 수 있어요.';send.textContent='접수 완료';intake=createNpcOneStopIntake(submit,{requestType:npcI2vType});}
     else send.disabled=false;
@@ -152,5 +193,5 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
   more.hidden=!list.length;
  }
  draw();
- return ()=>{abort.abort();modal?.remove();preview?.close();for(const v of gallery.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}};
+ return ()=>{abort.abort();loadDialog?.close();modal?.remove();preview?.close();for(const v of gallery.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}};
 }

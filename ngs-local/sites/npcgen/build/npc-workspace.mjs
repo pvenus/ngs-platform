@@ -1,4 +1,4 @@
-import {npcI2vResultId,npcI2vPortraitInfo} from './npc-i2v-contract.mjs';
+import {npcI2vResultId,npcI2vPortraitInfo,npcI2vFps,npcI2vSteps} from './npc-i2v-contract.mjs';
 /** Shared NPC presentation from exact roster, category, and typed media records. */
 import {validAnimationPortraitPin} from './npc-motion-selection.mjs';
 import {readReplicaObject,hashReplicaBytes} from './workspace-read-storage.mjs';
@@ -387,7 +387,7 @@ async function i2vCatalog(project,npc,markPartial){
   if(!item||!files.has(item.video.path)){markPartial();return null;}
   const {row,video,portrait}=item;
   const label=eightSourcePicture(npc,portrait.sourceId)?.name??portrait.sourceId;
-  return {id:key,npcId:npc.id,name:row.name,motionPrompt:row.motionPrompt,portrait:{...row.portrait,...portrait},publishedAt:row.publishedAt,...(Number.isSafeInteger(row.seed)&&row.seed>=0&&row.seed<2**48?{seed:row.seed}:{}),
+  return {id:key,npcId:npc.id,name:row.name,fps:npcI2vFps.includes(row.fps)?row.fps:16,steps:npcI2vSteps.includes(row.steps)?row.steps:4,motionPrompt:row.motionPrompt,portrait:{...row.portrait,...portrait},publishedAt:row.publishedAt,...(Number.isSafeInteger(row.seed)&&row.seed>=0&&row.seed<2**48?{seed:row.seed}:{}),
     sha256:row.sha256,...(Number.isSafeInteger(row.width)&&Number.isSafeInteger(row.height)&&row.width>0&&row.height>0&&row.width<=512&&row.height<=512?{width:row.width,height:row.height}:{}),sourceLabel:label,directionLabel:i2vDirections[portrait.direction],url:url(npc.id,'i2v-video/'+key,video)};
  })).filter(Boolean);
  return rows.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
