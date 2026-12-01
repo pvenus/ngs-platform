@@ -35,7 +35,7 @@ export function validNpcSpriteResult(row,{npc,key,direction,mediaLimit}){
     typeof row.publishedAt!=='string'||row.publishedAt.length>48||!Number.isFinite(Date.parse(row.publishedAt))||
     !plain(row.artifacts)||!plain(row.reference)||typeof row.reference.referencePath!=='string'||
     !row.reference.referencePath.startsWith('npcs/'+npc+'/assets/portraits/')||!matches(row.reference.sha256,hash)||
-    !npcSpriteDirections.includes(row.reference.direction)||!['original','quarter','pixel'].includes(row.reference.stage)) return false;
+    !npcSpriteDirections.includes(row.reference.direction)||!['original','quarter','pixel','sprite-quarter','sprite-pixel'].includes(row.reference.stage)) return false;
  const payload=Object.fromEntries(fields.map(field=>[field,row[field]]));payload.schemaVersion=npcSpriteSchema;
  return validNpcSpriteRequest(payload)&&Object.keys(row.artifacts).length===row.variants.length&&row.variants.every(variant=>
   Object.hasOwn(row.artifacts,variant)&&validNpcSpriteArtifact(row.artifacts[variant],mediaLimit));

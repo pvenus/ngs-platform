@@ -277,6 +277,18 @@ test('named portrait provides its stable animation reference, without replacing 
  assert.deepEqual(value.portraitReferences.map(({key,name,assetId})=>({key,name,assetId})),[{key:'combat',name:'전투 준비',assetId:asset}]);
  assert.ok(value.portraits.some(p=>p.posePreset==='representative'));
  assert.ok(groupNpcPortraits(value.portraits).some(p=>p.name==='전투 준비'));
+ const officialRequestId='request.official.'+'a'.repeat(64),fixture=Buffer.concat([png,Buffer.from('legacy sprite')]);
+ meta.namedPortraits.combat.officialRequestId=officialRequestId;
+ meta.portraitProduction={combat:{center:{
+  'sprite-quarter':{assetId:sha(fixture)+'.png',officialRequestId,width:448,height:352,sourceSha256:sha(png)},
+ }}};
+ data.set(prefix+'metadata.json',json(meta));
+ data.set(prefix+'assets/portraits/production/combat/center/sprite-quarter.png',fixture);
+ const migrated=(await load(path({npcId:npc}))).json;
+ const productionPortrait=groupNpcPortraits(migrated.portraits).find(row=>row.pose==='named-combat');
+ const legacySprite=productionPortrait.references.find(row=>row.type==='sprite-quarter').cells.get('center');
+ assert.deepEqual((await load(new URLSearchParams(legacySprite.url.split('?')[1]))).bytes,fixture);
+
  const ref=value.portraitReferences[0];
  assert.deepEqual((await load(new URLSearchParams(ref.url.split('?')[1]))).bytes,png);
  await assert.rejects(load(path({npcId:npc,media:'named-portrait/combat',sha256:'f'.repeat(64)})));
@@ -325,7 +337,7 @@ test('pinned expansion overrides legacy directions, preserves original center an
  const spritePath=stage=>prefix+'assets/portraits/expansions/'+sourceId+'/n/'+stage+'.png';
  for(const stage of ['sprite-quarter','sprite-pixel']){
   const bytes=Buffer.concat([png,Buffer.from(stage)]);
-  group.directions.n[stage]={assetId:sha(bytes)+'.png',sourceSha256:originalDirection.assetId.slice(0,64),officialRequestId,width:19,height:29};
+  group.directions.n[stage]={assetId:sha(bytes)+'.png',sourceSha256:originalDirection.assetId.slice(0,64),officialRequestId,width:448,height:352};
   data.set(spritePath(stage),bytes);
  }
  value=await read();
@@ -336,11 +348,21 @@ test('pinned expansion overrides legacy directions, preserves original center an
   const item=groupUi.references.find(x=>x.type===stage).cells.get('n');
   assert.deepEqual((await load(new URLSearchParams(item.url.split('?')[1]))).bytes,data.get(spritePath(stage)));
  }
+ const spriteCenter=Buffer.concat([png,Buffer.from('center-sprite')]);
+ group.directions.center['sprite-quarter']={assetId:sha(spriteCenter)+'.png',sourceSha256:group.directions.center.quarter.assetId.slice(0,-4),officialRequestId,width:448,height:352};
+ data.set(prefix+'assets/portraits/expansions/'+sourceId+'/center/sprite-quarter.png',spriteCenter);
+ value=await read();
+ const centerSprite=value.portraits.find(row=>row.direction==='center'&&row.referenceType==='sprite-quarter');
+ assert.deepEqual((await load(new URLSearchParams(centerSprite.url.split('?')[1]))).bytes,spriteCenter);
+ delete group.directions.center['sprite-quarter'];
  assert.equal(value.portraitExpansionStates[0].complete,true);
  assert.ok(!value.i2vPortraits.some(row=>row.stage.startsWith('sprite-')));
  group.directions.n['sprite-pixel'].sourceSha256=normalPixel.sha256;
  value=await read();
- assert.ok(!value.portraits.some(row=>row.referenceType==='sprite-pixel'),'ordinary pixel stage is not the original source');
+ assert.ok(value.portraits.some(row=>row.referenceType==='sprite-pixel'),'migrated legacy sprite may pin its matching pixel stage');
+ group.directions.n['sprite-pixel'].sourceSha256=normalQuarter.sha256;
+ value=await read();
+ assert.ok(!value.portraits.some(row=>row.referenceType==='sprite-pixel'),'a sprite may not pin an unrelated stage');
  assert.equal(value.portraitExpansionStates[0].complete,true);
  delete group.directions.n['sprite-pixel'];delete group.directions.n['sprite-quarter'];
  for(const d of ['e','w']){

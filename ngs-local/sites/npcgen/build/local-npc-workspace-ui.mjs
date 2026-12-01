@@ -328,7 +328,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
      art.append(trigger);
     }else{
      tile.classList.add('empty');
-     art.append(nodeOf('span','meta',choice.type.startsWith('sprite-')&&direction==='center'?'방향 전용':choice.type==='pixel'?'픽셀 미게시':'게시 없음'));
+     art.append(nodeOf('span','meta',choice.type==='pixel'?'픽셀 미게시':'게시 없음'));
     }
     tile.append(art);
     const repair=representative?null:repairPortrait?.forTile(pose,direction);
