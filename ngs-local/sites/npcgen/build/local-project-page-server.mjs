@@ -50,6 +50,7 @@ const assets=new Map([
  ['/browser-sha256.mjs',['text/javascript; charset=utf-8',new URL('./browser-sha256.mjs',import.meta.url)]],
  ['/browser-request-id.mjs',['text/javascript; charset=utf-8',new URL('./browser-request-id.mjs',import.meta.url)]],
  ['/', ['text/html; charset=utf-8', new URL('./local-project-page.html',import.meta.url)]],
+ ['/actor-workspace-ui.mjs', ['text/javascript; charset=utf-8', new URL('./actor-workspace-ui.mjs',import.meta.url)]],
  ['/npc-i2v-ui.mjs', ['text/javascript; charset=utf-8', new URL('./npc-i2v-ui.mjs',import.meta.url)]],
  ['/npc-i2v-contract.mjs', ['text/javascript; charset=utf-8', new URL('./npc-i2v-contract.mjs',import.meta.url)]],
  ['/local-project-page.css', ['text/css; charset=utf-8', new URL('./local-project-page.css',import.meta.url)]],

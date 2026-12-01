@@ -453,12 +453,22 @@ async function load(){
  }
 }
 
-const areas=[
- ['concept','마스터 컨셉',true],['story','스토리 설계',false],['assembly','조립·플레이',true],
- ['npcs','NPC 설계',true],['motion-presets','모션 프리셋',true],['production','퍼즐 설계',['puzzleWorkspace','wellPuzzleDemo'].some(key=>document.documentElement?.dataset[key]==='enabled')],
- ['cinematic','시네마틱 영상',true],['ui','UI 제작',true],['title','타이틀 제작',true],['resources','배경 설계',true],['maps','맵 제작',true],['props','프랍 설계',true],...[['bgm','BGM'],['effect','효과음'],['tts','TTS']].map(([id,title])=>[id,title,document.documentElement?.dataset.audioWorkspace==='enabled']),['docs','작성 참고',false],
+const areaGroups=[
+ ['making','제작',[
+  ['assembly','조립 플레이',true],['maps','맵 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],
+ ]],
+ ['assets','리소스',[
+  ['concept','마스터 컨셉',true],['story','스토리 설계',false],['npcs','NPC 설계',true],['motion-presets','모션 프리셋',true],
+  ['production','퍼즐 설계',['puzzleWorkspace','wellPuzzleDemo'].some(key=>document.documentElement?.dataset[key]==='enabled')],
+  ['cinematic','시네마틱 영상',true],['ui','UI 제작',true],['resources','배경 설계',true],['props','프랍 설계',true],
+  ...[['bgm','BGM'],['effect','효과음'],['tts','TTS']].map(([id,title])=>[id,title,document.documentElement?.dataset.audioWorkspace==='enabled']),
+ ]],
 ];
+const areas=areaGroups.flatMap(([, , entries])=>entries);
 const iconPaths={
+ making:'M4 8h16v12H4z M8 8V5h8v3 M4 13h16 M10 13v3h4v-3',
+ assets:'M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+
  concept:'M4 19V5a1 1 0 0 1 1-1h7v16H5a1 1 0 0 1-1-1Zm8-15h7a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-7M7 8h2m6 0h2m-10 4h2m6 0h2',
  npcs:'M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3-4m-7-3a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-1a4 4 0 0 0 0-7',
  'motion-presets':'M3 13h4l3-7 4 12 3-8 2 3h2',
@@ -493,7 +503,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','motion-presets','cinematic','ui','title','resources','props','bgm','effect','tts'].includes(tab);
+ const hasSharedRoster=['concept','npcs','actors','motion-presets','cinematic','ui','title','resources','props','bgm','effect','tts'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -502,7 +512,7 @@ async function loadWorkspace(search){
  const listToolbar=document.querySelector('#concept-category-tools');
  listToolbar.replaceChildren();listToolbar.hidden=true;
  let conceptActions=null,motionSubmit,motionDelete;
- const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
+ const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
@@ -515,16 +525,34 @@ async function loadWorkspace(search){
  document.querySelector('#workspace-title').textContent=projectId;
  document.querySelector('#workspace-icon').textContent=projectId.slice(0,2);
  document.querySelector('#area-title').textContent=label;
- const renderNav=filter=>nav.replaceChildren(...areas.map(([id,name,active])=>{
-  const available=supported(id,active)&&filter(id);
-  const link=nodeOf(available?'a':'span',available?'':'unavailable-area');
-  if(available){link.href=navigation({projectId,catalogArea:id});if(id===tab)link.setAttribute('aria-current','page');}
-  else link.setAttribute('aria-disabled','true');
-  link.append(navIcon(id),nodeOf('span','',name));
-  if(!available)link.append(nodeOf('small','','미연결'));
-  return link;
- }));
- renderNav(()=>true);
+ const rail=document.querySelector('#project-category-groups');
+ let selectedGroup=areaGroups.find(([, , entries])=>entries.some(([id])=>id===tab))?.[0]??'assets';
+ let navFilter=()=>true;
+ const groupButtons=new Map();
+ const renderNav=(filter=navFilter)=>{
+  navFilter=filter;
+  const [,groupName,entries]=areaGroups.find(([id])=>id===selectedGroup);
+  nav.setAttribute('aria-label',groupName+' 메뉴');
+  nav.replaceChildren(...entries.map(([id,name,active])=>{
+   const available=supported(id,active)&&filter(id);
+   const link=nodeOf(available?'a':'span',available?'':'unavailable-area');
+   if(available){link.href=navigation({projectId,catalogArea:id});if(id===tab)link.setAttribute('aria-current','page');}
+   else link.setAttribute('aria-disabled','true');
+   link.append(navIcon(id),nodeOf('span','',name));
+   if(!available)link.append(nodeOf('small','','미연결'));
+   return link;
+  }));
+  for(const [id,button] of groupButtons)button.setAttribute('aria-pressed',String(id===selectedGroup));
+ };
+ for(const [id,name] of areaGroups){
+  const button=nodeOf('button','project-group-button');
+  button.type='button';button.title=name;button.setAttribute('aria-label',name);button.setAttribute('aria-controls','project-categories');
+  button.append(navIcon(id),nodeOf('span','',name));
+  button.addEventListener('click',()=>{if(id===selectedGroup)return;selectedGroup=id;renderNav();},{signal});
+  groupButtons.set(id,button);
+ }
+ rail.replaceChildren(...groupButtons.values());
+ renderNav();
  items.replaceChildren();
  detail.replaceChildren();
  status.className='meta';status.textContent='';
@@ -797,6 +825,12 @@ async function loadWorkspace(search){
    const deleteItem=session.propFolderDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,propFolderDeletePayload(row)):undefined;
    await mountPropWorkspace({items,detail,tools:listToolbar,item,propTab:search.get('propTab'),propAnimation:search.get('propAnimation'),navigate:next,request,submit,removeAnimations,deleteItem,actions:session.propActions??[],signal});
+   if(!signal.aborted)note('');
+   return;
+  }
+  if(tab==='actors'){
+   const {mountActorWorkspace}=await import('./actor-workspace-ui.mjs');
+   if(!signal.aborted)await mountActorWorkspace({items,detail,tools:listToolbar,projectId,request,signal});
    if(!signal.aborted)note('');
    return;
   }

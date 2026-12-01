@@ -187,6 +187,11 @@ test('selected mixed NPC animations discover exact published scopes, preserve le
  for(const output of [run2d,attack,also]){
   const track=detail.json.frameSets.find(x=>output.suffix.startsWith(x.posePreset+'/'+x.presetId+'/')).directions[0];
   assert.equal(track.frameCount,2);
+  assert.deepEqual(track.frameFolders,[
+   {layer:'pixel',folderPath:prefix+'assets/animation-processed-directions/'+output.suffix},
+   {layer:'alpha',folderPath:prefix+'assets/animation-alpha/'+output.suffix},
+   {layer:'raw',folderPath:prefix+'assets/animation-sequences/'+output.suffix},
+  ]);
   for(const [i,row] of track.frames.entries())for(const layer of ['raw','alpha','pixel']){
    const query=new URL(row[layer+'Url'],'http://localhost').searchParams;
    assert.equal(query.get('media'),'native-frame/'+output.suffix+'/'+i+'/'+layer);
@@ -375,6 +380,7 @@ test('named animation folders expose only fully replicated directions without ov
  assert.equal(result.json.frameSets.length,1);
  assert.equal(row.frameSets[0].directions.length,8);
  for(const track of row.frameSets[0].directions){
+  assert.deepEqual(track.frameFolders,[{layer:'raw',folderPath:base+'assets/raw/'+track.direction}]);
   const frame=track.frames[0];assert.equal(frame.alphaUrl,null);assert.equal(frame.pixelUrl,null);
   const response=await read(new URL(frame.rawUrl,'http://localhost').searchParams);
   assert.equal(response.mime,'image/png');

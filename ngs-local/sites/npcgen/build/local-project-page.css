@@ -41,8 +41,14 @@ ul{padding:0;list-style:none}
 .header-actions{grid-column:3;justify-self:end;display:flex;align-items:center;gap:.5rem}
 .home-icon-button{display:inline-grid;place-items:center;width:42px;height:42px;padding:9px;border:1px solid #d2b57566;border-radius:12px;color:#faf4e7}
 .home-icon-button:hover{background:#245442}.home-icon-button svg{width:21px;height:21px}
-.project-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px;align-items:start;padding-top:22px}
-.project-sidebar{position:sticky;top:20px;padding:10px 0 24px}
+.project-layout{display:grid;grid-template-columns:244px minmax(0,1fr);gap:20px;align-items:start;padding-top:22px}
+.project-sidebar{position:sticky;top:20px;padding:10px 0 24px;display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;align-items:start}
+.project-group-rail{display:grid;gap:6px;border-right:1px solid var(--border);padding-right:5px}
+.project-group-button{display:grid;justify-items:center;gap:3px;border:1px solid transparent;border-radius:9px;padding:6px 2px;background:transparent;color:var(--muted-foreground);font-size:10px;line-height:1.15;cursor:pointer;white-space:nowrap}
+.project-group-button svg{width:21px;height:21px}
+.project-group-button:hover,.project-group-button[aria-pressed=true]{background:var(--secondary);color:var(--primary)}
+.project-group-button[aria-pressed=true]{border-color:#cbd9ca;font-weight:700}
+.project-group-button:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
 .project-category-nav{display:grid;gap:8px}
 .project-category-nav a,.project-category-nav .unavailable-area{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:1px solid transparent;border-radius:12px;color:var(--muted-foreground);text-align:left;font-weight:550;text-decoration:none}
 .project-category-nav a:hover,.project-category-nav a[aria-current=page]{background:var(--secondary)}
@@ -75,7 +81,7 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .detail-file-body pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#faf9f2;border:1px solid #e1e3d6;border-radius:8px;font-size:.85rem}
 .detail-file-body img,.detail-file-body video{display:block;max-width:100%;max-height:520px;margin:auto;object-fit:contain}
 .noshow{display:none}
-@media(max-width:950px){.workspace{padding:0 16px 20px}.site-header{margin:0 -16px;padding:14px 16px}.project-layout{grid-template-columns:180px minmax(0,1fr)}.catalog-grid{grid-template-columns:185px minmax(0,1fr)}}
+@media(max-width:950px){.workspace{padding:0 16px 20px}.site-header{margin:0 -16px;padding:14px 16px}.project-layout{grid-template-columns:208px minmax(0,1fr)}.project-category-nav a,.project-category-nav .unavailable-area{padding-inline:8px}.catalog-grid{grid-template-columns:185px minmax(0,1fr)}}
 @media(max-width:690px){.project-layout,.catalog-grid{display:block}.project-sidebar{position:static;padding:0 0 7px}.project-category-nav{display:flex;overflow:auto;padding:5px 2px;gap:6px}.project-category-nav a,.project-category-nav .unavailable-area{width:auto;white-space:nowrap}.catalog-detail{margin-top:14px}.project-home-main{padding-top:28px}.home-intro{margin-bottom:26px}.project-card-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}.catalog-workspace:not(.project-home)>.site-header{gap:6px}.catalog-workspace:not(.project-home) .brand>div{display:none}.project-header-identity{gap:8px;font-size:18px}#workspace-icon{width:42px;height:42px;flex-basis:42px}}
 
 /* Original NPC roster/detail hierarchy and planning surface, without its legacy transport. */
@@ -754,3 +760,12 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-i2v-frame-control{display:flex;gap:.6rem;align-items:center}
 .npc-i2v-frame-control input{flex:1;min-width:0}
 .npc-i2v-frame-control output{white-space:nowrap;font-variant-numeric:tabular-nums}
+
+.actor-motion-list{display:grid;gap:12px;margin:12px 0}
+.actor-motion{padding:12px;border:1px solid var(--border);border-radius:12px;min-width:0}
+.actor-direction-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 0}
+.actor-direction-grid .prop-form-field{min-width:0;margin:0}
+.actor-direction-grid select{width:100%;min-width:0;text-overflow:ellipsis}
+.actor-direction-center{align-self:center;text-align:center;color:var(--muted-foreground)}
+.actor-frame-folder{display:block;overflow-wrap:anywhere;font-size:.72rem;color:var(--muted-foreground)}
+.actor-frame-folder[hidden]{display:none}

@@ -115,7 +115,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v10';
+const detailCacheView='npc-workspace.native-dynamic.v11';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -186,6 +186,10 @@ function nativeFrame(track,index,layer){
  const asset=track[layer]?.frames[index]?.[assetKey];
  return mediaAsset(asset,'.png')?{asset,path:track.prefix+'assets/'+directory+'/'+track.base+'/'+layer+'-'+index+'.png',ext:'.png'}:null;
 }
+function frameFolder(binding,layer){
+ const path=binding?.path;
+ return typeof path==='string'&&path.endsWith('/'+layer+'-0.png')?{layer,folderPath:path.slice(0,path.lastIndexOf('/'))}:null;
+}
 async function nativeFrameSets(project,npc,sets,materialized,markPartial){
  const addresses=await nativeAddresses(project,npc.id,markPartial);
  const bySlot=new Map(sets.map(set=>[[set.posePreset,set.presetId].join('/'),
@@ -210,7 +214,9 @@ async function nativeFrameSets(project,npc,sets,materialized,markPartial){
   }
   const key=pos+'/'+preset;
   if(!bySlot.has(key))bySlot.set(key,new Map());
-  bySlot.get(key).set(d,{direction:d,fps:track.raw.fps,frameCount:frames.length,frames});
+  const frameFolders=['pixel','alpha','raw'].flatMap(layer=>
+   frames.every(f=>f[layer+'Url'])?[frameFolder(nativeFrame(track,0,layer),layer)].filter(Boolean):[]);
+  bySlot.get(key).set(d,{direction:d,fps:track.raw.fps,frameCount:frames.length,frames,frameFolders});
  }
  return [...bySlot.entries()].map(([key,merged])=>{
   const [posePreset,presetId]=key.split('/');
@@ -276,7 +282,8 @@ async function namedAnimationCatalog(project,npc,markPartial){
          entry.sha256!==undefined&&entry.sha256!==binding.asset.slice(0,64))return null;
       return {index,pixelUrl:null,alphaUrl:null,rawUrl:url(npc.id,['named-animation-frame',key,d,index,'raw'].join('/'),binding)};
      });
-     return frames.every(Boolean)?{direction:d,fps:raw.row.fps,frameCount:raw.row.frameCount,frames}:null;
+     return frames.every(Boolean)?{direction:d,fps:raw.row.fps,frameCount:raw.row.frameCount,frames,
+      frameFolders:[frameFolder(namedAnimationFrame(raw,d,'raw',0),'raw')].filter(Boolean)}:null;
     }catch{return null;}
    });
    const angles=complete.filter(Boolean);
@@ -505,7 +512,8 @@ async function detail(project,npc,markPartial){
     };
     return {index,pixelUrl:layerUrl('pixel'),rawUrl:layerUrl('raw'),alphaUrl:layerUrl('alpha')};
    });
-   return frames.every(f=>f.pixelUrl)?[{direction:d,fps:row.fps,frameCount:row.frameCount,frames}]:[];
+   return frames.every(f=>f.pixelUrl)?[{direction:d,fps:row.fps,frameCount:row.frameCount,frames,
+    frameFolders:[frameFolder(frame(set,d,row,0,'pixel'),'pixel')].filter(Boolean)}]:[];
   });
   return directions.length?[{posePreset:pos,presetId:preset,directions}]:[];
  })).flat();

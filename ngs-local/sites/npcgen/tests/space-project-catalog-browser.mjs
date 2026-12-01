@@ -516,3 +516,29 @@ test('motion catalog deletion uses canonical pins through common authenticated q
    target:{root:'canonical-files/binari/motion-presets',path:'variant',kind:'directory'},expected:{presetSha256:pin}});
  }
 });
+
+test('category rail switches menus in place and deep links select the matching group',async()=>{
+ const app=browser(url=>Response.json(url==='/__npcgen_session'?{state:'authenticated',contextId:'local',csrfToken:'owned'}:{projects:[],items:[]}));
+ const show=route=>app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea='+route));
+ const rail=app.node('#project-category-groups'), nav=app.node('#project-categories');
+ const labels=()=>nav.children.map(link=>link.children[1].textContent);
+ const selected=()=>rail.children.find(x=>x.attrs['aria-pressed']==='true').attrs['aria-label'];
+ await show('concept');
+ assert.equal(selected(),'리소스');
+ const resources=['마스터 컨셉','스토리 설계','NPC 설계','모션 프리셋','퍼즐 설계','시네마틱 영상','UI 제작','배경 설계','프랍 설계','BGM','효과음','TTS'];
+ assert.deepEqual(labels(),resources);
+ const n=app.calls.length;
+ rail.children[0].fire('click');
+ assert.equal(selected(),'제작');
+ assert.deepEqual(labels(),['조립 플레이','맵 제작','타이틀 제작','Actor 제작']);
+ assert.equal(app.calls.length,n);
+ rail.children[1].fire('click');
+ assert.deepEqual(labels(),resources);
+ assert.equal(nav.children[0].attrs['aria-current'],'page');
+ await show('title');
+ assert.equal(selected(),'제작');
+ assert.equal(nav.children[2].attrs['aria-current'],'page');
+ await show('tts');
+ assert.equal(selected(),'리소스');
+ assert.equal(nav.children.at(-1).attrs['aria-current'],'page');
+});
