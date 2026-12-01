@@ -1,3 +1,4 @@
+import {npcSpriteId} from './npc-spritesheet-contract.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {readAudioCatalogRows} from './local-audio-workspace.mjs';
@@ -18,6 +19,8 @@ export function actorFrameFolderInfo(folderPath,npcId){
  if(typeof folderPath!=='string'||folderPath.length>700)return null;
  const p=folderPath.split('/');
  if(!p.every(x=>pathComponent.test(x))||p[0]!=='npcs'||p[1]!==npcId)return null;
+ if(p.length===7&&p[2]==='spritesheets'&&npcSpriteId.test(p[3])&&directions.has(p[4])&&['quarter','pixel'].includes(p[5])&&p[6]==='frames')
+  return {direction:p[4],layer:p[5]==='pixel'?'pixel':'raw'};
  if(p.length===7&&p[2]==='animation-items'&&/^animation\.[a-f0-9]{64}$/u.test(p[3])&&p[4]==='assets'&&p[5]==='raw'&&directions.has(p[6]))
   return {direction:p[6],layer:'raw'};
  if(p.length===7&&p[2]==='assets'&&Object.hasOwn(nativeLayers,p[3])&&
@@ -40,6 +43,9 @@ export function actorAnimationChoices(data){
   for(const set of row.frameSets??[])for(const d of set.directions??[])add(d,row.name);
  for(const set of data?.frameSets??[])
   for(const d of set.directions??[])add(d,set.presetId+' · '+set.posePreset);
+ for(const row of data?.spriteAnimations??[])
+  for(const d of row.directions??[])for(const [variant,a] of Object.entries(d.artifacts??{}))
+   if(a.frames?.length===9)add({direction:d.direction,frameFolders:a.frameFolders},row.name+' · SpriteSheet'+(variant==='quarter'?' 축소':''));
  return [...rows.values()];
 }
 

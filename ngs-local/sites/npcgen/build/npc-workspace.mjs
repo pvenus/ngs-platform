@@ -441,11 +441,16 @@ async function spriteItem(project,npc,key,direction){
  if(parsed.some(([p])=>p.name!==row.name||p.portraitName!==row.portraitName||p.motionPrompt!==row.motionPrompt))return null;
  const artifacts=Object.fromEntries(parsed.flatMap(([row,dir])=>row.variants.map(variant=>{
   const info=row.artifacts[variant],split=dir!==root;
+  if(split&&Array.isArray(info.frames)){
+   const layer=variant==='pixel'?'pixel':'raw',folderPath=dir+'frames';
+   const frames=info.frames.map((f,i)=>({sha256:f.sha256,bytes:f.bytes,
+    editBasis:f.edit??{revision:1,officialRequestId:key},
+    binding:{asset:f.sha256+'.png',path:folderPath+'/'+layer+'-'+i+'.png',ext:'.png'}}));
+   return [variant,{info:{...info,frameFolders:[{layer,folderPath}]},frames}];
+  }
   const edit=split&&row.edit&&Number.isSafeInteger(row.edit.revision)&&row.edit.revision>=2&&npcSpriteId.test(row.edit.officialRequestId)?row.edit:null;
   const binding={asset:info.sha256+'.png',path:dir+variant+(edit?'-'+info.sha256:'')+'.png',ext:'.png'};
-  const basis=split&&info.columns===3&&info.rows===3&&info.frameCount===9?
-   {revision:edit?.revision??1,officialRequestId:edit?.officialRequestId??key}:null;
-  return [variant,{info:{...info,...(basis?{editBasis:basis}:{})},binding}];
+  return [variant,{info,binding}];
  })));
  return {row:{...row,variants:Object.keys(artifacts)},artifacts};
 }
@@ -461,7 +466,7 @@ async function spriteCatalog(project,npc,markPartial){
  const items=[...new Set(candidates)].map(key=>key.split('/')).sort(([ak,ad],[bk,bd])=>ak.localeCompare(bk)||npcSpriteDirections.indexOf(ad)-npcSpriteDirections.indexOf(bd));
  const parsed=await sequenceMap(items,async ([key,direction])=>{
   const item=await spriteItem(project,npc,key,direction);
-  if(!item||Object.values(item.artifacts).some(x=>!files.has(x.binding.path))){markPartial();return null;}
+  if(!item||Object.values(item.artifacts).some(x=>x.frames?x.frames.some(f=>!files.has(f.binding.path)):!files.has(x.binding.path))){markPartial();return null;}
   return [key,direction,item];
  });
  const groups=new Map(),invalid=new Set();
@@ -475,8 +480,9 @@ async function spriteCatalog(project,npc,markPartial){
    invalid.add(key);markPartial();continue;
   }
   group.variants=[...new Set([...group.variants,...row.variants])];
-  group.directions.push({direction,artifacts:Object.fromEntries(Object.entries(artifacts).map(([variant,{info,binding}])=>
-   [variant,{...info,url:url(npc.id,['spritesheet',key,direction,variant].join('/'),binding)}]))});
+  group.directions.push({direction,artifacts:Object.fromEntries(Object.entries(artifacts).map(([variant,{info,binding,frames}])=>
+   [variant,frames?{...info,frames:frames.map(({binding,...f},i)=>({...f,url:url(npc.id,['sprite-frame',key,direction,variant,i].join('/'),binding)}))}:
+    {...info,url:url(npc.id,['spritesheet',key,direction,variant].join('/'),binding)}]))});
   if(Date.parse(group.publishedAt)<Date.parse(row.publishedAt))group.publishedAt=row.publishedAt;
  }
  return [...groups.values()].filter(row=>!invalid.has(row.id)).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)||a.id.localeCompare(b.id));
@@ -625,6 +631,10 @@ async function media(project,npc,locator,sha256,mediaCache=false){
   const item=await spriteItem(project,npc,pos,a);
   if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].binding;
  }
+ if(kind==='sprite-frame'&&fields.length===5&&/^[0-8]$/.test(c)){
+  const item=await spriteItem(project,npc,pos,a);
+  if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].frames?.[Number(c)]?.binding;
+ }
  if(kind==='i2v-video'&&fields.length===2)source=(await i2vItem(project,npc,pos))?.video;
  if(kind==='portrait-expansion'&&fields.length===4)source=expansionPicture(npc,pos,a,b);
  if(kind==='portrait-production'&&fields.length===4)source=productionPicture(npc,pos,a,b);
@@ -647,7 +657,7 @@ async function media(project,npc,locator,sha256,mediaCache=false){
  if(source.asset.slice(0,64)!==sha256)throw fault('NPC_WORKSPACE_MEDIA_CHANGED',409);
  const mime=source.ext==='.png'?'image/png':'video/mp4';
  // Sprite atlases use the normal hash-verified reader; the portrait cache only accepts its own paths.
- if(kind!=='spritesheet'&&mediaCache&&mime==='image/png'&&typeof project.readVerifiedPng==='function'){
+ if(kind!=='spritesheet'&&kind!=='sprite-frame'&&mediaCache&&mime==='image/png'&&typeof project.readVerifiedPng==='function'){
   const verified=await project.readVerifiedPng(source.path,sha256,mediaLimit);
   if(verified===null)throw missing();
   if(verified!==undefined)return {bytes:verified,mime};

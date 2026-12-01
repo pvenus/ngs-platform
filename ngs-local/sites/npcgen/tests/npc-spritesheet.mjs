@@ -81,8 +81,30 @@ test('split edition manifests appear independently and each resolves its own PNG
  m.artifacts.pixel={...m.artifacts.pixel,sha256:sha(edited),bytes:edited.length};
  data.set(root+'metadata.json',json(m));data.delete(root+'pixel.png');data.set(root+'pixel-'+sha(edited)+'.png',edited);
  const editedAsset=(await list()).directions[1].artifacts.pixel;
- assert.deepEqual(editedAsset.editBasis,m.edit);
+ assert.equal(editedAsset.editBasis,undefined);
  assert.deepEqual(Buffer.from((await read(new URL(editedAsset.url,'http://localhost').searchParams)).bytes),edited);
+});
+test('ordered separate PNGs resolve individually and expose a stable Actor folder',async()=>{
+ const root=resultDir+'se/pixel/',data=new Map([['npcs/meta/content.json',json({characterOrder:[npcId]})],
+  ['npcs/'+npcId+'/metadata.json',json({id:npcId,name:'서진'})]]);
+ const frames=Array.from({length:9},(_,i)=>{
+  const b=Buffer.concat([png,Buffer.from([i])]);data.set(root+'frames/pixel-'+i+'.png',b);return {sha256:sha(b),bytes:b.length};
+ });
+ data.set(root+'metadata.json',json({...payload,variants:['pixel'],schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:'se',fps:16,
+  reference:{referencePath:'npcs/'+npcId+'/assets/portraits/pixel.png',sha256:sha(png),direction:'se',stage:'original'},
+  publishedAt:'2026-12-01T00:00:00Z',artifacts:{pixel:{width:448,height:352,columns:3,rows:3,frameCount:9,frames}}}));
+ const read=query=>npcWorkspaceRead({query,mediaCache:true,authorize:()=>{},openProject:async()=>({
+  async readVerifiedPng(){assert.fail('frame must use the general reader');},
+  async listFiles(path){return [...data].filter(([name])=>name.startsWith(path+'/')).map(([name,body])=>({path:name,size:body.length}));},
+  async readBytes(path){return data.get(path)??null;},
+ })});
+ const details=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
+ const artifact=details.spriteAnimations[0].directions[0].artifacts.pixel;
+ assert.equal(artifact.frames.length,9);
+ const one=artifact.frames[8],image=await read(new URL(one.url,'http://localhost').searchParams);
+ assert.deepEqual(image.bytes,data.get(root+'frames/pixel-8.png'));
+ const {actorAnimationChoices}=await import('../build/actor-workspace-ui.mjs');
+ assert.deepEqual(actorAnimationChoices(details).map(x=>x.pin.folderPath),[root+'frames']);
 });
 test('formal SpriteSheet passes the Local RS MCP relay unchanged but never uses the hosted relay',async()=>{
  function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload};}
