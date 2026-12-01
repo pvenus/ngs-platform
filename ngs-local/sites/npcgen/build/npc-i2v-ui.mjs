@@ -33,13 +33,21 @@ function clipVideo(node,item){
  return video;
 }
 const portraitDescription=item=>item.sourceLabel+' · '+(variantLabels[item.portrait?.stage]??'원본')+' · '+item.directionLabel;
-export function openNpcI2vPreview(panel,item,portrait,trigger){
+export function openNpcI2vPreview(panel,item,portrait,trigger,onDuplicate){
  const doc=panel.ownerDocument;
  const node=(tag,cls,text)=>{const el=doc.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
  const dialog=node('dialog','npc-i2v-preview-dialog');
  dialog.setAttribute('aria-label',item.name+' 상세 보기');
  const header=node('header','npc-i2v-preview-header'),close=node('button','','닫기');
- close.type='button';close.addEventListener('click',()=>dialog.close());header.append(node('h2','',item.name),close);
+ close.type='button';close.addEventListener('click',()=>dialog.close());
+ const actions=node('div','npc-i2v-preview-actions');let duplicating=false;
+ if(onDuplicate){
+  const duplicate=node('button','npc-i2v-duplicate','⤒');duplicate.type='button';
+  duplicate.title='생성 설정 복제';duplicate.setAttribute('aria-label',duplicate.title);duplicate.setAttribute('aria-haspopup','dialog');
+  duplicate.addEventListener('click',()=>{if(!dialog.open)return;duplicating=true;dialog.close();onDuplicate(item,trigger);});
+  actions.append(duplicate);
+ }
+ actions.append(close);header.append(node('h2','',item.name),actions);
  const video=clipVideo(node,item);video.className='npc-i2v-preview-video';
  const info=node('section','npc-i2v-preview-info'),source=node('div','npc-i2v-preview-source');
  if(portrait?.url){const image=node('img');image.src=portrait.url;image.alt=portraitDescription(item);source.append(image);}
@@ -50,7 +58,7 @@ export function openNpcI2vPreview(panel,item,portrait,trigger){
  source.append(fields);
  info.append(source,node('h3','','프롬프트'),node('p','npc-i2v-prompt',item.motionPrompt??''));
  dialog.append(header,video,info);panel.append(dialog);
- dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();dialog.remove();if(trigger?.isConnected)trigger.focus();},{once:true});
+ dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();dialog.remove();if(!duplicating&&trigger?.isConnected)trigger.focus();},{once:true});
  dialog.showModal();close.focus();
  return dialog;
 }
@@ -79,8 +87,8 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
  const known=data.i2vAnimations??[];
  let intake=submit?createNpcOneStopIntake(submit,{requestType:npcI2vType}):null;
  let modal,preview,loadDialog,lastSeed;
- function open(){
-  if(modal)return;
+ function open(initialItem,returnFocus){
+  if(modal||!intake)return;
   modal=node('dialog','npc-one-stop-dialog');modal.setAttribute('aria-label','I2V 애니메이션 생성');
   const heading=node('h2','','I2V 애니메이션 생성'),form=node('form');
   const name=node('input'),source=node('select'),variant=node('select'),dir=node('select'),prompt=node('textarea'),seed=node('input'),fps=node('select'),steps=node('select'),frames=node('input'),frameOutput=node('output');
@@ -114,6 +122,14 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
    updateDirections();};
   source.addEventListener('change',updateVariants);variant.addEventListener('change',updateDirections);updateVariants();
   const status=node('p','meta');status.setAttribute('role','status');
+  const fill=item=>{
+   const v=npcI2vLoadValues(item,groups);
+   name.value=v.name;prompt.value=v.motionPrompt;fps.value=String(v.fps);steps.value=String(v.steps);frames.value=String(v.frameCount);manualFrames=v.frameCount!==v.fps+1;showFrames();
+   if(v.seed!==null)seed.value=String(v.seed);
+   source.value=v.portrait?.sourceId??'';updateVariants();
+   if(v.portrait){variant.value=v.portrait.stage;updateDirections();dir.value=v.portrait.direction;}
+   status.textContent=v.portrait?'설정을 불러왔어요. 자유롭게 수정할 수 있어요.':'설정을 불러왔어요. 기존 참조를 찾을 수 없어 포트레이트를 다시 선택해 주세요.';
+  };
   const load=node('button','npc-i2v-load','⤓');load.type='button';load.title='기존 애니메이션 설정 불러오기';
   load.setAttribute('aria-label',load.title);load.setAttribute('aria-haspopup','dialog');load.disabled=!known.length;
   load.addEventListener('click',()=>{
@@ -128,12 +144,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
     results.replaceChildren(...items.map(item=>{
      const li=node('li'),pick=node('button','',item.name);pick.type='button';
      pick.addEventListener('click',()=>{
-      const v=npcI2vLoadValues(item,groups);
-      name.value=v.name;prompt.value=v.motionPrompt;fps.value=String(v.fps);steps.value=String(v.steps);frames.value=String(v.frameCount);manualFrames=v.frameCount!==v.fps+1;showFrames();
-      if(v.seed!==null)seed.value=String(v.seed);
-      source.value=v.portrait?.sourceId??'';updateVariants();
-      if(v.portrait){variant.value=v.portrait.stage;updateDirections();dir.value=v.portrait.direction;}
-      status.textContent=v.portrait?'설정을 불러왔어요. 자유롭게 수정할 수 있어요.':'설정을 불러왔어요. 기존 참조를 찾을 수 없어 포트레이트를 다시 선택해 주세요.';
+      fill(item);
       dialog.close();
      });
      li.append(pick);return li;
@@ -150,7 +161,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
    const field=node('label','prop-form-field',label);field.append(input);form.append(field);
   }
   form.append(status,close,send);const header=node('header','npc-i2v-preview-header');header.append(heading,load);modal.append(header,form);panel.append(modal);
-  modal.addEventListener('close',()=>{modal?.remove();modal=null;},{once:true});
+  modal.addEventListener('close',()=>{modal?.remove();modal=null;if(returnFocus?.isConnected)returnFocus.focus();},{once:true});
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(send.disabled)return;
    try{
@@ -163,12 +174,14 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
     else send.disabled=false;
    }catch(err){send.disabled=false;status.textContent=err?.message==='NGS_NPC_I2V_PAYLOAD_INVALID'?'이름, 방향, 시드, 프롬프트를 확인해 주세요.':'요청을 확인하지 못했어요. 같은 요청으로 다시 시도할 수 있어요.';}
   });
+  if(initialItem)fill(initialItem);
   modal.showModal();
+  if(initialItem)name.focus();
  }
  const available=[...groups.values()].some(g=>g.variants.size);
  const add=node('button','','+');add.type='button';add.disabled=!intake||!available;
  add.title=available?'I2V 애니메이션 추가':'생성된 방향 포트레이트가 필요해요.';
- add.addEventListener('click',open,{signal:life});
+ add.addEventListener('click',()=>open(),{signal:life});
  const layout=mountCatalogRosterLayout({items:rows,tools,signal:life,modalOwner:panel,onChange:draw,
   create:()=>add,createLabel:'I2V 애니메이션 생성',refresh,searchLabel:'I2V 애니메이션 검색',searchId:'npc-i2v-search',
   searchKey:'ngs:npc-i2v-search:'+data.npc.id,deleteItem:remove,canDelete:row=>Boolean(row.expected),confirmDelete:true});
@@ -186,7 +199,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
    detail.append(video,node('strong','',item.name));card.append(detail);gallery.append(card);
    const openDetail=trigger=>{
     if(preview?.open)return;
-    preview=openNpcI2vPreview(panel,item,npcI2vPreviewPortrait(item,data.i2vPortraits),trigger);
+    preview=openNpcI2vPreview(panel,item,npcI2vPreviewPortrait(item,data.i2vPortraits),trigger,intake?open:undefined);
     preview.addEventListener('close',()=>{preview=null;},{once:true});
    };
    detail.addEventListener('click',()=>openDetail(detail));

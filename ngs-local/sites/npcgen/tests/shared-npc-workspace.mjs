@@ -463,6 +463,21 @@ test('I2V detail loops the same published video and keeps the exact source and s
  dialog.close();
  assert.equal(video.paused&&video.loaded&&dialog.removed&&trigger.focused,true);
  assert.equal(video.src,undefined);
+
+ const calls=[];trigger.focused=false;
+ const duplicating=openNpcI2vPreview(panel,item,source,trigger,(row,opener)=>{
+  assert.equal(duplicating.open,false);
+  calls.push([row,opener]);
+ });
+ const duplicate=duplicating.children[0].children[1].children[0];
+ assert.equal(duplicate.title,'생성 설정 복제');
+ assert.equal(duplicate.textContent,'⤒');
+ assert.equal(duplicate.type,'button');
+ assert.equal(duplicate.attrs['aria-haspopup'],'dialog');
+ duplicate.events.click();
+ duplicate.events.click();
+ assert.deepEqual(calls,[[item,trigger]]);
+ assert.equal(trigger.focused,false);
 });
 
 test('I2V preset loading copies editable values and does not select a changed portrait hash',()=>{
