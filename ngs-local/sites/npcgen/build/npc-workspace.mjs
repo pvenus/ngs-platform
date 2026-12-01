@@ -1,3 +1,4 @@
+import {npcI2vResultId,npcI2vDirections,npcI2vSource} from './npc-i2v-contract.mjs';
 /** Shared NPC presentation from exact roster, category, and typed media records. */
 import {validAnimationPortraitPin} from './npc-motion-selection.mjs';
 import {readReplicaObject,hashReplicaBytes} from './workspace-read-storage.mjs';
@@ -114,7 +115,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v9';
+const detailCacheView='npc-workspace.native-dynamic.v10';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -360,6 +361,37 @@ function expansionPicture(npc,source,d,stage,group=portraitExpansionGroup(npc,so
  return {asset:item.assetId,path:'npcs/'+npc.id+'/assets/portraits/expansions/'+source+'/'+d+'/'+stage+'.png',
   ext:'.png',width:item.width,height:item.height};
 }
+const i2vDirections={n:'북',ne:'북동',se:'남동',s:'남',sw:'남서',nw:'북서'};
+const i2vRoot=npc=>'npcs/'+npc.id+'/i2v-animations/';
+async function i2vItem(project,npc,key){
+ if(!npcI2vResultId.test(key))return null;
+ const root=i2vRoot(npc)+key+'/',row=await readReplicaObject(project,root+'metadata.json');
+ if(row?.schemaVersion!=='ngs.npc-animation-i2v-result.v1'||row.officialRequestId!==key||row.npcId!==npc.id||
+    row.projectId!=='binari'||!hash(row.sha256)||row.mimeType!=='video/mp4'||!Number.isSafeInteger(row.bytes)||row.bytes<24||row.bytes>mediaLimit||
+    !npcI2vDirections.includes(row.portrait?.direction)||!npcI2vSource.test(row.portrait?.sourceId??'')||!hash(row.portrait?.sha256)||
+    typeof row.name!=='string'||typeof row.motionPrompt!=='string'||typeof row.publishedAt!=='string')return null;
+ return {row,video:{asset:row.sha256+'.mp4',path:root+'video.mp4',ext:'.mp4'}};
+}
+async function i2vCatalog(project,npc,markPartial){
+ const root=i2vRoot(npc);let listing;
+ try{listing=await project.listFiles(root.slice(0,-1));}catch{markPartial();return [];}
+ const files=new Set(listing.map(row=>row.path));
+ const keys=[...new Set([...files].flatMap(path=>{
+  if(typeof path!=='string'||!path.startsWith(root))return [];
+  const [key,file,...more]=path.slice(root.length).split('/');
+  return !more.length&&file==='metadata.json'&&npcI2vResultId.test(key)?[key]:[];
+ }))];
+ const rows=(await sequenceMap(keys,async key=>{
+  const item=await i2vItem(project,npc,key);
+  if(!item||!files.has(item.video.path)){markPartial();return null;}
+  const {row,video}=item;
+  const label=eightSourcePicture(npc,row.portrait.sourceId)?.name??row.portrait.sourceId;
+  return {id:key,npcId:npc.id,name:row.name,motionPrompt:row.motionPrompt,portrait:row.portrait,publishedAt:row.publishedAt,
+    sha256:row.sha256,sourceLabel:label,directionLabel:i2vDirections[row.portrait.direction],url:url(npc.id,'i2v-video/'+key,video)};
+ })).filter(Boolean);
+ return rows.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
+}
+
 async function detail(project,npc,markPartial){
  const np=npc.id,[planning,materialized]=await Promise.all([planningDocuments(project,npc,markPartial),mediaInventory(project,np)]);
  const portraits=[],portraitReferences=[],eightWayReferences=[];
@@ -405,7 +437,7 @@ async function detail(project,npc,markPartial){
   if(materialized(binding))portraits.push({id:locator,label:poseLabel[pos]+' '+d.toUpperCase(),
    posePreset:pos,referenceType:ref,direction:d,url:url(np,locator,binding)});
  }
- const portraitExpansionStates=[];
+ const portraitExpansionStates=[],i2vPortraits=[];
  for(const source of eightWayReferences){
   const group=portraitExpansionGroup(npc,source.id);
   if(!group){
@@ -435,6 +467,7 @@ async function detail(project,npc,markPartial){
     referenceType:ref,direction:d,production:true,expansion:true,sha256:binding.asset.slice(0,-4),width:binding.width,height:binding.height,url:url(np,locator,binding)});
   }
   portraitExpansionStates.push({sourceId:source.id,sourceSha256:group.sourceSha256,officialRequestId:group.officialRequestId,complete});
+  i2vPortraits.push(...expanded.filter(row=>row.id.endsWith('/original')));
   if(complete)portraits.push(...expanded);
   else markPartial();
  }
@@ -462,14 +495,15 @@ async function detail(project,npc,markPartial){
   });
   return directions.length?[{posePreset:pos,presetId:preset,directions}]:[];
  })).flat();
- const [legacyFrames,animationCatalog]=await Promise.all([
-  nativeFrameSets(project,npc,frameSets,materialized,markPartial),namedAnimationCatalog(project,npc,markPartial),
+ const [legacyFrames,animationCatalog,i2vAnimations]=await Promise.all([
+  nativeFrameSets(project,npc,frameSets,materialized,markPartial),namedAnimationCatalog(project,npc,markPartial),i2vCatalog(project,npc,markPartial),
  ]);
- return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:legacyFrames,animationCatalog};
+ return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits};
 }
 async function media(project,npc,locator,sha256,mediaCache=false){
  const fields=locator.split('/'),[kind,pos,a,b,c,d]=fields;
  let source;
+ if(kind==='i2v-video'&&fields.length===2)source=(await i2vItem(project,npc,pos))?.video;
  if(kind==='portrait-expansion'&&fields.length===4)source=expansionPicture(npc,pos,a,b);
  if(kind==='portrait-production'&&fields.length===4)source=productionPicture(npc,pos,a,b);
  if(kind==='eight-way'&&fields.length===3)source=eightPicture(npc,pos,a);
@@ -504,7 +538,7 @@ async function media(project,npc,locator,sha256,mediaCache=false){
 }
 const mediaFolderParts=Object.freeze({
  portraits:['assets/portraits','pose-views','assets/pose-views'],
- animations:['animation-frames','assets/animation-frames',
+ animations:['i2v-animations','animation-frames','assets/animation-frames',
   ...Object.values(nativeFiles).flatMap(([dir])=>[dir,'assets/'+dir])],
 });
 function mediaScopes(projectId,npcId){

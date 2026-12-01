@@ -1,3 +1,4 @@
+import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
 import {sixExpansionSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from './portrait-eight-contract.mjs';
 import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
@@ -49,6 +50,8 @@ const assets=new Map([
  ['/browser-sha256.mjs',['text/javascript; charset=utf-8',new URL('./browser-sha256.mjs',import.meta.url)]],
  ['/browser-request-id.mjs',['text/javascript; charset=utf-8',new URL('./browser-request-id.mjs',import.meta.url)]],
  ['/', ['text/html; charset=utf-8', new URL('./local-project-page.html',import.meta.url)]],
+ ['/npc-i2v-ui.mjs', ['text/javascript; charset=utf-8', new URL('./npc-i2v-ui.mjs',import.meta.url)]],
+ ['/npc-i2v-contract.mjs', ['text/javascript; charset=utf-8', new URL('./npc-i2v-contract.mjs',import.meta.url)]],
  ['/local-project-page.css', ['text/css; charset=utf-8', new URL('./local-project-page.css',import.meta.url)]],
  ['/local-project-page.js', ['text/javascript; charset=utf-8', new URL('./local-project-page.js',import.meta.url)]],
  ['/prop-package-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-package-contract.mjs',import.meta.url)]],
@@ -450,6 +453,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if((command.requestType==='npc.workflow'||command.requestType===animationRegenerateType)&&
        isPoseSelectionV2(command.payload.schemaVersion)&&poseSelectionV2Enabled!==true)
      throw failure('NPC_POSE_SELECTION_V2_UNAVAILABLE',404);
+    if(command.requestType===npcI2vType){try{validateNpcI2v(command.payload);}catch{throw failure('NGS_NPC_I2V_PAYLOAD_INVALID',400);}}
     if(command.requestType===animationGenerateType&&(command.payload.schemaVersion!==animationGenerateSchema||!validNpcAnimationGenerate(command.payload)))
      throw failure('NGS_NPC_ANIMATION_GENERATE_PAYLOAD_INVALID',400);
     if(command.requestType===animationRegenerateType&&!validNpcAnimationRegenerate(command.payload))

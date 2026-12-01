@@ -183,7 +183,7 @@ test('selected mixed NPC animations discover exact published scopes, preserve le
  assert.deepEqual(detail.json.frameSets.map(x=>x.posePreset+'/'+x.presetId),
   ['combat/sword-attack-flat','idle/run-2d','idle/run-flat','idle/walk']);
  assert.ok(seen.every(name=>!name.endsWith('.png')&&!name.endsWith('.mp4')));
- assert.deepEqual([...new Set(listed)].sort(),[prefix+'animation-processed-directions',prefix+'animation-sequences',prefix+'assets'].sort());
+ assert.deepEqual([...new Set(listed)].sort(),[prefix+'animation-processed-directions',prefix+'animation-sequences',prefix+'assets',prefix+'i2v-animations'].sort());
  for(const output of [run2d,attack,also]){
   const track=detail.json.frameSets.find(x=>output.suffix.startsWith(x.posePreset+'/'+x.presetId+'/')).directions[0];
   assert.equal(track.frameCount,2);
@@ -396,4 +396,22 @@ test('named animation folders expose only fully replicated directions without ov
  remove(base+'assets/raw/n/raw-0.png');
  assert.deepEqual((await detail()).json.animationCatalog,[]);
 
+});
+
+test('NPC I2V gallery reads only published result pairs and serves the exact MP4',async()=>{
+ const oid='request.official.'+'a'.repeat(64),missing='request.official.'+'b'.repeat(64);
+ const clip=Buffer.from('0000ftypfixture-video-mp4-bytes');
+ const file=id=>prefix+'i2v-animations/'+id+'/';
+ const meta={schemaVersion:'ngs.npc-animation-i2v-result.v1',projectId:'binari',npcId:npc,officialRequestId:oid,
+  name:'서진 시안',portrait:{sourceId:'named-combat',direction:'ne',sha256:'b'.repeat(64)},motionPrompt:'Same prompt.\nSecond line.',
+  mimeType:'video/mp4',bytes:clip.length,sha256:sha(clip),publishedAt:'2026-12-01T06:00:00Z'};
+ const files=new Map(initial);
+ files.set(file(oid)+'metadata.json',json(meta));files.set(file(oid)+'video.mp4',clip);
+ files.set(file(missing)+'metadata.json',json({...meta,officialRequestId:missing}));
+ const openProject=async()=>({readBytes:async k=>files.get(k)??null,
+  listFiles:async root=>[...files.keys()].filter(k=>k.startsWith(root+'/')).map(path=>({path}))});
+ const result=await npcWorkspaceRead({openProject,authorize:()=>{},query:path({npcId:npc})});
+ assert.deepEqual(result.json.i2vAnimations.map(x=>[x.id,x.motionPrompt,x.directionLabel]),[[oid,meta.motionPrompt,'북동']]);
+ const v=await npcWorkspaceRead({openProject,authorize:()=>{},query:path({npcId:npc,media:'i2v-video/'+oid,sha256:sha(clip)})});
+ assert.equal(v.mime,'video/mp4');assert.deepEqual(v.bytes,clip);
 });

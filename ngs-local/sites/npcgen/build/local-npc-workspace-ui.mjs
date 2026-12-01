@@ -1,3 +1,4 @@
+import {mountNpcI2v} from './npc-i2v-ui.mjs';
 import {createImageFramePresenter} from './animation-frame-player.mjs';
 import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
 import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -19,7 +20,7 @@ function navigation(values){
  return params.size?'/?'+params:'/';
 }
 
-const npcPanels=[['portraits','포트레이트'],['traits','성향'],['planning','기획'],['animations','애니메이션']];
+const npcPanels=[['portraits','포트레이트'],['traits','성향'],['planning','기획'],['animations','T2V'],['i2v','I2V']];
 const npcStates={active:'활성',approved:'승인',draft:'초안',published:'게시',archived:'보관',retired:'보관'};
 const npcKinds={player:'플레이어',npc:'NPC',combat:'전투',noncombat:'비전투',nonCombat:'비전투',support:'조연'};
 const directions={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
@@ -543,7 +544,7 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
  return Object.assign(()=>{mounted=false;disposeDialog();trigger.remove();actions.remove();},{trigger});
 }
 
-export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,listTools}){
+export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,deleteI2v,listTools}){
 
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
@@ -728,6 +729,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
    });
    disposeMedia=()=>{disposeRequest();disposePlayback();};
   }
+  else if(tab==='i2v')disposeMedia=mountNpcI2v(data,panel,signal,{submit:submitOneStop,refresh:()=>routeDetail(search),remove:deleteI2v});
   else planPanel(data,panel);
  }
  let base, detailRequest, rosterKey, rosterRead;

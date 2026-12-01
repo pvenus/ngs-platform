@@ -873,7 +873,7 @@ async function loadWorkspace(search){
     row=>submitFolderDelete(submit,npcAnimationItemDeletePayload(row)):undefined;
    const deletePortrait=session.npcPortraitGroupDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,npcPortraitGroupDeletePayload(row)):undefined;
-   await loadNpcFolder({search,projectId,signal,request,post,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:session.npcNamedPortraitEnabled===true,scopedPortraitRequests:session.npcScopedPortraitEnabled===true});
+   await loadNpcFolder({search,projectId,signal,request,post,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,deleteI2v:deleteAnimation?row=>deleteAnimation({npcId:row.expected.npcId,id:row.id,expected:{officialRequestId:row.id,sha256:row.expected.sha256}}):undefined,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:session.npcNamedPortraitEnabled===true,scopedPortraitRequests:session.npcScopedPortraitEnabled===true});
    return;
   }
   if((tab==='concept'||tab==='motion-presets')&&projectId==='binari'){

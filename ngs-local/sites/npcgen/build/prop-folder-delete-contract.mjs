@@ -29,7 +29,7 @@ export function npcFolderDeletePayload({id,expected}){
 
 
 export const npcAnimationItemDeleteRoot=npcDeleteRoot+'/animation-items';
-const npcAnimationItemDeletePath=/^(?:npc|character|entity|enemy)\.[a-z0-9._-]{2,80}\/animation\.[a-f0-9]{64}$/u;
+const npcAnimationItemDeletePath=/^(?:npc|character|entity|enemy)\.[a-z0-9._-]{2,80}\/(?:animation|request\.official)\.[a-f0-9]{64}$/u;
 export function validNpcAnimationItemDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
