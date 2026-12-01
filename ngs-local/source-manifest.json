@@ -27,7 +27,7 @@
     "local-miniflare/package.json": "2af2efa8706e8cb810fdfdbbd7bf7930fdf7e94daa782c997b67ce2757568282",
     "package-lock.json": "299455772a470818c7d5c91ee84fe1a18f5169cb318664a73a537c7ef8a7c105",
     "package.json": "410cec1d856d9719323253c53a27b1cc01901f304fc3a376a28f660c8c815e1e",
-    "sites/npcgen/build/actor-workspace-ui.mjs": "e144c4b502f68a17201e78facab96d1aa7d5e1e2a3a1626b85dca51b9397f100",
+    "sites/npcgen/build/actor-workspace-ui.mjs": "ccc8798b11352ed33f32e764bdeb2e5e43041b71a670d21c85e196c2f4b4a0c3",
     "sites/npcgen/build/animation-frame-player.mjs": "68988d59fbed03084ea3982b600224cb4625570f476ce60fb7e4487881a8288e",
     "sites/npcgen/build/assembly-actor.mjs": "c5d86f5f8186d838dc93a7cb3092d7158104a4213374fdf0b10d656529b2222d",
     "sites/npcgen/build/assembly-catalog-ui.mjs": "561bb6ecf44ca3ce7996bb3109e7828c016cab5a05c71ff28b6b1c7b8b267297",

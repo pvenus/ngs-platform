@@ -9,7 +9,8 @@ const hash=/^[a-f0-9]{64}$/u;
 const motionKey=/^[a-z][a-z0-9_-]{0,63}$/iu;
 const schemaVersion='ngs.actor-assembly.v2';
 const validId=id=>typeof id==='string'&&safeId.test(id);
-const pinKey=pin=>pin.folderPath;
+const frameFolderKey=pin=>pin.folderPath;
+const voiceKey=({id,sha256})=>JSON.stringify([id,sha256]);
 const layerLabels={raw:'원본',alpha:'투명',pixel:'픽셀'};
 const pathComponent=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const nativeLayers={'animation-sequences':'raw','animation-alpha':'alpha','animation-processed-directions':'pixel','animation-frames':'pixel'};
@@ -108,7 +109,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    field('Actor 이름',name),field('NPC',npc),field('TTS',tts),audio,motionList,addMotion,save,download,note);
 
   function renderMotions(){
-   const entries=new Map(choices.map(row=>[pinKey(row.pin),row]));
+   const entries=new Map(choices.map(row=>[frameFolderKey(row.pin),row]));
    motionList.replaceChildren(...motions.map((motion,index)=>{
     const box=el('section',undefined,'actor-motion'),key=el('input'),remove=button('모션 제거'),grid=el('div',undefined,'actor-direction-grid');
     key.value=motion.key;key.maxLength=64;key.placeholder='walk, run, heavy_attack';
@@ -118,10 +119,10 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
      if(!cell){const center=el('span','8방향','actor-direction-center');center.setAttribute('aria-hidden','true');grid.append(center);continue;}
      const [direction,label]=cell,select=el('select');select.append(option('프레임 폴더 선택'));
      select.disabled=loading||!npc.value;select.setAttribute('aria-label',label+' 프레임 폴더');
-     const chosen=motion.slots[direction],value=chosen?pinKey(chosen):'';
+     const chosen=motion.slots[direction],value=chosen?frameFolderKey(chosen):'';
      if(chosen&&!entries.has(value)){const lost=option('기존 참조를 찾을 수 없음',value);lost.disabled=true;select.append(lost);}
      const sorted=[...choices].sort((a,b)=>Number(b.direction===direction)-Number(a.direction===direction)||a.label.localeCompare(b.label,'ko'));
-     select.append(...sorted.map(row=>option(row.label,pinKey(row.pin))));select.value=value;
+     select.append(...sorted.map(row=>option(row.label,frameFolderKey(row.pin))));select.value=value;
      const path=el('code',chosen?.folderPath??'', 'actor-frame-folder');path.hidden=!chosen;
      select.addEventListener('change',()=>{
       const pin=entries.get(select.value)?.pin??null;motion.slots[direction]=pin;
@@ -132,14 +133,16 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
     box.append(field('모션 키 (영문)',key),remove,grid);return box;
    }));
   }
+  let voiceOptions=new Map();
   function refreshVoice(){
-   const rows=voices.filter(x=>x.npcId===npc.value);
-   tts.replaceChildren(option('TTS 없음'),...rows.map(x=>option(x.title,pinKey({id:x.id,sha256:x.sha256}))));
-   if(wantedTts&&!rows.some(x=>x.id===wantedTts.id&&x.sha256===wantedTts.sha256)){
-    const missing=option('기존 TTS를 찾을 수 없음',pinKey(wantedTts));missing.disabled=true;tts.append(missing);
+   voiceOptions=new Map(voices.filter(row=>row.npcId===npc.value).map(row=>[voiceKey(row),row]));
+   tts.replaceChildren(option('TTS 없음'),...Array.from(voiceOptions,([key,row])=>option(row.title,key)));
+   const value=wantedTts?voiceKey(wantedTts):'';
+   if(value&&!voiceOptions.has(value)){
+    const missing=option('기존 TTS를 찾을 수 없음',value);missing.disabled=true;tts.append(missing);
    }
-   tts.value=wantedTts?pinKey(wantedTts):'';
-   const voice=rows.find(x=>pinKey({id:x.id,sha256:x.sha256})===tts.value);
+   tts.value=value;
+   const voice=voiceOptions.get(value);
    audio.hidden=!voice;
    if(voice)audio.src=voice.url;else audio.removeAttribute('src');
   }
@@ -162,7 +165,10 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   npc.addEventListener('change',()=>{
    for(const motion of motions)motion.slots={};wantedTts=null;void refreshNpc();
   });
-  tts.addEventListener('change',()=>{wantedTts=tts.value?JSON.parse(tts.value):null;refreshVoice();});
+  tts.addEventListener('change',()=>{
+   const voice=voiceOptions.get(tts.value);
+   wantedTts=voice?{id:voice.id,sha256:voice.sha256}:null;refreshVoice();
+  });
   addMotion.addEventListener('click',()=>{motions.push({key:'',slots:{}});renderMotions();});
   function record(){
    try{return actorAssemblyRecord({id,name:name.value,npcId:npc.value,tts:wantedTts,motions});}
