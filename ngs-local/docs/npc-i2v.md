@@ -17,6 +17,7 @@ native size (shrunk only for a smaller viewport). The lower section shows the
 exact prompt, source and seed; the thumbnail is shown only while the pinned
 source is still available.
 
-The default preset is 16fps with 17 frames and 4 sampler steps. 24fps uses 25
-frames. The form offers ×1–×5 and sends 4–20 actual steps. A separate load
+The default preset is 16fps with 17 frames and 4 sampler steps. 24fps defaults to 25
+frames. Independently choose 17–81 total frames with the slider in increments
+of four. The form offers ×1–×5 and sends 4–20 actual steps. A separate load
 dialog copies a result’s editable request values; it never queues generation.

@@ -458,7 +458,7 @@ test('I2V detail loops the same published video and keeps the exact source and s
  assert.equal(video.className,'npc-i2v-preview-video');
  const [sourceBox,,prompt]=info.children;
  assert.equal(sourceBox.children[0].src,source.url);
- assert.deepEqual(sourceBox.children[1].children.map(x=>x.textContent),['포트레이트','전투 · 픽셀 · 남동','시드','0','FPS','16fps','스텝','4']);
+ assert.deepEqual(sourceBox.children[1].children.map(x=>x.textContent),['포트레이트','전투 · 픽셀 · 남동','시드','0','FPS','16fps','스텝','4','프레임','17']);
  assert.equal(prompt.textContent,item.motionPrompt);
  dialog.close();
  assert.equal(video.paused&&video.loaded&&dialog.removed&&trigger.focused,true);
@@ -467,11 +467,12 @@ test('I2V detail loops the same published video and keeps the exact source and s
 
 test('I2V preset loading copies editable values and does not select a changed portrait hash',()=>{
  const pin={sourceId:'named-combat',stage:'quarter',direction:'se',sha256:'a'.repeat(64)};
- const item={name:'A',seed:0,motionPrompt:'move',fps:24,steps:20,portrait:pin};
+ const item={name:'A',seed:0,motionPrompt:'move',fps:24,steps:20,frameCount:29,portrait:pin};
  const groups=new Map([['named-combat',{variants:new Map([['quarter',new Map([['se',{...pin,fits:true}]])]])}]]);
  const copied=npcI2vLoadValues(item,groups);
- assert.deepEqual(copied,{name:'A',seed:0,motionPrompt:'move',fps:24,steps:20,portrait:{sourceId:'named-combat',direction:'se',stage:'quarter'}});
+ assert.deepEqual(copied,{name:'A',seed:0,motionPrompt:'move',fps:24,steps:20,frameCount:29,portrait:{sourceId:'named-combat',direction:'se',stage:'quarter'}});
  copied.steps=4;assert.equal(item.steps,20);
  assert.equal(npcI2vLoadValues({...item,portrait:{...pin,sha256:'b'.repeat(64)}},groups).portrait,null);
  assert.equal(npcI2vLoadValues({...item,steps:undefined},groups).steps,4);
+ assert.equal(npcI2vLoadValues({...item,frameCount:undefined},groups).frameCount,25);
 });

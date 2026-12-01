@@ -750,3 +750,6 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 
 .npc-i2v-load-list{display:grid;gap:.35rem;list-style:none;padding:0;max-height:min(60vh,28rem);overflow:auto}
 .npc-i2v-load-list button{display:block;text-align:start;width:100%}
+.npc-i2v-frame-control{display:flex;gap:.6rem;align-items:center}
+.npc-i2v-frame-control input{flex:1;min-width:0}
+.npc-i2v-frame-control output{white-space:nowrap;font-variant-numeric:tabular-nums}
