@@ -356,7 +356,7 @@ test('pinned expansion overrides legacy directions, preserves original center an
  assert.deepEqual((await load(new URLSearchParams(centerSprite.url.split('?')[1]))).bytes,spriteCenter);
  delete group.directions.center['sprite-quarter'];
  assert.equal(value.portraitExpansionStates[0].complete,true);
- assert.ok(!value.i2vPortraits.some(row=>row.stage.startsWith('sprite-')));
+ assert.deepEqual(value.i2vPortraits.filter(row=>row.stage.startsWith('sprite-')).map(({stage,direction})=>[stage,direction]),[['sprite-quarter','n'],['sprite-pixel','n']]);
  group.directions.n['sprite-pixel'].sourceSha256=normalPixel.sha256;
  value=await read();
  assert.ok(value.portraits.some(row=>row.referenceType==='sprite-pixel'),'migrated legacy sprite may pin its matching pixel stage');
@@ -470,7 +470,7 @@ test('NPC I2V gallery reads only published result pairs and serves the exact MP4
 });
 
 import {randomNpcI2vSeed,npcI2vPortraitChoices,npcI2vPreviewPortrait,openNpcI2vPreview,npcI2vLoadValues} from '../build/npc-i2v-ui.mjs';
-import {npcI2vSeedMax} from '../build/npc-i2v-contract.mjs';
+import {npcI2vSeedMax,npcI2vReferenceInfo,validateNpcI2v} from '../build/npc-i2v-contract.mjs';
 test('NPC I2V popup seed source covers the unsigned 48-bit range',()=>{
  const mock=n=>({getRandomValues:a=>a.fill(n)});
  assert.equal(randomNpcI2vSeed(mock(0)),0);
@@ -492,6 +492,26 @@ test('I2V lists named combat and idle while excluding representative and exposin
  assert.equal(choices.get('named-empty').variants.size,0);
 });
 
+
+test('I2V accepts exact 448×352 sprite references as ordinary stage choices from both storage layouts',()=>{
+ const root='npcs/'+npc+'/assets/portraits/';
+ const parts=[['production/combat-quarter-test/ne/sprite-quarter.png','named-combat-quarter-test','sprite-quarter'],
+  ['expansions/named-idle-quarter-validation/ne/sprite-pixel.png','named-idle-quarter-validation','sprite-pixel']];
+ const cfg={schemaVersion:'ngs.npc-animation-i2v.v1',projectId:'binari',npcId:npc,name:'test',motionPrompt:'Motion.'};
+ const choices=npcI2vPortraitChoices({eightWayReferences:parts.map(([,id])=>({id,name:id})),i2vPortraits:parts.map(([relative,sourceId,stage])=>{
+  const [folder,key]=relative.split('/');
+  return {id:[folder==='production'?'portrait-production':'portrait-expansion',key,'ne',stage].join('/'),
+   sourceId,stage,referencePath:root+relative,sha256:'a'.repeat(64),width:448,height:352};
+ })});
+ for(const [relative,id,stage] of parts){
+  const pin=choices.get(id).variants.get(stage).get('ne');
+  assert.equal(pin.fits,true);
+  assert.deepEqual(npcI2vReferenceInfo(pin.referencePath,npc),{sourceId:id,direction:'ne',stage});
+  const request={...cfg,portrait:{referencePath:root+relative,sha256:pin.sha256}};
+  assert.equal(validateNpcI2v(request),request);
+  assert.throws(()=>validateNpcI2v({...request,portrait:{...request.portrait,referencePath:pin.referencePath.replace('/ne/','/center/')}}));
+ }
+});
 
 test('I2V detail loops the same published video and keeps the exact source and seed beneath it',()=>{
  const make=tag=>({tag,children:[],attrs:{},events:{},isConnected:true,append(...nodes){this.children.push(...nodes);},

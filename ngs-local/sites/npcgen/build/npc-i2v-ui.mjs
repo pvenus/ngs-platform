@@ -7,7 +7,7 @@ export function randomNpcI2vSeed(crypto=globalThis.crypto){
  return Array.from(crypto.getRandomValues(new Uint8Array(6))).reduce((seed,b)=>seed*256+b,0);
 }
 const labels={n:'북',ne:'북동',se:'남동',s:'남',sw:'남서',nw:'북서'};
-const variantLabels={original:'원본',quarter:'축소',pixel:'픽셀'};
+const variantLabels={original:'원본',quarter:'축소',pixel:'픽셀','sprite-quarter':'축소-스프라이트','sprite-pixel':'픽셀-스프라이트'};
 export function npcI2vPortraitChoices(data){
  const groups=new Map();
  for(const row of data.eightWayReferences??[]){

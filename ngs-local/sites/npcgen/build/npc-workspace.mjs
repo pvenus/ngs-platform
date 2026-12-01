@@ -116,7 +116,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v13';
+const detailCacheView='npc-workspace.native-dynamic.v14';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],
@@ -339,6 +339,7 @@ function eightPicture(npc,source,d){
 }
 const productionVariants={original:'portrait',quarter:'quarter',pixel:'pixel'};
 const spritePortraitStages=['sprite-quarter','sprite-pixel'];
+const i2vPortraitVariants={...productionVariants,...Object.fromEntries(spritePortraitStages.map(stage=>[stage,stage]))};
 function spritePortraitBinding(item,officialRequestId,parents,path){
  if(item?.officialRequestId!==officialRequestId||!mediaAsset(item?.assetId,'.png')||
     item.width!==448||item.height!==352||
@@ -479,7 +480,7 @@ async function detail(project,npc,markPartial){
   eightWayReferences.push({id:'named-'+key,name:reference.name,sha256:binding.asset.slice(0,64)});
   portraits.push({id:locator,label:binding.name,posePreset:'named-'+key,portraitKey:key,portraitName:binding.name,
    referenceType:'portrait',direction:'center',production:Object.hasOwn(npc.portraitProduction??{},key),url:reference.url});
-  for(const d of ['center',...direction])for(const [stage,ref] of [...Object.entries(productionVariants),...spritePortraitStages.map(stage=>[stage,stage])]){
+  for(const d of ['center',...direction])for(const [stage,ref] of Object.entries(i2vPortraitVariants)){
    const produced=productionPicture(npc,key,d,stage);
    if(!produced){
     if(d!=='e'&&d!=='w'&&spritePortraitStages.includes(stage)&&Object.hasOwn(npc.portraitProduction?.[key]?.[d]??{},stage))markPartial();
@@ -522,7 +523,7 @@ async function detail(project,npc,markPartial){
   if(!group){
    if(source.id.startsWith('named-')){
     const key=source.id.slice(6);
-    for(const d of Object.keys(i2vDirections))for(const [stage,ref] of Object.entries(productionVariants)){
+    for(const d of Object.keys(i2vDirections))for(const [stage,ref] of Object.entries(i2vPortraitVariants)){
      const binding=productionPicture(npc,key,d,stage);
      if(!materialized(binding))continue;
      const locator=['portrait-production',key,d,stage].join('/');
@@ -561,9 +562,11 @@ async function detail(project,npc,markPartial){
    const binding=expansionPicture(npc,source.id,d,stage,group);
    if(!materialized(binding)){markPartial();continue;}
    const locator=['portrait-expansion',source.id,d,stage].join('/');
-   portraits.push({id:locator,referencePath:binding.path,label:source.name,posePreset:pos,portraitName:source.name,
+   const row={id:locator,referencePath:binding.path,label:source.name,posePreset:pos,portraitName:source.name,
     referenceType:stage,direction:d,production:true,expansion:true,sha256:binding.asset.slice(0,-4),
-    width:binding.width,height:binding.height,url:url(np,locator,binding)});
+    width:binding.width,height:binding.height,url:url(np,locator,binding)};
+   portraits.push(row);
+   if(Object.hasOwn(i2vDirections,d)&&source.id!=='standard-representative')i2vPortraits.push({...row,sourceId:source.id,stage});
   }
   if(source.id!=='standard-representative')i2vPortraits.push(...expanded.flatMap(row=>{
    const [,sourceId,d,stage]=row.id.split('/');
