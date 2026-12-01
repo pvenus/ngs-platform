@@ -416,10 +416,25 @@ test('NPC I2V gallery reads only published result pairs and serves the exact MP4
  assert.equal(v.mime,'video/mp4');assert.deepEqual(v.bytes,clip);
 });
 
-import {randomNpcI2vSeed} from '../build/npc-i2v-ui.mjs';
+import {randomNpcI2vSeed,npcI2vPortraitChoices} from '../build/npc-i2v-ui.mjs';
 import {npcI2vSeedMax} from '../build/npc-i2v-contract.mjs';
 test('NPC I2V popup seed source covers the unsigned 48-bit range',()=>{
  const mock=n=>({getRandomValues:a=>a.fill(n)});
  assert.equal(randomNpcI2vSeed(mock(0)),0);
  assert.equal(randomNpcI2vSeed(mock(255)),npcI2vSeedMax);
+});
+
+test('I2V lists named combat and idle while excluding representative and exposing only real stage directions',()=>{
+ const source=[['standard-representative','대표'],['named-combat','전투'],['named-idle','아이들'],['named-empty','없음']];
+ const choices=npcI2vPortraitChoices({eightWayReferences:source.map(([id,name])=>({id,name})),i2vPortraits:[
+  {id:'portrait-expansion/standard-representative/se/original',sha256:'f'.repeat(64)},
+  {id:'portrait-production/combat/se/pixel',sha256:'a'.repeat(64)},
+  {id:'portrait-expansion/named-idle/ne/quarter',sha256:'b'.repeat(64)},
+  {id:'portrait-expansion/named-idle/ne/pixel-source',sha256:'c'.repeat(64)},
+ ]});
+ assert.deepEqual([...choices.keys()],['named-combat','named-idle','named-empty']);
+ assert.deepEqual([...choices.get('named-combat').variants.get('pixel').keys()],['se']);
+ assert.equal(choices.get('named-combat').variants.get('pixel').get('se').stage,'pixel');
+ assert.deepEqual([...choices.get('named-idle').variants.keys()],['quarter']);
+ assert.equal(choices.get('named-empty').variants.size,0);
 });

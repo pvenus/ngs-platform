@@ -441,6 +441,16 @@ async function detail(project,npc,markPartial){
  for(const source of eightWayReferences){
   const group=portraitExpansionGroup(npc,source.id);
   if(!group){
+   if(source.id.startsWith('named-')){
+    const key=source.id.slice(6);
+    for(const d of Object.keys(i2vDirections))for(const [stage,ref] of Object.entries(productionVariants)){
+     const binding=productionPicture(npc,key,d,stage);
+     if(!materialized(binding))continue;
+     const locator=['portrait-production',key,d,stage].join('/');
+     i2vPortraits.push({id:locator,sourceId:source.id,stage,portraitName:source.name,direction:d,referenceType:ref,
+      sha256:binding.asset.slice(0,-4),width:binding.width,height:binding.height,url:url(np,locator,binding)});
+    }
+   }
    // Historical all-in-one named requests can be reviewed without regenerating.
    if(source.id.startsWith('named-')){
     const key=source.id.slice(6),named=Object.hasOwn(npc.namedPortraits??{},key)?npc.namedPortraits[key]:null;
@@ -467,7 +477,10 @@ async function detail(project,npc,markPartial){
     referenceType:ref,direction:d,production:true,expansion:true,sha256:binding.asset.slice(0,-4),width:binding.width,height:binding.height,url:url(np,locator,binding)});
   }
   portraitExpansionStates.push({sourceId:source.id,sourceSha256:group.sourceSha256,officialRequestId:group.officialRequestId,complete});
-  i2vPortraits.push(...expanded.filter(row=>row.id.endsWith('/original')));
+  if(source.id!=='standard-representative')i2vPortraits.push(...expanded.flatMap(row=>{
+   const [,sourceId,d,stage]=row.id.split('/');
+   return Object.hasOwn(i2vDirections,d)&&Object.hasOwn(productionVariants,stage)?[{...row,sourceId,stage}]:[];
+  }));
   if(complete)portraits.push(...expanded);
   else markPartial();
  }
