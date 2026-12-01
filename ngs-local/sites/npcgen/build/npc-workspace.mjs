@@ -642,7 +642,8 @@ async function media(project,npc,locator,sha256,mediaCache=false){
  if(!source)throw missing();
  if(source.asset.slice(0,64)!==sha256)throw fault('NPC_WORKSPACE_MEDIA_CHANGED',409);
  const mime=source.ext==='.png'?'image/png':'video/mp4';
- if(mediaCache&&mime==='image/png'&&typeof project.readVerifiedPng==='function'){
+ // Sprite atlases use the normal hash-verified reader; the portrait cache only accepts its own paths.
+ if(kind!=='spritesheet'&&mediaCache&&mime==='image/png'&&typeof project.readVerifiedPng==='function'){
   const verified=await project.readVerifiedPng(source.path,sha256,mediaLimit);
   if(verified===null)throw missing();
   if(verified!==undefined)return {bytes:verified,mime};

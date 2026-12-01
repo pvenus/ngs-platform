@@ -62,7 +62,8 @@ test('split edition manifests appear independently and each resolves its own PNG
    publishedAt:'2026-12-01T00:00:00Z',artifacts:{[v]:info}}));
   return bytes;
  }
- const read=query=>npcWorkspaceRead({query,authorize:()=>{},openProject:async()=>({
+ const read=query=>npcWorkspaceRead({query,mediaCache:true,authorize:()=>{},openProject:async()=>({
+  async readVerifiedPng(){assert.fail('SpriteSheet must use the general reader');},
   async listFiles(path){return [...data].filter(([name])=>name.startsWith(path+'/')).map(([name,body])=>({path:name,size:body.length}));},
   async readBytes(path){return data.get(path)??null;},
  })});
