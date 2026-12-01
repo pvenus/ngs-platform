@@ -40,3 +40,12 @@ test('Story read checks project grant, returns exact raw bytes pin, and pins upd
  await admitWorkspaceMapAssembly({command:{requestType:'story.update',payload},read});
  await assert.rejects(admitWorkspaceMapAssembly({command:{requestType:'story.update',payload:{...payload,expectedRevision:1}},read}),{status:409,message:'STORY_REVISION_CONFLICT'});
 });
+
+test('multiple published stories all use the roster DTO, never the item hash wrapper',async()=>{
+ const second={...story,storyId:oid,title:'두 번째 시안'};
+ const data=new Map([story,second].map(row=>[`${storyRoot}/${row.storyId}/metadata.json`,new TextEncoder().encode(JSON.stringify(row))]));
+ const answer=await storyWorkspaceRead({query:new URLSearchParams('projectId=binari'),authorize:()=>{},
+  openProject:async()=>({listChildren:async()=>[id,oid].map(name=>({name,kind:'directory'})),readBytes:async path=>data.get(path)??null})});
+ assert.deepEqual(new Set(answer.json.stories.map(row=>row.storyId)),new Set([id,oid]));
+ assert.equal(answer.json.stories.length,2);assert.ok(answer.json.stories.every(row=>Object.hasOwn(row,'title')&&!Object.hasOwn(row,'story')));
+});
