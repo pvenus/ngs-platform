@@ -27,6 +27,38 @@ export function npcI2vPortraitChoices(data){
  return groups;
 }
 
+function clipVideo(node,item){
+ const video=node('video');video.muted=true;video.defaultMuted=true;video.loop=true;video.autoplay=true;video.playsInline=true;
+ video.setAttribute('aria-label',item.name);video.preload='auto';video.src=item.url;
+ return video;
+}
+const portraitDescription=item=>item.sourceLabel+' · '+(variantLabels[item.portrait?.stage]??'원본')+' · '+item.directionLabel;
+export function openNpcI2vPreview(panel,item,portrait,trigger){
+ const doc=panel.ownerDocument;
+ const node=(tag,cls,text)=>{const el=doc.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
+ const dialog=node('dialog','npc-i2v-preview-dialog');
+ dialog.setAttribute('aria-label',item.name+' 상세 보기');
+ const header=node('header','npc-i2v-preview-header'),close=node('button','','닫기');
+ close.type='button';close.addEventListener('click',()=>dialog.close());header.append(node('h2','',item.name),close);
+ const video=clipVideo(node,item);video.className='npc-i2v-preview-video';
+ const info=node('section','npc-i2v-preview-info'),source=node('div','npc-i2v-preview-source');
+ if(portrait?.url){const image=node('img');image.src=portrait.url;image.alt=portraitDescription(item);source.append(image);}
+ const fields=node('dl');
+ fields.append(node('dt','','포트레이트'),node('dd','',portraitDescription(item)),
+  node('dt','','시드'),node('dd','',Number.isSafeInteger(item.seed)?String(item.seed):'기록 없음'));
+ source.append(fields);
+ info.append(source,node('h3','','프롬프트'),node('p','npc-i2v-prompt',item.motionPrompt??''));
+ dialog.append(header,video,info);panel.append(dialog);
+ dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();dialog.remove();if(trigger?.isConnected)trigger.focus();},{once:true});
+ dialog.showModal();close.focus();
+ return dialog;
+}
+export function npcI2vPreviewPortrait(item,rows=[]){
+ const pin=item.portrait;
+ if(!pin)return null;
+ return rows.find(x=>x.sourceId===pin.sourceId&&x.direction===pin.direction&&x.stage===(pin.stage??'original')&&x.sha256===pin.sha256)??null;
+}
+
 export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
  const doc=panel.ownerDocument,abort=new AbortController(),life=AbortSignal.any([abort.signal,signal]);
  const node=(tag,cls,value)=>{const el=doc.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;};
@@ -37,7 +69,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
  const groups=npcI2vPortraitChoices(data);
  const known=data.i2vAnimations??[];
  let intake=submit?createNpcOneStopIntake(submit,{requestType:npcI2vType}):null;
- let modal,lastSeed;
+ let modal,preview,lastSeed;
  function open(){
   if(modal)return;
   modal=node('dialog','npc-one-stop-dialog');modal.setAttribute('aria-label','I2V 애니메이션 생성');
@@ -90,13 +122,21 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
   gallery.replaceChildren();metadata.replaceChildren();
   layout.replace(list.length?list.map(item=>{
    const anchor='npc-i2v-'+item.id;
-   const {entry}=layout.row({id:item.id,title:item.name,subtitle:item.directionLabel,href:'#'+anchor,expected:item});
+   const {entry,link}=layout.row({id:item.id,title:item.name,subtitle:item.directionLabel,href:'#'+anchor,expected:item});
    const card=node('article','npc-i2v-card');card.id=anchor;
-   const video=node('video');video.src=item.url;video.muted=true;video.defaultMuted=true;video.loop=true;video.autoplay=true;video.playsInline=true;
-   video.setAttribute('aria-label',item.name);video.preload='auto';
-   card.append(video,node('strong','',item.name));gallery.append(card);
+   const video=clipVideo(node,item),detail=node('button','npc-i2v-open-detail');
+   detail.type='button';detail.setAttribute('aria-label',item.name+' 상세 보기');detail.setAttribute('aria-haspopup','dialog');
+   detail.append(video,node('strong','',item.name));card.append(detail);gallery.append(card);
+   const openDetail=trigger=>{
+    if(preview?.open)return;
+    preview=openNpcI2vPreview(panel,item,npcI2vPreviewPortrait(item,data.i2vPortraits),trigger);
+    preview.addEventListener('close',()=>{preview=null;},{once:true});
+   };
+   detail.addEventListener('click',()=>openDetail(detail));
+   link.setAttribute('aria-haspopup','dialog');
+   link.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();openDetail(link);});
    const info=node('article','npc-i2v-card');
-   info.append(node('strong','',item.name),node('p','meta',item.sourceLabel+' · '+(variantLabels[item.portrait?.stage]??'원본')+' · '+item.directionLabel));
+   info.append(node('strong','',item.name),node('p','meta',portraitDescription(item)));
    if(Number.isSafeInteger(item.seed))info.append(node('p','meta','시드 '+item.seed));
    info.append(node('p','npc-i2v-prompt',item.motionPrompt));
    metadata.append(info);
@@ -105,5 +145,5 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
   more.hidden=!list.length;
  }
  draw();
- return ()=>{abort.abort();modal?.remove();for(const v of gallery.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}};
+ return ()=>{abort.abort();modal?.remove();preview?.close();for(const v of gallery.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}};
 }

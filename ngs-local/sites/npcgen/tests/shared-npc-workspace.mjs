@@ -416,7 +416,7 @@ test('NPC I2V gallery reads only published result pairs and serves the exact MP4
  assert.equal(v.mime,'video/mp4');assert.deepEqual(v.bytes,clip);
 });
 
-import {randomNpcI2vSeed,npcI2vPortraitChoices} from '../build/npc-i2v-ui.mjs';
+import {randomNpcI2vSeed,npcI2vPortraitChoices,npcI2vPreviewPortrait,openNpcI2vPreview} from '../build/npc-i2v-ui.mjs';
 import {npcI2vSeedMax} from '../build/npc-i2v-contract.mjs';
 test('NPC I2V popup seed source covers the unsigned 48-bit range',()=>{
  const mock=n=>({getRandomValues:a=>a.fill(n)});
@@ -437,4 +437,29 @@ test('I2V lists named combat and idle while excluding representative and exposin
  assert.equal(choices.get('named-combat').variants.get('pixel').get('se').stage,'pixel');
  assert.deepEqual([...choices.get('named-idle').variants.keys()],['quarter']);
  assert.equal(choices.get('named-empty').variants.size,0);
+});
+
+
+test('I2V detail loops the same published video and keeps the exact source and seed beneath it',()=>{
+ const make=tag=>({tag,children:[],attrs:{},events:{},isConnected:true,append(...nodes){this.children.push(...nodes);},
+  setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this[k];},addEventListener(k,f){this.events[k]=f;},
+  showModal(){this.open=true;},close(){this.open=false;this.events.close?.();},remove(){this.removed=true;},
+  focus(){this.focused=true;},pause(){this.paused=true;},load(){this.loaded=true;}});
+ const panel=make('div'),trigger=make('button');panel.ownerDocument={createElement:make};
+ const pin={sourceId:'named-combat',direction:'se',stage:'pixel',sha256:'a'.repeat(64)};
+ const item={name:'서진 시안',url:'/approved.mp4',portrait:pin,sourceLabel:'전투',directionLabel:'남동',seed:0,motionPrompt:'첫 줄\n둘째 줄'};
+ const source={...pin,url:'/right.png'};
+ assert.equal(npcI2vPreviewPortrait(item,[{...source,sha256:'b'.repeat(64)},{...source,stage:'quarter'},source]),source);
+ assert.equal(npcI2vPreviewPortrait(item,[{...source,sha256:'b'.repeat(64)}]),null);
+ const dialog=openNpcI2vPreview(panel,item,source,trigger),[,video,info]=dialog.children;
+ assert.equal(dialog.open,true);assert.equal(video.src,item.url);
+ assert.equal(video.loop&&video.autoplay&&video.playsInline&&video.muted,true);
+ assert.equal(video.className,'npc-i2v-preview-video');
+ const [sourceBox,,prompt]=info.children;
+ assert.equal(sourceBox.children[0].src,source.url);
+ assert.deepEqual(sourceBox.children[1].children.map(x=>x.textContent),['포트레이트','전투 · 픽셀 · 남동','시드','0']);
+ assert.equal(prompt.textContent,item.motionPrompt);
+ dialog.close();
+ assert.equal(video.paused&&video.loaded&&dialog.removed&&trigger.focused,true);
+ assert.equal(video.src,undefined);
 });

@@ -10,3 +10,8 @@ A page contains at most 25 muted looping MP4s; videos and the collapsed request
 details use the same responsive grid and ordering. Refresh reads the current
 replica without starting synchronization. Roster editing uses the normal pinned
 folder delete request and recoverable .versions move.
+
+Open a result from the roster or preview grid to loop its published video at
+native size (shrunk only for a smaller viewport). The lower section shows the
+exact prompt, source and seed; the thumbnail is shown only while the pinned
+source is still available.
