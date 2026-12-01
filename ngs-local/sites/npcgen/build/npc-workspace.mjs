@@ -116,7 +116,7 @@ const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
 const rosterCacheView='npc-workspace.roster-delete-pin.v1';
-const detailCacheView='npc-workspace.native-dynamic.v15';
+const detailCacheView='npc-workspace.native-dynamic.v16';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
  alpha:['animation-alpha','ngs.animation-alpha-output.v1','alphaAssetId'],

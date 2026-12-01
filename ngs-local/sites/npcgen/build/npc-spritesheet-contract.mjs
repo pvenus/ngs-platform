@@ -26,16 +26,20 @@ export function validNpcSpriteRequest(payload){
   new Set(payload.variants).size===payload.variants.length&&payload.variants.every(value=>npcSpriteVariants.includes(value));
 }
 
-export const validNpcSpriteFrameGeometry=value=>(
- (value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&value.frameCount===9)||(value.height===448&&value.columns===4&&value.frameCount===12)))||
- (value.frameCount===npcSpriteNativeFrameCount&&value.columns===4&&value.rows===4&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
-  value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4))
-);
+const validEdit=value=>plain(value)&&Number.isSafeInteger(value.revision)&&value.revision>=2&&matches(value.officialRequestId,npcSpriteId);
+export function validNpcSpriteFrameGeometry(value){
+ const edited=Object.hasOwn(value,'sequenceEdit');
+ const count=edited?value.sourceFrameCount:value.frameCount;
+ if(edited&&(!validEdit(value.sequenceEdit)||!Number.isSafeInteger(value.frameCount)||value.frameCount<1||value.frameCount>count))return false;
+ return (value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&count===9)||(value.height===448&&value.columns===4&&count===12)))||
+  (count===npcSpriteNativeFrameCount&&value.columns===4&&value.rows===4&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
+   value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4));
+}
 
 export function validNpcSpriteArtifact(value,mediaLimit=5*1024*1024){
  if(plain(value)&&Array.isArray(value.frames))return validNpcSpriteFrameGeometry(value)&&value.frames.length===value.frameCount&&value.frames.every(f=>
   plain(f)&&matches(f.sha256,hash)&&Number.isSafeInteger(f.bytes)&&f.bytes>=24&&f.bytes<=mediaLimit&&
-  (!Object.hasOwn(f,'edit')||plain(f.edit)&&Number.isSafeInteger(f.edit.revision)&&f.edit.revision>=2&&matches(f.edit.officialRequestId,npcSpriteId)));
+  (!Object.hasOwn(f,'edit')||validEdit(f.edit)));
  if(!plain(value)||!matches(value.sha256,hash)||!Number.isSafeInteger(value.bytes)||value.bytes<24||value.bytes>Math.min(5*1024*1024,mediaLimit))return false;
  for(const k of ['width','height','columns','rows','frameCount'])if(!Number.isSafeInteger(value[k])||value[k]<1)return false;
  return (value.width===1344&&value.height===1056&&value.columns===3&&value.rows===3&&value.frameCount===9)||

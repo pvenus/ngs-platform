@@ -9,6 +9,13 @@ export const mapUpdateRoot='canonical-files/binari/cinematics/maps';
 export const spriteUpdateRoot='canonical-files/binari/npcs';
 export const spriteTargetPattern='^(?:npc|character)\\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}/spritesheets/request\\.official\\.[a-f0-9]{64}/(?:n|ne|e|se|s|sw|w|nw)/(?:quarter|pixel)/frames/(?:raw|pixel)-(?:[0-9]|1[0-5])\\.png$';
 export const spriteTargetId=v=>typeof v==='string'&&new RegExp(spriteTargetPattern,'u').test(v)&&(/\/pixel\/frames\/pixel-/.test(v)||/\/quarter\/frames\/raw-/.test(v));
+export const spriteSequenceTargetId=v=>typeof v==='string'&&new RegExp(spriteTargetPattern.slice(0,spriteTargetPattern.indexOf('/frames/'))+'/frames$','u').test(v);
+const spriteHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
+const validOffset=(n)=>Number.isInteger(n)&&Math.abs(n)<=1024;
+const spriteSequenceContent=p=>mapFields(p,['basis','frames'])&&Array.isArray(p.basis)&&p.basis.length>=1&&p.basis.length<=16&&
+ p.basis.every(spriteHash)&&Array.isArray(p.frames)&&p.frames.length>=1&&p.frames.length<=p.basis.length&&
+ new Set(p.frames.map(row=>row?.index)).size===p.frames.length&&p.frames.every(row=>mapFields(row,['index','x','y'])&&
+ Number.isInteger(row.index)&&row.index>=0&&row.index<p.basis.length&&validOffset(row.x)&&validOffset(row.y));
 export const spriteUpdateContent=p=>mapFields(p,['sha256','x','y'])&&typeof p.sha256==='string'&&/^[a-f0-9]{64}$/u.test(p.sha256)&&
  Number.isInteger(p.x)&&Math.abs(p.x)<=1024&&Number.isInteger(p.y)&&Math.abs(p.y)<=1024&&Boolean(p.x||p.y);
 const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger(p.revision)&&
@@ -16,7 +23,7 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 
 // Adapters own content validation. Never accept arbitrary filesystem paths or partial patches.
 const targets=Object.freeze({
- [spriteUpdateRoot]:{id:spriteTargetId,content:spriteUpdateContent,ref:id=>'binari/npcs/'+id},
+ [spriteUpdateRoot]:{id:id=>spriteTargetId(id)||spriteSequenceTargetId(id),content:(content,id)=>spriteSequenceTargetId(id)?spriteSequenceContent(content):spriteUpdateContent(content),ref:id=>'binari/npcs/'+id},
  [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/ui/titles/'+id+'/revisions/'+revision+'.json'},
  [assemblyUpdateRoot]:{
   id:officialId,
@@ -32,11 +39,21 @@ export function validFileUpdate(p){
  const t=p?.target,a=Object.hasOwn(targets,t?.root)?targets[t.root]:null;
  return mapFields(p,['schemaVersion','projectId','target','expected','content'])&&
   p.schemaVersion===fileUpdateSchema&&p.projectId==='binari'&&
-  mapFields(t,['root','path','kind'])&&t.kind===(t.root===spriteUpdateRoot?'spritesheet':'metadata')&&a?.id(t.path)===true&&pin(p.expected)&&a.content(p.content)&&
+  mapFields(t,['root','path','kind'])&&t.kind===(t.root===spriteUpdateRoot?'spritesheet':'metadata')&&a?.id(t.path)===true&&pin(p.expected)&&a.content(p.content,t.path)&&
   new TextEncoder().encode(mapCanonical(p)).length<=60*1024;
 }
 export function validateFileUpdate(p){
  if(!validFileUpdate(p))throw Error('NGS_FILE_UPDATE_PAYLOAD_INVALID');
  return mapCanonical(p);
+}
+export const spriteRedrawType='npc.animation.spritesheet.frame.redraw',spriteRedrawSchema='ngs.npc-spritesheet-frame-redraw.v1';
+export function validSpriteRedraw(p){
+ const t=p?.target,c=p?.content;
+ return mapFields(p,['schemaVersion','projectId','target','expected','content'])&&p.schemaVersion===spriteRedrawSchema&&p.projectId==='binari'&&
+  mapFields(t,['root','path','kind'])&&t.root===spriteUpdateRoot&&t.kind==='spritesheet'&&spriteTargetId(t.path)&&pin(p.expected)&&
+  mapFields(c,['sha256','previousSha256','motionPrompt'])&&spriteHash(c.sha256)&&
+  (/-0\.png$/u.test(t.path)?c.previousSha256===null:spriteHash(c.previousSha256))&&typeof c.motionPrompt==='string'&&
+  c.motionPrompt.isWellFormed()&&c.motionPrompt===c.motionPrompt.trim()&&c.motionPrompt.length>0&&c.motionPrompt.length<=1000&&
+  !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(c.motionPrompt)&&new TextEncoder().encode(c.motionPrompt).length<=2000;
 }
 export const fileUpdateRef=p=>targets[p.target.root].ref(p.target.path,p.expected.revision+1);

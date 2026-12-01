@@ -31,7 +31,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
  try{
   await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:controller.signal,note:()=>{},
    request:async url=>new URL(url,location.origin).searchParams.has('npcId')?data:{npcs:[npc]},
-   submitOneStop:async command=>{posted=command;return new Response(JSON.stringify({officialRequestId:id,status:'registered'}),{status:201});},
+   submitOneStop:async command=>{posted=command;if(command.requestType.endsWith('.redraw'))return new Response('{}',{status:400});return new Response(JSON.stringify({officialRequestId:id,status:'registered'}),{status:201});},
    items:el('items'),detail:el('detail'),workspace:el('workspace'),listTools:el('tools')});
   const detail=el('detail'),split=detail.querySelector('[data-catalog-media="npc-spritesheet"]'),tab=detail.querySelector('#npc-tab-animations');
   check(tab.textContent==='V2V'&&tab.href.includes('npcTab=animations'),'V2V route');
@@ -53,6 +53,18 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   check(!!byText('재생').querySelector('svg')&&!byText('재생').textContent,'icon-only controls');
   const key=k=>screen.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));
   editor.querySelector('[aria-label="1번 프레임"]').click();
+  byText('선택 프레임 새로 뽑기').click();
+  const redraw=editor.querySelector('dialog[open]'),redrawPrompt=redraw.querySelector('textarea'),redrawSubmit=redraw.querySelector('button[type=submit]');
+  check(redraw.textContent.includes('앞 프레임은 사용하지 않아요')&&redrawPrompt.required,'first frame prompt');
+  redrawPrompt.value='더 묵직한 준비 자세';
+  redrawPrompt.dispatchEvent(new KeyboardEvent('keydown',{key:'d',bubbles:true}));
+  check(editor.querySelector('[aria-label="1번 프레임"]').getAttribute('aria-pressed')==='true','D inside prompt does not scrub');
+  redraw.querySelector('form').requestSubmit();
+  for(let i=0;i<100&&(!posted||redrawSubmit.disabled);i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(posted?.requestType==='npc.animation.spritesheet.frame.redraw'&&posted.payload.content.previousSha256===null&&posted.payload.target.path.endsWith('/raw-0.png'),'first redraw posts no predecessor');
+  for(const b of redraw.querySelectorAll('button'))if(b.textContent==='닫기')b.click();
+  for(let i=0;i<100&&redraw.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  posted=null;
   const pixels=screen.getContext('2d'),alpha=(ctx,x,y)=>ctx.getImageData(x,y,1,1).data[3];
   check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'first frame view');
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
@@ -64,12 +76,17 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'second frame unchanged');
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',shiftKey:true,bubbles:true}));
   check(alpha(pixels,11,10)===0&&alpha(pixels,11,20)===255,'second frame moved');
-  byText('현재 프레임 수정 요청').click();
+  byText('선택 프레임 앞으로 이동').click();
+  check(editor.querySelector('[aria-label="1번 프레임"]').getAttribute('aria-pressed')==='true','selected frame reorders to first');
+  editor.querySelector('[aria-label="3번 프레임"]').click();
+  byText('선택 프레임 삭제').click();
+  check(editor.querySelectorAll('.npc-spritesheet-frame-choice').length===15,'deletion remains in local draft');
+  byText('한 번에 적용').click();
   for(let i=0;i<200&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(posted?.requestType==='file.update','official edit request');
   const p=posted.payload;
-  check(p.target.path===npc.id+'/spritesheets/'+id+'/se/quarter/frames/raw-1.png'&&p.target.kind==='spritesheet'&&p.expected.officialRequestId===id&&p.content.sha256===sha,'pinned exact sprite target');
-  check(Object.keys(p.content).length===3&&p.content.x===0&&p.content.y===10,'only selected frame offsets sent');
+  check(p.target.path===npc.id+'/spritesheets/'+id+'/se/quarter/frames'&&p.target.kind==='spritesheet'&&p.expected.officialRequestId===id&&p.content.basis.length===16,'pinned exact sprite target');
+  check(p.content.frames.length===15&&p.content.frames[0].index===1&&p.content.frames[0].y===10&&p.content.frames[1].index===0&&p.content.frames[1].x===20&&!p.content.frames.some(r=>r.index===2),'one batch includes all offsets order and deletion');
   for(let i=0;i<50&&!editor.querySelector('[role=status]').textContent.includes('접수');i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(editor.querySelector('[role=status]').textContent.includes('접수'),'request status');
   posted=null;

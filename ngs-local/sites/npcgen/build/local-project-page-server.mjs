@@ -5,7 +5,7 @@ import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
 import {workspaceReleaseCapabilities as released} from './workspace-release-capabilities.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType,fileUpdatePds} from './file-update-envelope.mjs';
+import {fileUpdateType,fileUpdatePds,spriteRedrawType,validSpriteRedraw} from './file-update-envelope.mjs';
 import {admitWorkspaceMapAssembly} from './workspace-map-assembly-admission.mjs';
 import {assemblyTypes,assemblyPath,assemblyPds,assemblyCapability} from './assembly-contract.mjs';
 import {assemblyWorkspaceRead} from './assembly-workspace.mjs';
@@ -457,6 +457,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if((command.requestType==='npc.workflow'||command.requestType===animationRegenerateType)&&
        isPoseSelectionV2(command.payload.schemaVersion)&&poseSelectionV2Enabled!==true)
      throw failure('NPC_POSE_SELECTION_V2_UNAVAILABLE',404);
+    if(command.requestType===spriteRedrawType&&!validSpriteRedraw(command.payload))
+     throw failure('NGS_NPC_SPRITESHEET_FRAME_REDRAW_INVALID',400);
     if(command.requestType===npcSpriteType&&!validNpcSpriteRequest(command.payload))
      throw failure('NGS_NPC_SPRITESHEET_PAYLOAD_INVALID',400);
     if(command.requestType===npcI2vType){try{validateNpcI2v(command.payload);}catch{throw failure('NGS_NPC_I2V_PAYLOAD_INVALID',400);}}

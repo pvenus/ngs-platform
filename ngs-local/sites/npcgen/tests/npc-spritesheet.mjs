@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
 import {npcSpriteType,npcSpriteSchema,npcSpriteResultSchema,npcSpriteDirections,validNpcSpriteRequest,validNpcSpriteArtifact} from '../build/npc-spritesheet-contract.mjs';
 import {spritePortraitChoices,npcSpriteRosterRows} from '../build/npc-spritesheet-ui.mjs';
-import {spriteTargetId,spriteUpdateContent} from '../build/file-update-envelope.mjs';
+import {spriteTargetId,spriteUpdateContent,spriteRedrawSchema,spriteRedrawType,validSpriteRedraw,validFileUpdate,fileUpdateSchema,spriteUpdateRoot} from '../build/file-update-envelope.mjs';
 import {npcWorkspaceRead} from '../build/npc-workspace.mjs';
 import {createRSQueueConsumer,createSpaceRSQueueConsumer} from '../build/rs-mcp.mjs';
 
@@ -116,6 +116,22 @@ test('ordered '+version.frameCount+' separate PNGs resolve individually and expo
  assert.deepEqual(image.bytes,data.get(root+'frames/pixel-'+index+'.png'));
  const {actorAnimationChoices}=await import('../build/actor-workspace-ui.mjs');
  assert.deepEqual(actorAnimationChoices(details).map(x=>x.pin.folderPath),[root+'frames']);
+ if(version.frameCount===16){
+  const meta=JSON.parse(data.get(root+'metadata.json')),old=meta.artifacts.pixel;
+  const sequenceEdit={revision:2,officialRequestId:'request.official.'+'d'.repeat(64)};
+  const kept=[12,1,2],reordered=kept.map(i=>data.get(root+'frames/pixel-'+i+'.png'));
+  for(const [i,bytes] of reordered.entries())data.set(root+'frames/pixel-'+i+'.png',bytes);
+  for(let i=3;i<16;i++)data.delete(root+'frames/pixel-'+i+'.png');
+  meta.artifacts.pixel={...old,sequenceEdit,sourceFrameCount:16,frameCount:3,frames:kept.map(i=>old.frames[i])};
+  data.set(root+'metadata.json',json(meta));
+  const reread=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
+  const edited=reread.spriteAnimations[0].directions[0].artifacts.pixel;
+  assert.equal(edited.frameCount,3);assert.deepEqual(edited.sequenceEdit,sequenceEdit);
+  assert.deepEqual((await read(new URL(edited.frames[0].url,'http://localhost').searchParams)).bytes,reordered[0]);
+  assert.deepEqual(actorAnimationChoices(reread).map(x=>x.pin.folderPath),[root+'frames']);
+  await assert.rejects(read(new URL(artifact.frames[15].url,'http://localhost').searchParams),{status:404});
+ }
+
 });
 }
 test('SpriteSheet edit envelope accepts native offsets and index 15, not index 16 or an invalid layer',()=>{
@@ -125,6 +141,37 @@ test('SpriteSheet edit envelope accepts native offsets and index 15, not index 1
  assert.equal(spriteTargetId(root+'raw-15.png'),false);
  assert.equal(spriteUpdateContent({sha256:sha(png),x:-1024,y:1000}),true);
  assert.equal(spriteUpdateContent({sha256:sha(png),x:1025,y:0}),false);
+});
+test('SpriteSheet combined Apply accepts a ranked subset, exact basis, and every kept frame offset',()=>{
+ const frames=[{index:1,x:12,y:0},{index:0,x:0,y:-19}],basis=[sha(png),'a'.repeat(64),'b'.repeat(64)];
+ const target={root:spriteUpdateRoot,kind:'spritesheet',path:npcId+'/spritesheets/'+key+'/se/pixel/frames'};
+ const expected={revision:1,officialRequestId:key};
+ const body={schemaVersion:fileUpdateSchema,projectId:'binari',target,expected,content:{basis,frames}};
+ assert.equal(validFileUpdate(body),true);
+ for(const wrong of [[],[frames[0],frames[0]],[{index:3,x:0,y:0}],[{index:0,x:1025,y:0}]])
+  assert.equal(validFileUpdate({...body,content:{basis,frames:wrong}}),false);
+ const redraw={...body,schemaVersion:spriteRedrawSchema,target:{...target,path:target.path+'/pixel-0.png'},
+  content:{sha256:basis[0],previousSha256:null,motionPrompt:'원래 자세를 유지하되 시선을 낮춘다.'}};
+ assert.equal(validSpriteRedraw(redraw),true);
+ assert.equal(validSpriteRedraw({...redraw,content:{...redraw.content,motionPrompt:' '}}),false);
+ const withPrev={...redraw,target:{...target,path:target.path+'/pixel-1.png'}};
+ assert.equal(validSpriteRedraw(withPrev),false);
+ assert.equal(validSpriteRedraw({...withPrev,content:{...withPrev.content,previousSha256:basis[0]}}),true);
+});
+test('Redraw relays to the official request family unchanged from Local only',async()=>{
+ const command={schemaVersion:spriteRedrawSchema,projectId:'binari',target:{root:spriteUpdateRoot,kind:'spritesheet',
+  path:npcId+'/spritesheets/'+key+'/se/pixel/frames/pixel-0.png'},expected:{revision:1,officialRequestId:key},
+  content:{sha256:sha(png),previousSha256:null,motionPrompt:'첫 자세 유지'}};
+ const row=source=>{const id='ngs.'+source+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:spriteRedrawType,payload:command};};
+ const local=row('local'),space=row('space');
+ const reply={officialRequestId:'request.official.'+sha(JSON.stringify(['request.official.v1','local','binari',local.queueId])),status:'registered'};
+ const relay=createRSQueueConsumer({callNGS:async(name,args)=>name==='ngs_request_queue_list'?{requests:[local]}:
+  {queueId:local.queueId,status:'acknowledged'},callRS:async(name,args)=>{
+   assert.equal(name,'request_submit');assert.equal(args.requestType,spriteRedrawType);assert.deepEqual(args.payload,command);return reply;
+  }});
+ assert.equal((await relay.pollOnce()).acknowledged,1);
+ const hosted=createSpaceRSQueueConsumer({callNGS:async()=>({requests:[space]}),callRS:async()=>assert.fail('hosted relay must reject redraw')});
+ assert.equal((await hosted.pollOnce()).rejected,1);
 });
 test('formal SpriteSheet passes the Local RS MCP relay unchanged but never uses the hosted relay',async()=>{
  function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload};}
