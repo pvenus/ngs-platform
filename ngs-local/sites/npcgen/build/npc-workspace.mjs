@@ -631,7 +631,7 @@ async function media(project,npc,locator,sha256,mediaCache=false){
   const item=await spriteItem(project,npc,pos,a);
   if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].binding;
  }
- if(kind==='sprite-frame'&&fields.length===5&&/^[0-8]$/.test(c)){
+ if(kind==='sprite-frame'&&fields.length===5&&/^(?:[0-9]|1[01])$/.test(c)){
   const item=await spriteItem(project,npc,pos,a);
   if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].frames?.[Number(c)]?.binding;
  }

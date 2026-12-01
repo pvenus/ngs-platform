@@ -45,7 +45,7 @@ export function actorAnimationChoices(data){
   for(const d of set.directions??[])add(d,set.presetId+' · '+set.posePreset);
  for(const row of data?.spriteAnimations??[])
   for(const d of row.directions??[])for(const [variant,a] of Object.entries(d.artifacts??{}))
-   if(a.frames?.length===9)add({direction:d.direction,frameFolders:a.frameFolders},row.name+' · SpriteSheet'+(variant==='quarter'?' 축소':''));
+   if([9,12].includes(a.frames?.length))add({direction:d.direction,frameFolders:a.frameFolders},row.name+' · SpriteSheet'+(variant==='quarter'?' 축소':''));
  return [...rows.values()];
 }
 

@@ -20,10 +20,10 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
  const el=id=>document.getElementById(id),controller=new AbortController(),fail=m=>{throw Error(m);};
  const check=(ok,m)=>{if(!ok)fail(m);};
  const npc={id:'npc.fixture',name:'서진'},id='request.official.'+'a'.repeat(64),sha='b'.repeat(64);
- const frames=Array.from({length:9},(_,i)=>({url:'/api/npc-workspace?'+new URLSearchParams({
+ const frames=Array.from({length:12},(_,i)=>({url:'/api/npc-workspace?'+new URLSearchParams({
   projectId:'binari',npcId:npc.id,media:'sprite-frame/'+id+'/se/quarter/'+i,sha256:sha}),
   sha256:sha,editBasis:{revision:1,officialRequestId:id}}));
- const sheet={frames,width:448,height:352,columns:3,rows:3,frameCount:9};
+ const sheet={frames,width:448,height:448,columns:4,rows:3,frameCount:12};
  const published={id,name:'기존 동작',variants:['quarter'],portraitLabel:'전투',motionPrompt:'짧은 베기',directions:[{direction:'se',artifacts:{quarter:sheet}}]};
  const data={projectId:'binari',npc,npcs:[npc],spriteAnimations:[published],
   eightWayReferences:[{id:'standard-combat',name:'전투'}],i2vPortraits:['n','ne','se','s','sw','nw'].map(direction=>({direction,sourceId:'standard-combat',stage:'original'}))};
@@ -45,7 +45,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   byText('일시정지').click();
   check(editor.querySelector('.npc-spritesheet-stage').style.width==='896px'&&screen.width===448,'2x preview only');
   const grid=editor.querySelector('.npc-spritesheet-guide'),g=grid.getContext('2d');
-  check(grid.width===896&&grid.height===704&&g.getImageData(448,15,1,1).data[3]>g.getImageData(468,15,1,1).data[3]&&g.getImageData(648,15,1,1).data[3]>g.getImageData(468,15,1,1).data[3],'centered 10px and 100px grids');
+  check(grid.width===896&&grid.height===896&&g.getImageData(448,15,1,1).data[3]>g.getImageData(468,15,1,1).data[3]&&g.getImageData(648,15,1,1).data[3]>g.getImageData(468,15,1,1).data[3],'centered 10px and 100px grids');
   check(!!byText('재생').querySelector('svg')&&!byText('재생').textContent,'icon-only controls');
   const key=k=>screen.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true}));
   editor.querySelector('[aria-label="1번 프레임"]').click();
@@ -54,7 +54,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
   check(alpha(pixels,11,10)===0&&alpha(pixels,31,10)===255,'first frame moved');
-  key('a');check(editor.querySelector('[aria-label="9번 프레임"]').getAttribute('aria-pressed')==='true','A wraps from first to last');
+  key('a');check(editor.querySelector('[aria-label="12번 프레임"]').getAttribute('aria-pressed')==='true','A wraps from first to last');
   key('D');check(editor.querySelector('[aria-label="1번 프레임"]').getAttribute('aria-pressed')==='true','D wraps from last to first');
   key('d');
   check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'second frame unchanged');
@@ -87,7 +87,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   if(url.pathname==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
   if(url.pathname==='/api/npc-workspace'){
    res.setHeader('Content-Type','image/svg+xml');
-   return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="448" height="352"><rect x="10" y="10" width="4" height="4"/></svg>');
+   return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="448" height="448"><rect x="10" y="10" width="4" height="4"/></svg>');
   }
   if(!/^\/[a-z0-9-]+\.(mjs|css)$/.test(url.pathname)){res.writeHead(404).end();return;}
   res.setHeader('Content-Type',url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');

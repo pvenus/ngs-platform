@@ -130,7 +130,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   const state=node('p','meta','시트를 불러오는 중입니다.'),index=node('span','meta'),strip=node('div','npc-spritesheet-frames');
   state.setAttribute('role','status');strip.setAttribute('role','group');strip.setAttribute('aria-label','프레임 선택');
   const shifts=Array.from({length:sheet.frameCount},()=>({x:0,y:0}));
-  const editable=typeof submit==='function'&&separate&&sheet.frameCount===9&&w===448&&h===352;
+  const editable=typeof submit==='function'&&separate&&[9,12].includes(sheet.frameCount)&&w===448&&[352,448].includes(h);
   let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,revision=0,savedRevision=0,pending=null;
   const accepted=new Set();
   const locked=()=>saving||pending!==null||accepted.has(frame);
@@ -294,7 +294,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   });
   const actions=node('div','npc-one-stop-actions');actions.append(cancel,send);
   form.append(field('이름',name),field('방향 포트레이트',portrait),results,field('동작 요청 사항',prompt),
-   promptLimit,node('p','meta','방향당 9프레임 · 3×3 · 칸당 448×352px'),node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
+   promptLimit,node('p','meta','방향당 12프레임 · 4열×3행 · 4:3 시트 · 칸당 448×448px'),node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
   modal.append(node('h3','','SpriteSheet 신규 생성'),form);panel.append(modal);
   modal.addEventListener('close',()=>{dialog=null;modal.remove();if(create?.isConnected)create.focus();},{once:true});
   modal.showModal();name.focus();

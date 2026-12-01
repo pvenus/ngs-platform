@@ -23,7 +23,7 @@ export function validNpcSpriteRequest(payload){
 }
 
 export function validNpcSpriteArtifact(value,mediaLimit=5*1024*1024){
- if(plain(value)&&Array.isArray(value.frames))return value.width===448&&value.height===352&&value.columns===3&&value.rows===3&&value.frameCount===9&&value.frames.length===9&&value.frames.every(f=>
+ if(plain(value)&&Array.isArray(value.frames))return value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&value.frameCount===9)||(value.height===448&&value.columns===4&&value.frameCount===12))&&value.frames.length===value.frameCount&&value.frames.every(f=>
   plain(f)&&matches(f.sha256,hash)&&Number.isSafeInteger(f.bytes)&&f.bytes>=24&&f.bytes<=mediaLimit&&
   (!Object.hasOwn(f,'edit')||plain(f.edit)&&Number.isSafeInteger(f.edit.revision)&&f.edit.revision>=2&&matches(f.edit.officialRequestId,npcSpriteId)));
  if(!plain(value)||!matches(value.sha256,hash)||!Number.isSafeInteger(value.bytes)||value.bytes<24||value.bytes>Math.min(5*1024*1024,mediaLimit))return false;
