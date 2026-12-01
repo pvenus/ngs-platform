@@ -179,7 +179,7 @@
     "sites/npcgen/tests/motion-preset-convert-2d.mjs": "dfbe2053a1a7cbb10f066f223f54e32933e8ac9c309615c34afade676eacbcd8",
     "sites/npcgen/tests/npc-motion-selection.mjs": "4d95188e9efcdba1d8d7abaa507d3dc2b07e1d63c63ac74ecdda3e48342829ea",
     "sites/npcgen/tests/npc-planning-split-browser.mjs": "5f239db9dd77d97a5ce07ad6bd5ce66b4613a755025e4732ac9e9ea0735e5b88",
-    "sites/npcgen/tests/npc-roster-state-browser.mjs": "ac4fc9ef1c9d0b318614c327f24396d20bd1757cc35bdf4b0f882967814bf962",
+    "sites/npcgen/tests/npc-roster-state-browser.mjs": "b078cfdc4c3c13661efdb9448c062bfd0a1ca97dc743f593034875638157839a",
     "sites/npcgen/tests/npc-spritesheet-browser.mjs": "1acf977f58ad43348171e9d89a5d5e606c4414c8e284d5049dfccb6fa4a62d01",
     "sites/npcgen/tests/npc-spritesheet.mjs": "60c7f5d3efc65cf9fe8e606675d1dbca97f637b44c23a2a6ca817417032951ee",
     "sites/npcgen/tests/pds-mcp-file-sync.mjs": "be182b996bf5ed1538451fd4ae9a46e86620d585f42c65c5825660c6bd808620",

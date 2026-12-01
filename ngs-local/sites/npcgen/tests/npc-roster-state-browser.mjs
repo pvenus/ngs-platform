@@ -181,7 +181,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   url:'/api/npc-workspace?media='+[pose,referenceType,direction].join('-')});
  const npc={id:'npc.test-1',name:'서진',creationTaskId:'creation-1'};
  const portraits=[ref('representative','portrait'),ref('idle','portrait'),ref('idle','quarter'),ref('named-calm','portrait'),
-  ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n'),
+  ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n'),ref('named-calm','sprite-pixel','n'),
   ...['center','n','ne','e','se','s','sw','w','nw'].map(d=>({...ref('representative','pixel',d),expansion:true})),
   ...['se','nw'].map(d=>({...ref('named-calm','portrait',d),expansion:true,sha256:(d==='se'?'a':'b').repeat(64)}))];
  const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
@@ -263,9 +263,12 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(grid.children.length===7&&grid.classList.contains('npc-portrait-diamond')&&!grid.querySelector('[data-direction="e"],[data-direction="w"]'),'portrait must have 6 directions plus center, no E/W');
   const rowTop=d=>grid.querySelector('[data-direction="'+d+'"]').getBoundingClientRect().top;
   check(rowTop('n')<rowTop('ne')&&rowTop('ne')<rowTop('center')&&rowTop('center')<rowTop('se')&&rowTop('se')<rowTop('s'),'portrait is not staggered in a diamond');
-  check([...picker.options].map(x=>x.value).join(',')==='portrait,quarter,pixel','variant choices incorrect');
+  check([...picker.options].map(x=>x.value).join(',')==='portrait,quarter,pixel,sprite-quarter,sprite-pixel','variant choices incorrect');
   picker.value='pixel';picker.dispatchEvent(new Event('change'));
   check(grid.dataset.referenceType==='pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('pixel-n'),'pixel variant not applied');
+  check(picker.querySelector('[value="sprite-quarter"]').disabled&&!picker.querySelector('[value="sprite-pixel"]').disabled,'sprite choices must follow file availability');
+  picker.value='sprite-pixel';picker.dispatchEvent(new Event('change'));
+  check(grid.dataset.referenceType==='sprite-pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('sprite-pixel-n'),'sprite pixel variant not applied');
   check(!grid.querySelector('[aria-label$="포트레이트 재생성"]'),'retired per-direction regeneration must not return');
   list.querySelector('[aria-label="마음 가다듬기 선택"]').click();
   list.querySelector('.category-roster-delete button').click();
