@@ -35,6 +35,39 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   check(tab.textContent==='V2V'&&tab.href.includes('npcTab=animations'),'V2V route');
   check(split.firstElementChild.matches('.cinematic-animation-list')&&split.lastElementChild.matches('.cinematic-animation-preview'),'shared split');
   check(split.querySelectorAll('[data-direction]').length===8&&split.querySelector('[data-direction=se] img').src.includes('spritesheet'),'direction display');
+  split.querySelector('[data-direction=se] button').click();
+  const editor=detail.querySelector('.npc-spritesheet-editor[open]'),screen=editor.querySelector('.npc-spritesheet-edit-canvas');
+  const byText=text=>[...editor.querySelectorAll('button')].find(b=>b.textContent===text);
+  for(let i=0;i<200&&!byText('일시정지');i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(!!byText('일시정지'),'frame loop starts');
+  byText('일시정지').click();
+  editor.querySelector('[aria-label="1번 프레임"]').click();
+  const pixels=screen.getContext('2d'),alpha=(ctx,x,y)=>ctx.getImageData(x,y,1,1).data[3];
+  check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'first frame view');
+  screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
+  screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
+  check(alpha(pixels,11,10)===0&&alpha(pixels,31,10)===255,'first frame moved');
+  byText('다음 프레임').click();
+  check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'second frame unchanged');
+  screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',shiftKey:true,bubbles:true}));
+  check(alpha(pixels,11,10)===0&&alpha(pixels,11,20)===255,'second frame moved');
+  let saved,atlas;
+  const nativeClick=HTMLAnchorElement.prototype.click,nativeBlob=HTMLCanvasElement.prototype.toBlob,makeURL=URL.createObjectURL;
+  HTMLCanvasElement.prototype.toBlob=function(callback,...args){atlas=this;return nativeBlob.call(this,callback,...args);};
+  URL.createObjectURL=function(blob){saved=blob;return makeURL.call(this,blob);};
+  HTMLAnchorElement.prototype.click=function(){if(!this.download.endsWith('-edited.png'))nativeClick.call(this);};
+  byText('수정본 PNG 저장').click();
+  check(!!atlas,'whole atlas rendered for export');
+  const outCtx=atlas.getContext('2d');
+  check(atlas.width===1344&&atlas.height===1056,'export geometry');
+  check(alpha(outCtx,11,10)===0&&alpha(outCtx,31,10)===255&&alpha(outCtx,459,10)===0&&alpha(outCtx,459,20)===255,'all offsets in one file');
+  check(alpha(outCtx,907,10)===255,'untouched third frame');
+  el('result').textContent='waiting-for-PNG';
+  for(let i=0;i<200&&!saved;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(saved?.type==='image/png'&&saved.size>100,'one PNG export');
+  HTMLAnchorElement.prototype.click=nativeClick;HTMLCanvasElement.prototype.toBlob=nativeBlob;URL.createObjectURL=makeURL;
+  byText('닫기').click();
+  for(let i=0;i<25&&detail.querySelector('.npc-spritesheet-editor');i++)await new Promise(resolve=>setTimeout(resolve,5));
   split.querySelector('[aria-label="SpriteSheet 신규 생성"]').click();
   const dialog=detail.querySelector('dialog[open]'),form=dialog.querySelector('form'),fields=form.querySelectorAll('input');
   fields[0].value='회전 베기';fields[1].checked=false;fields[1].dispatchEvent(new Event('change'));form.querySelector('textarea').value='바깥에서 크게 벤다.';
@@ -49,6 +82,11 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
  const server=createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
+  if(url.pathname==='/api/npc-workspace'){
+   res.setHeader('Content-Type','image/svg+xml');
+   return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="1056">'+
+    Array.from({length:9},(_,i)=>'<rect x="'+(i%3*448+10)+'" y="'+(Math.floor(i/3)*352+10)+'" width="4" height="4"/>').join('')+'</svg>');
+  }
   if(!/^\/[a-z0-9-]+\.(mjs|css)$/.test(url.pathname)){res.writeHead(404).end();return;}
   res.setHeader('Content-Type',url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');
   createReadStream(new URL('../build'+url.pathname,import.meta.url)).on('error',()=>res.end()).pipe(res);
@@ -56,6 +94,6 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
  const url='http://127.0.0.1:'+server.address().port+'/?projectId=binari&catalogArea=npcs&item=npc.fixture&npcTab=spritesheet';
  const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
-  '--user-data-dir='+profile,'--window-size=1200,900','--virtual-time-budget=5000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
+  '--user-data-dir='+profile,'--window-size=1200,900','--virtual-time-budget=12000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
 });

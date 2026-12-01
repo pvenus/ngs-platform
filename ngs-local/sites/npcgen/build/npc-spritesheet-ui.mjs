@@ -55,8 +55,8 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    return entry;
   }):[node('li','meta',layout.query.trim()?'검색 결과가 없습니다.':'게시된 SpriteSheet가 없습니다.')]);
  }
- function show(row){
-  if(preview?.open)preview.close();
+ function show(row,{keepPreview=false}={}){
+  if(!keepPreview&&preview?.open)preview.close();
   current=row;for(const [id,link] of links)setCatalogRosterCurrent(link,id===row?.id);
   if(selection)selection.selectedSprite=row?.id;
   if(!row){owner.replaceChildren(node('p','meta','왼쪽 목록에서 SpriteSheet를 선택하세요.'));return;}
@@ -77,7 +77,9 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
     tile.dataset.direction=direction;const art=node('div','npc-portrait-art'),caption=node('figcaption','',label);
     if(url){
      const image=node('img');image.src=url;image.alt=[row.title,label,variantLabels[select.value]].join(' · ');image.loading='lazy';image.decoding='async';
-     const open=button('npc-spritesheet-open');open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-label',image.alt+' 자세히 보기');open.append(image);
+     const open=button('npc-spritesheet-open');open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-label',image.alt+' 자세히 보기');const first=node('span','npc-spritesheet-first');
+     first.style.aspectRatio=String(sheet.width/sheet.columns)+' / '+String(sheet.height/sheet.rows);
+     image.style.width=(sheet.columns*100)+'%';first.append(image);open.append(first);
      open.addEventListener('click',()=>openPreview(open,sheet,url,image.alt),{signal:life});art.append(open);
     }else art.append(node('span','meta','미게시'));
     tile.append(art,caption);return tile;
@@ -88,34 +90,115 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
  }
  function openPreview(trigger,sheet,url,title){
   if(preview)return;
-  const modal=preview=node('dialog','npc-i2v-preview-dialog'),close=button('','닫기');
-  modal.setAttribute('aria-label',title);
-  close.addEventListener('click',()=>modal.close());
-  const info=node('p','meta',sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+sheet.width+'×'+sheet.height+'px');
-  const png=node('img','npc-spritesheet-preview');png.src=url;png.alt=title;
-  const download=node('a','','PNG 저장');download.href=url;download.download='spritesheet.png';
-  const canvas=node('canvas','npc-spritesheet-preview'),playback=button('','프레임 재생');
-  canvas.hidden=true;canvas.width=sheet.width/sheet.columns;canvas.height=sheet.height/sheet.rows;
-  canvas.setAttribute('aria-label',title+' '+npcSpriteFps+'fps 반복 미리보기');
-  const ctx=canvas.getContext('2d');let interval=null,frame=0;
-  function stop(){if(interval!==null)clearInterval(interval);interval=null;canvas.hidden=true;png.hidden=false;playback.textContent='프레임 재생';}
-  function drawFrame(){
-   if(doc.hidden)return;
-   const w=canvas.width,h=canvas.height;
-   ctx.clearRect(0,0,w,h);
-   ctx.drawImage(png,(frame%sheet.columns)*w,Math.floor(frame/sheet.columns)*h,w,h,0,0,w,h);
-   frame=(frame+1)%sheet.frameCount;
+  const modal=preview=node('dialog','npc-i2v-preview-dialog npc-spritesheet-editor');
+  const closed=new AbortController(),sig=AbortSignal.any([life,closed.signal]);
+  const on=(el,event,fn)=>el.addEventListener(event,fn,{signal:sig});
+  const close=button('','닫기'),play=button('','재생'),prev=button('','이전 프레임'),next=button('','다음 프레임');
+  const reset=button('','현재 프레임 되돌리기'),save=button('','수정본 PNG 저장');
+  const w=sheet.width/sheet.columns,h=sheet.height/sheet.rows;
+  const canvas=node('canvas','npc-spritesheet-preview npc-spritesheet-edit-canvas');
+  canvas.width=w;canvas.height=h;canvas.tabIndex=0;
+  canvas.setAttribute('aria-label','프레임 편집 캔버스. 드래그 또는 방향키로 이동');
+  const ctx=canvas.getContext('2d'),png=new Image();
+  const state=node('p','meta','시트를 불러오는 중입니다.'),index=node('span','meta'),strip=node('div','npc-spritesheet-frames');
+  state.setAttribute('role','status');strip.setAttribute('role','group');strip.setAttribute('aria-label','프레임 선택');
+  const shifts=Array.from({length:sheet.frameCount},()=>({x:0,y:0}));
+  let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,revision=0,savedRevision=0;
+  const thumbs=shifts.map((_,i)=>{
+   const b=button('npc-spritesheet-frame-choice','');b.setAttribute('aria-label',(i+1)+'번 프레임');
+   const thumb=node('canvas');thumb.width=72;thumb.height=Math.round(72*h/w);
+   b.append(thumb,node('span','',String(i+1)));strip.append(b);
+   on(b,'click',()=>{pause();frame=i;draw();});return {b,thumb};
+  });
+  function render(context,i,x=0,y=0,cw=w,ch=h){
+   const shift=shifts[i];
+   context.save();context.beginPath();context.rect(x,y,cw,ch);context.clip();context.imageSmoothingEnabled=false;
+   context.drawImage(png,(i%sheet.columns)*w,Math.floor(i/sheet.columns)*h,w,h,
+    x+shift.x*cw/w,y+shift.y*ch/h,cw,ch);context.restore();
   }
-  const updatePlayable=()=>{playback.disabled=!png.complete||png.naturalWidth!==sheet.width||png.naturalHeight!==sheet.height||!ctx;};
-  updatePlayable();png.addEventListener('load',updatePlayable,{once:true,signal:life});
-  png.addEventListener('error',updatePlayable,{once:true,signal:life});
-  playback.addEventListener('click',()=>{
-   if(interval!==null){stop();return;}
-   frame=0;png.hidden=true;canvas.hidden=false;playback.textContent='시트 보기';drawFrame();interval=setInterval(drawFrame,1000/npcSpriteFps);
-  },{signal:life});
-  const actions=node('div','npc-one-stop-actions');actions.append(playback,download,close);
-  modal.append(node('h3','',title),info,png,canvas,actions);panel.append(modal);
-  modal.addEventListener('close',()=>{stop();preview=null;modal.remove();if(trigger.isConnected)trigger.focus();},{once:true});
+  function thumbAt(i){
+   const {thumb}=thumbs[i],c=thumb.getContext('2d');
+   if(c){c.clearRect(0,0,thumb.width,thumb.height);render(c,i,0,0,thumb.width,thumb.height);}
+  }
+  function draw(){
+   if(!ready)return;
+   ctx.clearRect(0,0,w,h);render(ctx,frame);
+   const {x,y}=shifts[frame];
+   index.textContent=(frame+1)+' / '+sheet.frameCount+' · X '+x+' · Y '+y+'px';
+   thumbs.forEach(({b},i)=>b.setAttribute('aria-pressed',String(frame===i)));
+   reset.disabled=x===0&&y===0;
+  }
+  function pause(){if(interval!==null)clearInterval(interval);interval=null;play.textContent='재생';}
+  function start(){
+   if(!ready||interval!==null)return;
+   play.textContent='일시정지';
+   interval=setInterval(()=>{if(!doc.hidden){frame=(frame+1)%shifts.length;draw();}},1000/npcSpriteFps);
+  }
+  function move(x,y){
+   const clamp=(v,max)=>Math.max(-max,Math.min(max,Math.round(v)));
+   x=clamp(x,w);y=clamp(y,h);
+   if(shifts[frame].x===x&&shifts[frame].y===y)return;
+   shifts[frame]={x,y};revision++;armed=false;close.textContent='닫기';
+   draw();thumbAt(frame);state.textContent='아직 저장하지 않은 위치 변경이 있습니다.';
+  }
+  const step=n=>{pause();frame=(frame+n+shifts.length)%shifts.length;draw();};
+  on(play,'click',()=>interval===null?start():pause());on(prev,'click',()=>step(-1));on(next,'click',()=>step(1));
+  on(reset,'click',()=>{pause();move(0,0);});
+  on(canvas,'pointerdown',e=>{
+   if(!ready||e.button!==0||drag)return;
+   pause();canvas.focus();canvas.setPointerCapture(e.pointerId);
+   const rect=canvas.getBoundingClientRect();
+   drag={id:e.pointerId,px:e.clientX,py:e.clientY,x:shifts[frame].x,y:shifts[frame].y,sx:w/rect.width,sy:h/rect.height};
+  });
+  on(canvas,'pointermove',e=>{
+   if(!drag||e.pointerId!==drag.id)return;
+   move(drag.x+(e.clientX-drag.px)*drag.sx,drag.y+(e.clientY-drag.py)*drag.sy);
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])on(canvas,event,e=>{if(e.pointerId===drag?.id)drag=null;});
+  on(canvas,'keydown',e=>{
+   if(!ready)return;
+   const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+   if(!Array.isArray(delta))return;e.preventDefault();pause();
+   const factor=e.shiftKey?10:1,{x,y}=shifts[frame];move(x+factor*delta[0],y+factor*delta[1]);
+  });
+  function requestClose(){
+   pause();
+   if(saving)return;
+   if(revision!==savedRevision&&!armed){armed=true;close.textContent='저장하지 않고 닫기';state.textContent='편집을 버리려면 닫기를 한 번 더 누르세요.';return;}
+   modal.close();
+  }
+  on(close,'click',requestClose);on(modal,'cancel',e=>{e.preventDefault();requestClose();});
+  on(save,'click',()=>{
+   if(!ready||saving)return;pause();saving=true;save.disabled=true;
+   const edited=revision,atlas=node('canvas');atlas.width=sheet.width;atlas.height=sheet.height;
+   const c=atlas.getContext('2d');
+   if(!c){saving=false;save.disabled=false;state.textContent='PNG를 만들지 못했습니다.';return;}
+   for(let i=0;i<shifts.length;i++)render(c,i,i%sheet.columns*w,Math.floor(i/sheet.columns)*h);
+   atlas.toBlob(blob=>{
+    if(sig.aborted)return;
+    saving=false;save.disabled=false;
+    if(!blob){state.textContent='PNG를 만들지 못했습니다.';return;}
+    const link=node('a'),objectUrl=URL.createObjectURL(blob);
+    link.href=objectUrl;link.download=title.replaceAll(/[^\p{L}\p{N} _·.-]/gu,'_').slice(0,100)+'-edited.png';
+    link.hidden=true;modal.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+    savedRevision=edited;armed=false;close.textContent='닫기';
+    state.textContent=revision===edited?'수정한 전체 시트를 PNG로 내보냈습니다. 원본은 그대로입니다.':'내보낸 이후의 변경은 아직 저장하지 않았습니다.';
+   },'image/png');
+  });
+  for(const control of [play,prev,next,save,reset,...thumbs.map(t=>t.b)])control.disabled=true;
+  on(png,'load',()=>{
+   if(!ctx||png.naturalWidth!==sheet.width||png.naturalHeight!==sheet.height){state.textContent='시트 크기를 확인할 수 없습니다.';return;}
+   ready=true;for(const control of [play,prev,next,save,...thumbs.map(t=>t.b)])control.disabled=false;
+   thumbs.forEach((_,i)=>thumbAt(i));draw();start();
+   state.textContent='프레임을 선택하고 드래그하거나 방향키로 옮길 수 있어요. 저장하면 전체 시트를 한 번에 내보냅니다.';
+  });
+  on(png,'error',()=>{state.textContent='시트 이미지를 불러오지 못했습니다.';});
+  const download=node('a','','원본 시트 다운로드');download.href=url;download.download='spritesheet.png';
+  const actions=node('div','npc-one-stop-actions');actions.append(prev,play,next,reset,save,download,close);
+  modal.setAttribute('aria-label',title+' 상세 편집');
+  modal.append(node('h3','',title),node('p','meta',sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps'),canvas,index,strip,state,actions);
+  panel.append(modal);png.src=url;
+  modal.addEventListener('close',()=>{pause();closed.abort();preview=null;modal.remove();if(trigger.isConnected)trigger.focus();},{once:true});
   modal.showModal();close.focus();
  }
  function openRequest(){
@@ -176,7 +259,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    for(const row of roster){const i=next.findIndex(x=>x.id===row.id);if(i>=0&&next[i].directions.length<row.directions.length)next[i]=row;}
    if(stamp(roster)===stamp(next))return;
    roster=next;const previous=current;current=next.find(row=>row.id===current?.id)??next[0];draw();
-   if(stamp(previous?[previous]:[])!==stamp(current?[current]:[]))show(current);
+   if(stamp(previous?[previous]:[])!==stamp(current?[current]:[]))show(current,{keepPreview:true});
   }catch{/* A transient read is not a request or publication failure. */}
   finally{reading=false;}
  }
