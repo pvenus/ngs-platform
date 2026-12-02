@@ -115,7 +115,7 @@ async function mediaInventory(project,npcId){
 const nativePoses=['idle','combat'];
 const nativeMetadataLimit=2*1024*1024,nativeTrackLimit=256;
 // Cached projections made before the delete pin was exposed are not current.
-const rosterCacheView='npc-workspace.roster-delete-pin.v1';
+const rosterCacheView='npc-workspace.roster-cinematic-reference.v2';
 const detailCacheView='npc-workspace.native-dynamic.v16';
 const nativeFiles={
  raw:['animation-sequences','ngs.animation-native-png-sequence.v1','assetId'],
@@ -727,6 +727,7 @@ export async function npcWorkspaceRead({openProject,query,authorize,mediaCache=f
  const base={projectId,actId,chapters:[...new Set(roster.flatMap(row=>ids(row.chapters)))].map(id=>({id,label:id})),
   npcs:roster.map(row=>({id:row.id,name:string(row.name,row.id),role:string(row.role),kind:string(row.kind),
    status:string(row.status),actId:id(row.actId)?row.actId:actId,chapters:ids(row.chapters),scope:projectId+'/npcs/'+row.id,
+   ...(picture(row,'representative','portrait')?{representativePortraitSha256:row.portraitSets.representative.portraitAssetId.slice(0,64)}:{}),
    ...(typeof row.creationBasis?.requestId==='string'&&/^workflow\.task\.[a-f0-9]{64}$/u.test(row.creationBasis.requestId)?
     {creationTaskId:row.creationBasis.requestId}:{})}))};
  let full=Array.isArray(index?.characterOrder)&&roster.length===allowed.length;

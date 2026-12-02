@@ -85,8 +85,28 @@ const boundedText=(value,max,chars=max)=>typeof value==='string'&&value.isWellFo
  [...value].length<=chars&&new TextEncoder().encode(value).length<=max&&!/[\x00-\x1f\x7f]/u.test(value);
 const oneEach=(list,test,limit)=>Array.isArray(list)&&list.length>=1&&list.length<=limit&&
  list.every(test)&&new Set(list).size===list.length;
-export const validCinematicSourceGenerate=p=>exact(p,['schemaVersion','projectId','title','prompt'])&&
- p.schemaVersion===cinematicSourceGenerateSchema&&p.projectId==='binari'&&boundedText(p.title,480,120)&&cinematicMotion(p.prompt);
+export const cinematicReferenceCharacterLimit=4,cinematicReferenceBeatLimit=24;
+const npcReferenceId=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
+const storyBeatId=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,63}$/u.test(v);
+export function validCinematicSourceReferences(r){
+ if(!exact(r,['backgroundSha256','characters','story'])||(r.backgroundSha256!==null&&!cinematicHash(r.backgroundSha256))||
+  !Array.isArray(r.characters)||r.characters.length>cinematicReferenceCharacterLimit||
+  !r.characters.every(c=>exact(c,['npcId','portraitSha256'])&&npcReferenceId(c.npcId)&&cinematicHash(c.portraitSha256))||
+  new Set(r.characters.map(c=>c.npcId)).size!==r.characters.length)return false;
+ if(r.story!==null){
+  const s=r.story;
+  if(!exact(s,['storyId','revision','beatIds'])||!cinematicId(s.storyId)||!Number.isSafeInteger(s.revision)||s.revision<1||
+   !Array.isArray(s.beatIds)||s.beatIds.length>cinematicReferenceBeatLimit||!s.beatIds.every(storyBeatId)||
+   new Set(s.beatIds).size!==s.beatIds.length)return false;
+ }
+ return r.backgroundSha256!==null||r.characters.length>0||r.story!==null;
+}
+export function validCinematicSourceGenerate(p){
+ const selected=Object.hasOwn(p??{},'references');
+ return exact(p,['schemaVersion','projectId','title','prompt',...(selected?['references']:[])])&&
+  p.schemaVersion===cinematicSourceGenerateSchema&&p.projectId==='binari'&&boundedText(p.title,480,120)&&cinematicMotion(p.prompt)&&
+  (!selected||validCinematicSourceReferences(p.references));
+}
 export const validCinematicSourceResult=p=>exact(p,['schemaVersion','projectId','officialRequestId','title','sha256','bytes','width','height'])&&
  p.schemaVersion===cinematicSourceResultSchema&&p.projectId==='binari'&&cinematicId(p.officialRequestId)&&boundedText(p.title,480,120)&&
  cinematicHash(p.sha256)&&Number.isSafeInteger(p.bytes)&&p.bytes>=57&&p.bytes<=8*1024*1024&&

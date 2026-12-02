@@ -583,3 +583,44 @@ test('Local NPC I2V MP4 streams verified byte ranges after project authorization
  assert.equal(partial.status,206);assert.equal(partial.headers.get('content-range'),'bytes 0-1/40');
  assert.deepEqual(Buffer.from(await partial.arrayBuffer()),mp4.subarray(0,2));
 });
+
+test('formal cinematic source intake pins the published background, NPC portrait, and story revision',async t=>{
+ const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-cinematic-pins-'));
+ t.after(()=>rmSync(parent,{force:true,recursive:true}));
+ const root=join(parent,'projects'),project=join(root,'binari'),npcId='npc.seojin',name='서진',beat='water';
+ const backgroundSha256=sha(png),portraitSha256='b'.repeat(64);
+ for(const dir of ['cinematics/backgrounds','cinematics/stories/'+id,'npcs/meta','npcs/'+npcId])
+  mkdirSync(join(project,dir),{mode:0o700,recursive:true});
+ const put=(file,value)=>writeFileSync(join(project,file),JSON.stringify(value),{mode:0o600});
+ put('project.json',{name:'비나리'});
+ put('npcs/meta/content.json',{characterOrder:[npcId]});
+ put('npcs/'+npcId+'/metadata.json',{id:npcId,name,portraitSets:{representative:{portraitAssetId:portraitSha256+'.png'}}});
+ put('cinematics/stories/'+id+'/metadata.json',{schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,
+  title:'우물',intent:'물을 긷는다.',script:{roles:[],beats:[{id:beat,kind:'direction',roleId:null,text:'',direction:'물소리.'}]},
+  bindings:{actors:[],cinematics:[],tts:[]}});
+ const submitted=[];
+ const server=createLocalProjectPageServer({root,readCinematicSourceReady:async()=>true,
+  requestQueue:{enqueue(c){submitted.push(c);return {status:'queued'};}}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const boot=await fetch(origin+'/__npcgen_session'),cookie=boot.headers.get('set-cookie').split(';')[0],settings=await boot.json();
+ const headers={cookie,origin,'content-type':'application/json','x-npcgen-csrf':settings.csrfToken,'x-npcgen-frontend-context':settings.contextId};
+ const payload={schemaVersion:'ngs.cinematic-source-generate.v1',projectId:'binari',title:'빈 우물',prompt:'Moonlit well.'};
+ const reference={backgroundSha256:null,characters:[{npcId,portraitSha256}],story:{storyId:id,revision:1,beatIds:[beat]}};
+ const post=references=>fetch(origin+'/api/requests',{method:'POST',headers,
+  body:JSON.stringify({requestType:'cinematic.source.generate',idempotencyKey:'one-cinematic',payload:{...payload,references}})});
+ const roster=await (await fetch(origin+'/api/npc-workspace?projectId=binari',{headers})).json();
+ assert.equal(roster.npcs[0].representativePortraitSha256,portraitSha256);
+ assert.equal((await post({...reference,characters:[...reference.characters,...reference.characters]})).status,400);
+ assert.equal((await post({...reference,characters:[{npcId,portraitSha256:'c'.repeat(64)}]})).status,409);
+ assert.equal((await post({...reference,story:{...reference.story,revision:2}})).status,409);
+ assert.equal((await post({...reference,story:{...reference.story,beatIds:['not-present']}})).status,409);
+ assert.equal((await post({...reference,backgroundSha256})).status,404);
+ put('cinematics/backgrounds/'+backgroundSha256+'.json',{schemaVersion:'ngs.background-source-result.v1',projectId:'binari',
+  officialRequestId:id,title:'달빛굿',sha256:backgroundSha256,bytes:png.length,width:1536,height:1024});
+ writeFileSync(join(project,'cinematics/backgrounds',backgroundSha256+'.png'),png,{mode:0o600});
+ const refs={...reference,backgroundSha256};
+ assert.equal((await post(refs)).status,202);
+ assert.deepEqual(submitted.map(x=>x.payload),[{...payload,references:refs}]);
+});

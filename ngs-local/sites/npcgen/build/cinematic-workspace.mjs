@@ -3,6 +3,7 @@ import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematic
  cinematicCropType,validCinematicCrop,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSequencesRemoveType,cinematicArchivePath,validCinematicSourceGenerate,validCinematicSourceResult,
  validCinematicSequencesRemove,validCinematicArchive,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {admitBackgroundReferences,admitBackgroundSceneReference,readCinematicFolderCatalog} from './background-workspace.mjs';
+import {storyRoot,validStoryRecord} from './story-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 import {cinematicHash,cinematicId,cinematicSourcePath,cinematicSourcePrefix,cinematicResultPrefix,maxCinematicBytes,
  validCinematicPayload,validCinematicResult} from './cinematic-contract.mjs';
@@ -80,6 +81,26 @@ async function getSequence(p,id,{timeline=true,catalog}={}){
  if(state!==null&&(!validCinematicPlaybackState(state)||state.sequenceId!==id))throw replicaUnavailable();
  return {sequence:m,revision:state?.revision??0,playback:state?.playback??m.playback};
 }
+async function admitCinematicSourceReferences(storage,projectId,refs,authorize){
+ if(refs.characters.length&&await authorize(projectId,'npcs')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
+ if(refs.backgroundSha256)await admitBackgroundSceneReference(storage,refs.backgroundSha256);
+ if(refs.story){
+  const {storyId,revision,beatIds}=refs.story;
+  const story=await readReplicaObject(storage,storyRoot+'/'+storyId+'/metadata.json',64*1024);
+  if(!story||story.storyId!==storyId||!validStoryRecord(story))throw failure('CINEMATIC_STORY_REFERENCE_NOT_FOUND',404);
+  if(story.revision!==revision||beatIds.some(id=>!story.script.beats.some(b=>b.id===id)))throw failure('CINEMATIC_STORY_REFERENCE_CHANGED',409);
+ }
+ if(refs.characters.length){
+  const index=await readReplicaObject(storage,'npcs/meta/content.json');
+  await Promise.all(refs.characters.map(async({npcId,portraitSha256})=>{
+   if(!Array.isArray(index?.characterOrder)||!index.characterOrder.includes(npcId))
+    throw failure('CINEMATIC_NPC_REFERENCE_NOT_FOUND',404);
+   const npc=await readReplicaObject(storage,'npcs/'+npcId+'/metadata.json');
+   if(npc?.id!==npcId||npc.portraitSets?.representative?.portraitAssetId!==portraitSha256+'.png')
+    throw failure('CINEMATIC_NPC_REFERENCE_CHANGED',409);
+  }));
+ }
+}
 export async function admitCinematicRequest({command,openProject,authorize}){
  const p=command?.payload,type=command?.requestType;
  const validator=type===backgroundAnimationUpscaleType?validBackgroundAnimationUpscale:type===cinematicUpscaleType?validCinematicUpscale:type===backgroundAnimationType?validBackgroundAnimation:type===cinematicSequenceType?validCinematicSequencePayload:
@@ -88,7 +109,8 @@ export async function admitCinematicRequest({command,openProject,authorize}){
  if(!validator(p))throw failure('NGS_CINEMATIC_PAYLOAD_INVALID',400);
  if(await authorize(p.projectId,'cinematics')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
  const storage=await openProject(p.projectId);
- if(type===cinematicCropType||type===cinematicSourceGenerateType||type===backgroundSourceType||type===backgroundPixelType){if(!storage)throw replicaUnavailable();if(type===backgroundPixelType&&p.sourceSceneSha256)await admitBackgroundSceneReference(storage,p.sourceSceneSha256);return;}
+ if(type===cinematicCropType||type===cinematicSourceGenerateType||type===backgroundSourceType||type===backgroundPixelType){if(!storage)throw replicaUnavailable();if(type===backgroundPixelType&&p.sourceSceneSha256)await admitBackgroundSceneReference(storage,p.sourceSceneSha256);
+  if(type===cinematicSourceGenerateType&&p.references)await admitCinematicSourceReferences(storage,p.projectId,p.references,authorize);return;}
  if(type===backgroundAnimationType){if(!storage)throw replicaUnavailable();return admitBackgroundReferences(storage,p);}
  if(type===cinematicSequencesRemoveType){
   if(!storage)throw replicaUnavailable();

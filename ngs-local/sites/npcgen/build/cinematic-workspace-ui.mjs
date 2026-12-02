@@ -5,7 +5,7 @@ import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBac
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
  backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
- validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
+ cinematicReferenceCharacterLimit,cinematicReferenceBeatLimit,validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {mountCinematicPlayer,mountNativeCinematicPreview} from './cinematic-player.mjs';
 import {backgroundSightVariants,mountPlayableBackground} from './background-playback.mjs';
@@ -75,6 +75,105 @@ function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice
  submit.disabled=!isValid(makePayload());modal.showModal();
 }
 
+function cinematicReferencePicker({request,projectId}){
+ const option=(value,label)=>{const o=make('option',label);o.value=value;return o;};
+ const blank=(select,label)=>select.replaceChildren(option('',label));
+ const background=make('select'),character=make('select'),story=make('select');
+ for(const el of [background,character,story])el.disabled=true;
+ blank(background,'선택 안 함');blank(character,'NPC 선택');blank(story,'선택 안 함');
+ const storyRows=new Map(),characterRows=new Map(),cast=new Map();
+ const beatRows=new Map();
+ function read(){
+  const chosen=storyRows.get(story.value);
+  if(!background.value&&!cast.size&&!chosen)return undefined;
+  return {backgroundSha256:background.value||null,
+   characters:[...cast].map(([npcId,row])=>({npcId,portraitSha256:row.representativePortraitSha256})),
+   story:chosen?{storyId:chosen.storyId,revision:chosen.revision,beatIds:[...beatRows].filter(([,c])=>c.checked).map(([id])=>id)}:null};
+ }
+ function mount(form,changed,signal){
+  const block=make('fieldset'),revisionNote=make('small',null,'meta'),beats=make('details'),beatSummary=make('summary','주요 비트 선택 (선택 사항)'),beatBox=make('div'),castList=make('ul'),addStatus=statusLine();
+  const sectionStatus=statusLine(),statuses=new Map();
+  beatBox.style.maxHeight='180px';beatBox.style.overflowY='auto';beats.hidden=true;
+  beats.append(beatSummary,beatBox);
+  const updateCast=()=>{
+   castList.replaceChildren(...[...cast].map(([id,row])=>{
+    const li=make('li',row.name??id);li.append(' ',action('제거',()=>{cast.delete(id);updateCast();changed();},signal));return li;
+   }));
+   addStatus.textContent='선택한 등장인물 '+cast.size+' / '+cinematicReferenceCharacterLimit;
+   for(const o of character.options)if(o.value)o.disabled=cast.has(o.value)||cast.size>=cinematicReferenceCharacterLimit;
+   character.disabled=!characterRows.size||cast.size>=cinematicReferenceCharacterLimit;
+  };
+  character.addEventListener('change',()=>{
+   const npc=characterRows.get(character.value);
+   if(npc&&cast.size<cinematicReferenceCharacterLimit)cast.set(npc.id,npc);
+   character.value='';updateCast();changed();
+  },{signal});
+  story.addEventListener('change',()=>{
+   beatRows.clear();beatBox.replaceChildren();const selected=storyRows.get(story.value);beats.hidden=!selected;
+   revisionNote.textContent=selected?'선택한 스토리 리비전 '+selected.revision:'';
+   if(selected){
+    const updateBeatLimit=()=>{
+     const count=[...beatRows.values()].filter(c=>c.checked).length;
+     beatSummary.textContent=count?'주요 비트 '+count+'개 선택':'주요 비트 선택 (선택하지 않으면 전체 스토리)';
+     for(const c of beatRows.values())c.disabled=!c.checked&&count>=cinematicReferenceBeatLimit;
+    };
+    for(const beat of selected.script.beats){
+     const c=make('input');c.type='checkbox';beatRows.set(beat.id,c);
+     const label=make('label',null,'prop-form-field');
+     const excerpt=(beat.text||beat.direction||beat.id).replace(/\s+/gu,' ').slice(0,120);
+     label.append(c,' '+excerpt);beatBox.append(label);
+     c.addEventListener('change',()=>{updateBeatLimit();changed();},{signal});
+    }
+    updateBeatLimit();
+   }
+   changed();
+  },{signal});
+  background.addEventListener('change',changed,{signal});
+  const load=(path,name,apply)=>{
+   statuses.set(name,name+' 불러오는 중');
+   const paint=()=>{sectionStatus.textContent=[...statuses.values()].filter(Boolean).join(' · ');};
+   paint();
+   void Promise.resolve().then(()=>request(path+'?'+new URLSearchParams({projectId}),{signal})).then(value=>{
+    if(signal.aborted)return;
+    apply(value);statuses.set(name,'');paint();
+   }).catch(()=>{if(!signal.aborted){statuses.set(name,name+' 목록을 불러오지 못했어요');paint();}});
+  };
+  block.append(make('legend','참조 레퍼런스 (선택 사항)'),labeled('배경 이미지',background),
+   labeled('등장인물 추가 (대표 포트레이트)',character),addStatus,castList,
+   labeled('스토리',story),revisionNote,beats,sectionStatus);
+  form.append(block);
+  load(backgroundPath,'배경',({backgrounds})=>{
+   if(!Array.isArray(backgrounds))throw Error('BACKGROUND_CATALOG_INVALID');
+   const seen=new Set(),add=(hash,title)=>{if(cinematicHash(hash)&&!seen.has(hash)){seen.add(hash);background.append(option(hash,title));}};
+   for(const row of backgrounds){
+    const title=row.displayTitle??row.title;
+    if(typeof title!=='string')continue;
+    if(row.variants){
+     add(row.variants.pixel?.sha256,title+' · 픽셀');add(row.variants.spiritual?.sha256,title+' · 영안');
+    }else{
+     add(row.sha256,title);add(row.cinematic?.sha256,title+' · 시네마틱 원본');
+    }
+   }
+   background.disabled=!seen.size;
+  });
+  load('/api/npc-workspace','등장인물',({npcs})=>{
+   if(!Array.isArray(npcs))throw Error('NPC_CATALOG_INVALID');
+   for(const row of npcs)if(typeof row.id==='string'&&cinematicHash(row.representativePortraitSha256)&&!characterRows.has(row.id)){
+    characterRows.set(row.id,row);character.append(option(row.id,row.name??row.id));
+   }
+   updateCast();
+  });
+  load('/api/story-workspace','스토리',({stories})=>{
+   if(!Array.isArray(stories))throw Error('STORY_CATALOG_INVALID');
+   for(const row of stories)if(cinematicId(row.storyId)&&Number.isSafeInteger(row.revision)&&row.revision>=1&&Array.isArray(row.script?.beats)&&!storyRows.has(row.storyId)){
+    storyRows.set(row.storyId,row);story.append(option(row.storyId,row.title??row.storyId));
+   }
+   story.disabled=!storyRows.size;
+  });
+ }
+ return {read,mount};
+}
+
 const sceneLabel=s=>s.displayTitle??s.title??'시놉시스 원본 '+short(s.sourceSha256);
 export async function mountCinematicWorkspace({items,detail,tools,request,submit,projectId,item,source,panel,navigate,signal,
  enabled,upscaleEnabled=false,sourceEnabled=false,cropEnabled=false,deleteItem,deleteAnimation,legacyDeleteEnabled=false}){
@@ -118,11 +217,18 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
   onChange:()=>{renderScenes();remember();},refresh:refreshScenes,
   create:sourceEnabled&&typeof submit==='function'?()=>action(null,()=>{
    const title=make('input'),prompt=make('textarea');title.maxLength=120;prompt.maxLength=1000;prompt.rows=5;
+   const picker=cinematicReferencePicker({request,projectId});
    requestForm(detail,{caption:'새 시네마틱 원본 생성',signal:detailAbort?.signal??routeSignal,
     send:queueAction(submit,cinematicSourceGenerateType),notice,isValid:validCinematicSourceGenerate,
-    makePayload:()=>({schemaVersion:cinematicSourceGenerateSchema,projectId,title:title.value.trim(),prompt:prompt.value.trim()}),
-    body:form=>form.append(make('p','새 장면을 2:1로 요청해요. 다른 비율로 나오면 원본을 보존하고, 자르기 후처리를 별도로 요청할 수 있어요.','meta'),
-     labeled('장면 이름',title),labeled('이미지 연출 지시',prompt))});
+    makePayload:()=>{
+     const references=picker.read();
+     return {schemaVersion:cinematicSourceGenerateSchema,projectId,title:title.value.trim(),prompt:prompt.value.trim(),...(references?{references}:{})};
+    },
+    body:(form,changed,childSignal)=>{
+     form.append(make('p','장면 요청마다 2:1 원본 이미지 1장을 생성해요. 다른 비율로 나오면 원본을 보존하고 자르기는 별도로 요청할 수 있어요.','meta'),
+      labeled('장면 이름',title),labeled('이미지 연출 지시',prompt));
+     picker.mount(form,changed,childSignal);
+    }});
    title.focus();
   },routeSignal,'npc-one-stop-trigger'):undefined});
  function syncSceneSelection(){

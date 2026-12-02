@@ -457,3 +457,17 @@ test('NPC animation scale jobs are never forwarded as new requests',async()=>{
  },callRS:async()=>assert.fail('Space relay must not dispatch Local scale type')});
  assert.deepEqual(await space.pollOnce(),{seen:1,acknowledged:0,unresolved:0,rejected:1,deferred:0});
 });
+
+test('formal cinematic still relay passes exact catalog pins while rejecting arbitrary reference shape',async()=>{
+ const requestType='cinematic.source.generate',payload={schemaVersion:'ngs.cinematic-source-generate.v1',projectId:'binari',title:'우물',
+  prompt:'Moonlight on the courtyard.',references:{backgroundSha256:'b'.repeat(64),
+   characters:[{npcId:'npc.seojin',portraitSha256:'c'.repeat(64)}],
+   story:{storyId:'request.official.'+'a'.repeat(64),revision:1,beatIds:['act-1']}}};
+ const valid={...makeQueue(),requestType,payload},bad={...makeQueue(),requestType,
+  payload:{...payload,references:{...payload.references,characters:[{npcId:'../another-project',portraitSha256:'c'.repeat(64)}]}}};
+ const pump=createRSQueueConsumer({callNGS:async(name,args)=>{
+  if(name===list)return {requests:[valid,bad]};
+  assert.equal(args.queueId,valid.queueId);return {queueId:args.queueId,status:'acknowledged'};
+ },callRS:async(name,args)=>{assert.equal(name,submit);assert.equal(args.requestType,requestType);assert.deepEqual(args.payload,payload);return receipt(valid);}});
+ assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+});
