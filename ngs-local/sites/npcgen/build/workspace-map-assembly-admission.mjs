@@ -43,7 +43,7 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
  if(storyTypes.includes(type)){
-  if(type===storyTypes[1]){
+  if(type!==storyTypes[0]){
    query.set('item',p.storyId);
    const {story}=await read(storyPath,query);
    need(story.revision===p.expectedRevision&&story.officialRequestId===p.expectedOfficialRequestId,409,'STORY_REVISION_CONFLICT');

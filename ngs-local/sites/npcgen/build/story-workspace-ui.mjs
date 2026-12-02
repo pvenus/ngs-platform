@@ -1,4 +1,4 @@
-import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
+import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,storyNpcId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
 import {actorPath,validActorRecord} from './actor-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -23,6 +23,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  const content=el('section'),message=el('p',undefined,'meta');message.setAttribute('role','status');
  detail.replaceChildren(content,message);
  let rows=[],current=item??null,closing,readError=false;
+ const npcNames=new Map();
  const add=btn('+');
  const layout=mountCatalogRosterLayout({items,tools,signal,create:submit&&!assembly?()=>add:undefined,
   createLabel:'스토리 생성 요청',searchLabel:'스토리 검색',searchId:'story-search',searchKey:'ngs:story-search:'+projectId+':'+assembly,
@@ -45,9 +46,14 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const heading=el('h3',row.title),revision=el('p','리비전 '+row.revision,'meta');
   const action=btn(assembly?'연결 수정':'대본 메타 수정');action.hidden=!submit;
   action.addEventListener('click',()=>assembly?void bind(row):edit(row),{signal});
+  const ai=btn('대본 수정 요청');ai.hidden=assembly||!submit;
+  ai.addEventListener('click',()=>revise(row),{signal});
   const roleMap=new Map(row.script.roles.map(r=>[r.id,r.label]));
   const roles=el('ul');
-  for(const r of row.script.roles)roles.append(el('li',r.label+' · '+r.description+(assembly?' ('+(row.bindings.actors.some(v=>v.roleId===r.id)?'Actor 연결됨':'미연결')+')':'')));
+  for(const r of row.script.roles){
+   const npc=row.cast?.find(v=>v.id===r.id)?.npcId;
+   roles.append(el('li',r.label+' · '+r.description+(assembly?' ('+(row.bindings.actors.some(v=>v.roleId===r.id)?'Actor 연결됨':'미연결')+')':npc?' · NPC 기획 연결: '+(npcNames.get(npc)??npc):'')));
+  }
   const beats=el('ol',undefined,'story-beats');
   for(const beat of row.script.beats){
    const card=el('li',undefined,'story-beat');
@@ -58,7 +64,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     (beat.kind==='dialogue'?row.bindings.tts:row.bindings.cinematics).some(v=>v.beatId===beat.id)?'리소스 연결됨':'리소스 미연결','meta'));
    beats.append(card);
   }
-  content.replaceChildren(heading,revision,action,el('h4','등장 역할'),roles,el('h4','장면 진행'),beats,el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));
+  content.replaceChildren(heading,revision,action,ai,el('h4','등장 역할'),roles,el('h4','장면 진행'),beats,el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));
  }
  async function load(){
   try{
@@ -107,12 +113,63 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  function create(){
   const d=dialog('스토리 생성 요청',storyTypes[0]);if(!d)return;
   const title=text('',100),intent=text('',4000,true);intent.rows=6;
-  d.body.append(field('제목',title),field('스토리 브리프',intent),
-   el('p','NPC나 Actor를 정하지 않아도 요청할 수 있어요. 실제 대사와 읽는 감정·상황을 따로 작성합니다.','meta'));
-  d.submitWith(()=>({schemaVersion:storySchemas[0],projectId,title:title.value.trim(),intent:intent.value.trim()}));
+  d.body.append(field('제목',title),field('사건·상황',intent),
+   el('p','장면에서 일어날 사건과 인물들이 처한 상황을 적어 주세요. NPC 미정인 역할도 넣을 수 있어요.','meta'));
+  const draft=castEditor(d,[]);
+  d.submitWith(()=>({schemaVersion:storySchemas[0],projectId,title:title.value.trim(),intent:intent.value.trim(),cast:draft}));
+
   title.focus();
  }
  add.addEventListener('click',create,{signal});
+ function revise(row){
+  const d=dialog('대본 수정 요청',storyTypes[2]);if(!d)return;
+  const instructions=text('',4000,true);instructions.rows=6;
+  d.body.append(field('수정 요청 사항',instructions),el('p','현재 대본을 바탕으로 변경할 내용만 적어 주세요. 같은 스토리 원본에 반영됩니다.','meta'));
+  const prior=new Map((row.cast??[]).map(v=>[v.id,v]));
+  const draft=castEditor(d,row.script.roles.slice(0,16).map(role=>({...role,description:role.description.slice(0,300),npcId:prior.get(role.id)?.npcId??null})));
+  d.submitWith(()=>({schemaVersion:storySchemas[2],projectId,storyId:row.storyId,
+   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,instructions:instructions.value.trim(),cast:draft}));
+  instructions.focus();
+ }
+ function castEditor(d,initial){
+  const values=structuredClone(initial),section=el('section'),notes=el('p',undefined,'meta');
+  let choices=[];
+  d.body.append(el('h4','등장인물과 NPC 기획'),el('p','NPC를 연결하면 인물개요와 말투를 참고합니다. 이 선택은 Actor나 음원을 연결하지 않습니다.','meta'),notes,section);
+  function paint(){
+   const addRole=btn('등장인물 추가');addRole.disabled=values.length>=16;
+   addRole.addEventListener('click',()=>{let n=1;while(values.some(r=>r.id==='role-'+n))n++;values.push({id:'role-'+n,label:'',description:'',npcId:null});paint();});
+   section.replaceChildren(...values.map((r,i)=>{
+    const block=el('div',undefined,'story-beat'),name=text(r.label,100),description=text(r.description,300,true),remove=btn('등장인물 제거');
+    name.placeholder='예: 주인공, 마을 아이';description.placeholder='예: 소리를 먼저 듣고 서진을 말리는 역할';
+    name.addEventListener('input',()=>{r.label=name.value.trim();});
+    description.addEventListener('input',()=>{r.description=description.value.trim();});
+    const options=[['','NPC 연결 안 함'],...choices];
+    if(r.npcId&&!options.some(([id])=>id===r.npcId))options.push([r.npcId,'기존 연결 · '+r.npcId]);
+    const npc=select(options,r.npcId??'');
+    npc.addEventListener('change',()=>{r.npcId=npc.value||null;});
+    remove.addEventListener('click',()=>{values.splice(i,1);paint();});
+    block.append(field('역할 이름',name),field('장면에서의 역할',description),field('참조 NPC 기획',npc),remove);
+    return block;
+   }),addRole);
+  }
+  paint();notes.textContent='NPC 목록을 읽고 있습니다.';
+  const current=()=>section.isConnected&&!signal.aborted;
+  // Update select options only, so typing and focus are not interrupted by loading.
+  Promise.resolve().then(()=>request(q('/api/npc-workspace'))).then(value=>{
+   if(!Array.isArray(value?.npcs))throw Error('NPC_LIST_INVALID');
+   choices=value.npcs.filter(v=>storyNpcId(v.id)).map(v=>[v.id,v.name||v.id]);
+   for(const [id,name] of choices)npcNames.set(id,name);
+   if(!current())return;
+   notes.textContent=choices.length?'':'선택할 NPC가 아직 없어요. 연결 없이 진행할 수 있습니다.';
+   [...section.querySelectorAll('select')].forEach((control,i)=>{
+    const chosen=values[i]?.npcId??'';
+    control.replaceChildren(option('NPC 연결 안 함',''),...choices.map(([id,label])=>option(label,id)));
+    if(chosen&&!choices.some(([id])=>id===chosen))control.append(option('기존 연결 · '+chosen,chosen));
+    control.value=chosen;
+   });
+  }).catch(()=>{if(current())notes.textContent='NPC 목록을 읽지 못했어요. 연결 없이 진행할 수 있습니다.';});
+  return values;
+ }
  function edit(row){
   const d=dialog('대본 메타 수정',storyTypes[1]);if(!d)return;
   const draft=structuredClone(row.script),roles=el('section'),beats=el('section');

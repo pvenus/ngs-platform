@@ -1,6 +1,6 @@
 import {actorOfficialId,actorRevision} from './actor-contract.mjs';
-export const storyTypes=['story.generate','story.update'];
-export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1'];
+export const storyTypes=['story.generate','story.update','story.revise'];
+export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1'];
 export const storyRecordSchema='ngs.story-metadata.v1';
 export const storyPath='/api/story-workspace',storyRoot='cinematics/stories';
 export const emptyStoryBindings=()=>({actors:[],cinematics:[],tts:[]});
@@ -11,6 +11,14 @@ const slug=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,63}$/u.test(v);
 export const storyAssetId=actorOfficialId;
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 const size=(v,n)=>new TextEncoder().encode(JSON.stringify(v)).length<=n;
+const castRoleId=slug;
+export const storyNpcId=v=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u.test(v);
+export function validStoryCast(v){
+ if(!Array.isArray(v)||v.length>16)return false;
+ const ids=new Set();
+ return v.every(r=>ex(r,['id','label','description','npcId'])&&castRoleId(r.id)&&!ids.has(r.id)&&
+  Boolean(ids.add(r.id))&&text(r.label,100)&&text(r.description,300)&&(r.npcId===null||storyNpcId(r.npcId)));
+}
 export function validStoryScript(s){
  if(!ex(s,['roles','beats'])||!Array.isArray(s.roles)||s.roles.length>32||!Array.isArray(s.beats)||s.beats.length<1||s.beats.length>128)return false;
  const roles=new Set(),beats=new Set();
@@ -34,10 +42,14 @@ export function validStoryBindings(v,s){
  });
 }
 export function validStoryRequest(v,type){
- if(!v||v.projectId!=='binari')return false;
- if(type===storyTypes[0])return ex(v,['schemaVersion','projectId','title','intent'])&&v.schemaVersion===storySchemas[0]&&text(v.title,100)&&text(v.intent,4000)&&size(v,44*1024);
- return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','script','bindings'])&&v.schemaVersion===storySchemas[1]&&actorOfficialId(v.storyId)&&actorRevision(v.expectedRevision)&&actorOfficialId(v.expectedOfficialRequestId)&&validStoryScript(v.script)&&validStoryBindings(v.bindings,v.script)&&size(v,44*1024);
+ if(!v||v.projectId!=='binari'||!size(v,44*1024))return false;
+ const i=storyTypes.indexOf(type),base=['schemaVersion','projectId'],pin=['storyId','expectedRevision','expectedOfficialRequestId'];
+ if(i<0||v.schemaVersion!==storySchemas[i])return false;
+ if(i===0){const has=Object.hasOwn(v,'cast');return ex(v,[...base,'title','intent',...(has?['cast']:[])])&&text(v.title,100)&&text(v.intent,4000)&&(!has||validStoryCast(v.cast));}
+ if(!actorOfficialId(v.storyId)||!actorRevision(v.expectedRevision)||!actorOfficialId(v.expectedOfficialRequestId))return false;
+ return i===1?ex(v,[...base,...pin,'script','bindings'])&&validStoryScript(v.script)&&validStoryBindings(v.bindings,v.script):
+  ex(v,[...base,...pin,'instructions','cast'])&&text(v.instructions,4000)&&validStoryCast(v.cast);
 }
 export function validStoryRecord(r){
- return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings'])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script);
+ return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
 }
