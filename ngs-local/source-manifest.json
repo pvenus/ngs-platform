@@ -212,7 +212,7 @@
     "sites/npcgen/tests/title-sfx.mjs": "2b64597e7063ffb7edad380f35c4ed99302a7938330760a84f99f903b25836bb",
     "sites/npcgen/tests/title-workspace.mjs": "bb669da9986bf461e3730058081b5af6cc1680803e0273d0fd4cebf65142ebea",
     "sites/npcgen/tests/tts-dialogue-workspace.mjs": "d9c18ec46e44b30deea8e915ccc51304ef5c366caa9d4a67e54e09c95b9e8f2d",
-    "sites/npcgen/tests/tts-voice-browser.mjs": "025b14a55956e9a242fd4227d3119c47e75f2b1548d58066ba8b685568b62db9",
+    "sites/npcgen/tests/tts-voice-browser.mjs": "349f5608ea0fb9e24b2a3a769a9132fb4cc9b1c019c8b393ca6f0a67a0a1c99b",
     "sites/npcgen/tests/tts-voice-workspace.mjs": "4add84cc0919068f7e7ce1e1cdacd3b76a26506ff0414f7a6e52454e9ac3bf17",
     "sites/npcgen/tests/ui-folder-catalog.mjs": "7ade44b3a91641f72a7a6636a4d2b78cb7040534ecc2c41ff938b3813d364732",
     "sites/npcgen/tests/ui-workspace.mjs": "7d740ccbcdcce66d1e6959b8d8f59799658711b688eb771e60e4700684642f96",
