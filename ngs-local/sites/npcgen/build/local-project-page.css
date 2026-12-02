@@ -820,3 +820,9 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .story-beat strong,.story-beat h4{overflow-wrap:anywhere}
 .story-beat>button{margin:.15rem .4rem .15rem 0}
 .story-copy{white-space:pre-wrap;overflow-wrap:anywhere}
+.actor-detail-media{display:grid;gap:.55rem;margin-block:1rem}
+.actor-detail-media h4,.actor-detail-media p{margin:0}
+.actor-detail-controls{display:grid;gap:.55rem}
+.actor-detail-media .actor-frame-preview[hidden],.actor-detail-media button[hidden]{display:none}
+.actor-detail-media audio{width:min(100%,30rem)}
+.actor-detail-media [aria-pressed=true]{outline:2px solid currentColor;outline-offset:-3px}

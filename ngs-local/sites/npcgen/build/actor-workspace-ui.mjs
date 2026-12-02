@@ -73,6 +73,42 @@ export function actorAssemblyRecord({id,name,npcId,tts,motions}){
  return {schemaVersion,id,name,npcId,motions:list,tts:tts===null?null:{id:tts.id,sha256:tts.sha256}};
 }
 
+// Use the same decoded two-buffer renderer for the picker and published detail.
+function loopActorFrames(el,stage,preview,onError){
+ const images=[el('img'),el('img')];images.forEach(image=>{image.alt='';image.dataset.presented='false';});
+ stage.replaceChildren(...images);
+ const presenter=createImageFramePresenter(images);
+ let stopped=false,timer,index=0;
+ const fps=Number.isFinite(preview.fps)&&preview.fps>0?Math.min(60,preview.fps):16;
+ async function tick(){
+  const start=performance.now(),commit=await presenter.stage(preview.urls[index]);
+  if(stopped)return;
+  if(!commit?.()){onError();return;}
+  index=(index+1)%preview.urls.length;
+  timer=setTimeout(tick,Math.max(0,1000/fps-(performance.now()-start)));
+ }
+ void tick();
+ return (keepFrame=false)=>{stopped=true;clearTimeout(timer);if(!keepFrame)stage.replaceChildren();};
+}
+
+export function publishedActorMotionChoices(settings,workspace){
+ if(workspace?.npc?.id!==settings.npcId)return [];
+ const eligible=new Map(actorAnimationChoices(workspace).filter(row=>row.pin&&row.preview?.kind==='frames')
+  .map(row=>[frameFolderKey(row.pin),row]));
+ return settings.motions.map(motion=>({key:motion.key,lanes:(motion.variants?actorVariants:['legacy']).map(variant=>{
+  const slots=variant==='legacy'?motion.slots:motion.variants[variant];
+  return {variant,directions:actorDirections.map(([direction,label])=>{
+   const pin=slots[direction];
+   return {direction,label,assigned:!!pin,clip:(pin&&eligible.get(frameFolderKey(pin)))??null};
+  })};
+ })}));
+}
+
+export function publishedActorVoice(settings,rows){
+ return settings.tts?rows.find(row=>row.npcId===settings.npcId&&row.ttsKind!=='dialogue'&&
+  row.id===settings.tts.id&&row.sha256===settings.tts.sha256)??null:null;
+}
+
 export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,signal,storage}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -104,8 +140,11 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   });
   layout.replace(rows.length?rows:[el('li',listError?'게시 목록을 불러오지 못했어요. 새로고침으로 다시 확인할 수 있습니다.':'게시된 Actor가 없습니다.','meta')]);
  }
+ let stopDetail;
+ signal.addEventListener('abort',()=>stopDetail?.(),{once:true});
  const actorUrl=actorPath+'?'+new URLSearchParams({projectId});
  function showActor(row){
+  stopDetail?.();stopDetail=null;
   active=row?.actorId??null;draw();
   if(!row){
    content.replaceChildren(el('h3','Actor 제작'),el('p',submit?'+를 눌러 새 Actor를 요청하세요.':'게시된 Actor를 목록에서 확인할 수 있어요.','meta'));
@@ -113,15 +152,90 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   }
   const editButton=button('메타 수정');editButton.hidden=!submit;
   editButton.addEventListener('click',()=>void openEditor({id:row.actorId,...row.settings},row));
-  const motions=el('ul');
-  for(const motion of row.settings.motions){
-   const count=lane=>Object.values(lane).filter(Boolean).length+'/8';
-   const summary=motion.variants?actorVariants.map(v=>variantLabels[v]+' '+count(motion.variants[v])).join(' · '):'기존 '+count(motion.slots);
-   motions.append(el('li',motion.key+' · '+summary+' 방향 연결'));
-  }
+  const motionHost=el('section',undefined,'actor-detail-media'),voiceHost=el('section',undefined,'actor-detail-media');
   content.replaceChildren(el('h3',row.settings.name),el('p','리비전 '+row.revision+' · NPC '+row.settings.npcId,'meta'),
    el('h4','캐릭터 메타'),el('p',row.characterNotes,'actor-notes'),el('h4','생성 요청 사항'),el('p',row.intent,'actor-notes'),
-   el('p','TTS: '+(row.settings.tts?.id??'없음'),'meta'),motions,editButton);
+   motionHost,voiceHost,editButton);
+  const scope=new AbortController();
+  let stopFrames,stopVoice;
+  stopDetail=()=>{scope.abort();stopFrames?.();stopVoice?.();};
+  const motionHeading=el('h4','최종 애니메이션'),voiceHeading=el('h4','연결된 TTS');
+  motionHost.append(motionHeading,el('p',row.settings.motions.length?'연결된 프레임을 확인하는 중입니다.':'연결된 모션이 없습니다.','meta'));
+  voiceHost.append(voiceHeading,el('p',row.settings.tts?'연결된 음성을 확인하는 중입니다.':'연결된 음성이 없습니다.','meta'));
+  if(row.settings.motions.length)void (async()=>{
+   try{
+    const data=await request(npcUrl(row.settings.npcId),{signal:scope.signal});
+    if(scope.signal.aborted)return;
+    const groups=publishedActorMotionChoices(row.settings,data);
+    drawMotionPreview(groups);
+   }catch{if(!scope.signal.aborted)motionHost.replaceChildren(motionHeading,el('p','연결된 프레임을 불러오지 못했어요. 목록을 갱신해 주세요.','meta'));}
+  })();
+  if(row.settings.tts)void (async()=>{
+   try{
+    const rows=await readAudioCatalogRows({kind:'tts',request:path=>request(path,{signal:scope.signal}),signal:scope.signal});
+    if(scope.signal.aborted)return;
+    const voice=publishedActorVoice(row.settings,rows);
+    if(!voice){voiceHost.replaceChildren(voiceHeading,el('p','정확히 일치하는 게시된 음성을 찾지 못했어요.','meta'));return;}
+    const audio=el('audio'),status=el('p',undefined,'meta');
+    audio.controls=true;audio.preload='none';audio.src=voice.url;
+    audio.setAttribute('aria-label',voice.title);
+    status.setAttribute('role','status');
+    audio.addEventListener('error',()=>{status.textContent='연결된 음성을 재생할 수 없어요.';},{signal:scope.signal});
+    stopVoice=()=>{audio.pause();audio.removeAttribute('src');audio.load();};
+    voiceHost.replaceChildren(voiceHeading,el('p',voice.title,'meta'),audio,status);
+   }catch{if(!scope.signal.aborted)voiceHost.replaceChildren(voiceHeading,el('p','연결된 음성을 불러오지 못했어요. 목록을 갱신해 주세요.','meta'));}
+  })();
+  function drawMotionPreview(groups){
+   if(!groups.length){motionHost.replaceChildren(motionHeading,el('p','이 NPC의 연결된 프레임을 찾지 못했어요.','meta'));return;}
+   const keySelect=el('select'),lanes=el('div',undefined,'actor-frame-types'),dirs=el('div',undefined,'actor-direction-grid');
+   const stage=el('div',undefined,'actor-frame-preview'),info=el('p',undefined,'meta'),toggle=button('일시 정지');
+   const controls=el('div',undefined,'actor-detail-controls');
+   let laneId,direction,visible;
+   keySelect.append(...groups.map(m=>option(m.key,m.key)));
+   keySelect.value=groups.find(m=>m.lanes.some(l=>l.directions.some(d=>d.clip)))?.key??groups[0].key;
+   lanes.setAttribute('role','group');lanes.setAttribute('aria-label','프레임 버전');
+   dirs.setAttribute('role','group');dirs.setAttribute('aria-label','방향');
+   info.setAttribute('role','status');toggle.hidden=true;
+   controls.append(field('모션 키',keySelect),lanes,dirs);
+   motionHost.replaceChildren(motionHeading,controls,stage,toggle,info);
+   function play(){
+    stopFrames?.();stopFrames=null;
+    const preview=visible?.clip?.preview;toggle.hidden=!preview;stage.hidden=!preview;
+    if(!preview){stage.replaceChildren();return;}
+    toggle.textContent='일시 정지';
+    stopFrames=loopActorFrames(el,stage,preview,()=>{
+     info.textContent='연결된 프레임을 불러오지 못했어요.';toggle.hidden=true;stopFrames?.();stopFrames=null;
+    });
+   }
+   toggle.addEventListener('click',()=>{
+    if(!stopFrames){play();return;}
+    // Keep the currently visible frame when paused.
+    stopFrames(true);stopFrames=null;toggle.textContent='다시 재생';
+   },{signal:scope.signal});
+   function draw(){
+    const group=groups.find(m=>m.key===keySelect.value);
+    const lane=group.lanes.find(l=>l.variant===laneId)??group.lanes.find(l=>l.directions.some(d=>d.clip))??group.lanes[0];
+    laneId=lane.variant;
+    const selected=lane.directions.find(d=>d.direction===direction&&d.clip)??lane.directions.find(d=>d.clip);
+    direction=selected?.direction;visible=selected;
+    lanes.replaceChildren(...group.lanes.map(({variant})=>{
+     const control=button(variantLabels[variant]??'기존 프레임');
+     control.dataset.actorDetailVariant=variant;control.setAttribute('aria-pressed',String(variant===laneId));
+     control.addEventListener('click',()=>{laneId=variant;draw();lanes.querySelector('[aria-pressed=true]')?.focus();});return control;
+    }));
+    dirs.replaceChildren(...[...lane.directions.slice(0,4),null,...lane.directions.slice(4)].map(d=>{
+     if(!d){const center=el('span','8방향','actor-direction-center');center.setAttribute('aria-hidden','true');return center;}
+     const control=button(d.label);control.dataset.actorDetailDirection=d.direction;control.disabled=!d.clip;
+     control.setAttribute('aria-pressed',String(d.direction===direction));
+     if(!d.clip)control.title=d.assigned?'연결된 최종 프레임을 찾지 못했어요.':'프레임 폴더가 연결되지 않았어요.';
+     control.addEventListener('click',()=>{direction=d.direction;draw();dirs.querySelector('[aria-pressed=true]')?.focus();});return control;
+    }));
+    info.textContent=selected?.clip?.label??'이 버전에 재생 가능한 최종 프레임이 없습니다.';
+    play();
+   }
+   keySelect.addEventListener('change',()=>{laneId=null;draw();},{signal:scope.signal});
+   draw();
+  }
  }
  async function loadActors(){
   try{const index=await request(actorUrl);if(!Array.isArray(index.actors))throw Error('ACTOR_READ_INVALID');published=index.actors.filter(validActorRecord);listError=false;}
@@ -206,20 +320,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
      stopPreview=()=>{v.pause();v.removeAttribute('src');v.load();};
      return;
     }
-    const images=[el('img'),el('img')];images.forEach(i=>{i.alt='';i.dataset.presented='false';});
-    stage.append(...images);
-    const presenter=createImageFramePresenter(images);
-    let stopped=false,timer,index=0;
-    const fps=Number.isFinite(p.fps)&&p.fps>0?Math.min(60,p.fps):16;
-    async function tick(){
-     const start=performance.now(),commit=await presenter.stage(p.urls[index]);
-     if(stopped)return;
-     if(!commit?.()){info.textContent='프레임 미리보기를 불러오지 못했어요.';return;}
-     index=(index+1)%p.urls.length;
-     timer=setTimeout(tick,Math.max(0,1000/fps-(performance.now()-start)));
-    }
-    stopPreview=()=>{stopped=true;clearTimeout(timer);};
-    void tick();
+    stopPreview=loopActorFrames(el,stage,p,()=>{info.textContent='프레임 미리보기를 불러오지 못했어요.';});
    }
    function drawChoices(selectedKey){
     const rows=choices.filter(r=>r.source===source&&(!variant||!r.variant||r.variant===variant)).sort((a,b)=>Number(b.direction===direction)-Number(a.direction===direction)||a.label.localeCompare(b.label,'ko'));

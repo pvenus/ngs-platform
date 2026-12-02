@@ -21,10 +21,15 @@ test('Actor request popup loops media, submits approved folders, and edits publi
  const path='npcs/'+npcId+'/assets/animation-processed-directions/idle/walk/nw';
  const normal='npcs/'+npcId+'/animation-items/animation.'+'f'.repeat(64)+'/assets/raw/nw';
  const sprite='npcs/'+npcId+'/spritesheets/request.official.'+'a'.repeat(64)+'/se/pixel/frames';
+ const voiceId='request.official.'+'d'.repeat(64),voiceHash='e'.repeat(64);
+ const voiceUrl='/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+voiceHash;
  const key='ngs:actor-drafts:v2:binari',controller=new AbortController(),sent=[];
  const actorId='request.official.'+'b'.repeat(64),currentRequest='request.official.'+'c'.repeat(64);
  const published={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId,officialRequestId:currentRequest,revision:2,
-  settings:{name:'게시된 서진',npcId,tts:null,motions:[]},intent:'상황에 따라 반응한다.',characterNotes:'현재 메타'};
+  settings:{name:'게시된 서진',npcId,tts:{id:voiceId,sha256:voiceHash},motions:[{key:'walk',variants:{
+   pixel:Object.fromEntries(['nw','n','ne','w','e','sw','s','se'].map(d=>[d,d==='nw'?{folderPath:path}:d==='se'?{folderPath:sprite}:null])),
+   quarter:Object.fromEntries(['nw','n','ne','w','e','sw','s','se'].map(d=>[d,d==='nw'?{folderPath:normal}:null]))
+  }}]},intent:'상황에 따라 반응한다.',characterNotes:'현재 메타'};
 
  const workspace={npc:{id:npcId},animationCatalog:[{name:'걷기 · 축소',frameSets:[{directions:[{direction:'nw',fps:8,frameFolders:[{layer:'raw',folderPath:normal}],frames:[{rawUrl:png+'#normal'}]}]}]}],frameSets:[{posePreset:'idle',presetId:'walk',directions:[{direction:'nw',fps:8,
   frameFolders:[{layer:'pixel',folderPath:path}],frames:[{pixelUrl:png+'#01'},{pixelUrl:png+'#02'}]}]}],
@@ -37,9 +42,23 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   localStorage.setItem(key,JSON.stringify([{id:'actor.test',name:'서진',npcId,tts:null,motions:[{key:'walk',slots:{}}]}]));
   await mountActorWorkspace({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:controller.signal,
    request:async p=>p.startsWith('/api/actor-workspace')?{actors:[published]}:
-    p.includes('kind=tts')?{results:[]}:p.includes('npcId=')?workspace:{npcs:[{id:npcId,name:'서진'}]},
+    p.includes('kind=tts')?{results:[{id:voiceId,sha256:voiceHash,npcId,ttsKind:'voice',title:'서진 목소리',durationSeconds:1,url:voiceUrl}]}:p.includes('npcId=')?workspace:{npcs:[{id:npcId,name:'서진'}]},
    submit:async cmd=>{sent.push(cmd);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
   check(!document.querySelector('dialog[open]')&&get('detail').textContent.includes('현재 메타'),'published metadata not displayed');
+  const summary=get('detail');
+  const detailFrame=()=>summary.querySelector('img[data-presented=true]')?.src;
+  check(await wait(()=>detailFrame()?.endsWith('#01')),'published motion did not play');
+  check(summary.querySelector('select').value==='walk','motion key absent');
+  summary.querySelector('[data-actor-detail-direction=se]').click();
+  check(await wait(()=>detailFrame()?.includes('#s')),'published south-east pixels not shown');
+  summary.querySelector('[data-actor-detail-variant=quarter]').click();
+  check(await wait(()=>detailFrame()?.endsWith('#normal')),'published quarter frame not shown');
+  check(summary.querySelector('[data-actor-detail-direction=se]').disabled&&!summary.querySelector('video'),'unlinked or draft media leaked');
+  const detailVoice=summary.querySelector('audio');
+  check(detailVoice?.controls&&detailVoice.getAttribute('src')===voiceUrl,'exact published voice pin not playable');
+  const audioData=await (await fetch(detailVoice.src)).arrayBuffer();
+  const audioCheck=new OfflineAudioContext(1,8000,8000),decoded=await audioCheck.decodeAudioData(audioData);
+  check(decoded.duration===1,'linked TTS audio did not decode');
   const draft=[...get('items').querySelectorAll('a')].find(a=>a.textContent.includes('브라우저 초안'));
   draft.click();
   check(await wait(()=>document.querySelector('dialog.actor-editor[open]')),'Actor creation popup not opened');
@@ -93,8 +112,16 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{controller.abort();}
  </script>`;
+ const wav=Buffer.alloc(16044);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);
+ wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
+ wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);
+ wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
+ let audioReads=0;
  const server=createServer((req,res)=>{
-  const path=new URL(req.url,'http://localhost').pathname;
+  const url=new URL(req.url,'http://localhost'),path=url.pathname;
+  if(path==='/api/audio-workspace'&&url.searchParams.get('id')==='request.official.'+'d'.repeat(64)&&url.searchParams.get('sha256')==='e'.repeat(64)){
+   audioReads++;res.setHeader('Content-Type','audio/wav');res.setHeader('Content-Length',wav.length);return res.end(wav);
+  }
   if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
   if(!/^\/[a-z0-9-]+\.mjs$/.test(path))return res.writeHead(404).end();
   res.setHeader('Content-Type','text/javascript; charset=utf-8');
@@ -103,5 +130,6 @@ test('Actor request popup loops media, submits approved folders, and edits publi
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
  const {stdout}=await promisify(execFile)(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run',
   '--user-data-dir='+profile,'--virtual-time-budget=6000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:25000});
+ assert.ok(audioReads>0);
  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
 });

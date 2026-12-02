@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actorAnimationChoices,actorAssemblyRecord,actorDirections,actorFrameFolderInfo} from '../build/actor-workspace-ui.mjs';
+import {actorAnimationChoices,actorAssemblyRecord,actorDirections,actorFrameFolderInfo,publishedActorMotionChoices,publishedActorVoice} from '../build/actor-workspace-ui.mjs';
 const npcId='npc.seojin';
 const named='npcs/'+npcId+'/animation-items/animation.'+'a'.repeat(64)+'/assets/raw/se';
 const walk='npcs/'+npcId+'/assets/animation-processed-directions/idle/walk/nw';
@@ -77,4 +77,21 @@ test('Actor metadata is synced as a scoped cinematics folder even before the fir
  const folder='cinematics/actors';
  assert.equal(nestedCatalogScope(folder),true);
  assert.deepEqual(catalogSyncScopes(['cinematics',folder],[],{catalogScopes:3}),[folder]);
+});
+
+test('published Actor only previews exact bound frame folders and exact linked NPC voice',()=>{
+ const npcId='npc.actor',p='npcs/'+npcId+'/assets/animation-processed-directions/idle/walk/nw',q='npcs/'+npcId+'/assets/animation-sequences/idle/walk/se';
+ const settings={name:'Actor',npcId,tts:{id:'voice1',sha256:'b'.repeat(64)},motions:[{key:'walk',variants:{pixel:{nw:{folderPath:p}},quarter:{se:{folderPath:q}}}}]};
+ const frames={direction:'nw',fps:24,frameFolders:[{layer:'pixel',folderPath:p}],frames:[{pixelUrl:'/pixel'}]};
+ const workspace={npc:{id:npcId},frameSets:[{presetId:'walk',posePreset:'idle',directions:[frames]}],
+  i2vAnimations:[{id:'preview.1',name:'영상',url:'/video.mp4'}]};
+ const [{key,lanes}]=publishedActorMotionChoices(settings,workspace);
+ assert.equal(key,'walk');assert.deepEqual(lanes.map(l=>l.variant),['pixel','quarter']);
+ assert.deepEqual(lanes[0].directions.find(d=>d.direction==='nw').clip.preview,{kind:'frames',urls:['/pixel'],fps:24});
+ assert.deepEqual(lanes[1].directions.find(d=>d.direction==='se'),{direction:'se',label:'남동',assigned:true,clip:null});
+ assert.deepEqual(publishedActorMotionChoices(settings,{...workspace,npc:{id:'npc.other'}}),[]);
+ const voice={...settings.tts,npcId,ttsKind:'voice',url:'/exact'};
+ assert.equal(publishedActorVoice(settings,[{...voice,sha256:'a'.repeat(64)},{...voice,npcId:'npc.else'},
+  {...voice,ttsKind:'dialogue'},voice]),voice);
+ assert.equal(publishedActorVoice(settings,[{...voice,url:'/wrong',id:'other'}]),null);
 });
