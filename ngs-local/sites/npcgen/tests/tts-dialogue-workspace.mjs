@@ -16,6 +16,9 @@ test('Actor-bound dialogue selects exact story and unmodified spoken line, never
  assert.deepEqual(payload,{schemaVersion:'ngs.audio-tts-dialogue.v1',projectId:'binari',actorId,npcId:'npc.seojin',
   story:{id:storyId,sha256:pin},lineId:line.id,lineTextSha256:sha(text),voice});
  assert.equal(validTtsDialoguePayload({...payload,text}),false);
+ const alternate=await ttsLinePayload(actor,record,pin,line.id,'속삭이고 멈춘다.');
+ assert.deepEqual(alternate,{...payload,performanceRequest:'속삭이고 멈춘다.'});
+ assert.equal(validTtsDialoguePayload({...alternate,performanceRequest:'가'.repeat(1067)}),false);
  assert.equal(validTtsDialoguePayload({...payload,voice:{...voice,id:'../anything'}}),false);
  for(const change of [{bindings:{actors:[]}},{script:{beats:[{...line,kind:'direction'}]}}])
   await assert.rejects(ttsLinePayload(actor,{...record,...change},pin,line.id),/NGS_AUDIO_TTS_PAYLOAD_INVALID/);
@@ -29,6 +32,7 @@ test('TTS catalogue identifies spoken story output independently from reference 
   audio:{path:'audio.wav',mimeType:'audio/wav',sha256:pin,bytes:16044,sampleRate:16000,frames:8000,durationSeconds:.5,channels:1,bitsPerSample:16}};
  const output=audioTtsVoiceSummary(meta,id);
  assert.equal(output.ttsKind,'dialogue');assert.equal(output.spokenText,text);assert.equal(output.direction,direction);
+ assert.equal(audioTtsVoiceSummary({...meta,performanceRequest:'울음을 참는다.'},id).performanceRequest,'울음을 참는다.');
  assert.equal(output.story.id,storyId);assert.equal(output.lineId,line.id);
  assert.equal(audioTtsVoiceSummary({...meta,spokenText:'바뀐 말'},id),null);
 });

@@ -26,7 +26,9 @@ const isString=(v,re)=>typeof v==='string'&&re.test(v);
 const ttsPin=v=>fields(v,'id,sha256')&&isString(v.id,ttsId)&&isString(v.sha256,ttsHash);
 export function validTtsDialoguePayload(v){
  if(v?.mode==='direct')return validTtsDirectPayload(v);
- return fields(v,'actorId,lineId,lineTextSha256,npcId,projectId,schemaVersion,story,voice')&&
+ const custom=v&&Object.hasOwn(v,'performanceRequest');
+ return fields(v,custom?'actorId,lineId,lineTextSha256,npcId,performanceRequest,projectId,schemaVersion,story,voice':
+  'actorId,lineId,lineTextSha256,npcId,projectId,schemaVersion,story,voice')&&(!custom||validPerformanceRequest(v.performanceRequest))&&
   v.projectId==='binari'&&v.schemaVersion===ttsDialogueSchema&&isString(v.actorId,ttsId)&&ttsPin(v.story)&&ttsPin(v.voice)&&
   [v.npcId,v.lineId].every(x=>isString(x,/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u))&&isString(v.lineTextSha256,ttsHash);
 }
@@ -39,17 +41,19 @@ export function validTtsDirectPayload(v){
   v.direction.isWellFormed()&&v.direction===v.direction.trim()&&v.direction.normalize('NFC')===v.direction&&
   !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v.direction)&&new TextEncoder().encode(v.direction).length<=3200;
 }
+const validPerformanceRequest=v=>typeof v==='string'&&v.length>0&&v.isWellFormed()&&v===v.trim()&&v.normalize('NFC')===v&&
+ !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v)&&new TextEncoder().encode(v).length<=3200;
 function ttsDirectPayload(actor,text,direction){
  return {schemaVersion:ttsDialogueSchema,projectId:'binari',mode:'direct',actorId:actor?.actorId,npcId:actor?.settings?.npcId,
   voice:actor?.settings?.tts,text:text.trim().normalize('NFC'),direction:direction.trim().normalize('NFC')};
 }
-export async function ttsLinePayload(actor,story,sha256,lineId){
+export async function ttsLinePayload(actor,story,sha256,lineId,performanceRequest=''){
  const beat=story?.script?.beats.find(row=>row.id===lineId&&row.kind==='dialogue');
  if(!actor||!beat||!dialogueSpeech(beat.text)||
     !story?.bindings?.actors?.some(row=>row.roleId===beat.roleId&&row.actorId===actor.actorId))
   throw Error('NGS_AUDIO_TTS_PAYLOAD_INVALID');
  const payload={schemaVersion:ttsDialogueSchema,projectId:'binari',actorId:actor.actorId,npcId:actor.settings?.npcId,
-  story:{id:story.storyId,sha256},lineId,lineTextSha256:await sha256Hex(new TextEncoder().encode(beat.text)),voice:actor.settings?.tts};
+  ...(performanceRequest?{performanceRequest}:{}),story:{id:story.storyId,sha256},lineId,lineTextSha256:await sha256Hex(new TextEncoder().encode(beat.text)),voice:actor.settings?.tts};
  if(!validTtsDialoguePayload(payload))throw Error('NGS_AUDIO_TTS_PAYLOAD_INVALID');
  return payload;
 }
@@ -800,7 +804,7 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
  add.addEventListener('click',async()=>{
   if(opened?.open||signal.aborted)return;
   const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta');
-  const actor=node('select'),directText=node('textarea'),directDirection=node('textarea'),story=node('select'),line=node('select'),speech=node('blockquote'),direction=node('p','meta'),
+  const actor=node('select'),directText=node('textarea'),directDirection=node('textarea'),story=node('select'),line=node('select'),speech=node('blockquote'),direction=node('p','meta'),performanceRequest=node('textarea'),
    send=node('button','prop-control','대사 음성 요청'),close=node('button','prop-control','닫기');
   const field=(text,input)=>{const label=node('label','prop-form-field',text);label.append(input);return label;};
   const options=(select,placeholder,rows)=>{
@@ -815,11 +819,13 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
    directMode=node('button','prop-control','직접 입력'),storyPane=node('div'),directPane=node('div');
   modes.setAttribute('role','group');modes.setAttribute('aria-label','대사 입력 방법');
   storyMode.type=directMode.type='button';modes.append(storyMode,directMode);
+  performanceRequest.rows=3;performanceRequest.maxLength=3200;
   storyPane.append(field('스토리',story),field('대사와 연기 지시',line),
    node('h4','','실제로 발화할 대사'),speech,node('h4','','감정·상황·연기 지시'),direction,
+   field('별도 연기 요청 사항 (선택)',performanceRequest),
    node('p','meta','스토리 조립에 연결된 액터와 대사를 선택하세요. Codex가 스토리 전문과 선택한 대사·지문을 참고해 감정과 말투를 정리해요. 실제 대사는 바꾸지 않습니다.'));
   directText.rows=3;directText.maxLength=3200;directDirection.rows=3;directDirection.maxLength=3200;
-  directPane.append(field('실제로 발화할 대사',directText),field('감정·상황·연기 지시 (선택)',directDirection),
+  directPane.append(field('실제로 발화할 대사',directText),field('별도 연기 요청 사항 (선택)',directDirection),
    node('p','meta','입력한 대사는 그대로 발화합니다. 감정과 연기 지시는 말투에만 반영돼요.'));
   form.append(node('h3','','대사 음성 생성'),field('발화 Actor',actor),modes,storyPane,directPane,notice,send,close);
   dialog.append(form);detail.append(dialog);dialog.showModal();
@@ -850,11 +856,12 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
   directMode.addEventListener('click',()=>chooseMode('direct'),{signal});
   const dialogueRows=s=>s?.script?.beats.filter(row=>row.kind==='dialogue'&&s.bindings.actors.some(
    bind=>bind.roleId===row.roleId&&bind.actorId===actor.value))??[];
+  const extra=()=>performanceRequest.value.trim().normalize('NFC');
   const preview=()=>{
    const row=dialogueRows(record).find(b=>b.id===line.value);
    speech.textContent=row?.text??'';direction.textContent=row?.direction??'';
    send.disabled=posting||(!intakes[mode].uncertain&&(mode==='direct'? !validTtsDirectPayload(directPayload()):
-    !row||!ttsHash.test(sha256??'')||!dialogueSpeech(row.text)));
+    !row||!ttsHash.test(sha256??'')||!dialogueSpeech(row.text)||!!extra()&&!validPerformanceRequest(extra())));
   };
   actor.addEventListener('change',()=>{
    sequence++;record=undefined;sha256=undefined;options(line,placeholder,[]);
@@ -873,17 +880,17 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
     if(mode==='story')notice.textContent=line.disabled?'현재 스토리 리비전에 연결된 대사가 없습니다.':'';
    }catch{if(sequence===pass&&opened===dialog&&!signal.aborted&&mode==='story')notice.textContent='스토리 대사를 읽지 못했습니다.';}
   },{signal});
-  line.addEventListener('change',preview,{signal});
+  line.addEventListener('change',preview,{signal});performanceRequest.addEventListener('input',preview,{signal});
   directText.addEventListener('input',preview,{signal});directDirection.addEventListener('input',preview,{signal});
   paintMode();
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(send.disabled||posting)return;
-   const intake=intakes[mode],controls=[actor,story,line,storyMode,directMode,directText,directDirection];
+   const intake=intakes[mode],controls=[actor,story,line,storyMode,directMode,directText,directDirection,performanceRequest];
    const disabled=controls.map(n=>n.disabled);
    posting=send.disabled=close.disabled=true;
    controls.forEach(n=>n.disabled=true);
    try{
-    const payload=intake.uncertain?undefined:mode==='direct'?directPayload():await ttsLinePayload(selectedActor(),record,sha256,line.value);
+    const payload=intake.uncertain?undefined:mode==='direct'?directPayload():await ttsLinePayload(selectedActor(),record,sha256,line.value,extra());
     const receipt=await intake.send(()=>payload);
     if(receipt&&!signal.aborted){status.textContent=receipt.status==='queued'?'대사 음성 요청을 대기열에 저장했습니다.':'대사 음성 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}
    }catch(error){if(!signal.aborted)notice.textContent=error.definitive?'대사 음성 요청을 접수하지 못했습니다. 연결 및 음성 준비 상태를 확인해 주세요.':'같은 요청의 접수 상태를 다시 확인해 주세요.';}
@@ -1021,6 +1028,7 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
   surface.replaceChildren(node('h3','',row.title),node('p','meta',formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':'')),player,download);
   if(kind==='tts'&&typeof row.referenceText==='string')surface.append(node('blockquote','',row.referenceText));
   if(kind==='tts'&&['dialogue','dialogue-direct'].includes(row.ttsKind))surface.append(node('h4','','실제 발화 대사'),node('blockquote','',row.spokenText),node('h4','','감정·상황'),node('p','meta',row.direction));
+  if(kind==='tts'&&row.performanceRequest)surface.append(node('h4','','별도 연기 요청 사항'),node('p','meta',row.performanceRequest));
   const pin=kind==='bgm'&&allowSeparation&&submit?audioSeparationSource(row):null;
   if(pin&&!row.separated){
    const separation=node('button','prop-control','반주 만들기'),intake=createAudioIntake(submit,{requestType:audioSeparationType});

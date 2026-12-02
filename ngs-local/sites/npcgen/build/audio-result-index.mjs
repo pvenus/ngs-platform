@@ -239,7 +239,8 @@ export function audioTtsVoiceSummary(meta,id){
   }else{
    if(!pin(meta.story)||!sourceId.test(meta.lineId??'')||!hash(meta.lineTextSha256)||
       digest(meta.spokenText)!==meta.lineTextSha256||!bounded(meta.direction,12000))return null;
-   record={actorId:meta.actorId,story:meta.story,lineId:meta.lineId,lineTextSha256:meta.lineTextSha256,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
+   if(Object.hasOwn(meta,'performanceRequest')&&!bounded(meta.performanceRequest,3200))return null;
+   record={...(meta.performanceRequest?{performanceRequest:meta.performanceRequest}:{}),actorId:meta.actorId,story:meta.story,lineId:meta.lineId,lineTextSha256:meta.lineTextSha256,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
   }
  }
  return {id,title:meta.title,npcId:meta.npcId,ttsKind:meta.ttsKind,...record,sha256:a.sha256,bytes:a.bytes,
