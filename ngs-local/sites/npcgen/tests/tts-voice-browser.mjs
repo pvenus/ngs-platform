@@ -27,14 +27,15 @@ test('Local TTS request dialogs list only published Actors with their exact link
   {actorId:oid('2'),settings:{...base,name:'대사 음성',tts:{...voice,id:oid('3')}}}];
  const audioRow=(id,ttsKind)=>({id,sha256:hash,npcId,ttsKind,title:'서진 목소리',durationSeconds:1,
    url:'/api/audio-workspace?projectId=binari&kind=tts&id='+id+'&sha256='+hash});
- const voiceRows=[audioRow(voiceId,'voice'),audioRow(oid('3'),'dialogue')];
+ const voiceRows=[audioRow(voiceId,'voice'),{...audioRow(oid('3'),'dialogue'),spokenText:'아직 들려요.',
+  direction:'아직 뒤에 짧게 쉰다.',cue:'Speak softly and pause after the first word.',performanceRequest:'한층 더 조용하게'}];
  const storyId=oid('9'),story={storyId,title:'첫 장면',bindings:{actors:[{roleId:'hero',actorId}]},
   script:{beats:[{id:'intro',kind:'direction',roleId:null,text:'밤의 굿터',direction:''},
    {id:'line',kind:'dialogue',roleId:'hero',text:'문을 열어 보자.',direction:'두려움을 누르며 낮게 말한다.'}]}};
  const unbound={...story,storyId:oid('8'),title:'미연결 시안',bindings:{actors:[]}};
  let hasTTS=true;
  try{
-  await mountAudioCatalog({kind:'tts',items:el('items'),tools:el('tools'),detail:el('detail'),signal:controller.signal,
+  await mountAudioCatalog({kind:'tts',item:oid('3'),items:el('items'),tools:el('tools'),detail:el('detail'),signal:controller.signal,
    request:async path=>{
     if(path.startsWith('/api/actor-workspace'))return {actors};
     if(path.startsWith('/api/story-workspace')){
@@ -50,6 +51,9 @@ test('Local TTS request dialogs list only published Actors with their exact link
    onAccepted:r=>accepted.push(r)});
   const add=el('tools').querySelector('[aria-label="TTS 생성 요청"]');
   check(add&&!add.disabled,'TTS icon disabled');
+  check(el('detail').querySelector('audio')&&el('detail').textContent.includes('[Speak softly and pause after the first word.] 아직 들려요.')&&
+    el('detail').textContent.includes('원본 감정·상황 지시')&&el('detail').textContent.includes('한층 더 조용하게'),
+    'saved exact synthesis input is missing or conflated with the source direction');
   check(![...el('tools').querySelectorAll('button')].some(button=>['대사 음성 생성','스토리 대사 음성 생성'].includes(button.textContent)),'dialogue button leaked into toolbar');
   const openChoice=name=>{
    add.click();

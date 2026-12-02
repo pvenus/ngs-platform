@@ -1068,7 +1068,12 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
   const download=node('a','prop-control','WAV 다운로드');download.href=row.url;download.download=row.title+'.wav';
   surface.replaceChildren(node('h3','',row.title),node('p','meta',formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':'')),player,download);
   if(kind==='tts'&&typeof row.referenceText==='string')surface.append(node('blockquote','',row.referenceText));
-  if(kind==='tts'&&['dialogue','dialogue-direct'].includes(row.ttsKind))surface.append(node('h4','','실제 발화 대사'),node('blockquote','',row.spokenText),node('h4','','감정·상황'),node('p','meta',row.direction));
+  if(kind==='tts'&&['dialogue','dialogue-direct'].includes(row.ttsKind)){
+   surface.append(node('h4','','실제 발화 대사'),node('blockquote','',row.spokenText));
+   if(row.direction)surface.append(node('h4','','원본 감정·상황 지시'),node('p','meta',row.direction));
+   if(typeof row.cue==='string'&&row.cue.trim())surface.append(node('h4','','실제 합성에 사용된 입력'),
+    node('blockquote','','['+row.cue+'] '+row.spokenText));
+  }
   if(kind==='tts'&&row.performanceRequest)surface.append(node('h4','','별도 연기 요청 사항'),node('p','meta',row.performanceRequest));
   const pin=kind==='bgm'&&allowSeparation&&submit?audioSeparationSource(row):null;
   if(pin&&!row.separated){
