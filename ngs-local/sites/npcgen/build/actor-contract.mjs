@@ -4,6 +4,7 @@ export const actorSchemas=['ngs.actor-generate.v1','ngs.actor-update.v1'];
 export const actorPath='/api/actor-workspace';
 export const actorRoot='cinematics/actors';
 export const actorDirections=[['nw','북서'],['n','북'],['ne','북동'],['w','서'],['e','동'],['sw','남서'],['s','남'],['se','남동']];
+export const actorVariants=['pixel','quarter'];
 const directions=new Set(actorDirections.map(([id])=>id));
 const safeId=/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/u;
 const hash=/^[a-f0-9]{64}$/u;
@@ -36,10 +37,10 @@ export function validActorSettings(s){
     ||!Array.isArray(s.motions)||s.motions.length>24)return false;
  const seen=new Set();
  return s.motions.every(m=>{
-  if(!exact(m,['key','slots'])||typeof m.key!=='string'||!motionKey.test(m.key)||seen.has(m.key.toLowerCase())
-    ||!exact(m.slots,[...directions]))return false;
-  seen.add(m.key.toLowerCase());
-  return Object.values(m.slots).every(p=>p===null||exact(p,['folderPath'])&&Boolean(actorFrameFolderInfo(p.folderPath,s.npcId)));
+  const slots=lane=>exact(lane,[...directions])&&Object.values(lane).every(p=>p===null||exact(p,['folderPath'])&&Boolean(actorFrameFolderInfo(p.folderPath,s.npcId)));
+  if(!(exact(m,['key','slots'])&&slots(m.slots)||exact(m,['key','variants'])&&exact(m.variants,actorVariants)&&Object.values(m.variants).every(slots))||
+   typeof m.key!=='string'||!motionKey.test(m.key)||seen.has(m.key.toLowerCase()))return false;
+  seen.add(m.key.toLowerCase());return true;
  });
 }
 export function validActorRequest(p,type){

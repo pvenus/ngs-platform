@@ -19,13 +19,14 @@ test('Actor request popup loops media, submits approved folders, and edits publi
  const wait=async f=>{for(let i=0;i<60;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
  const npcId='npc.seojin',png='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"%3E%3C/svg%3E';
  const path='npcs/'+npcId+'/assets/animation-processed-directions/idle/walk/nw';
+ const normal='npcs/'+npcId+'/animation-items/animation.'+'f'.repeat(64)+'/assets/raw/nw';
  const sprite='npcs/'+npcId+'/spritesheets/request.official.'+'a'.repeat(64)+'/se/pixel/frames';
  const key='ngs:actor-drafts:v2:binari',controller=new AbortController(),sent=[];
  const actorId='request.official.'+'b'.repeat(64),currentRequest='request.official.'+'c'.repeat(64);
  const published={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId,officialRequestId:currentRequest,revision:2,
   settings:{name:'게시된 서진',npcId,tts:null,motions:[]},intent:'상황에 따라 반응한다.',characterNotes:'현재 메타'};
 
- const workspace={npc:{id:npcId},frameSets:[{posePreset:'idle',presetId:'walk',directions:[{direction:'nw',fps:8,
+ const workspace={npc:{id:npcId},animationCatalog:[{name:'걷기 · 축소',frameSets:[{directions:[{direction:'nw',fps:8,frameFolders:[{layer:'raw',folderPath:normal}],frames:[{rawUrl:png+'#normal'}]}]}]}],frameSets:[{posePreset:'idle',presetId:'walk',directions:[{direction:'nw',fps:8,
   frameFolders:[{layer:'pixel',folderPath:path}],frames:[{pixelUrl:png+'#01'},{pixelUrl:png+'#02'}]}]}],
   i2vAnimations:[{id:'request.preview',name:'영상 시안',url:'/test.mp4',portrait:{direction:'ne'}}],
   spriteAnimations:[{name:'스프라이트 시안',directions:[{direction:'se',fps:16,artifacts:{pixel:{
@@ -49,7 +50,7 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   const first=()=>dialog.querySelector('.actor-frame-choices button');
   const confirm=buttons('프레임 폴더 사용');
   check(!first()&&confirm.disabled,'source must be selected first');
-  buttons('V2V').click();first().click();
+  buttons('V2V').click();[...dialog.querySelectorAll('ul button')].find(e=>e.textContent.includes('walk')).click();
   const visible=()=>dialog.querySelector('img[data-presented=true]')?.src;
   check(await wait(()=>visible()?.endsWith('#01')),'no first visible frame');
   check(await wait(()=>visible()?.endsWith('#02')),'second frame did not play');
@@ -64,11 +65,22 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   check(spriteRow?.textContent.includes('스프라이트 시안'),'missing spritesheet choice');spriteRow.click();
   check(await wait(()=>d.querySelector('img[data-presented=true]')),'spritesheet did not play');
   b('닫기').click();check(!d.isConnected&&slot().textContent.includes('walk'),'preview changed existing pin');
+  const migrate=[...editor.querySelectorAll('button')].find(e=>e.textContent==='기존 프레임을 픽셀로 옮기기');
+  migrate.click();
+  const pixel=editor.querySelector('[data-actor-frame-variant=pixel][data-actor-frame-slot=nw]');
+  const quarter=editor.querySelector('[data-actor-frame-variant=quarter][data-actor-frame-slot=nw]');
+  check(pixel?.textContent.includes('walk')&&quarter?.textContent==='프레임 폴더 선택','legacy migration did not separate the two grids');
+  quarter.click();
+  const lanePicker=document.querySelector('dialog[open]:not(.actor-editor)');
+  const laneButton=text=>[...lanePicker.querySelectorAll('button')].find(e=>e.textContent===text);
+  laneButton('V2V').click();[...lanePicker.querySelectorAll('ul button')].find(e=>e.textContent.includes('걷기 · 축소')).click();
+  laneButton('프레임 폴더 사용').click();
   editor.querySelector('textarea').value='침착하고 짧게 반응.';
   [...editor.querySelectorAll('button')].find(e=>e.textContent==='생성 요청').click();
   check(await wait(()=>sent.length===1&&!editor.open),'create not admitted');
   check(sent[0].requestType==='actor.generate'&&sent[0].payload.intent==='침착하고 짧게 반응.'&&
-   JSON.stringify(sent[0].payload.settings.motions[0].slots.nw)===JSON.stringify({folderPath:path}),'creation payload is wrong');
+   JSON.stringify(sent[0].payload.settings.motions[0].variants.pixel.nw)===JSON.stringify({folderPath:path})&&
+   sent[0].payload.settings.motions[0].variants.quarter.nw.folderPath===normal,'creation payload is wrong');
   check(!JSON.parse(localStorage.getItem(key))[0].motions[0].slots.nw,'request overwrote legacy draft');
   [...get('detail').querySelectorAll('button')].find(e=>e.textContent==='메타 수정').click();
   check(await wait(()=>document.querySelector('dialog.actor-editor[open]')),'Actor edit popup not opened');

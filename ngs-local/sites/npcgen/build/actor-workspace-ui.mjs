@@ -4,7 +4,7 @@ import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {readAudioCatalogRows} from './local-audio-workspace.mjs';
 
-import {actorDirections,actorFrameFolderInfo,validActorSettings,validActorRequest,actorTypes,actorSchemas,actorPath,validActorRecord,validActorInputId as validId} from './actor-contract.mjs';
+import {actorDirections,actorVariants,actorFrameFolderInfo,validActorSettings,validActorRequest,actorTypes,actorSchemas,actorPath,validActorRecord,validActorInputId as validId} from './actor-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 export {actorDirections,actorFrameFolderInfo};
 const directions=new Set(actorDirections.map(([id])=>id));
@@ -14,18 +14,19 @@ const schemaVersion='ngs.actor-assembly.v2';
 const frameFolderKey=pin=>pin.folderPath;
 const voiceKey=({id,sha256})=>JSON.stringify([id,sha256]);
 const sourceLabels={v2v:'V2V',i2v:'I2V',spritesheet:'SpriteSheet'};
+const variantLabels={pixel:'픽셀',quarter:'축소'};
 const layerLabels={raw:'원본',alpha:'투명',pixel:'픽셀'};
 
 export function actorAnimationChoices(data){
  const rows=new Map(),npcId=data?.npc?.id;
- const add=(track,label,source='v2v')=>{
+ const add=(track,label,source='v2v',variant=label.endsWith(' · 픽셀')?'pixel':label.endsWith(' · 축소')?'quarter':null)=>{
   for(const pin of track.frameFolders??[]){
    const info=actorFrameFolderInfo(pin.folderPath,npcId);
    if(!info||info.direction!==track.direction||info.layer!==pin.layer)continue;
    const directionLabel=actorDirections.find(([d])=>d===info.direction)[1];
    const urls=(track.frames??[]).map(f=>source==='spritesheet'?f.url:f[info.layer+'Url']);
    const preview=urls.length&&urls.every(url=>typeof url==='string'&&url)?{kind:'frames',urls,fps:track.fps}:null;
-   rows.set(pin.folderPath,{pin:{folderPath:pin.folderPath},key:pin.folderPath,source,direction:info.direction,
+   rows.set(pin.folderPath,{pin:{folderPath:pin.folderPath},key:pin.folderPath,source,variant,direction:info.direction,
     label:label+' · '+directionLabel+' · '+layerLabels[info.layer],preview});
   }
  };
@@ -40,7 +41,7 @@ export function actorAnimationChoices(data){
   if(typeof row.name!=='string'||typeof row.url!=='string'||!row.url||!validId(row.id))continue;
   const key='i2v:'+row.id;
   rows.set(key,{key,source:'i2v',pin:null,direction:row.portrait?.direction,
-   label:row.name+(row.directionLabel?' · '+row.directionLabel:''),preview:{kind:'video',url:row.url}});
+   variant:null,label:row.name+(row.directionLabel?' · '+row.directionLabel:''),preview:{kind:'video',url:row.url}});
  }
  return [...rows.values()];
 }
@@ -54,13 +55,20 @@ export function actorAssemblyRecord({id,name,npcId,tts,motions}){
  name=typeof name==='string'?name.trim():'';
  if(!validId(id)||!name||name.length>100||!validId(npcId)||!Array.isArray(motions))throw Error('ACTOR_FIELDS_REQUIRED');
  if(tts!==null&&(!validId(tts?.id)||!hash.test(tts.sha256??'')))throw Error('ACTOR_TTS_INVALID');
- const seen=new Set(),list=motions.map(({key,slots})=>{
+ const seen=new Set(),list=motions.map(({key,slots,variants})=>{
   key=typeof key==='string'?key.trim():'';
   const canonical=key.toLowerCase();
   if(!motionKey.test(key)||seen.has(canonical))throw Error('ACTOR_MOTION_KEY_INVALID');
   seen.add(canonical);
-  if(!slots||typeof slots!=='object'||Object.keys(slots).some(id=>!directions.has(id)))throw Error('ACTOR_ANIMATION_INVALID');
-  return {key,slots:Object.fromEntries(actorDirections.map(([d])=>[d,slots[d]?checkedPin(slots[d],npcId):null]))};
+  const build=values=>{
+   if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).some(id=>!directions.has(id)))throw Error('ACTOR_ANIMATION_INVALID');
+   return Object.fromEntries(actorDirections.map(([d])=>[d,values[d]?checkedPin(values[d],npcId):null]));
+  };
+  if(variants!==undefined){
+   if(slots!==undefined||!variants||typeof variants!=='object'||Array.isArray(variants)||Object.keys(variants).some(x=>!actorVariants.includes(x)))throw Error('ACTOR_ANIMATION_INVALID');
+   return {key,variants:Object.fromEntries(actorVariants.map(v=>[v,build(variants[v]??{})]))};
+  }
+  return {key,slots:build(slots)};
  });
  return {schemaVersion,id,name,npcId,motions:list,tts:tts===null?null:{id:tts.id,sha256:tts.sha256}};
 }
@@ -107,8 +115,9 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   editButton.addEventListener('click',()=>void openEditor({id:row.actorId,...row.settings},row));
   const motions=el('ul');
   for(const motion of row.settings.motions){
-   const count=Object.values(motion.slots).filter(Boolean).length;
-   motions.append(el('li',motion.key+' · '+count+'/8 방향 연결'));
+   const count=lane=>Object.values(lane).filter(Boolean).length+'/8';
+   const summary=motion.variants?actorVariants.map(v=>variantLabels[v]+' '+count(motion.variants[v])).join(' · '):'기존 '+count(motion.slots);
+   motions.append(el('li',motion.key+' · '+summary+' 방향 연결'));
   }
   content.replaceChildren(el('h3',row.settings.name),el('p','리비전 '+row.revision+' · NPC '+row.settings.npcId,'meta'),
    el('h4','캐릭터 메타'),el('p',row.characterNotes,'actor-notes'),el('h4','생성 요청 사항'),el('p',row.intent,'actor-notes'),
@@ -167,7 +176,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    field(publishedActor?'캐릭터 메타':'요청 사항',brief),save,cancel,note);
   cancel.addEventListener('click',close);
 
-  function pickFrameFolder(motion,direction,label,initial,trigger){
+  function pickFrameFolder(slots,variant,direction,label,initial,trigger){
    closeFramePicker?.();
    const modal=el('dialog',undefined,'actor-frame-picker');
    const heading=el('h3',label+' 프레임 폴더 선택'),types=el('div',undefined,'actor-frame-types');
@@ -213,7 +222,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
     void tick();
    }
    function drawChoices(selectedKey){
-    const rows=choices.filter(r=>r.source===source).sort((a,b)=>Number(b.direction===direction)-Number(a.direction===direction)||a.label.localeCompare(b.label,'ko'));
+    const rows=choices.filter(r=>r.source===source&&(!variant||!r.variant||r.variant===variant)).sort((a,b)=>Number(b.direction===direction)-Number(a.direction===direction)||a.label.localeCompare(b.label,'ko'));
     const buttons=new Map();
     function highlight(row){
      selected=row;confirm.disabled=!row?.pin;
@@ -238,9 +247,9 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
     drawChoices(key);
    }
    types.append(...tabs.map(([,b])=>b));
-   confirm.disabled=true;clear.hidden=!motion.slots[direction];
+   confirm.disabled=true;clear.hidden=!slots[direction];
    const apply=pin=>{
-    motion.slots[direction]=pin;close();renderMotions();
+    slots[direction]=pin;close();renderMotions();
     motionList.querySelectorAll('[data-actor-frame-slot]')[slotIndex]?.focus();
    };
    const slotIndex=[...motionList.querySelectorAll('[data-actor-frame-slot]')].indexOf(trigger);
@@ -255,21 +264,40 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    closeFramePicker?.();
    const entries=new Map(choices.filter(row=>row.pin).map(row=>[frameFolderKey(row.pin),row]));
    motionList.replaceChildren(...motions.map((motion,index)=>{
-    const box=el('section',undefined,'actor-motion'),key=el('input'),remove=button('모션 제거'),grid=el('div',undefined,'actor-direction-grid');
+    const box=el('section',undefined,'actor-motion'),key=el('input'),remove=button('모션 제거');
     key.value=motion.key;key.maxLength=64;key.placeholder='walk, run, heavy_attack';
     key.addEventListener('input',()=>{motion.key=key.value;});
     remove.addEventListener('click',()=>{motions.splice(index,1);renderMotions();});
-    for(const cell of [...actorDirections.slice(0,4),null,...actorDirections.slice(4)]){
+    function renderGrid(slots,variant){
+     const laneLabel=variant?variantLabels[variant]:'기존 프레임';
+     const grid=el('div',undefined,'actor-direction-grid');
+     grid.setAttribute('role','group');grid.setAttribute('aria-label',laneLabel+' 8방향');
+     for(const cell of [...actorDirections.slice(0,4),null,...actorDirections.slice(4)]){
      if(!cell){const center=el('span','8방향','actor-direction-center');center.setAttribute('aria-hidden','true');grid.append(center);continue;}
-     const [direction,label]=cell,chosen=motion.slots[direction],current=chosen&&entries.get(frameFolderKey(chosen));
+     const [direction,label]=cell,chosen=slots[direction],current=chosen&&entries.get(frameFolderKey(chosen));
      const open=button(current?.label??(chosen?'기존 참조를 찾을 수 없음':'프레임 폴더 선택'));
-     open.dataset.actorFrameSlot=direction;open.disabled=loading||saving||!npc.value;open.setAttribute('aria-label',label+' 프레임 폴더');
+     open.dataset.actorFrameSlot=direction;if(variant)open.dataset.actorFrameVariant=variant;open.disabled=loading||saving||!npc.value;open.setAttribute('aria-label',(variant?laneLabel+' ':'')+label+' 프레임 폴더');
      open.setAttribute('aria-haspopup','dialog');
-     open.addEventListener('click',()=>pickFrameFolder(motion,direction,label,current,open));
+     open.addEventListener('click',()=>pickFrameFolder(slots,variant,direction,variant?laneLabel+' '+label:label,current,open));
      const path=el('code',chosen?.folderPath??'', 'actor-frame-folder');path.hidden=!chosen;
      const control=el('div',undefined,'prop-form-field');control.append(el('span',label),open,path);grid.append(control);
     }
-    box.append(field('모션 키 (영문)',key),remove,grid);return box;
+     box.append(el('h4',laneLabel),grid);
+    }
+    box.append(field('모션 키 (영문)',key),remove);
+    if(motion.variants)for(const v of actorVariants)renderGrid(motion.variants[v],v);
+    else{
+     renderGrid(motion.slots,null);
+     for(const v of actorVariants){
+      const migrate=button('기존 프레임을 '+variantLabels[v]+'로 옮기기');
+      migrate.addEventListener('click',()=>{
+       motion.variants=Object.fromEntries(actorVariants.map(x=>[x,x===v?motion.slots:{}]));
+       delete motion.slots;renderMotions();
+      });
+      box.append(migrate);
+     }
+    }
+    return box;
    }));
   }
   let voiceOptions=new Map();
@@ -302,13 +330,13 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    loading=false;save.disabled=saving;renderMotions();
   }
   npc.addEventListener('change',()=>{
-   for(const motion of motions)motion.slots={};wantedTts=null;void refreshNpc();
+   for(const motion of motions){if(motion.variants)for(const v of actorVariants)motion.variants[v]={};else motion.slots={};}wantedTts=null;void refreshNpc();
   });
   tts.addEventListener('change',()=>{
    const voice=voiceOptions.get(tts.value);
    wantedTts=voice?{id:voice.id,sha256:voice.sha256}:null;refreshVoice();
   });
-  addMotion.addEventListener('click',()=>{if(motions.length>=24)return;motions.push({key:'',slots:{}});renderMotions();});
+  addMotion.addEventListener('click',()=>{if(motions.length>=24)return;motions.push({key:'',variants:{pixel:{},quarter:{}}});renderMotions();});
   let previous=null;
   save.addEventListener('click',async()=>{
    if(saving||loading)return;
