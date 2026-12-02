@@ -82,8 +82,24 @@ test('Local TTS request dialogs list only published Actors with their exact link
   check(accepted.length===2&&submitted[2].payload.actorId===actorId&&submitted[2].payload.npcId===npcId&&
     submitted[2].payload.story.id===storyId&&submitted[2].payload.lineId==='line'&&submitted[2].payload.voice.sha256===hash,
     'dialogue request was not pinned');
-  hasTTS=false;
   for(let i=0;i<30&&dialog2.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  [...el('tools').querySelectorAll('button')].find(button=>button.textContent==='대사 음성 생성').click();
+  const dialog3=document.querySelector('dialog[open]');
+  for(let i=0;i<30&&dialog3.querySelector('select').options.length<2;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  select(dialog3.querySelector('select'),actorId);
+  [...dialog3.querySelectorAll('button')].find(button=>button.textContent==='직접 입력').click();
+  const [directLine,directDirection]=dialog3.querySelectorAll('textarea');
+  check(!directLine.closest('div').hidden&&dialog3.querySelectorAll('select')[1].closest('div').hidden,'mode switch did not isolate the fields');
+  directLine.value='잠깐만. 내가 먼저 가마.';directLine.dispatchEvent(new Event('input'));
+  directDirection.value='낮고 안심시키는 목소리.';directDirection.dispatchEvent(new Event('input'));
+  dialog3.querySelector('form').requestSubmit();
+  for(let i=0;i<30&&accepted.length<3;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  const direct=submitted[3];
+  check(accepted.length===3&&direct.requestType==='audio.tts.dialogue.generate'&&direct.payload.mode==='direct'&&
+    direct.payload.actorId===actorId&&direct.payload.voice.sha256===hash&&direct.payload.text===directLine.value&&
+    direct.payload.direction===directDirection.value&&!('story' in direct.payload),'direct request was not pinned or was blended with story');
+  hasTTS=false;
+  for(let i=0;i<30&&dialog3.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
   el('tools').querySelector('[aria-label="TTS 생성 요청"]').click();
   for(let i=0;i<30&&!document.querySelector('dialog[open]')?.textContent.includes('연결된 Actor가 없습니다.');i++)
    await new Promise(resolve=>setTimeout(resolve,5));

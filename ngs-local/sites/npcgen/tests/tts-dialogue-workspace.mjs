@@ -32,3 +32,11 @@ test('TTS catalogue identifies spoken story output independently from reference 
  assert.equal(output.story.id,storyId);assert.equal(output.lineId,line.id);
  assert.equal(audioTtsVoiceSummary({...meta,spokenText:'바뀐 말'},id),null);
 });
+
+test('direct dialogue validates exact Actor/reference and editable optional direction without a story pin',()=>{
+ const direct={schemaVersion:'ngs.audio-tts-dialogue.v1',projectId:'binari',mode:'direct',actorId,npcId:'npc.seojin',voice,text,direction};
+ assert.ok(validTtsDialoguePayload(direct));
+ assert.ok(validTtsDialoguePayload({...direct,direction:''}));
+ for(const patch of [{text:'Only English'},{text:'[기쁨] 왔구나'},{text:'가'.repeat(1067)},{story:record},
+  {voice:{...voice,sha256:'old'}},{direction:'가'.repeat(1067)},{mode:'story'}])assert.equal(validTtsDialoguePayload({...direct,...patch}),false);
+});
