@@ -120,7 +120,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
        row.payload.playback.durationFrames===84&&![backgroundAnimationSchema,priorBackgroundAnimationSchema].includes(row.payload.schemaVersion)))||
       (row.requestType===backgroundPixelType&&!validBackgroundPixelRequest(row.payload))||
-      (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))||
+      (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion framePercent.
       (workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
    // Background media v2 has real scheduler stages; relay the contract unchanged,
    // just as for already-queued v1 compatibility rows.

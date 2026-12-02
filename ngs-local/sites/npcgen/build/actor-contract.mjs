@@ -38,7 +38,10 @@ export function validActorSettings(s){
  const seen=new Set();
  return s.motions.every(m=>{
   const slots=lane=>exact(lane,[...directions])&&Object.values(lane).every(p=>p===null||exact(p,['folderPath'])&&Boolean(actorFrameFolderInfo(p.folderPath,s.npcId)));
-  if(!(exact(m,['key','slots'])&&slots(m.slots)||exact(m,['key','variants'])&&exact(m.variants,actorVariants)&&Object.values(m.variants).every(slots))||
+  const hasPercent=m!==null&&typeof m==='object'&&Object.hasOwn(m,'framePercent');
+  const extra=hasPercent?['framePercent']:[];
+  if(hasPercent&&(!Number.isSafeInteger(m.framePercent)||m.framePercent<0||m.framePercent>100))return false;
+  if(!(exact(m,['key','slots',...extra])&&slots(m.slots)||exact(m,['key','variants',...extra])&&exact(m.variants,actorVariants)&&Object.values(m.variants).every(slots))||
    typeof m.key!=='string'||!motionKey.test(m.key)||seen.has(m.key.toLowerCase()))return false;
   seen.add(m.key.toLowerCase());return true;
  });

@@ -55,22 +55,34 @@ export function actorAssemblyRecord({id,name,npcId,tts,motions}){
  name=typeof name==='string'?name.trim():'';
  if(!validId(id)||!name||name.length>100||!validId(npcId)||!Array.isArray(motions))throw Error('ACTOR_FIELDS_REQUIRED');
  if(tts!==null&&(!validId(tts?.id)||!hash.test(tts.sha256??'')))throw Error('ACTOR_TTS_INVALID');
- const seen=new Set(),list=motions.map(({key,slots,variants})=>{
+ const seen=new Set(),list=motions.map(({key,slots,variants,framePercent})=>{
   key=typeof key==='string'?key.trim():'';
   const canonical=key.toLowerCase();
   if(!motionKey.test(key)||seen.has(canonical))throw Error('ACTOR_MOTION_KEY_INVALID');
   seen.add(canonical);
+  if(framePercent!==undefined&&(!Number.isSafeInteger(framePercent)||framePercent<0||framePercent>100))throw Error('ACTOR_FRAME_PERCENT_INVALID');
+  const playback=framePercent===undefined?{}:{framePercent};
   const build=values=>{
    if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).some(id=>!directions.has(id)))throw Error('ACTOR_ANIMATION_INVALID');
    return Object.fromEntries(actorDirections.map(([d])=>[d,values[d]?checkedPin(values[d],npcId):null]));
   };
   if(variants!==undefined){
    if(slots!==undefined||!variants||typeof variants!=='object'||Array.isArray(variants)||Object.keys(variants).some(x=>!actorVariants.includes(x)))throw Error('ACTOR_ANIMATION_INVALID');
-   return {key,variants:Object.fromEntries(actorVariants.map(v=>[v,build(variants[v]??{})]))};
+   return {key,...playback,variants:Object.fromEntries(actorVariants.map(v=>[v,build(variants[v]??{})]))};
   }
-  return {key,slots:build(slots)};
+  return {key,...playback,slots:build(slots)};
  });
  return {schemaVersion,id,name,npcId,motions:list,tts:tts===null?null:{id:tts.id,sha256:tts.sha256}};
+}
+
+// Keep the original cadence and duration; skipped ticks hold the last sample.
+export function actorFrameTicks(count,percent=100){
+ if(count<=1)return count?[0]:[];
+ if(percent===0)return [0];
+ const keep=Math.min(count,Math.max(2,Math.ceil(count*percent/100)));
+ const chosen=new Set(Array.from({length:keep},(_,i)=>Math.round(i*(count-1)/(keep-1))));
+ let frame=0;
+ return Array.from({length:count},(_,i)=>chosen.has(i)?frame=i:frame);
 }
 
 // Use the same decoded two-buffer renderer for the picker and published detail.
@@ -78,12 +90,17 @@ function loopActorFrames(el,stage,preview,onError){
  const images=[el('img'),el('img')];images.forEach(image=>{image.alt='';image.dataset.presented='false';});
  stage.replaceChildren(...images);
  const presenter=createImageFramePresenter(images);
- let stopped=false,timer,index=0;
+ let stopped=false,timer,index=0,front;
  const fps=Number.isFinite(preview.fps)&&preview.fps>0?Math.min(60,preview.fps):16;
  async function tick(){
-  const start=performance.now(),commit=await presenter.stage(preview.urls[index]);
-  if(stopped)return;
-  if(!commit?.()){onError();return;}
+  const start=performance.now(),url=preview.urls[index];
+  if(url!==front){
+   const commit=await presenter.stage(url);
+   if(stopped)return;
+   if(!commit?.()){onError();return;}
+   front=url;
+  }
+  if(stopped||preview.urls.length===1)return;
   index=(index+1)%preview.urls.length;
   timer=setTimeout(tick,Math.max(0,1000/fps-(performance.now()-start)));
  }
@@ -95,7 +112,7 @@ export function publishedActorMotionChoices(settings,workspace){
  if(workspace?.npc?.id!==settings.npcId)return [];
  const eligible=new Map(actorAnimationChoices(workspace).filter(row=>row.pin&&row.preview?.kind==='frames')
   .map(row=>[frameFolderKey(row.pin),row]));
- return settings.motions.map(motion=>({key:motion.key,lanes:(motion.variants?actorVariants:['legacy']).map(variant=>{
+ return settings.motions.map(motion=>({key:motion.key,framePercent:motion.framePercent??100,lanes:(motion.variants?actorVariants:['legacy']).map(variant=>{
   const slots=variant==='legacy'?motion.slots:motion.variants[variant];
   return {variant,directions:actorDirections.map(([direction,label])=>{
    const pin=slots[direction];
@@ -190,7 +207,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    const keySelect=el('select'),lanes=el('div',undefined,'actor-frame-types'),dirs=el('div',undefined,'actor-direction-grid');
    const stage=el('div',undefined,'actor-frame-preview'),info=el('p',undefined,'meta'),toggle=button('일시 정지');
    const controls=el('div',undefined,'actor-detail-controls');
-   let laneId,direction,visible;
+   let laneId,direction,visible,framePercent;
    keySelect.append(...groups.map(m=>option(m.key,m.key)));
    keySelect.value=groups.find(m=>m.lanes.some(l=>l.directions.some(d=>d.clip)))?.key??groups[0].key;
    lanes.setAttribute('role','group');lanes.setAttribute('aria-label','프레임 버전');
@@ -200,10 +217,10 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    motionHost.replaceChildren(motionHeading,controls,stage,toggle,info);
    function play(){
     stopFrames?.();stopFrames=null;
-    const preview=visible?.clip?.preview;toggle.hidden=!preview;stage.hidden=!preview;
+    const preview=visible?.clip?.preview;toggle.hidden=!preview||framePercent===0;stage.hidden=!preview;
     if(!preview){stage.replaceChildren();return;}
     toggle.textContent='일시 정지';
-    stopFrames=loopActorFrames(el,stage,preview,()=>{
+    stopFrames=loopActorFrames(el,stage,{...preview,urls:actorFrameTicks(preview.urls.length,framePercent).map(i=>preview.urls[i])},()=>{
      info.textContent='연결된 프레임을 불러오지 못했어요.';toggle.hidden=true;stopFrames?.();stopFrames=null;
     });
    }
@@ -214,6 +231,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    },{signal:scope.signal});
    function draw(){
     const group=groups.find(m=>m.key===keySelect.value);
+    framePercent=group.framePercent;
     const lane=group.lanes.find(l=>l.variant===laneId)??group.lanes.find(l=>l.directions.some(d=>d.clip))??group.lanes[0];
     laneId=lane.variant;
     const selected=lane.directions.find(d=>d.direction===direction&&d.clip)??lane.directions.find(d=>d.clip);
@@ -230,7 +248,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
      if(!d.clip)control.title=d.assigned?'연결된 최종 프레임을 찾지 못했어요.':'프레임 폴더가 연결되지 않았어요.';
      control.addEventListener('click',()=>{direction=d.direction;draw();dirs.querySelector('[aria-pressed=true]')?.focus();});return control;
     }));
-    info.textContent=selected?.clip?.label??'이 버전에 재생 가능한 최종 프레임이 없습니다.';
+    info.textContent=selected?.clip?selected.clip.label+' · 프레임 '+framePercent+'%':'이 버전에 재생 가능한 최종 프레임이 없습니다.';
     play();
    }
    keySelect.addEventListener('change',()=>{laneId=null;draw();},{signal:scope.signal});
@@ -385,7 +403,10 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
     }
      box.append(el('h4',laneLabel),grid);
     }
-    box.append(field('모션 키 (영문)',key),remove);
+    const percent=el('input');percent.type='number';percent.min='0';percent.max='100';percent.step='1';
+    percent.value=String(motion.framePercent??100);percent.dataset.actorFramePercent=String(index);
+    percent.addEventListener('input',()=>{motion.framePercent=percent.value===''?NaN:Number(percent.value);});
+    box.append(field('모션 키 (영문)',key),field('프레임 사용률 (%) · 0은 첫 장 고정',percent),remove);
     if(motion.variants)for(const v of actorVariants)renderGrid(motion.variants[v],v);
     else{
      renderGrid(motion.slots,null);
@@ -437,7 +458,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    const voice=voiceOptions.get(tts.value);
    wantedTts=voice?{id:voice.id,sha256:voice.sha256}:null;refreshVoice();
   });
-  addMotion.addEventListener('click',()=>{if(motions.length>=24)return;motions.push({key:'',variants:{pixel:{},quarter:{}}});renderMotions();});
+  addMotion.addEventListener('click',()=>{if(motions.length>=24)return;motions.push({key:'',framePercent:100,variants:{pixel:{},quarter:{}}});renderMotions();});
   let previous=null;
   save.addEventListener('click',async()=>{
    if(saving||loading)return;

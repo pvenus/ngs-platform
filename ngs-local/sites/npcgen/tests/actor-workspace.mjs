@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actorAnimationChoices,actorAssemblyRecord,actorDirections,actorFrameFolderInfo,publishedActorMotionChoices,publishedActorVoice} from '../build/actor-workspace-ui.mjs';
+import {actorAnimationChoices,actorAssemblyRecord,actorFrameTicks,actorDirections,actorFrameFolderInfo,publishedActorMotionChoices,publishedActorVoice} from '../build/actor-workspace-ui.mjs';
 const npcId='npc.seojin';
 const named='npcs/'+npcId+'/animation-items/animation.'+'a'.repeat(64)+'/assets/raw/se';
 const walk='npcs/'+npcId+'/assets/animation-processed-directions/idle/walk/nw';
@@ -94,4 +94,18 @@ test('published Actor only previews exact bound frame folders and exact linked N
  assert.equal(publishedActorVoice(settings,[{...voice,sha256:'a'.repeat(64)},{...voice,npcId:'npc.else'},
   {...voice,ttsKind:'dialogue'},voice]),voice);
  assert.equal(publishedActorVoice(settings,[{...voice,url:'/wrong',id:'other'}]),null);
+});
+
+test('Actor per-motion frame percentage validates and preserves unedited legacy values',()=>{
+ const base={id:'actor.frame',name:'서진',npcId,tts:null};
+ const set=pace=>actorAssemblyRecord({...base,motions:[{key:'run',framePercent:pace,variants:{pixel:{},quarter:{}}}]});
+ assert.equal(set(30).motions[0].framePercent,30);
+ for(const value of [-1,1.5,101,'30',null])assert.throws(()=>set(value),/ACTOR_FRAME_PERCENT_INVALID/);
+ assert.ok(!Object.hasOwn(set(undefined).motions[0],'framePercent'));
+ assert.deepEqual(actorFrameTicks(25,0),[0]);
+ assert.deepEqual(actorFrameTicks(3,100),[0,1,2]);
+ const chosen=actorFrameTicks(25,30);
+ assert.equal(chosen.length,25);assert.equal(new Set(chosen).size,8);
+ assert.equal(chosen[0],0);assert.equal(chosen.at(-1),24);
+ assert.deepEqual([...new Set(actorFrameTicks(25,1))],[0,24]);
 });
