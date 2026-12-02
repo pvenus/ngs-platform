@@ -36,7 +36,7 @@ function browser(handler,search='',extra={},progressEnabled=false){
  const document={querySelector:id=>!progressEnabled&&id.endsWith('-sync-progress')?null:node(id),
   documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:newNode,createElementNS:newNode,
   hidden:false,addEventListener(name,fn,opts){events.set(name,{fn,signal:opts?.signal});}};
- const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,
+ const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,TextDecoder,performance,
   conceptCanRemove,conceptRosterPage,conceptRosterRows,mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioCatalog:({kind,request,signal})=>readAudioCatalogRows({kind,request,signal}),normalizeAudioCatalogArea,refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
   setTimeout:(fn,ms)=>{
    if(ms===2500){const id=++sequence;syncTimer.set(id,fn);return id;}
@@ -541,4 +541,57 @@ test('category rail switches menus in place and deep links select the matching g
  await show('tts');
  assert.equal(selected(),'리소스');
  assert.equal(nav.children.at(-1).attrs['aria-current'],'page');
+});
+
+test('every workspace shows its own shell and loading status before the session or catalog responds',async()=>{
+ for(const [tab,label] of [['npcs','NPC 설계'],['maps','맵 제작'],['tts','TTS']]){
+  let allowSession,allowCatalog;
+  const connection=new Promise(resolve=>{allowSession=resolve;});
+  const catalog=new Promise(resolve=>{allowCatalog=resolve;});
+  const app=browser(url=>url==='/__npcgen_session'?connection:Response.json({projects:[]}),
+   '?projectId=binari&catalogArea='+tab,{mountMapWorkspace:()=>catalog,mountAudioCatalog:()=>catalog,loadNpcFolder:()=>catalog});
+  const work=app.context.loadWorkspace(new URLSearchParams('projectId=binari&catalogArea='+tab));
+  assert.equal(app.node('#project-workspace').hidden,false);
+  assert.equal(app.node('#area-title').textContent,label);
+  assert.equal(app.node('#workspace-detail').children[0].textContent,label);
+  assert.deepEqual(app.node('#workspace-items').children,[]);
+  assert.equal(app.node('#workspace-status').hidden,false);
+  assert.match(app.node('#workspace-status').textContent,/연결을 확인.*서버 응답 대기 중.*초 경과/);
+  allowSession(Response.json({state:'authenticated',backend:'local',contextId:'local',csrfToken:'owned'}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(app.node('#workspace-status').textContent,/목록과 메타데이터/);
+  allowCatalog();
+  await work;
+  if(tab!=='npcs'){
+   assert.equal(app.node('#workspace-status').textContent,'');
+   assert.equal(app.node('#workspace-status').hidden,true);
+  }
+ }
+});
+
+test('workspace loading shows actual bytes and completed responses before the rest of the reads finish',async()=>{
+ let completeSecond,completeFirst,paint;
+ const second=new Promise(resolve=>{completeSecond=resolve;});
+ const stream=new ReadableStream({start(controller){completeFirst=controller;}});
+ const app=browser(url=>{
+  if(url==='/__npcgen_session')return Response.json({state:'authenticated',backend:'local',contextId:'local',csrfToken:'owned'});
+  if(url==='/api/story/one')return new Response(stream);
+  if(url==='/api/story/two')return second;
+  return Response.json({projects:[]});
+ },'?projectId=binari&catalogArea=maps',{
+  setInterval:fn=>{paint=fn;return 1;},
+  mountMapWorkspace:({request})=>Promise.all([request('/api/story/one'),request('/api/story/two')]),
+ });
+ const work=app.context.loadWorkspace(new URLSearchParams('projectId=binari&catalogArea=maps'));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(app.node('#workspace-status').textContent,/맵 제작.*서버 응답 대기/);
+ completeFirst.enqueue(new TextEncoder().encode('{"ok":'));
+ await new Promise(resolve=>setImmediate(resolve));
+ paint();
+ assert.match(app.node('#workspace-status').textContent,/응답 0\/2건 · 6 B 수신/);
+ completeFirst.enqueue(new TextEncoder().encode('true}'));completeFirst.close();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(app.node('#workspace-status').textContent,/응답 1\/2건 · 11 B 수신/);
+ completeSecond(Response.json({ok:true}));await work;
+ assert.equal(app.node('#workspace-status').hidden,true);
 });

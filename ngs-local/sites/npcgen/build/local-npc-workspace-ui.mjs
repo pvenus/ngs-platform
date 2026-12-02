@@ -561,8 +561,9 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   deleteItem,modalOwner:workspace,canDelete:row=>typeof row.expected?.creationTaskId==='string'&&!!row.expected.creationTaskId,
   onChange:()=>{if(base)roster(base);},
   refresh:async()=>{
+   note('NPC 목록 메타데이터를 갱신하는 중…');
    try{
-    if(!(await refreshRoster())&&!signal.aborted)await routeDetail(search);
+    if(!(await refreshRoster(true))&&!signal.aborted)await routeDetail(search);
    }catch{if(!signal.aborted)note('목록을 갱신하지 못했습니다.',true);}
   },
  });
@@ -571,7 +572,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map(),eightWayIntakes=new Map();
  signal.addEventListener('abort',()=>{disposeMedia();},{once:true});
  const nav=values=>navigation({projectId,catalogArea:'npcs',...values});
- const get=(npcId='',readSignal=signal)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal});
+ const get=(npcId='',readSignal=signal,trackStatus=true)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal,trackStatus});
  function updateChapterLabels(data){
   chapterLabels.clear();
   for(const entry of data.chapters??[])chapterLabels.set(entry.id,entry.label!==entry.id?entry.label:hierarchyLabel(entry.id,'챕터'));
@@ -667,9 +668,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   if(groups.childElementCount)panel.append(groups);
   else panel.append(nodeOf('p','meta','게시된 성향과 수치 프로필이 없습니다.'));
  }
- function showNpc(data){
-  disposeMedia();disposeMedia=()=>{};
-  const npc=data.npc;
+ function npcShell(npc,{tab,loading=false}={}){
   if(!npc){
 
    const header=nodeOf('header','npc-detail-heading');
@@ -679,9 +678,9 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
    detail.replaceChildren(header,empty);
    return;
   }
-  const panels=npcPanels.filter(([id])=>id!=='traits'||present(npc.traits)||present(npc.numericProfile));
-  const explicit=search.get('npcTab'),tab=panels.some(([id])=>id===explicit)?explicit
-   :data.portraits?.length?'portraits':'planning';
+  const panels=npcPanels.filter(([id])=>id!=='traits'||loading||present(npc.traits)||present(npc.numericProfile));
+  if(!panels.some(([id])=>id===tab))tab='planning';
+  const focusedTab=detail.contains(document.activeElement)&&document.activeElement?.getAttribute('role')==='tab';
   const header=nodeOf('header','npc-detail-heading'),identity=nodeOf('div','npc-character-identity');
   identity.append(nodeOf('h3','',npc.name));
   const badges=nodeOf('div','npc-character-badges');
@@ -706,6 +705,16 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const panel=nodeOf('section','npc-tab-panel');panel.id='npc-tab-panel';panel.setAttribute('role','tabpanel');
   panel.setAttribute('aria-labelledby','npc-tab-'+tab);panel.tabIndex=0;
   detail.replaceChildren(header,tabs,panel);
+  if(focusedTab)tabs.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
+  return {panel,tab};
+ }
+ function showNpc(data){
+  const npc=data.npc;
+  const explicit=search.get('npcTab');
+  const tabName=npcPanels.some(([id])=>id===explicit)?explicit:data.portraits?.length?'portraits':'planning';
+  const shell=npcShell(npc,{tab:tabName});
+  if(!shell)return;
+  const {tab,panel}=shell;
   if(tab==='portraits'){
    const portraitActions=projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
     {...namedPortraitAction(data,workspace,submitOneStop,portraitIntakes),eightWay:eightWayPortraitAction(data,workspace,submitOneStop,eightWayIntakes)}:projectId==='binari'&&scopedPortraitRequests&&typeof submitOneStop==='function'?
@@ -735,7 +744,8 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
    disposeMedia=mountNpcSpritesheet(data,panel,signal,{submit:submitOneStop,refresh:()=>routeDetail(search),
     readLatest:life=>get(npc.id,life),selection:animationSettings.get(npc.id)});
   }
-  else if(tab==='i2v')disposeMedia=mountNpcI2v(data,panel,signal,{submit:submitOneStop,refresh:()=>routeDetail(search),remove:deleteI2v});
+  else if(tab==='i2v')disposeMedia=mountNpcI2v(data,panel,signal,{submit:submitOneStop,refresh:()=>routeDetail(search),remove:deleteI2v,
+   onStatus:(text,error)=>note(text,error,npc.name+' · I2V')});
   else planPanel(data,panel);
  }
  let base, detailRequest, rosterKey, rosterRead;
@@ -753,12 +763,21 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  async function loadDetail(readSignal,selection){
   const value=selection?await get(selection,readSignal):base;
   if(readSignal.aborted)return;
-  showNpc(value);
+  // Give the shell a paint opportunity before heavy synchronous DOM work.
+  await new Promise(resolve=>{
+   const win=detail.ownerDocument.defaultView;
+   let frame;
+   const finish=()=>{win.clearTimeout(timer);win.cancelAnimationFrame(frame);readSignal.removeEventListener('abort',finish);resolve();};
+   const timer=win.setTimeout(finish,80);
+   if(!win.document.hidden)frame=win.requestAnimationFrame(()=>{frame=win.requestAnimationFrame(finish);});
+   readSignal.addEventListener('abort',finish,{once:true});
+  });
+  if(!readSignal.aborted){note('');showNpc(value);}
  }
- async function refreshRoster(){
+ async function refreshRoster(trackStatus=false){
   if(rosterRead)return rosterRead;
   rosterRead=(async()=>{
-   const value=await get();
+   const value=await get('',signal,trackStatus);
    if(signal.aborted)return false;
    const selection=selected;
    renderRoster(value);
@@ -782,15 +801,18 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const readSignal=AbortSignal.any([signal,detailRequest.signal]);
   search=params;
   const selection=chooseId();
-  if(selected!==selection){
-   disposeMedia();disposeMedia=()=>{};
-
-  }
+  // Abort old playback before reading the next tab, including within one NPC.
+  disposeMedia();disposeMedia=()=>{};
   selected=selection;syncSelection();
   detail.setAttribute('aria-busy','true');
+  if(selection){
+   const npc=base.npcs.find(npc=>npc.id===selection);
+   const {tab}=npcShell(npc,{tab:search.get('npcTab')??'portraits',loading:true});
+   const name=npcPanels.find(([id])=>id===tab)?.[1]??'NPC';
+   note('목록과 메타데이터를 읽는 중…',false,npc.name+' · '+name);
+  }
   try{
    await loadDetail(readSignal,selection);
-   if(!readSignal.aborted)note('');
   }catch{
    if(!readSignal.aborted){
     note('NPC 상세를 읽지 못했습니다.',true);
@@ -819,6 +841,7 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
   const url=new URL(location.href);
   if(localNpcRoute(url))void routeDetail(url.searchParams);
  },{signal});
+ note('NPC 목록 메타데이터를 읽는 중…');
  const initial=await get();
  if(signal.aborted)return;
  renderRoster(initial);

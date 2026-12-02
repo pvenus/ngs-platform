@@ -27,9 +27,16 @@ export function npcI2vPortraitChoices(data){
  return groups;
 }
 
-function clipVideo(node,item){
+const previewLoadsAtOnce=3;
+function releaseClip(video){
+ video.pause();
+ if(!video.src)return;
+ video.removeAttribute('src');video.load();
+}
+function clipVideo(node,item,start=true){
  const video=node('video');video.muted=true;video.defaultMuted=true;video.loop=true;video.autoplay=true;video.playsInline=true;
- video.setAttribute('aria-label',item.name);video.preload='auto';video.src=item.url;
+ video.setAttribute('aria-label',item.name);video.preload=start?'auto':'none';
+ if(start)video.src=item.url;
  return video;
 }
 const portraitDescription=item=>item.sourceLabel+' · '+(variantLabels[item.portrait?.stage]??'원본')+' · '+item.directionLabel;
@@ -58,7 +65,7 @@ export function openNpcI2vPreview(panel,item,portrait,trigger,onDuplicate){
  source.append(fields);
  info.append(source,node('h3','','프롬프트'),node('p','npc-i2v-prompt',item.motionPrompt??''));
  dialog.append(header,video,info);panel.append(dialog);
- dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();dialog.remove();if(!duplicating&&trigger?.isConnected)trigger.focus();},{once:true});
+ dialog.addEventListener('close',()=>{releaseClip(video);dialog.remove();if(!duplicating&&trigger?.isConnected)trigger.focus();},{once:true});
  dialog.showModal();close.focus();
  return dialog;
 }
@@ -76,13 +83,56 @@ export function npcI2vLoadValues(item,groups){
   frameCount:npcI2vFrameCounts.includes(item.frameCount)?item.frameCount:(npcI2vFps.includes(item.fps)?item.fps:16)+1,
   portrait:pin?.fits&&pin.sha256===sha256?{sourceId,direction,stage}:null};
 }
-export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
+export function mountNpcI2v(data,panel,signal,{submit,refresh,remove,onStatus=()=>{}}={}){
  const doc=panel.ownerDocument,abort=new AbortController(),life=AbortSignal.any([abort.signal,signal]);
  const node=(tag,cls,value)=>{const el=doc.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;};
  const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{kind:'npc-i2v'});
  const gallery=node('div','npc-i2v-grid'),more=node('details','npc-i2v-metadata');
  const summary=node('summary','','프롬프트 및 포트레이트 정보'),metadata=node('div','npc-i2v-grid');
  more.append(summary,metadata);viewer.append(gallery,more);
+ const win=doc.defaultView;
+ let pageLoad;
+ function clearClips(){
+  pageLoad?.abort();pageLoad=null;
+  for(const video of gallery.querySelectorAll('video'))releaseClip(video);
+ }
+ function startClips(clips){
+  if(!clips.length||life.aborted)return;
+  const ctl=new AbortController();pageLoad=ctl;
+  const signal=ctl.signal;
+  let next=0,inFlight=0,ready=0,failed=0,paint,timer;
+  const show=()=>{
+   const count=clips.length;
+   const done=ready+failed===count;
+   onStatus(!done?`미리보기 영상 불러오는 중… ${ready+failed}/${count}`
+    :failed?`미리보기 ${failed}개를 불러오지 못했습니다.`:'',done&&failed>0);
+  };
+  function pump(){
+   if(signal.aborted)return;
+   while(inFlight<previewLoadsAtOnce&&next<clips.length){
+    const {video,item}=clips[next++];inFlight++;
+    const complete=event=>{
+     video.removeEventListener('loadeddata',complete);video.removeEventListener('error',complete);
+     if(signal.aborted)return;
+     inFlight--;
+     if(event.type==='error')failed++;else ready++;
+     show();pump();
+    };
+    video.addEventListener('loadeddata',complete,{signal});
+    video.addEventListener('error',complete,{signal});
+    video.preload='auto';video.src=item.url;
+   }
+  }
+  function begin(){
+   win.clearTimeout(timer);win.cancelAnimationFrame(paint);
+   pump();
+  }
+  show();
+  // Render labels and list controls before issuing any MP4 requests.
+  timer=win.setTimeout(begin,80);
+  if(!doc.hidden)paint=win.requestAnimationFrame(()=>{paint=win.requestAnimationFrame(begin);});
+  signal.addEventListener('abort',()=>{win.clearTimeout(timer);win.cancelAnimationFrame(paint);},{once:true});
+ }
  const groups=npcI2vPortraitChoices(data);
  const known=data.i2vAnimations??[];
  let intake=submit?createNpcOneStopIntake(submit,{requestType:npcI2vType}):null;
@@ -186,14 +236,17 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
   create:()=>add,createLabel:'I2V 애니메이션 생성',refresh,searchLabel:'I2V 애니메이션 검색',searchId:'npc-i2v-search',
   searchKey:'ngs:npc-i2v-search:'+data.npc.id,deleteItem:remove,canDelete:row=>Boolean(row.expected),confirmDelete:true});
  function draw(){
-  for(const video of gallery.querySelectorAll('video'))video.pause();
+  clearClips();
+  onStatus('');
+  const clips=[];
   const list=layout.page(searchCatalogRoster(known,layout.query,['name','motionPrompt','sourceLabel','directionLabel']));
   gallery.replaceChildren();metadata.replaceChildren();
   layout.replace(list.length?list.map(item=>{
    const anchor='npc-i2v-'+item.id;
    const {entry,link}=layout.row({id:item.id,title:item.name,subtitle:item.directionLabel,href:'#'+anchor,expected:item});
    const card=node('article','npc-i2v-card');card.id=anchor;
-   const video=clipVideo(node,item),detail=node('button','npc-i2v-open-detail');
+   const video=clipVideo(node,item,false),detail=node('button','npc-i2v-open-detail');
+   clips.push({video,item});
    if(item.width&&item.height)video.style.aspectRatio=item.width+' / '+item.height;
    detail.type='button';detail.setAttribute('aria-label',item.name+' 상세 보기');detail.setAttribute('aria-haspopup','dialog');
    detail.append(video,node('strong','',item.name));card.append(detail);gallery.append(card);
@@ -213,7 +266,13 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove}={}){
    return entry;
   }):[node('li','meta',layout.query.trim()?'검색 결과가 없습니다.':'게시된 I2V 애니메이션이 없습니다.')]);
   more.hidden=!list.length;
+  startClips(clips);
  }
+ function dispose(){
+  clearClips();loadDialog?.close();modal?.remove();
+  if(preview){const video=preview.querySelector('video');if(video)releaseClip(video);preview.close();}
+ }
+ life.addEventListener('abort',dispose,{once:true});
  draw();
- return ()=>{abort.abort();loadDialog?.close();modal?.remove();preview?.close();for(const v of gallery.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}};
+ return ()=>abort.abort();
 }

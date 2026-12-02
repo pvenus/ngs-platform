@@ -511,6 +511,10 @@ async function loadWorkspace(search){
  const items=document.querySelector('#workspace-items'),detail=document.querySelector('#workspace-detail');
  const listToolbar=document.querySelector('#concept-category-tools');
  listToolbar.replaceChildren();listToolbar.hidden=true;
+ items.className='';
+ items.parentElement?.classList.remove('npc-roster-list','prop-roster','cinematic-source-roster');
+ detail.className='surface catalog-detail';
+ detail.removeAttribute('aria-busy');
  let conceptActions=null,motionSubmit,motionDelete;
  const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','story-assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
@@ -553,21 +557,65 @@ async function loadWorkspace(search){
  }
  rail.replaceChildren(...groupButtons.values());
  renderNav();
+ // The same workspace chrome is present before any session or catalog read.
  items.replaceChildren();
- detail.replaceChildren();
- status.className='meta';status.textContent='';
+ detail.replaceChildren(nodeOf('h3','',label));
+ status.classList.remove('error');status.textContent='';status.hidden=true;
  if(!supported(tab,enabled)){
-  detail.append(nodeOf('h3','',label),nodeOf('p','meta','이 화면은 현재 읽기 기능에 연결되어 있지 않습니다.'));
+  detail.replaceChildren(nodeOf('h3','',label),nodeOf('p','meta','이 화면은 현재 읽기 기능에 연결되어 있지 않습니다.'));
   return;
  }
- async function request(url,options={}){
-  const response=await fetch(url,{cache:'no-store',signal,...options});
-  if(!response.ok)throw Object.assign(Error('PROJECT_WORKSPACE_UNAVAILABLE'),{status:response.status});
-  return response.json();
+ let phase,phaseTimer;
+ function showStatus(){
+  if(!phase||signal.aborted)return;
+  const {text,context,started,reads,received,bytes}=phase;
+  const waiting=received<reads;
+  const size=bytes>=1024?numbers.format(Math.round(bytes/1024))+' KiB':numbers.format(bytes)+' B';
+  const elapsed=Math.floor((performance.now()-started)/100)/10;
+  const metrics=reads
+   ?[bytes?'응답 '+received+'/'+reads+'건 · '+size+' 수신':waiting?'서버 응답 대기 중':'응답 '+received+'/'+reads+'건',
+     numbers.format(elapsed)+'초 경과']
+   :[];
+  const content=[label,context,text,...metrics].filter(Boolean).join(' · ');
+  if(status.textContent!==content)status.textContent=content;
  }
- function note(text,error=false){
+ function note(text,error=false,context=''){
   if(signal.aborted)return;
-  status.textContent=text;status.className=error?'meta error':'meta';
+  clearInterval(phaseTimer);
+  status.hidden=!text;status.classList.toggle('error',error);
+  phase=text?{text,context,started:performance.now(),reads:0,received:0,bytes:0}:null;
+  if(!phase){status.textContent='';return;}
+  showStatus();
+ }
+ signal.addEventListener('abort',()=>clearInterval(phaseTimer),{once:true});
+ async function request(url,{trackStatus=true,...options}={}){
+  // Exclude independent header refreshes and passive roster polls.
+  const tracking=trackStatus&&typeof url==='string'&&!url.startsWith('/api/project-folders')&&phase;
+  if(tracking){
+   if(tracking.reads++===0)phaseTimer=setInterval(showStatus,250);
+   showStatus();
+  }
+  try{
+   const response=await fetch(url,{cache:'no-store',signal,...options});
+   if(!response.ok)throw Object.assign(Error('PROJECT_WORKSPACE_UNAVAILABLE'),{status:response.status});
+   if(!tracking||!response.body?.getReader)return await response.json();
+   const reader=response.body.getReader(),decoder=new TextDecoder(),parts=[];
+   try{
+    while(true){
+     const {value,done}=await reader.read();
+     if(done)break;
+     tracking.bytes+=value.byteLength;
+     parts.push(decoder.decode(value,{stream:true}));
+    }
+   }finally{reader.releaseLock();}
+   parts.push(decoder.decode());
+   return JSON.parse(parts.join(''));
+  }finally{
+   if(tracking){
+    tracking.received++;
+    if(tracking===phase)showStatus();
+   }
+  }
  }
  function showHeader(row){
   if(!row||signal.aborted)return;
@@ -756,8 +804,10 @@ async function loadWorkspace(search){
   return data;
  }
  try{
-  note('항목을 읽고 있습니다.');
+  note('프로젝트 연결을 확인하는 중…');
   const session=await request('/__npcgen_session');
+  if(signal.aborted)return;
+  note('목록과 메타데이터를 읽는 중…');
   const {hosted,post,submit}=workspaceTransport(session,request,signal);
   const legacySpace=hosted&&!spaceWorkspaceReady(session);
   motionSubmit=submit;
@@ -947,11 +997,27 @@ async function loadWorkspace(search){
  }
 }
 
+let activeWorkspaceRoute;
+const workspaceRouteKey=search=>JSON.stringify([search.get('projectId'),search.get('catalogArea')??'concept',search.get('audioKind')]);
 function route(){
  const search=new URLSearchParams(location.search);
+ activeWorkspaceRoute=workspaceRouteKey(search);
  if(search.get('projectId'))void loadWorkspace(search);
  else void load();
 }
+document.querySelector('#project-workspace').addEventListener('click',event=>{
+ if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ const link=event.target.closest?.('a[href]');
+ if(!link||link.target||link.hasAttribute('download'))return;
+ const url=new URL(link.href,location.href);
+ if(url.origin!==location.origin||url.pathname!=='/'||url.hash||!url.searchParams.has('projectId')||url.href===location.href)return;
+ event.preventDefault();
+ history.replaceState({...history.state,ngsWorkspaceShell:true},'',location.href);
+ history.pushState({ngsWorkspaceShell:true},'',url);route();
+});
+window.addEventListener('popstate',event=>{
+ if(event.state?.ngsWorkspaceShell||workspaceRouteKey(new URLSearchParams(location.search))!==activeWorkspaceRoute)route();
+});
 document.querySelector('#reload').addEventListener('click',load);
 window.addEventListener('pageshow',event=>{if(event.persisted)route();});
 window.addEventListener('pagehide',()=>run?.abort());
