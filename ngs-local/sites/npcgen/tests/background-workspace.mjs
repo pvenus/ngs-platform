@@ -87,7 +87,7 @@ test('background create dialog marks each required field and submits optional no
  document.querySelector('[aria-label="배경 생성 요청"]').click();
  const form=document.querySelector('dialog form'),button=form.querySelector('button[type=submit]');
  assert(button.disabled,'required gate missing');
- const required={title:'이름',timeOfDay:'저녁',season:'가을',mood:'고요',color:'먹색',location:'안채',requirements:'문턱 보여주기'};
+ const required={title:'이름',timeOfDay:'저녁',season:'가을',mood:'고요',color:'먹색',location:'안채',requirements:'문턱 보여주기',spiritualRequirements:'붉은 안개'};
  for(const [k,v] of Object.entries(required)){
   const input=form.elements.namedItem(k);assert(input.required,k+' not marked');
   input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -95,7 +95,7 @@ test('background create dialog marks each required field and submits optional no
  assert(!button.disabled&&!form.elements.namedItem('additionalNotes').required,'optional field blocked');
  form.requestSubmit();
  await new Promise(r=>setTimeout(r,20));
- assert(max===1&&received.requestType==='background.pixel.workflow'&&received.payload.additionalNotes===''&&received.payload.location==='안채','wrong request');
+ assert(max===1&&received.requestType==='background.pixel.workflow'&&received.payload.additionalNotes===''&&received.payload.location==='안채'&&received.payload.requirements==='문턱 보여주기'&&received.payload.spiritualRequirements==='붉은 안개','wrong request');
  const modify=document.querySelector('[aria-label="목록 편집"]'),checks=[...id('items').querySelectorAll('input[type=checkbox]')];
  assert(modify.textContent===''&&modify.querySelector('svg')&&checks.every(x=>x.hidden),'icon or hidden state wrong');
  modify.click();
@@ -300,11 +300,11 @@ test('background preview lists gameplay variants as independently playable rows 
   assert([...source.options].some(option=>option.value===pixel.sha256),'visible scene pin missing from existing scene picker');
   source.value=pixel.sha256;
   for(const [key,value] of Object.entries({title:'변경된 안뜰',timeOfDay:'저녁',season:'가을',mood:'고요함',color:'붉은색',
-   location:'오래된 마당',requirements:'마당에 비가 내리는 구성'}))sourceForm.elements[key].value=value;
+   location:'오래된 마당',requirements:'마당에 비가 내리는 구성',spiritualRequirements:'문틈에 소용돌이'}))sourceForm.elements[key].value=value;
   sourceForm.dispatchEvent(new Event('input',{bubbles:true}));
   sourceForm.requestSubmit();await new Promise(r=>setTimeout(r,25));
   assert(sent.length===1&&sent[0].requestType==='background.pixel.workflow'&&
-   sent[0].payload.schemaVersion==='ngs.background-pixel-workflow.v2'&&sent[0].payload.sourceSceneSha256===pixel.sha256,
+   sent[0].payload.schemaVersion==='ngs.background-pixel-workflow.v2'&&sent[0].payload.sourceSceneSha256===pixel.sha256&&sent[0].payload.spiritualRequirements==='문틈에 소용돌이',
    'selected existing scene must send exactly the visible scene SHA');
   abort.abort();abort=new AbortController();
   globalThis.requestAnimationFrame=realRaf;globalThis.cancelAnimationFrame=realCancel;

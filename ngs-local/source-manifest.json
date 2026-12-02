@@ -153,7 +153,7 @@
     "sites/npcgen/tests/assembly-workspace.mjs": "ea8b0785e0d4e1ade2ef3177e05a82e791c5675e91c74526e8089a803a08af02",
     "sites/npcgen/tests/audio-result-index.mjs": "5fe2f4a8164d6485e9a3ab1ed33c83ba4d599522f378152270486de2710a9d4f",
     "sites/npcgen/tests/background-playback.mjs": "7e765e774da357092b510dcb50ef3ab1f58c2586d51aa6c7f567348869f5e59a",
-    "sites/npcgen/tests/background-workspace.mjs": "c830f0ae35353a25141aced21fdd831ed2b6fa44b00a4ec196701aeec72152d9",
+    "sites/npcgen/tests/background-workspace.mjs": "3d391fa05426c8a66af92df02a4bf46a77f0d8639d471ddf32751b0902b4ba23",
     "sites/npcgen/tests/catalog-roster-edit.mjs": "180b9e5cd18162e0fc17b98f36f6e754e22b8318c029efe5eb0ffb13eb6c4624",
     "sites/npcgen/tests/cinematic-delete-inventory.mjs": "05abd458e720181876c3aa1beb085a76df12277d12f815940c8f600dfb4466c9",
     "sites/npcgen/tests/cinematic-roster-browser.mjs": "5402f727358c3e6bd49209e224a31167a3d33e4540889f4a361709d46858306b",
