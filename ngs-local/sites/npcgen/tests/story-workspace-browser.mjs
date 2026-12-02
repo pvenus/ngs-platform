@@ -34,7 +34,7 @@ test('Story UI queues a free-standing draft, edits speech separately from presen
   items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:({item})=>'#'+item,
   request:async path=>path.startsWith('/api/story-workspace')?{stories:[row]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:
    path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
-   {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256}]},
+   {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256,actorId,direction:'차분하게'}]},
   submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
  });};
  const click=(root,caption)=>[...root.querySelectorAll('button')].find(b=>b.textContent===caption).click();
@@ -55,12 +55,25 @@ test('Story UI queues a free-standing draft, edits speech separately from presen
   check(sent[1].payload.expectedRevision===1&&sent[1].payload.script.beats[1].text==='낭독할 문장.'&&sent[1].payload.script.beats[1].direction==='긴장한 낮은 목소리','speech/direction mixed');
   await mount(true);click(get('detail'),'연결 수정');
   check(await wait(()=>dialog()?.querySelectorAll('select').length===3),'resources not offered');
-  const [actors,clips,tts]=dialog().querySelectorAll('select');
-  set(actors,actorId,'change');set(clips,cinematicId,'change');set(tts,voiceId+'#'+sha,'change');
+  const [actors,clips]=dialog().querySelectorAll('select');
+  set(actors,actorId,'change');set(clips,cinematicId,'change');set(dialog().querySelectorAll('select')[2],voiceId+'#'+sha,'change');
   click(dialog(),'수정 요청 보내기');
   check(await wait(()=>sent.length===3&&!dialog()),'assembly not submitted');
   check(sent[2].payload.bindings.actors[0].actorId===actorId&&sent[2].payload.bindings.cinematics[0].cinematicId===cinematicId&&sent[2].payload.bindings.tts[0].sha256===sha,'assembly failed to preserve explicit pins');
   check(JSON.stringify(sent[2].payload.script)===JSON.stringify(script),'assembly rewrote script');
+  Object.assign(row,{revision:2,officialRequestId:'request.official.'+'c'.repeat(64),bindings:sent[2].payload.bindings});
+  await mount(false);click(get('detail'),'대본 메타 수정');
+  set(dialog().querySelectorAll('textarea')[3],'속삭이듯');click(dialog(),'수정 요청 보내기');
+  check(await wait(()=>sent.length===4&&!dialog()),'direction-only update not submitted');
+  check(sent[3].payload.bindings.tts.length===0&&sent[3].payload.bindings.actors.length===1&&sent[3].payload.bindings.cinematics.length===1,'unrelated pins changed or stale TTS remained');
+  await mount(true);click(get('detail'),'연결 수정');
+  check(await wait(()=>dialog()?.querySelectorAll('select').length===3),'current bindings not offered');
+  check(dialog().querySelectorAll('select')[2].value===voiceId+'#'+sha,'valid existing audio not preserved');
+  set(dialog().querySelectorAll('select')[0],'','change');
+  check(dialog().querySelectorAll('select')[2].options.length===1,'audio still offered without current actor');
+  click(dialog(),'수정 요청 보내기');
+  check(await wait(()=>sent.length===5&&!dialog()),'actor change not submitted');
+  check(sent[4].payload.bindings.tts.length===0&&sent[4].payload.bindings.cinematics.length===1,'actor change left stale audio or removed cinematic');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
  </script>`;

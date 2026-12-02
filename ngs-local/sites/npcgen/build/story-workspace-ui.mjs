@@ -120,7 +120,10 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const remap=()=>({
    actors:row.bindings.actors.filter(v=>draft.roles.some(r=>r.id===v.roleId)),
    cinematics:row.bindings.cinematics.filter(v=>draft.beats.some(b=>b.id===v.beatId&&b.kind==='cinematic')),
-   tts:row.bindings.tts.filter(v=>draft.beats.some(b=>b.id===v.beatId&&b.kind==='dialogue')),
+   tts:row.bindings.tts.filter(v=>{
+    const before=row.script.beats.find(b=>b.id===v.beatId),next=draft.beats.find(b=>b.id===v.beatId);
+    return next?.kind==='dialogue'&&next.roleId===before?.roleId&&next.text===before.text&&next.direction===before.direction;
+   }),
   });
   d.submitWith(()=>storyUpdatePayload(row,draft,remap()));
   const addId=(prefix,list)=>{let id=1;while(list.some(r=>r.id===prefix+id))id++;return prefix+id;};
@@ -136,7 +139,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     remove.disabled=draft.beats.some(b=>b.roleId===r.id);remove.addEventListener('click',()=>{draft.roles.splice(i,1);paint();});
     block.append(field('역할 이름',name),field('역할 설명',desc),remove);return block;
    }),addRole);
-   beats.replaceChildren(el('h4','장면 진행'),el('p','항목을 제거하거나 유형을 바꾸면 해당 리소스 연결도 해제됩니다.','meta'),...draft.beats.map((b,i)=>{
+   beats.replaceChildren(el('h4','장면 진행'),el('p','항목을 제거하거나 유형을 바꾸면 연결이 해제됩니다. 대사·감정 지시·화자를 바꾸면 해당 음원 연결만 이번 저장에서 해제되며 음원 파일은 남습니다.','meta'),...draft.beats.map((b,i)=>{
     const block=el('div',undefined,'story-beat'),kind=select(Object.entries(storyBeatKinds),b.kind),dir=text(b.direction,1000,true);
     kind.addEventListener('change',()=>{b.kind=kind.value;if(b.kind!=='dialogue'){b.text='';b.roleId=null;}else b.roleId=draft.roles[0]?.id??null;paint();});
     track(dir,b,'direction');
@@ -173,7 +176,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const tts=(Array.isArray(t)?t:[]).filter(v=>v.ttsKind==='dialogue'&&v.story?.id===row.storyId&&storyAssetId(v.id));
   const speechPins=new Map(await Promise.all(row.script.beats.filter(b=>b.kind==='dialogue').map(async b=>[b.id,await sha256Hex(new TextEncoder().encode(b.text))])));
   if(signal.aborted||!d.body.isConnected)return;
-  d.status.textContent=p.some(x=>x.status==='rejected')?'일부 목록을 읽지 못했습니다. 이미 연결된 값은 그대로 유지됩니다.':'';
+  d.status.textContent=p.some(x=>x.status==='rejected')?'일부 목록을 읽지 못했습니다. 기존 연결을 확인하고 저장해 주세요.':'';
   const changes=emptyStoryBindings();
   const control=(section,label,options,chosen,write)=>{
    const list=[['','연결 안 함'],...options];
@@ -183,19 +186,35 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const replace=(key,field,id,value)=>{changes[key]=changes[key].filter(r=>r[field]!==id);if(value)changes[key].push({[field]:id,...value});};
   const headings=label=>{const n=el('section',undefined,'story-beat');n.append(el('h4',label));d.body.append(n);return n;};
   const roleSection=headings('등장 역할 → Actor'),cinemaSection=headings('시네마틱 연출 → 영상'),ttsSection=headings('대사 → TTS');
-  ttsSection.append(el('p','같은 대사로 생성한 음원만 새로 연결할 수 있습니다.','meta'));
-  for(const role of row.script.roles)control(roleSection,role.label,actors,row.bindings.actors.find(r=>r.roleId===role.id)?.actorId??'',v=>replace('actors','roleId',role.id,v?{actorId:v}:null));
-  for(const beat of row.script.beats){
-   if(beat.kind==='cinematic')control(cinemaSection,beat.direction,[...cinemas],row.bindings.cinematics.find(r=>r.beatId===beat.id)?.cinematicId??'',v=>replace('cinematics','beatId',beat.id,v?{cinematicId:v}:null));
-   if(beat.kind==='dialogue'){
-    const old=row.bindings.tts.find(r=>r.beatId===beat.id),role=row.script.roles.find(r=>r.id===beat.roleId);
-    const matches=tts.filter(v=>v.lineId===beat.id&&v.lineTextSha256===speechPins.get(beat.id))
+  const selectedTts=new Map(row.bindings.tts.map(v=>[v.beatId,v.voiceId+'#'+v.sha256]));
+  let initial=true;
+  function paintTts(){
+   ttsSection.replaceChildren(el('h4','대사 → TTS'),
+    el('p','현재 Actor·대사·감정 지시가 모두 일치하는 음원만 표시합니다. Actor를 바꾸면 해당 대사의 기존 연결은 이번 저장에서 해제되며 음원 파일은 남습니다.','meta'));
+   for(const beat of row.script.beats.filter(b=>b.kind==='dialogue')){
+    const actorId=changes.actors.find(r=>r.roleId===beat.roleId)?.actorId;
+    const previousActorId=row.bindings.actors.find(r=>r.roleId===beat.roleId)?.actorId;
+    const role=row.script.roles.find(r=>r.id===beat.roleId);
+    const matches=tts.filter(v=>actorId&&v.actorId===actorId&&v.lineId===beat.id&&
+      v.lineTextSha256===speechPins.get(beat.id)&&v.direction===beat.direction)
      .map(v=>[v.id+'#'+v.sha256,v.title]);
-    control(ttsSection,(role?.label??'')+': '+beat.text,matches,old?old.voiceId+'#'+old.sha256:'',v=>{
+    const chosen=selectedTts.get(beat.id)??'';
+    const canPreserve=actorId&&actorId===previousActorId&&!tts.some(v=>v.id+'#'+v.sha256===chosen);
+    const pick=matches.some(([id])=>id===chosen)||canPreserve?chosen:'';
+    control(ttsSection,(role?.label??'')+': '+beat.text,matches,pick,v=>{
+     selectedTts.set(beat.id,v);
      const [voiceId,sha256]=v.split('#');replace('tts','beatId',beat.id,v?{voiceId,sha256}:null);
     });
    }
   }
+  for(const role of row.script.roles)control(roleSection,role.label,actors,row.bindings.actors.find(r=>r.roleId===role.id)?.actorId??'',v=>{
+   replace('actors','roleId',role.id,v?{actorId:v}:null);
+   if(!initial)paintTts();
+  });
+  for(const beat of row.script.beats.filter(b=>b.kind==='cinematic')){
+   control(cinemaSection,beat.direction,[...cinemas],row.bindings.cinematics.find(r=>r.beatId===beat.id)?.cinematicId??'',v=>replace('cinematics','beatId',beat.id,v?{cinematicId:v}:null));
+  }
+  initial=false;paintTts();
   d.submitWith(()=>storyUpdatePayload(row,row.script,changes));d.send.disabled=false;
  }
  await load();
