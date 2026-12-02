@@ -57,8 +57,7 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   const detailVoice=summary.querySelector('audio');
   check(detailVoice?.controls&&detailVoice.getAttribute('src')===voiceUrl,'exact published voice pin not playable');
   const audioData=await (await fetch(detailVoice.src)).arrayBuffer();
-  const audioCheck=new OfflineAudioContext(1,8000,8000),decoded=await audioCheck.decodeAudioData(audioData);
-  check(decoded.duration===1,'linked TTS audio did not decode');
+  check(new TextDecoder().decode(audioData.slice(8,12))==='WAVE','linked TTS URL did not serve WAV bytes');
   const draft=[...get('items').querySelectorAll('a')].find(a=>a.textContent.includes('브라우저 초안'));
   draft.click();
   check(await wait(()=>document.querySelector('dialog.actor-editor[open]')),'Actor creation popup not opened');

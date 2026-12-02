@@ -144,7 +144,7 @@
     "sites/npcgen/build/workspace-read-registry.mjs": "ef958409096dafe233a8010ce9bd2f91d3b726a1d3087c7eefefaaca5cfc4f82",
     "sites/npcgen/build/workspace-read-storage.mjs": "3939889d63eb5b912fe61cd4c719cb5770a1477c9dfd22842eea5d121ef2c9fd",
     "sites/npcgen/build/workspace-release-capabilities.mjs": "fc2fc0deba4d6b5db2a3adf1b5010b802d0e0b104a20ddf80b5c6bef8d363916",
-    "sites/npcgen/tests/actor-frame-picker-browser.mjs": "fa79050fdb15297c8f7638c94b0393432915ef3939bd39856aebe71b18ded5c8",
+    "sites/npcgen/tests/actor-frame-picker-browser.mjs": "eef4f4cc3d48aa4bb0cf733ade66bdc98e9578449bd3461aac286ce70b562f79",
     "sites/npcgen/tests/actor-workspace.mjs": "f6863f6ab26b8ef01cec1edbba576b9c4cd0d61578947f157a5ebeb239f66291",
     "sites/npcgen/tests/assembly-actor.mjs": "adaefed815ec5ce446915beb7769c5ac4489142354232e3905509879514178cc",
     "sites/npcgen/tests/assembly-catalog-delete.mjs": "c6272c52425004fb8a24febc99e62073c75720d9c83cea28723b65d2d3906ef3",
