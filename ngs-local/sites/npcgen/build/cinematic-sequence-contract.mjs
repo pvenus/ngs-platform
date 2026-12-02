@@ -127,8 +127,9 @@ export const legacyBackgroundPixelSchema='ngs.background-pixel-workflow.v1';
 export const backgroundPixelSchema='ngs.background-pixel-workflow.v2';
 export function validBackgroundPixelRequest(p){
  if(![backgroundPixelSchema,legacyBackgroundPixelSchema].includes(p?.schemaVersion))return false;
- const {sourceSceneSha256,...body}=p;
- return (!Object.hasOwn(p,'sourceSceneSha256')||p.schemaVersion===backgroundPixelSchema&&cinematicHash(sourceSceneSha256))&&
+ const {sourceSceneSha256,spiritualRequirements,...body}=p;
+ return (!Object.hasOwn(p,'spiritualRequirements')||p.schemaVersion===backgroundPixelSchema&&bounds(spiritualRequirements,900,true))&&
+  (!Object.hasOwn(p,'sourceSceneSha256')||p.schemaVersion===backgroundPixelSchema&&cinematicHash(sourceSceneSha256))&&
   typeof p.title==='string'&&[...p.title].length<=105&&validBackgroundRequest({...body,schemaVersion:backgroundSourceSchema});
 }
 export const backgroundSourceByteLimit=(width,height)=>isBackgroundQhd(width,height)?backgroundQhdPngLimit:8*1024*1024;

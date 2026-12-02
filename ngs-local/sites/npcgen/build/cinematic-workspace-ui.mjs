@@ -379,9 +379,11 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
     mood:'예: 고요하지만 불길한 기운',color:'예: 먹색, 바랜 목재색, 옅은 등불색',
     location:'예: 한옥 안채에서 마당을 바라보는 구도',requirements:'예: 마루와 문턱이 분명하고 가운데에 이동 공간 확보',
     additionalNotes:'예: 바닥에 비친 부드러운 그림자'};
+   const generationFields=backgroundFields.flatMap(field=>field[0]==='requirements'?[['requirements','일반 배경 필수 요청 사항',900],['spiritualRequirements','영적 시야 필수 요청 사항',900]]:[field]);
+   examples.spiritualRequirements='예: 문틈에 붉은 안개, 일반 배경과 동일한 구도';
    requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,backgroundPixelType),
     makePayload:()=>({schemaVersion:backgroundPixelSchema,projectId,...Object.fromEntries(
-     backgroundFields.map(([field])=>[field,inputs[field]?.value.trim()??''])),
+     generationFields.map(([field])=>[field,inputs[field]?.value.trim()??''])),
      ...(reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:validBackgroundPixelRequest,
     body(form){
      form.append(make('p','새 배경은 2560 × 1440 (16:9)로 만들고, 일반 픽셀과 영적 시야 이미지만 화면에 표시해요. 기존 이미지는 바뀌지 않아요.','meta'));
@@ -395,7 +397,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
       }
       form.append(labeled('기존 장면 참조 (선택)',reference),make('p','기존 장면의 장소와 구성을 바탕으로 요청한 변화를 반영해요. 이미지 스타일은 마스터 컨셉을 따릅니다.','meta'));
      }
-     for(const [field,label,maximum] of backgroundFields){
+     for(const [field,label,maximum] of generationFields){
       const input=make(maximum>500?'textarea':'input');
       input.name=field;input.maxLength=field==='title'?105:maximum;input.required=field!=='additionalNotes';input.placeholder=examples[field];
       if(maximum>500)input.rows=3;
