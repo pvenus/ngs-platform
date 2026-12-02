@@ -898,10 +898,6 @@ async function loadWorkspace(search){
     deleteFolder:tab==='effect'&&session.effectFolderDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,effectFolderDeletePayload(row)):undefined,
     autoRefreshSeconds:tab==='bgm'?60:15,
     ttsVoiceEnabled:session.ttsVoiceEnabled===true,
-    loadNpcs:tab==='tts'?async()=>{
-     const data=await request('/api/npc-workspace?'+new URLSearchParams({projectId}));
-     return (data.npcs??[]).filter(row=>typeof row.id==='string'&&typeof row.name==='string');
-    }:undefined,
     loadConcepts:tab==='bgm'&&submit?(legacySpace?async()=>(await request('/api/space/audio-concepts')).concepts:
      ()=>readAudioSoundConcepts({post,request,signal})):undefined});
    note('');return;

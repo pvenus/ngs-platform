@@ -719,46 +719,64 @@ function effectCreate({detail,signal,submit,status,onAccepted}){
  return add;
 }
 
-function ttsVoiceCreate({detail,signal,submit,status,onAccepted,loadNpcs,unavailableReason}){
- const add=node('button');add.type='button';add.disabled=typeof submit!=='function'||typeof loadNpcs!=='function';
+export function filterTtsActors(actors,voices){
+ const usable=new Set(voices.filter(row=>row.ttsKind==='voice')
+  .map(row=>JSON.stringify([row.npcId,row.id,row.sha256])));
+ return actors.filter(row=>{
+  const settings=row?.settings,voice=settings?.tts;
+  return isString(row?.actorId,ttsId)&&typeof settings?.name==='string'&&settings.name.trim()&&
+   isString(settings.npcId,/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u)&&ttsPin(voice)&&
+   usable.has(JSON.stringify([settings.npcId,voice.id,voice.sha256]));
+ });
+}
+async function readTtsActors({request,signal}){
+ const [index,voices]=await Promise.all([request('/api/actor-workspace?projectId=binari'),readAudioCatalogRows({kind:'tts',request,signal})]);
+ if(!Array.isArray(index?.actors))throw Error('TTS_ACTOR_LIST_INVALID');
+ return filterTtsActors(index.actors,voices);
+}
+
+function ttsVoiceCreate({detail,signal,submit,status,onAccepted,request,unavailableReason}){
+ const add=node('button');add.type='button';add.disabled=typeof submit!=='function'||typeof request!=='function';
  if(add.disabled){add.title=unavailableReason??'TTS 생성 기능이 준비되지 않았습니다.';return add;}
  let opened=null;
  add.addEventListener('click',async()=>{
   if(opened||signal.aborted)return;
   const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta'),
-   npcs=node('select'),label=node('input'),intent=node('textarea'),
+   actors=node('select'),label=node('input'),intent=node('textarea'),
    create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
   const field=(text,input)=>{const l=node('label','prop-form-field',text);l.append(input);return l;};
-  npcs.required=label.required=intent.required=true;label.maxLength=160;intent.maxLength=2000;intent.rows=5;
+  actors.required=label.required=intent.required=true;label.maxLength=160;intent.maxLength=2000;intent.rows=5;
   create.type='submit';create.disabled=true;close.type='button';notice.setAttribute('role','status');
   intent.placeholder='예: 낮고 단호하게 시작, 질문 뒤에 한 박자 쉬고, 끝은 따뜻하게.';
-  form.append(node('h3','','NPC 기준 목소리 생성'),field('NPC',npcs),field('음성 이름',label),field('목소리·감정 연기 요청',intent),
-   node('p','meta','선택한 NPC의 최신 기획을 기본으로 읽습니다. 아래는 공통 시작 대본입니다. 생성할 때 Codex가 연기 지시를 붙이고 대사를 다듬을 수 있습니다.'),
+  form.append(node('h3','','Actor 기준 목소리 생성'),field('Actor',actors),field('음성 이름',label),field('목소리·감정 연기 요청',intent),
+   node('p','meta','선택한 Actor에 연결된 NPC의 최신 기획을 기본으로 읽습니다. 아래는 공통 시작 대본입니다. 생성할 때 Codex가 연기 지시를 붙이고 대사를 다듬을 수 있습니다.'),
    node('blockquote','',ttsVoiceSample),notice,create,close);
   dialog.append(form);detail.append(dialog);dialog.showModal();
   dialog.addEventListener('close',()=>{opened=null;dialog.remove();},{once:true});
   close.addEventListener('click',()=>dialog.close(),{signal});
+  let rows=[];
   const intake=createAudioIntake(submit,{requestType:ttsVoiceType});
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(create.disabled)return;
-   const payload={npcId:npcs.value,label:label.value.trim().normalize('NFC'),voiceDirection:intent.value.trim().normalize('NFC'),
+   const selected=rows.find(row=>row.actorId===actors.value);
+   const payload={npcId:selected?.settings.npcId,label:label.value.trim().normalize('NFC'),voiceDirection:intent.value.trim().normalize('NFC'),
     schemaVersion:ttsVoiceSchema,projectId:'binari'};
-   if(!intake.uncertain&&!validTtsVoicePayload(payload)){notice.textContent='NPC를 선택하고 이름과 목소리 요청을 입력해 주세요.';return;}
+   if(!intake.uncertain&&!validTtsVoicePayload(payload)){notice.textContent='Actor를 선택하고 이름과 목소리 요청을 입력해 주세요.';return;}
    create.disabled=close.disabled=true;
    try{const receipt=await intake.send(()=>payload);
     if(receipt&&!signal.aborted){status.textContent=receipt.status==='queued'?'요청을 전송 대기열에 저장했습니다. 정식 접수 상태는 요청 목록에서 확인해 주세요.':'기준 목소리 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}}
-   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';npcs.disabled=label.disabled=intent.disabled=intake.uncertain;}}
+   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';actors.disabled=label.disabled=intent.disabled=intake.uncertain;}}
    finally{create.disabled=close.disabled=false;}
   },{signal});
   try{
-   const rows=await loadNpcs();
+   rows=await readTtsActors({request,signal});
    if(signal.aborted||opened!==dialog)return;
-   const first=node('option','','NPC를 선택하세요.');first.value='';npcs.append(first);
-   for(const row of rows){const option=node('option','',row.name);option.value=row.id;npcs.append(option);}
-   npcs.addEventListener('change',()=>{const row=rows.find(x=>x.id===npcs.value);
-    if(row&&!label.value.trim())label.value=row.name+' · 기준 목소리';},{signal});
-   create.disabled=!rows.length;if(!rows.length)notice.textContent='등록된 NPC가 없습니다.';npcs.focus();
-  }catch{if(!signal.aborted&&opened===dialog)notice.textContent='NPC 목록을 읽지 못했습니다.';}
+   const first=node('option','','Actor를 선택하세요.');first.value='';actors.append(first);
+   for(const row of rows){const option=node('option','',row.settings.name);option.value=row.actorId;actors.append(option);}
+   actors.addEventListener('change',()=>{const row=rows.find(x=>x.actorId===actors.value);
+    if(row&&!label.value.trim())label.value=row.settings.name+' · 기준 목소리';},{signal});
+   create.disabled=!rows.length;if(!rows.length)notice.textContent='게시된 기준 목소리가 연결된 Actor가 없습니다.';actors.focus();
+  }catch{if(!signal.aborted&&opened===dialog)notice.textContent='Actor 또는 기준 목소리 목록을 읽지 못했습니다.';}
  },{signal});
  signal.addEventListener('abort',()=>opened?.close(),{once:true});
  return add;
@@ -781,9 +799,9 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
   const placeholder='선택하세요.';
   [actor,story,line].forEach(select=>options(select,placeholder,[]));
   notice.setAttribute('role','status');send.type='submit';send.disabled=true;close.type='button';
-  form.append(node('h3','','스토리 대사 음성 생성'),field('발화 Actor',actor),field('스토리',story),field('대사',line),
+  form.append(node('h3','','스토리 대사 음성 생성'),field('발화 Actor',actor),field('스토리',story),field('대사와 연기 지시',line),
    node('h4','','실제로 발화할 대사'),speech,node('h4','','감정·상황·연기 지시'),direction,
-   node('p','meta','스토리 조립에 연결된 Actor만 선택할 수 있습니다. 발화 대사는 바꾸지 않고 연기 지시만 Codex로 정리합니다.'),notice,send,close);
+   node('p','meta','스토리 조립에 연결된 액터와 대사를 선택하세요. Codex가 스토리 전문과 선택한 대사·지문을 참고해 감정과 말투를 정리해요. 실제 대사는 바꾸지 않습니다.'),notice,send,close);
   dialog.append(form);detail.append(dialog);dialog.showModal();
   dialog.addEventListener('close',()=>{opened=null;dialog.remove();},{once:true});
   close.addEventListener('click',()=>dialog.close(),{signal});
@@ -811,7 +829,7 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
     if(sequence!==pass||opened!==dialog||signal.aborted)return;
     if(data?.story?.storyId!==selected||!isString(data.sha256,ttsHash))throw Error('source');
     record=data.story;sha256=data.sha256;
-    options(line,placeholder,dialogueRows(record).map(row=>[row.id,row.text]));
+    options(line,placeholder,dialogueRows(record).map(row=>[row.id,row.direction?row.text+' · '+row.direction:row.text]));
     notice.textContent=line.disabled?'현재 스토리 리비전에 연결된 대사가 없습니다.':'';
    }catch{if(sequence===pass&&opened===dialog&&!signal.aborted)notice.textContent='스토리 대사를 읽지 못했습니다.';}
   },{signal});
@@ -827,9 +845,9 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
    finally{close.disabled=false;if(!intake.uncertain)actor.disabled=story.disabled=line.disabled=false;preview();}
   },{signal});
   try{
-   const [a,s]=await Promise.all([request('/api/actor-workspace?projectId=binari'),request('/api/story-workspace?projectId=binari')]);
+   const [available,s]=await Promise.all([readTtsActors({request,signal}),request('/api/story-workspace?projectId=binari')]);
    if(opened!==dialog||signal.aborted)return;
-   actors=a.actors.filter(row=>ttsId.test(row.actorId)&&ttsPin(row.settings?.tts));stories=s.stories;
+   actors=available;stories=s.stories;
    options(actor,placeholder,actors.map(row=>[row.actorId,row.settings.name]));
    if(!actors.length)notice.textContent='기준 목소리가 연결된 게시 Actor가 없습니다.';
    else actor.focus();
@@ -882,13 +900,13 @@ export async function readAudioCatalogRows({kind,request,signal}){
 }
 
 export async function mountAudioCatalog({kind,items,detail,tools,item,request,submit,navigate,signal,loadConcepts,
- allowFullLength,allowSeparation,deleteFolder,onAccepted,ttsVoiceEnabled=false,loadNpcs,autoRefreshSeconds=60}){
+ allowFullLength,allowSeparation,deleteFolder,onAccepted,ttsVoiceEnabled=false,autoRefreshSeconds=60}){
  const name=libraryLabels[kind],state=node('p','meta'),surface=node('section','audio-catalog-detail');
  state.setAttribute('role','status');detail.replaceChildren(surface,state);
  const accepted=new Set(),deleteIntakes=new Map();let rows=[],reading=null,rendered=null,selected=item;
  const createButton=kind==='bgm'
   ?mountAudioWorkspace({items,detail,signal,submit,loadConcepts,allowFullLength,onAccepted,rosterCreate:true})
-  :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):ttsVoiceCreate({detail,signal,submit:ttsVoiceEnabled?submit:undefined,status:state,onAccepted,loadNpcs,
+  :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):ttsVoiceCreate({detail,signal,submit:ttsVoiceEnabled?submit:undefined,status:state,onAccepted,request,
    unavailableReason:!submit?'정식 요청 연결이 필요합니다.':undefined});
  const canDelete=({id,expected})=>!accepted.has(id)&&(deleteFolder?Boolean(expected):kind==='bgm'&&Boolean(submit)&&officialAudioId.test(id));
  async function remove(row){
