@@ -26,7 +26,7 @@ test('NPC planning tab uses the shared list/detail surface and keeps planning ac
   {id:custom,name:'추가 문서',planningRole:'custom',contentFormat:'markdown.v1',markdown:'# 사용자 문서 원본'},
  ];
  const detail=el('detail'),split=()=>detail.querySelector('[data-catalog-media="npc-planning"]');
- const published=()=>split().querySelector('.npc-planning-page');
+ const published=()=>split()?.querySelector('.npc-planning-page');
  try{
   await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:controller.signal,note:()=>{},
    request:async url=>new URL(url,location.origin).searchParams.has('npcId')?{npcs:[npc],npc,planning}:{npcs:[npc]},

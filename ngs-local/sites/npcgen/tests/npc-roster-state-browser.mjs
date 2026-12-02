@@ -422,3 +422,76 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   '--no-first-run','--user-data-dir='+profile,'--virtual-time-budget=4000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:20000});
  assert.match(stdout,/<output>PASS<\/output>/,stdout.match(/<output>.*?<\/output>/)?.[0]);
 });
+
+test('NPC tabs render before metadata and I2V unloads old video on page and tab navigation',{skip:!browser},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'npc-loading-chrome-'));
+ t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset=utf-8>
+ <main id="workspace"><h2 class="project-content-heading">NPC</h2><aside><div class="concept-category-heading"><h3>목록</h3><span id="tools" hidden></span></div><ul id="items"></ul></aside><section id="detail"></section></main>
+ <output id="result">running</output><p id="status"></p>
+ <script type="module">
+ import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
+ const el=id=>document.getElementById(id),control=new AbortController(),check=(ok,msg)=>{if(!ok)throw new Error(msg);};
+ const until=async predicate=>{for(let i=0;i<200;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('condition timed out');};
+ // Hold the media at "not yet decoded" until the test explicitly completes a clip.
+ const src=new WeakMap();
+ Object.defineProperty(HTMLMediaElement.prototype,'src',{configurable:true,get(){return src.get(this)||'';},
+  set(url){src.set(this,url);this.dataset.clip=url;}});
+ const nativeRemove=HTMLMediaElement.prototype.removeAttribute;
+ HTMLMediaElement.prototype.removeAttribute=function(name){
+  if(name==='src'){src.delete(this);delete this.dataset.clip;}
+  return nativeRemove.call(this,name);
+ };
+ let release,previousSignal;
+ const npc={id:'npc.fixture',name:'서진',chapters:[]},base={npcs:[npc],chapters:[]};
+ const clips=Array.from({length:27},(_,i)=>({id:'clip-'+i,name:'클립 '+i,url:'/video-'+i+'.mp4'}));
+ const request=(url,{signal}={})=>{
+  if(!new URL(url,location.origin).searchParams.has('npcId'))return Promise.resolve(base);
+  previousSignal=signal;
+  return new Promise(resolve=>{release=()=>resolve({...base,npc,i2vAnimations:clips,planning:[]});});
+ };
+ const status=el('status'), items=el('items'), detail=el('detail');
+ try{
+  const init=loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:control.signal,request,
+   note:(text,_,context)=>{status.textContent=[context,text].filter(Boolean).join(' · ');},items,detail,workspace:el('workspace'),listTools:el('tools')});
+  check(status.textContent.includes('NPC 목록 메타데이터'),'roster loading status absent');
+  await until(()=>release);
+  check(el('npc-tab-i2v').getAttribute('aria-selected')==='true'&&status.textContent.includes('서진 · I2V · 목록과 메타데이터'),
+   'tab shell did not appear while detail metadata was pending');
+  check(!detail.querySelector('video'),'video attached before metadata');
+  release();await init;
+  const first=[...detail.querySelectorAll('video')];
+  check(first.length===25&&first.every(v=>!v.src),'25 cards must mount before starting MP4 loads');
+  await until(()=>first.some(v=>v.src));
+  check(first.filter(v=>v.src).length===3,'initial loads were not limited to three');
+  first[0].dispatchEvent(new Event('loadeddata'));
+  check(first.filter(v=>v.src).length===4&&status.textContent.includes('1/25'),'next clip and progress did not advance');
+  detail.querySelector('[data-page="next"]').click();
+  check(first.every(v=>!v.src),'old page kept MP4 sources');
+  const second=[...detail.querySelectorAll('video')];
+  check(second.length===2&&second.every(v=>!v.src),'second page did not wait for its layout');
+  await until(()=>second.some(v=>v.src));
+  const oldRead=previousSignal;
+  el('npc-tab-planning').click();
+  check(oldRead.aborted&&second.every(v=>!v.src),'tab switch did not abort old detail and clips');
+  check(el('npc-tab-planning').getAttribute('aria-selected')==='true'&&status.textContent.includes('서진 · 기획 · 목록과 메타데이터'),
+   'new tab shell or loading status did not appear before new metadata');
+  release();
+  await until(()=>!detail.hasAttribute('aria-busy'));
+  check(!detail.querySelector('video'),'late I2V work changed the new tab');
+  el('result').textContent='PASS';
+ }catch(error){el('result').textContent=error.message;}finally{control.abort();}
+ </script>`;
+ const server=createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
+  if(!/^\/[a-z0-9-]+\.mjs$/.test(path))return res.writeHead(404).end();
+  res.setHeader('Content-Type','text/javascript; charset=utf-8');
+  createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+ const url='http://127.0.0.1:'+server.address().port+'/?projectId=binari&catalogArea=npcs&item=npc.fixture&npcTab=i2v';
+ const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run',
+  '--user-data-dir='+profile,'--virtual-time-budget=5500','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
+ assert.match(stdout,/<output id="result">PASS<\/output>/,stdout.match(/<output id="result">.*?<\/output>/)?.[0]);
+});

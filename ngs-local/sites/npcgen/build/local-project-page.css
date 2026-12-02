@@ -62,8 +62,7 @@ ul{padding:0;list-style:none}
 html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .catalog-roster-workspace .project-content-heading{margin:0}
 .catalog-roster-workspace .project-content-heading>.overline,
-.catalog-roster-workspace .project-content-heading>h2,
-.catalog-roster-workspace .project-content-heading>#workspace-status:empty{display:none}
+.catalog-roster-workspace .project-content-heading>h2{display:none}
 .meta{font-size:.875rem;overflow-wrap:anywhere}.meta:not(:empty){margin-top:5px}
 .catalog-grid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
 .surface{min-width:0;padding:22px;background:var(--card);border:1px solid var(--border);border-radius:11px;box-shadow:0 7px 26px #223b2e0a}
@@ -297,6 +296,8 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 /* The file meter and entire sync count are deliberately separate. */
 .ngs-sync-progress{display:grid;gap:8px;margin:0 0 18px}
 .ngs-sync-progress-row{border:1px solid var(--border);background:var(--card);border-radius:9px;padding:9px 12px;color:var(--primary);min-width:0}
+.ngs-workspace-loading{margin:0 0 12px;font-size:.84rem;font-variant-numeric:tabular-nums}
+.ngs-workspace-loading.error{color:var(--danger,#f48a8a)}
 .ngs-sync-progress-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font-size:.84rem;font-variant-numeric:tabular-nums}
 .ngs-sync-project,.ngs-sync-file{min-width:0;overflow-wrap:anywhere}
 .ngs-sync-file{color:var(--foreground);font-weight:600}
