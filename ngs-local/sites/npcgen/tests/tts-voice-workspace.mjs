@@ -41,3 +41,30 @@ test('TTS finds only canonically indexed, hash-bound current replica output with
  map.set(path+'metadata.json',json({...meta,title:'changed'}));
  assert.deepEqual((await playlist(replica,query)).results,[]);
 });
+
+test('direct dialogue result reads indexed exact WAV without becoming a voice choice', async()=>{
+ const {filterTtsActors}=await import('../build/local-audio-workspace.mjs');
+ const actorId='request.official.'+'b'.repeat(64);
+ const dialogue={...meta,schemaVersion:'ngs.audio-tts-dialogue-result.v1',ttsKind:'dialogue-direct',mode:'direct',
+  actorId,voice:{id:'request.official.'+'a'.repeat(64),sha256:'f'.repeat(64)},
+  spokenText:'조심해서 가거라.',direction:'',cue:'cautious',taskId:'workflow.task.'+hash(JSON.stringify([id,'tts_dialogue_generate']))};
+ delete dialogue.planningSha256;delete dialogue.referenceText;
+ const raw=json(dialogue),index={schemaVersion:'ngs.audio-folder-catalog.v1',kind:'tts',itemIds:[id],entries:{[id]:{sha256:hash(raw)}}};
+ const map=new Map([['tts/meta/content.json',json(index)],[path+'metadata.json',raw],[path+'audio.wav',wav]]);
+ const info=b=>({size:b.length,etag:hash(b),customMetadata:{sha256:hash(b)}});
+ const replica={
+  async head(key){const b=map.get(key);return b&&info(b);},
+  async get(key,{range}={}){const b=map.get(key);if(!b)return null;const body=range?b.subarray(range.offset,range.offset+range.length):b;
+   return {...info(b),body,arrayBuffer:async()=>Uint8Array.from(body).buffer};},
+ };
+ const {results}=await playlist(replica,query);
+ assert.equal(results.length,1);assert.equal(results[0].ttsKind,'dialogue-direct');
+ assert.equal(results[0].spokenText,dialogue.spokenText);assert.equal(results[0].story,undefined);
+ assert.deepEqual(filterTtsActors([{actorId,settings:{npcId,name:'Actor',tts:{id,sha256}}}],results),[]);
+ const q=new URLSearchParams({projectId:'binari',kind:'tts',id,sha256});
+ const response=await audioFile(new Request('http://localhost/?'+q,{headers:{Range:'bytes=0-11'}}),replica,q);
+ assert.equal(response.status,206);
+ assert.deepEqual(Buffer.from(await response.arrayBuffer()),wav.subarray(0,12));
+ map.delete(path+'audio.wav');
+ assert.deepEqual((await playlist(replica,query)).results,[]);
+});

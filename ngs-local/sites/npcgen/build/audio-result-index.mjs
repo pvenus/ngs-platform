@@ -214,8 +214,9 @@ export function createAudioResultIndex(db){
 export function audioTtsVoiceSummary(meta,id){
  const a=meta?.audio,hash=v=>typeof v==='string'&&sha.test(v);
  const voice=meta?.schemaVersion==='ngs.audio-tts-voice-result.v1'&&meta.ttsKind==='voice',
-       dialogue=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue';
- if(!audioOfficialId.test(id)||!(voice||dialogue)||meta.projectId!=='binari'||meta.kind!=='tts'||
+       dialogue=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue'&&!Object.hasOwn(meta,'mode'),
+       direct=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue-direct'&&meta.mode==='direct';
+ if(!audioOfficialId.test(id)||!(voice||dialogue||direct)||meta.projectId!=='binari'||meta.kind!=='tts'||
   meta.officialRequestId!==id||meta.language!=='ko'||!sourceId.test(meta.npcId??'')||
   !hash(meta.payloadSha256)||meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,voice?'tts_voice_generate':'tts_dialogue_generate']))||
   !fits(meta.generatedAt,1,Number.MAX_SAFE_INTEGER)||typeof meta.title!=='string'||!meta.title.trim()||new TextEncoder().encode(meta.title).length>160||
@@ -229,10 +230,17 @@ export function audioTtsVoiceSummary(meta,id){
   if(!hash(meta.planningSha256)||!bounded(meta.referenceText,3200))return null;
   record={referenceText:meta.referenceText};
  }else{
-  if(!audioOfficialId.test(meta.actorId??'')||!pin(meta.story)||!pin(meta.voice)||!sourceId.test(meta.lineId??'')||
-     !bounded(meta.spokenText,3200)||!hash(meta.lineTextSha256)||digest(meta.spokenText)!==meta.lineTextSha256||
-     !bounded(meta.direction,12000)||!bounded(meta.cue,96))return null;
-  record={actorId:meta.actorId,story:meta.story,lineId:meta.lineId,lineTextSha256:meta.lineTextSha256,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
+  if(!audioOfficialId.test(meta.actorId??'')||!pin(meta.voice)||!bounded(meta.spokenText,3200)||!bounded(meta.cue,96))return null;
+  if(direct){
+   if(['story','lineId','lineTextSha256'].some(key=>Object.hasOwn(meta,key))||
+      !/\p{Script=Hangul}/u.test(meta.spokenText)||/[\[\]\x00-\x1f\x7f]/u.test(meta.spokenText)||
+      !(meta.direction===''||bounded(meta.direction,3200)))return null;
+   record={actorId:meta.actorId,voice:meta.voice,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
+  }else{
+   if(!pin(meta.story)||!sourceId.test(meta.lineId??'')||!hash(meta.lineTextSha256)||
+      digest(meta.spokenText)!==meta.lineTextSha256||!bounded(meta.direction,12000))return null;
+   record={actorId:meta.actorId,story:meta.story,lineId:meta.lineId,lineTextSha256:meta.lineTextSha256,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
+  }
  }
  return {id,title:meta.title,npcId:meta.npcId,ttsKind:meta.ttsKind,...record,sha256:a.sha256,bytes:a.bytes,
   durationSeconds:a.durationSeconds,generatedAt:meta.generatedAt,
