@@ -92,7 +92,7 @@ test('published Actor only previews exact bound frame folders and exact linked N
  assert.deepEqual(publishedActorMotionChoices(settings,{...workspace,npc:{id:'npc.other'}}),[]);
  const voice={...settings.tts,npcId,ttsKind:'voice',url:'/exact'};
  assert.equal(publishedActorVoice(settings,[{...voice,sha256:'a'.repeat(64)},{...voice,npcId:'npc.else'},
-  {...voice,ttsKind:'dialogue'},voice]),voice);
+  {...voice,ttsKind:'dialogue'},{...voice,ttsKind:'dialogue-direct'},voice]),voice);
  assert.equal(publishedActorVoice(settings,[{...voice,url:'/wrong',id:'other'}]),null);
 });
 
