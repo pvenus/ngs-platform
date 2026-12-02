@@ -23,7 +23,7 @@ test('Actor request popup loops media, submits approved folders, and edits publi
  const sprite='npcs/'+npcId+'/spritesheets/request.official.'+'a'.repeat(64)+'/se/pixel/frames';
  const voiceId='request.official.'+'d'.repeat(64),voiceHash='e'.repeat(64);
  const voiceUrl='/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+voiceHash;
- const key='ngs:actor-drafts:v2:binari',controller=new AbortController(),sent=[];
+ const key='ngs:actor-drafts:v2:binari',controller=new AbortController(),sent=[],deleted=[];
  const actorId='request.official.'+'b'.repeat(64),currentRequest='request.official.'+'c'.repeat(64);
  const published={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId,officialRequestId:currentRequest,revision:2,
   settings:{name:'게시된 서진',npcId,tts:{id:voiceId,sha256:voiceHash},motions:[{key:'walk',variants:{
@@ -40,7 +40,7 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   }}}]}]};
  try{
   localStorage.setItem(key,JSON.stringify([{id:'actor.test',name:'서진',npcId,tts:null,motions:[{key:'walk',slots:{}}]}]));
-  await mountActorWorkspace({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:controller.signal,
+  await mountActorWorkspace({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:controller.signal,deleteActor:async row=>{deleted.push(row);},
    request:async p=>p.startsWith('/api/actor-workspace')?{actors:[published]}:
     p.includes('kind=tts')?{results:[{id:voiceId,sha256:voiceHash,npcId,ttsKind:'voice',title:'서진 목소리',durationSeconds:1,url:voiceUrl}]}:p.includes('npcId=')?workspace:{npcs:[{id:npcId,name:'서진'}]},
    submit:async cmd=>{sent.push(cmd);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
@@ -108,6 +108,22 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   check(sent[1].requestType==='actor.update'&&sent[1].payload.actorId===actorId&&sent[1].payload.expectedRevision===2&&
    sent[1].payload.expectedOfficialRequestId===currentRequest&&sent[1].payload.characterNotes==='메타만 변경'&&
    !('intent' in sent[1].payload),'update body not pinned or altered original intent');
+  const modify=get('tools').querySelector('[aria-label="목록 편집"]');
+  check(!modify.disabled,'published Actor list modify is disabled');modify.click();
+  const boxes=[...get('items').querySelectorAll('input[type=checkbox]')];
+  check(boxes.length===2&&!boxes[0].disabled&&boxes[1].disabled,'draft cannot be selected for formal deletion');
+  boxes[0].click();[...get('tools').querySelectorAll('button')].find(e=>e.textContent==='선택 삭제 (1)').click();
+  const deleteConfirm=document.querySelector('dialog[open]');
+  check(deleteConfirm&&deleted.length===0,'list delete must require confirmation');
+  [...deleteConfirm.querySelectorAll('button')].find(e=>e.textContent==='삭제 요청').click();
+  check(await wait(()=>deleted.length===1&&!deleteConfirm.open),'list delete was not admitted');
+  check(JSON.stringify(deleted[0])===JSON.stringify({actorId,revision:2,officialRequestId:currentRequest}),'delete carried wrong revision');
+  check(get('items').textContent.includes('게시된 서진'),'admission was incorrectly treated as deletion completion');
+  [...get('detail').querySelectorAll('button')].find(e=>e.textContent==='삭제 요청').click();
+  const direct=document.querySelector('dialog[open]');
+  check(direct&&deleted.length===1,'detail delete must require confirmation');
+  [...direct.querySelectorAll('button')].find(e=>e.textContent==='삭제 요청 보내기').click();
+  check(await wait(()=>deleted.length===2&&!direct.open)&&deleted[1].actorId===actorId,'detail delete targeted the wrong Actor');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{controller.abort();}
  </script>`;

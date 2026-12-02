@@ -5,6 +5,6 @@ export function spaceMapAssemblyCapabilities(grant,writable,cinematicSceneDelete
  if(grant?.projectId!=='binari'||!['owner','editor','viewer'].includes(grant.role))return {};
  const editable=writable;
  return {mapReadEnabled:true,assemblyReadEnabled:true,
-  ...(editable?{...(actor?{actorEnabled:true}:{}),...(story?{storyEnabled:true}:{}),mapEnabled:true,assemblyEnabled:true,fileUpdateEnabled:true,mapDeleteEnabled:true,assemblyDeleteEnabled:true,
+  ...(editable?{...(actor?{actorEnabled:true,actorDeleteEnabled:true}:{}),...(story?{storyEnabled:true}:{}),mapEnabled:true,assemblyEnabled:true,fileUpdateEnabled:true,mapDeleteEnabled:true,assemblyDeleteEnabled:true,
    npcFolderDeleteEnabled:true,...(uiFolderDelete?{uiFolderDeleteEnabled:true}:{}),...(titleFolderDelete?{titleFolderDeleteEnabled:true}:{}),...(motionFolderDelete?{motionFolderDeleteEnabled:true}:{}),propFolderDeleteEnabled:true,backgroundDeleteEnabled:true,...(cinematicSceneDelete?{cinematicDeleteEnabled:true}:{})}:{})};
 }

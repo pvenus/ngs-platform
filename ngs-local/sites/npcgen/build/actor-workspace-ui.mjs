@@ -126,7 +126,7 @@ export function publishedActorVoice(settings,rows){
   row.id===settings.tts.id&&row.sha256===settings.tts.sha256)??null:null;
 }
 
-export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,signal,storage}){
+export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,deleteActor,signal,storage}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text)=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -141,7 +141,10 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
  const content=el('section');
  detail.replaceChildren(content,message);
  const layout=mountCatalogRosterLayout({items,tools,signal,create:()=>add,createLabel:'Actor 생성 요청',searchLabel:'Actor 이름 검색',
-  searchId:'actor-search',searchKey:'ngs:actor-search:'+projectId,onChange:draw,refresh:async()=>{
+  searchId:'actor-search',searchKey:'ngs:actor-search:'+projectId,onChange:draw,
+  deleteItem:deleteActor?row=>deleteActor({actorId:row.id,...row.expected}):undefined,canDelete:row=>Boolean(row.expected),
+  confirmDelete:true,deleteMessage:'선택한 Actor마다 정식 삭제 요청을 보내요. 연결된 NPC, 프레임, 음성은 그대로 남습니다. 스토리가 사용 중인 Actor는 삭제할 수 없어요.',
+  refresh:async()=>{
    await loadActors();if(signal.aborted)return;
    draw();if(active)showActor(published.find(a=>a.actorId===active)??null);
    if(refreshEditor){await loadChoices();if(!signal.aborted)await refreshEditor?.();}
@@ -151,7 +154,8 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
     ...actors.map(draft=>({id:draft.id,name:draft.name+' · 브라우저 초안',draft}))];
   const records=layout.page(searchCatalogRoster(all,layout.query,['name']));
   const rows=records.map(row=>{
-   const r=layout.row({id:row.id,title:row.name,href:'#actor-'+row.id,current:row.id===active});
+   const r=layout.row({id:row.id,title:row.name,href:'#actor-'+row.id,current:row.id===active,
+    expected:row.published?{revision:row.published.revision,officialRequestId:row.published.officialRequestId}:undefined});
    r.link.addEventListener('click',e=>{e.preventDefault();if(row.published)showActor(row.published);else if(submit)void openEditor(row.draft);});
    return r.entry;
   });
@@ -169,10 +173,12 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   }
   const editButton=button('메타 수정');editButton.hidden=!submit;
   editButton.addEventListener('click',()=>void openEditor({id:row.actorId,...row.settings},row));
+  const deleteButton=button('삭제 요청');deleteButton.hidden=!deleteActor;
+  deleteButton.addEventListener('click',()=>confirmDelete(row));
   const motionHost=el('section',undefined,'actor-detail-media'),voiceHost=el('section',undefined,'actor-detail-media');
   content.replaceChildren(el('h3',row.settings.name),el('p','리비전 '+row.revision+' · NPC '+row.settings.npcId,'meta'),
    el('h4','캐릭터 메타'),el('p',row.characterNotes,'actor-notes'),el('h4','생성 요청 사항'),el('p',row.intent,'actor-notes'),
-   motionHost,voiceHost,editButton);
+   motionHost,voiceHost,editButton,deleteButton);
   const scope=new AbortController();
   let stopFrames,stopVoice;
   stopDetail=()=>{scope.abort();stopFrames?.();stopVoice?.();};
@@ -254,6 +260,31 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
    keySelect.addEventListener('change',()=>{laneId=null;draw();},{signal:scope.signal});
    draw();
   }
+ }
+ function confirmDelete(row){
+  const modal=el('dialog',undefined,'actor-frame-picker');modal.setAttribute('aria-label','Actor 삭제 요청');
+  const cancel=button('취소'),apply=button('삭제 요청 보내기'),status=el('p',undefined,'meta');
+  status.setAttribute('role','status');
+  modal.append(el('h3',row.settings.name+' 삭제 요청'),el('p','이 Actor만 삭제 요청합니다. 연결된 NPC, 프레임, 음성은 남습니다. 스토리가 사용 중인 Actor는 삭제할 수 없어요.'),status,cancel,apply);
+  doc.body.append(modal);modal.showModal();
+  const stop=()=>modal.close();
+  signal.addEventListener('abort',stop,{once:true});
+  modal.addEventListener('close',()=>{signal.removeEventListener('abort',stop);modal.remove();},{once:true});
+  modal.addEventListener('cancel',event=>{if(apply.disabled)event.preventDefault();});
+  cancel.addEventListener('click',stop);
+  apply.addEventListener('click',async()=>{
+   apply.disabled=true;cancel.disabled=true;
+   try{
+    await deleteActor(row);
+    if(signal.aborted)return;
+    message.textContent='Actor 삭제 요청을 접수했어요. 처리가 끝나면 목록을 새로고침해 주세요.';
+    modal.close();
+   }catch{
+    if(signal.aborted)return;
+    status.textContent='삭제 요청을 접수하지 못했어요. 다시 시도해 주세요.';
+    apply.disabled=false;cancel.disabled=false;
+   }
+  });
  }
  async function loadActors(){
   try{const index=await request(actorUrl);if(!Array.isArray(index.actors))throw Error('ACTOR_READ_INVALID');published=index.actors.filter(validActorRecord);listError=false;}
