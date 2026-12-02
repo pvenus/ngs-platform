@@ -1072,7 +1072,7 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
    surface.append(node('h4','','실제 발화 대사'),node('blockquote','',row.spokenText));
    if(row.direction)surface.append(node('h4','','원본 감정·상황 지시'),node('p','meta',row.direction));
    if(typeof row.cue==='string'&&row.cue.trim())surface.append(node('h4','','실제 합성에 사용된 입력'),
-    node('blockquote','','['+row.cue+'] '+row.spokenText));
+    node('blockquote','',row.performanceText??'['+row.cue+'] '+row.spokenText));
   }
   if(kind==='tts'&&row.performanceRequest)surface.append(node('h4','','별도 연기 요청 사항'),node('p','meta',row.performanceRequest));
   const pin=kind==='bgm'&&allowSeparation&&submit?audioSeparationSource(row):null;

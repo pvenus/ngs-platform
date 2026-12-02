@@ -243,6 +243,13 @@ export function audioTtsVoiceSummary(meta,id){
    record={...(meta.performanceRequest?{performanceRequest:meta.performanceRequest}:{}),actorId:meta.actorId,story:meta.story,lineId:meta.lineId,lineTextSha256:meta.lineTextSha256,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
   }
  }
+ if(!voice&&(Object.hasOwn(meta,'performanceText')||Object.hasOwn(meta,'guideSha256'))){
+  const tag=/\[([A-Za-z]+(?:[ -][A-Za-z]+){0,3})\] /gu, input=meta.performanceText;
+  if(!bounded(input,3400)||!hash(meta.guideSha256))return null;
+  const tags=[...input.matchAll(tag)].map(m=>m[1]);
+  if(tags.length<1||tags.length>4||tags.some(t=>t.length>32)||tags[0]!==meta.cue||input.replace(tag,'')!==meta.spokenText)return null;
+  record={...record,performanceText:input,guideSha256:meta.guideSha256};
+ }
  return {id,title:meta.title,npcId:meta.npcId,ttsKind:meta.ttsKind,...record,sha256:a.sha256,bytes:a.bytes,
   durationSeconds:a.durationSeconds,generatedAt:meta.generatedAt,
   url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',kind:'tts',id,sha256:a.sha256})};
