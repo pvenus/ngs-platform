@@ -740,7 +740,7 @@ function ttsVoiceCreate({detail,signal,submit,status,onAccepted,request,unavaila
  if(add.disabled){add.title=unavailableReason??'TTS 생성 기능이 준비되지 않았습니다.';return add;}
  let opened=null;
  add.addEventListener('click',async()=>{
-  if(opened||signal.aborted)return;
+  if(opened?.open||signal.aborted)return;
   const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta'),
    actors=node('select'),label=node('input'),intent=node('textarea'),
    create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
@@ -752,7 +752,7 @@ function ttsVoiceCreate({detail,signal,submit,status,onAccepted,request,unavaila
    node('p','meta','선택한 Actor에 연결된 NPC의 최신 기획을 기본으로 읽습니다. 아래는 공통 시작 대본입니다. 생성할 때 Codex가 연기 지시를 붙이고 대사를 다듬을 수 있습니다.'),
    node('blockquote','',ttsVoiceSample),notice,create,close);
   dialog.append(form);detail.append(dialog);dialog.showModal();
-  dialog.addEventListener('close',()=>{opened=null;dialog.remove();},{once:true});
+  dialog.addEventListener('close',()=>{if(opened===dialog)opened=null;dialog.remove();},{once:true});
   close.addEventListener('click',()=>dialog.close(),{signal});
   let rows=[];
   const intake=createAudioIntake(submit,{requestType:ttsVoiceType});
@@ -786,7 +786,7 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
  const add=node('button','prop-control','대사 음성 생성');add.type='button';add.disabled=typeof submit!=='function';
  let opened;
  add.addEventListener('click',async()=>{
-  if(opened||signal.aborted)return;
+  if(opened?.open||signal.aborted)return;
   const dialog=opened=node('dialog','prop-workspace-dialog'),form=node('form'),notice=node('p','meta');
   const actor=node('select'),story=node('select'),line=node('select'),speech=node('blockquote'),direction=node('p','meta'),
    send=node('button','prop-control','대사 음성 요청'),close=node('button','prop-control','닫기');
@@ -803,7 +803,7 @@ function ttsDialogueCreate({detail,signal,request,submit,status,onAccepted}){
    node('h4','','실제로 발화할 대사'),speech,node('h4','','감정·상황·연기 지시'),direction,
    node('p','meta','스토리 조립에 연결된 액터와 대사를 선택하세요. Codex가 스토리 전문과 선택한 대사·지문을 참고해 감정과 말투를 정리해요. 실제 대사는 바꾸지 않습니다.'),notice,send,close);
   dialog.append(form);detail.append(dialog);dialog.showModal();
-  dialog.addEventListener('close',()=>{opened=null;dialog.remove();},{once:true});
+  dialog.addEventListener('close',()=>{if(opened===dialog)opened=null;dialog.remove();},{once:true});
   close.addEventListener('click',()=>dialog.close(),{signal});
   const intake=createAudioIntake(submit,{requestType:ttsDialogueType});
   let actors=[],stories=[],record,sha256,sequence=0;
