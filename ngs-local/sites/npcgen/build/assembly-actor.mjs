@@ -225,6 +225,11 @@ export function assemblyPerspective(profile,position){
   y:offset(50-(position.y/10-actorHeight*50)*zoom)};
 }
 
+// Authored heights refer to the body; published Actor canvases include padding.
+export function assemblyActorPerspectiveHeight(value){
+ return value ? (value.actorHeight/.72*100)+'%' : null;
+}
+
 export function rearAvatar(doc){
  // Temporary silhouette used to evaluate depth, not a released Seojin asset.
  const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
@@ -263,8 +268,12 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
   scene.style.transform=value?'translate('+value.x+'%,'+value.y+'%) scale('+value.zoom+')':'';
   scene.dataset.perspective=value?'on':'off';
   marker.hidden=Boolean(profile&&!visible);
-  // The real frame already has QHD-relative dimensions; the shared camera transform scales it with the map.
-  if(player)return;
+  if(player){
+   const height=assemblyActorPerspectiveHeight(value);
+   if(height)marker.style.setProperty('--actor-resolved-height','calc('+height+' * var(--actor-display-scale,1))');
+   else marker.style.removeProperty('--actor-resolved-height');
+   return;
+  }
   if(!profile){delete marker.dataset.perspectiveAvatar;marker.style.height='';if(avatar?.parentNode===marker)avatar.remove();return;}
   marker.dataset.perspectiveAvatar='';marker.style.height=((value?.actorHeight??profile.far.actorHeight/1000)*100)+'%';
   avatar??=rearAvatar(doc);if(avatar.parentNode!==marker)marker.append(avatar);
