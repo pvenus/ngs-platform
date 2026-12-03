@@ -166,3 +166,19 @@ test('a replay reuses verified immutable files but refreshes manifests and drops
  assert.ok(revoked.includes(first));replay.dispose();
  assert.equal(revoked.length,serial);
 });
+
+test('map background preload fetches only retained PNG slots, rewrites both tracks, and reuses them on same-revision replay',async()=>{
+ const retainedMedia=new Map(),controller=new AbortController(),calls=[];
+ const frame=index=>({index,bytes:69,url:'/api/cinematic-workspace?projectId='+projectId+'&sequence='+clipId+'&frame='+index});
+ const setup=()=>({regions:[{src:p,loops:{pixel:{frames:[frame(0),frame(3),frame(10)]},spiritual:{frames:[frame(3)]}}}]});
+ const loader=()=>createAssemblyPlayPreload({signal:controller.signal,request:async()=>({}),retainedMedia,
+  fetchMedia:async url=>{calls.push(url);return body();},makeUrl:()=> 'blob:map-'+calls.length,revokeUrl:()=>{}});
+ const config=setup();await loader().readPlaybackMedia({active:{},projectId,config});
+ assert.deepEqual(calls.filter(x=>x.includes('frame')).map(x=>Number(new URL(x,'https://example.org').searchParams.get('frame'))).sort((a,b)=>a-b),[0,3,10]);
+ assert(config.regions[0].loops.pixel.frames.every(f=>f.url.startsWith('blob:')));
+ assert.equal(config.regions[0].loops.pixel.frames[1].url,config.regions[0].loops.spiritual.frames[0].url);
+ const reopen=setup();await loader().readPlaybackMedia({active:{},projectId,config:reopen});
+ assert.equal(calls.length,4);
+ assert.deepEqual(reopen.regions[0].loops,config.regions[0].loops);
+ controller.abort();
+});

@@ -95,7 +95,7 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
   if(!url)return url;
   const id=key(url),pathname=id.split('?')[0];
   if(!mediaPaths.has(pathname))throw Error('ASSEMBLY_PRELOAD_URL_INVALID');
-  if(!media.has(id))media.set(id,limit);
+  if(!media.has(id)||media.get(id)===null&&limit!==null)media.set(id,limit);
   return url;
  };
  const assetUrl=url=>{
@@ -145,7 +145,12 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
   };
   const audio=(pin,kind)=>pin&&register(q('/api/audio-workspace',projectId,{...(kind?{kind}:{}),...pin}));
   for(const item of [config,...reveals])if(item){
-   for(const region of item.regions??[])for(const field of ['src','pixelSrc','spiritSrc'])urlSlot(region,field);
+   for(const region of item.regions??[]){
+    for(const field of ['src','pixelSrc','spiritSrc'])urlSlot(region,field);
+    for(const track of Object.values(region.loops??{}))for(const frame of track.frames){
+     const url=frame.url;register(url,frame.bytes);updates.push(()=>{frame.url=assetUrl(url);});
+    }
+   }
    for(const field of ['art','spiritArt'])for(const k of Object.keys(item[field]??{}))urlSlot(item[field],k);
    for(const field of ['pixel','cinematic'])urlSlot(item.media?.[field],'url');
    for(const mark of [item.sprinkle,...(item.trail?.points??[]),item.trail?.epilogue])

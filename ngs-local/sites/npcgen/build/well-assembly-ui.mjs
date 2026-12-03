@@ -1,4 +1,5 @@
 import {createAssemblyPlayPreload,retryAssemblyRead,createAssemblyReplayMedia} from './assembly-play-preload.mjs';
+import {loadMapBackgroundTracks} from './background-playback.mjs';
 import {offeringCueSettled} from './assembly-offering-bowl.mjs';
 import {createAssemblySceneState} from './assembly-scene-state.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -871,10 +872,24 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     onCinematic:(value,pin)=>bgmRuntime?.setCinematic(value,pin)});
    }
    async function playMusic(){bgmRuntime=withMusic();await bgmRuntime?.ready;life.throwIfAborted();}
+   const backgroundTracks=new Map(),artById=new Map(art.map(a=>[a.backgroundId,a]));
+   // Resolve each bound manifest once before preload registers selected PNGs.
+   for(const region of latest.graph.regions){
+    if(!region.backgroundPlayback)continue;
+    try{backgroundTracks.set(region.id,await loadMapBackgroundTracks({region,asset:artById.get(region.backgroundId),projectId,request:playRequest,signal:life}));}
+    catch(cause){life.throwIfAborted();throw Object.assign(Error('MAP_BACKGROUND_ANIMATION_UNAVAILABLE',{cause}),{regionName:region.name});}
+   }
+   function applyBackgroundTracks(config){
+    for(const region of config.regions){
+     const tracks=backgroundTracks.get(region.id);
+     if(tracks)region.loops=structuredClone(tracks);
+    }
+    return config;
+   }
    const revealConfigs=await Promise.all(reveals.map(async puzzle=>{
     const pin=puzzle.bindings.spirit,{prop}=await pinnedRead(pin);
     const config=buildSpiritRehearsal(latest,art,puzzle.layout.spirit,puzzle.scale?.spirit??100,prop,pin,decorArt,puzzle.zOrder,pin.imageScalePercent);
-    return {...config,id:puzzle.id,onReveal:change=>{
+    return {...applyBackgroundTracks(config),id:puzzle.id,onReveal:change=>{
      detail.dispatchEvent(new CustomEvent('ngs:prop-changed',{bubbles:true,detail:{type:'prop.changed',assemblyId:active.assemblyId,
       presetId:puzzle.id,asset:pin,role:'spirit',regionId:puzzle.layout.spirit.regionId,...change}}));
      persisted.emit('puzzle.completed',puzzle.id);narrative?.completed(puzzle.id);
@@ -891,7 +906,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     setStatus(playStatus);return;
    }
    const config=buildWellRehearsal({map:latest,backgrounds:art,props,layout:original.layout,attachments:original.attachments,scale:original.scale,bindings:Object.fromEntries(Object.entries(original.bindings).map(([k,v])=>[k,v.propId])),pins:original.bindings,media,zOrder:original.zOrder,portalConditions:original.portalConditions});
-   config.manifestations=revealConfigs;config.makeRuntime=await prepareWellPuzzle(original.definition);
+   applyBackgroundTracks(config);config.manifestations=revealConfigs;config.makeRuntime=await prepareWellPuzzle(original.definition);
    await attachGroundRehearsal(config,original);if(signal.aborted)return;
    config.onPuzzleStepCompleted=completeStep;
    config.onTrailCompleted=point=>{
@@ -929,7 +944,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    }
    if(assemblyStoryFinished(active.storyFlow,checkpoint.story))finishStage();
    const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
-  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_DIALOGUE_PORTRAIT_MISSING'?((e.actorName||'등장인물')+'의 필수 대표 포트레이트를 찾을 수 없어요. 스토리에 연결한 Actor와 NPC 게시 상태를 확인해 주세요.'):e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message==='ASSEMBLY_INPUT_UNAVAILABLE'?e.stage+'을(를) 다시 조회했지만 읽지 못했어요'+(e.status?' (HTTP '+e.status+')':'')+'.':e.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE'?'재생 리소스가 커서 한 번에 메모리에 올리지 못했어요. 조립본의 연결 리소스를 확인해 주세요.':e.message.startsWith('ASSEMBLY_PRELOAD_')?'플레이 파일을 모두 받지 못했어요. 게시본의 연결 또는 네트워크를 확인하고 다시 시작해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
+  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_DIALOGUE_PORTRAIT_MISSING'?((e.actorName||'등장인물')+'의 필수 대표 포트레이트를 찾을 수 없어요. 스토리에 연결한 Actor와 NPC 게시 상태를 확인해 주세요.'):e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message==='MAP_BACKGROUND_ANIMATION_UNAVAILABLE'?((e.regionName??'맵')+'에 연결된 게시 배경 애니메이션을 읽지 못했어요. 맵 제작에서 현재 게시 연결을 확인해 주세요.'):e.message==='ASSEMBLY_INPUT_UNAVAILABLE'?e.stage+'을(를) 다시 조회했지만 읽지 못했어요'+(e.status?' (HTTP '+e.status+')':'')+'.':e.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE'?'재생 리소스가 커서 한 번에 메모리에 올리지 못했어요. 조립본의 연결 리소스를 확인해 주세요.':e.message.startsWith('ASSEMBLY_PRELOAD_')?'플레이 파일을 모두 받지 못했어요. 게시본의 연결 또는 네트워크를 확인하고 다시 시작해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
   finally{if(!signal.aborted){onPlayLoading?.(null);busy=false;refresh();}}
  }
  playMain.addEventListener('click',async()=>{

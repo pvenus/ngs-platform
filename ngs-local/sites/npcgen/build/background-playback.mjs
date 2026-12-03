@@ -1,5 +1,6 @@
 import {loadDecodedFrames,presentDecodedFrame} from './animation-frame-player.mjs';
-import {backgroundLoopFrame} from './cinematic-timeline.mjs';
+import {validCinematicSequenceResult} from './cinematic-sequence-contract.mjs';
+import {backgroundLoopFrame,validBackgroundLoopPlayback,isShortBackgroundLoop} from './cinematic-timeline.mjs';
 
 export const spiritSightFlag='seojin.spiritSight';
 export const backgroundTransitionSeconds=.55;
@@ -122,4 +123,76 @@ export function mountPlayableBackground(parent,{stills,loadPair,signal,onEnlarge
   }catch{if(!signal.aborted){published=Boolean(candidate);updateStatus();}}
  }
  return {setFlag,ready:loadPair?prepare():Promise.resolve()};
+}
+
+// Region metadata pins the published result; a newer or unrelated loop is
+// never silently substituted. Sampling stays on the original loop clock.
+export function mapBackgroundFrameIndices(count,percent=100){
+ if(!Number.isInteger(count)||count<1||!Number.isInteger(percent)||percent<1||percent>100)
+  throw Error('MAP_BACKGROUND_FRAME_RATIO_INVALID');
+ const keep=Math.min(count,Math.max(1,Math.round(count*percent/100)));
+ return Array.from({length:keep},(_,i)=>Math.floor(i*count/keep));
+}
+export function mapBackgroundFrameAt(milliseconds,track){
+ const time=Math.max(0,milliseconds);
+ const tick=track.native?Math.floor(time*track.fps/1000)%track.totalFrames:
+  backgroundLoopFrame(time*24/1000,track.totalFrames,track.totalFrames===8?6:3);
+ let i=track.frames.length-1;
+ if(!track.native||tick>=track.frames[0].index)
+  while(i>0&&track.frames[i].index>tick)i--;
+ return track.frames[i];
+}
+export function mapBackgroundVariantsForGroups(groups,asset){
+ const out={pixel:[],spiritual:[]};
+ for(const group of groups??[])for(const variant of Object.keys(out)){
+  const row=group.variants?.[variant];
+  if(row&&row.sourceSha256===asset?.variants?.[variant]?.sha256)out[variant].push(row);
+ }
+ return out;
+}
+export function mapBackgroundTrack(manifest,region,asset,variant,projectId,validate=validCinematicSequenceResult){
+ const pin=region.backgroundPlayback?.[variant],source=asset?.variants?.[variant]?.sha256;
+ if(!pin||!source||!validate(manifest)||manifest.officialRequestId!==pin||manifest.sourceSha256!==source||
+    manifest.group?.backgroundSha256!==region.imageSha256||manifest.group?.variant!==variant||
+    !validBackgroundLoopPlayback(manifest.playback))throw Error('MAP_BACKGROUND_ANIMATION_UNAVAILABLE');
+ const indices=mapBackgroundFrameIndices(manifest.frameCount,region.backgroundPlayback.framePercent);
+ return {fps:manifest.masterFps,native:isShortBackgroundLoop(manifest.playback),totalFrames:manifest.frameCount,
+  frames:indices.map(index=>({index,bytes:manifest.frames[index].bytes,sha256:manifest.frames[index].sha256,
+   url:'/api/cinematic-workspace?'+new URLSearchParams({projectId,sequence:pin,frame:String(index)})}))};
+}
+export async function loadMapBackgroundTracks({region,asset,projectId,request,signal}){
+ if(!region.backgroundPlayback)return {};
+ const found=await Promise.all(['pixel','spiritual'].map(async variant=>{
+  const sequence=region.backgroundPlayback[variant];
+  if(!sequence)return null;
+  signal?.throwIfAborted();
+  const {sequence:manifest}=await request('/api/cinematic-workspace?'+new URLSearchParams({projectId,sequence}),{signal});
+  signal?.throwIfAborted();
+  return [variant,mapBackgroundTrack(manifest,region,asset,variant,projectId)];
+ }));
+ return Object.fromEntries(found.filter(Boolean));
+}
+export function mountMapBackgroundLoop(image,{signal,epoch,paint=(img,url)=>{if(url)img.src=url;else img.removeAttribute('src');}}={}){
+ const win=image.ownerDocument.defaultView;
+ let raf,clock,active,fallback,last;
+ const stop=()=>{if(raf!==undefined)win.cancelAnimationFrame(raf);raf=undefined;};
+ function frame(now){
+  raf=undefined;
+  if(signal?.aborted||!image.isConnected||!active)return;
+  clock??=epoch??now;
+  const row=mapBackgroundFrameAt(now-clock,active);
+  show(row.url);
+  if(active.frames.length>1)raf=win.requestAnimationFrame(frame);
+ }
+ function show(url){if(url!==last){last=url;paint(image,url);}}
+ image.addEventListener('error',()=>{if(active&&last!==fallback){active=null;stop();show(fallback);}},{signal});
+ signal?.addEventListener('abort',stop,{once:true});
+ return (still,track)=>{
+  if(signal?.aborted)return;
+  if(still===fallback&&track===active&&(raf!==undefined||!active||active.frames.length===1))return;
+  stop();fallback=still;active=track;clock=undefined;
+  if(!track){show(still);return;}
+  show(track.frames[0].url);
+  if(track.frames.length>1)raf=win.requestAnimationFrame(frame);
+ };
 }

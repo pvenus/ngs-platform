@@ -1,6 +1,6 @@
 import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundVariantSchema,backgroundVariantVisible,backgroundAnimationSchema,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {backgroundIdFromRequest} from './map-contract.mjs';
-import {validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
+import {isShortBackgroundLoop,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 const root='cinematics/backgrounds',failure=(message,status)=>Object.assign(Error(message),{status});
@@ -103,10 +103,11 @@ export async function admitBackgroundReferences(p,payload){
  const row=await record(p,payload.backgroundSha256,catalog);
  if(!row||row.title.endsWith(suffix.draft))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
  if(payload.schemaVersion===backgroundAnimationSchema){
-  if(!modernBackground(row)||!backgroundVariantVisible(row))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+  const qhd=isShortBackgroundLoop(payload.playback);
+  if(!modernBackground(row)||!backgroundVariantVisible(row)||qhd&&!isBackgroundQhd(row.width,row.height))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
   for(const [variant,sha] of Object.entries(payload.references)){
    const linked=sha===row.sha256?row:await record(p,sha,catalog);
-   if(!modernBackground(linked)||linked.parentRequestId!==row.parentRequestId||linked.variant!==variant)
+   if(!modernBackground(linked)||linked.parentRequestId!==row.parentRequestId||linked.variant!==variant||qhd&&!isBackgroundQhd(linked.width,linked.height))
     throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
   }
   return;

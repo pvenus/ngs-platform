@@ -1,4 +1,4 @@
-import {MASTER_FPS,validCinematicPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
+import {MASTER_FPS,validCinematicPlayback,validBackgroundLoopPlayback,isShortBackgroundLoop} from './cinematic-timeline.mjs';
 import {cinematicId,cinematicHash,cinematicMotion} from './cinematic-contract.mjs';
 export const cinematicSequenceType='cinematic.sequence.generate';
 export const backgroundAnimationUpscaleType='background.animation.upscale', backgroundAnimationUpscaleSchema='ngs.background-animation-upscale.v1';
@@ -45,13 +45,14 @@ export function validCinematicSequenceResult(m){
  }
  const baseSize=n=>Number.isInteger(n)&&n>=128&&n<=512&&n%32===0;
  const u=m?.upscale;
+ const short=grouped&&isShortBackgroundLoop(m.playback);
  const compact=grouped&&m.playback?.durationFrames===84&&m.playback?.speedCurve?.[0]?.rate===1/6;
  const cinemaFrames=Number.isInteger(m?.frameCount)&&m.frameCount>=17&&m.frameCount<=81&&(m.frameCount-1)%4===0;
- const count=compact?8:grouped?45:m?.frameCount,reduced=compact&&m.group?.variant==='pixel';
+ const count=short?17:compact?8:grouped?45:m?.frameCount,reduced=(compact||short)&&m.group?.variant==='pixel';
  const hasCorrection=Object.hasOwn(u??{},'pixelCorrection'),c=u?.pixelCorrection;
  const derived=upscale&&!grouped;
  const final=Object.hasOwn(u??{},'finalGeometry'),output=u?.finalGeometry;
- const finalized=compact&&u?.sourceWidth===512&&u?.sourceHeight===288&&
+ const finalized=(compact||short)&&u?.sourceWidth===512&&u?.sourceHeight===288&&
   exact(output,['method','width','height'])&&output.method==='uniform-resize-v1'&&
   isBackgroundQhd(output.width,output.height)&&m.width===output.width&&m.height===output.height;
  const backgroundDerivative=grouped&&Object.hasOwn(u??{},'sourceSequenceId');
@@ -66,8 +67,8 @@ export function validCinematicSequenceResult(m){
   (final?finalized:m.width===u.sourceWidth*(reduced?1:2)&&m.height===u.sourceHeight*(reduced?1:2)):[m?.width,m?.height].every(baseSize);
  return exact(m,fields)&&(!grouped||validBackgroundAnimationGroup(m.group))&&
   m.schemaVersion===cinematicSequenceResultSchema&&m.projectId==='binari'&&cinematicId(m.officialRequestId)&&cinematicHash(m.sourceSha256)&&
-  dimensions&&(grouped?m.masterFps===MASTER_FPS:cinemaFrames&&[16,24].includes(m.masterFps))&&
-  (!compact||upscale)&&m.frameCount===count&&Array.isArray(m.frames)&&m.frames.length===m.frameCount&&
+  dimensions&&(grouped?m.masterFps===(short?16:MASTER_FPS):cinemaFrames&&[16,24].includes(m.masterFps))&&
+  (!(compact||short)||upscale)&&(!short||validBackgroundLoopPlayback(m.playback))&&m.frameCount===count&&Array.isArray(m.frames)&&m.frames.length===m.frameCount&&
   m.frames.every((f,i)=>exact(f,['index','sha256','bytes'])&&f.index===i&&cinematicHash(f.sha256)&&Number.isSafeInteger(f.bytes)&&f.bytes>=57&&f.bytes<=sequenceFrameByteLimit(m))&&
   m.frames.reduce((a,b)=>a+b.bytes,0)<=(upscale?128:64)*1024*1024&&validCinematicPlayback(m.playback);
 }
@@ -189,7 +190,8 @@ export const validBackgroundAnimation=p=>exact(p,['schemaVersion','projectId','b
  Object.entries(p.references).every(([variant,hash])=>(p.schemaVersion===backgroundAnimationSchema?['spiritual','pixel']:['cinematic','pixel']).includes(variant)&&cinematicHash(hash))&&
  new Set(Object.values(p.references)).size===Object.keys(p.references).length&&cinematicMotion(p.motionPrompt)&&
  p.motionPrompt.startsWith(backgroundLoopInstruction+' ')&&validBackgroundLoopPlayback(p.playback)&&
- (p.schemaVersion!==legacyBackgroundAnimationSchema||p.playback.durationFrames===264);
+ (p.schemaVersion!==legacyBackgroundAnimationSchema||p.playback.durationFrames===264)&&
+ (p.schemaVersion===backgroundAnimationSchema||!isShortBackgroundLoop(p.playback));
 export const validBackgroundAnimationGroup=g=>exact(g,['requestId','variant','backgroundSha256'])&&
  cinematicId(g.requestId)&&['cinematic','spiritual','pixel'].includes(g.variant)&&cinematicHash(g.backgroundSha256);
 export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,backgroundAnimationUpscaleType,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,cinematicSequencesRemoveType]);

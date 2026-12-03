@@ -1,3 +1,4 @@
+import {loadMapBackgroundTracks,mapBackgroundVariantsForGroups,mountMapBackgroundLoop} from './background-playback.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,mapUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -10,20 +11,31 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,fn,cls='prop-control')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
 const empty=()=>({title:'',regions:[],startRegionId:null,connections:[]});
-const mapTabs=[['start','시작 맵'],['links','이동 연결'],['colliders','충돌 영역'],['decorations','꾸미기'],['perspective','원근']];
+const mapTabs=[['start','시작 맵'],['links','이동 연결'],['colliders','충돌 영역'],['decorations','꾸미기'],['perspective','원근'],['background','배경 애니메이션']];
 const tabFields={start:['startRegionId','startPoint'],links:['regions','connections'],colliders:['colliders'],decorations:['decorations']};
 const tabTitle=tab=>mapTabs.find(([key])=>key===tab)?.[1];
 const sameRegionArt=(x,y)=>x?.backgroundId===y?.backgroundId&&x?.imageSha256===y?.imageSha256;
 export function projectMapTab(base,draft,tab){
  const graph={...base};
+ if(tab==='background'){
+  graph.regions=base.regions.map(row=>{
+   const edit=draft.regions.find(r=>r.id===row.id);
+   if(!sameRegionArt(row,edit))return row;
+   const {backgroundPlayback,...rest}=row;
+   return edit.backgroundPlayback?{...rest,backgroundPlayback:edit.backgroundPlayback}:rest;
+  });
+  return graph;
+ }
  if(tab==='perspective'||tab==='links'){
   const rows=tab==='perspective'?base.regions:draft.regions;
   const source=tab==='perspective'?draft.regions:base.regions;
-  graph.regions=rows.map(({perspective,...r})=>{
+  graph.regions=rows.map(({perspective,backgroundPlayback,...r})=>{
    const match=source.find(x=>x.id===r.id);
    const camera=sameRegionArt(r,match)?(Object.hasOwn(match,'perspective')?match.perspective:tab==='perspective'?perspective:undefined):
     tab==='perspective'?perspective:undefined;
-   return camera===undefined?r:{...r,perspective:camera};
+   const priorMotion=tab==='perspective'?backgroundPlayback:
+    sameRegionArt(r,match)?match.backgroundPlayback:undefined;
+   return {...r,...(camera===undefined?{}:{perspective:camera}),...(priorMotion?{backgroundPlayback:priorMotion}:{})};
   });
   if(tab==='links')graph.connections=draft.connections;
   return graph;
@@ -40,7 +52,7 @@ export const mapDraftKey=(project,id)=>'ngs-map-draft:v1:'+project+':'+(id??'new
 function rebasePortalDraft(base,draft,current){
  if(!base||!draft||!current||!['regions','connections'].every(k=>Array.isArray(base[k])&&Array.isArray(draft[k])&&Array.isArray(current[k])))return null;
  if(mapCanonical(base.regions)!==mapCanonical(draft.regions)||mapCanonical(base.regions)!==mapCanonical(current.regions)||
-    ['start','colliders','decorations','perspective'].some(k=>tabChanged(base,draft,k)))return null;
+    ['start','colliders','decorations','perspective','background'].some(k=>tabChanged(base,draft,k)))return null;
  const index=g=>new Map(g.connections.map(row=>[row.id,row]));
  const before=index(base),local=index(draft),merged=index(current);
  const eq=(a,b)=>a===undefined||b===undefined?a===b:mapCanonical(a)===mapCanonical(b);
@@ -235,7 +247,16 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  if(published)graph.title=published.graph.title;
  let tab=tabTitle(saved?.tab)?saved.tab:'start',submission=draft.done?null:saved?.submission??null;
  let collisionRegion=graph.startRegionId,collisionId=null,drawingCollider=false,newColliderShape='rect';
- let refreshAction=()=>{};
+ let refreshAction=()=>{},renderScope=new AbortController(),backgroundMode='pixel';
+ const catalogGroups=new Map(),tracksByPin=new Map();
+ function cached(cache,key,load){
+  if(!cache.has(key))cache.set(key,Promise.resolve().then(load).catch(e=>{cache.delete(key);throw e;}));
+  return cache.get(key);
+ }
+ const groupsFor=asset=>cached(catalogGroups,asset.sha256,()=>request('/api/background-workspace?'+q+'&groups='+asset.sha256,{signal})
+  .then(value=>mapBackgroundVariantsForGroups(value.groups,asset)));
+ const tracksFor=(row,asset)=>cached(tracksByPin,mapCanonical([row.imageSha256,row.backgroundPlayback]),()=>
+  loadMapBackgroundTracks({region:row,asset,projectId,request,signal}));
  let edgeId=graph.connections[0]?.id??null,active=graph.startRegionId,mode='edit',busy=false,returnRegion=null,setupExpanded=false,stopMovement=()=>{};
  if(draft.done){try{storage.removeItem(key);}catch{}}
  const aspectOf=r=>{const a=r&&assets.get(r.backgroundId);return a?.width>0&&a?.height>0?a.width/a.height:1;};
@@ -297,7 +318,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   }catch(e){bark.textContent=['MAP_REVISION_CONFLICT','FILE_UPDATE_REVISION_CONFLICT'].includes(e.message)?'다른 변경이 먼저 적용됐습니다. 새로고침해 확인해 주세요.':'정식 요청 접수를 확인하지 못했어요. 세션 초안은 그대로입니다.';}
   finally{busy=false;render();}
  }
- signal?.addEventListener('abort',()=>stopMovement(),{once:true});
+ signal?.addEventListener('abort',()=>{stopMovement();renderScope.abort();},{once:true});
  const warpGraph=()=>conflict&&published?published.graph:graph;
  const playable=()=>{const plan=warpGraph();return validMapGraph(plan)&&plan.connections.length>0&&plan.regions.every(imageAligned);};
  function startWarp(){
@@ -312,7 +333,8 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   bark.textContent='';render({focusPlay:true});
  }
  function render({focusPlay=false}={}){
-  stopMovement();stopMovement=()=>{};let mountPlay;
+  stopMovement();renderScope.abort();renderScope=new AbortController();const presentation=renderScope.signal;
+  stopMovement=()=>{};let mountPlay;
   const locked=busy||!!pending;refreshAction=()=>{};
 
   const head=el('div',undefined,'map-row');
@@ -341,7 +363,21 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   const marker=(box,r,cls,text)=>{
    const mark=el('span',text,cls);paintMarker(mark,r);box.append(mark);
   };
-  function preview(parent,r,{activate,aria}={}){
+  function useAnimation(img,r,variant,fallback){
+   const select=mountMapBackgroundLoop(img,{signal:presentation});
+   return showAnimation(select,r,variant,fallback);
+  }
+  function showAnimation(select,r,variant,fallback){
+   select(fallback);
+   const asset=assets.get(r?.backgroundId);
+   if(!asset||!r?.backgroundPlayback?.[variant])return;
+   return tracksFor(r,asset).then(tracks=>{
+    if(!presentation.aborted)select(fallback,tracks[variant]);
+   }).catch(()=>{
+    if(!presentation.aborted)bark.textContent='구역에 연결된 배경 애니메이션을 읽을 수 없어요. 게시된 결과를 확인하세요.';
+   });
+  }
+  function preview(parent,r,{activate,aria,animate=true,variant='pixel'}={}){
    const asset=imageAligned(r)?assets.get(r.backgroundId):null;
    if(!asset){parent.append(el('p',r?'연결된 배경 이미지가 없거나 버전이 다릅니다.':'구역을 선택하면 배경이 표시됩니다.','meta'));return null;}
    const box=el('div',undefined,'map-canvas'+(activate?' map-edit-canvas':''));
@@ -352,10 +388,11 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
     box.append(picture);
    }
    const img=el('img'),art=mapBackgroundArt(asset,r.imageSha256);
-   if(art?.normal)img.src=imageUrl(art.normal);
+   const visible=variant==='spiritual'?art?.spiritual:art?.normal;
+   if(visible)img.src=imageUrl(visible);
    else {img.style.visibility='hidden';box.style.aspectRatio=asset.width+'/'+asset.height;}
    img.alt=r.name;img.draggable=false;img.width=asset.width;img.height=asset.height;
-   picture.append(img);parent.append(box);return box;
+   picture.append(img);parent.append(box);if(animate&&visible)void useAnimation(img,r,variant,imageUrl(visible));return box;
   }
   function dragControl(control,box,initial,adjust,paint,commit){
    let gesture=null;
@@ -689,12 +726,12 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
     actions.append(duplicate,remove);roster.append(actions);
    }
    workspace.append(roster,mapPane);decoration.append(workspace);
-   const current=publishedRegion(decorRegion),box=preview(mapPane,current);
+   const current=publishedRegion(decorRegion),box=preview(mapPane,current,{variant:decorPreview?'spiritual':'pixel'});
    if(box){
     box.className+=' map-decoration-canvas';
     const img=box.querySelector('img'),back=assets.get(current.backgroundId);
     const art=mapBackgroundArt(back,current.imageSha256),visible=decorPreview?art?.spiritual:art?.normal;
-    if(visible){img.src=imageUrl(visible);img.style.visibility='';}
+    if(visible)img.style.visibility='';
     const markers=el('div',undefined,'map-decoration-layer');box.append(markers);
     const size={id:current.id,width:back.width,height:back.height};
     const paint=()=>{
@@ -832,6 +869,43 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    regionDetails.append(el('summary','구역 구성 · '+graph.regions.length+'개'),setup);
    regionDetails.ontoggle=()=>{setupExpanded=regionDetails.open;};
    if(tab==='start')sections.append(start);else if(tab==='links')sections.append(movement,regionDetails);else if(tab==='colliders')sections.append(collision);else if(tab==='decorations'){renderDecorations();sections.append(decoration);}
+   else if(tab==='background'){
+    const pane=card('구역별 배경 애니메이션'),selected=region(active);
+    const pick=setOptions(regionIds(),active);pick.onchange=()=>{active=pick.value;render();};
+    pane.append(label('편집할 구역',pick));
+    if(selected){
+     const asset=assets.get(selected.backgroundId),base=publishedRegion(active);
+     if(asset&&base&&sameRegionArt(selected,base)){
+      const edit=selected.backgroundPlayback??{framePercent:100,pixel:null,spiritual:null};
+      const ratio=el('input');ratio.setAttribute('aria-label','사용 프레임 (%)');ratio.type='number';ratio.min='1';ratio.max='100';ratio.step='1';ratio.value=String(edit.framePercent);
+      ratio.disabled=locked||!(edit.pixel||edit.spiritual);
+      const swap=button(backgroundMode==='pixel'?'영안 미리보기':'일반 시야 미리보기',()=>{
+       backgroundMode=backgroundMode==='pixel'?'spiritual':'pixel';render();
+      });
+      const status=el('p','게시된 배경 루프를 읽고 있어요.','meta');status.setAttribute('role','status');
+      const update=patch=>{
+       const next={...edit,...patch};
+       if(next.pixel||next.spiritual)selected.backgroundPlayback=next;else delete selected.backgroundPlayback;
+       changed();
+      };
+      ratio.onchange=()=>{if(ratio.checkValidity())update({framePercent:ratio.valueAsNumber});};
+      pane.append(label('사용 프레임 (%)',ratio),el('p','1–100%. 프레임만 고르게 줄이고 반복 길이는 유지합니다.','meta'),swap,status);
+      preview(pane,selected,{variant:backgroundMode});
+      groupsFor(asset).then(groups=>{
+       if(presentation.aborted)return;
+       status.textContent=groups.pixel.length||groups.spiritual.length?'이 배경에서 게시된 결과만 연결할 수 있어요.':'이 배경에 게시된 루프가 없어요.';
+       for(const variant of ['pixel','spiritual']){
+        const rows=groups[variant],current=edit[variant];
+        const ids=['',...rows.map(x=>x.id),...(current&&!rows.some(x=>x.id===current)?[current]:[])];
+        const choice=setOptions(ids,current,id=>id?(rows.some(x=>x.id===id)?'게시 루프 · '+id.slice(-10):'현재 연결 · 읽을 수 없음'):'연결 안 함');
+        choice.disabled=locked;choice.onchange=()=>update({[variant]:choice.value||null});
+        pane.insertBefore(label(variant==='pixel'?'일반 시야 루프':'영안 루프',choice),status);
+       }
+      }).catch(()=>{if(!presentation.aborted)status.textContent='게시된 배경 루프 목록을 읽을 수 없어요.';});
+     }else pane.append(el('p','배경을 이동 연결 탭에서 먼저 적용해 주세요.','meta'));
+    }
+    sections.append(pane);
+   }
    else{
     const pane=card('구역별 원근','map-perspective-card'),current=region(active);
     const pick=setOptions(regionIds(),active);pick.onchange=()=>{active=pick.value;render();};
@@ -979,7 +1053,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
         JSON.stringify(publishedRegion(current.id)?.perspective)!==JSON.stringify(current.perspective))){
       linked.value=current.backgroundId;bark.textContent='이 구역의 충돌, 꾸미기 또는 원근 초안을 먼저 적용하거나 지운 뒤 배경을 바꿔 주세요.';return;
      }
-     current.backgroundId=linked.value;current.imageSha256=bg.sha256;delete current.perspective;
+     current.backgroundId=linked.value;current.imageSha256=bg.sha256;delete current.perspective;delete current.backgroundPlayback;
      for(const e of graph.connections){if(e.from===current.id)e.hit=null;if(e.to===current.id)e.spawn=null;}
      changed();bark.textContent='새 배경에서 출입구와 도착점을 다시 지정해 주세요.'+
       (published&&(published.graph.colliders??[]).some(c=>c.regionId===current.id)?' 적용한 뒤 기존 충돌 영역도 새 배경에 맞는지 확인해 주세요.':'');
@@ -1102,7 +1176,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    const playRegion=id=>plan.regions.find(r=>r.id===id),playTitle=id=>playRegion(id)?.name??'구역 미선택';
    const heading=el('h4',(plan.regions.findIndex(r=>r.id===active)+1)+' / '+plan.regions.length+' · '+playTitle(active));view.append(heading);
    if(mode==='play'&&conflict&&published)view.append(el('p','게시 버전 '+published.revision+'로 플레이 중 · 이전 편집 초안은 그대로 남아 있어요.','meta'));
-   const box=preview(view,playRegion(active));
+   const box=preview(view,playRegion(active),{animate:false});
    if(box&&mode==='play'){
     const picture=box.querySelector('img'),overlay=el('div'),decorLayer=el('div',undefined,'map-decoration-layer'),pos=el('p',undefined,'map-position'),hint=el('p');
     overlay.style.cssText='position:absolute;inset:0;pointer-events:none';box.append(decorLayer,overlay);view.append(hint,pos);
@@ -1113,12 +1187,18 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
      const sight=button('서진 능력 · OFF',()=>{warpSight=!warpSight;sight.textContent='서진 능력 · '+(warpSight?'ON':'OFF');sight.setAttribute('aria-pressed',String(warpSight));show(active);box.focus({preventScroll:true});});
      sight.setAttribute('aria-pressed','false');head.append(sight);
     }
+    const presentLoop=mountMapBackgroundLoop(picture,{signal:presentation});
+    let viewVersion=0;
     const draw=({position})=>{pos.textContent='발 위치: '+Math.round(position.x)+', '+Math.round(position.y);};
     const show=(id,edge)=>{
      active=id;box.dataset.regionId=id;
      const r=playRegion(id),asset=assets.get(r.backgroundId);
      const art=mapBackgroundArt(asset,r.imageSha256),visible=warpSight?art?.spiritual:art?.normal;
-     if(visible)picture.src=imageUrl(visible);else picture.removeAttribute('src');
+     const version=++viewVersion,variant=warpSight?'spiritual':'pixel',still=visible?imageUrl(visible):null;
+     presentLoop(still);
+     if(visible&&r.backgroundPlayback?.[variant])void tracksFor(r,asset).then(tracks=>{
+      if(!presentation.aborted&&version===viewVersion)presentLoop(still,tracks[variant]);
+     }).catch(()=>{if(!presentation.aborted&&version===viewVersion)bark.textContent='연결된 배경 애니메이션을 읽을 수 없어요.';});
      picture.style.visibility=visible?'':'hidden';
      box.style.aspectRatio=visible?'':asset.width+'/'+asset.height;
      drawDecorArt(decorLayer,plan.decorations??[],r,warpSight);picture.alt=r.name;picture.width=asset.width;picture.height=asset.height;

@@ -114,3 +114,40 @@ test('common canvas presentation updates all pixels in one draw without clearing
  assert.deepEqual(calls,[[image,'copy',[0,0,16,8]]]);
  assert.equal(ctx.globalCompositeOperation,'source-over');
 });
+
+test('17 authored frames at 16fps loop forward; reducing frames does not change the cycle period',async()=>{
+ const {mapBackgroundFrameIndices,mapBackgroundFrameAt}=await import('../build/background-playback.mjs');
+ assert.deepEqual(mapBackgroundFrameIndices(17,100),Array.from({length:17},(_,i)=>i));
+ assert.deepEqual(mapBackgroundFrameIndices(17,30),[0,3,6,10,13]);
+ assert.deepEqual(mapBackgroundFrameIndices(17,1),[0]);
+ assert.throws(()=>mapBackgroundFrameIndices(17,101),/RATIO_INVALID/);
+ const track={native:true,fps:16,totalFrames:17,frames:mapBackgroundFrameIndices(17,30).map(index=>({index}))};
+ assert.deepEqual(Array.from({length:17},(_,i)=>mapBackgroundFrameAt(i*62.5,track).index),[0,0,0,3,3,3,6,6,6,6,10,10,10,13,13,13,13]);
+ assert.equal(mapBackgroundFrameAt(1062.499,track).index,13);
+ assert.equal(mapBackgroundFrameAt(1062.5,track).index,0);
+ assert.equal(mapBackgroundFrameAt(2125+62.5*7,track).index,6);
+});
+
+test('map playback admits only same-family exact 17/16 PNG results and declines wrong variants or unrelated frames',async()=>{
+ const {mapBackgroundTrack}=await import('../build/background-playback.mjs');
+ const {backgroundLoopPlayback}=await import('../build/cinematic-timeline.mjs');
+ const {validBackgroundAnimation,validCinematicSequenceResult}=await import('../build/cinematic-sequence-contract.mjs');
+ const sha='a'.repeat(64),pin='request.official.'+'b'.repeat(64),parent='request.official.'+'c'.repeat(64);
+ const playback=backgroundLoopPlayback(17),asset={variants:{spiritual:{sha256:'d'.repeat(64)},pixel:{sha256:sha}}};
+ const region={imageSha256:sha,backgroundPlayback:{pixel:pin,spiritual:null,framePercent:30}};
+ const manifest={schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:pin,sourceSha256:sha,
+  width:2560,height:1440,masterFps:16,frameCount:17,frames:Array.from({length:17},(_,index)=>({index,sha256:sha,bytes:69})),
+  playback,group:{requestId:parent,variant:'pixel',backgroundSha256:sha},
+  upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:288,finalGeometry:{method:'uniform-resize-v1',width:2560,height:1440},
+   pixelCorrection:{method:'reference-palette-v1',downscale:2,upscaledFramesSha256:sha}}};
+ assert.equal(validCinematicSequenceResult(manifest),true);
+ assert.equal(validCinematicSequenceResult({...manifest,masterFps:24}),false);
+ const track=mapBackgroundTrack(manifest,region,asset,'pixel','binari');
+ assert.deepEqual(track.frames.map(f=>f.index),[0,3,6,10,13]);
+ assert.match(track.frames[1].url,/frame=3$/u);
+ assert.throws(()=>mapBackgroundTrack({...manifest,sourceSha256:'e'.repeat(64)},region,asset,'pixel','binari'),/UNAVAILABLE/);
+ const payload={schemaVersion:'ngs.background-animation-workflow.v3',projectId:'binari',backgroundSha256:sha,
+  references:{pixel:sha},motionPrompt:'Continuous seamless ambient loop, static camera. Grass sways gently.',playback};
+ assert.equal(validBackgroundAnimation(payload),true);
+ assert.equal(validBackgroundAnimation({...payload,schemaVersion:'ngs.background-animation-workflow.v2'}),false);
+});

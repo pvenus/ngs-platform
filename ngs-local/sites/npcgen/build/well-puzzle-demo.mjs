@@ -1,5 +1,6 @@
 import {bowlStates,permitsAssemblyPortal,spiritPuzzleType} from './assembly-contract.mjs';
 import {createAssemblyOfferingBowl} from './assembly-offering-bowl.mjs';
+import {mountMapBackgroundLoop} from './background-playback.mjs';
 import {mountAssemblySpiritLens} from './assembly-spirit-lens.mjs';
 import {createAssemblySpiritTrail} from './assembly-spirit-trail.mjs';
 import {assemblySpriteBox,applyAssemblySpriteBox,decorationBox,paintDecoration,renderMapDecorations,paintPropDepth,puzzleZOrder} from './assembly-sprite-layout.mjs';
@@ -185,7 +186,8 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   label.append(jump);if(!useActor)root.append(label);root.append(route);
  }
  root.append(instructions,scene,controls,status);host.append(root);
- const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,decorations:Boolean(rehearsal.decorArt)}):null;
+ const backgroundEpoch=scene.ownerDocument.defaultView?.performance.now();
+ const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,epoch:backgroundEpoch,decorations:Boolean(rehearsal.decorArt)}):null;
  const makeRuntime=rehearsal?.makeRuntime??makeWellPuzzle;
  let runtime=makeRuntime(),selected=null,held=false,dragged=false,progress=0,lastTick,raf=null,pressing=false;
  const history=[];let restoring=true;
@@ -217,6 +219,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  function box(role,region){
   return assemblySpriteBox({role,layout:points,attachments:rehearsal.attachments,asset:rehearsal.artSizes?.[role],scale:rehearsal.scale,region});
  }
+ const showBackground=mountMapBackgroundLoop(bg,{signal,epoch:backgroundEpoch,paint:paintBackground});
  function paintSight(){
   scene.dataset.spirit=spirit?'on':'off';
   const repaint=(image,normal,alternate)=>{
@@ -229,8 +232,10 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   const region=rehearsal?.regions.find(r=>r.id===currentRegion);
   if(region){
    const pixel=region.pixelSrc??region.src;
-   repaint(bg,pixel,spiritLens?null:region.spiritSrc);
-   spiritLens?.update({enabled:spirit,alternate:region.spiritSrc!==pixel?region.spiritSrc:null});
+   const alt=spirit&&!spiritLens&&region.spiritSrc&&region.spiritSrc!==pixel;
+   showBackground(alt?region.spiritSrc:pixel,alt?region.loops?.spiritual:region.loops?.pixel);
+   bg.dataset.sightArt=alt?'spirit':'normal';
+   spiritLens?.update({enabled:spirit,alternate:region.spiritSrc!==pixel?region.spiritSrc:null,track:region.loops?.spiritual});
   }
   if(rehearsal?.decorArt){
    const placements=rehearsal.graph?.decorations??[];
@@ -509,7 +514,9 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  scene.tabIndex=0;scene.setAttribute('aria-label','영물 현현 플레이');
  story.setAttribute('role','status');if(!rehearsal)story.textContent='서진 능력을 켜고 F로 상호작용한 뒤, 능력을 꺼서 결과를 확인하세요.';
  if(rehearsal){scene.classList.add('well-demo-map','prop-depth-scene');regionArt.alt='';regionArt.draggable=false;regionArt.addEventListener('error',()=>{regionArt.hidden=true;});scene.append(regionArt,decor);}
- const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,decorations:Boolean(rehearsal.decorArt)}):null;
+ const backgroundEpoch=scene.ownerDocument.defaultView?.performance.now();
+ const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,epoch:backgroundEpoch,decorations:Boolean(rehearsal.decorArt)}):null;
+ const showBackground=mountMapBackgroundLoop(regionArt,{signal,epoch:backgroundEpoch,paint:paintBackground});
  const point=rehearsal?.point??{regionId:'test',x:50,y:56};
  const layers=spiritManifestationLayer(scene,rehearsal?.manifestations??[{...rehearsal,point}],rehearsal?.regions??[]);
  let sight=false,actor,storyPaused=false,regionId=rehearsal?.graph.startRegionId??'test';
@@ -520,9 +527,9 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
   if(region){
    const pixel=region.pixelSrc??region.src;
    const url=sight&&!spiritLens?region.spiritSrc??region.src:pixel;
-   paintBackground(regionArt,url);
+   showBackground(url,sight&&!spiritLens&&region.spiritSrc?region.loops?.spiritual:region.loops?.pixel);
    regionArt.dataset.sightArt=sight&&!spiritLens?'spirit':'normal';scene.style.aspectRatio=String(region.width/region.height);
-   spiritLens?.update({enabled:sight,alternate:region.spiritSrc!==pixel?region.spiritSrc:null});
+   spiritLens?.update({enabled:sight,alternate:region.spiritSrc!==pixel?region.spiritSrc:null,track:region.loops?.spiritual});
    if(rehearsal.decorArt){
     const placements=rehearsal.graph.decorations??[];
     renderMapDecorations(decor,placements,rehearsal.decorArt,region,sight&&!spiritLens,mapDecorPinKey);

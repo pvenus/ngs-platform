@@ -1,3 +1,5 @@
+import {mountMapBackgroundLoop} from './background-playback.mjs';
+
 // Presentation only: both world images occupy the same coordinates. The radius
 // is calculated in CSS pixels before camera zoom, so projection keeps it round.
 export function assemblySpiritLensFrame(world,body,viewport,layoutHeight){
@@ -10,7 +12,7 @@ export function assemblySpiritLensFrame(world,body,viewport,layoutHeight){
  };
 }
 
-export function mountAssemblySpiritLens(scene,{signal,decorations=false}={}){
+export function mountAssemblySpiritLens(scene,{signal,epoch,decorations=false}={}){
  const doc=scene.ownerDocument;
  const bg=doc.createElement('img');
  bg.className='well-demo-map-bg assembly-spirit-lens';
@@ -26,6 +28,7 @@ export function mountAssemblySpiritLens(scene,{signal,decorations=false}={}){
  const pixel=scene.querySelector('.well-demo-map-bg');
  if(pixel)pixel.after(bg);else scene.prepend(bg);
  let active=false,url='',failedUrl='',actor=null,viewport=null,geometry='';
+ const present=mountMapBackgroundLoop(bg,{signal,epoch});
  const Resize=doc.defaultView?.ResizeObserver;
  const watch=Resize?new Resize(()=>paint()):null;
  watch?.observe(scene);
@@ -51,16 +54,16 @@ export function mountAssemblySpiritLens(scene,{signal,decorations=false}={}){
   bg.hidden=!url||url===failedUrl;
   if(overlay)overlay.hidden=false;
  }
- function update({enabled,alternate}){
+ function update({enabled,alternate,track}){
   active=Boolean(enabled);
   const next=alternate||'';
   if(next!==url){
    url=next;failedUrl='';
-   if(url)bg.src=url;else bg.removeAttribute('src');
   }
+  present(url,active&&url?track:null);
   paint();
  }
- bg.addEventListener('error',()=>{failedUrl=url;bg.hidden=true;},{signal});
+ bg.addEventListener('error',()=>{if(bg.getAttribute('src')===url){failedUrl=url;bg.hidden=true;}},{signal});
  signal?.addEventListener('abort',()=>{watch?.disconnect();clear();},{once:true});
  return {update,paint,decorations:overlay};
 }
