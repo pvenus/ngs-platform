@@ -96,8 +96,10 @@ export function validAssemblyRequest(p,type){
  return mapFields(p,['schemaVersion','projectId','assemblyId','expectedRevision','puzzles'])&&p.schemaVersion==='ngs.assembly-update.v1'&&
   officialId(p.assemblyId)&&propRevision(p.expectedRevision)&&puzzleList(p.puzzles);
 }
+export const validAssemblyBgm=v=>v===null||mapFields(v,['id','sha256'])&&typeof v.id==='string'&&
+ /^(?:request\.official|audio\.import)\.[a-f0-9]{64}$/u.test(v.id)&&propSha(v.sha256);
 export function validAssemblyState(p){
- return mapFields(p,['schemaVersion','projectId','assemblyId','revision','updatedAt','officialRequestId','title','map','puzzles',...(Object.hasOwn(p??{},'storyFlow')?['storyFlow']:[])])&&(!Object.hasOwn(p??{},'storyFlow')||validStoryFlow(p.storyFlow))&&
+ return mapFields(p,['schemaVersion','projectId','assemblyId','revision','updatedAt','officialRequestId','title','map','puzzles',...(Object.hasOwn(p??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(p??{},'bgm')?['bgm']:[])])&&(!Object.hasOwn(p??{},'bgm')||validAssemblyBgm(p.bgm))&&(!Object.hasOwn(p??{},'storyFlow')||validStoryFlow(p.storyFlow))&&
   p.schemaVersion==='ngs.assembly.v1'&&p.projectId==='binari'&&officialId(p.assemblyId)&&officialId(p.officialRequestId)&&
   propRevision(p.revision)&&Number.isSafeInteger(p.updatedAt)&&p.updatedAt>=0&&mapText(p.title,100)&&
   mapFields(p.map,['mapId','revision','officialRequestId'])&&officialId(p.map.mapId)&&propRevision(p.map.revision)&&officialId(p.map.officialRequestId)&&puzzleList(p.puzzles);

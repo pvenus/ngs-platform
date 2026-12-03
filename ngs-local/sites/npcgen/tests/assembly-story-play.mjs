@@ -53,3 +53,33 @@ test('gameplay never turns synopsis or missing cinematic direction into narratio
  assert.deepEqual(storyPlayBeats(story,[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line','shot']);
  assert.deepEqual(storyPlayBeats({...story,bindings:{...story.bindings,cinematics:[]}},[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line']);
 });
+
+test('gameplay BGM loops, pauses in a cut and resumes from the same position',async()=>{
+ const {mountAssemblyBgm}=await import('../build/assembly-story-play.mjs');
+ const {validAssemblyBgm}=await import('../build/assembly-contract.mjs');
+ const pin={id:oid('e'),sha256:sha};
+ assert.equal(validAssemblyBgm(pin),true);
+ assert.equal(validAssemblyBgm({id:'../../a',sha256:sha}),false);
+ const calls=[];
+ class Node extends EventTarget{
+  setAttribute(k,v){this[k]=v;} removeAttribute(k){delete this[k];}
+  append(...children){this.children=children;} remove(){this.removed=true;}
+ }
+ const scope=new AbortController(),host=new Node();
+ host.ownerDocument={createElement:()=>new Node()};
+ const audio=Object.assign(new Node(),{
+  paused:true,currentTime:12.75,
+  play(){this.paused=false;calls.push('play');return Promise.resolve();},
+  pause(){this.paused=true;calls.push('pause');},
+  load(){calls.push('release');},
+ });
+ const music=mountAssemblyBgm({pin,projectId:'binari',signal:scope.signal,host,createAudio:()=>audio});
+ assert.equal(audio.loop,true);
+ assert.match(audio.src,/^\/api\/audio-workspace\?projectId=binari&id=request\.official\./);
+ assert.deepEqual(calls,['play']);
+ music.setCinematic(true);music.setCinematic(true);assert.equal(audio.paused,true);
+ music.setCinematic(false);assert.equal(audio.paused,false);assert.equal(audio.currentTime,12.75);
+ host.children[0].dispatchEvent(new Event('click'));
+ music.setCinematic(true);music.setCinematic(false);assert.equal(audio.paused,true);
+ scope.abort();assert.ok(!audio.src);assert.equal(calls.at(-1),'release');
+});

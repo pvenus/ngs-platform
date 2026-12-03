@@ -15,6 +15,7 @@ test('Story UI queues a free-standing draft, edits speech separately from presen
  const html=`<!doctype html><meta charset="utf-8"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
  <script type="module">
  import {sha256Hex} from '/browser-sha256.mjs';
+ import {mountAssemblyStoryEditor} from '/assembly-story-play.mjs';
  import {mountStoryWorkspace} from '/story-workspace-ui.mjs';
  const get=id=>document.getElementById(id),check=(ok,label)=>{if(!ok)throw Error(label);};
  const wait=async f=>{for(let i=0;i<60;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
@@ -87,6 +88,20 @@ test('Story UI queues a free-standing draft, edits speech separately from presen
   check(await wait(()=>sent.length===6&&!dialog()),'revision was not submitted');
   check(sent[5].requestType==='story.revise'&&sent[5].payload.storyId===id&&sent[5].payload.expectedRevision===2&&
    sent[5].payload.cast[0].npcId==='npc.seojin'&&!sent[5].payload.script,'revision did not preserve pin and distinct model request');
+  const assembly=document.createElement('section');document.body.append(assembly);
+  const bgmId='request.official.'+'f'.repeat(64);
+  await mountAssemblyStoryEditor({parent:assembly,projectId:'binari',signal:handle.signal,
+   assembly:{assemblyId:actorId,officialRequestId:actorId,revision:1,title:'조립',map:{mapId:id},puzzles:[]},
+   request:async path=>path.startsWith('/api/story-workspace')?{stories:[]}:
+    path.startsWith('/api/map-workspace')?{map:{graph:{regions:[]}}}:
+    {results:[{title:'탐색곡',url:'/api/audio-workspace?projectId=binari&id='+bgmId+'&sha256='+sha,durationSeconds:60}]},
+   submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
+  const bgm=assembly.querySelector('label select');
+  check(await wait(()=>bgm.options.length===2&&!bgm.disabled),'assembly BGM chooser missing');
+  set(bgm,bgmId+':'+sha,'change');click(assembly,'연결 적용');
+  check(await wait(()=>sent.length===7),'BGM update not submitted');
+  const picked=sent[6].payload.content;
+  check(picked.bgm.id===bgmId&&picked.bgm.sha256===sha&&!Object.hasOwn(picked,'storyFlow'),'BGM did not preserve story trigger bindings');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
  </script>`;
