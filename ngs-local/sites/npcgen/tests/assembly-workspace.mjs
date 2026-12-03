@@ -58,3 +58,15 @@ test('canonical assembly catalog reads one verified head and rejects orphan fold
  files.set(path,Buffer.concat([raw,Buffer.from(' ')]));
  await assert.rejects(read(id),{status:503});
 });
+
+test('assembly-only outro is opted into by Local preview without relaxing the formal assembly contract',()=>{
+ const flow={storyId:id,storyRevision:1,storyOfficialId:id,finishAfterTriggerId:'finish',
+  triggers:[{id:'finish',kind:'puzzle.completed',targetId:'placed-water',fromBeatId:'puddle',toBeatId:'puddle'}]};
+ const clip={sequenceId:id,playbackRate:.6,fade:{inMs:500,outMs:500,overlap:true}};
+ const contents={...state,storyFlow:flow,outro:{clips:[clip],bgm:{id,sha256:'9'.repeat(64)},audioFadeMs:3000}};
+ assert.equal(validAssemblyState(contents,{localPreview:true}),true);
+ assert.equal(validAssemblyState(contents),false);
+ assert.equal(validAssemblyState({...contents,storyFlow:{...flow,finishAfterTriggerId:undefined}},{localPreview:true}),false);
+ for(const clips of [[clip,clip],[{...clip,playbackRate:.71}],[{...clip,fade:{...clip.fade,inMs:-1}}],[]])
+  assert.equal(validAssemblyState({...contents,outro:{...contents.outro,clips}},{localPreview:true}),false);
+});

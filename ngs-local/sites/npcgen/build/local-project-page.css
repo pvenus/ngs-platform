@@ -941,3 +941,11 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .assembly-ground-glyph[data-ground-visual="gate-puddle"] .echo{stroke:#c0ced8}
 .assembly-stage-complete{position:absolute;inset:38% 18% auto;z-index:13000;padding:1rem;text-align:center;background:#101014e8;color:#f5ecd8;border:1px solid #aa9679;border-radius:.5rem;pointer-events:none}
 .well-assembly-stage[data-stage-complete="true"]{position:relative}
+.assembly-outro{position:fixed;inset:0;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:#000;color:#fff7e9}
+.assembly-outro::backdrop{background:#000}
+.assembly-outro-screen{position:absolute;inset:0;background:#000}
+.assembly-outro-screen .assembly-story-cinema{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.assembly-outro-message{position:absolute;inset:44% 1rem auto;text-align:center;text-shadow:0 1px 5px #000}
+.assembly-outro-message:empty{display:none}
+.assembly-outro-exit{position:absolute;right:1rem;bottom:1rem}
+.assembly-outro-restart{position:absolute;left:1rem;bottom:1rem}

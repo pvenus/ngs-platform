@@ -587,7 +587,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     const valid=v=>{
      const {assembly,story}=v??{},flow=assembly?.storyFlow;
-     if(!validAssemblyState(assembly)||!validStoryRecord(story)||!flow||!base.storyFlow||
+     if(!validAssemblyState(assembly,{localPreview:true})||!validStoryRecord(story)||!flow||!base.storyFlow||
         assembly.assemblyId!==base.assemblyId||assembly.revision!==base.revision||
         assembly.officialRequestId!==base.officialRequestId||!same(assembly.map,base.map)||
         flow.storyId!==base.storyFlow.storyId||flow.storyRevision!==base.storyFlow.storyRevision||

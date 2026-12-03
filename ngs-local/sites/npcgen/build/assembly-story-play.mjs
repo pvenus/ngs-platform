@@ -76,7 +76,11 @@ export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host
  signal.addEventListener('abort',()=>{cutEpoch++;baseEpoch++;clearSpecial();release(audio);control.remove();status.remove();},{once:true});
  audio.src=q('/api/audio-workspace',projectId,pin);
  refresh();const ready=playBase();
- return {ready,setCinematic(active,linked){
+ return {ready,stopForOutro(){
+  const wasEnabled=enabled;
+  enabled=false;cutEpoch++;baseEpoch++;clearSpecial();audio.pause();control.disabled=true;refresh();
+  return wasEnabled;
+ },setCinematic(active,linked){
   const next=active&&linked&&validAssemblyBgm(linked)&&linked.sha256!==pin.sha256?linked:null;
   if(!next&&!special||next&&special?.pin.id===next.id&&special.pin.sha256===next.sha256)return;
   const epoch=++cutEpoch;
@@ -288,6 +292,9 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
 
 // Playback belongs to one published assembly run. Revisiting a region cannot
 // fire the same cue twice; puzzle completion stays latched during playback.
+export function assemblyStoryFinished(flow,checkpoint){
+ return Boolean(flow?.finishAfterTriggerId&&checkpoint?.index===flow.triggers.length&&!checkpoint.activeId);
+}
 export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false,{resume,onProgress}={}){
  const known=new Set(flow.triggers.map(t=>t.id));
  const pending=known.has(resume?.activeId)?resume.activeId:null;
