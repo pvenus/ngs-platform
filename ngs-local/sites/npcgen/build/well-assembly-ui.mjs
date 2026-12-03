@@ -499,6 +499,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   return out;
  }
  async function groundArt(row){
+  if(row.visual==='spirit-trace')return {...row,media:{size:{width:150,height:90}}};
   const {prop}=await pinnedRead(row.binding),media=prop.media;
   const pixel=media?.pixel,spirit=media?.spirit;
   if(pixel?.mediaType!=='image/png'||!imageSize(pixel)||!safeMedia(pixel.url))throw Error('ASSEMBLY_PROP_PIN_INACTIVE');
@@ -809,13 +810,13 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     life.addEventListener('abort',()=>music.remove(),{once:true});
     return mountAssemblyBgm({pin:active.bgm,projectId,signal:life,host:music});
    };
-   let bgmRuntime,cinematicNow=false;
+   let bgmRuntime;
    function bindStoryStage(context){
     narrative?.bindStage({...context,onCueError:setStatus,onCueComplete:cue=>{
      persisted.emit('story.completed',cue.id);context.onCueComplete?.(cue);
-    },onCinematic:value=>{cinematicNow=value;bgmRuntime?.setCinematic(value);}});
+    },onCinematic:(value,pin)=>bgmRuntime?.setCinematic(value,pin)});
    }
-   function playMusic(){bgmRuntime=withMusic();bgmRuntime?.setCinematic(cinematicNow);}
+   async function playMusic(){bgmRuntime=withMusic();await bgmRuntime?.ready;life.throwIfAborted();}
    const revealConfigs=await Promise.all(reveals.map(async puzzle=>{
     const pin=puzzle.bindings.spirit,{prop}=await pinnedRead(pin);
     const config=buildSpiritRehearsal(latest,art,puzzle.layout.spirit,puzzle.scale?.spirit??100,prop,pin,decorArt,puzzle.zOrder,pin.imageScalePercent);
@@ -831,8 +832,8 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    if(!original){
     const config={...revealConfigs[0],manifestations:revealConfigs,onPlayerMove:move,player,bindStoryStage};
     card.classList.add('well-assembly-playing');playHeading();
-    mountSpiritManifestation(stage,{signal:run.signal,rehearsal:config});
-    playMusic();setStatus(playStatus);return;
+    await playMusic();mountSpiritManifestation(stage,{signal:run.signal,rehearsal:config});
+    setStatus(playStatus);return;
    }
    const config=buildWellRehearsal({map:latest,backgrounds:art,props,layout:original.layout,attachments:original.attachments,scale:original.scale,bindings:Object.fromEntries(Object.entries(original.bindings).map(([k,v])=>[k,v.propId])),pins:original.bindings,media,zOrder:original.zOrder,portalConditions:original.portalConditions});
    config.manifestations=revealConfigs;config.makeRuntime=await prepareWellPuzzle(original.definition);
@@ -858,8 +859,8 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{detail:event,bubbles:true}));
    };
    card.classList.add('well-assembly-playing');playHeading();
-   mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal:config});
-   playMusic();setStatus(playStatus);
+   await playMusic();mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal:config});
+   setStatus(playStatus);
    const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
   }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
   finally{if(!signal.aborted){busy=false;refresh();}}

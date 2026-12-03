@@ -54,7 +54,7 @@ test('gameplay never turns synopsis or missing cinematic direction into narratio
  assert.deepEqual(storyPlayBeats({...story,bindings:{...story.bindings,cinematics:[]}},[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line']);
 });
 
-test('gameplay BGM loops, pauses in a cut and resumes from the same position',async()=>{
+test('unscored cuts retain the base BGM; dedicated music switches only after playback starts',async()=>{
  const {mountAssemblyBgm}=await import('../build/assembly-story-play.mjs');
  const {validAssemblyBgm}=await import('../build/assembly-contract.mjs');
  const pin={id:oid('e'),sha256:sha};
@@ -67,17 +67,25 @@ test('gameplay BGM loops, pauses in a cut and resumes from the same position',as
  }
  const scope=new AbortController(),host=new Node();
  host.ownerDocument={createElement:()=>new Node()};
- const audio=Object.assign(new Node(),{
+ const makeAudio=()=>Object.assign(new Node(),{
   paused:true,currentTime:12.75,
   play(){this.paused=false;calls.push('play');return Promise.resolve();},
   pause(){this.paused=true;calls.push('pause');},
   load(){calls.push('release');},
  });
- const music=mountAssemblyBgm({pin,projectId:'binari',signal:scope.signal,host,createAudio:()=>audio});
+ const audio=makeAudio(),special=makeAudio();
+ const media=[audio,special];
+ const music=mountAssemblyBgm({pin,projectId:'binari',signal:scope.signal,host,createAudio:()=>media.shift()});
  assert.equal(audio.loop,true);
  assert.match(audio.src,/^\/api\/audio-workspace\?projectId=binari&id=request\.official\./);
  assert.deepEqual(calls,['play']);
- music.setCinematic(true);music.setCinematic(true);assert.equal(audio.paused,true);
+ assert.equal(await music.ready,true);
+ music.setCinematic(true);music.setCinematic(true);assert.equal(audio.paused,false);
+ assert.deepEqual(calls,['play']);
+ music.setCinematic(true,{id:oid('f'),sha256:'b'.repeat(64)});
+ assert.equal(audio.paused,false,'do not pause base until dedicated actually starts');
+ await new Promise(setImmediate);
+ assert.equal(special.paused,false);assert.equal(audio.paused,true);
  music.setCinematic(false);assert.equal(audio.paused,false);assert.equal(audio.currentTime,12.75);
  host.children[0].dispatchEvent(new Event('click'));
  music.setCinematic(true);music.setCinematic(false);assert.equal(audio.paused,true);

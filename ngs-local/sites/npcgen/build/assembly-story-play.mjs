@@ -39,26 +39,56 @@ export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host
  if(!pin||!validAssemblyBgm(pin)||signal.aborted)return null;
  const doc=host.ownerDocument,audio=createAudio(),control=doc.createElement('button'),status=doc.createElement('span');
  control.type='button';control.className='prop-control';status.className='meta';status.setAttribute('role','status');
- control.textContent='BGM 끄기';host.append(control,status);
- let cinematic=false,enabled=true,error=false,generation=0;
- const apply=()=>{
-  const token=++generation;
+ audio.hidden=true;audio.dataset&&(audio.dataset.assemblyMusic='base');host.append(control,status,audio);
+ let enabled=true,error=false,baseEpoch=0,special=null,cutEpoch=0;
+ const refresh=()=>{
   control.setAttribute('aria-pressed',String(enabled));control.textContent=enabled?'BGM 끄기':'BGM 켜기';
-  status.textContent=error?'BGM을 불러오지 못했어요.':cinematic&&enabled?'시네마틱 동안 BGM 일시 정지':'';
-  if(signal.aborted||cinematic||!enabled||error){audio.pause();return;}
-  Promise.resolve(audio.play()).catch(()=>{
-   if(generation!==token||signal.aborted)return;
-   enabled=false;control.setAttribute('aria-pressed','false');control.textContent='BGM 켜기';
-   status.textContent='자동 재생이 제한됐어요. BGM 켜기를 눌러 주세요.';
-  });
+  status.textContent=error?'BGM을 불러오지 못했어요.':special?.playing&&enabled?'시네마틱 전용 BGM 재생 중':'';
+ };
+ const play=media=>{try{return Promise.resolve(media.play()).then(()=>true,()=>false);}catch{return Promise.resolve(false);}};
+ const playBase=async()=>{
+  const epoch=++baseEpoch;
+  if(signal.aborted||!enabled||error||special?.playing)return false;
+  if(!audio.paused)return true;
+  const ok=await play(audio);
+  if(epoch===baseEpoch&&!signal.aborted&&!ok&&!error){
+   enabled=false;refresh();status.textContent='자동 재생이 제한됐어요. BGM 켜기를 눌러 주세요.';
+  }
+  return ok;
+ };
+ const release=media=>{media.pause();media.removeAttribute('src');media.load();media.remove();};
+ const clearSpecial=()=>{const prior=special;special=null;if(prior)release(prior.audio);};
+ const activateSpecial=async(current,epoch)=>{
+  if(!current||!enabled)return;
+  const ok=await play(current.audio);
+  if(signal.aborted||epoch!==cutEpoch||special!==current||!enabled)return;
+  if(!ok){clearSpecial();void playBase();refresh();return;}
+  current.playing=true;baseEpoch++;audio.pause();refresh();
  };
  audio.loop=true;audio.volume=.35;audio.preload='auto';
- audio.addEventListener('error',()=>{error=true;apply();control.disabled=true;},{signal});
- control.addEventListener('click',()=>{enabled=!enabled;apply();},{signal});
- signal.addEventListener('abort',()=>{generation++;audio.pause();audio.removeAttribute('src');audio.load();control.remove();status.remove();},{once:true});
+ audio.addEventListener('error',()=>{error=true;refresh();},{signal});
+ control.addEventListener('click',()=>{
+  enabled=!enabled;const epoch=++cutEpoch;baseEpoch++;
+  if(!enabled){audio.pause();if(special){special.playing=false;special.audio.pause();}}
+  else if(special){void playBase();void activateSpecial(special,epoch);}else void playBase();
+  refresh();
+ },{signal});
+ signal.addEventListener('abort',()=>{cutEpoch++;baseEpoch++;clearSpecial();release(audio);control.remove();status.remove();},{once:true});
  audio.src=q('/api/audio-workspace',projectId,pin);
- apply();
- return {setCinematic(value){if(cinematic!==value){cinematic=value;apply();}}};
+ refresh();const ready=playBase();
+ return {ready,setCinematic(active,linked){
+  const next=active&&linked&&validAssemblyBgm(linked)&&linked.sha256!==pin.sha256?linked:null;
+  if(!next&&!special||next&&special?.pin.id===next.id&&special.pin.sha256===next.sha256)return;
+  const epoch=++cutEpoch;
+  clearSpecial();void playBase();
+  if(!next){refresh();return;}
+  const media=createAudio();media.hidden=true;media.dataset&&(media.dataset.assemblyMusic='cinematic');
+  media.loop=true;media.volume=.35;media.preload='auto';
+  media.src=q('/api/audio-workspace',projectId,next);
+  const current=special={pin:next,audio:media,playing:false};host.appendChild?.(media);
+  media.addEventListener('error',()=>{if(special===current){cutEpoch++;clearSpecial();void playBase();refresh();}},{signal});
+  void activateSpecial(current,epoch);refresh();
+ }};
 }
 
 export const defaultAssemblyFade=Object.freeze({inMs:350,outMs:350,overlap:false});
@@ -131,7 +161,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
     if(i>=beats.length){reset();status.textContent='연출을 마쳤어요.';if(onComplete)onComplete();else start.focus();return;}
     const b=beats[i],layout=b.kind==='dialogue'?assemblyDialogueLayout(story.script.roles,b.roleId):'';
     onPlaybackBlocking?.(layout!=='gyeol');
-    onCinematic?.(b.kind==='cinematic');
+    onCinematic?.(b.kind==='cinematic',range?.cinematicBgm?.[b.id]);
     stage.hidden=false;status.textContent=(i+1)+' / '+beats.length+' · '+story.title;
     const go=()=>{if(!phase.aborted)void preview(i+1);};
     const manual=(hint='')=>{if(phase.aborted)return;if(hint)status.textContent+=' · '+hint;next.hidden=false;advanceCurrent=go;};

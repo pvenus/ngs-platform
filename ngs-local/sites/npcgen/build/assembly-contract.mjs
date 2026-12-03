@@ -99,9 +99,11 @@ const validSprinkle=v=>mapFields(v,['id','layout','binding'])&&sprinkleId(v.id)&
  mapFields(v.binding,['propId','revision','sha256'])&&validBindingPin(v.binding);
 const validSprinkleStep=v=>{
  const order=Object.hasOwn(v??{},'afterOfferingTriggerId'),sight=Object.hasOwn(v??{},'requiresSpiritSight');
- return mapFields(v,['id','layout','binding',...(order?['afterOfferingTriggerId']:[]),...(sight?['requiresSpiritSight']:[])])&&
+ const generated=v?.visual==='spirit-trace';
+ return mapFields(v,['id','layout',generated?'visual':'binding',...(order?['afterOfferingTriggerId']:[]),...(sight?['requiresSpiritSight']:[])])&&
   (!order||sprinkleId(v.afterOfferingTriggerId))&&(!sight||typeof v.requiresSpiritSight==='boolean')&&
-  validSprinkle({id:v.id,layout:v.layout,binding:v.binding});
+  (generated?v.requiresSpiritSight===true&&sprinkleId(v.id)&&mapFields(v.layout,['regionId','x','y'])&&regionId(v.layout.regionId)&&coordinate(v.layout,10,90):
+   validSprinkle({id:v.id,layout:v.layout,binding:v.binding}));
 };
 const validEpilogue=v=>mapFields(v,['id','layout','binding','afterTriggerId'])&&sprinkleId(v.afterTriggerId)&&
  validSprinkle({id:v.id,layout:v.layout,binding:v.binding});
@@ -198,6 +200,8 @@ export function validAssemblySceneStateLinks(puzzles,flow,graph=null){
     r.event!=='puzzle.completed'||completionIds.has(r.targetId))&&
   (!graph||config.waypoints.every(w=>graph.connections.some(portal=>portal.id===w.portalId)));
 }
+const validCutBgm=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length<=32&&
+ Object.entries(v).every(([beat,pin])=>label(beat)&&pin!==null&&validAssemblyBgm(pin));
 export function validStoryFlow(v){
  if(v===null)return true;
  const fields=(o,k)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===k.length&&k.every(x=>Object.hasOwn(o,x));
@@ -212,8 +216,9 @@ export function validStoryFlow(v){
  const seen=new Set();
  return v.triggers.every(t=>{
   const area=t?.kind==='area.enter';
-  const warp=Object.hasOwn(t??{},'warp'),lock=Object.hasOwn(t??{},'lockControls'),rate=Object.hasOwn(t??{},'playbackRate'),fades=Object.hasOwn(t??{},'cinematicFades');
-  if(!fields(t,['id','kind','targetId','fromBeatId','toBeatId',...(area?['area']:[]),...(warp?['warp']:[]),...(lock?['lockControls']:[]),...(rate?['playbackRate']:[]),...(fades?['cinematicFades']:[])])||
+  const warp=Object.hasOwn(t??{},'warp'),lock=Object.hasOwn(t??{},'lockControls'),rate=Object.hasOwn(t??{},'playbackRate'),fades=Object.hasOwn(t??{},'cinematicFades'),music=Object.hasOwn(t??{},'cinematicBgm');
+  if(!fields(t,['id','kind','targetId','fromBeatId','toBeatId',...(area?['area']:[]),...(warp?['warp']:[]),...(lock?['lockControls']:[]),...(rate?['playbackRate']:[]),...(fades?['cinematicFades']:[]),...(music?['cinematicBgm']:[])])||
+     music&&!validCutBgm(t.cinematicBgm)||
      fades&&!validFades(t.cinematicFades)||
      warp&&!validStoryWarp(t.warp)||lock&&typeof t.lockControls!=='boolean'||rate&&!validStoryPlaybackRate(t.playbackRate)||
      !['region.enter','area.enter','puzzle.completed'].includes(t.kind)||!['id','targetId','fromBeatId','toBeatId'].every(k=>key(t[k]))||seen.has(t.id)||

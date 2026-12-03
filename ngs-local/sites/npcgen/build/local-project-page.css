@@ -927,3 +927,7 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .assembly-story-inline:has(.assembly-story-stage[data-dialogue-anchor="actor"]) .prop-actions{top:12%;right:8%;bottom:auto}
 
 .assembly-warp-matte{position:absolute;inset:0;z-index:3;background:#000;opacity:0;pointer-events:none}
+
+.assembly-spirit-footmark svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 4px #9eece1)}
+.assembly-spirit-footmark .foot{fill:#8ae4d32b;stroke:#c4fff0;stroke-width:2.3;stroke-linecap:round}
+.assembly-spirit-footmark .echo{fill:none;stroke:#c4fff0c9;stroke-width:2;stroke-linecap:round;stroke-dasharray:7 5}

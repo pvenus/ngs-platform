@@ -99,7 +99,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  const epilogueAction=epilogue&&createConditionedPuzzleAction({
   allowed:()=>epilogueEnabled,completed:()=>{if(!restoring){currentSave();rehearsal.onPuzzleStepCompleted?.(epilogue.id);}}
  });
- const sprinkleArt=sprinkle?makeGroundArt():null,trailArt=trail?makeGroundArt():null,epilogueArt=epilogue?makeGroundArt():null;
+ const sprinkleArt=sprinkle?(sprinkle.visual==='spirit-trace'?makeSpiritTrace():makeGroundArt()):null,trailArt=trail?makeGroundArt():null,epilogueArt=epilogue?makeGroundArt():null;
  const syncGround=()=>{
   paintGround(sprinkleArt,sprinkleVisible()?sprinkle:null);
   paintGround(trailArt,trail?.active(currentRegion,spirit));
@@ -109,12 +109,25 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   const box=assemblySpriteBox({role:'table',layout:{altar:row.layout},asset:row.media?.size,region});
   return {...row.layout,...box};
  };
+ function makeSpiritTrace(){
+  const trace=el('span',null,'well-world-sprite assembly-ground-clue assembly-spirit-footmark');
+  trace.setAttribute('role','img');trace.setAttribute('aria-label','바닥에 남은 영혼 자국');trace.hidden=true;
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 150 90');svg.setAttribute('aria-hidden','true');
+  for(const [shape,style] of [
+   ['M72 68c-10-3-16-11-13-18 2-5 11-6 15-14 3-6 4-18 12-21 9-4 17 2 18 10 1 7-5 14-9 19-9 11-7 16-15 22-3 2-5 3-8 2Z','foot'],
+   ['M83 12c-2-8 5-12 9-6m7 3c4-6 10-2 9 3m5 0c5-4 10 1 5 6m3 1c6-2 8 3 4 6M37 61c-15-2-24-7-26-12m23 17c-8 8 5 13 27 15m34-2c24-3 39-10 43-19m-7-19c-6-5-12-7-23-9','echo']
+  ]){
+   const line=document.createElementNS(ns,'path');line.setAttribute('d',shape);line.setAttribute('class',style);svg.append(line);
+  }
+  trace.append(svg);paintPropDepth(trace,-10,'puzzle');scene.append(trace);return trace;
+ }
  function paintGround(image,row){
   if(!image)return;
   image.hidden=!row||row.layout.regionId!==currentRegion;
   if(image.hidden)return;
   const region=rehearsal.regions.find(r=>r.id===currentRegion),src=(spirit&&row.media.spirit)||row.media.pixel;
-  if(image.getAttribute('src')!==src)image.src=src;
+  if(src&&image.getAttribute('src')!==src)image.src=src;
   applyAssemblySpriteBox(image,groundPoint(row,region));
  }
  const addArt=(role,host)=>{const asset=rehearsal?.art?.[role];if(!asset)return null;
