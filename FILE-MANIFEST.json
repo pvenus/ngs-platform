@@ -1261,7 +1261,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 25882,
-      "sha256": "bc622ba5f1e9b10f33e154cbbbe95b4376a1d5493442571b40ff1e3bf77b0e68"
+      "sha256": "25029d63821e84d97cdba3ab172b7ca2672cb2608b0ab70730a93d97d2888180"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 18394,
@@ -1536,8 +1536,8 @@
       "sha256": "cf17ad80fb1501579b58d8834c6c27955eaf5d1a77708b0f4378c6d59f3bb668"
     },
     "ngs-local/sites/npcgen/tests/prop-workspace.mjs": {
-      "bytes": 37739,
-      "sha256": "b82bb9081bb51f29a1feeb0ec0b4a97c24a514635e6d254c3bf39383d552e9fb"
+      "bytes": 40907,
+      "sha256": "c9685599559f76ddef33afcde768bb5a0b14782e1e623d852fc3d493da94f486"
     },
     "ngs-local/sites/npcgen/build/prop-workspace-contract.mjs": {
       "bytes": 4526,

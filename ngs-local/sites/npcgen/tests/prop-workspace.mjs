@@ -535,3 +535,43 @@ test('indexed prop roster verifies exact pointer bytes without reading orphan fo
  files.set(key,Buffer.from(JSON.stringify({schemaVersion:'ngs.prop-folder-catalog.v1',itemIds:['../orphan'],entries:{'../orphan':{sha256:digest(raw)}}})));
  await assert.rejects(read('projectId=binari'),{status:503});
 });
+
+test('prop design preflight pins the canonical Filex layout and never masks a broken canonical layout',async()=>{
+ const prop='category.add.26710502f5713d99018b77a29384d5da',master='expression';
+ const canonicalPath='concept/meta/content.json',legacyPath='concept/metadata.json';
+ const markdown=Buffer.from('# 프랍 디자인 설계\n\n## 형태와 식별\n형태\n## 재료와 색\n색\n## 상태 사이의 일관성\n상태\n## 납품과 검수\n검수\n');
+ const json=value=>Buffer.from(JSON.stringify(value));
+ const parts=[['visualStyle','ngs.character-style-contract.v1'],['visualProhibitions','ngs.character-style-constraints.v1']];
+ const masterMarkdown=Buffer.from([
+  '<!-- ngs/category:'+JSON.stringify({id:master,title:'표현 기준',fieldIds:parts.map(([id])=>id)})+' -->',
+  ...parts.map(([id,schemaVersion])=>'<!-- ngs/field:'+JSON.stringify({id})+' -->\n```text\n'+JSON.stringify({schemaVersion})+'\n```'),
+ ].join('\n')+'\n');
+ const index=json({sectionIds:[master,prop],document:{hierarchy:{groups:[{id:'group.art-design',categoryIds:[master,prop]}]}},
+  _markdownSections:{[prop]:{mode:'authored',title:'프랍 디자인 설계',sha256:digest(markdown)},
+   [master]:{mode:'structured',title:'표현 기준',sha256:digest(masterMarkdown)}}});
+ const canonical=new Map([[canonicalPath,index],['concept/'+prop+'/content.md',markdown],['concept/'+master+'/content.md',masterMarkdown]]);
+ const legacy=new Map([[legacyPath,index],['concept/sections/'+prop+'/content.md',markdown],['concept/sections/'+master+'/content.md',masterMarkdown]]);
+ const openProject=(files,extra={})=>()=>({readBytes:async path=>files.get(path)??null,
+  head:async path=>files.has(path)?{sha256:digest(files.get(path))}:null,...extra});
+ const read=async(open)=> (await propWorkspaceRead({query:new URLSearchParams({projectId:'binari',view:'design'}),openProject:open,authorize:()=>{}})).json;
+ const masterParts=parts.map(([id,schemaVersion])=>{const text=JSON.stringify({schemaVersion});return {id,sha256:digest(text),text};});
+ const expected={designContextSha256:digest(json([['master-design',master,digest(json(masterParts))],['prop-design',prop,digest(markdown)]]))};
+ assert.deepEqual(await read(openProject(canonical)),expected);
+ assert.deepEqual(await read(openProject(legacy)),expected);
+
+ const both=new Map([...legacy,...canonical]);
+ const canonicalHeads=[];
+ assert.deepEqual(await read(openProject(both,{
+  head:async path=>{canonicalHeads.push(path);return {sha256:digest(both.get(path))};},
+ })),expected);
+ assert.deepEqual(canonicalHeads,['concept/'+prop+'/content.md','concept/'+master+'/content.md',canonicalPath]);
+ both.delete('concept/'+prop+'/content.md');
+ await assert.rejects(read(openProject(both)),{status:503,message:'PROP_DESIGN_REPLICA_UNAVAILABLE'});
+ both.set(canonicalPath,Buffer.from('{broken'));
+ await assert.rejects(read(openProject(both)),{status:503,message:'PROP_DESIGN_REPLICA_UNAVAILABLE'});
+
+ let discovery=0;
+ await assert.rejects(read(openProject(legacy,{readBytes:async path=>path===canonicalPath?
+   (++discovery===1?null:index):legacy.get(path)??null})),
+   {status:503,message:'PROP_DESIGN_REPLICA_UNAVAILABLE'});
+});
