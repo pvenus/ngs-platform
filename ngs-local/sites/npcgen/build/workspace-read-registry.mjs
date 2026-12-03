@@ -1,4 +1,8 @@
 /** All file-backed workspace audiences receive identical route contracts. */
+import {storyPath} from './story-contract.mjs';
+import {storyWorkspaceRead} from './story-workspace.mjs';
+import {actorPath} from './actor-contract.mjs';
+import {actorWorkspaceRead} from './actor-workspace.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
 import {assemblyWorkspaceRead} from './assembly-workspace.mjs';
 import {mapPath,mapWorkspaceRead} from './map-workspace.mjs';
@@ -23,6 +27,8 @@ export const workspaceReadRegistry=Object.freeze({
  [backgroundPath]:'background',
  [mapPath]:'map',
  [assemblyPath]:'assembly',
+ [actorPath]:'actor',
+ [storyPath]:'story',
 });
 const resourceGrants=Object.freeze({concept:'concept',npcs:'npcs','motion-presets':'npcs'});
 export function workspaceReadResource(view){
@@ -34,7 +40,7 @@ export function workspaceReadRoute(pathname){
 export async function dispatchWorkspaceRead({pathname,query,openProject,authorize,npcRead=npcWorkspaceRead,mediaCache=false}){
  const route=workspaceReadRoute(pathname);
  if(!route)return null;
- const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundWorkspaceRead:route==='map'?mapWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:npcRead;
+ const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundWorkspaceRead:route==='map'?mapWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
  if(typeof handler!=='function')throw Object.assign(Error('PROJECT_WORKSPACE_REPLICA_UNAVAILABLE'),{status:503});
  return handler({query,openProject,authorize,...(route==='npc'?{mediaCache}:{})});
 }

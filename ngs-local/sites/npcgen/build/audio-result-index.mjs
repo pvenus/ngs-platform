@@ -213,15 +213,44 @@ export function createAudioResultIndex(db){
 
 export function audioTtsVoiceSummary(meta,id){
  const a=meta?.audio,hash=v=>typeof v==='string'&&sha.test(v);
- if(!audioOfficialId.test(id)||meta?.schemaVersion!=='ngs.audio-tts-voice-result.v1'||meta.projectId!=='binari'||meta.kind!=='tts'||
-  meta.ttsKind!=='voice'||meta.officialRequestId!==id||meta.language!=='ko'||!sourceId.test(meta.npcId??'')||
-  !hash(meta.payloadSha256)||!hash(meta.planningSha256)||meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,'tts_voice_generate']))||
+ const voice=meta?.schemaVersion==='ngs.audio-tts-voice-result.v1'&&meta.ttsKind==='voice',
+       dialogue=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue'&&!Object.hasOwn(meta,'mode'),
+       direct=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue-direct'&&meta.mode==='direct';
+ if(!audioOfficialId.test(id)||!(voice||dialogue||direct)||meta.projectId!=='binari'||meta.kind!=='tts'||
+  meta.officialRequestId!==id||meta.language!=='ko'||!sourceId.test(meta.npcId??'')||
+  !hash(meta.payloadSha256)||meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,voice?'tts_voice_generate':'tts_dialogue_generate']))||
   !fits(meta.generatedAt,1,Number.MAX_SAFE_INTEGER)||typeof meta.title!=='string'||!meta.title.trim()||new TextEncoder().encode(meta.title).length>160||
-  typeof meta.referenceText!=='string'||!meta.referenceText.trim()||new TextEncoder().encode(meta.referenceText).length>3200||
   a?.path!=='audio.wav'||a.mimeType!=='audio/wav'||a.channels!==1||a.bitsPerSample!==16||
   !hash(a.sha256)||!fits(a.bytes,46,4*1024*1024)||!fits(a.sampleRate,8000,96000)||!fits(a.frames,1,60*a.sampleRate)||
   a.bytes!==44+a.frames*2||a.durationSeconds!==a.frames/a.sampleRate||a.durationSeconds<.25)return null;
- return {id,title:meta.title,npcId:meta.npcId,referenceText:meta.referenceText,sha256:a.sha256,bytes:a.bytes,
+ const bounded=(v,max)=>typeof v==='string'&&v.isWellFormed()&&v.trim()===v&&v.length>0&&new TextEncoder().encode(v).length<=max;
+ const pin=p=>p&&Object.keys(p).sort().join(',')==='id,sha256'&&audioOfficialId.test(p.id??'')&&hash(p.sha256);
+ let record;
+ if(voice){
+  if(!hash(meta.planningSha256)||!bounded(meta.referenceText,3200))return null;
+  record={referenceText:meta.referenceText};
+ }else{
+  if(!audioOfficialId.test(meta.actorId??'')||!pin(meta.voice)||!bounded(meta.spokenText,3200)||!bounded(meta.cue,96))return null;
+  if(direct){
+   if(['story','lineId','lineTextSha256'].some(key=>Object.hasOwn(meta,key))||
+      !/\p{Script=Hangul}/u.test(meta.spokenText)||/[\[\]\x00-\x1f\x7f]/u.test(meta.spokenText)||
+      !(meta.direction===''||bounded(meta.direction,3200)))return null;
+   record={actorId:meta.actorId,voice:meta.voice,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
+  }else{
+   if(!pin(meta.story)||!sourceId.test(meta.lineId??'')||!hash(meta.lineTextSha256)||
+      digest(meta.spokenText)!==meta.lineTextSha256||!bounded(meta.direction,12000))return null;
+   if(Object.hasOwn(meta,'performanceRequest')&&!bounded(meta.performanceRequest,3200))return null;
+   record={...(meta.performanceRequest?{performanceRequest:meta.performanceRequest}:{}),actorId:meta.actorId,story:meta.story,lineId:meta.lineId,lineTextSha256:meta.lineTextSha256,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
+  }
+ }
+ if(!voice&&(Object.hasOwn(meta,'performanceText')||Object.hasOwn(meta,'guideSha256'))){
+  const tag=/\[([A-Za-z]+(?:[ -][A-Za-z]+){0,3})\] /gu, input=meta.performanceText;
+  if(!bounded(input,3400)||!hash(meta.guideSha256))return null;
+  const tags=[...input.matchAll(tag)].map(m=>m[1]);
+  if(tags.length<1||tags.length>4||tags.some(t=>t.length>32)||tags[0]!==meta.cue||input.replace(tag,'')!==meta.spokenText)return null;
+  record={...record,performanceText:input,guideSha256:meta.guideSha256};
+ }
+ return {id,title:meta.title,npcId:meta.npcId,ttsKind:meta.ttsKind,...record,sha256:a.sha256,bytes:a.bytes,
   durationSeconds:a.durationSeconds,generatedAt:meta.generatedAt,
   url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',kind:'tts',id,sha256:a.sha256})};
 }

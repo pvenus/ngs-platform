@@ -28,6 +28,7 @@ function toolFor(path,site){
   const manifest=args=>({name:'ngs_viewer_manifest',args:{...args,...(canonical?{projectMeta:true}:{})}});
   if(layout==='folder-list'){
    if(route.searchParams.size===1+extra)return manifest({layout});
+   if(route.searchParams.size===3+extra&&route.searchParams.get('catalogScopes')==='3'&&route.searchParams.get('actorScopes')==='1')return manifest({layout,catalogScopes:3,actorScopes:true});
    if(route.searchParams.size===2+extra&&route.searchParams.get('catalogScopes')==='3')return manifest({layout,catalogScopes:3});
    if(route.searchParams.size===2+extra&&route.searchParams.get('catalogScopes')==='2')return manifest({layout,catalogScopes:2});
    if(route.searchParams.size===2+extra&&route.searchParams.get('catalogScopes')==='1')return manifest({layout,catalogScopes:true});

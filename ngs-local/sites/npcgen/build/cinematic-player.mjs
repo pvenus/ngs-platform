@@ -1,12 +1,12 @@
 import {loadDecodedFrames,presentDecodedFrame} from './animation-frame-player.mjs';
 import {MASTER_FPS,backgroundLoopFrame,validCinematicPlayback,compileCinematicTimeline,cinematicSpeedAt,cinematicStageRect} from './cinematic-timeline.mjs';
 
-export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequest,allowDownload=true}={}){
+export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequest,allowDownload=true,fps=MASTER_FPS}={}){
  const d=parent.ownerDocument,make=(tag,text)=>{const n=d.createElement(tag);if(text)n.textContent=text;return n;};
  const group=make('section'),legend=make('h4','시네마틱 카메라·프레임 곡선');
- const duration=make('input');duration.type='number';duration.step='any';duration.min=String(1/MASTER_FPS);duration.max='60';duration.value=String(initial.durationFrames/MASTER_FPS);
- const speeds=make('textarea');speeds.rows=4;speeds.value=initial.speedCurve.map(p=>[p.frame/MASTER_FPS,p.rate].join(', ')).join('\n');
- const cameras=make('textarea');cameras.rows=4;cameras.value=initial.cameraCurve.map(p=>[p.frame/MASTER_FPS,p.zoom,p.x,p.y].join(', ')).join('\n');
+ const duration=make('input');duration.type='number';duration.step='any';duration.min=String(1/fps);duration.max='60';duration.value=String(initial.durationFrames/fps);
+ const speeds=make('textarea');speeds.rows=4;speeds.value=initial.speedCurve.map(p=>[p.frame/fps,p.rate].join(', ')).join('\n');
+ const cameras=make('textarea');cameras.rows=4;cameras.value=initial.cameraCurve.map(p=>[p.frame/fps,p.zoom,p.x,p.y].join(', ')).join('\n');
  const label=(s,input)=>{const l=make('label',s);l.className='prop-form-field';l.append(input);return l;};
  const note=make('p','입력한 시점의 배속을 기준으로 그 사이를 부드럽게 가감속해요. 같은 배속을 두 시점에 적으면 그 구간은 일정하고, 둘 다 0이면 멈춰요.');
  const hint=make('p','');hint.setAttribute('role','status');
@@ -18,7 +18,7 @@ export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequ
  const upload=make('input');upload.type='file';upload.accept='.json,application/json';
  const publish=make('button','메타 수정 요청');publish.type='button';publish.className='prop-control prop-primary-control';publish.hidden=typeof onSaveRequest!=='function';
  let sending=false,sent=false,valid=true;
- const frameSec=raw=>Math.round(Number(raw)*MASTER_FPS);
+ const frameSec=raw=>Math.round(Number(raw)*fps);
  let current=structuredClone(initial);
 
  function plot(t){
@@ -59,12 +59,12 @@ export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequ
    valid=false;save.disabled=true;publish.disabled=true;hint.textContent='0초 키가 필요해요. 시간은 중복 없이 오름차순, 배속 0–4, 줌 1–3배, 중심 0–1로 입력해 주세요.';
    onValid(null);return;
   }
-  current=next;valid=true;save.disabled=false;publish.disabled=sending||sent;hint.textContent=(next.durationFrames/MASTER_FPS).toFixed(3)+'초 · 24fps';
+  current=next;valid=true;save.disabled=false;publish.disabled=sending||sent;hint.textContent=(next.durationFrames/fps).toFixed(3)+'초 · '+fps+'fps';
   plot(next);onValid(next);
  }
  for(const el of [duration,speeds,cameras])el.addEventListener('input',evaluate,{signal});
  save.addEventListener('click',()=>{
-  const href=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:'ngs.cinematic-playback.v1',masterFps:MASTER_FPS,playback:current},null,2)],{type:'application/json'}));
+  const href=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:'ngs.cinematic-playback.v1',masterFps:fps,playback:current},null,2)],{type:'application/json'}));
   const a=make('a');a.href=href;a.download='cinematic-playback.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
  },{signal});
  upload.addEventListener('change',async()=>{
@@ -74,11 +74,11 @@ export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequ
    if(f.size<2||f.size>64*1024)throw Error('INVALID_JSON');
    const raw=JSON.parse(await f.text());
    if(signal?.aborted)return;
-   const next=raw?.schemaVersion==='ngs.cinematic-playback.v1'&&raw.masterFps===MASTER_FPS?raw.playback:raw;
+   const next=raw?.schemaVersion==='ngs.cinematic-playback.v1'&&raw.masterFps===fps?raw.playback:raw;
    if(!validCinematicPlayback(next))throw Error('INVALID_JSON');
-   duration.value=String(next.durationFrames/MASTER_FPS);
-   speeds.value=next.speedCurve.map(p=>[p.frame/MASTER_FPS,p.rate].join(', ')).join('\n');
-   cameras.value=next.cameraCurve.map(p=>[p.frame/MASTER_FPS,p.zoom,p.x,p.y].join(', ')).join('\n');
+   duration.value=String(next.durationFrames/fps);
+   speeds.value=next.speedCurve.map(p=>[p.frame/fps,p.rate].join(', ')).join('\n');
+   cameras.value=next.cameraCurve.map(p=>[p.frame/fps,p.zoom,p.x,p.y].join(', ')).join('\n');
    evaluate();hint.textContent+=' · 파일을 읽었어요. 아직 저장하지 않았어요.';
   }catch{if(!signal?.aborted)hint.textContent='재생 메타 JSON을 읽을 수 없어요.';}
  },{signal});
@@ -102,6 +102,7 @@ export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequ
 
 export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit=true,onSaveRequest,autoplay=false,externalClock=false,inspectFrames=false,loop=false}){
  const d=parent.ownerDocument,make=(tag,text)=>{const e=d.createElement(tag);if(text)e.textContent=text;return e;};
+ const fps=manifest.masterFps??MASTER_FPS;
  const stage=make('canvas');stage.width=manifest.width;stage.height=manifest.height;
  stage.style.maxWidth='100%';stage.style.display='block';stage.setAttribute('aria-label','시네마틱 전용 카메라 화면');
  const canvas=stage.getContext('2d',{alpha:false});
@@ -145,12 +146,12 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
   const r=cinematicStageRect(stage.width,stage.height,manifest.width,manifest.height,camera);
   presentDecodedFrame(canvas,source,r.left,r.top,r.width,r.height);
   range.value=String(frame);
-  status.textContent=(frame/MASTER_FPS).toFixed(2)+'초 / '+(playback.durationFrames/MASTER_FPS).toFixed(2)+'초';
+  status.textContent=(frame/fps).toFixed(2)+'초 / '+(playback.durationFrames/fps).toFixed(2)+'초';
  }
  function advance(now){
   if(signal.aborted)return disable();
   if(started===null)started=now;
-  const raw=base+Math.floor((now-started)*MASTER_FPS/1000);
+  const raw=base+Math.floor((now-started)*fps/1000);
   const next=loop?raw%playback.durationFrames:raw;
   if(next!==tick){tick=Math.min(next,playback.durationFrames-1);paint(tick);}
   if(next>=playback.durationFrames){disable();return;}
@@ -181,11 +182,11 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
   if(!value)return;
   disable();playback=value;evaluate=compileCinematicTimeline(playback,manifest.frameCount);
   range.max=String(playback.durationFrames-1);tick=Math.min(tick,playback.durationFrames-1);paint(tick);
- },{signal,onSaveRequest});
+ },{signal,fps,onSaveRequest});
 }
 
 /** A native-frame loop with a dimension-preserving, keyboard-accessible inspector. */
-export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,signal}){
+export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,signal,decorateInspector}){
  const d=parent.ownerDocument,make=(tag,cls,text)=>{const n=d.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
  const trigger=make('button','cinematic-preview-trigger');trigger.type='button';trigger.disabled=true;
  trigger.setAttribute('aria-label','원본 크기 애니메이션 보기');trigger.setAttribute('aria-haspopup','dialog');
@@ -237,7 +238,8 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
   const range=make('input','cinematic-frame-progress');range.type='range';range.min='1';range.max=String(frames.length);range.step='1';
   range.setAttribute('aria-label','재생 프레임');
   const close=make('button','prop-control category-roster-icon cinematic-frame-close','×');close.type='button';close.setAttribute('aria-label','닫기');
-  dialog.append(count,viewport,controls,close);controls.append(toggle,range);parent.append(dialog);
+  dialog.append(count,viewport,controls,close);controls.append(toggle,range);
+  const focusOverride=decorateInspector?.(dialog,trigger);parent.append(dialog);
   inspector={dialog,count,range,ctx:frame.getContext('2d',{alpha:false})};
   toggleIcon(toggle,true);paint();
   toggle.addEventListener('click',()=>{
@@ -248,7 +250,7 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
   close.addEventListener('click',()=>dialog.close(),{signal});
   dialog.addEventListener('close',()=>{
    dialog.remove();inspector=null;
-   if(!signal.aborted){paint();play();trigger.focus();}
+   if(!signal.aborted){paint();play();if(!focusOverride?.())trigger.focus();}
   },{once:true});
   dialog.showModal();
  }

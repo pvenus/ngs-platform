@@ -645,7 +645,8 @@ test('BGM, effects and TTS share the compact Chromium roster and permitted contr
   ok(!items.querySelector('audio,video,[aria-label*=재생]')&&!tools.querySelector('audio,video,[aria-label*=재생]'),'playback leaked outside the detail');
   ok(calls.length===1&&calls[0]===audioIndex+(kind==='bgm'?'':'&kind='+kind),'non-scoped request');
   if(kind==='tts'){
-   ok(create.disabled&&modify.disabled&&items.textContent.includes('게시된 TTS 항목이 없습니다'),'TTS action falsely supported');
+   ok(!create.disabled&&modify.disabled&&items.textContent.includes('게시된 TTS 항목이 없습니다'),'TTS unified create or empty-state is wrong');
+   ok(tools.querySelectorAll('.category-roster-create').length===1&&!tools.textContent.includes('대사 음성 생성'),'TTS toolbar contains duplicate actions');
   }else{
    ok(!create.disabled&&!modify.disabled&&pager.textContent.includes('2 / 2')&&items.children.length===6,'not 25 rows per page');
    ok(detail.querySelector('audio')?.getAttribute('src')===rows[27].url,'selected audio mismatch');
@@ -659,6 +660,11 @@ test('BGM, effects and TTS share the compact Chromium roster and permitted contr
    ok(deleted.length===1&&(kind==='bgm'?deleted[0].payload.officialRequestId===rows[27].id:deleted[0].expected.sha256===pin),'wrong delete contract');
   }
   refresh.click();ok(calls.length===2&&calls[1]===calls[0],'refresh started sync or abandoned scope');
+  if(kind==='tts'){
+   create.click();const choices=[...document.querySelectorAll('dialog[open] button')];
+   ok(choices.length===3&&choices[0].textContent==='새 목소리 생성'&&choices[0].disabled&&
+    choices[1].textContent==='스토리 대사 음성 생성'&&!choices[1].disabled,'TTS menu ignored voice capability');
+  }
   result.textContent='PASS';
  }catch(e){result.textContent=e.message;}
  </script></body></html>`;

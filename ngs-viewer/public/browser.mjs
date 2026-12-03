@@ -36,6 +36,7 @@ async function local(path,input,raw=false,extra={}){
  if(!response.ok)throw Error((await response.json().catch(()=>null))?.error??'VIEWER_LOCAL_UNAVAILABLE');
  return response.json();
 }
+let bridgeWorkspaceProtocol=4;
 function remote(path,method='GET',headers={},body,signal){
  if(!ready||!popup||popup.closed)return Promise.reject(Error('VIEWER_SPACE_LINK_REQUIRED'));
  if(signal?.aborted)return Promise.reject(signal.reason);
@@ -57,7 +58,7 @@ function remote(path,method='GET',headers={},body,signal){
    resolve(new Response([204,205,304].includes(message.status)?null:message.body,init));
   }});
   signal?.addEventListener('abort',onAbort,{once:true});
-  try{popup.postMessage({type:types.request,nonce,id,method,path,headers,...(body===undefined?{}:{body}),...(path==='/__npcgen_session'&&method==='GET'?{workspaceProtocol:4}:{})},space);}
+  try{popup.postMessage({type:types.request,nonce,id,method,path,headers,...(body===undefined?{}:{body}),...(path==='/__npcgen_session'&&method==='GET'?{workspaceProtocol:bridgeWorkspaceProtocol}:{})},space);}
   catch(e){stop(e);}
  });
 }
@@ -84,6 +85,7 @@ window.addEventListener('message',event=>{
  if(modern&&!popup&&event.source.opener!==window)return;
  if(event.data.type===types.response&&popup)pending.get(event.data.id)?.deliver(event.data);
  if(event.data.type!==types.ready||ready)return;
+ bridgeWorkspaceProtocol=event.data.workspaceProtocol===5?5:4;
  popup=event.source; ready=true; sync.disabled=false;clearTimeout(deadline);
  if(modern)sessionChanged();
  void refresh();

@@ -701,6 +701,7 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .cinematic-frame-controls{display:flex;align-items:center;gap:8px;margin-top:8px}
 .cinematic-frame-progress{display:block;flex:1 1 0;min-width:0;margin:0;accent-color:var(--primary)}
 .cinematic-frame-dialog .cinematic-frame-close{position:absolute;top:10px;right:12px}
+.cinematic-frame-settings .npc-i2v-preview-header{padding-inline-end:2.25rem}
 .cinematic-versions>li[hidden]{display:none}
 .cinematic-preview-leading{display:flex;align-items:center;gap:8px;min-width:0}
 .cinematic-ping-pong[aria-pressed=true]{background:var(--secondary);border-color:var(--primary);color:var(--primary)}
@@ -766,7 +767,25 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .actor-motion{padding:12px;border:1px solid var(--border);border-radius:12px;min-width:0}
 .actor-direction-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 0}
 .actor-direction-grid .prop-form-field{min-width:0;margin:0}
-.actor-direction-grid select{width:100%;min-width:0;text-overflow:ellipsis}
+.actor-direction-grid [data-actor-frame-slot]{width:100%;min-width:0;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.actor-frame-picker{width:min(840px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--surface,#fff);color:inherit;padding:16px}
+.actor-frame-picker::backdrop{background:rgba(0,0,0,.62)}
+.actor-frame-picker h3{margin:0 0 10px}
+.actor-editor textarea{width:100%;min-height:5rem;resize:vertical}
+.actor-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.actor-frame-types,.actor-frame-picker-actions{display:flex;flex-wrap:wrap;gap:6px}
+.actor-frame-picker-actions{justify-content:flex-end}
+.actor-frame-picker [aria-pressed=true]{outline:2px solid currentColor;outline-offset:-3px}
+.actor-frame-picker-body{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,1.45fr);gap:12px;margin:10px 0}
+.actor-frame-picker [role=status]{overflow-wrap:anywhere}
+.actor-frame-choices{list-style:none;margin:0;padding:1px;max-height:min(40vh,22rem);overflow:auto}
+.actor-frame-choices li+li{margin-top:4px}
+.actor-frame-choices button{width:100%;text-align:start;overflow-wrap:anywhere;white-space:normal}
+.actor-frame-preview{position:relative;display:grid;place-items:center;min-height:140px;height:min(38vh,21rem);background:#20202b;border-radius:8px;overflow:hidden}
+.actor-frame-preview img,.actor-frame-preview video{width:100%;height:100%;object-fit:contain}
+.actor-frame-preview img{position:absolute;inset:0;image-rendering:pixelated;visibility:hidden}
+.actor-frame-preview img[data-presented=true]{visibility:visible}
+@media(max-width:640px){.actor-frame-picker-body{grid-template-columns:minmax(0,1fr)}.actor-frame-choices{max-height:23vh}.actor-frame-preview{height:26vh}}
 .actor-direction-center{align-self:center;text-align:center;color:var(--muted-foreground)}
 .actor-frame-folder{display:block;overflow-wrap:anywhere;font-size:.72rem;color:var(--muted-foreground)}
 .actor-frame-folder[hidden]{display:none}
@@ -794,3 +813,18 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-spritesheet-guide{pointer-events:none;}
 .npc-spritesheet-icon{display:inline-grid;place-items:center;min-width:38px;min-height:38px;}
 .npc-spritesheet-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+
+.story-editor form>button{margin:.25rem .5rem .25rem 0}
+.story-editor .prop-form-field{margin:.55rem 0}
+.story-editor .prop-form-field select{max-width:100%}
+.story-beats{display:grid;gap:.65rem;padding-left:1.5rem}
+.story-beat{border:1px solid var(--border);border-radius:8px;padding:.6rem .85rem;margin:.5rem 0}
+.story-beat strong,.story-beat h4{overflow-wrap:anywhere}
+.story-beat>button{margin:.15rem .4rem .15rem 0}
+.story-copy{white-space:pre-wrap;overflow-wrap:anywhere}
+.actor-detail-media{display:grid;gap:.55rem;margin-block:1rem}
+.actor-detail-media h4,.actor-detail-media p{margin:0}
+.actor-detail-controls{display:grid;gap:.55rem}
+.actor-detail-media .actor-frame-preview[hidden],.actor-detail-media button[hidden]{display:none}
+.actor-detail-media audio{width:min(100%,30rem)}
+.actor-detail-media [aria-pressed=true]{outline:2px solid currentColor;outline-offset:-3px}

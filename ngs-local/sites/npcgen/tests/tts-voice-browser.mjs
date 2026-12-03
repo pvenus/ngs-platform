@@ -10,7 +10,7 @@ import {execFile} from 'node:child_process';
 
 const chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
-test('Local TTS request dialog uses the selected NPC and displays queue versus registration honestly',{skip:!available()},async t=>{
+test('Local TTS request dialogs list only published Actors with their exact linked voice',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'tts-browser-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
  <script type="module">
@@ -18,21 +18,60 @@ test('Local TTS request dialog uses the selected NPC and displays queue versus r
  const el=id=>document.getElementById(id),check=(value,label)=>{if(!value)throw Error(label);};
  const submitted=[],accepted=[];
  const controller=new AbortController();
+ const npcId='npc.seojin-b09',oid=ch=>'request.official.'+ch.repeat(64),actorId=oid('a'),voiceId=oid('b');
+ const hash='c'.repeat(64),voice={id:voiceId,sha256:hash},base={name:'서진 Actor',npcId,tts:voice};
+ const actors=[{actorId,settings:base},
+  {actorId:oid('e'),settings:{...base,name:'연결 없음',tts:null}},
+  {actorId:oid('f'),settings:{...base,name:'잘못된 NPC',npcId:'npc.other'}},
+  {actorId:oid('1'),settings:{...base,name:'구버전',tts:{...voice,sha256:'d'.repeat(64)}}},
+  {actorId:oid('2'),settings:{...base,name:'대사 음성',tts:{...voice,id:oid('3')}}}];
+ const audioRow=(id,ttsKind)=>({id,sha256:hash,npcId,ttsKind,title:'서진 목소리',durationSeconds:1,
+   url:'/api/audio-workspace?projectId=binari&kind=tts&id='+id+'&sha256='+hash});
+ const voiceRows=[audioRow(voiceId,'voice'),{...audioRow(oid('3'),'dialogue'),spokenText:'아직 들려요.',
+  direction:'아직 뒤에 짧게 쉰다.',cue:'long breath',performanceText:'아직 [long breath] 들려요.',guideSha256:hash,performanceRequest:'한층 더 조용하게'}];
+ const storyId=oid('9'),story={storyId,title:'첫 장면',bindings:{actors:[{roleId:'hero',actorId}]},
+  script:{beats:[{id:'intro',kind:'direction',roleId:null,text:'밤의 굿터',direction:''},
+   {id:'line',kind:'dialogue',roleId:'hero',text:'문을 열어 보자.',direction:'두려움을 누르며 낮게 말한다.'}]}};
+ const unbound={...story,storyId:oid('8'),title:'미연결 시안',bindings:{actors:[]}};
+ let hasTTS=true;
  try{
-  await mountAudioCatalog({kind:'tts',items:el('items'),tools:el('tools'),detail:el('detail'),signal:controller.signal,
-   request:async path=>{check(path.includes('kind=tts'),'wrong catalog');return {results:[]};},navigate:()=>'/',
-   ttsVoiceEnabled:true,loadNpcs:async()=>[{id:'npc.seojin-b09',name:'서진'}],autoRefreshSeconds:0,
+  await mountAudioCatalog({kind:'tts',item:oid('3'),items:el('items'),tools:el('tools'),detail:el('detail'),signal:controller.signal,
+   request:async path=>{
+    if(path.startsWith('/api/actor-workspace'))return {actors};
+    if(path.startsWith('/api/story-workspace')){
+     const id=new URL(path,location.origin).searchParams.get('item');
+     return id?{story:id===unbound.storyId?unbound:story,sha256:hash}:{stories:[story,unbound]};
+    }
+    check(path.includes('kind=tts'),'wrong catalog');return {results:hasTTS?voiceRows:[]};
+   },navigate:()=>'/',
+   ttsVoiceEnabled:true,autoRefreshSeconds:0,
    submit:async command=>{submitted.push(command);return submitted.length===1?
     Response.json({error:'NGS_AUDIO_TTS_UNAVAILABLE'},{status:503}):
     Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});},
    onAccepted:r=>accepted.push(r)});
   const add=el('tools').querySelector('[aria-label="TTS 생성 요청"]');
-  check(add&&!add.disabled,'TTS icon disabled');add.click();
-  for(let i=0;i<30&&!document.querySelector('option[value="npc.seojin-b09"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(add&&!add.disabled,'TTS icon disabled');
+  check(el('detail').querySelector('audio')&&el('detail').textContent.includes('아직 [long breath] 들려요.')&&
+    el('detail').textContent.includes('원본 감정·상황 지시')&&el('detail').textContent.includes('한층 더 조용하게'),
+    'saved exact synthesis input is missing or conflated with the source direction');
+  check(![...el('tools').querySelectorAll('button')].some(button=>['대사 음성 생성','스토리 대사 음성 생성'].includes(button.textContent)),'dialogue button leaked into toolbar');
+  const openChoice=name=>{
+   add.click();
+   const chooser=document.querySelector('dialog[open]');
+   check(chooser?.getAttribute('aria-label')==='TTS 생성 요청'&&!chooser.querySelector('form'),'plus must open the type chooser');
+   const pick=[...chooser.querySelectorAll('button')].find(button=>button.textContent===name);
+   check(pick&&!pick.disabled,'missing type option: '+name);
+   pick.click();
+   check(document.querySelector('dialog[open]')===chooser&&chooser.querySelector('form'),'type should render inside the same dialog');
+   return chooser;
+  };
+  openChoice('새 목소리 생성');
+  for(let i=0;i<30&&!document.querySelector('dialog[open] option[value="'+actorId+'"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
   const dialog=document.querySelector('dialog[open]'),npc=dialog.querySelector('select'),label=dialog.querySelector('input'),brief=dialog.querySelector('textarea');
   check(dialog.textContent.includes(ttsVoiceSample)&&dialog.textContent.includes('다듬을 수'),'starting draft missing');
-  npc.value='npc.seojin-b09';npc.dispatchEvent(new Event('change'));
-  check(label.value==='서진 · 기준 목소리','NPC label missing');
+  check(npc.options.length===2&&npc.options[1].value===actorId,'voice picker showed an ineligible Actor');
+  npc.value=actorId;npc.dispatchEvent(new Event('change'));
+  check(label.value==='서진 Actor · 기준 목소리','Actor label missing');
   brief.value='낮고 침착하게 말하다가 마지막은 부드럽게.';
   const form=dialog.querySelector('form');
   form.requestSubmit();
@@ -41,9 +80,63 @@ test('Local TTS request dialog uses the selected NPC and displays queue versus r
   form.requestSubmit();
   for(let i=0;i<30&&!accepted.length;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(accepted.length===1&&submitted.length===2,'missing acknowledgment');
-  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.npcId===npc.value&&
+  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.npcId===npcId&&!('actorId' in submitted[1].payload)&&
     submitted[1].payload.voiceDirection===brief.value&&!('referenceText' in submitted[1].payload),'wrong formal payload');
   check(el('detail').textContent.includes('전송 대기열')&&!document.querySelector('dialog[open]'),'false registration or dialog still open');
+  openChoice('스토리 대사 음성 생성');
+  for(let i=0;i<30&&!document.querySelector('dialog[open] option[value="'+actorId+'"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
+  const dialog2=document.querySelector('dialog[open]');
+  check(dialog2,'dialogue picker did not open');
+  check(dialog2.querySelector('select').options.length===2&&dialog2.querySelector('select').options[1].value===actorId,
+    'dialogue picker showed an ineligible Actor');
+  const [speaker,storyPick,line]=dialog2.querySelectorAll('select');
+  const select=(control,value)=>{control.value=value;control.dispatchEvent(new Event('change'));};
+  for(let i=0;i<30&&storyPick.options.length<3;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(storyPick.options.length===3&&!storyPick.disabled,'unbound published story must be discoverable before actor choice');
+  select(speaker,actorId);
+  check(storyPick.options[2].textContent.includes('연결된 대사 없음'),'unbound story should explain why it has no selectable lines');
+  select(storyPick,unbound.storyId);
+  const assembly=()=>dialog2.querySelector('a[href*="catalogArea=story-assembly"]:not([hidden])');
+  for(let i=0;i<30&&!assembly();i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(assembly()?.href.includes(unbound.storyId)&&line.disabled&&dialog2.querySelector('button[type=submit]').disabled,
+    'unbound story must link to its assembly and cannot submit a request');
+  select(storyPick,storyId);
+  for(let i=0;i<30&&line.options.length<2;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(line.options.length===2&&!line.querySelector('[value=intro]')&&line.options[1].textContent.includes('두려움을 누르며'),'story line and emotion were not paired');
+  select(line,'line');
+  check(dialog2.querySelector('blockquote').textContent==='문을 열어 보자.'&&dialog2.textContent.includes('스토리 전문'),'spoken line or story context missing');
+  const extra=dialog2.querySelector('textarea');
+  extra.value='한 박자 쉬고 낮게 말한다.';extra.dispatchEvent(new Event('input'));
+  dialog2.querySelector('form').requestSubmit();
+  for(let i=0;i<30&&accepted.length<2;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(accepted.length===2&&submitted[2].payload.actorId===actorId&&submitted[2].payload.npcId===npcId&&
+    submitted[2].payload.story.id===storyId&&submitted[2].payload.lineId==='line'&&submitted[2].payload.voice.sha256===hash&&
+    submitted[2].payload.performanceRequest===extra.value&&!('direction' in submitted[2].payload),
+    'dialogue request was not pinned');
+  for(let i=0;i<30&&dialog2.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  openChoice('스토리 대사 음성 생성');
+  const dialog3=document.querySelector('dialog[open]');
+  for(let i=0;i<30&&dialog3.querySelector('select').options.length<2;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  select(dialog3.querySelector('select'),actorId);
+  [...dialog3.querySelectorAll('button')].find(button=>button.textContent==='직접 입력').click();
+  const [hiddenStoryRequest,directLine,directDirection]=dialog3.querySelectorAll('textarea');
+  check(hiddenStoryRequest.closest('div').hidden&&!directLine.closest('div').hidden&&dialog3.querySelectorAll('select')[1].closest('div').hidden,'mode switch did not isolate the fields');
+  directLine.value='잠깐만. 내가 먼저 가마.';directLine.dispatchEvent(new Event('input'));
+  directDirection.value='낮고 안심시키는 목소리.';directDirection.dispatchEvent(new Event('input'));
+  dialog3.querySelector('form').requestSubmit();
+  for(let i=0;i<30&&accepted.length<3;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  const direct=submitted[3];
+  check(accepted.length===3&&direct.requestType==='audio.tts.dialogue.generate'&&direct.payload.mode==='direct'&&
+    direct.payload.actorId===actorId&&direct.payload.voice.sha256===hash&&direct.payload.text===directLine.value&&
+    direct.payload.direction===directDirection.value&&!('story' in direct.payload)&&!('performanceRequest' in direct.payload),'direct request was not pinned or was blended with story');
+  hasTTS=false;
+  for(let i=0;i<30&&dialog3.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  openChoice('새 목소리 생성');
+  for(let i=0;i<30&&!document.querySelector('dialog[open]')?.textContent.includes('연결된 Actor가 없습니다.');i++)
+   await new Promise(resolve=>setTimeout(resolve,5));
+  const empty=document.querySelector('dialog[open]');
+  check(empty&&empty.querySelector('select').options.length===1&&empty.querySelector('button[type=submit]').disabled,
+   'actors without a usable voice must not be listed');
   el('result').textContent='PASS';
  }catch(e){el('result').textContent=e.message;}finally{controller.abort();}
  </script>`;

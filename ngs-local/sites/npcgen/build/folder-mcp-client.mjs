@@ -17,7 +17,11 @@ function decodedBase64(encoded){
 
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
- const folders=async(scope,{motionPresetScopes=false,catalogScopes=false}={})=>{
+ const folders=async(scope,{motionPresetScopes=false,catalogScopes=false,actorScopes=false}={})=>{
+  if(catalogScopes===3&&actorScopes){
+   try{return await call('npc_project_sync_folders',{scope,catalogScopes:3,actorScopes:true});}
+   catch{/* A pre-Actor PDS supports only the original discovery. */}
+  }
   if(catalogScopes===3){
    try{return await call('npc_project_sync_folders',{scope,catalogScopes:3});}
    catch{/* Fall back only during discovery. */}
@@ -85,7 +89,7 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
   const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
   if(!canonical&&!wasCanonical){
    const independentlyGranted=Number(catalogScopes)>=3&&root==='cinematics'?
-    ['maps','assemblies'].filter(name=>[...source,...destination].includes('cinematics/'+name+'/meta')):[];
+    ['maps','assemblies','actors','stories'].filter(name=>[...source,...destination].includes('cinematics/'+name+(['actors','stories'].includes(name)?'':'/meta'))):[];
    combined=combined.filter(folder=>!under(folder,root)||folder===root&&!independentlyGranted.length||
     independentlyGranted.some(name=>under(folder,'cinematics/'+name)));
   }else if(!canonical||!(typeof level==='number'?Number(catalogScopes)>=level:catalogScopes||level==='motion'&&motionPresetScopes)){

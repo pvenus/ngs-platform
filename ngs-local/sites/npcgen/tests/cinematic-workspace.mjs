@@ -157,6 +157,7 @@ test('prop-style scene controls create a single original and add only versions o
   setAttribute(k,v){this.attrs[k]=v;}
   removeAttribute(k){delete this.attrs[k];}
   getAttribute(k){return this.attrs[k]??null;}
+  get valueAsNumber(){return this.value===''?NaN:Number(this.value);}
   addEventListener(k,v){this.events[k]=v;}
   append(...els){for(const e of els){e.parentElement=this;this.children.push(e);}}
   replaceChildren(...els){this.children=[];this.append(...els);}
@@ -292,7 +293,12 @@ test('prop-style scene controls create a single original and add only versions o
  for(let n=0;n<2;n++){
   add.click();
   const form=walk(versions.detail,x=>x.tag==='form')[0];
-  assert.equal(walk(form,x=>x.tag==='select').length,0);
+  const [,fps,steps]=walk(form,x=>x.tag==='select'), frames=walk(form,x=>x.type==='range')[0];
+  assert.deepEqual([fps.value,steps.value,frames.value],['16','4','81']);
+  assert.deepEqual([frames.min,frames.max,frames.step],['17','81','4']);
+  assert.deepEqual(fps.children.map(o=>o.value),['16','24']);
+  assert.deepEqual(steps.children.map(o=>o.value),['4','8','12','16','20']);
+  if(n===1){fps.value='24';fps.events.change();assert.equal(frames.value,'81');frames.value='21';frames.events.input();steps.value='8';}
   walk(form,x=>x.tag==='input')[0].value='문이 열린다 '+(n+1);
   walk(form,x=>x.tag==='textarea')[0].value='문이 조금 열린다';
   await form.events.submit({preventDefault(){}});
@@ -305,7 +311,10 @@ test('prop-style scene controls create a single original and add only versions o
   assert.match(c.payload.title,/문이 열린다/);
   assert.equal(c.payload.playback,undefined);
  }
+ assert.deepEqual(submissions.slice(1).map(({payload:x})=>[x.frameCount,x.fps,x.steps]),[[81,16,4],[21,24,8]]);
  assert.notEqual(submissions[1].idempotencyKey,submissions[2].idempotencyKey);
+ assert.ok(submissions.slice(1).every(c=>Number.isSafeInteger(c.payload.seed)&&c.payload.seed>=0&&c.payload.seed<2**48));
+ assert.notEqual(submissions[1].payload.seed,submissions[2].payload.seed);
  const rawPlayback={durationFrames:45,speedCurve:[{frame:0,rate:1}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]};
  const picked=await mount({source:sourceSha256,panel:'animations',upscaleEnabled:true,
   request:async path=>{if(path.includes('grouped=2'))return {scenes:sceneList};
@@ -318,10 +327,26 @@ test('prop-style scene controls create a single original and add only versions o
  const selectedLink=walk(picked.detail,x=>x.className?.split(' ').includes('cinematic-animation-select'))[0];
  assert.match(selectedLink.className,/(^| )request-item( |$)/);
  selectedLink.click();assert.equal(selectedLink.attrs['aria-current'],'page');
- await Promise.resolve();
+ await new Promise(resolve=>setImmediate(resolve));
  const upscale=walk(picked.detail,x=>x.attrs['aria-label']==='업스케일링 요청')[0];
  assert.ok(upscale);
  assert.equal(upscale.parentElement.parentElement.parentElement.className,'prop-surface cinematic-animation-preview');
+ const realGeneration={motionPrompt:'우물 위에 바람이 분다.',seed:281474976710655,steps:12};
+ const loaded=await mount({source:sourceSha256,panel:'animations',
+  request:async path=>path.includes('grouped=2')?{scenes:sceneList}:{revision:0,playback:rawPlayback,generation:realGeneration,sequence:{
+   schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:otherId,sourceSha256:other,
+   title:'우물의 바람',width:512,height:256,masterFps:24,frameCount:45,playback:rawPlayback,
+   frames:Array.from({length:45},(_,index)=>({index,bytes:png.length,sha256:other}))}}});
+ walk(loaded.detail,x=>x.attrs['aria-label']==='애니메이션 추가')[0].click();
+ walk(loaded.detail,x=>x.className==='npc-i2v-load')[0].click();
+ await walk(loaded.detail,x=>x.className==='npc-i2v-load-list')[0].children.find(li=>li.children[0]?.textContent.includes('다른 장면')).children[0].click();
+ const restored=walk(loaded.detail,x=>x.tag==='form')[0];
+ assert.equal(walk(restored,x=>x.tag==='select')[0].value,other);
+ const seed=walk(restored,x=>x.type==='number')[0];
+ assert.equal(seed.valueAsNumber,realGeneration.seed);seed.value='0';
+ await restored.events.submit({preventDefault(){}});
+ assert.deepEqual(submissions.at(-1).payload,{schemaVersion:'ngs.cinematic-sequence-generate.v4',projectId:'binari',sourceSha256:other,
+  title:'우물의 바람',motionPrompt:realGeneration.motionPrompt,seed:0,fps:24,steps:12,frameCount:45});
 
 });
 
@@ -356,6 +381,17 @@ test('scene-folder writes resolve through the common Local, Space and Viewer pro
  assert.deepEqual((await read({grouped:'1'})).json.scenes,[{sourceSha256:digest,title:'새 장면',sequences:[id],clips:[],sceneFolder:true}]);
  assert.deepEqual((await read({grouped:'2'})).json.scenes,[{sourceSha256:digest,title:'새 장면',sequences:[id],clips:[],sceneFolder:true,animationTitles:{[id]:'처마 너머'},animationFolders:{[id]:true}}]);
  assert.deepEqual((await read({sequence:id,frame:'0'})).bytes,frame);
+ const generation={motionPrompt:'Lanterns tilt.',seed:0,steps:4};
+ const pinned=(await read({sequence:id,pin:'1'})).json;
+ assert.equal((await read({sequence:id})).json.generation,undefined);
+ objects.set(sequence+'/generation.json',json({manifestSha256:pinned.sha256,generation}));
+ assert.deepEqual((await read({sequence:id})).json.generation,generation);
+ assert.deepEqual((await read({sequence:id,pin:'1'})).json,pinned);
+ assert.deepEqual((await read({sequence:id,frame:'0'})).bytes,frame);
+ objects.set(sequence+'/generation.json',json({manifestSha256:'b'.repeat(64),generation}));
+ await assert.rejects(read({sequence:id}));
+ assert.deepEqual((await read({sequence:id,frame:'0'})).bytes,frame);
+ objects.delete(sequence+'/generation.json');
  assert.equal(cinematicSceneDeletePayload(digest).target.path,'scenes/'+digest);
  objects.set('cinematics/scene-index/sequences/'+id+'.json',json({sourceSha256:'b'.repeat(64)}));
  await assert.rejects(read({sequence:id}),{status:404});
@@ -582,4 +618,66 @@ test('Local NPC I2V MP4 streams verified byte ranges after project authorization
  const partial=await fetch(uri,{headers:{cookie,range:'bytes=0-1'}});
  assert.equal(partial.status,206);assert.equal(partial.headers.get('content-range'),'bytes 0-1/40');
  assert.deepEqual(Buffer.from(await partial.arrayBuffer()),mp4.subarray(0,2));
+});
+
+test('formal cinematic source intake pins the published background, NPC portrait, and story revision',async t=>{
+ const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-cinematic-pins-'));
+ t.after(()=>rmSync(parent,{force:true,recursive:true}));
+ const root=join(parent,'projects'),project=join(root,'binari'),npcId='npc.seojin',name='서진',beat='water';
+ const backgroundSha256=sha(png),portraitSha256='b'.repeat(64);
+ for(const dir of ['cinematics/backgrounds','cinematics/stories/'+id,'npcs/meta','npcs/'+npcId])
+  mkdirSync(join(project,dir),{mode:0o700,recursive:true});
+ const put=(file,value)=>writeFileSync(join(project,file),JSON.stringify(value),{mode:0o600});
+ put('project.json',{name:'비나리'});
+ put('npcs/meta/content.json',{characterOrder:[npcId]});
+ put('npcs/'+npcId+'/metadata.json',{id:npcId,name,portraitSets:{representative:{portraitAssetId:portraitSha256+'.png'}}});
+ put('cinematics/stories/'+id+'/metadata.json',{schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,
+  title:'우물',intent:'물을 긷는다.',script:{roles:[],beats:[{id:beat,kind:'direction',roleId:null,text:'',direction:'물소리.'}]},
+  bindings:{actors:[],cinematics:[],tts:[]}});
+ const submitted=[];
+ const server=createLocalProjectPageServer({root,readCinematicSourceReady:async()=>true,
+  requestQueue:{enqueue(c){submitted.push(c);return {status:'queued'};}}});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const boot=await fetch(origin+'/__npcgen_session'),cookie=boot.headers.get('set-cookie').split(';')[0],settings=await boot.json();
+ const headers={cookie,origin,'content-type':'application/json','x-npcgen-csrf':settings.csrfToken,'x-npcgen-frontend-context':settings.contextId};
+ const payload={schemaVersion:'ngs.cinematic-source-generate.v1',projectId:'binari',title:'빈 우물',prompt:'Moonlit well.'};
+ const reference={backgroundSha256:null,characters:[{npcId,portraitSha256}],story:{storyId:id,revision:1,beatIds:[beat]}};
+ const post=references=>fetch(origin+'/api/requests',{method:'POST',headers,
+  body:JSON.stringify({requestType:'cinematic.source.generate',idempotencyKey:'one-cinematic',payload:{...payload,references}})});
+ const roster=await (await fetch(origin+'/api/npc-workspace?projectId=binari',{headers})).json();
+ assert.equal(roster.npcs[0].representativePortraitSha256,portraitSha256);
+ assert.equal((await post({...reference,characters:[...reference.characters,...reference.characters]})).status,400);
+ assert.equal((await post({...reference,characters:[{npcId,portraitSha256:'c'.repeat(64)}]})).status,409);
+ assert.equal((await post({...reference,story:{...reference.story,revision:2}})).status,409);
+ assert.equal((await post({...reference,story:{...reference.story,beatIds:['not-present']}})).status,409);
+ assert.equal((await post({...reference,backgroundSha256})).status,404);
+ put('cinematics/backgrounds/'+backgroundSha256+'.json',{schemaVersion:'ngs.background-source-result.v1',projectId:'binari',
+  officialRequestId:id,title:'달빛굿',sha256:backgroundSha256,bytes:png.length,width:1536,height:1024});
+ writeFileSync(join(project,'cinematics/backgrounds',backgroundSha256+'.png'),png,{mode:0o600});
+ const refs={...reference,backgroundSha256};
+ assert.equal((await post(refs)).status,202);
+ assert.deepEqual(submitted.map(x=>x.payload),[{...payload,references:refs}]);
+});
+
+test('recognizes new 81-frame 16fps scenes and leaves 45-frame and grouped clocks intact', async()=>{
+ const {validCinematicSequenceResult,validCinematicSequencePayload,cinematicSequenceNamedSchema,nativeCinematicPlayback}=
+  await import('../build/cinematic-sequence-contract.mjs');
+ assert.equal(cinematicSequenceNamedSchema,'ngs.cinematic-sequence-generate.v4');
+ const src='a'.repeat(64),oid='request.official.'+'b'.repeat(64);
+ const payload={schemaVersion:cinematicSequenceNamedSchema,projectId:'binari',sourceSha256:src,motionPrompt:'The sleeve settles.',title:'A quiet scene'};
+ assert.equal(validCinematicSequencePayload({...payload,frameCount:21,fps:24,steps:8}),true);
+ assert.equal(validCinematicSequencePayload({...payload,frameCount:22,fps:24,steps:8}),false);
+ assert.equal(validCinematicSequencePayload({...payload,schemaVersion:'ngs.cinematic-sequence-generate.v2'}),true);
+ const make=(frameCount,masterFps)=>({schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:oid,
+  sourceSha256:src,width:512,height:256,masterFps,frameCount,
+  frames:Array.from({length:frameCount},(_,index)=>({index,sha256:src,bytes:80})),playback:nativeCinematicPlayback(frameCount)});
+ assert.equal(validCinematicSequenceResult(make(45,24)),true);
+ assert.equal(validCinematicSequenceResult(make(81,16)),true);
+ assert.equal(validCinematicSequenceResult(make(81,24)),true);
+ assert.equal(validCinematicSequenceResult(make(21,24)),true);
+ assert.equal(validCinematicSequenceResult(make(45,16)),true);
+ assert.equal(validCinematicSequenceResult(make(22,16)),false);
+ assert.equal(validCinematicSequenceResult({...make(81,16),group:{requestId:oid,variant:'cinematic',backgroundSha256:src}}),false);
 });

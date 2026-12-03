@@ -3,6 +3,8 @@ import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot} from './file-update-envelope.mjs';
+import {storyTypes,validStoryRequest} from './story-contract.mjs';
+import {actorTypes,validActorRequest} from './actor-contract.mjs';
 import {assemblyTypes} from './assembly-contract.mjs';
 // Accept the reference-rendered spirit-v2 pipeline as well as frozen spirit-v1 queue rows.
 import {fileDeleteType} from './prop-folder-delete-contract.mjs';
@@ -18,7 +20,7 @@ import {createSpaceMachineMcp,spaceMachineConfiguration} from './space-machine-m
 const rsTool='request_submit',spaceRsTool='request_submit_space';
 const projectId='binari',limit=16;
 const storedStatuses=new Set(['registered','planned','completed','failed','cancelled']);
-import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicNewTypes,cinematicUpscaleType,validCinematicUpscale,backgroundSourceType,backgroundPixelType,backgroundAnimationType,backgroundAnimationSchema,priorBackgroundAnimationSchema,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest} from './cinematic-sequence-contract.mjs';
+import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicNewTypes,cinematicUpscaleType,validCinematicUpscale,backgroundSourceType,backgroundPixelType,backgroundAnimationType,backgroundAnimationSchema,priorBackgroundAnimationSchema,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSourceGenerateType,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
 import {cinematicType} from './cinematic-contract.mjs';
 import {propTypes} from './prop-workspace-contract.mjs';
 // Release together with map-contract.mjs: the relay checks map.generate v2 stage
@@ -30,7 +32,7 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
-const kinds=new Set([npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+const kinds=new Set([npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -39,6 +41,8 @@ const falseReceipt=()=>Error('NGS_RS_RECEIPT_UNCONFIRMED');
 const localUnavailable=()=>Error('NGS_RS_MCP_UNAVAILABLE');
 const invalid=()=>Error('NGS_REQUEST_QUEUE_RESPONSE_INVALID');
 const definitive=new Map([
+ ['NGS_STORY_PAYLOAD_INVALID',400],['STORY_REVISION_CONFLICT',409],
+ ['NGS_ACTOR_PAYLOAD_INVALID',400],['ACTOR_REVISION_CONFLICT',409],
  ['NGS_NPC_SPRITESHEET_PAYLOAD_INVALID',400],['NGS_NPC_SPRITESHEET_FRAME_REDRAW_INVALID',400],
  ['NGS_NPC_I2V_UNAVAILABLE',503],['NGS_NPC_I2V_PAYLOAD_INVALID',400],
  ['NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410],
@@ -110,12 +114,15 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (!local&&(row.requestType===npcSpriteType||row.requestType===npcSpriteRedrawType||row.requestType===fileUpdateType&&row.payload?.target?.root===spriteUpdateRoot))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
+      (row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
       (row.requestType===backgroundAnimationUpscaleType&&!validBackgroundAnimationUpscale(row.payload))||
       (row.requestType===backgroundSourceType&&!validBackgroundRequest(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
        row.payload.playback.durationFrames===84&&![backgroundAnimationSchema,priorBackgroundAnimationSchema].includes(row.payload.schemaVersion)))||
       (row.requestType===backgroundPixelType&&!validBackgroundPixelRequest(row.payload))||
+      (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion framePercent.
+      (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
       (workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
    // Background media v2 has real scheduler stages; relay the contract unchanged,
    // just as for already-queued v1 compatibility rows.

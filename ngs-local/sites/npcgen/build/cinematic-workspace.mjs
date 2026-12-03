@@ -3,6 +3,7 @@ import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematic
  cinematicCropType,validCinematicCrop,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSequencesRemoveType,cinematicArchivePath,validCinematicSourceGenerate,validCinematicSourceResult,
  validCinematicSequencesRemove,validCinematicArchive,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {admitBackgroundReferences,admitBackgroundSceneReference,readCinematicFolderCatalog} from './background-workspace.mjs';
+import {storyRoot,validStoryRecord} from './story-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 import {cinematicHash,cinematicId,cinematicSourcePath,cinematicSourcePrefix,cinematicResultPrefix,maxCinematicBytes,
  validCinematicPayload,validCinematicResult} from './cinematic-contract.mjs';
@@ -67,18 +68,49 @@ async function archivedSequences(p,catalog){
 }
 const validSequenceLocation=(m,id,location)=>validCinematicSequenceResult(m)&&m.officialRequestId===id&&
  (location.source===null||location.source===m.sourceSha256&&Boolean(m.group)===(location.kind==='background'));
-async function getSequence(p,id,{timeline=true,catalog}={}){
+async function getSequence(p,id,{timeline=true,includeGeneration=false,catalog}={}){
  if((await archivedSequences(p,catalog)).has(id))return null;
  const location=await resultRoot(p,'sequences',id,catalog);
  if(!location)return null;
  const root=location.root+'/'+id;
- const m=await readReplicaObject(p,root+'/manifest.json',nativeMetadataLimit);
- if(!m)return null;
+ const manifest=await p.readBytes(root+'/manifest.json',nativeMetadataLimit);
+ if(!manifest)return null;
+ let m;try{m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(manifest));}catch{throw replicaUnavailable();}
  if(!validSequenceLocation(m,id,location))throw replicaUnavailable();
  if(!timeline)return {sequence:m,revision:0,playback:m.playback};
  const state=await readReplicaObject(p,root+'/timeline.json',nativeMetadataLimit);
  if(state!==null&&(!validCinematicPlaybackState(state)||state.sequenceId!==id))throw replicaUnavailable();
- return {sequence:m,revision:state?.revision??0,playback:state?.playback??m.playback};
+ let generation;
+ if(includeGeneration&&!m.group&&!m.upscale&&m.title){
+  const data=await readReplicaObject(p,root+'/generation.json',8192);
+  if(data!==null){
+   const merged={...m,generation:data.generation};
+   if(Object.keys(data).sort().join(',')!=='generation,manifestSha256'||
+     data.manifestSha256!==await hashReplicaBytes(manifest)||!validCinematicSequenceResult(merged))throw replicaUnavailable();
+   generation=data.generation;
+  }
+ }
+ return {sequence:m,revision:state?.revision??0,playback:state?.playback??m.playback,...(generation?{generation}:{})};
+}
+async function admitCinematicSourceReferences(storage,projectId,refs,authorize){
+ if(refs.characters.length&&await authorize(projectId,'npcs')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
+ if(refs.backgroundSha256)await admitBackgroundSceneReference(storage,refs.backgroundSha256);
+ if(refs.story){
+  const {storyId,revision,beatIds}=refs.story;
+  const story=await readReplicaObject(storage,storyRoot+'/'+storyId+'/metadata.json',64*1024);
+  if(!story||story.storyId!==storyId||!validStoryRecord(story))throw failure('CINEMATIC_STORY_REFERENCE_NOT_FOUND',404);
+  if(story.revision!==revision||beatIds.some(id=>!story.script.beats.some(b=>b.id===id)))throw failure('CINEMATIC_STORY_REFERENCE_CHANGED',409);
+ }
+ if(refs.characters.length){
+  const index=await readReplicaObject(storage,'npcs/meta/content.json');
+  await Promise.all(refs.characters.map(async({npcId,portraitSha256})=>{
+   if(!Array.isArray(index?.characterOrder)||!index.characterOrder.includes(npcId))
+    throw failure('CINEMATIC_NPC_REFERENCE_NOT_FOUND',404);
+   const npc=await readReplicaObject(storage,'npcs/'+npcId+'/metadata.json');
+   if(npc?.id!==npcId||npc.portraitSets?.representative?.portraitAssetId!==portraitSha256+'.png')
+    throw failure('CINEMATIC_NPC_REFERENCE_CHANGED',409);
+  }));
+ }
 }
 export async function admitCinematicRequest({command,openProject,authorize}){
  const p=command?.payload,type=command?.requestType;
@@ -88,7 +120,8 @@ export async function admitCinematicRequest({command,openProject,authorize}){
  if(!validator(p))throw failure('NGS_CINEMATIC_PAYLOAD_INVALID',400);
  if(await authorize(p.projectId,'cinematics')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
  const storage=await openProject(p.projectId);
- if(type===cinematicCropType||type===cinematicSourceGenerateType||type===backgroundSourceType||type===backgroundPixelType){if(!storage)throw replicaUnavailable();if(type===backgroundPixelType&&p.sourceSceneSha256)await admitBackgroundSceneReference(storage,p.sourceSceneSha256);return;}
+ if(type===cinematicCropType||type===cinematicSourceGenerateType||type===backgroundSourceType||type===backgroundPixelType){if(!storage)throw replicaUnavailable();if(type===backgroundPixelType&&p.sourceSceneSha256)await admitBackgroundSceneReference(storage,p.sourceSceneSha256);
+  if(type===cinematicSourceGenerateType&&p.references)await admitCinematicSourceReferences(storage,p.projectId,p.references,authorize);return;}
  if(type===backgroundAnimationType){if(!storage)throw replicaUnavailable();return admitBackgroundReferences(storage,p);}
  if(type===cinematicSequencesRemoveType){
   if(!storage)throw replicaUnavailable();
@@ -164,7 +197,7 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
  if(!p)throw replicaUnavailable();
  const catalog=await readCinematicFolderCatalog(p);
  if(sequenceId!==null){
-  const state=await getSequence(p,sequenceId,{timeline:frame===null,catalog});
+  const state=await getSequence(p,sequenceId,{timeline:frame===null,includeGeneration:frame===null&&pin===null,catalog});
   if(!state)throw missing();
   if(pin!==null){
    const {root}=await resultRoot(p,'sequences',sequenceId,catalog);

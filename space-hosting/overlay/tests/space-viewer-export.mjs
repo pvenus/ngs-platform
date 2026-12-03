@@ -123,9 +123,9 @@ test('approved browser broker binds opener source, fixed origin, nonce and reque
  assert.deepEqual(out,[]);
  hooks.click({isTrusted:false});assert.deepEqual(out,[]);
  hooks.click({isTrusted:true});
- assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce}});
+ assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce,workspaceProtocol:5}});
  timer.tick();
- assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce}});
+ assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce,workspaceProtocol:5}});
  for(const invalid of [{origin:space,source:peer,data},{origin:loop,source:{},data},{origin:loop,source:peer,data:{...data,nonce:'x'}}]){
   await hooks.message(invalid);
   assert.deepEqual(out,[]);
@@ -291,4 +291,18 @@ test('browser relay accepts narrow folder exports without allowing arbitrary upl
   '/api/viewer/manifest?layout=folder-list&catalogScopes=7','/api/viewer/file?projectMeta=1','/api/ngs-file-sync-file'])assert.equal(get(path),null,path);
  assert.equal(checkedRelay({method:'GET',path:'/api/viewer/manifest',headers:{cookie:'untouchable'}},space),null);
  assert.equal(checkedRelay({method:'POST',path:'/api/viewer/file',body:'{}'},space),null);
+});
+
+test('Actor and Story catalogs appear only on negotiated Viewer discovery and use the existing cinematics grant',async()=>{
+ const replica={call:async()=>({scope:'binari',folders:['cinematics','cinematics/actors','cinematics/stories']})};
+ const endpoint='/api/viewer/manifest?layout=folder-list&projectMeta=1&catalogScopes=3';
+ const response=await viewer(endpoint,{replica});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).folders.includes('cinematics/actors'),false);
+ const modern=await viewer(endpoint+'&actorScopes=1',{replica,authorizeResource:async(_user,_project,r)=>r==='cinematics'});
+ assert.equal(modern.status,200);
+ assert.deepEqual((await modern.json()).folders,['cinematics','cinematics/actors','cinematics/stories']);
+ const denied=await viewer(endpoint+'&actorScopes=1',{replica,authorizeResource:async()=>false});
+ assert.equal((await denied.json()).folders.includes('cinematics/actors'),false);
+ assert.equal(checkedRelay({path:endpoint+'&actorScopes=1',method:'GET'},space)?.method,'GET');
 });

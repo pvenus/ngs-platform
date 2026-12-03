@@ -11,11 +11,11 @@ const exportsByTool=new Map([
 const schema=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 export const spaceViewerMcpTools=[
  {name:'ngs_viewer_manifest',description:'Read only the Binari replica inventory visible to the currently signed-in team member.',
-  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
+  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
  {name:'ngs_viewer_file_chunk',description:'Read a bounded file chunk from the granted Binari replica, pinned to SHA-256.',
   inputSchema:schema({path:{type:'string'},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},offset:{type:'integer',minimum:0},projectMeta:{const:true}},['path','sha256','offset']),
   annotations:{readOnlyHint:true,destructiveHint:false}},
- {name:'ngs_viewer_request_session',description:'Read enabled NGS request actions for the signed-in Binari team member.',inputSchema:schema({workspaceProtocol:{type:'integer',enum:[2,3,4]}}),annotations:{readOnlyHint:true}},
+ {name:'ngs_viewer_request_session',description:'Read enabled NGS request actions for the signed-in Binari team member.',inputSchema:schema({workspaceProtocol:{type:'integer',enum:[2,3,4,5]}}),annotations:{readOnlyHint:true}},
  {name:'ngs_viewer_request_status',description:'Read only this signed-in team member’s formal Space queue status.',
   inputSchema:schema({queueId:{type:'string'}}),annotations:{readOnlyHint:true}},
  {name:'ngs_viewer_request_submit',description:'Immediately submit a user-chosen formal NGS request to Space. Requires the same authenticated write grant and validation as the website.',
@@ -61,7 +61,8 @@ function base64(bytes){
 
 const validManifest=(a,canonical=false)=>keys(a,'')||
  (keys(a,'layout')||keys(a,'layout,motionPresetScopes')&&a.motionPresetScopes===true||
-  keys(a,'catalogScopes,layout')&&[true,2,3].includes(a.catalogScopes))&&a.layout==='folder-list'||
+  keys(a,'catalogScopes,layout')&&[true,2,3].includes(a.catalogScopes)||
+  keys(a,'actorScopes,catalogScopes,layout')&&a.actorScopes===true&&a.catalogScopes===3)&&a.layout==='folder-list'||
  keys(a,'folder,layout')&&a.layout==='folder'&&typeof a.folder==='string'&&a.folder.length<=146&&
   (a.folder!=='projectMeta'||canonical);
 const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
@@ -69,7 +70,7 @@ const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
   validManifest(Object.fromEntries(Object.entries(a).filter(([k])=>k!=='projectMeta')),true):validManifest(a)):
  name==='ngs_viewer_file_chunk'?keys(a,'offset,path,sha256')||keys(a,'offset,path,projectMeta,sha256')&&a.projectMeta===true:
  name==='ngs_viewer_request_submit'?keys(a,'command')&&record(a.command):
- name==='ngs_viewer_request_session'?keys(a,'')||keys(a,'workspaceProtocol')&&[2,3,4].includes(a.workspaceProtocol):
+ name==='ngs_viewer_request_session'?keys(a,'')||keys(a,'workspaceProtocol')&&[2,3,4,5].includes(a.workspaceProtocol):
  name==='ngs_viewer_request_status'?keys(a,'')||keys(a,'queueId')&&typeof a.queueId==='string'&&a.queueId.length<=90:keys(a,'');
 export async function spaceViewerMcpResponse(request,options){
  const url=new URL(request.url);
@@ -89,6 +90,7 @@ export async function spaceViewerMcpResponse(request,options){
   location.searchParams.set('layout',a.layout);
   if(a.layout==='folder')location.searchParams.set('folder',a.folder);
   if(a.motionPresetScopes===true)location.searchParams.set('motionPresetScopes','1');
+  if(a.actorScopes===true)location.searchParams.set('actorScopes','1');
   if(a.catalogScopes)location.searchParams.set('catalogScopes',a.catalogScopes===true?'1':String(a.catalogScopes));
  }
  if(p.name==='ngs_viewer_file_chunk'){
@@ -108,9 +110,10 @@ export async function spaceViewerMcpResponse(request,options){
   if(p.name==='ngs_viewer_request_session'){
    delete data.csrfToken;delete data.contextId;
    // v1 Viewer hosts an exact session decoder; retain its wire shape until it updates.
-   if(![3,4].includes(a.workspaceProtocol))delete data.puzzleCoreVersion;
-   if(a.workspaceProtocol!==4){delete data.motionFolderDeleteEnabled;delete data.uiFolderDeleteEnabled;delete data.titleFolderDeleteEnabled;}
-   if(![2,3,4].includes(a.workspaceProtocol)){delete data.backgroundPixelEnabled;delete data.backgroundAnimationEnabled;delete data.audioFullLengthEnabled;delete data.cinematicDeleteEnabled;}
+   if(![3,4,5].includes(a.workspaceProtocol))delete data.puzzleCoreVersion;
+   if(a.workspaceProtocol!==5){{delete data.actorEnabled;delete data.storyEnabled;}delete data.storyEnabled;}
+   if(![4,5].includes(a.workspaceProtocol)){delete data.motionFolderDeleteEnabled;delete data.uiFolderDeleteEnabled;delete data.titleFolderDeleteEnabled;}
+   if(![2,3,4,5].includes(a.workspaceProtocol)){delete data.backgroundPixelEnabled;delete data.backgroundAnimationEnabled;delete data.audioFullLengthEnabled;delete data.cinematicDeleteEnabled;}
   }
   return rpc(id,{status:result.status,data});
  }

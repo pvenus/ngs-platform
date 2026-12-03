@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {emptyStoryBindings,validStoryRequest,validStoryRecord,storyPath,storyRoot} from '../build/story-contract.mjs';
+import {storyWorkspaceRead} from '../build/story-workspace.mjs';
+import {admitWorkspaceMapAssembly,mapAssemblyAction} from '../build/workspace-map-assembly-admission.mjs';
+import {storyUpdatePayload} from '../build/story-workspace-ui.mjs';
+
+const id='request.official.'+'a'.repeat(64),oid='request.official.'+'b'.repeat(64);
+const script={
+ roles:[{id:'chief',label:'주인공',description:'처음 굿터를 찾아온 인물'}],
+ beats:[
+  {id:'before',kind:'cinematic',roleId:null,text:'',direction:'바람에 깃발이 흔들린다.'},
+  {id:'hello',kind:'dialogue',roleId:'chief',text:'북이 울렸습니다.',direction:'바싹 긴장하고 낮은 목소리로.'},
+  {id:'after',kind:'direction',roleId:null,text:'',direction:'뒤를 돌아본다.'},
+ ]};
+const story={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:oid,
+ revision:2,title:'굿판의 첫 장면',intent:'고요함을 먼저 보여주세요.',script,bindings:emptyStoryBindings()};
+
+test('Story draft needs no pre-existing Actor. Dialogue and direction are independent pins.',()=>{
+ assert.equal(validStoryRequest({schemaVersion:'ngs.story-generate.v1',projectId:'binari',title:'굿터',intent:'첫 장면'},'story.generate'),true);
+ assert.equal(validStoryRecord(story),true);
+ const req=storyUpdatePayload(story,script,{actors:[{roleId:'chief',actorId:id}],cinematics:[{beatId:'before',cinematicId:oid}],tts:[{beatId:'hello',voiceId:oid,sha256:'b'.repeat(64)}]});
+ assert.equal(validStoryRequest(req,'story.update'),true);
+ assert.equal(validStoryRequest({...req,bindings:{...req.bindings,tts:[{...req.bindings.tts[0],beatId:'before'}]}},'story.update'),false);
+ assert.equal(validStoryRequest({...req,bindings:{...req.bindings,cinematics:[{beatId:'before',cinematicId:'../../secret'}]}},'story.update'),false);
+ assert.equal(validStoryRequest({...req,script:{...script,beats:[...script.beats,script.beats[0]]}},'story.update'),false);
+ assert.equal(validStoryRequest({...req,script:{...script,beats:[{...script.beats[0],text:'낭독하지 않을 지문'}]}},'story.update'),false);
+});
+
+test('Story read checks project grant, returns exact raw bytes pin, and pins updates to current revision.',async()=>{
+ const body=Buffer.from(JSON.stringify(story,null,2)+'\n'),sha256=createHash('sha256').update(body).digest('hex');
+ const service=query=>storyWorkspaceRead({query,authorize:(project,resource)=>assert.deepEqual([project,resource],['binari','cinematics']),
+  openProject:async()=>({listChildren:async path=>{assert.equal(path,storyRoot);return [{name:id,kind:'directory'}];},readBytes:async path=>{assert.equal(path,storyRoot+'/'+id+'/metadata.json');return body;}})});
+ assert.deepEqual((await service(new URLSearchParams({projectId:'binari'}))).json,{stories:[story]});
+ assert.deepEqual((await service(new URLSearchParams({projectId:'binari',item:id}))).json,{story,sha256});
+ await assert.rejects(service(new URLSearchParams({projectId:'binari',item:'x/../y'})),{status:400});
+ const payload=storyUpdatePayload(story,script,emptyStoryBindings()),read=async(path,query)=>{assert.equal(path,storyPath);return (await service(query)).json;};
+ assert.equal(mapAssemblyAction('story.update',payload),'storyEnabled');
+ await admitWorkspaceMapAssembly({command:{requestType:'story.update',payload},read});
+ await assert.rejects(admitWorkspaceMapAssembly({command:{requestType:'story.update',payload:{...payload,expectedRevision:1}},read}),{status:409,message:'STORY_REVISION_CONFLICT'});
+});
+
+test('multiple published stories all use the roster DTO, never the item hash wrapper',async()=>{
+ const second={...story,storyId:oid,title:'두 번째 시안'};
+ const data=new Map([story,second].map(row=>[`${storyRoot}/${row.storyId}/metadata.json`,new TextEncoder().encode(JSON.stringify(row))]));
+ const answer=await storyWorkspaceRead({query:new URLSearchParams('projectId=binari'),authorize:()=>{},
+  openProject:async()=>({listChildren:async()=>[id,oid].map(name=>({name,kind:'directory'})),readBytes:async path=>data.get(path)??null})});
+ assert.deepEqual(new Set(answer.json.stories.map(row=>row.storyId)),new Set([id,oid]));
+ assert.equal(answer.json.stories.length,2);assert.ok(answer.json.stories.every(row=>Object.hasOwn(row,'title')&&!Object.hasOwn(row,'story')));
+});
