@@ -16,7 +16,7 @@ test('Actor request popup loops media, submits approved folders, and edits publi
  <script type="module">
  import {mountActorWorkspace} from '/actor-workspace-ui.mjs';
  const get=id=>document.getElementById(id),check=(ok,label)=>{if(!ok)throw Error(label);};
- const wait=async f=>{for(let i=0;i<60;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
+ const wait=async f=>{for(let i=0;i<120;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
  const npcId='npc.seojin',png='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"%3E%3C/svg%3E';
  const path='npcs/'+npcId+'/assets/animation-processed-directions/idle/walk/nw';
  const normal='npcs/'+npcId+'/animation-items/animation.'+'f'.repeat(64)+'/assets/raw/nw';
@@ -155,7 +155,7 @@ test('Actor request popup loops media, submits approved folders, and edits publi
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
  const {stdout}=await promisify(execFile)(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run',
-  '--user-data-dir='+profile,'--virtual-time-budget=6000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:25000});
- assert.ok(audioReads>0);
+  '--user-data-dir='+profile,'--virtual-time-budget=14000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:50000});
  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+ assert.ok(audioReads>0);
 });

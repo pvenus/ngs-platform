@@ -126,7 +126,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  function setSight(active,{animate=true}={}){
   spirit=active;spiritToggle.textContent=spirit?'서진 능력 · ON':'서진 능력 · OFF';
   spiritToggle.setAttribute('aria-pressed',String(spirit));paintSight();
-  if(animate)actor?.playSight(spirit);
+  actor?.playSight(spirit,{animate});
  }
  const toggleSight=()=>{if(!storyPaused&&!pressing)setSight(!spirit);};
  spiritToggle.addEventListener('click',()=>{toggleSight();if(useActor&&!storyPaused)scene.focus({preventScroll:true});},{signal});

@@ -53,3 +53,21 @@ test('published frame footprint is native pixels on a QHD map and preserves aspe
  assert.deepEqual(assemblyFrameScale(480,270,50),{height:'9.375%',aspect:'480 / 270'});
  assert.equal(assemblyFrameScale(320,0),null);
 });
+
+test('the same Actor uses pixel frames normally and quarter frames during spirit vision',async()=>{
+ const px=track('d','s'),qr=track('e','s');
+ const bound={...actor,settings:{...actor.settings,motions:['walk','run','attack','spirit_vision_on'].map(key=>({key,variants:{
+  pixel:{...slots(),s:motion(px)},quarter:{...slots(),s:motion(qr)},
+ }}))}};
+ const request=async path=>path.startsWith('/api/actor')?{actors:[bound]}:{
+  npc:{id:npc},animationCatalog:[{name:'pixel running',frameSets:[{directions:[px]}]},{name:'quarter running',frameSets:[{directions:[qr]}]}],
+ };
+ const player=await readAssemblyPlayer({story:{bindings:{actors:[{roleId:'seojin',actorId:id}]}},request,projectId:'binari',signal:new AbortController().signal});
+ for(const key of ['idle','walk','run','attack']){
+  assert.equal(player.clip(key,'s').urls[0],'/d/s/0.png');
+  assert.equal(player.clip(key,'s',{sight:true}).urls[0],'/e/s/0.png');
+  assert.equal(player.clip(key,'s',{sight:false}).urls[0],'/d/s/0.png');
+ }
+ assert.equal(player.clip('spirit_vision_on','s',{sight:true}).urls[0],'/e/s/0.png');
+ assert.equal(player.clip('spirit_vision_off','s',{sight:false}).urls[0],'/d/s/2.png');
+});
