@@ -1,3 +1,4 @@
+import {assemblyFollowFraming} from '../build/assembly-actor.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ASSEMBLY_INTERACTION_RADIUS_QHD,assemblyDirection,assemblyInteractionDistance,assemblyVerticalTravelScale,createAssemblyActor,mountAssemblyActor} from '../build/assembly-actor.mjs';
@@ -122,4 +123,13 @@ test('explicit warp cannot cascade and does not alter the ordinary portal check'
  assert.equal(actor.move(30,0).regionId,'r1');
  assert.equal(actor.teleport('missing',point(10,10)),null);
  assert.equal(actor.teleport('r2',point(20,30)).regionId,'r2');
+});
+
+
+test('formal assembly follows in a fixed 1280x720 QHD window and clamps each edge independently',()=>{
+ assert.deepEqual(assemblyFollowFraming({x:500,y:500}),{zoom:2,x:-50,y:-50});
+ assert.deepEqual(assemblyFollowFraming({x:600,y:400}),{zoom:2,x:-70,y:-30});
+ assert.deepEqual(assemblyFollowFraming({x:40,y:950}),{zoom:2,x:0,y:-100});
+ assert.deepEqual(assemblyFollowFraming({x:960,y:30}),{zoom:2,x:-100,y:0});
+ assert.deepEqual(assemblyFollowFraming({x:240,y:700}),{zoom:2,x:0,y:-90});
 });

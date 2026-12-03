@@ -258,6 +258,13 @@ export function assemblyVerticalTravelScale(profile,position){
  return Math.max(.2,Math.min(1,projection.actorHeight*1000/Math.max(profile.near.actorHeight,profile.far.actorHeight)));
 }
 
+// Keep a fixed half-width and half-height world view during formal assembly play.
+export function assemblyFollowFraming(position){
+ const zoom=2;
+ const offset=axis=>Math.min(0,Math.max(-100*(zoom-1),50-axis/10*zoom));
+ return {zoom,x:offset(position.x),y:offset(position.y)};
+}
+
 // Authored heights refer to the body; published Actor canvases include padding.
 export function assemblyActorPerspectiveHeight(value){
  return value ? (value.actorHeight/.72*100)+'%' : null;
@@ -287,7 +294,7 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
  viewport.className='assembly-perspective-viewport';scene.replaceWith(viewport);viewport.append(scene);
  if(overlay)viewport.append(overlay);
  const control=name=>{const b=doc.createElement('button');b.type='button';b.className='prop-control';b.setAttribute('aria-label',name);controls.append(b);return b;};
- const camera=control('원근 카메라'),visibility=control('캐릭터 표시');
+ const camera=control(forceViewport?'캐릭터 원근':'원근 카메라'),visibility=control('캐릭터 표시');
  let enabled=true,visible=true,last=null,avatar=null;
  function paint(state){
   last=state;
@@ -295,10 +302,12 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
   if(!marker)return;
   const profile=profiles.get(state.regionId), value=enabled&&assemblyPerspective(profile,state.position);
   camera.hidden=visibility.hidden=!profile;
-  camera.textContent='원근 카메라 · '+(enabled?'ON':'OFF');
+  camera.textContent=(forceViewport?'캐릭터 원근':'원근 카메라')+' · '+(enabled?'ON':'OFF');
   visibility.textContent='캐릭터 표시 · '+(visible?'ON':'OFF');
   camera.setAttribute('aria-pressed',String(enabled));visibility.setAttribute('aria-pressed',String(visible));
-  scene.style.transform=value?'translate('+value.x+'%,'+value.y+'%) scale('+value.zoom+')':'';
+  const framing=forceViewport?assemblyFollowFraming(state.position):value;
+  scene.style.transform=framing?'translate('+framing.x+'%,'+framing.y+'%) scale('+framing.zoom+')':'';
+  if(forceViewport)scene.dataset.followCamera='half';
   scene.dataset.perspective=value?'on':'off';
   marker.hidden=Boolean(profile&&!visible);
   if(player){

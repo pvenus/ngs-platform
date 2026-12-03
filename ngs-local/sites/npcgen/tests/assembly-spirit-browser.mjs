@@ -15,6 +15,7 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
  <main id="host"></main><p id="result">running</p>
  <script type="module">
  import {mountWellPuzzleDemo} from '/well-puzzle-demo.mjs';
+ import {mountAssemblyPerspective} from '/assembly-actor.mjs';
  const root=document.getElementById('host'),result=document.getElementById('result');
  const assert=(condition,error)=>{if(!condition)throw Error(error);};
  try{
@@ -72,6 +73,22 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
   assert(!carried.hidden&&changes===1,'movement camera unexpectedly changed puzzle state');
  }
  controller.abort();assert(!root.firstChild,'preview teardown failed');
+ const board=document.createElement('div'),stage=document.createElement('div'),control=document.createElement('div'),player=document.createElement('span');
+ board.style.width='640px';stage.className='well-demo-scene';stage.style.aspectRatio='16/9';
+ player.className='assembly-actor';stage.append(player);board.append(stage,control);root.append(board);
+ const follow=mountAssemblyPerspective(stage,control,{regions:mapRegions},new AbortController().signal,null,{forceViewport:true,player:true});
+ follow.paint({regionId:'yard',position:{x:500,y:500}});
+ const viewport=board.querySelector('.assembly-perspective-viewport');
+ const w=viewport.getBoundingClientRect(),map=stage.getBoundingClientRect();
+ assert(stage.dataset.followCamera==='half'&&Math.abs(map.width/w.width-2)<.01&&Math.abs(map.height/w.height-2)<.01,'formal camera must show a half-size world window');
+ assert(Math.abs(map.left-w.left+w.width/2)<2&&Math.abs(map.top-w.top+w.height/2)<2,'formal camera does not follow center');
+ follow.paint({regionId:'yard',position:{x:100,y:900}});
+ const clamped=stage.getBoundingClientRect();
+ assert(Math.abs(clamped.left-w.left)<2&&Math.abs(clamped.bottom-w.bottom)<2,'formal camera exceeds the world edges');
+ if(${perspective}){
+  control.querySelector('button[aria-label="캐릭터 원근"]').click();
+  assert(stage.dataset.perspective==='off'&&stage.style.transform.includes('scale(2)'),'turning off character depth changed formal camera framing');
+ }
  result.textContent='PASS';
  }catch(e){result.textContent=e.message;}
  </script>`;
