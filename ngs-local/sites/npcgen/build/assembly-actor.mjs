@@ -258,9 +258,9 @@ export function assemblyVerticalTravelScale(profile,position){
  return Math.max(.2,Math.min(1,projection.actorHeight*1000/Math.max(profile.near.actorHeight,profile.far.actorHeight)));
 }
 
-// Keep a fixed half-width and half-height world view during formal assembly play.
+// Show 60% of the world on each axis: 1.2 times the previous half-size view.
 export function assemblyFollowFraming(position){
- const zoom=2;
+ const zoom=1/.6;
  const offset=axis=>Math.min(0,Math.max(-100*(zoom-1),50-axis/10*zoom));
  return {zoom,x:offset(position.x),y:offset(position.y)};
 }
@@ -295,7 +295,31 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
  if(overlay)viewport.append(overlay);
  const control=name=>{const b=doc.createElement('button');b.type='button';b.className='prop-control';b.setAttribute('aria-label',name);controls.append(b);return b;};
  const camera=control(forceViewport?'캐릭터 원근':'원근 카메라'),visibility=control('캐릭터 표시');
- let enabled=true,visible=true,last=null,avatar=null;
+ let enabled=true,visible=true,last=null,avatar=null,observedMarker=null,bodyOffset=null;
+ const Resize=doc.defaultView?.ResizeObserver;
+ const watch=forceViewport&&Resize?new Resize(()=>{if(last&&!signal?.aborted)paint(last);}):null;
+ watch?.observe(scene);
+ signal?.addEventListener('abort',()=>watch?.disconnect(),{once:true});
+ function frameFor(state,marker){
+  if(observedMarker!==marker){
+   if(observedMarker)watch?.unobserve(observedMarker);
+   observedMarker=marker;bodyOffset=null;watch?.observe(marker);
+  }
+  const world=scene.getBoundingClientRect(),body=marker.getBoundingClientRect();
+  if(world.width>0&&world.height>0&&body.width>0&&body.height>0){
+   bodyOffset={
+    x:(body.left+body.width/2-world.left)*1000/world.width-state.position.x,
+    y:(body.top+body.height/2-world.top)*1000/world.height-state.position.y,
+   };
+  }
+  const center=bodyOffset?{x:state.position.x+bodyOffset.x,y:state.position.y+bodyOffset.y}:state.position;
+  return assemblyFollowFraming(center);
+ }
+ function frame(state,marker,value){
+  const f=forceViewport?frameFor(state,marker):value;
+  scene.style.transform=f?'translate('+f.x+'%,'+f.y+'%) scale('+f.zoom+')':'';
+  if(forceViewport)scene.dataset.followCamera='body';
+ }
  function paint(state){
   last=state;
   const marker=scene.querySelector('.assembly-actor');
@@ -305,20 +329,18 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
   camera.textContent=(forceViewport?'캐릭터 원근':'원근 카메라')+' · '+(enabled?'ON':'OFF');
   visibility.textContent='캐릭터 표시 · '+(visible?'ON':'OFF');
   camera.setAttribute('aria-pressed',String(enabled));visibility.setAttribute('aria-pressed',String(visible));
-  const framing=forceViewport?assemblyFollowFraming(state.position):value;
-  scene.style.transform=framing?'translate('+framing.x+'%,'+framing.y+'%) scale('+framing.zoom+')':'';
-  if(forceViewport)scene.dataset.followCamera='half';
   scene.dataset.perspective=value?'on':'off';
   marker.hidden=Boolean(profile&&!visible);
   if(player){
    const height=assemblyActorPerspectiveHeight(value);
    if(height)marker.style.setProperty('--actor-resolved-height','calc('+height+' * var(--actor-display-scale,1))');
    else marker.style.removeProperty('--actor-resolved-height');
-   return;
+   frame(state,marker,value);return;
   }
-  if(!profile){delete marker.dataset.perspectiveAvatar;marker.style.height='';if(avatar?.parentNode===marker)avatar.remove();return;}
+  if(!profile){delete marker.dataset.perspectiveAvatar;marker.style.height='';if(avatar?.parentNode===marker)avatar.remove();frame(state,marker,value);return;}
   marker.dataset.perspectiveAvatar='';marker.style.height=((value?.actorHeight??profile.far.actorHeight/1000)*100)+'%';
   avatar??=rearAvatar(doc);if(avatar.parentNode!==marker)marker.append(avatar);
+  frame(state,marker,value);
  }
  camera.addEventListener('click',()=>{enabled=!enabled;if(last)paint(last);scene.focus({preventScroll:true});},{signal});
  visibility.addEventListener('click',()=>{visible=!visible;if(last)paint(last);scene.focus({preventScroll:true});},{signal});

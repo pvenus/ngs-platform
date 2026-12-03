@@ -126,10 +126,10 @@ test('explicit warp cannot cascade and does not alter the ordinary portal check'
 });
 
 
-test('formal assembly follows in a fixed 1280x720 QHD window and clamps each edge independently',()=>{
- assert.deepEqual(assemblyFollowFraming({x:500,y:500}),{zoom:2,x:-50,y:-50});
- assert.deepEqual(assemblyFollowFraming({x:600,y:400}),{zoom:2,x:-70,y:-30});
- assert.deepEqual(assemblyFollowFraming({x:40,y:950}),{zoom:2,x:0,y:-100});
- assert.deepEqual(assemblyFollowFraming({x:960,y:30}),{zoom:2,x:-100,y:0});
- assert.deepEqual(assemblyFollowFraming({x:240,y:700}),{zoom:2,x:0,y:-90});
+test('body-focus camera shows a fixed 1536x864 QHD view and clamps both edges',()=>{
+ const verify=(pos,x,y)=>{const f=assemblyFollowFraming(pos);close(1/f.zoom,.6);close(f.x,x);close(f.y,y);};
+ verify({x:500,y:500},-100/3,-100/3);
+ verify({x:600,y:400},-50,-50/3);
+ verify({x:40,y:950},0,-200/3);
+ verify({x:960,y:30},-200/3,0);
 });

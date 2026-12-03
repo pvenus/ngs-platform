@@ -75,19 +75,21 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
  controller.abort();assert(!root.firstChild,'preview teardown failed');
  const board=document.createElement('div'),stage=document.createElement('div'),control=document.createElement('div'),player=document.createElement('span');
  board.style.width='640px';stage.className='well-demo-scene';stage.style.aspectRatio='16/9';
- player.className='assembly-actor';stage.append(player);board.append(stage,control);root.append(board);
+ player.className='assembly-actor';player.dataset.animationReady='true';stage.append(player);board.append(stage,control);root.append(board);
  const follow=mountAssemblyPerspective(stage,control,{regions:mapRegions},new AbortController().signal,null,{forceViewport:true,player:true});
- follow.paint({regionId:'yard',position:{x:500,y:500}});
+ const move=(x,y)=>{player.style.left=(x/10)+'%';player.style.top=(y/10)+'%';follow.paint({regionId:'yard',position:{x,y}});};
+ move(500,500);
  const viewport=board.querySelector('.assembly-perspective-viewport');
  const w=viewport.getBoundingClientRect(),map=stage.getBoundingClientRect();
- assert(stage.dataset.followCamera==='half'&&Math.abs(map.width/w.width-2)<.01&&Math.abs(map.height/w.height-2)<.01,'formal camera must show a half-size world window');
- assert(Math.abs(map.left-w.left+w.width/2)<2&&Math.abs(map.top-w.top+w.height/2)<2,'formal camera does not follow center');
- follow.paint({regionId:'yard',position:{x:100,y:900}});
+ assert(stage.dataset.followCamera==='body'&&Math.abs(w.width/map.width-.6)<.01&&Math.abs(w.height/map.height-.6)<.01,'formal camera must show 60 percent of the map');
+ const body=player.getBoundingClientRect(),foot=map.top+map.height*.5;
+ assert(Math.abs(body.left+body.width/2-w.left-w.width/2)<2&&Math.abs(body.top+body.height/2-w.top-w.height/2)<2&&foot-w.top-w.height/2>5,'camera must follow body center rather than feet');
+ move(100,980);
  const clamped=stage.getBoundingClientRect();
  assert(Math.abs(clamped.left-w.left)<2&&Math.abs(clamped.bottom-w.bottom)<2,'formal camera exceeds the world edges');
  if(${perspective}){
   control.querySelector('button[aria-label="캐릭터 원근"]').click();
-  assert(stage.dataset.perspective==='off'&&stage.style.transform.includes('scale(2)'),'turning off character depth changed formal camera framing');
+  assert(stage.dataset.perspective==='off'&&stage.dataset.followCamera==='body'&&Math.abs(w.width/stage.getBoundingClientRect().width-.6)<.01,'turning off character depth changed formal camera framing');
  }
  result.textContent='PASS';
  }catch(e){result.textContent=e.message;}
