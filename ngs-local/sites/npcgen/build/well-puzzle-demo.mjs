@@ -99,26 +99,44 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  const epilogueAction=epilogue&&createConditionedPuzzleAction({
   allowed:()=>epilogueEnabled,completed:()=>{if(!restoring){currentSave();rehearsal.onPuzzleStepCompleted?.(epilogue.id);}}
  });
- const sprinkleArt=sprinkle?(sprinkle.visual==='spirit-trace'?makeSpiritTrace():makeGroundArt()):null,trailArt=trail?makeGroundArt():null,epilogueArt=epilogue?makeGroundArt():null;
+ const artForGround=row=>row?.visual?makeGroundGlyph(row.visual):makeGroundArt();
+ const sprinkleArt=sprinkle?artForGround(sprinkle):null,trailArt=trailCfg?.points.map(artForGround)??[],epilogueArt=epilogue?artForGround(epilogue):null;
  const syncGround=()=>{
   paintGround(sprinkleArt,sprinkleVisible()?sprinkle:null);
-  paintGround(trailArt,trail?.active(currentRegion,spirit));
+  const cursor=trail?.snapshot();
+  for(let i=0;i<trailArt.length;i++){
+   const row=trailCfg.points[i],visible=spirit&&!cursor.locked&&i<=cursor.index&&!(cursor.complete&&row.visual==='door-omen');
+   trailArt[i].dataset.trailActive=String(visible&&i===cursor.index&&!cursor.complete);
+   trailArt[i].dataset.checked=String(i<cursor.index);
+   paintGround(trailArt[i],visible?row:null);
+  }
   paintGround(epilogueArt,epilogueEnabled&&!epilogueAction?.isDone()?epilogue:null);
  };
  const groundPoint=(row,region)=>{
   const box=assemblySpriteBox({role:'table',layout:{altar:row.layout},asset:row.media?.size,region});
   return {...row.layout,...box};
  };
- function makeSpiritTrace(){
-  const trace=el('span',null,'well-world-sprite assembly-ground-clue assembly-spirit-footmark');
-  trace.setAttribute('role','img');trace.setAttribute('aria-label','바닥에 남은 영혼 자국');trace.hidden=true;
+ function makeGroundGlyph(style){
+  const trace=el('span',null,'well-world-sprite assembly-ground-clue assembly-ground-glyph');
+  trace.dataset.groundVisual=style;
+  const names={'spirit-trace':'바닥에 남은 영혼 자국',footprint:'영안으로 드러난 발자국','door-omen':'문 앞의 불길한 영혼 흔적','gate-puddle':'마을 입구의 고인 물'};
+  trace.setAttribute('role','img');trace.setAttribute('aria-label',names[style]);trace.hidden=true;
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
-  svg.setAttribute('viewBox','0 0 150 90');svg.setAttribute('aria-hidden','true');
-  for(const [shape,style] of [
-   ['M72 68c-10-3-16-11-13-18 2-5 11-6 15-14 3-6 4-18 12-21 9-4 17 2 18 10 1 7-5 14-9 19-9 11-7 16-15 22-3 2-5 3-8 2Z','foot'],
-   ['M83 12c-2-8 5-12 9-6m7 3c4-6 10-2 9 3m5 0c5-4 10 1 5 6m3 1c6-2 8 3 4 6M37 61c-15-2-24-7-26-12m23 17c-8 8 5 13 27 15m34-2c24-3 39-10 43-19m-7-19c-6-5-12-7-23-9','echo']
-  ]){
-   const line=document.createElementNS(ns,'path');line.setAttribute('d',shape);line.setAttribute('class',style);svg.append(line);
+  const foot='M72 68c-10-3-16-11-13-18 2-5 11-6 15-14 3-6 4-18 12-21 9-4 17 2 18 10 1 7-5 14-9 19-9 11-7 16-15 22-3 2-5 3-8 2Z';
+  const toes='M83 12c-2-8 5-12 9-6m7 3c4-6 10-2 9 3m5 0c5-4 10 1 5 6m3 1c6-2 8 3 4 6';
+  const designs={
+   'spirit-trace':['0 0 150 90',[[foot,'body'],[toes+'M37 61c-15-2-24-7-26-12m23 17c-8 8 5 13 27 15m34-2c24-3 39-10 43-19m-7-19c-6-5-12-7-23-9','echo']]],
+   footprint:['42 0 86 75',[[foot,'body'],[toes,'echo']]],
+   'door-omen':['0 0 150 130',[
+    ['M38 109c20-19-9-24 9-44s13-38 32-60c-9 28 28 43 21 66-3 13 13 24 15 43-24 14-56 16-77-5Z','body'],
+    ['M43 113c16-5 0-17 11-26 4-5 19-14 20-30 8 5 11 22 9 31m24 17c-14-6-6-22-4-31M27 112c-13-17 15-30 7-42m80 50c17-15 4-40 10-54','echo']]],
+   'gate-puddle':['0 0 160 70',[
+    ['M9 40C13 25 32 22 52 21c18-1 23-12 45-8 16 3 28 13 49 14 19 3 11 17-5 21-15 4-22 12-44 9-23-4-26 4-47 0-21-3-45-6-41-17Z','body'],
+    ['M21 39c23 7 52-3 73-1s26 5 41 1m-87-9c19 2 35-8 48-5','echo']]]
+  };
+  const [viewBox,shapes]=designs[style];svg.setAttribute('viewBox',viewBox);svg.setAttribute('aria-hidden','true');
+  for(const [shape,part] of shapes){
+   const line=document.createElementNS(ns,'path');line.setAttribute('d',shape);line.setAttribute('class',part);svg.append(line);
   }
   trace.append(svg);paintPropDepth(trace,-10,'puzzle');scene.append(trace);return trace;
  }
@@ -279,7 +297,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
     ...(canSprinkle?[{id:sprinkle.id,point:groundPoint(sprinkle,region),label:'물 뿌리기',activate:()=>{
      const done=sprinkleAction.activate();if(done)tell(sprinkle.requiresSpiritSight?'영혼 자국에 물을 부었어요.':'바닥의 프랍 둘레에 물을 뿌렸어요.');return false;
     }}]:[]),
-    ...(active?[{id:active.id,point:groundPoint(active,region),label:'흔적 조사',activate:()=>{
+    ...(active?[{id:active.id,point:groundPoint(active,region),label:active.visual==='door-omen'?'문 앞 영혼 흔적 조사':'발자국 조사',activate:()=>{
      const result=trail.inspect(active.id,{regionId:currentRegion,spiritSight:spirit});
      if(result.ok){tell(result.complete?'마지막 영적 흔적을 확인했어요.':'다음 발자국이 드러났어요.');syncGround();currentSave();}
      return false;

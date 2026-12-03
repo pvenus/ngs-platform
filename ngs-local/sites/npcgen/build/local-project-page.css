@@ -928,6 +928,16 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 
 .assembly-warp-matte{position:absolute;inset:0;z-index:3;background:#000;opacity:0;pointer-events:none}
 
-.assembly-spirit-footmark svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 4px #9eece1)}
-.assembly-spirit-footmark .foot{fill:#8ae4d32b;stroke:#c4fff0;stroke-width:2.3;stroke-linecap:round}
-.assembly-spirit-footmark .echo{fill:none;stroke:#c4fff0c9;stroke-width:2;stroke-linecap:round;stroke-dasharray:7 5}
+.assembly-ground-glyph svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 4px #9eece1)}
+.assembly-ground-glyph .body{fill:#8ae4d32b;stroke:#c4fff0;stroke-width:2.3;stroke-linecap:round}
+.assembly-ground-glyph .echo{fill:none;stroke:#c4fff0c9;stroke-width:2;stroke-linecap:round;stroke-dasharray:7 5}
+
+.assembly-ground-glyph[data-checked="true"]{opacity:.48}
+.assembly-ground-glyph[data-ground-visual="door-omen"] svg{filter:drop-shadow(0 0 5px #ab6db8)}
+.assembly-ground-glyph[data-ground-visual="door-omen"] .body{fill:#25182bd1;stroke:#cb8bd8}
+.assembly-ground-glyph[data-ground-visual="door-omen"] .echo{stroke:#dcb6e9}
+.assembly-ground-glyph[data-ground-visual="gate-puddle"] svg{filter:drop-shadow(0 0 2px #acccdf88)}
+.assembly-ground-glyph[data-ground-visual="gate-puddle"] .body{fill:#10222c9e;stroke:#899fac}
+.assembly-ground-glyph[data-ground-visual="gate-puddle"] .echo{stroke:#c0ced8}
+.assembly-stage-complete{position:absolute;inset:38% 18% auto;z-index:13000;padding:1rem;text-align:center;background:#101014e8;color:#f5ecd8;border:1px solid #aa9679;border-radius:.5rem;pointer-events:none}
+.well-assembly-stage[data-stage-complete="true"]{position:relative}

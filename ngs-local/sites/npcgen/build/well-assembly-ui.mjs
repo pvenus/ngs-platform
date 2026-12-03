@@ -465,7 +465,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   playPublished.disabled=busy||!map||!published?.puzzles.length;
   playLocal.disabled=busy||!map||!localPreview;
  }
- function stopPlay(){run?.abort();run=null;stop.hidden=true;card.classList.remove('well-assembly-playing');stage.replaceChildren();}
+ function stopPlay(){run?.abort();run=null;stop.hidden=true;card.classList.remove('well-assembly-playing');delete stage.dataset.combatPhase;delete stage.dataset.stageComplete;stage.replaceChildren();}
  function movePin(preset,role){
   const pin=pins.get(preset.id+':'+role);
   if(!pin)return;
@@ -499,7 +499,10 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   return out;
  }
  async function groundArt(row){
-  if(row.visual==='spirit-trace')return {...row,media:{size:{width:150,height:90}}};
+  const sizes={'spirit-trace':[150,90],footprint:[112,68],'door-omen':[184,158],'gate-puddle':[218,96]};
+  if(Object.hasOwn(sizes,row.visual)){
+   const [width,height]=sizes[row.visual];return {...row,media:{size:{width,height}}};
+  }
   const {prop}=await pinnedRead(row.binding),media=prop.media;
   const pixel=media?.pixel,spirit=media?.spirit;
   if(pixel?.mediaType!=='image/png'||!imageSize(pixel)||!safeMedia(pixel.url))throw Error('ASSEMBLY_PROP_PIN_INACTIVE');
@@ -810,11 +813,30 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     life.addEventListener('abort',()=>music.remove(),{once:true});
     return mountAssemblyBgm({pin:active.bgm,projectId,signal:life,host:music});
    };
-   let bgmRuntime;
+   let bgmRuntime,finishContext;
+   const finishId=active.storyFlow?.finishAfterTriggerId;
+   function finishStage(){
+    if(stage.dataset.stageComplete==='true')return;
+    stage.dataset.stageComplete='true';finishContext?.setPaused(true);
+    setStatus('스테이지 종료');
+    const mark=el('strong','스테이지 종료','assembly-stage-complete');mark.setAttribute('role','status');stage.append(mark);
+    exitPublished.focus({preventScroll:true});
+   }
+   const encounter=original?.trail?.encounter==='cinematic-skip'?original.trail:null;
+   function endCombat(){
+    if(!encounter||stage.dataset.combatPhase==='ended')return;
+    stage.dataset.combatPhase='ended';
+    const encounterId=encounter.points.at(-1).id;
+    if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:combat-completed',{bubbles:true,detail:{type:'combat.completed',assemblyId:active.assemblyId,encounterId,skipped:true}}));
+   }
    function bindStoryStage(context){
+    finishContext=context;
     narrative?.bindStage({...context,onCueError:setStatus,onCueComplete:cue=>{
      persisted.emit('story.completed',cue.id);context.onCueComplete?.(cue);
-    },onCinematic:(value,pin)=>bgmRuntime?.setCinematic(value,pin)});
+     if(encounter&&cue.targetId===encounter.points.at(-1).id)endCombat();
+     if(cue.id===finishId)finishStage();
+    },onBeatComplete:beat=>{if(encounter&&beat.id===encounter.encounterEndBeat)endCombat();},
+    onCinematic:(value,pin)=>bgmRuntime?.setCinematic(value,pin)});
    }
    async function playMusic(){bgmRuntime=withMusic();await bgmRuntime?.ready;life.throwIfAborted();}
    const revealConfigs=await Promise.all(reveals.map(async puzzle=>{
@@ -840,13 +862,16 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    await attachGroundRehearsal(config,original);if(signal.aborted)return;
    config.onPuzzleStepCompleted=completeStep;
    config.onTrailCompleted=point=>{
-    if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:combat-completed',{bubbles:true,detail:{type:'combat.completed',assemblyId:active.assemblyId,encounterId:point.id,skipped:true}}));
+    if(original.trail?.encounter==='cinematic-skip'){
+     stage.dataset.combatPhase='intro';
+     if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:combat-started',{bubbles:true,detail:{type:'combat.started',assemblyId:active.assemblyId,encounterId:point.id,skipped:true}}));
+    }else if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:combat-completed',{bubbles:true,detail:{type:'combat.completed',assemblyId:active.assemblyId,encounterId:point.id,skipped:true}}));
     completeStep(point.id);
    };
    config.canTraverse=portalId=>persisted.permits(portalId);
    config.resume=checkpoint.puzzle;config.resumePlayer=checkpoint.player;
    config.saveState=puzzle=>savePart({puzzle},true);
-   config.resetProgress=()=>{checkpoint={};persisted.reset();narrative?.reset();};
+   config.resetProgress=()=>{checkpoint={};delete stage.dataset.combatPhase;persisted.reset();narrative?.reset();};
    config.decorArt=decorArt;config.formal=true;config.onPropChanged=change=>{
     persisted.emit('prop.state',original.id+':'+change.role,change.after.state);
     const event={type:'prop.changed',assemblyId:active.assemblyId,presetId:original.id,asset:original.bindings[change.role],...change};
@@ -861,6 +886,12 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    card.classList.add('well-assembly-playing');playHeading();
    await playMusic();mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal:config});
    setStatus(playStatus);
+   if(encounter){
+    const index=active.storyFlow?.triggers.findIndex(t=>t.kind==='puzzle.completed'&&t.targetId===encounter.points.at(-1).id);
+    if(index>=0&&checkpoint.story?.index>index)stage.dataset.combatPhase='ended';
+    else if(checkpoint.puzzle?.trail?.complete)stage.dataset.combatPhase='intro';
+   }
+   if(finishId&&checkpoint.story?.index>=active.storyFlow.triggers.length)finishStage();
    const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
   }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
   finally{if(!signal.aborted){busy=false;refresh();}}

@@ -103,7 +103,7 @@ export function assemblyFadeFrame(elapsed,duration,{inMs,outMs,overlap}){
  return {media,darkness:Math.max(enter,leave),done:elapsed>=pre+duration+post};
 }
 export const isAssemblyPlaybackBeat=b=>b.kind==='dialogue'||b.kind==='cinematic'&&storyAssetId(b.cinematicId);
-export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,dialogueActor,playbackRate=1}){
+export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,onBeatComplete,dialogueActor,playbackRate=1}){
  const doc=parent.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=text=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -163,7 +163,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
     onPlaybackBlocking?.(layout!=='gyeol');
     onCinematic?.(b.kind==='cinematic',range?.cinematicBgm?.[b.id]);
     stage.hidden=false;status.textContent=(i+1)+' / '+beats.length+' · '+story.title;
-    const go=()=>{if(!phase.aborted)void preview(i+1);};
+    const go=()=>{if(!phase.aborted){onBeatComplete?.(b);void preview(i+1);}};
     const manual=(hint='')=>{if(phase.aborted)return;if(hint)status.textContent+=' · '+hint;next.hidden=false;advanceCurrent=go;};
     if(b.kind==='dialogue'){
      const auto=layout==='gyeol';
@@ -402,7 +402,7 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
     await fade(1,0);if(life.aborted)return;
     matte.remove();close.disabled=false;close.focus({preventScroll:true});
    }
-   await mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||Boolean(range.warp)||value),playbackRate:range.playbackRate??1});
+   await mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onBeatComplete:stage.onBeatComplete,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||Boolean(range.warp)||value),playbackRate:range.playbackRate??1});
   }
   void begin().catch(error=>{
    if(!life.aborted){stage.onCueError?.(error?.message??'스토리 장면을 불러오지 못했어요.');end();}
