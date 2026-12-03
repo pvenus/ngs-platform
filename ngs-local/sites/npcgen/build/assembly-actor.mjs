@@ -79,9 +79,9 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
  marker.setAttribute('role','img');marker.setAttribute('aria-label','캐릭터 위치');
  marker.style.pointerEvents='none';
  const addTab=!scene.hasAttribute('tabindex');
- let enabled=!signal?.aborted,disposed=Boolean(signal?.aborted),frame=null,last=null,target=null,facing='s',running=false,action=false;
+ let enabled=!signal?.aborted,disposed=Boolean(signal?.aborted),frame=null,last=null,target=null,facing='s',running=false,action=false,sight=false;
  const visual=!disposed&&player&&requestFrame?mountAssemblyActorFrames(marker,{player,signal,requestFrame,cancelFrame}):null;
- visual?.play('idle',facing);
+ visual?.play('idle',facing,{sight});
  if(!disposed){
   if(addTab)scene.setAttribute('tabindex','0');
   scene.append(marker);
@@ -91,7 +91,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   marker.style.left=position.x/10+'%';marker.style.top=position.y/10+'%';
  }
  function stop(){
-  keys.clear();target=null;last=null;running=false;action=false;visual?.play('idle',facing);
+  keys.clear();target=null;last=null;running=false;action=false;visual?.play('idle',facing,{sight});
   if(frame!==null){cancelFrame?.(frame);frame=null;}
  }
  function inScope(){
@@ -103,7 +103,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   frame=null;
   if(!enabled||!inScope()){stop();return;}
   if(action){last=null;return;}
-  if(!keys.size&&!target){last=null;visual?.play('idle',facing);return;}
+  if(!keys.size&&!target){last=null;visual?.play('idle',facing,{sight});return;}
   const previous=last;last=time;
   if(previous!==null){
    const dt=Math.min(50,Math.max(0,time-previous))/1000,step=(running?(player?.movement?.runSpeed??speed*1.75):(player?.movement?.walkSpeed??speed))*dt;
@@ -118,17 +118,17 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
     const next=actor.move(x,y,size.width/size.height);
     if(next.warp){target=null;onRegion?.(next.regionId,next.warp);}
     if(next.warp||before.position.x!==next.position.x||before.position.y!==next.position.y){
-     draw(next);visual?.play(running?'run':'walk',facing);onMove?.(actor.snapshot());
-    }else {if(target)target=null;visual?.play('idle',facing);}
-   }else {if(target&&target.x===before.position.x&&target.y===before.position.y)target=null;visual?.play('idle',facing);}
+     draw(next);visual?.play(running?'run':'walk',facing,{sight});onMove?.(actor.snapshot());
+    }else {if(target)target=null;visual?.play('idle',facing,{sight});}
+   }else {if(target&&target.x===before.position.x&&target.y===before.position.y)target=null;visual?.play('idle',facing,{sight});}
   }
   if(enabled&&!action&&(keys.size||target))schedule();else last=null;
  }
  function oneShot(motion){
   if(!enabled||action)return false;
-  action=Boolean(visual?.play(motion,facing,{once:true,done:()=>{
+  action=Boolean(visual?.play(motion,facing,{once:true,sight,done:()=>{
    action=false;last=null;
-   if(enabled&&(target||keys.size)&&inScope())schedule();else visual?.play('idle',facing);
+   if(enabled&&(target||keys.size)&&inScope())schedule();else visual?.play('idle',facing,{sight});
   }}));
   return action;
  }
@@ -156,7 +156,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   if(event.key==='Shift'||event.code==='ShiftLeft'||event.code==='ShiftRight')running=Boolean(player&&event.shiftKey);
   const key=movementKey(event,arrows);
   if(keys.delete(event.code&&event.code!=='Unidentified'?event.code:key)&&!keys.size&&!target&&!action){
-   last=null;if(frame!==null){cancelFrame?.(frame);frame=null;}visual?.play('idle',facing);
+   last=null;if(frame!==null){cancelFrame?.(frame);frame=null;}visual?.play('idle',facing,{sight});
   }
  }
  function focusOut(event){
@@ -201,7 +201,12 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
    return state.regionId===regionId&&Number.isFinite(xPerc)&&Number.isFinite(yPerc)&&
     Math.hypot(state.position.x/10-xPerc,state.position.y/10-yPerc)<=nearRadius;
   },
-  playSight(active){return oneShot(active?'spirit_vision_on':'spirit_vision_off');},
+  playSight(active,{animate=true}={}){
+   sight=Boolean(active);
+   if(animate&&oneShot(active?'spirit_vision_on':'spirit_vision_off'))return true;
+   if(!action&&!keys.size&&!target)visual?.play('idle',facing,{sight});
+   return false;
+  },
   setEnabled(value){enabled=Boolean(value)&&!disposed;if(!enabled)stop();},
  });
 }

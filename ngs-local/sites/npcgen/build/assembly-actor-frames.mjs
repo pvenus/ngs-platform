@@ -54,9 +54,12 @@ export async function readAssemblyPlayer({story,request,projectId,signal}){
  const workspace=await request(q('/api/npc-workspace',projectId,{npcId:actor.settings.npcId}),{signal});
  signal.throwIfAborted();
  if(workspace?.npc?.id!==actor.settings.npcId)throw Error('ASSEMBLY_PLAYER_ACTOR_MISSING');
- const clip=assemblyPlayerClips(actor,workspace);
+ const quarter=assemblyPlayerClips(actor,workspace),pixel=assemblyPlayerClips(actor,workspace,'pixel');
+ // A sight transition uses the destination style; all subsequent motions stay in that style.
+ const clip=(motion,direction,{sight=false}={})=>sight?
+  quarter(motion,direction)??pixel(motion,direction):pixel(motion,direction)??quarter(motion,direction);
  const directions=['n','ne','e','se','s','sw','w','nw'];
- const missing=['walk','run','attack','spirit_vision_on'].flatMap(m=>directions.filter(d=>!clip(m,d)).map(d=>m+':'+d));
+ const missing=['walk','run','attack','spirit_vision_on'].flatMap(m=>directions.filter(d=>!clip(m,d)||!clip(m,d,{sight:true})).map(d=>m+':'+d));
  return {name:actor.settings.name,movement:actor.settings.movement??actorDefaultMovement,displayScalePercent:actor.settings.displayScalePercent??100,clip,missing};
 }
 
@@ -101,11 +104,11 @@ export function mountAssemblyActorFrames(marker,{player,signal,requestFrame,canc
   }
   if(p.clip.urls.length>1||p.once)schedule();
  }
- function play(motion,direction,{once=false,done}={}){
-  const clip=player.clip(motion,direction);
+ function play(motion,direction,{once=false,done,sight=false}={}){
+  const clip=player.clip(motion,direction,{sight});
   if(!clip)return false;
-  if(plan?.motion===motion&&plan.direction===direction)return true;
-  plan={motion,direction,clip,once,done,index:0,until:null};
+  if(plan?.motion===motion&&plan.direction===direction&&plan.sight===sight)return true;
+  plan={motion,direction,clip,once,done,sight,index:0,until:null};
   marker.dataset.motion=motion;marker.dataset.direction=direction;schedule();return true;
  }
  function dispose(){
