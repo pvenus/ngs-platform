@@ -73,7 +73,7 @@ export function assemblyFadeFrame(elapsed,duration,{inMs,outMs,overlap}){
  return {media,darkness:Math.max(enter,leave),done:elapsed>=pre+duration+post};
 }
 export const isAssemblyPlaybackBeat=b=>b.kind==='dialogue'||b.kind==='cinematic'&&storyAssetId(b.cinematicId);
-export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,playbackRate=1}){
+export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,dialogueActor,playbackRate=1}){
  const doc=parent.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=text=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -148,6 +148,16 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      };
      if(layout)stage.dataset.dialogueLayout=layout;
      speaker.textContent=b.label;words.textContent=b.text;bar.hidden=false;
+     if(dialogueActor&&layout==='seojin'){
+      stage.dataset.dialogueAnchor='actor';
+      const place=()=>{
+       const frame=stage.getBoundingClientRect(),actor=dialogueActor.getBoundingClientRect();
+       stage.style.setProperty('--dialogue-anchor-bottom',Math.max(32,Math.min(frame.height-12,actor.top-frame.top-10))+'px');
+      };
+      place();
+      const watch=new ResizeObserver(place);watch.observe(stage);watch.observe(dialogueActor);
+      phase.addEventListener('abort',()=>{watch.disconnect();delete stage.dataset.dialogueAnchor;stage.style.removeProperty('--dialogue-anchor-bottom');},{once:true});
+     }
      const showPortrait=(actor,img,container)=>{if(actor)void portraits.get(actor.settings.npcId)?.then(src=>{
       if(!src||phase.aborted)return;
       img.src=src;
@@ -342,7 +352,7 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
   overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();end(true);}},{signal:life});
   close.addEventListener('click',()=>end(true),{signal:life});
   signal.addEventListener('abort',end,{once:true,signal:local.signal});
-  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),onCinematic:stage.onCinematic,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||value),playbackRate:range.playbackRate??1});
+  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||value),playbackRate:range.playbackRate??1});
   return end;
  };
  const runtime=createAssemblyStoryTriggerRun(flow,play,isAmbient,{resume,onProgress});
