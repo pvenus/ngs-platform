@@ -14,7 +14,7 @@ export const titleUrls={
  frame:(id,index)=>'/api/cinematic-workspace?'+new URLSearchParams({projectId:'binari',sequence:id,frame:index}),
 };
 export function unityTitleMeta(row,fps){
- if(!validTitlePublication(row,row?.id)||fps!==24)throw Error('TITLE_PACKAGE_INVALID');
+ if(!validTitlePublication(row,row?.id)||![16,24].includes(fps))throw Error('TITLE_PACKAGE_INVALID');
  const m=row.content, paths=titleUnityFileNames,{sequence,...presentation}=m.background;
  return {schemaVersion:'ngs.unity-title.v1',id:'title-'+hexid(row.id),displayName:m.displayName,
   logoPng:m.logo?paths.logo:'',background:{...presentation,loopFolder:'Frames/Loop',fps,loopTurnSeconds:0},
@@ -58,7 +58,7 @@ export async function downloadTitlePackage(row,{request,read,progress=()=>{},sig
  const result=await request(titleUrls.sequence(id));
  const sequence=result?.sequence;
  if(typeof result?.manifest!=='string'||await sha256Hex(enc.encode(result.manifest))!==art.background.sequence.sha256||
-    result.sha256!==art.background.sequence.sha256||sequence?.officialRequestId!==id||sequence.masterFps!==24||
+    result.sha256!==art.background.sequence.sha256||sequence?.officialRequestId!==id||!(sequence.masterFps===24||sequence.masterFps===16&&sequence.frameCount===81)||
     !Array.isArray(sequence.frames)||sequence.frames.length!==sequence.frameCount||sequence.frameCount<1||sequence.frameCount>96)
   throw Error('TITLE_SEQUENCE_PIN_CHANGED');
  const json=(path,value)=>({path,bytes:enc.encode(JSON.stringify(value,null,2)+'\n')});

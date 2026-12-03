@@ -10,7 +10,8 @@ export const validCinematicUpscale=p=>exact(p,['schemaVersion','projectId','sequ
  p.schemaVersion===cinematicUpscaleSchema&&p.projectId==='binari'&&cinematicId(p.sequenceId)&&cinematicHash(p.sourceSha256)&&
  Number.isSafeInteger(p.expectedRevision)&&p.expectedRevision>=0&&p.expectedRevision<Number.MAX_SAFE_INTEGER&&validCinematicPlayback(p.playback);
 export const cinematicSequenceSchema='ngs.cinematic-sequence-generate.v1';
-export const cinematicSequenceNamedSchema='ngs.cinematic-sequence-generate.v2';
+export const cinematicSequenceNamedSchema='ngs.cinematic-sequence-generate.v3';
+const legacyNamedSchema='ngs.cinematic-sequence-generate.v2';
 export const nativeCinematicPlayback=count=>({durationFrames:count,speedCurve:[{frame:0,rate:1}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]});
 export const cinematicSequenceResultSchema='ngs.cinematic-sequence-result.v1';
 export const cinematicSequencePrefix='cinematics/sequences';
@@ -20,7 +21,7 @@ export const isBackgroundQhd=(width,height)=>width===backgroundQhdWidth&&height=
 export const sequenceFrameByteLimit=sequence=>sequence?.group&&(sequence.upscale?.finalGeometry||sequence.upscale?.sourceSequenceId)?backgroundQhdPngLimit:cinematicSequenceFrameLimit;
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 export function validCinematicSequencePayload(p){
- if(p?.schemaVersion===cinematicSequenceNamedSchema)
+ if([legacyNamedSchema,cinematicSequenceNamedSchema].includes(p?.schemaVersion))
   return exact(p,['schemaVersion','projectId','sourceSha256','motionPrompt','title'])&&p.projectId==='binari'&&
    cinematicHash(p.sourceSha256)&&cinematicMotion(p.motionPrompt)&&boundedText(p.title,480,120);
  return exact(p,['schemaVersion','projectId','sourceSha256','motionPrompt','playback'])&&p.schemaVersion===cinematicSequenceSchema&&
@@ -35,7 +36,8 @@ export function validCinematicSequenceResult(m){
  const baseSize=n=>Number.isInteger(n)&&n>=128&&n<=512&&n%32===0;
  const u=m?.upscale;
  const compact=grouped&&m.playback?.durationFrames===84&&m.playback?.speedCurve?.[0]?.rate===1/6;
- const count=compact?8:45,reduced=compact&&m.group?.variant==='pixel';
+ const native81=!grouped&&m?.masterFps===16;
+ const count=compact?8:native81?81:45,reduced=compact&&m.group?.variant==='pixel';
  const hasCorrection=Object.hasOwn(u??{},'pixelCorrection'),c=u?.pixelCorrection;
  const derived=upscale&&!grouped;
  const final=Object.hasOwn(u??{},'finalGeometry'),output=u?.finalGeometry;
@@ -54,7 +56,7 @@ export function validCinematicSequenceResult(m){
   (final?finalized:m.width===u.sourceWidth*(reduced?1:2)&&m.height===u.sourceHeight*(reduced?1:2)):[m?.width,m?.height].every(baseSize);
  return exact(m,fields)&&(!grouped||validBackgroundAnimationGroup(m.group))&&
   m.schemaVersion===cinematicSequenceResultSchema&&m.projectId==='binari'&&cinematicId(m.officialRequestId)&&cinematicHash(m.sourceSha256)&&
-  dimensions&&m.masterFps===MASTER_FPS&&
+  dimensions&&m.masterFps===(native81?16:MASTER_FPS)&&
   (!compact||upscale)&&m.frameCount===count&&Array.isArray(m.frames)&&m.frames.length===m.frameCount&&
   m.frames.every((f,i)=>exact(f,['index','sha256','bytes'])&&f.index===i&&cinematicHash(f.sha256)&&Number.isSafeInteger(f.bytes)&&f.bytes>=57&&f.bytes<=sequenceFrameByteLimit(m))&&
   m.frames.reduce((a,b)=>a+b.bytes,0)<=(upscale?128:64)*1024*1024&&validCinematicPlayback(m.playback);

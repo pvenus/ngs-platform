@@ -624,3 +624,21 @@ test('formal cinematic source intake pins the published background, NPC portrait
  assert.equal((await post(refs)).status,202);
  assert.deepEqual(submitted.map(x=>x.payload),[{...payload,references:refs}]);
 });
+
+test('recognizes new 81-frame 16fps scenes and leaves 45-frame and grouped clocks intact', async()=>{
+ const {validCinematicSequenceResult,validCinematicSequencePayload,cinematicSequenceNamedSchema,nativeCinematicPlayback}=
+  await import('../build/cinematic-sequence-contract.mjs');
+ assert.equal(cinematicSequenceNamedSchema,'ngs.cinematic-sequence-generate.v3');
+ const src='a'.repeat(64),oid='request.official.'+'b'.repeat(64);
+ const payload={schemaVersion:cinematicSequenceNamedSchema,projectId:'binari',sourceSha256:src,motionPrompt:'The sleeve settles.',title:'A quiet scene'};
+ assert.equal(validCinematicSequencePayload(payload),true);
+ assert.equal(validCinematicSequencePayload({...payload,schemaVersion:'ngs.cinematic-sequence-generate.v2'}),true);
+ const make=(frameCount,masterFps)=>({schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:oid,
+  sourceSha256:src,width:512,height:256,masterFps,frameCount,
+  frames:Array.from({length:frameCount},(_,index)=>({index,sha256:src,bytes:80})),playback:nativeCinematicPlayback(frameCount)});
+ assert.equal(validCinematicSequenceResult(make(45,24)),true);
+ assert.equal(validCinematicSequenceResult(make(81,16)),true);
+ assert.equal(validCinematicSequenceResult(make(81,24)),false);
+ assert.equal(validCinematicSequenceResult(make(45,16)),false);
+ assert.equal(validCinematicSequenceResult({...make(81,16),group:{requestId:oid,variant:'cinematic',backgroundSha256:src}}),false);
+});
