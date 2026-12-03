@@ -5,7 +5,7 @@ import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
-import {assemblyTypes} from './assembly-contract.mjs';
+import {assemblyTypes,validStoryFlow} from './assembly-contract.mjs';
 // Accept the reference-rendered spirit-v2 pipeline as well as frozen spirit-v1 queue rows.
 import {fileDeleteType} from './prop-folder-delete-contract.mjs';
 /** Same-Mac NGS queue -> existing official Request Service, both over MCP. */
@@ -109,8 +109,11 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
   cursor=next;
   const result={seen:rows.length,acknowledged:0,unresolved:0,rejected:0,deferred:0};
   for(const row of rows){
-   // Validate assembly cross-links and all authored milestone pins before forwarding.
-   if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&!validFileUpdate(row.payload)){
+   // Reject malformed per-cut timing at the relay boundary, before forwarding.
+   // Keep this boundary explicit because the deployed relay is inspected separately.
+   const incomingFlow=row.payload?.content?.storyFlow;
+   if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
+      (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||!validFileUpdate(row.payload))){
     result.rejected++;continue;
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
