@@ -828,3 +828,12 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .actor-detail-media .actor-frame-preview[hidden],.actor-detail-media button[hidden]{display:none}
 .actor-detail-media audio{width:min(100%,30rem)}
 .actor-detail-media [aria-pressed=true]{outline:2px solid currentColor;outline-offset:-3px}
+.assembly-story-stage{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:clamp(17rem,44vw,33rem);padding:clamp(.65rem,2vw,1.2rem);border-radius:.75rem;overflow:hidden;background:#262019 center/cover no-repeat;color:#fff7e9}
+.assembly-story-stage [hidden],.assembly-story-stage[hidden]{display:none!important}
+.assembly-story-cinema{position:absolute;inset:0;display:grid;place-items:center;background:#171411}
+.assembly-story-cinema canvas,.assembly-story-cinema video{width:100%;height:100%;object-fit:contain}
+.assembly-story-dialogue{z-index:1;display:flex;align-items:center;gap:.85rem;background:#181710eb;padding:.8rem 1rem;min-height:5rem;border:1px solid #c8ac79;border-radius:.55rem}
+.assembly-story-dialogue img{width:clamp(3.25rem,13vw,7rem);height:clamp(4rem,15vw,8rem);object-fit:contain}
+.assembly-story-dialogue strong{color:#f6d6a3}.assembly-story-dialogue p{margin:.4rem 0 0;white-space:pre-wrap;line-height:1.52}
+.assembly-story-dialogue audio{max-width:100%}
+.assembly-story-narration{align-self:center;max-width:68ch;padding:1rem;border-radius:.5rem;background:#16140ee8;white-space:pre-wrap;line-height:1.55}

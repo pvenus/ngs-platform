@@ -2,6 +2,7 @@ import animationFramePlayer from "../ngs-local/sites/npcgen/build/animation-fram
 import browserSha256 from "../ngs-local/sites/npcgen/build/browser-sha256.mjs?raw";
 import browserRequestId from "../ngs-local/sites/npcgen/build/browser-request-id.mjs?raw";
 import {withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from "../ngs-local/sites/npcgen/build/puzzle-core-release.mjs";
+import assemblyStoryPlay from "../ngs-local/sites/npcgen/build/assembly-story-play.mjs?raw";
 import assembly0 from "../ngs-local/sites/npcgen/build/assembly-catalog-ui.mjs?raw";
 import assembly1 from "../ngs-local/sites/npcgen/build/assembly-contract.mjs?raw";
 import assembly2 from "../ngs-local/sites/npcgen/build/well-assembly-ui.mjs?raw";
@@ -75,6 +76,7 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/cinematic-sequence-contract.mjs",{type:javascript,body:cine0}],
  ["/cinematic-timeline.mjs",{type:javascript,body:cine1}],
  ["/map-warp.mjs",{type:javascript,body:mapWarp}],
+ ["/assembly-story-play.mjs",{type:javascript,body:assemblyStoryPlay}],
  ["/assembly-catalog-ui.mjs",{type:javascript,body:assembly0}],
  ["/assembly-contract.mjs",{type:javascript,body:assembly1}],
  ["/well-assembly-ui.mjs",{type:javascript,body:assembly2}],

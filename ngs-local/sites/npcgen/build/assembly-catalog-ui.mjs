@@ -146,6 +146,8 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
  const body=el('section',null,'npc-tab-panel');body.id='assembly-tab-panel';body.setAttribute('role','tabpanel');body.setAttribute('aria-labelledby','assembly-tab-'+active);
  detail.replaceChildren(tabs,info,body);
  if(active==='puzzles')await mountWellAssembly({items,detail:body,request,projectId,signal,published:assembly,submit,updateEnabled});
- else body.append(el('h3','스토리·연출 연결'),el('p','이 탭은 별도 스토리 연결 메타가 들어갈 자리예요. 현재는 퍼즐 배치만 저장할 수 있어요. 앞으로 스토리 페이즈, NPC·대사·연출은 퍼즐과 구역을 ID로 참조해요.','meta'));
-
+ else {
+  const {mountAssemblyStoryPlay}=await import('./assembly-story-play.mjs');
+  if(!signal.aborted)await mountAssemblyStoryPlay({parent:body,request,projectId,assembly,signal});
+ }
 }
