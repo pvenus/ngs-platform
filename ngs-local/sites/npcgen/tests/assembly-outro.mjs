@@ -35,9 +35,10 @@ test('finished-stage outro opens one black modal, plays two exact clips with one
  const assert=(condition,note)=>{if(!condition)throw Error(note);};
  const doc=document,main=doc.querySelector('main'),status=doc.querySelector('#result'),abort=new AbortController(),seen=[],rates=[];
  const id=s=>'request.official.'+s.repeat(64),sha='c'.repeat(64),fade={inMs:400,outMs:400,overlap:true};
- const clips=[{sequenceId:id('a'),playbackRate:.5,fade},{sequenceId:id('b'),playbackRate:.7,fade}];
+ const clips=[{sequenceId:id('a'),playbackRate:.5,fade},{sequenceId:id('b'),playbackRate:.7,fade,titleCard:{title:'비나리',subtitle:'BINARI'}}];
  const frames=Array.from({length:81},(_,index)=>({index,sha256:sha,bytes:69}));
  let wall=0,restarts=0,autoplays=0;
+ const seenCards=[];
  const nativePlay=HTMLMediaElement.prototype.play,nativePause=HTMLMediaElement.prototype.pause;
  // Use the real frame decoding, canvas, dialog and animation batching; replace only
  // the test clock and audio transport so this portable fixture takes under a second.
@@ -50,7 +51,10 @@ test('finished-stage outro opens one black modal, plays two exact clips with one
  const audioVolume=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'volume');
  Object.defineProperty(HTMLMediaElement.prototype,'volume',{...audioVolume,set(value){rates.push(value);audioVolume.set.call(this,value);}});
  try{
-  const observer=new MutationObserver(()=>{const d=main.querySelector('dialog'),i=d?.dataset.outroClipId;if(i&&seen.at(-1)!==i)seen.push(i);});
+  const observer=new MutationObserver(()=>{
+   const d=main.querySelector('dialog'),i=d?.dataset.outroClipId;
+   if(i&&seen.at(-1)!==i){seen.push(i);const title=d?.querySelector('.assembly-outro-title-card');seenCards.push(title?[title.querySelector('h2').textContent,title.querySelector('p').textContent]:null);}
+  });
   observer.observe(main,{subtree:true,attributes:true,attributeFilter:['data-outro-clip-id']});
   await mountAssemblyOutro({parent:main,outro:{clips,bgm:{id:id('d'),sha256:sha}},projectId:'binari',signal:abort.signal,
    request:async path=>{const req=new URL(path,location.href),sequenceId=req.searchParams.get('sequence');return {sequence:{
@@ -58,6 +62,7 @@ test('finished-stage outro opens one black modal, plays two exact clips with one
    onRestart:()=>{restarts++;abort.abort();},onComplete:()=>{assert(main.querySelector('dialog').open,'not modal');}});
   const dlg=main.querySelector('dialog');
   assert(dlg.dataset.outroComplete==='true','not completed');assert(seen.join()===clips.map(c=>c.sequenceId).join(),'wrong clip order');
+  assert(seenCards.length===2&&seenCards[0]===null&&seenCards[1].join(' ')==='비나리 BINARI','wrong title card text or timing');
   assert(autoplays>=1&&rates[0]===0&&rates.at(-1)===0&&Math.max(...rates)===.35,'wrong score envelope');
   assert(getComputedStyle(dlg).backgroundColor==='rgb(0, 0, 0)','not black');
   dlg.querySelector('.assembly-outro-restart').click();assert(restarts===1&&!main.querySelector('dialog'),'dialog not cleaned up');observer.disconnect();status.textContent='PASS';

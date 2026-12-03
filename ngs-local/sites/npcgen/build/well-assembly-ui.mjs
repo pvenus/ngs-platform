@@ -1,9 +1,10 @@
+import {createAssemblyPlayPreload} from './assembly-play-preload.mjs';
 import {offeringCueSettled} from './assembly-offering-bowl.mjs';
 import {createAssemblySceneState} from './assembly-scene-state.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
 import {assemblySpriteBox,applyAssemblySpriteBox,exactScale,scaleOf,imageSize,decorationArt,decorationsLoader,renderMapDecorations,paintPropDepth,puzzleZOrder,propImageVariantArt,propPlacementScaleOptions,defaultPropPlacementScale} from './assembly-sprite-layout.mjs';
-import {assemblyReachable,bowlStates,validPortalConditions} from './assembly-contract.mjs';
+import {assemblyReachable,bowlStates,validAssemblyState,validPortalConditions} from './assembly-contract.mjs';
 import {backgroundQhdWidth,backgroundQhdHeight} from './cinematic-sequence-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {validMapState,validPropZOrder,propZMin,propZMax,mapDecorPinKey,validImageScalePercent,mapBackgroundArt} from './map-contract.mjs';
@@ -119,7 +120,7 @@ export function buildSpiritRehearsal(map,backgrounds,point,scale,prop,pin,decorA
  return {graph:map.graph,regions:mapRehearsalRegions(map,backgrounds),point,scale,media,decorArt,zOrder};
 }
 
-export async function mountWellAssembly({items,detail,request,projectId,signal,published,submit,updateEnabled=true}){
+export async function mountWellAssembly({items,detail,request,projectId,signal,published,submit,updateEnabled=true,onPlayLoading}){
  const loadDecor=decorationsLoader(request,projectId);
  const api=(resource,query={})=>'/api/'+resource+'-workspace?'+new URLSearchParams({projectId,...query});
  const [{maps},{props},{backgrounds}]=await Promise.all(['map','prop','background'].map(name=>request(api(name))));
@@ -187,12 +188,11 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   field('이동 연결',gateEdge),field('물그릇 상태',gateState),gateSet,gateList);
  const ground=el('fieldset'),overview=el('div',null,'well-assembly-board'),boardNotice=el('p','제상·우물은 다른 구역으로도 옮길 수 있어요. 그릇과 뚜껑은 연결된 프랍 근처에서 위치만 조정해요.','meta');
  overview.setAttribute('aria-label','맵 전체 배치');
- const canReadLocalPreview=Boolean(published&&location.hostname==='127.0.0.1');
- const stage=el('section',null,'well-assembly-stage'),play=control('테스트 플레이'),stop=control('테스트 종료'),apply=control('변경 적용'),playMain=control(canReadLocalPreview?'플레이 버전 확인 중…':'게시본 플레이'),playPublished=control('기존 게시본 플레이');playPublished.hidden=true;stop.hidden=true;
+ const stage=el('section',null,'well-assembly-stage'),play=control('테스트 플레이'),stop=control('테스트 종료'),apply=control('변경 적용'),playMain=control('조립 플레이');stop.hidden=true;
  const actions=el('div',null,'prop-actions');actions.append(play,stop);
  const exitPublished=control('플레이 종료'),restartPublished=control('처음부터');restartPublished.hidden=true;
  const playHeading=()=>{const row=el('header',null,'well-assembly-play-heading');row.append(el('strong',published.title),restartPublished,exitPublished);stage.append(row);};
- if(published){apply.disabled=!submit;playMain.disabled=canReadLocalPreview||!published.puzzles.length;}
+ if(published){apply.disabled=!submit;playMain.disabled=!published.puzzles.length;}
  const shell=el('div',null,'well-assembly-shell'), boardSide=el('section'), sidebar=el('aside',null,'well-assembly-sidebar');
  const list=el('ul',null,'well-assembly-list'),add=control('퍼즐 추가'),inspector=el('section',null,'well-assembly-inspector');
  const search=el('input',null,'npc-search');search.type='search';search.placeholder='퍼즐 이름 검색';search.maxLength=100;
@@ -212,11 +212,11 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  sidebar.append(presetTools,field('추가할 퍼즐',puzzle),field('검색',search),list,inspector);
  inspector.append(inspectorTitle,bindingFields,fine,gates,ground,actions,remove);inspector.hidden=true;
  shell.append(boardSide,sidebar);
- card.append(head,note,inputs);if(published){const buttons=el('div',null,'prop-actions');buttons.append(apply,playMain,playPublished);card.append(buttons);}
+ card.append(head,note,inputs);if(published){const buttons=el('div',null,'prop-actions');buttons.append(apply,playMain);card.append(buttons);}
  card.append(shell,feedback,stage,removeDialog);detail.replaceChildren(card);
  let drafts,previous;try{drafts=JSON.parse(sessionStorage.getItem(draftKey)??'null');previous=JSON.parse(sessionStorage.getItem('ngs:well-rehearsal:v1:'+projectId)??'null');}catch{}
  if(!drafts||typeof drafts!=='object'||Array.isArray(drafts))drafts={};
- let localPreview=null,previewPending=canReadLocalPreview,boundStory=null,map,mapMissing=false,run,generation=0,busy=false,instances=[],selected=null,removing=null;
+ let boundStory=null,map,mapMissing=false,run,generation=0,busy=false,instances=[],selected=null,removing=null;
  const overlays=new Map(),pins=new Map(),spriteViews=new Map(),artCache=new Map();let dragging=null;
  const lastMap=(()=>{try{return sessionStorage.getItem(stateKey+projectId+':active');}catch{return null;}})();
  mapSelect.append(option('','맵 선택'),...maps.map(x=>option(x.mapId,x.title)));
@@ -464,8 +464,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  function ready(){return map&&selected&&Object.values(bindings()).every(Boolean)&&Object.values(layout()).every(viewPoint)&&Object.values(attachments()).every(offsetOk)&&Object.values(scale()).every(exactScale);}
  function refresh(){play.disabled=Boolean(busy||!ready());add.disabled=busy||!map;remove.disabled=busy||!selected;
   apply.disabled=busy||!submit||!updateEnabled||!map||mapMissing;
-  playPublished.disabled=busy||!map||!published?.puzzles.length;
-  playMain.disabled=busy||!map||previewPending||!(localPreview?.assembly??published)?.puzzles.length;
+  playMain.disabled=busy||!map||!published?.puzzles.length;
  }
  function stopPlay(){run?.abort();run=null;stop.hidden=true;restartPublished.hidden=true;card.classList.remove('well-assembly-playing');delete stage.dataset.combatPhase;delete stage.dataset.stageComplete;stage.replaceChildren();}
  function movePin(preset,role){
@@ -772,9 +771,9 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   }catch(e){if(!signal.aborted)setStatus(assemblyApplyFailure(e?.message,e?.status));}
   finally{if(!signal.aborted){busy=false;refresh();}}
  },{signal});
- async function playWith(active,previewStory){
+ async function playWith(active){
   if(!active||busy||!map)return;
-  stopPlay();busy=true;refresh();
+  stopPlay();busy=true;refresh();onPlayLoading?.({phase:'index'});
   try{
    const selectedId=selected?.id,ordinary=active.puzzles.filter(p=>!usesSpirit(p)),reveals=active.puzzles.filter(usesSpirit);
    const original=ordinary.find(p=>p.id===selectedId)??ordinary[0];
@@ -784,12 +783,14 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    if(signal.aborted)return;
    run=new AbortController();
    const life=AbortSignal.any([signal,run.signal]);
+   const preload=onPlayLoading?createAssemblyPlayPreload({request,signal:life,onProgress:onPlayLoading}):null;
+   const playRequest=preload?.request??request,assetUrl=preload?.assetUrl;
    const [{prepareAssemblyStoryRun,mountAssemblyBgm,assemblyStoryFinished},{readAssemblyPlayer}]=await Promise.all([import('./assembly-story-play.mjs'),import('./assembly-actor-frames.mjs')]);
-   const outro=previewStory?active.outro:null;
+   const outro=active.outro;
    const outroRuntime=outro?await import('./assembly-outro.mjs'):null;
    let storage;try{storage=localStorage;}catch{}
    const persisted=createAssemblySceneState({config:active.storyFlow?.sceneState,storage:active.storyFlow?.sceneState?storage:undefined,
-    key:(previewStory?'ngs:assembly-preview-progress:':'ngs:assembly-progress:')+projectId+':'+active.assemblyId+':'+active.revision+':'+latest.revision});
+    key:'ngs:assembly-progress:'+projectId+':'+active.assemblyId+':'+active.revision+':'+latest.revision});
    let checkpoint=persisted.snapshot().checkpoint??{},persistTimer,discardCheckpoint=false;
    function savePart(part,urgent=false){
     if(discardCheckpoint)return;
@@ -798,10 +799,10 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     else if(!persistTimer)persistTimer=setTimeout(()=>{persistTimer=null;persisted.saveCheckpoint(checkpoint);},350);
    }
    life.addEventListener('abort',()=>{clearTimeout(persistTimer);if(!discardCheckpoint)persisted.saveCheckpoint(checkpoint);},{once:true});
-   const narrative=await prepareAssemblyStoryRun({flow:active.storyFlow,request,projectId,signal:life,previewStory,
+   const narrative=await prepareAssemblyStoryRun({flow:active.storyFlow,request:playRequest,assetUrl,projectId,signal:life,
     resume:checkpoint.story,onProgress:story=>savePart({story},true)});
-   const player=await readAssemblyPlayer({story:narrative?.story,request,projectId,signal:life});
-   const playStatus=(previewStory?'로컬 미리보기 중이에요. 게시본은 그대로예요.':'게시 리비전 '+active.revision+'로 플레이 중이에요.')+(player?.missing.length?' 서진 Actor에서 연결되지 않은 방향: '+player.missing.join(', '):'');
+   const player=await readAssemblyPlayer({story:narrative?.story,request:playRequest,projectId,signal:life});
+   const playStatus=('게시 리비전 '+active.revision+'로 플레이 중이에요.')+(player?.missing.length?' 서진 Actor에서 연결되지 않은 방향: '+player.missing.join(', '):'');
    const move=state=>{
     const x=Math.max(0,Math.min(100,Math.round(state.position.x/10))),y=Math.max(0,Math.min(100,Math.round(state.position.y/10)));
     // Do not checkpoint a transient cutscene landing before the sequence runner records its cue.
@@ -810,13 +811,13 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    };
    function completeStep(id){
     persisted.emit('puzzle.completed',id);narrative?.completed(id);
-    if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{bubbles:true,detail:{type:'puzzle.completed',assemblyId:active.assemblyId,presetId:id}}));
+    detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{bubbles:true,detail:{type:'puzzle.completed',assemblyId:active.assemblyId,presetId:id}}));
    }
    const withMusic=()=>{
     if(!active.bgm)return null;
     const music=el('div',null,'prop-actions');stage.prepend(music);
     life.addEventListener('abort',()=>music.remove(),{once:true});
-    return mountAssemblyBgm({pin:active.bgm,projectId,signal:life,host:music});
+    return mountAssemblyBgm({pin:active.bgm,assetUrl,projectId,signal:life,host:music});
    };
    let bgmRuntime,finishContext;
    const finishId=active.storyFlow?.finishAfterTriggerId;
@@ -825,7 +826,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     discardCheckpoint=true;
     persisted.reset();
     stopPlay();
-    void playWith(active,previewStory);
+    void playWith(active);
    }
    restartPublished.addEventListener('click',restartStage,{signal:life});
    function finishStage(){
@@ -839,7 +840,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
      // identical outro is not replayed every time a save is opened.
      const version=JSON.stringify(outro);
      const enabled=bgmRuntime?.stopForOutro()??true;
-     if(checkpoint.outroCompleted!==version)void outroRuntime.mountAssemblyOutro({parent:stage,outro,projectId,request,
+     if(checkpoint.outroCompleted!==version)void outroRuntime.mountAssemblyOutro({parent:stage,outro,projectId,request:playRequest,assetUrl,
       signal:life,musicEnabled:enabled,onExit:()=>exitPublished.click(),onRestart:restartStage,
       onComplete:()=>savePart({outroCompleted:version},true)}).catch(()=>{
       if(!life.aborted)setStatus('스테이지 종료 · 프롤로그 시네마틱을 재생하지 못했어요.');
@@ -851,7 +852,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     if(!encounter||stage.dataset.combatPhase==='ended')return;
     stage.dataset.combatPhase='ended';
     const encounterId=encounter.points.at(-1).id;
-    if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:combat-completed',{bubbles:true,detail:{type:'combat.completed',assemblyId:active.assemblyId,encounterId,skipped:true}}));
+    detail.dispatchEvent(new CustomEvent('ngs:combat-completed',{bubbles:true,detail:{type:'combat.completed',assemblyId:active.assemblyId,encounterId,skipped:true}}));
    }
    function bindStoryStage(context){
     finishContext=context;
@@ -867,15 +868,16 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     const pin=puzzle.bindings.spirit,{prop}=await pinnedRead(pin);
     const config=buildSpiritRehearsal(latest,art,puzzle.layout.spirit,puzzle.scale?.spirit??100,prop,pin,decorArt,puzzle.zOrder,pin.imageScalePercent);
     return {...config,id:puzzle.id,onReveal:change=>{
-     if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:prop-changed',{bubbles:true,detail:{type:'prop.changed',assemblyId:active.assemblyId,
+     detail.dispatchEvent(new CustomEvent('ngs:prop-changed',{bubbles:true,detail:{type:'prop.changed',assemblyId:active.assemblyId,
       presetId:puzzle.id,asset:pin,role:'spirit',regionId:puzzle.layout.spirit.regionId,...change}}));
      persisted.emit('puzzle.completed',puzzle.id);narrative?.completed(puzzle.id);
-     if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{bubbles:true,detail:{type:'puzzle.completed',
+     detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{bubbles:true,detail:{type:'puzzle.completed',
       assemblyId:active.assemblyId,presetId:puzzle.id,puzzleType:puzzle.type}}));
     }};
    }));
    if(signal.aborted)return;
    if(!original){
+    await preload?.readPlaybackMedia({active,story:narrative?.story,player,projectId,reveals:revealConfigs});
     const config={...revealConfigs[0],manifestations:revealConfigs,onPlayerMove:move,player,bindStoryStage};
     card.classList.add('well-assembly-playing');playHeading();
     await playMusic();mountSpiritManifestation(stage,{signal:run.signal,rehearsal:config});
@@ -888,8 +890,8 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    config.onTrailCompleted=point=>{
     if(original.trail?.encounter==='cinematic-skip'){
      stage.dataset.combatPhase='intro';
-     if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:combat-started',{bubbles:true,detail:{type:'combat.started',assemblyId:active.assemblyId,encounterId:point.id,skipped:true}}));
-    }else if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:combat-completed',{bubbles:true,detail:{type:'combat.completed',assemblyId:active.assemblyId,encounterId:point.id,skipped:true}}));
+     detail.dispatchEvent(new CustomEvent('ngs:combat-started',{bubbles:true,detail:{type:'combat.started',assemblyId:active.assemblyId,encounterId:point.id,skipped:true}}));
+    }else detail.dispatchEvent(new CustomEvent('ngs:combat-completed',{bubbles:true,detail:{type:'combat.completed',assemblyId:active.assemblyId,encounterId:point.id,skipped:true}}));
     completeStep(point.id);
    };
    config.canTraverse=portalId=>persisted.permits(portalId);
@@ -901,14 +903,15 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    config.decorArt=decorArt;config.formal=true;config.onPropChanged=change=>{
     persisted.emit('prop.state',original.id+':'+change.role,change.after.state);
     const event={type:'prop.changed',assemblyId:active.assemblyId,presetId:original.id,asset:original.bindings[change.role],...change};
-    if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:prop-changed',{detail:event,bubbles:true}));
+    detail.dispatchEvent(new CustomEvent('ngs:prop-changed',{detail:event,bubbles:true}));
    };
    config.onPlayerMove=move;config.player=player;config.bindStoryStage=bindStoryStage;
    config.onCompleted=()=>{
     persisted.emit('puzzle.completed',original.id);narrative?.completed(original.id);
     const event={type:'puzzle.completed',assemblyId:active.assemblyId,presetId:original.id,puzzleType:original.type};
-    if(!previewStory)detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{detail:event,bubbles:true}));
+    detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{detail:event,bubbles:true}));
    };
+   await preload?.readPlaybackMedia({active,story:narrative?.story,player,projectId,config,reveals:revealConfigs});
    card.classList.add('well-assembly-playing');playHeading();
    await playMusic();mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal:config});
    setStatus(playStatus);
@@ -919,20 +922,25 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    }
    if(assemblyStoryFinished(active.storyFlow,checkpoint.story))finishStage();
    const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
-  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
-  finally{if(!signal.aborted){busy=false;refresh();}}
+  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE'?'재생 리소스가 커서 한 번에 메모리에 올리지 못했어요. 조립본의 연결 리소스를 확인해 주세요.':e.message.startsWith('ASSEMBLY_PRELOAD_')?'플레이 파일을 모두 받지 못했어요. 게시본의 연결 또는 네트워크를 확인하고 다시 시작해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
+  finally{if(!signal.aborted){onPlayLoading?.(null);busy=false;refresh();}}
  }
- playPublished.addEventListener('click',()=>void playWith(published),{signal});
- playMain.addEventListener('click',()=>void playWith(localPreview?.assembly??published,localPreview?.story),{signal});
- if(canReadLocalPreview)void request('/api/assembly-workspace/local-preview?'+new URLSearchParams({projectId,item:published.assemblyId})).then(({preview})=>{
-  if(!signal.aborted&&preview?.assembly?.officialRequestId===published.officialRequestId&&preview?.story){
-   localPreview=preview;playPublished.hidden=false;
-   playMain.title='로컬 수정본으로 플레이합니다. 기존 게시본은 바뀌지 않습니다.';
+ playMain.addEventListener('click',async()=>{
+  if(!published||busy||!map)return;
+  busy=true;refresh();setStatus('최신 게시 리비전을 확인하고 있어요.');
+  let active;
+  try{
+   const {assembly}=await request(api('assembly',{item:published.assemblyId}),{signal});
+   if(!validAssemblyState(assembly)||assembly.assemblyId!==published.assemblyId||assembly.revision<published.revision)throw Error('ASSEMBLY_HEAD_UNAVAILABLE');
+   active=assembly;
+
+  }catch{
+   if(!signal.aborted)setStatus('최신 게시 리비전을 읽지 못했어요. 다시 조립 플레이를 눌러 주세요.');
+  }finally{
+   if(!signal.aborted){busy=false;refresh();}
   }
- }).catch(()=>{}).finally(()=>{
-  if(signal.aborted)return;
-  previewPending=false;playMain.textContent=localPreview?'조립 플레이':'게시본 플레이';refresh();
- });
+  if(active&&!signal.aborted)void playWith(active);
+ },{signal});
  signal.addEventListener('abort',()=>{if(removeDialog.open)removeDialog.close();cancelDrag();stopPlay();},{once:true});
  await readMap();
 }

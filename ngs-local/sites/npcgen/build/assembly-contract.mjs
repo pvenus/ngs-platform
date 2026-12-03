@@ -156,6 +156,8 @@ export function validAssemblyRequest(p,type){
 export const validAssemblyBgm=v=>v===null||mapFields(v,['id','sha256'])&&typeof v.id==='string'&&
  /^(?:request\.official|audio\.import)\.[a-f0-9]{64}$/u.test(v.id)&&propSha(v.sha256);
 export const assemblyOutroAudioFadeMs=3000;
+const titleCardText=text=>typeof text==='string'&&text.isWellFormed()&&text===text.trim()&&
+ [...text].length>=1&&[...text].length<=60&&!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text);
 export function validAssemblyOutro(outro){
  const hasAudioFade=Object.hasOwn(outro??{},'audioFadeMs');
  const validMs=ms=>Number.isInteger(ms)&&ms>=0&&ms<=10000;
@@ -163,14 +165,18 @@ export function validAssemblyOutro(outro){
  return mapFields(outro,['clips','bgm',...(hasAudioFade?['audioFadeMs']:[])])&&
   outro.bgm!==null&&validAssemblyBgm(outro.bgm)&&(!hasAudioFade||validMs(outro.audioFadeMs))&&
   Array.isArray(clips)&&clips.length>=1&&clips.length<=8&&new Set(clips.map(c=>c?.sequenceId)).size===clips.length&&
-  clips.every(c=>mapFields(c,['sequenceId','playbackRate','fade'])&&
-   typeof c.sequenceId==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(c.sequenceId)&&
-   Number.isFinite(c.playbackRate)&&c.playbackRate>=.5&&c.playbackRate<=.7&&
-   mapFields(c.fade,['inMs','outMs','overlap'])&&validMs(c.fade.inMs)&&validMs(c.fade.outMs)&&typeof c.fade.overlap==='boolean');
+  clips.every((c,i)=>{
+   const titleCard=Object.hasOwn(c??{},'titleCard');
+   return mapFields(c,['sequenceId','playbackRate','fade',...(titleCard?['titleCard']:[])])&&
+    typeof c.sequenceId==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(c.sequenceId)&&
+    Number.isFinite(c.playbackRate)&&c.playbackRate>=.5&&c.playbackRate<=.7&&
+    mapFields(c.fade,['inMs','outMs','overlap'])&&validMs(c.fade.inMs)&&validMs(c.fade.outMs)&&typeof c.fade.overlap==='boolean'&&
+    (!titleCard||i===clips.length-1&&mapFields(c.titleCard,['title','subtitle'])&&titleCardText(c.titleCard.title)&&titleCardText(c.titleCard.subtitle));
+  });
 }
-export function validAssemblyState(p,{localPreview=false}={}){
+export function validAssemblyState(p){
  const hasOutro=Object.hasOwn(p??{},'outro');
- return (!hasOutro||localPreview&&Boolean(p.storyFlow?.finishAfterTriggerId)&&validAssemblyOutro(p.outro))&&
+ return (!hasOutro||Boolean(p.storyFlow?.finishAfterTriggerId)&&validAssemblyOutro(p.outro))&&
   mapFields(p,['schemaVersion','projectId','assemblyId','revision','updatedAt','officialRequestId','title','map','puzzles',...(Object.hasOwn(p??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(p??{},'bgm')?['bgm']:[]),...(hasOutro?['outro']:[])])&&(!Object.hasOwn(p??{},'bgm')||validAssemblyBgm(p.bgm))&&(!Object.hasOwn(p??{},'storyFlow')||validStoryFlow(p.storyFlow))&&
   p.schemaVersion==='ngs.assembly.v1'&&p.projectId==='binari'&&officialId(p.assemblyId)&&officialId(p.officialRequestId)&&
   propRevision(p.revision)&&Number.isSafeInteger(p.updatedAt)&&p.updatedAt>=0&&mapText(p.title,100)&&

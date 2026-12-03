@@ -35,7 +35,7 @@ export function storyPortrait(result,projectId,npcId){
 }
 // Direction is a production note, never a substitute for narration.
 // One independent loop per play session. Pausing never changes audio.currentTime.
-export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host.ownerDocument.createElement('audio')}){
+export function mountAssemblyBgm({pin,projectId,signal,host,assetUrl=url=>url,createAudio=()=>host.ownerDocument.createElement('audio')}){
  if(!pin||!validAssemblyBgm(pin)||signal.aborted)return null;
  const doc=host.ownerDocument,audio=createAudio(),control=doc.createElement('button'),status=doc.createElement('span');
  control.type='button';control.className='prop-control';status.className='meta';status.setAttribute('role','status');
@@ -74,7 +74,7 @@ export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host
   refresh();
  },{signal});
  signal.addEventListener('abort',()=>{cutEpoch++;baseEpoch++;clearSpecial();release(audio);control.remove();status.remove();},{once:true});
- audio.src=q('/api/audio-workspace',projectId,pin);
+ audio.src=assetUrl(q('/api/audio-workspace',projectId,pin));
  refresh();const ready=playBase();
  return {ready,stopForOutro(){
   const wasEnabled=enabled;
@@ -88,7 +88,7 @@ export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host
   if(!next){refresh();return;}
   const media=createAudio();media.hidden=true;media.dataset&&(media.dataset.assemblyMusic='cinematic');
   media.loop=true;media.volume=.35;media.preload='auto';
-  media.src=q('/api/audio-workspace',projectId,next);
+  media.src=assetUrl(q('/api/audio-workspace',projectId,next));
   const current=special={pin:next,audio:media,playing:false};host.appendChild?.(media);
   media.addEventListener('error',()=>{if(special===current){cutEpoch++;clearSpecial();void playBase();refresh();}},{signal});
   void activateSpecial(current,epoch);refresh();
@@ -107,7 +107,7 @@ export function assemblyFadeFrame(elapsed,duration,{inMs,outMs,overlap}){
  return {media,darkness:Math.max(enter,leave),done:elapsed>=pre+duration+post};
 }
 export const isAssemblyPlaybackBeat=b=>b.kind==='dialogue'||b.kind==='cinematic'&&storyAssetId(b.cinematicId);
-export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,onBeatComplete,dialogueActor,playbackRate=1}){
+export async function mountAssemblyStoryPlay({parent,request,assetUrl=url=>url,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,onBeatComplete,dialogueActor,playbackRate=1}){
  const doc=parent.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=text=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -194,7 +194,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      }
      const showPortrait=(actor,img,container)=>{if(actor)void portraits.get(actor.settings.npcId)?.then(src=>{
       if(!src||phase.aborted)return;
-      img.src=src;
+      img.src=assetUrl(src);
       void img.decode().then(()=>{if(!phase.aborted)container.hidden=false;}).catch(()=>{});
      });};
      art.alt=b.label+' 대표 포트레이트';
@@ -202,7 +202,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      if(layout==='seojin')showPortrait(gyeolActor,companionArt,companion);
      const pin=b.voice;
      if(!pin||!b.actor?.settings.tts||!storyAssetId(pin.voiceId)||!hash.test(pin.sha256)){noAudio();return;}
-     const audio=el('audio');audio.preload='auto';audio.src=q('/api/audio-workspace',projectId,{kind:'tts',id:pin.voiceId,sha256:pin.sha256});
+     const audio=el('audio');audio.preload='auto';audio.src=assetUrl(q('/api/audio-workspace',projectId,{kind:'tts',id:pin.voiceId,sha256:pin.sha256}));
      phase.addEventListener('abort',()=>{audio.pause();audio.removeAttribute('src');audio.load();},{once:true});
      audio.addEventListener('ended',()=>{if(decided)return;decided=true;clearTimeout(waitForReading);if(auto)go();else manual();},{once:true,signal:phase});
      audio.addEventListener('playing',()=>{clearTimeout(waitForReading);waitForReading=null;next.hidden=true;advanceCurrent=null;},{signal:phase});
@@ -233,7 +233,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
       if(!Array.isArray(scenes)||!scenes.some(s=>s.clips?.includes(b.cinematicId)))throw error;
       const video=el('video');
       video.controls=true;video.playsInline=true;video.preload='auto';video.playbackRate=playbackRate;
-      video.src=q('/api/cinematic-workspace',projectId,{clip:b.cinematicId,video:'1'});
+      video.src=assetUrl(q('/api/cinematic-workspace',projectId,{clip:b.cinematicId,video:'1'}));
       video.setAttribute('aria-label','연결된 시네마틱 영상');
       const playVideo=async()=>{try{await video.play();}catch{if(!phase.aborted)status.textContent+=' · 영상의 재생 버튼을 눌러주세요.';}};
       if(fade.overlap){
@@ -262,7 +262,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      const {sequence}=data;
      phase.throwIfAborted();if(!validCinematicSequenceResult(sequence)||sequence.officialRequestId!==b.cinematicId)throw Error('CINEMATIC_INVALID');
      const manifest=validCinematicPlayback(data.playback)?{...sequence,playback:data.playback}:sequence;
-     const paint=await mountCinematicPlayer(scene,{manifest,frameUrl:i=>q('/api/cinematic-workspace',projectId,{sequence:b.cinematicId,frame:i}),signal:phase,edit:false,externalClock:true});
+     const paint=await mountCinematicPlayer(scene,{manifest,frameUrl:i=>assetUrl(q('/api/cinematic-workspace',projectId,{sequence:b.cinematicId,frame:i})),signal:phase,edit:false,externalClock:true});
      scene.append(matte);
      const duration=manifest.playback.durationFrames*1000/(sequence.masterFps*playbackRate);
      let start=null,frame=-1;
@@ -332,9 +332,9 @@ export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false,{res
   close(){closed=true;generation++;}};
 }
 
-export async function prepareAssemblyStoryRun({flow,request,projectId,signal,resume,onProgress,previewStory}){
+export async function prepareAssemblyStoryRun({flow,request,assetUrl,projectId,signal,resume,onProgress}){
  if(!flow)return null;
- const story=previewStory??(await request(q(storyPath,projectId,{item:flow.storyId}),{signal})).story;
+ const story=(await request(q(storyPath,projectId,{item:flow.storyId}),{signal})).story;
  signal.throwIfAborted();
  if(!validStoryRecord(story)||story.storyId!==flow.storyId||story.revision!==flow.storyRevision||
     story.officialRequestId!==flow.storyOfficialId)throw Error('ASSEMBLY_STORY_PIN_STALE');
@@ -409,7 +409,7 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
     await fade(1,0);if(life.aborted)return;
     matte.remove();close.disabled=false;close.focus({preventScroll:true});
    }
-   await mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onBeatComplete:stage.onBeatComplete,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||Boolean(range.warp)||value),playbackRate:range.playbackRate??1});
+   await mountAssemblyStoryPlay({parent:body,request,assetUrl,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onBeatComplete:stage.onBeatComplete,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||Boolean(range.warp)||value),playbackRate:range.playbackRate??1});
   }
   void begin().catch(error=>{
    if(!life.aborted){stage.onCueError?.(error?.message??'스토리 장면을 불러오지 못했어요.',range);end();}
@@ -561,9 +561,14 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
   rows.push({id,kind:'region.enter',targetId:'',fromBeatId:'',toBeatId:''});dirty=true;redraw();},{signal});
  save.addEventListener('click',async()=>{
   const story=selected();
-  const flow=story?{storyId:story.storyId,storyRevision:story.revision,storyOfficialId:story.officialRequestId,triggers:structuredClone(rows),...(draftScene?{sceneState:structuredClone(draftScene)}:{})}:null;
+  const finishId=assembly.storyFlow?.finishAfterTriggerId;
+  const flow=story?{storyId:story.storyId,storyRevision:story.revision,storyOfficialId:story.officialRequestId,triggers:structuredClone(rows),...(draftScene?{sceneState:structuredClone(draftScene)}:{}),
+   ...(finishId&&rows.at(-1)?.id===finishId?{finishAfterTriggerId:finishId}:{})}:null;
   const {validStoryFlow,validAssemblySceneStateLinks}=await import('./assembly-contract.mjs');
   if(signal.aborted||saving||!submit)return;
+  if(dirty&&assembly.outro&&flow?.finishAfterTriggerId!==finishId){
+   status.textContent='프롤로그 시네마틱과 연결된 마지막 트리거는 지우거나 이동할 수 없어요.';return;
+  }
   const index=new Map(story?.script.beats.map((b,i)=>[b.id,i])??[]);
   if(dirty&&(!validStoryFlow(flow)||!validAssemblySceneStateLinks(assembly.puzzles,flow,mapGraph)||flow?.triggers.some((r,i)=>!index.has(r.fromBeatId)||!index.has(r.toBeatId)||(r.warp&&!regions.some(([id])=>id===r.warp.regionId))||
     index.get(r.fromBeatId)>index.get(r.toBeatId)||(i>0&&index.get(r.fromBeatId)<=index.get(flow.triggers[i-1].toBeatId))))){
@@ -580,7 +585,7 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
   try{
    const r=await submit(pending),body=await r.json();
    if(!isQueuedRequest(r,body)){if(r.status>=400&&r.status<500)pending=null;throw Error(body.error??'요청 오류');}
-   storyPicker.disabled=true;dirty=false;bgmDirty=false;status.textContent='정식 연결 수정 요청을 접수했어요. 적용 후 퍼즐 배치의 게시본 플레이에서 확인하세요.';
+   storyPicker.disabled=true;dirty=false;bgmDirty=false;status.textContent='정식 연결 수정 요청을 접수했어요. 적용 후 퍼즐 배치의 조립 플레이에서 확인하세요.';
   }catch(e){if(!signal.aborted)status.textContent='저장하지 못했어요. '+(e.message??'같은 요청으로 다시 확인해 주세요.');}
   finally{saving=false;if(submit&&bgm.options.length)bgm.disabled=false;redraw();}
  },{signal});

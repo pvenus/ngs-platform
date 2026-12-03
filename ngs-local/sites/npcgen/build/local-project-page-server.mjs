@@ -69,7 +69,7 @@ const assets=new Map([
  ['/cinematic-timeline.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-timeline.mjs',import.meta.url)]],
  ...['ui-asset-contract.mjs','ui-workspace-ui.mjs','title-contract.mjs','title-package.mjs','title-workspace-ui.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ...['story-contract.mjs','story-workspace-ui.mjs','actor-contract.mjs','file-update-envelope.mjs','map-contract.mjs','map-workspace-ui.mjs','map-warp.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
- ...['assembly-scene-graph.mjs','assembly-scene-state.mjs','assembly-spirit-trail.mjs','assembly-spirit-lens.mjs','assembly-offering-bowl.mjs','puzzle-state-runtime.mjs','well-puzzle-demo.mjs','well-assembly-ui.mjs','assembly-contract.mjs','assembly-catalog-ui.mjs','assembly-story-play.mjs','assembly-sprite-layout.mjs','assembly-actor.mjs','assembly-actor-frames.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
+ ...['assembly-scene-graph.mjs','assembly-scene-state.mjs','assembly-spirit-trail.mjs','assembly-spirit-lens.mjs','assembly-offering-bowl.mjs','puzzle-state-runtime.mjs','well-puzzle-demo.mjs','well-assembly-ui.mjs','assembly-contract.mjs','assembly-catalog-ui.mjs','assembly-story-play.mjs','assembly-outro.mjs','assembly-play-preload.mjs','assembly-sprite-layout.mjs','assembly-actor.mjs','assembly-actor-frames.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ['/background-playback.mjs',['text/javascript; charset=utf-8',new URL('./background-playback.mjs',import.meta.url)]],
  ['/animation-frame-player.mjs',['text/javascript; charset=utf-8',new URL('./animation-frame-player.mjs',import.meta.url)]],
  ['/cinematic-player.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-player.mjs',import.meta.url)]],
@@ -299,7 +299,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Referrer-Policy','no-referrer');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:");
   const json=(status,body)=>{
    res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body));
   };
@@ -310,7 +310,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
    const url=new URL(req.url,origin);
    if(url.origin!==origin)throw failure('NOT_FOUND',404);
    if(url.pathname==='/')res.setHeader('Content-Security-Policy',
-    `default-src 'self'; ${puzzleCoreCsp} object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:`);
+    `default-src 'self'; ${puzzleCoreCsp} object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:`);
    if(url.pathname.startsWith('/puzzle-core/')){
     if(req.url!==url.pathname||!['GET','HEAD'].includes(req.method))throw failure('NOT_FOUND',404);
     if(req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))throw failure('LOCAL_IPV4_LOOPBACK_ORIGIN_REQUIRED',403);
@@ -587,7 +587,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     const valid=v=>{
      const {assembly,story}=v??{},flow=assembly?.storyFlow;
-     if(!validAssemblyState(assembly,{localPreview:true})||!validStoryRecord(story)||!flow||!base.storyFlow||
+     if(!validAssemblyState(assembly)||!validStoryRecord(story)||!flow||!base.storyFlow||
         assembly.assemblyId!==base.assemblyId||assembly.revision!==base.revision||
         assembly.officialRequestId!==base.officialRequestId||!same(assembly.map,base.map)||
         flow.storyId!==base.storyFlow.storyId||flow.storyRevision!==base.storyFlow.storyRevision||

@@ -6,7 +6,7 @@ import {decorationArt} from './assembly-sprite-layout.mjs';
 import {mountWellAssembly} from './well-assembly-ui.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const field=(label,node)=>{const n=el('label',label,'prop-form-field');n.append(node);return n;};
-export async function mountAssemblyCatalog({items,detail,tools,request,projectId,item,panel,navigate,signal,submit,deleteItem,updateEnabled,puzzleCoreVersion}){
+export async function mountAssemblyCatalog({items,detail,tools,request,projectId,item,panel,navigate,signal,submit,deleteItem,updateEnabled,puzzleCoreVersion,onPlayLoading}){
  const q=new URLSearchParams({projectId}),api=assemblyPath+'?'+q;
  const [catalog,{maps}]=await Promise.all([request(api),request('/api/map-workspace?'+q)]);
  let {assemblies}=catalog;
@@ -145,7 +145,7 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
  }
  const body=el('section',null,'npc-tab-panel');body.id='assembly-tab-panel';body.setAttribute('role','tabpanel');body.setAttribute('aria-labelledby','assembly-tab-'+active);
  detail.replaceChildren(tabs,info,body);
- if(active==='puzzles')await mountWellAssembly({items,detail:body,request,projectId,signal,published:assembly,submit,updateEnabled});
+ if(active==='puzzles')await mountWellAssembly({items,detail:body,request,projectId,signal,published:assembly,submit,updateEnabled,onPlayLoading});
  else {
   const {mountAssemblyStoryEditor}=await import('./assembly-story-play.mjs');
   if(!signal.aborted)await mountAssemblyStoryEditor({parent:body,request,submit,projectId,assembly,signal});

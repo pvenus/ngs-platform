@@ -15,7 +15,7 @@ export function assemblyOutroClipDuration(mediaMs,{inMs,outMs,overlap}){
  return mediaMs+(overlap?0:inMs+outMs);
 }
 // Native frame-only media. Nothing here reads or edits a Story.
-export async function mountAssemblyOutro({parent,outro,projectId,request,signal,musicEnabled=true,onExit,onRestart,onComplete}){
+export async function mountAssemblyOutro({parent,outro,projectId,request,assetUrl=u=>u,signal,musicEnabled=true,onExit,onRestart,onComplete}){
  if(!validAssemblyOutro(outro))throw Error('ASSEMBLY_OUTRO_INVALID');
  signal.throwIfAborted();
  const doc=parent.ownerDocument,el=(tag,cls)=>{const n=doc.createElement(tag);if(cls)n.className=cls;return n;};
@@ -37,7 +37,7 @@ export async function mountAssemblyOutro({parent,outro,projectId,request,signal,
  audio.volume=0;
  if(musicEnabled){
   audio.preload='auto';
-  audio.src=url('/api/audio-workspace',{projectId,...outro.bgm});
+  audio.src=assetUrl(url('/api/audio-workspace',{projectId,...outro.bgm}));
  }
  const playMusic=()=>{if(musicEnabled&&!doc.hidden&&!life.aborted)void audio.play().catch(()=>{});};
  const paths=(clip,extra={})=>url('/api/cinematic-workspace',{projectId,sequence:clip.sequenceId,...extra});
@@ -54,7 +54,7 @@ export async function mountAssemblyOutro({parent,outro,projectId,request,signal,
   const total=rows.reduce((sum,row)=>sum+row.duration,0);
   function prepare(row){
    const scene=el('div','assembly-story-cinema');
-   const load=mountCinematicPlayer(scene,{manifest:row.manifest,frameUrl:i=>paths(row.clip,{frame:i}),signal:life,edit:false,externalClock:true});
+   const load=mountCinematicPlayer(scene,{manifest:row.manifest,frameUrl:i=>assetUrl(paths(row.clip,{frame:i})),signal:life,edit:false,externalClock:true});
    const slot={ready:false};
    slot.result=load.then(paint=>{slot.ready=true;return {scene,paint};},error=>({error}));
    return slot;
@@ -92,7 +92,14 @@ export async function mountAssemblyOutro({parent,outro,projectId,request,signal,
    initial=i+1<rows.length?prepare(rows[i+1]):null;
    modal.dataset.outroClipId=rows[i].clip.sequenceId;
    modal.dataset.outroClipIndex=String(i+1);
-   screen.replaceChildren(scene);scene.append(fade);fade.style.opacity=rows[i].clip.fade.inMs?'1':'0';
+   screen.replaceChildren(scene);
+   const card=rows[i].clip.titleCard;
+   if(card){
+    const lockup=el('div','assembly-outro-title-card'),title=el('h2'),subtitle=el('p');
+    title.textContent=card.title;subtitle.textContent=card.subtitle;
+    lockup.append(title,subtitle);scene.append(lockup);
+   }
+   scene.append(fade);fade.style.opacity=rows[i].clip.fade.inMs?'1':'0';
    message.textContent='';await playCut(rows[i],paint,elapsed);
    elapsed+=rows[i].duration;
    if(initial&&!initial.ready)audio.pause();

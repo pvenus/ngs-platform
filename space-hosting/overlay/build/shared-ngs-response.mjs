@@ -10,7 +10,7 @@ const unavailable=new Map([
  ['/api/map-workspace','GET'],['/api/background-workspace','GET'],['/api/assembly-workspace','GET'],
 ]);
 const previousHostedBgm=new Set(['/api/space/audio-workspace','/api/space/audio-concepts','/api/space/audio-requests']);
-const csp="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:";
+const csp="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:";
 
 export function withProductionAudio(html){
  const opening='<html lang="ko">';

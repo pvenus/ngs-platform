@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setTimeout as wait} from 'node:timers/promises';
+import {createAssemblyPlayPreload} from '../build/assembly-play-preload.mjs';
+import {nativeCinematicPlayback} from '../build/cinematic-sequence-contract.mjs';
+
+const id=letter=>'request.official.'+letter.repeat(64),sha='c'.repeat(64),projectId='binari';
+const p='/api/background-workspace?projectId=binari&image='+sha,bgm={id:id('a'),sha256:sha};
+const actorFrame='/api/npc-workspace?projectId=binari&npcId=test&frame=0';
+const clipId=id('b');
+const result=(sequenceId=clipId,bytes=69)=>({sequence:{
+ schemaVersion:'ngs.cinematic-sequence-result.v1',projectId,officialRequestId:sequenceId,
+ sourceSha256:sha,width:160,height:160,masterFps:16,frameCount:81,
+ frames:Array.from({length:81},(_,index)=>({index,sha256:sha,bytes})),playback:nativeCinematicPlayback(81)
+}});
+const body=(size=69,type='image/png')=>new Response(new Uint8Array(size),{headers:{'Content-Type':type}});
+
+test('preload bounds fanout, deduplicates ordered-equivalent PNGs, wraps exact JSON, and rewires all downloaded URLs before play',async()=>{
+ const controller=new AbortController();
+ const received=new Map(),status=[],revoked=[];let active=0,peak=0,read=0,made=0;
+ const loader=createAssemblyPlayPreload({signal:controller.signal,parallel:3,onProgress:v=>status.push(v),
+  request:async url=>{assert.match(url,/sequence=/);read++;return result();},
+  fetchMedia:async (url,{signal})=>{active++;peak=Math.max(peak,active);await wait(1,undefined,{signal});active--;
+   received.set(url,(received.get(url)??0)+1);return body(69,url.includes('/api/audio')?'audio/wav':undefined);},
+  makeUrl:()=>`blob:${++made}`,revokeUrl:url=>revoked.push(url)
+ });
+ const config={regions:[{src:p,pixelSrc:p,spiritSrc:'/api/background-workspace?image='+sha+'&projectId=binari'}]};
+ const original={fps:20,urls:[actorFrame]},player={clip:()=>original};
+ await loader.readPlaybackMedia({active:{bgm,outro:{clips:[{sequenceId:clipId}],bgm}},story:null,player,projectId,config});
+ assert.equal(received.size,84);
+ assert.equal(peak,3);assert.equal(read,1);
+ assert.equal(max(received.values()),1);
+ assert.equal(config.regions[0].src,config.regions[0].spiritSrc);
+ assert.match(player.clip('walk','w',{sight:true}).urls[0],/^blob:/u);
+ assert.equal(original.urls[0],actorFrame);
+ await loader.request('/api/cinematic-workspace?sequence='+clipId+'&projectId='+projectId);
+ assert.equal(read,1,'playing uses the exact JSON snapshot');
+ assert.deepEqual(status.at(-1),{phase:'media',completed:84,total:84,bytes:84*69});
+ assert.throws(()=>loader.assetUrl('/api/background-workspace?image=missing'),/NOT_READY/u);
+ assert.equal(revoked.length,0);controller.abort();assert.equal(revoked.length,84);
+ assert.throws(()=>loader.assetUrl(actorFrame),/Abort/u);
+});
+function max(iter){return Math.max(...iter);}
+
+test('a missing result or navigation abort leaves the old configuration intact and revokes temporary media',async()=>{
+ const c=new AbortController(),revoked=[],config={regions:[{src:p},{src:'/api/background-workspace?image='+'e'.repeat(64)}]};
+ const fail=createAssemblyPlayPreload({request:async()=>({}),signal:c.signal,parallel:1,
+  fetchMedia:async u=>u.includes('e'.repeat(64))?new Response(null,{status:503}):body(),
+  makeUrl:()=> 'blob:temporary',revokeUrl:u=>revoked.push(u)});
+ await assert.rejects(fail.readPlaybackMedia({config,active:{},projectId}),{status:503});
+ assert.equal(config.regions[0].src,p);assert.deepEqual(revoked,['blob:temporary']);
+ let calls=0,release;
+ const fetchMedia=async (_,{signal})=>{calls++;return await new Promise((resolve,reject)=>{
+  release=()=>resolve(body());signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+ });};
+ const n=new AbortController(),loader=createAssemblyPlayPreload({request:async()=>({}),signal:n.signal,parallel:1,fetchMedia});
+ const doing=loader.readPlaybackMedia({config,active:{},projectId});
+ await Promise.resolve();
+ n.abort();release?.();await assert.rejects(doing,/Abort/u);
+ assert.equal(calls,1);
+});
+
+test('strict byte length and memory bound keep incomplete content out of play',async()=>{
+ const c=new AbortController();
+ const config={regions:[{src:p}]};
+ const build=error=>createAssemblyPlayPreload({request:async()=>result(),signal:c.signal,parallel:1,
+  fetchMedia:async()=>body(10),maxBytes:error==='size'?200:9,makeUrl:()=> 'blob:bad',revokeUrl:()=>{}});
+ await assert.rejects(build('total').readPlaybackMedia({config,active:{},projectId}),/TOO_LARGE/u);
+ await assert.rejects(build('size').readPlaybackMedia({active:{outro:{clips:[{sequenceId:clipId}],bgm}},projectId}),/ASSET_SIZE/u);
+ assert.equal(config.regions[0].src,p);
+});
