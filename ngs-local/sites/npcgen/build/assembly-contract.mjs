@@ -76,6 +76,13 @@ const uniqueAssemblyIds=puzzles=>{
 export function validAssemblyTrailLinks(puzzles,flow){
  const triggers=flow?.triggers??[],cueIndexes=new Map(triggers.map((t,i)=>[t.id,i]));
  return puzzles.every(p=>{
+  const unlock=p.sprinkle?.afterOfferingTriggerId;
+  if(unlock){
+   const oi=cueIndexes.get(unlock),offer=triggers[oi];
+   if(offer?.kind!=='puzzle.completed'||offer.targetId!==p.id||
+    !triggers.slice(oi+1).some(t=>t.kind==='puzzle.completed'&&t.targetId===p.sprinkle.id)||
+    triggers.slice(0,oi).some(t=>t.kind==='puzzle.completed'&&t.targetId===p.sprinkle.id))return false;
+  }
   if(!p.trail)return true;
   const i=cueIndexes.get(p.trail.afterTriggerId),cue=triggers[i],final=p.trail.points.at(-1).id;
   if(cue?.kind!=='puzzle.completed'||cue.targetId!==p.sprinkle.id||
@@ -90,6 +97,9 @@ export function validAssemblyTrailLinks(puzzles,flow){
 const validSprinkle=v=>mapFields(v,['id','layout','binding'])&&sprinkleId(v.id)&&
  mapFields(v.layout,['regionId','x','y'])&&regionId(v.layout.regionId)&&coordinate(v.layout,10,90)&&
  mapFields(v.binding,['propId','revision','sha256'])&&validBindingPin(v.binding);
+const validSprinkleStep=v=>!Object.hasOwn(v??{},'afterOfferingTriggerId')?validSprinkle(v):
+ mapFields(v,['id','layout','binding','afterOfferingTriggerId'])&&sprinkleId(v.afterOfferingTriggerId)&&
+ validSprinkle({id:v.id,layout:v.layout,binding:v.binding});
 const validEpilogue=v=>mapFields(v,['id','layout','binding','afterTriggerId'])&&sprinkleId(v.afterTriggerId)&&
  validSprinkle({id:v.id,layout:v.layout,binding:v.binding});
 const validTrail=v=>mapFields(v,['afterTriggerId','points',...(Object.hasOwn(v??{},'epilogue')?['epilogue']:[])])&&sprinkleId(v.afterTriggerId)&&
@@ -101,7 +111,7 @@ export function validAssemblyPuzzle(p){
   (!Object.hasOwn(p,'zOrder')||validRoleZOrder(p.zOrder,roleNames))&&
   (!Object.hasOwn(p,'definition')||validPuzzleDefinition(p.definition))&&
   (!Object.hasOwn(p,'portalConditions')||validPortalConditions(p.portalConditions))&&
-  (!Object.hasOwn(p,'sprinkle')||validSprinkle(p.sprinkle))&&
+  (!Object.hasOwn(p,'sprinkle')||validSprinkleStep(p.sprinkle))&&
   (!Object.hasOwn(p,'trail')||Boolean(p.sprinkle)&&validTrail(p.trail))&&
   (!Object.hasOwn(p,'scale')||mapFields(p.scale,roleNames)&&roleNames.every(k=>exactScale(p.scale[k])))&&typeof p.id==='string'&&/^[a-z0-9][a-z0-9-]{0,63}$/u.test(p.id)&&p.type===assemblyPuzzleType&&
   mapFields(p.layout,['altar','well'])&&['altar','well'].every(k=>mapFields(p.layout[k],['regionId','x','y'])&&regionId(p.layout[k].regionId)&&coordinate(p.layout[k],10,90))&&
@@ -146,7 +156,7 @@ export function assemblyReachable(graph,puzzles){
  return puzzles.every(p=>{
   if(p.type===spiritPuzzleType){const {regionId}=p.layout.spirit;return graph.regions.some(r=>r.id===regionId)&&reaches(graph.startRegionId,regionId);}
   const a=p.layout.altar.regionId,b=p.layout.well.regionId;
-  const progression=[b,...(p.sprinkle?[p.sprinkle.layout.regionId]:[]),...(p.trail?.points??[]).map(pt=>pt.layout.regionId),...(p.trail?.epilogue?[p.trail.epilogue.layout.regionId]:[])];
+  const progression=[b,...(p.sprinkle?.afterOfferingTriggerId?[a]:[]),...(p.sprinkle?[p.sprinkle.layout.regionId]:[]),...(p.trail?.points??[]).map(pt=>pt.layout.regionId),...(p.trail?.epilogue?[p.trail.epilogue.layout.regionId]:[])];
   return progression.every((id,i)=>graph.regions.some(r=>r.id===id)&&(i===0||reaches(progression[i-1],id)))&&
    graph.regions.some(r=>r.id===a)&&graph.regions.some(r=>r.id===b)&&reaches(graph.startRegionId,a)&&reaches(a,b)&&reaches(b,a);
  });

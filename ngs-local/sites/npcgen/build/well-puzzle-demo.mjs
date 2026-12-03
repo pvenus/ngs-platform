@@ -1,4 +1,5 @@
 import {bowlStates,permitsAssemblyPortal,spiritPuzzleType} from './assembly-contract.mjs';
+import {createAssemblyOfferingBowl} from './assembly-offering-bowl.mjs';
 import {createAssemblySpiritTrail} from './assembly-spirit-trail.mjs';
 import {assemblySpriteBox,applyAssemblySpriteBox,decorationBox,paintDecoration,renderMapDecorations,paintPropDepth,puzzleZOrder} from './assembly-sprite-layout.mjs';
 import {mapDecorPinKey} from './map-contract.mjs';
@@ -77,9 +78,16 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  const spirits=spiritManifestationLayer(scene,rehearsal?.manifestations??[],rehearsal?.regions??[]);
  const sprinkle=rehearsal?.sprinkle,trailCfg=rehearsal?.trail,epilogue=trailCfg?.epilogue;
  const trail=trailCfg&&createAssemblySpiritTrail({points:trailCfg.points.map(point=>({...point,...point.layout})),onComplete:point=>{if(!restoring){currentSave();rehearsal.onTrailCompleted?.(point);}}});
+ const postOffer=sprinkle?.afterOfferingTriggerId&&createAssemblyOfferingBowl(sprinkle.afterOfferingTriggerId);
+ const bowlState=()=>postOffer?.bowlState(runtime.get(ids.bowl).state)??runtime.get(ids.bowl).state;
+ const offered=()=>runtime.get(ids.goal).state==='done';
+ const reportBowl=(before,after)=>rehearsal?.onPropChanged?.({id:ids.bowl,role:'bowl',regionId:currentRegion,before:{state:before,location:before.startsWith('altar-')?'scene':'inventory'},after:{state:after,location:'inventory'}});
  const sprinkleAction=sprinkle&&createConditionedPuzzleAction({
-  allowed:()=>runtime.get(ids.bowl)?.state==='carried-filled',
-  completed:()=>{if(!restoring){currentSave();rehearsal.onPuzzleStepCompleted?.(sprinkle.id);}}
+  allowed:()=>postOffer?postOffer.canSprinkle():bowlState()==='carried-filled',
+  completed:()=>{if(!restoring){
+   if(postOffer){postOffer.used();reportBowl('carried-filled','carried-empty');}
+   currentSave();rehearsal.onPuzzleStepCompleted?.(sprinkle.id);
+  }}
  });
  const makeGroundArt=()=>{
   const image=el('img',null,'well-world-sprite assembly-ground-clue');image.alt='';image.draggable=false;image.hidden=true;
@@ -152,8 +160,13 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   if(!['pickup','drop','meter-success'].includes(action?.type)||!Object.values(ids).includes(action.target))continue;
   if(runtime.dispatch(action).ok)history.push(action);
  }
- const currentSave=()=>{if(!restoring)rehearsal?.saveState?.({actions:history,sprinkled:sprinkleAction?.isDone()??false,trail:trail?.snapshot()??null,epilogueEnabled,epilogueDone:epilogueAction?.isDone()??false,sight:spirit});};
- if(loaded?.sprinkled)sprinkleAction?.activate();
+ postOffer?.restore(loaded?.offeringBowl,offered());
+ const currentSave=()=>{if(!restoring)rehearsal?.saveState?.({actions:history,...(postOffer?{offeringBowl:postOffer.snapshot()}:{}),sprinkled:sprinkleAction?.isDone()??false,trail:trail?.snapshot()??null,epilogueEnabled,epilogueDone:epilogueAction?.isDone()??false,sight:spirit});};
+ if(loaded?.sprinkled&&postOffer?.snapshot()==='spent'){
+  // Replay just the sidecar transition; the C# solution stays completed.
+  postOffer.reset();postOffer.restore('held',offered());
+  if(sprinkleAction.activate())postOffer.used();
+ }else if(loaded?.sprinkled&&!postOffer)sprinkleAction?.activate();
  if(loaded?.trail?.locked===false&&trail){
   trail.unlock();
   for(const p of trailCfg.points.slice(0,loaded.trail.index??0))trail.inspect(p.id,{regionId:p.layout.regionId,spiritSight:true});
@@ -227,7 +240,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   return !useActor||Number.isFinite(actorTargetDistance(actor,stationCenter(role)));
  }
  function selectedAction(){
-  const bowl=runtime.get(ids.bowl),lid=runtime.get(ids.lid);
+  const bowl={state:bowlState()},lid=runtime.get(ids.lid);
   const canPickup=bowl.state==='altar-empty',canOpen=lid.state==='closed';
   if(useActor){
    const row=(id,role,label)=>({id,point:stationCenter(role),label});
@@ -235,9 +248,10 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    const canSprinkle=sprinkle?.layout.regionId===currentRegion&&sprinkleAction.ready();
    return nearestPuzzleInteraction([
     ...(canPickup?[row('pickup','bowl','그릇 줍기')]:[]),
+    ...(postOffer?.canPickup()?[row('repick','bowl','물그릇 다시 들기')]:[]),
     ...(canOpen?[row('open',lidArt?'lid':'well','뚜껑 열기')]:[]),
-    ...(bowl.state==='carried-empty'&&lid.state==='open'?[row('fill','well','물 담기')]:[]),
-    ...(bowl.state==='carried-filled'&&(!sprinkleAction||sprinkleAction.isDone())?[row('place','table','물그릇 올리기')]:[]),
+    ...(bowl.state==='carried-empty'&&lid.state==='open'&&!offered()?[row('fill','well','물 담기')]:[]),
+    ...(bowl.state==='carried-filled'&&!offered()&&(postOffer||!sprinkleAction||sprinkleAction.isDone())?[row('place','table','물그릇 올리기')]:[]),
     ...(canSprinkle?[{id:sprinkle.id,point:groundPoint(sprinkle,region),label:'물 뿌리기',activate:()=>{
      const done=sprinkleAction.activate();if(done)tell('한지 둘레에 물을 뿌렸어요.');return false;
     }}]:[]),
@@ -265,7 +279,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    const open=waypointOpen(marker.dataset.portalId);marker.dataset.open=String(open);marker.setAttribute('aria-disabled',String(!open));
    marker.title=(open?'포털: ':'잠긴 포털: ')+marker.dataset.label;marker.setAttribute('aria-label',marker.title);
   }
-  const bowl=runtime.get(ids.bowl),lid=runtime.get(ids.lid),done=runtime.get(ids.goal).state==='done',action=selectedAction();
+  const bowl={state:bowlState()},lid=runtime.get(ids.lid),done=offered(),action=selectedAction();
   const atAltar=bowl.state.startsWith('altar-'),filled=bowl.state.endsWith('-filled');
   root.dataset.well=lid.state;root.dataset.bowl=filled?'filled':'empty';root.dataset.complete=String(done);
   socket.dataset.state=atAltar?(filled?'filled':'empty'):'vacant';
@@ -298,7 +312,10 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  function interact(){
   if(pressing||storyPaused)return;
   const action=selectedAction();
-  if(action?.id==='pickup')command({type:'pickup',target:ids.bowl});
+  if(action?.id==='repick'&&postOffer.pickup()){
+   reportBowl('altar-filled','carried-filled');currentSave();
+   tell('물그릇을 다시 들었어요. 바닥의 프랍 가까이에서 F를 눌러 물을 뿌리세요.');
+  }else if(action?.id==='pickup')command({type:'pickup',target:ids.bowl});
   else if(action?.id==='open'){progress=0;gauge.value=0;pressing=true;actor?.setEnabled(false);tell('스페이스를 연타하세요. 멈추면 게이지가 줄어요.');wake();}
   else if(action?.id==='fill'||action?.id==='place'){
    if(command({type:'drop',target:action.id==='fill'?ids.well:ids.socket,item:ids.bowl}).ok)held=false;
@@ -314,7 +331,8 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  }
  function drop(target){
   if(storyPaused)return;
-  if(target===ids.socket&&sprinkleAction&&!sprinkleAction.isDone()){tell('먼저 물그릇을 들고 바닥의 프랍에 물을 뿌리세요.');return;}
+  if(offered())return;
+  if(target===ids.socket&&!postOffer&&sprinkleAction&&!sprinkleAction.isDone()){tell('먼저 물그릇을 들고 바닥의 프랍에 물을 뿌리세요.');return;}
   if(rehearsal&&(target===ids.socket?altar.hidden:well.hidden))return;
   if(useActor&&!stationNear(target===ids.socket?'table':'well')){tell('액터를 대상 가까이 이동한 뒤 그릇을 놓아 주세요.');scene.focus();return;}
   if(pressing){tell('뚜껑 열기를 먼저 끝내거나 취소하세요.');return;}
@@ -335,7 +353,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  cancel.addEventListener('click',cancelMeter,{signal});
  resetButton.addEventListener('click',()=>{
   pressing=false;setSight(false,{animate:false});
-  rehearsal?.resetProgress?.();history.splice(0);epilogueEnabled=false;epilogueAction?.reset();runtime.close?.();runtime=makeRuntime();sprinkleAction?.reset();trail?.reset();selected=null;held=dragged=false;
+  rehearsal?.resetProgress?.();history.splice(0);epilogueEnabled=false;epilogueAction?.reset();runtime.close?.();runtime=makeRuntime();sprinkleAction?.reset();postOffer?.reset();trail?.reset();selected=null;held=dragged=false;
   tell('제상 위의 빈 물그릇을 챙기세요.');if(actor){actor.setEnabled(true);actor.reset();}else if(rehearsal)showRegion(rehearsal.initialRegion);else render();scene.focus();
  },{signal});
  root.addEventListener('keydown',e=>{
@@ -363,6 +381,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    canTraverse:edge=>waypointOpen(edge.id)});
   rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,warpTo:destination=>actor.warpTo(destination),
    onCueComplete:cue=>{
+    if(postOffer?.finishCue(cue.id,offered()))tell('제상 가까이에서 F를 눌러 물그릇을 다시 드세요.');
     if(cue.id===trailCfg?.afterTriggerId)trail.unlock();
     if(cue.id===epilogue?.afterTriggerId)epilogueEnabled=true;
     syncGround();currentSave();render();
