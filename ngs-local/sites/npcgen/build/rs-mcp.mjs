@@ -129,7 +129,8 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (row.requestType===backgroundAnimationUpscaleType&&!validBackgroundAnimationUpscale(row.payload))||
       (row.requestType===backgroundSourceType&&!validBackgroundRequest(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
-       row.payload.playback.durationFrames===84&&![backgroundAnimationSchema,priorBackgroundAnimationSchema].includes(row.payload.schemaVersion)))||
+       row.payload.playback.durationFrames===84&&![backgroundAnimationSchema,priorBackgroundAnimationSchema].includes(row.payload.schemaVersion)||
+       row.payload.playback.durationFrames===17&&row.payload.schemaVersion!==backgroundAnimationSchema))||
       (row.requestType===backgroundPixelType&&!validBackgroundPixelRequest(row.payload))||
       (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion timing, display scale, and movement.
       (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
