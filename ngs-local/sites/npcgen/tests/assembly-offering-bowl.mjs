@@ -48,3 +48,10 @@ test('metadata limits afterOfferingTriggerId to sprinkle and requires offer then
  assert.equal(validAssemblyPuzzle(legacy),true);
  assert.equal(validAssemblyTrailLinks([legacy],{triggers:[sprinkle,offer]}),true);
 });
+
+test('requiresSpiritSight is a boolean and only valid on the sprinkle step',()=>{
+ const entry={...puzzle.sprinkle,requiresSpiritSight:true};
+ assert.equal(validAssemblyPuzzle({...puzzle,sprinkle:entry}),true);
+ assert.equal(validAssemblyPuzzle({...puzzle,sprinkle:{...entry,requiresSpiritSight:'true'}}),false);
+ assert.equal(validAssemblyPuzzle({...puzzle,trail:{...puzzle.trail,points:[{...point('trace'),requiresSpiritSight:true},point('trace-final')]}}),false);
+});

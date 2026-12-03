@@ -97,9 +97,12 @@ export function validAssemblyTrailLinks(puzzles,flow){
 const validSprinkle=v=>mapFields(v,['id','layout','binding'])&&sprinkleId(v.id)&&
  mapFields(v.layout,['regionId','x','y'])&&regionId(v.layout.regionId)&&coordinate(v.layout,10,90)&&
  mapFields(v.binding,['propId','revision','sha256'])&&validBindingPin(v.binding);
-const validSprinkleStep=v=>!Object.hasOwn(v??{},'afterOfferingTriggerId')?validSprinkle(v):
- mapFields(v,['id','layout','binding','afterOfferingTriggerId'])&&sprinkleId(v.afterOfferingTriggerId)&&
- validSprinkle({id:v.id,layout:v.layout,binding:v.binding});
+const validSprinkleStep=v=>{
+ const order=Object.hasOwn(v??{},'afterOfferingTriggerId'),sight=Object.hasOwn(v??{},'requiresSpiritSight');
+ return mapFields(v,['id','layout','binding',...(order?['afterOfferingTriggerId']:[]),...(sight?['requiresSpiritSight']:[])])&&
+  (!order||sprinkleId(v.afterOfferingTriggerId))&&(!sight||typeof v.requiresSpiritSight==='boolean')&&
+  validSprinkle({id:v.id,layout:v.layout,binding:v.binding});
+};
 const validEpilogue=v=>mapFields(v,['id','layout','binding','afterTriggerId'])&&sprinkleId(v.afterTriggerId)&&
  validSprinkle({id:v.id,layout:v.layout,binding:v.binding});
 const validTrail=v=>mapFields(v,['afterTriggerId','points',...(Object.hasOwn(v??{},'epilogue')?['epilogue']:[])])&&sprinkleId(v.afterTriggerId)&&
