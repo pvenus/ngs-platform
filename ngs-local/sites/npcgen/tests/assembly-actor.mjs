@@ -126,10 +126,19 @@ test('explicit warp cannot cascade and does not alter the ordinary portal check'
 });
 
 
-test('body-focus camera shows a fixed 1536x864 QHD view and clamps both edges',()=>{
+test('body-focus camera shows 1536x864 QHD at the near reference and clamps both edges',()=>{
  const verify=(pos,x,y)=>{const f=assemblyFollowFraming(pos);close(1/f.zoom,.6);close(f.x,x);close(f.y,y);};
  verify({x:500,y:500},-100/3,-100/3);
  verify({x:600,y:400},-50,-50/3);
  verify({x:40,y:950},0,-200/3);
  verify({x:960,y:30},-200/3,0);
+});
+
+test('the follow camera narrows both axes in proportion to actor depth scale',()=>{
+ const middle={x:500,y:500};
+ const near=assemblyFollowFraming(middle),far=assemblyFollowFraming(middle,.4);
+ close(1/far.zoom,.24);
+ close(far.zoom*.4,near.zoom);
+ close(assemblyFollowFraming({x:0,y:1000},.4).y,-100*(far.zoom-1));
+ close(assemblyFollowFraming(middle,2).zoom,1);
 });

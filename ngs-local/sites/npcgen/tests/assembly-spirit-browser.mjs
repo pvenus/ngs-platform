@@ -88,6 +88,10 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
  const clamped=stage.getBoundingClientRect();
  assert(Math.abs(clamped.left-w.left)<2&&Math.abs(clamped.bottom-w.bottom)<2,'formal camera exceeds the world edges');
  if(${perspective}){
+  move(160,110);
+  const far=stage.getBoundingClientRect(), farBody=player.getBoundingClientRect();
+  assert(Math.abs(w.width/far.width-.6*(87/176))<.01&&Math.abs(w.height/far.height-.6*(87/176))<.01,'camera does not follow authored perspective scale');
+  assert(Math.abs(farBody.height-body.height)<2,'camera does not compensate for the actor getting smaller');
   control.querySelector('button[aria-label="캐릭터 원근"]').click();
   assert(stage.dataset.perspective==='off'&&stage.dataset.followCamera==='body'&&Math.abs(w.width/stage.getBoundingClientRect().width-.6)<.01,'turning off character depth changed formal camera framing');
  }

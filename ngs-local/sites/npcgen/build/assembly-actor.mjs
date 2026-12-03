@@ -258,9 +258,11 @@ export function assemblyVerticalTravelScale(profile,position){
  return Math.max(.2,Math.min(1,projection.actorHeight*1000/Math.max(profile.near.actorHeight,profile.far.actorHeight)));
 }
 
-// Show 60% of the world on each axis: 1.2 times the previous half-size view.
-export function assemblyFollowFraming(position){
- const zoom=1/.6;
+// At the near reference, show 60% of the background. Follow the same
+// authored height curve as the Actor, keeping its projected size consistent.
+export function assemblyFollowFraming(position,depthScale=1){
+ const visible=Math.min(1,.6*(Number.isFinite(depthScale)&&depthScale>0?depthScale:1));
+ const zoom=1/visible;
  const offset=axis=>Math.min(0,Math.max(-100*(zoom-1),50-axis/10*zoom));
  return {zoom,x:offset(position.x),y:offset(position.y)};
 }
@@ -300,7 +302,7 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
  const watch=forceViewport&&Resize?new Resize(()=>{if(last&&!signal?.aborted)paint(last);}):null;
  watch?.observe(scene);
  signal?.addEventListener('abort',()=>watch?.disconnect(),{once:true});
- function frameFor(state,marker){
+ function frameFor(state,marker,value,profile){
   if(observedMarker!==marker){
    if(observedMarker)watch?.unobserve(observedMarker);
    observedMarker=marker;bodyOffset=null;watch?.observe(marker);
@@ -313,10 +315,11 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
    };
   }
   const center=bodyOffset?{x:state.position.x+bodyOffset.x,y:state.position.y+bodyOffset.y}:state.position;
-  return assemblyFollowFraming(center);
+  const depthScale=value&&profile?value.actorHeight*1000/profile.near.actorHeight:1;
+  return assemblyFollowFraming(center,depthScale);
  }
- function frame(state,marker,value){
-  const f=forceViewport?frameFor(state,marker):value;
+ function frame(state,marker,value,profile){
+  const f=forceViewport?frameFor(state,marker,value,profile):value;
   scene.style.transform=f?'translate('+f.x+'%,'+f.y+'%) scale('+f.zoom+')':'';
   if(forceViewport)scene.dataset.followCamera='body';
  }
@@ -335,12 +338,12 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
    const height=assemblyActorPerspectiveHeight(value);
    if(height)marker.style.setProperty('--actor-resolved-height','calc('+height+' * var(--actor-display-scale,1))');
    else marker.style.removeProperty('--actor-resolved-height');
-   frame(state,marker,value);return;
+   frame(state,marker,value,profile);return;
   }
-  if(!profile){delete marker.dataset.perspectiveAvatar;marker.style.height='';if(avatar?.parentNode===marker)avatar.remove();frame(state,marker,value);return;}
+  if(!profile){delete marker.dataset.perspectiveAvatar;marker.style.height='';if(avatar?.parentNode===marker)avatar.remove();frame(state,marker,value,profile);return;}
   marker.dataset.perspectiveAvatar='';marker.style.height=((value?.actorHeight??profile.far.actorHeight/1000)*100)+'%';
   avatar??=rearAvatar(doc);if(avatar.parentNode!==marker)marker.append(avatar);
-  frame(state,marker,value);
+  frame(state,marker,value,profile);
  }
  camera.addEventListener('click',()=>{enabled=!enabled;if(last)paint(last);scene.focus({preventScroll:true});},{signal});
  visibility.addEventListener('click',()=>{visible=!visible;if(last)paint(last);scene.focus({preventScroll:true});},{signal});
