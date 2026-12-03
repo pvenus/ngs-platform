@@ -285,9 +285,9 @@ export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false,{res
   close(){closed=true;generation++;}};
 }
 
-export async function prepareAssemblyStoryRun({flow,request,projectId,signal,resume,onProgress}){
+export async function prepareAssemblyStoryRun({flow,request,projectId,signal,resume,onProgress,previewStory}){
  if(!flow)return null;
- const {story}=await request(q(storyPath,projectId,{item:flow.storyId}),{signal});
+ const story=previewStory??(await request(q(storyPath,projectId,{item:flow.storyId}),{signal})).story;
  signal.throwIfAborted();
  if(!validStoryRecord(story)||story.storyId!==flow.storyId||story.revision!==flow.storyRevision||
     story.officialRequestId!==flow.storyOfficialId)throw Error('ASSEMBLY_STORY_PIN_STALE');
@@ -324,7 +324,10 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
    else if(wasBlocking)scene.focus({preventScroll:true});
   }
   present(Boolean(range.lockControls||range.warp)||!ambientBeat(cues[0]));
+  const lower=Boolean(range.warp&&range.kind==='puzzle.completed');
+  if(lower)stage.frameDialogue?.(true);
   if(range.warp&&!stage.warpTo?.(range.warp)){
+   if(lower)stage.frameDialogue?.(false);
    overlay.remove();setPaused(false);scene.focus({preventScroll:true});
    stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요. 트리거의 워프 좌표를 확인해 주세요.');
    finish();return;
@@ -333,6 +336,7 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
   function end(completed=false){
    if(local.signal.aborted)return;
    local.abort();overlay.remove();
+   if(lower&&!signal.aborted)stage.frameDialogue?.(false);
    if(!signal.aborted){if(blocking){setPaused(false);scene.focus({preventScroll:true});}if(completed)stage.onCueComplete?.(range);finish();}
   }
   overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();end(true);}},{signal:life});

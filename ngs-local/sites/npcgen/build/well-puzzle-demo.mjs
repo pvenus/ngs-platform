@@ -390,7 +390,10 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,
    canTraverse:edge=>waypointOpen(edge.id)});
   rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,warpTo:destination=>actor.warpTo(destination),
-   onCueComplete:cue=>{
+   frameDialogue:lower=>{
+    if(lower)scene.dataset.cueFraming='lower';else delete scene.dataset.cueFraming;
+    camera?.paint(actor.snapshot());spiritLens?.paint();
+   },onCueComplete:cue=>{
     if(postOffer?.finishCue(cue.id,offered()))tell('제상 가까이에서 F를 눌러 물그릇을 다시 드세요.');
     if(cue.id===trailCfg?.afterTriggerId)trail.unlock();
     if(cue.id===epilogue?.afterTriggerId)epilogueEnabled=true;

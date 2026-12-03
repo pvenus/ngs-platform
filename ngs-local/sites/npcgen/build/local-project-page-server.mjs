@@ -7,14 +7,17 @@ import {workspaceReleaseCapabilities as released} from './workspace-release-capa
 import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,fileUpdatePds,spriteRedrawType,validSpriteRedraw} from './file-update-envelope.mjs';
 import {admitWorkspaceMapAssembly} from './workspace-map-assembly-admission.mjs';
-import {assemblyTypes,assemblyPath,assemblyPds,assemblyCapability} from './assembly-contract.mjs';
+import {assemblyTypes,assemblyPath,assemblyPds,assemblyCapability,validAssemblyState} from './assembly-contract.mjs';
 import {assemblyWorkspaceRead} from './assembly-workspace.mjs';
-import {storyTypes} from './story-contract.mjs';
+import {storyTypes,validStoryRecord} from './story-contract.mjs';
 import {actorTypes} from './actor-contract.mjs';
 import {mapTypes,mapPds,mapCapability} from './map-contract.mjs';
 import {fileDeleteType,propsDeleteRoot,npcDeleteRoot,npcAnimationItemDeleteRoot,npcPortraitGroupDeleteRoot,backgroundDeleteRoot,cinematicDeleteRoot,cinematicDeletePayloads,mapDeleteRoot,assemblyDeleteRoot,actorDeleteRoot,uiDeleteRoot,titleDeleteRoot,effectDeleteRoot,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
 /** NGS browser app: serve the local replica and enqueue validated requests. */
 import {readFileSync,lstatSync,mkdirSync,realpathSync} from 'node:fs';
+import {constants as fsFlags} from 'node:fs';
+import {open,mkdir,rename,unlink,writeFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import {createServer,get as loopbackGet} from 'node:http';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
@@ -213,7 +216,7 @@ export function configuration(env=process.env,{platform=process.platform,entryPo
  if(!Number.isInteger(port)||port<1||port>65535)throw failure('LOCAL_PROJECT_PORT_INVALID',503);
  const root=env.NGS_PROJECT_CATALOG_ROOT??join(homedir(),'Workspaces','NGS','data','project-catalog');
  if(!isAbsolute(root)||resolve(root)!==root)throw failure('LOCAL_PROJECT_ROOT_INVALID',503);
- return {port,root,requestQueueDb:env.NGS_REQUEST_QUEUE_DB,releaseCapabilities:released,
+ return {port,root,assemblyPreviewRoot:isNativeMac(platform,entryPoint)?join(dirname(root),'assembly-local-previews'):undefined,requestQueueDb:env.NGS_REQUEST_QUEUE_DB,releaseCapabilities:released,
   readFileUpdateReady:isNativeMac(platform,entryPoint)?()=>readWorkflowCapability(fileUpdatePds,'workflow.file-update.v1'):undefined,
   readMapReady:isNativeMac(platform,entryPoint)?()=>readWorkflowCapability(mapPds,mapCapability):undefined,
   readAssemblyReady:isNativeMac(platform,entryPoint)?()=>readWorkflowCapability(assemblyPds,assemblyCapability):undefined,
@@ -222,7 +225,7 @@ export function configuration(env=process.env,{platform=process.platform,entryPo
   audioWorkspaceEnabled:released.audioFullLengthEnabled,audioSeparationEnabled:released.audioSeparationEnabled,poseSelectionV2Enabled:released.poseSelectionV2Enabled,npcBasicPortraitEnabled:released.npcBasicPortraitEnabled,npcScopedPortraitEnabled:false,brandMarkPath:env.NGS_BRAND_MARK_PATH,localPuzzleMediaRoot:env.NGS_LOCAL_PUZZLE_MEDIA_ROOT??macPuzzleDefault(platform,entryPoint)};
 }
 
-export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundReady,readBackgroundPixelReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot}){
+export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundReady,readBackgroundPixelReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot}){
  const projects=approvedProjectReads();
  const object=objectReplica?localObjectReplicaViews(objectReplica):null;
  if(!object)prepareFreshParent(root);
@@ -567,6 +570,61 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     res.setHeader('Content-Length',String(end-start+1));
     res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
     return res.end(result.bytes.subarray(start,end+1));
+   }
+   if(url.pathname===assemblyPath+'/local-preview'&&assemblyPreviewRoot){
+    const session=auth.read(req);
+    if(!session)throw failure('LOCAL_SIGN_IN_REQUIRED',401);
+    if(!['GET','POST'].includes(req.method))throw failure('METHOD_NOT_ALLOWED',405);
+    if(req.method==='POST'){
+     auth.csrf(req,session);
+     if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
+     if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))throw failure('JSON_REQUIRED',415);
+    }
+    const authorize=id=>projectPermission(session.principal,id,undefined,false);
+    if(!url.searchParams.has('item'))throw failure('ASSEMBLY_PREVIEW_INVALID',400);
+    const {json:{assembly:base}}=await assemblyWorkspaceRead({query:url.searchParams,openProject,authorize});
+    const path=join(assemblyPreviewRoot,base.assemblyId+'.json'),limit=128*1024;
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    const valid=v=>{
+     const {assembly,story}=v??{},flow=assembly?.storyFlow;
+     if(!validAssemblyState(assembly)||!validStoryRecord(story)||!flow||!base.storyFlow||
+        assembly.assemblyId!==base.assemblyId||assembly.revision!==base.revision||
+        assembly.officialRequestId!==base.officialRequestId||!same(assembly.map,base.map)||
+        flow.storyId!==base.storyFlow.storyId||flow.storyRevision!==base.storyFlow.storyRevision||
+        flow.storyOfficialId!==base.storyFlow.storyOfficialId||story.projectId!==base.projectId||
+        story.storyId!==flow.storyId||story.revision!==flow.storyRevision||story.officialRequestId!==flow.storyOfficialId)return false;
+     const ix=new Map(story.script.beats.map((beat,i)=>[beat.id,i]));
+     return flow.triggers.every((t,i)=>ix.has(t.fromBeatId)&&ix.has(t.toBeatId)&&
+      ix.get(t.fromBeatId)<=ix.get(t.toBeatId)&&(!i||ix.get(flow.triggers[i-1].toBeatId)<ix.get(t.fromBeatId)));
+    };
+    if(req.method==='GET'){
+     let handle;
+     try{
+      const dir=lstatSync(assemblyPreviewRoot);
+      if(!dir.isDirectory()||dir.uid!==process.getuid()||dir.mode&0o077||realpathSync(assemblyPreviewRoot)!==assemblyPreviewRoot)throw failure('ASSEMBLY_PREVIEW_STORAGE_INVALID',503);
+      handle=await open(path,fsFlags.O_RDONLY|fsFlags.O_NOFOLLOW|fsFlags.O_NONBLOCK);
+      const stat=await handle.stat();
+      if(!stat.isFile()||stat.size>limit)throw failure('ASSEMBLY_PREVIEW_INVALID',422);
+      const buf=Buffer.alloc(limit+1),{bytesRead}=await handle.read(buf,0,buf.length,0);
+      if(bytesRead>limit)throw failure('ASSEMBLY_PREVIEW_INVALID',422);
+      const v=JSON.parse(buf.toString('utf8',0,bytesRead));
+      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+      return json(200,{preview:valid(v)?v:null});
+     }catch(e){if(e?.code==='ENOENT')return json(200,{preview:null});throw e;}
+     finally{await handle?.close();}
+    }
+    let v;
+    const raw=await readSmallBody(req,limit);
+    try{v=JSON.parse(raw);}catch{throw failure('ASSEMBLY_PREVIEW_INVALID',422);}
+    if(!valid(v))throw failure('ASSEMBLY_PREVIEW_INVALID',422);
+    if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+    await mkdir(assemblyPreviewRoot,{recursive:true,mode:0o700});
+    const dir=lstatSync(assemblyPreviewRoot);
+    if(!dir.isDirectory()||dir.uid!==process.getuid()||dir.mode&0o077||realpathSync(assemblyPreviewRoot)!==assemblyPreviewRoot)throw failure('ASSEMBLY_PREVIEW_STORAGE_INVALID',503);
+    const temp=join(assemblyPreviewRoot,randomUUID()+'.tmp');
+    try{await writeFile(temp,JSON.stringify({assembly:v.assembly,story:v.story}),{flag:'wx',mode:0o600});await rename(temp,path);}
+    finally{await unlink(temp).catch(()=>{});}
+    return json(200,{saved:true});
    }
    if(url.pathname===assemblyPath){
     const session=auth.read(req);

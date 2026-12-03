@@ -81,7 +81,7 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
  move(500,500);
  const viewport=board.querySelector('.assembly-perspective-viewport');
  const w=viewport.getBoundingClientRect(),map=stage.getBoundingClientRect();
- assert(stage.dataset.followCamera==='body'&&Math.abs(w.width/map.width-.6)<.01&&Math.abs(w.height/map.height-.6)<.01,'formal camera must show 60 percent of the map');
+ assert(stage.dataset.followCamera==='body'&&Math.abs(w.width/map.width-.75)<.01&&Math.abs(w.height/map.height-.75)<.01,'formal camera must show 75 percent of the map');
  const body=player.getBoundingClientRect(),foot=map.top+map.height*.5;
  assert(Math.abs(body.left+body.width/2-w.left-w.width/2)<2&&Math.abs(body.top+body.height/2-w.top-w.height/2)<2&&foot-w.top-w.height/2>5,'camera must follow body center rather than feet');
  move(100,980);
@@ -90,10 +90,10 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
  if(${perspective}){
   move(160,110);
   const far=stage.getBoundingClientRect(), farBody=player.getBoundingClientRect();
-  assert(Math.abs(w.width/far.width-.6*(87/176))<.01&&Math.abs(w.height/far.height-.6*(87/176))<.01,'camera does not follow authored perspective scale');
-  assert(Math.abs(farBody.height-body.height)<2,'camera does not compensate for the actor getting smaller');
+  assert(Math.abs(w.width/far.width-.75*(1+(87/176-1)*.5))<.01&&Math.abs(w.height/far.height-.75*(1+(87/176-1)*.5))<.01,'camera does not follow authored perspective scale');
+  assert(farBody.height<body.height && farBody.height>body.height*(87/176),'camera does not compensate for half of actor depth');
   control.querySelector('button[aria-label="캐릭터 원근"]').click();
-  assert(stage.dataset.perspective==='off'&&stage.dataset.followCamera==='body'&&Math.abs(w.width/stage.getBoundingClientRect().width-.6)<.01,'turning off character depth changed formal camera framing');
+  assert(stage.dataset.perspective==='off'&&stage.dataset.followCamera==='body'&&Math.abs(w.width/stage.getBoundingClientRect().width-.75)<.01,'turning off character depth changed formal camera framing');
  }
  result.textContent='PASS';
  }catch(e){result.textContent=e.message;}

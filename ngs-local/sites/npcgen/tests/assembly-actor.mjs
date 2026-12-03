@@ -126,19 +126,21 @@ test('explicit warp cannot cascade and does not alter the ordinary portal check'
 });
 
 
-test('body-focus camera shows 1536x864 QHD at the near reference and clamps both edges',()=>{
- const verify=(pos,x,y)=>{const f=assemblyFollowFraming(pos);close(1/f.zoom,.6);close(f.x,x);close(f.y,y);};
- verify({x:500,y:500},-100/3,-100/3);
- verify({x:600,y:400},-50,-50/3);
- verify({x:40,y:950},0,-200/3);
- verify({x:960,y:30},-200/3,0);
+test('body-focus camera shows 1920x1080 QHD at the near reference and clamps both edges',()=>{
+ const verify=(pos,x,y)=>{const f=assemblyFollowFraming(pos);close(1/f.zoom,.75);close(f.x,x);close(f.y,y);};
+ verify({x:500,y:500},-50/3,-50/3);
+ verify({x:600,y:400},-30,-10/3);
+ verify({x:40,y:950},0,-100/3);
+ verify({x:960,y:30},-100/3,0);
 });
-
-test('the follow camera narrows both axes in proportion to actor depth scale',()=>{
- const middle={x:500,y:500};
- const near=assemblyFollowFraming(middle),far=assemblyFollowFraming(middle,.4);
- close(1/far.zoom,.24);
- close(far.zoom*.4,near.zoom);
+test('camera follows half the difference from neutral perspective, not half the entire view',()=>{
+ const middle={x:500,y:500},far=assemblyFollowFraming(middle,.4);
+ close(1/far.zoom,.525);
  close(assemblyFollowFraming({x:0,y:1000},.4).y,-100*(far.zoom-1));
  close(assemblyFollowFraming(middle,2).zoom,1);
+ close(1/assemblyFollowFraming(middle,NaN).zoom,.75);
+});
+test('lower cue framing keeps actor centered horizontally and beneath the dialogue',()=>{
+ const f=assemblyFollowFraming({x:500,y:800},.75,72);
+ close(f.x+50*f.zoom,50);close(f.y+80*f.zoom,72);
 });

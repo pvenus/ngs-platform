@@ -258,13 +258,13 @@ export function assemblyVerticalTravelScale(profile,position){
  return Math.max(.2,Math.min(1,projection.actorHeight*1000/Math.max(profile.near.actorHeight,profile.far.actorHeight)));
 }
 
-// At the near reference, show 60% of the background. Follow the same
-// authored height curve as the Actor, keeping its projected size consistent.
-export function assemblyFollowFraming(position,depthScale=1){
- const visible=Math.min(1,.6*(Number.isFinite(depthScale)&&depthScale>0?depthScale:1));
+// Show 75% at the near reference. Apply half the authored change to camera framing only.
+export function assemblyFollowFraming(position,depthScale=1,focusY=50){
+ const depth=Number.isFinite(depthScale)&&depthScale>0?depthScale:1;
+ const visible=Math.min(1,.75*(1+(depth-1)*.5));
  const zoom=1/visible;
- const offset=axis=>Math.min(0,Math.max(-100*(zoom-1),50-axis/10*zoom));
- return {zoom,x:offset(position.x),y:offset(position.y)};
+ const offset=(axis,focus)=>Math.min(0,Math.max(-100*(zoom-1),focus-axis/10*zoom));
+ return {zoom,x:offset(position.x,50),y:offset(position.y,focusY)};
 }
 
 // Authored heights refer to the body; published Actor canvases include padding.
@@ -316,7 +316,7 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
   }
   const center=bodyOffset?{x:state.position.x+bodyOffset.x,y:state.position.y+bodyOffset.y}:state.position;
   const depthScale=value&&profile?value.actorHeight*1000/profile.near.actorHeight:1;
-  return assemblyFollowFraming(center,depthScale);
+  return assemblyFollowFraming(center,depthScale,scene.dataset.cueFraming==='lower'?72:50);
  }
  function frame(state,marker,value,profile){
   const f=forceViewport?frameFor(state,marker,value,profile):value;
