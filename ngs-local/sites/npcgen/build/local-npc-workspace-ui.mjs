@@ -4,9 +4,11 @@ import {createImageFramePresenter} from './animation-frame-player.mjs';
 import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
 import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
-import {createNpcOneStopIntake,mountNpcOneStop,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
+import {mountDesignRecommendation} from './design-recommendation-ui.mjs';
+import {browserRequestId} from './browser-request-id.mjs';
+import {createNpcOneStopIntake,mountNpcOneStop,newNpcBasicRequest,npcBasicFieldDefinitions,npcBasicFormVersion,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
 import {animationGenerateType,animationRegenerateType,motionSelectionOf,npcAnimationNamedRequest,npcAnimationRegenerateRequest,
- npcPublishedMotionLabel,validNpcAnimationTarget,portraitRegenerateType,portraitRegenerateSchema,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
+ npcBasicSchema,npcPublishedMotionLabel,validNpcAnimationTarget,portraitRegenerateType,portraitRegenerateSchema,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 /* Only the typed NPC read model is used here; no generic files or legacy transport. */
 function nodeOf(tag,className,text){
@@ -545,7 +547,58 @@ export function mountNpcAnimationRegenerate(owner,{npc,request,submit,intakes,mo
  return Object.assign(()=>{mounted=false;disposeDialog();trigger.remove();actions.remove();},{trigger});
 }
 
-export async function loadNpcFolder({search,projectId,signal,request,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,deleteI2v,listTools}){
+async function recommendationPortrait(src,signal){
+ if(!src)return undefined;
+ const response=await fetch(src,{signal,cache:'no-store',redirect:'error'});
+ if(!response.ok)throw Error('대표 포트레이트를 불러오지 못했어요.');
+ const blob=await response.blob();
+ if(!/^image\/(png|jpeg|webp)$/u.test(blob.type)||blob.size>16*1024*1024)
+  throw Error('대표 포트레이트 형식이나 크기를 확인해 주세요.');
+ const image=await createImageBitmap(blob);
+ try{
+  const size=Math.min(1,1024/Math.max(image.width,image.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.width*size));canvas.height=Math.max(1,Math.round(image.height*size));
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/webp',0.92);
+ }finally{image.close();}
+}
+export function npcRecommendationAdapter({submit,loadRoster,get,makeId=browserRequestId,loadPortrait=recommendationPortrait}){
+ const intakes=new Map();
+ return {
+  title:'NPC 디자인 추천',
+  requestType:'npc.workflow',formVersion:npcBasicFormVersion,submissionSchema:npcBasicSchema,
+  fields:ref=>npcBasicFieldDefinitions(ref),
+  async loadReferences(signal){
+   const roster=await loadRoster(signal);
+   return roster.npcs.map(npc=>{
+    const {id,name,role,actId}=npc;
+    return {id,label:name+' · '+id,name,role,actId,chapterId:npc.chapters?.[0],async load(life){
+     const {npc:subject,portraits}=await get(id,life,false);
+     const ref=(portraits??[]).find(asset=>asset.posePreset==='representative'&&asset.referenceType==='portrait'&&(!asset.direction||asset.direction==='center'));
+     const imageDataUrl=await loadPortrait(npcAsset(ref?.url),life);
+     const description=[role,subject?.summary].filter(value=>typeof value==='string'&&value.trim()).join('\n').slice(0,2000);
+     return {name,...(description?{description}:{}),...(imageDataUrl?{imageDataUrl}:{})};
+    }};
+   });
+  },
+  prepare(values){
+   const stem=(values.slug??'').toLowerCase().replace(/[^a-z0-9]+/gu,'-').slice(0,94).replace(/^-+|-+$/gu,'')||'design';
+   return {...values,slug:stem+'-'+makeId().replaceAll('-','').slice(0,20)};
+  },
+  async submit(values,{candidateId,batchId}){
+   let payload;
+   try{payload=newNpcBasicRequest(values);}
+   catch(error){throw Object.assign(error,{definitive:true});}
+   const id=JSON.stringify([batchId,candidateId]);
+   let intake=intakes.get(id);
+   if(!intake){intake=createNpcOneStopIntake(submit);intakes.set(id,intake);}
+   return intake.send(()=>payload);
+  },
+ };
+}
+
+export async function loadNpcFolder({search,projectId,signal,request,recommendationRequest,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,deleteI2v,listTools}){
 
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
@@ -557,7 +610,12 @@ export async function loadNpcFolder({search,projectId,signal,request,submitOneSt
  const layout=mountCatalogRosterLayout({
   items,tools:listTools,signal,searchLabel:'이름이나 역할 검색',searchId:'npc-search',searchMaxLength:null,
   create:projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'
-   ?actions=>mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:actions}):undefined,
+   ?actions=>{
+    const add=mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:actions});
+    if(recommendationRequest&&add)mountDesignRecommendation(workspace,{before:add,request:recommendationRequest,signal,
+     adapter:npcRecommendationAdapter({submit:submitOneStop,loadRoster:live=>base??get('',live,false),get:(...args)=>get(...args)})});
+    return add;
+   }:undefined,
   deleteItem,modalOwner:workspace,canDelete:row=>typeof row.expected?.creationTaskId==='string'&&!!row.expected.creationTaskId,
   onChange:()=>{if(base)roster(base);},
   refresh:async()=>{

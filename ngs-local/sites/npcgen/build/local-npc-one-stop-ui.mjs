@@ -32,6 +32,28 @@ const basicBriefFields=Object.freeze([
  {key:'appearance',label:'외형·복식의 단서',example:'예: 30대 후반, 각진 어깨, 단정하고 검소한 별감 차림.'},
 ]);
 const basicBriefLimit=450;
+const basicFormFields=Object.freeze([
+ {key:'name',label:'이름',type:'text',required:true,maxLength:60,recommendable:true},
+ {key:'slug',label:'ID (식별 이름)',type:'text',required:true,maxLength:124,pattern:slugPattern.source,recommendable:true},
+ {key:'role',label:'직업·이야기 속 역할',type:'text',required:true,maxLength:300,recommendable:true,
+  example:'예: 실종 사건을 조사하는 별감이자 아이의 아버지'},
+ {key:'actId',label:'Act ID',type:'text',required:true,maxLength:128,recommendable:false,value:'act01'},
+ {key:'chapterId',label:'챕터 ID',type:'text',required:true,maxLength:128,recommendable:false,value:'chapter01'},
+ ...basicBriefFields.map(row=>({...row,type:'textarea',required:true,maxLength:basicBriefLimit,recommendable:true})),
+ {key:'notes',label:'추가 요청',type:'textarea',required:false,maxLength:900,recommendable:true,
+  example:'예: 왼쪽 눈썹의 흉터는 유지. 갑옷이나 과한 장신구는 피하기.'},
+].map(Object.freeze));
+export const npcBasicFormVersion='npc.workflow.basic.form.v1';
+export function npcBasicFieldDefinitions(reference){
+ return basicFormFields.map(row=>{
+  if(reference&&row.key==='name')return {...row,value:reference.name,recommendable:false};
+  if(reference?.role&&row.key==='role')return {...row,value:reference.role,recommendable:false};
+  if(reference&&row.key==='actId'&&validId(reference.actId))return {...row,value:reference.actId};
+  if(reference&&row.key==='chapterId'&&validId(reference.chapterId))return {...row,value:reference.chapterId};
+  return {...row};
+ });
+}
+
 
 export function composeNpcBasicIntent(values){
  const lines=basicBriefFields.map(({key,label})=>{
@@ -205,20 +227,24 @@ export function mountNpcOneStop(owner,{submit,request,signal,replaceNpc,modalOwn
   fields.append(node('legend','',target?'기존 NPC 재생성':'새 NPC 생성'));
   const error=node('p','meta error');error.setAttribute('role','alert');notice.setAttribute('role','status');
   const required={required:true};
-  const name=field('이름','input',{...required,maxLength:60,autocomplete:'off',value:target?.name??''});
-  const slug=field(target?'기존 NPC ID':'ID (식별 이름)','input',{...required,maxLength:target?128:124,
+  const definitions=Object.fromEntries(npcBasicFieldDefinitions().map(row=>[row.key,row]));
+  const basicField=(key,options={})=>{
+   const d=definitions[key];
+   return field(d.label+(d.required&&['role','goal','behavior','palette','appearance'].includes(key)?' (필수)':key==='notes'?' (선택)':''),
+    d.type==='textarea'?'textarea':'input',{required:d.required,maxLength:d.maxLength,value:d.value??'',placeholder:d.example??'',...options});
+  };
+  const name=basic?basicField('name',{autocomplete:'off'}):field('이름','input',{...required,maxLength:60,autocomplete:'off',value:target?.name??''});
+  const slug=basic?basicField('slug',{autocomplete:'off',spellcheck:false}):field(target?'기존 NPC ID':'ID (식별 이름)','input',{...required,maxLength:target?128:124,
    autocomplete:'off',spellcheck:false,readOnly:Boolean(target),value:target?.npcId??''});
-  const role=field(basic?'직업·이야기 속 역할 (필수)':'직업·간략 역할','input',{...required,maxLength:300,
-   placeholder:basic?'예: 실종 사건을 조사하는 별감이자 아이의 아버지':'',value:target?.role??''});
-  const act=field('Act ID','input',{...required,maxLength:128,value:target?.actId??(basic?'act01':'story.main.act01'),spellcheck:false});
-  const chapter=field('챕터 ID','input',{...required,maxLength:128,value:target?.chapterId??'chapter01',spellcheck:false});
+  const role=basic?basicField('role'):field('직업·간략 역할','input',{...required,maxLength:300,value:target?.role??''});
+  const act=basic?basicField('actId',{spellcheck:false}):field('Act ID','input',{...required,maxLength:128,value:target?.actId??'story.main.act01',spellcheck:false});
+  const chapter=basic?basicField('chapterId',{spellcheck:false}):field('챕터 ID','input',{...required,maxLength:128,value:target?.chapterId??'chapter01',spellcheck:false});
   const intent=field('기획 요청','textarea',{...required,minLength:5,maxLength:3500});
   const refs=field('근거 참조 · 한 줄에 하나','textarea',required);
   section(fields,'기본 정보','one-stop-basic',[name,slug,role]);
   section(fields,'스토리 위치','one-stop-location',[act,chapter]);
-  const briefInputs=basic?Object.fromEntries(basicBriefFields.map(({key,label,example})=>
-   [key,field(label+' (필수)','textarea',{...required,rows:2,maxLength:basicBriefLimit,placeholder:example})])):{};
-  const extraNotes=field('추가 요청 (선택)','textarea',{rows:2,maxLength:900,placeholder:'예: 왼쪽 눈썹의 흉터는 유지. 갑옷이나 과한 장신구는 피하기.'});
+  const briefInputs=basic?Object.fromEntries(basicBriefFields.map(({key})=>[key,basicField(key,{rows:2})])):{};
+  const extraNotes=basicField('notes',{rows:2});
   if(basic)fields.append(node('p','meta','항목마다 한두 줄이면 충분합니다. 정해지지 않았다면 미정이라고 쓰고, 모델이 제안해도 되는 범위를 적어 주세요.'));
   section(fields,'기획 요청','one-stop-planning',basic?[...Object.values(briefInputs),extraNotes]:[intent,refs]);
   const options=node('section','one-stop-section one-stop-options');

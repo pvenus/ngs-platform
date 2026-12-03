@@ -8,6 +8,7 @@ import {resolve,isAbsolute} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {pipeline} from 'node:stream/promises';
 import {Readable} from 'node:stream';
+import {recommendationBodyLimit,recommendationRoute,relayDesignRecommendation} from '../ngs-local/sites/npcgen/build/design-recommendation-relay.mjs';
 import {assertLoopbackRequest} from '../ngs-local/sites/npcgen/build/loopback-auth.mjs';
 import {viewerAssets} from './lib/assets.mjs';
 import {localProjection,viewerReadRoute} from './lib/projections.mjs';
@@ -106,6 +107,13 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
    if(!req.url?.startsWith('/')||req.url.startsWith('//')||req.url.includes('\\'))throw fault('NOT_FOUND',404);
    const url=new URL(req.url,'http://127.0.0.1:'+port);
    const path=url.pathname,method=req.method;
+   if(path.startsWith('/api/design-recommendation/')){
+    const route=recommendationRoute(path,method,url.search);
+    if(!route)throw fault('NOT_FOUND',404);
+    if(!validKey(req.headers['x-ngs-viewer-key'])||!snapshot)throw fault('VIEWER_WRITE_DENIED',403);
+    const answer=await relayDesignRecommendation(route,method==='POST'?await jsonBody(req,recommendationBodyLimit):undefined);
+    return json(answer.status,answer.data);
+   }
    if(path.startsWith('/puzzle-core/')){
     const asset=!url.search&&await servePuzzleCore(path,method);
     if(!asset)throw fault('NOT_FOUND',404);

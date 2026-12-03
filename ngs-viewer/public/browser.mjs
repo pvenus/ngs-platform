@@ -94,6 +94,10 @@ window.addEventListener('message',event=>{
 window.fetch=async (input,init)=>{
  const request=new Request(input,init);
  const url=new URL(request.url,location.origin);
+ if(url.origin===location.origin&&url.pathname.startsWith('/api/design-recommendation/')){
+  const headers=new Headers(request.headers);headers.set('x-ngs-viewer-key',key);
+  return nativeFetch(new Request(request,{headers}));
+ }
  if(url.origin!==location.origin||!allowRemote.has(url.pathname))return nativeFetch(input,init);
  const session=modern&&url.pathname==='/__npcgen_session'&&request.method==='GET'&&!url.search;
  const localSession=()=>nativeFetch('/__viewer/local-session',{cache:'no-store',signal:request.signal});

@@ -970,7 +970,18 @@ async function loadWorkspace(search){
     row=>submitFolderDelete(submit,npcAnimationItemDeletePayload(row)):undefined;
    const deletePortrait=session.npcPortraitGroupDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,npcPortraitGroupDeletePayload(row)):undefined;
-   await loadNpcFolder({search,projectId,signal,request,post,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,deleteI2v:deleteAnimation?row=>deleteAnimation({npcId:row.expected.npcId,id:row.id,expected:{officialRequestId:row.id,sha256:row.expected.sha256}}):undefined,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:session.npcNamedPortraitEnabled===true,scopedPortraitRequests:session.npcScopedPortraitEnabled===true});
+   await loadNpcFolder({search,projectId,signal,request,post,recommendationRequest:location.hostname==='127.0.0.1'&&submit?async(path,options={})=>{
+    const headers=new Headers(options.headers);
+    if(options.method==='POST'){
+     headers.set('Content-Type','application/json');
+     headers.set('X-NPCGen-Csrf',session.csrfToken);
+     headers.set('X-NPCGen-Frontend-Context',session.contextId);
+    }
+    const reply=await fetch(path,{...options,headers,cache:'no-store',signal:options.signal??signal});
+    const value=await reply.json();
+    if(!reply.ok)throw Error(value?.error??'DESIGN_RECOMMENDATION_UNAVAILABLE');
+    return value;
+   }:null,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,deleteI2v:deleteAnimation?row=>deleteAnimation({npcId:row.expected.npcId,id:row.id,expected:{officialRequestId:row.id,sha256:row.expected.sha256}}):undefined,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:session.npcNamedPortraitEnabled===true,scopedPortraitRequests:session.npcScopedPortraitEnabled===true});
    return;
   }
   if((tab==='concept'||tab==='motion-presets')&&projectId==='binari'){
