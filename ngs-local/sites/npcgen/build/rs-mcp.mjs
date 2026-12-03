@@ -2,11 +2,10 @@ import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot} from './file-update-envelope.mjs';
-import {validStoryFlow} from './assembly-contract.mjs';
+import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
-import {assemblyTypes} from './assembly-contract.mjs';
+import {assemblyTypes,validAssemblyTrailLinks,validStoryFlow} from './assembly-contract.mjs';
 // Accept the reference-rendered spirit-v2 pipeline as well as frozen spirit-v1 queue rows.
 import {fileDeleteType} from './prop-folder-delete-contract.mjs';
 /** Same-Mac NGS queue -> existing official Request Service, both over MCP. */
@@ -110,8 +109,12 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
   cursor=next;
   const result={seen:rows.length,acknowledged:0,unresolved:0,rejected:0,deferred:0};
   for(const row of rows){
+   // Reject malformed per-cut timing at the relay boundary, before forwarding.
+   // Keep this boundary explicit because the deployed relay is inspected separately.
+   const incomingFlow=row.payload?.content?.storyFlow;
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
-      Object.hasOwn(row.payload?.content??{},'storyFlow')&&!validStoryFlow(row.payload.content.storyFlow)){
+      (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||!validFileUpdate(row.payload)||
+       incomingFlow&&!validAssemblyTrailLinks(row.payload.content.puzzles,incomingFlow))){
     result.rejected++;continue;
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
@@ -126,7 +129,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
        row.payload.playback.durationFrames===84&&![backgroundAnimationSchema,priorBackgroundAnimationSchema].includes(row.payload.schemaVersion)))||
       (row.requestType===backgroundPixelType&&!validBackgroundPixelRequest(row.payload))||
-      (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion framePercent.
+      (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion timing, display scale, and movement.
       (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
       (workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
    // Background media v2 has real scheduler stages; relay the contract unchanged,

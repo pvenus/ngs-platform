@@ -1,0 +1,12 @@
+.ngs-scene-graph{display:grid;gap:.8rem;min-width:0}
+.ngs-scene-graph :is(h3,h4,p){margin:.15rem 0}
+.ngs-scene-graph .sg-lane{display:flex;flex-wrap:wrap;gap:.55rem;list-style:none;margin:.4rem 0 0;padding:.3rem;align-items:stretch}
+.ngs-scene-graph .sg-lane>li{display:flex;align-items:center;gap:.55rem}
+.ngs-scene-graph .sg-card{display:grid;align-content:start;gap:.3rem;min-width:9rem;max-width:17rem;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:.55rem;border:1px solid currentColor;border-radius:.45rem;height:100%}
+.ngs-scene-graph .sg-card[aria-pressed="true"]{outline:2px solid currentColor;outline-offset:1px}
+.ngs-scene-graph .sg-chipline{display:flex;flex-wrap:wrap;gap:.35rem .75rem;align-items:center}
+.ngs-scene-graph .sg-deps{list-style:none;padding:0;margin:.3rem 0;display:grid;gap:.35rem}
+.ngs-scene-graph .sg-deps>li{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .65rem}
+.ngs-scene-graph .sg-edit{display:grid;gap:.55rem;padding:.65rem;border:1px solid currentColor;border-radius:.45rem}
+.ngs-scene-graph .sg-field{display:grid;gap:.25rem;max-width:37rem;width:100%}
+.ngs-scene-graph .sg-error{font-weight:bold}

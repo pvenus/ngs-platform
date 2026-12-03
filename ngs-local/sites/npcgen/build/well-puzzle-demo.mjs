@@ -1,4 +1,7 @@
 import {bowlStates,permitsAssemblyPortal,spiritPuzzleType} from './assembly-contract.mjs';
+import {createAssemblyOfferingBowl} from './assembly-offering-bowl.mjs';
+import {mountAssemblySpiritLens} from './assembly-spirit-lens.mjs';
+import {createAssemblySpiritTrail} from './assembly-spirit-trail.mjs';
 import {assemblySpriteBox,applyAssemblySpriteBox,decorationBox,paintDecoration,renderMapDecorations,paintPropDepth,puzzleZOrder} from './assembly-sprite-layout.mjs';
 import {mapDecorPinKey} from './map-contract.mjs';
 import {mountAssemblyActor,mountAssemblyPerspective} from './assembly-actor.mjs';
@@ -10,6 +13,26 @@ export const spiritDemoId=spiritPuzzleType,spiritDemoTitle='영물 현현';
 export const wellAssemblySlots=Object.freeze({table:'제상',bowl:'물그릇',well:'우물 몸체',lid:'우물 뚜껑'});
 const has=(ref,field,value)=>({ref,field,value});
 const state=(ref,value)=>has(ref,'state',value);
+
+// Resolve one actionable target. A stable ID breaks exact ties, independent of draw or input order.
+export function nearestPuzzleInteraction(candidates,distance){
+ let chosen=null,best=Infinity;
+ for(const row of candidates){
+  const n=distance(row.point);
+  if(!Number.isFinite(n)||n<0)continue;
+  if(n<best||n===best&&row.id<chosen?.id){chosen=row;best=n;}
+ }
+ return chosen;
+}
+export function createConditionedPuzzleAction({allowed,completed}){
+ let done=false;
+ return {ready:()=>!done&&allowed(),isDone:()=>done,reset(){done=false;},activate(){
+  if(done||!allowed())return false;
+  done=true;completed?.();return true;
+ }};
+}
+const actorTargetDistance=(actor,p)=>actor?.isNear(p.regionId,p.x,p.y)?
+ actor.interactionDistance(p.regionId,p.x,p.y):Infinity;
 
 // Design knows how to resolve ports, not which background or prop art will be used.
 export const wellRules=[
@@ -54,6 +77,77 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  const socket=button('', 'well-demo-target well-demo-socket'),water=button('', 'well-demo-target well-demo-water');
  const artImages=[];
  const spirits=spiritManifestationLayer(scene,rehearsal?.manifestations??[],rehearsal?.regions??[]);
+ const sprinkle=rehearsal?.sprinkle,trailCfg=rehearsal?.trail,epilogue=trailCfg?.epilogue;
+ const trail=trailCfg&&createAssemblySpiritTrail({points:trailCfg.points.map(point=>({...point,...point.layout})),onComplete:point=>{if(!restoring){currentSave();rehearsal.onTrailCompleted?.(point);}}});
+ const sprinkleVisible=()=>Boolean(sprinkle&&(!sprinkle.requiresSpiritSight||spirit));
+ const postOffer=sprinkle?.afterOfferingTriggerId&&createAssemblyOfferingBowl(sprinkle.afterOfferingTriggerId);
+ const bowlState=()=>postOffer?.bowlState(runtime.get(ids.bowl).state)??runtime.get(ids.bowl).state;
+ const offered=()=>runtime.get(ids.goal).state==='done';
+ const reportBowl=(before,after)=>rehearsal?.onPropChanged?.({id:ids.bowl,role:'bowl',regionId:currentRegion,before:{state:before,location:before.startsWith('altar-')?'scene':'inventory'},after:{state:after,location:'inventory'}});
+ const sprinkleAction=sprinkle&&createConditionedPuzzleAction({
+  allowed:()=>(restoring||sprinkleVisible())&&(postOffer?postOffer.canSprinkle():bowlState()==='carried-filled'),
+  completed:()=>{if(!restoring){
+   if(postOffer){postOffer.used();reportBowl('carried-filled','carried-empty');}
+   currentSave();rehearsal.onPuzzleStepCompleted?.(sprinkle.id);
+  }}
+ });
+ const makeGroundArt=()=>{
+  const image=el('img',null,'well-world-sprite assembly-ground-clue');image.alt='';image.draggable=false;image.hidden=true;
+  paintPropDepth(image,-10,'puzzle');scene.append(image);return image;
+ };
+ let epilogueEnabled=false;
+ const epilogueAction=epilogue&&createConditionedPuzzleAction({
+  allowed:()=>epilogueEnabled,completed:()=>{if(!restoring){currentSave();rehearsal.onPuzzleStepCompleted?.(epilogue.id);}}
+ });
+ const artForGround=row=>row?.visual?makeGroundGlyph(row.visual):makeGroundArt();
+ const sprinkleArt=sprinkle?artForGround(sprinkle):null,trailArt=trailCfg?.points.map(artForGround)??[],epilogueArt=epilogue?artForGround(epilogue):null;
+ const syncGround=()=>{
+  paintGround(sprinkleArt,sprinkleVisible()?sprinkle:null);
+  const cursor=trail?.snapshot();
+  for(let i=0;i<trailArt.length;i++){
+   const row=trailCfg.points[i],visible=spirit&&!cursor.locked&&i<=cursor.index&&!(cursor.complete&&row.visual==='door-omen');
+   trailArt[i].dataset.trailActive=String(visible&&i===cursor.index&&!cursor.complete);
+   trailArt[i].dataset.checked=String(i<cursor.index);
+   paintGround(trailArt[i],visible?row:null);
+  }
+  paintGround(epilogueArt,epilogueEnabled&&!epilogueAction?.isDone()?epilogue:null);
+ };
+ const groundPoint=(row,region)=>{
+  const box=assemblySpriteBox({role:'table',layout:{altar:row.layout},asset:row.media?.size,region});
+  return {...row.layout,...box};
+ };
+ function makeGroundGlyph(style){
+  const trace=el('span',null,'well-world-sprite assembly-ground-clue assembly-ground-glyph');
+  trace.dataset.groundVisual=style;
+  const names={'spirit-trace':'바닥에 남은 영혼 자국',footprint:'영안으로 드러난 발자국','door-omen':'문 앞의 불길한 영혼 흔적','gate-puddle':'마을 입구의 고인 물'};
+  trace.setAttribute('role','img');trace.setAttribute('aria-label',names[style]);trace.hidden=true;
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  const foot='M72 68c-10-3-16-11-13-18 2-5 11-6 15-14 3-6 4-18 12-21 9-4 17 2 18 10 1 7-5 14-9 19-9 11-7 16-15 22-3 2-5 3-8 2Z';
+  const toes='M83 12c-2-8 5-12 9-6m7 3c4-6 10-2 9 3m5 0c5-4 10 1 5 6m3 1c6-2 8 3 4 6';
+  const designs={
+   'spirit-trace':['0 0 150 90',[[foot,'body'],[toes+'M37 61c-15-2-24-7-26-12m23 17c-8 8 5 13 27 15m34-2c24-3 39-10 43-19m-7-19c-6-5-12-7-23-9','echo']]],
+   footprint:['42 0 86 75',[[foot,'body'],[toes,'echo']]],
+   'door-omen':['0 0 150 130',[
+    ['M38 109c20-19-9-24 9-44s13-38 32-60c-9 28 28 43 21 66-3 13 13 24 15 43-24 14-56 16-77-5Z','body'],
+    ['M43 113c16-5 0-17 11-26 4-5 19-14 20-30 8 5 11 22 9 31m24 17c-14-6-6-22-4-31M27 112c-13-17 15-30 7-42m80 50c17-15 4-40 10-54','echo']]],
+   'gate-puddle':['0 0 160 70',[
+    ['M9 40C13 25 32 22 52 21c18-1 23-12 45-8 16 3 28 13 49 14 19 3 11 17-5 21-15 4-22 12-44 9-23-4-26 4-47 0-21-3-45-6-41-17Z','body'],
+    ['M21 39c23 7 52-3 73-1s26 5 41 1m-87-9c19 2 35-8 48-5','echo']]]
+  };
+  const [viewBox,shapes]=designs[style];svg.setAttribute('viewBox',viewBox);svg.setAttribute('aria-hidden','true');
+  for(const [shape,part] of shapes){
+   const line=document.createElementNS(ns,'path');line.setAttribute('d',shape);line.setAttribute('class',part);svg.append(line);
+  }
+  trace.append(svg);paintPropDepth(trace,-10,'puzzle');scene.append(trace);return trace;
+ }
+ function paintGround(image,row){
+  if(!image)return;
+  image.hidden=!row||row.layout.regionId!==currentRegion;
+  if(image.hidden)return;
+  const region=rehearsal.regions.find(r=>r.id===currentRegion),src=(spirit&&row.media.spirit)||row.media.pixel;
+  if(src&&image.getAttribute('src')!==src)image.src=src;
+  applyAssemblySpriteBox(image,groundPoint(row,region));
+ }
  const addArt=(role,host)=>{const asset=rehearsal?.art?.[role];if(!asset)return null;
   const img=el('img',null,'well-demo-sprite well-demo-sprite-'+role);img.src=asset;img.alt='';img.draggable=false;host.append(img);artImages.push([role,img]);return img;
  };
@@ -91,8 +185,29 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   label.append(jump);if(!useActor)root.append(label);root.append(route);
  }
  root.append(instructions,scene,controls,status);host.append(root);
+ const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,decorations:Boolean(rehearsal.decorArt)}):null;
  const makeRuntime=rehearsal?.makeRuntime??makeWellPuzzle;
  let runtime=makeRuntime(),selected=null,held=false,dragged=false,progress=0,lastTick,raf=null,pressing=false;
+ const history=[];let restoring=true;
+ const loaded=rehearsal?.resume;
+ for(const action of loaded?.actions??[]){
+  if(!['pickup','drop','meter-success'].includes(action?.type)||!Object.values(ids).includes(action.target))continue;
+  if(runtime.dispatch(action).ok)history.push(action);
+ }
+ postOffer?.restore(loaded?.offeringBowl,offered(),rehearsal?.offeringCueSettled===true);
+ const currentSave=()=>{if(!restoring)rehearsal?.saveState?.({actions:history,...(postOffer?{offeringBowl:postOffer.snapshot()}:{}),sprinkled:sprinkleAction?.isDone()??false,trail:trail?.snapshot()??null,epilogueEnabled,epilogueDone:epilogueAction?.isDone()??false,sight:spirit});};
+ if(loaded?.sprinkled&&postOffer?.snapshot()==='spent'){
+  // Replay just the sidecar transition; the C# solution stays completed.
+  postOffer.reset();postOffer.restore('held',offered());
+  if(sprinkleAction.activate())postOffer.used();
+ }else if(loaded?.sprinkled&&!postOffer)sprinkleAction?.activate();
+ if(loaded?.trail?.locked===false&&trail){
+  trail.unlock();
+  for(const p of trailCfg.points.slice(0,loaded.trail.index??0))trail.inspect(p.id,{regionId:p.layout.regionId,spiritSight:true});
+ }
+ epilogueEnabled=Boolean(loaded?.epilogueEnabled);if(loaded?.epilogueDone)epilogueAction?.activate();
+ spirit=loaded?.sight===true;
+ restoring=false;
  const tell=msg=>{status.textContent=msg;};
  function placeNode(node,p){node.style.left=p.x+'%';node.style.top=p.y+'%';}
  // World-sized art and targets share scene-relative coordinates. Their
@@ -112,21 +227,24 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    image.dataset.sightArt=hasAlternate?'spirit':'normal';
   };
   const region=rehearsal?.regions.find(r=>r.id===currentRegion);
-  if(region)repaint(bg,region.pixelSrc??region.src,region.spiritSrc);
-  if(rehearsal?.decorArt)renderMapDecorations(decorLayer,rehearsal.graph?.decorations??[],rehearsal.decorArt,region,spirit,mapDecorPinKey);
-  spirits.paint(currentRegion,spirit);
-  for(const [role,img] of artImages)repaint(img,rehearsal.art[role],rehearsal.spiritArt?.[role]);
- }
- root.addEventListener('keydown',ev=>{
-  if(storyPaused||ev.code!=='KeyF'&&ev.key?.toLowerCase()!=='f'||ev.repeat||!actor)return;
-  if(spirits.activate(currentRegion,spirit,point=>actor.isNear(point.regionId,point.x,point.y))){
-   ev.preventDefault();ev.stopImmediatePropagation();paintSight();
+  if(region){
+   const pixel=region.pixelSrc??region.src;
+   repaint(bg,pixel,spiritLens?null:region.spiritSrc);
+   spiritLens?.update({enabled:spirit,alternate:region.spiritSrc!==pixel?region.spiritSrc:null});
   }
- },{capture:true,signal});
+  if(rehearsal?.decorArt){
+   const placements=rehearsal.graph?.decorations??[];
+   renderMapDecorations(decorLayer,placements,rehearsal.decorArt,region,spirit&&!spiritLens,mapDecorPinKey);
+   if(spiritLens?.decorations)renderMapDecorations(spiritLens.decorations,placements.filter(row=>row.visibility==='cinematic'),rehearsal.decorArt,region,spirit,mapDecorPinKey);
+  }
+  spirits.paint(currentRegion,spirit);
+  syncGround();
+  for(const [role,img] of artImages)repaint(img,rehearsal.art[role],spiritLens&&scene.contains(img)?null:rehearsal.spiritArt?.[role]);
+ }
  function setSight(active,{animate=true}={}){
   spirit=active;spiritToggle.textContent=spirit?'서진 능력 · ON':'서진 능력 · OFF';
   spiritToggle.setAttribute('aria-pressed',String(spirit));paintSight();
-  actor?.playSight(spirit,{animate});
+  actor?.playSight(spirit,{animate});render();
  }
  const toggleSight=()=>{if(!storyPaused&&!pressing)setSight(!spirit);};
  spiritToggle.addEventListener('click',()=>{toggleSight();if(useActor&&!storyPaused)scene.focus({preventScroll:true});},{signal});
@@ -145,7 +263,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   if(useActor)portals.replaceChildren(...rehearsal.connections.filter(c=>c.from===id).map(c=>{
    const marker=el('div',null,'well-play-portal'),to=rehearsal.regions.find(r=>r.id===c.to);
    Object.assign(marker.style,{left:c.hit.x/10+'%',top:c.hit.y/10+'%',width:c.hit.width/10+'%',height:c.hit.height/10+'%'});
-   marker.title='포털: '+to.name;marker.setAttribute('aria-label',marker.title);return marker;
+   marker.dataset.portalId=c.id;marker.dataset.label=to.name;return marker;
   }));
   route.replaceChildren(...rehearsal.connections.filter(c=>!useActor&&c.from===id).map(c=>{
    const to=rehearsal.regions.find(r=>r.id===c.to),link=button('이동: '+to.name,'prop-control');
@@ -154,26 +272,56 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   render();
  }
  jump.addEventListener('change',()=>showRegion(jump.value),{signal});
+ function stationCenter(role){
+  const p=role==='bowl'||role==='table'?points.altar:points.well;
+  const delta=rehearsal?.attachments?.[role],region=rehearsal?.regions.find(r=>r.id===p.regionId);
+  const sprite=worldSized&&box(role,region);
+  return {regionId:p.regionId,x:sprite?sprite.x:p.x+(delta?.x??0),y:sprite?sprite.y:p.y+(delta?.y??0)};
+ }
  function stationNear(role){
-  if(!useActor)return true;
-  const point=role==='bowl'||role==='table'?points.altar:points.well,delta=rehearsal.attachments?.[role];
-  return Boolean(actor?.isNear(point.regionId,point.x+(delta?.x??0),point.y+(delta?.y??0)));
+  return !useActor||Number.isFinite(actorTargetDistance(actor,stationCenter(role)));
  }
  function selectedAction(){
-  const bowl=runtime.get(ids.bowl),lid=runtime.get(ids.lid);
+  const bowl={state:bowlState()},lid=runtime.get(ids.lid);
   const canPickup=bowl.state==='altar-empty',canOpen=lid.state==='closed';
   if(useActor){
-   if(selected===ids.well&&canOpen&&stationNear('well'))return 'open';
-   if(canPickup&&stationNear('bowl'))return 'pickup';
-   if(canOpen&&stationNear('well'))return 'open';
-   return '';
+   const row=(id,role,label)=>({id,point:stationCenter(role),label});
+   const region=rehearsal.regions.find(r=>r.id===currentRegion),active=trail?.active(currentRegion,spirit);
+   const canSprinkle=sprinkleVisible()&&sprinkle.layout.regionId===currentRegion&&sprinkleAction.ready();
+   return nearestPuzzleInteraction([
+    ...(canPickup?[row('pickup','bowl','그릇 줍기')]:[]),
+    ...(postOffer?.canPickup()?[row('repick','bowl','물그릇 다시 들기')]:[]),
+    ...(canOpen?[row('open',lidArt?'lid':'well','뚜껑 열기')]:[]),
+    ...(bowl.state==='carried-empty'&&lid.state==='open'&&!offered()?[row('fill','well','물 담기')]:[]),
+    ...(bowl.state==='carried-filled'&&!offered()&&(postOffer||!sprinkleAction||sprinkleAction.isDone())?[row('place','table','물그릇 올리기')]:[]),
+    ...(canSprinkle?[{id:sprinkle.id,point:groundPoint(sprinkle,region),label:'물 뿌리기',activate:()=>{
+     const done=sprinkleAction.activate();if(done)tell(sprinkle.requiresSpiritSight?'영혼 자국에 물을 부었어요.':'바닥의 프랍 둘레에 물을 뿌렸어요.');return false;
+    }}]:[]),
+    ...(active?[{id:active.id,point:groundPoint(active,region),label:active.visual==='door-omen'?'문 앞 영혼 흔적 조사':'발자국 조사',activate:()=>{
+     const result=trail.inspect(active.id,{regionId:currentRegion,spiritSight:spirit});
+     if(result.ok){tell(result.complete?'마지막 영적 흔적을 확인했어요.':'다음 발자국이 드러났어요.');syncGround();currentSave();}
+     return false;
+    }}]:[]),
+    ...(epilogue?.layout.regionId===currentRegion&&epilogueAction.ready()?[{
+      id:epilogue.id,point:groundPoint(epilogue,region),label:'고인물 조사',activate:()=>{
+       if(epilogueAction.activate()){tell('고인물을 조사했어요.');syncGround();}
+       return false;
+      }
+    }]:[]),
+    ...spirits.candidates(currentRegion,spirit),
+   ],point=>actorTargetDistance(actor,point));
   }
-  if(selected===ids.socket&&canPickup)return 'pickup';
-  if(selected===ids.well&&canOpen)return 'open';
-  return '';
+  if(selected===ids.socket&&canPickup)return {id:'pickup',label:'그릇 줍기'};
+  if(selected===ids.well&&canOpen)return {id:'open',label:'뚜껑 열기'};
+  return null;
  }
+ const waypointOpen=id=>(rehearsal?.canTraverse?.(id)??true)&&permitsAssemblyPortal(rehearsal?.portalConditions,id,role=>runtime.get(ids[role])?.state);
  function render(){
-  const bowl=runtime.get(ids.bowl),lid=runtime.get(ids.lid),done=runtime.get(ids.goal).state==='done',action=selectedAction();
+  for(const marker of portals.children){
+   const open=waypointOpen(marker.dataset.portalId);marker.dataset.open=String(open);marker.setAttribute('aria-disabled',String(!open));
+   marker.title=(open?'포털: ':'잠긴 포털: ')+marker.dataset.label;marker.setAttribute('aria-label',marker.title);
+  }
+  const bowl={state:bowlState()},lid=runtime.get(ids.lid),done=offered(),action=selectedAction();
   const atAltar=bowl.state.startsWith('altar-'),filled=bowl.state.endsWith('-filled');
   root.dataset.well=lid.state;root.dataset.bowl=filled?'filled':'empty';root.dataset.complete=String(done);
   socket.dataset.state=atAltar?(filled?'filled':'empty'):'vacant';
@@ -185,12 +333,13 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   carried.dataset.state=filled?'filled':'empty';carried.setAttribute('aria-pressed',String(held));
   meterView.hidden=!pressing;
   socket.setAttribute('aria-pressed',String(selected===ids.socket));water.setAttribute('aria-pressed',String(selected===ids.well));
-  startButton.disabled=!action||pressing;startButton.textContent=action==='pickup'?'F · 그릇 줍기':action==='open'?'F · 뚜껑 열기':'F · 상호작용 시작';
+  startButton.disabled=!action||pressing;startButton.textContent=action?'F · '+action.label:'F · 상호작용 시작';
  }
  function command(event){
   const result=runtime.dispatch(event);
   if(result.message)tell(result.message);
   if(result.ok){
+   history.push(event);currentSave();
    for(const change of result.changes??[]){
     const role=Object.keys(ids).find(role=>ids[role]===change.id);
     if(role==='bowl'||role==='lid'){
@@ -203,11 +352,18 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   return result;
  }
  function interact(){
-  if(pressing)return;
-  if(selectedAction()==='pickup')command({type:'pickup',target:ids.bowl});
-  else if(selectedAction()==='open'){progress=0;gauge.value=0;pressing=true;actor?.setEnabled(false);tell('스페이스를 연타하세요. 멈추면 게이지가 줄어요.');wake();}
-  else tell(useActor?'그릇이나 닫힌 우물 가까이에서 F를 누르세요.':'제상 위의 그릇이나 닫힌 우물을 선택한 뒤 F를 누르세요.');
-  render();if(pressing||useActor)scene.focus();
+  if(pressing||storyPaused)return;
+  const action=selectedAction();
+  if(action?.id==='repick'&&postOffer.pickup()){
+   reportBowl('altar-filled','carried-filled');currentSave();
+   tell(sprinkle?.requiresSpiritSight?'물그릇을 다시 들었어요. Ctrl로 영안을 켜고 바닥의 자국 가까이에서 F를 누르세요.':'물그릇을 다시 들었어요. 바닥의 프랍 가까이에서 F를 눌러 물을 뿌리세요.');
+  }else if(action?.id==='pickup')command({type:'pickup',target:ids.bowl});
+  else if(action?.id==='open'){progress=0;gauge.value=0;pressing=true;actor?.setEnabled(false);tell('스페이스를 연타하세요. 멈추면 게이지가 줄어요.');wake();}
+  else if(action?.id==='fill'||action?.id==='place'){
+   if(command({type:'drop',target:action.id==='fill'?ids.well:ids.socket,item:ids.bowl}).ok)held=false;
+  }else if(action?.activate){if(action.activate())tell('영물이 모습을 드러냈어요.');}
+  else tell(useActor?'상호작용할 수 있는 프랍 가까이에서 F를 누르세요.':'제상 위의 그릇이나 닫힌 우물을 선택한 뒤 F를 누르세요.');
+  render();if(!storyPaused&&(pressing||useActor))scene.focus();
  }
  function force(){
   if(!pressing)return;
@@ -216,8 +372,11 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   command({type:'meter-success',target:ids.lid});pressing=false;actor?.setEnabled(true);render();scene.focus();
  }
  function drop(target){
+  if(storyPaused)return;
+  if(offered())return;
+  if(target===ids.socket&&!postOffer&&sprinkleAction&&!sprinkleAction.isDone()){tell('먼저 물그릇을 들고 바닥의 프랍에 물을 뿌리세요.');return;}
   if(rehearsal&&(target===ids.socket?altar.hidden:well.hidden))return;
-  if(useActor&&!stationNear(target===ids.socket?'bowl':'well')){tell('액터를 대상 가까이 이동한 뒤 그릇을 놓아 주세요.');scene.focus();return;}
+  if(useActor&&!stationNear(target===ids.socket?'table':'well')){tell('액터를 대상 가까이 이동한 뒤 그릇을 놓아 주세요.');scene.focus();return;}
   if(pressing){tell('뚜껑 열기를 먼저 끝내거나 취소하세요.');return;}
   if(command({type:'drop',target,item:ids.bowl}).ok)held=false;
   render();if(useActor)scene.focus();
@@ -236,18 +395,18 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  cancel.addEventListener('click',cancelMeter,{signal});
  resetButton.addEventListener('click',()=>{
   pressing=false;setSight(false,{animate:false});
-  runtime.close?.();runtime=makeRuntime();selected=null;held=dragged=false;
+  rehearsal?.resetProgress?.();history.splice(0);epilogueEnabled=false;epilogueAction?.reset();runtime.close?.();runtime=makeRuntime();sprinkleAction?.reset();postOffer?.reset();trail?.reset();selected=null;held=dragged=false;
   tell('제상 위의 빈 물그릇을 챙기세요.');if(actor){actor.setEnabled(true);actor.reset();}else if(rehearsal)showRegion(rehearsal.initialRegion);else render();scene.focus();
  },{signal});
  root.addEventListener('keydown',e=>{
-  if(storyPaused||e.target===spiritToggle)return;
+  if(storyPaused)return;
   if(pressing){
    if(e.code==='Space'){e.preventDefault();if(!e.repeat)force();}
    else if(e.code==='Escape'){e.preventDefault();cancelMeter();}
    return;
   }
   if(e.ctrlKey||e.metaKey||e.altKey)return;
-  if(e.code==='KeyF'){e.preventDefault();if(!e.repeat)interact();}
+  if(e.code==='KeyF'||e.key?.toLowerCase()==='f'){e.preventDefault();if(!e.repeat)interact();}
  },{signal});
  function frame(at){
   if(signal.aborted)return;
@@ -259,13 +418,28 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  signal.addEventListener('abort',()=>{runtime.close?.();cancelAnimationFrame(raf);root.remove();},{once:true});
  if(useActor){
   const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,meterView,{player:!!rehearsal.player,forceViewport:!!rehearsal.bindStoryStage});
-  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:showRegion,onMove:state=>{camera?.paint(state);render();rehearsal.onPlayerMove?.(state);},
+  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:showRegion,onMove:state=>{camera?.paint(state);spiritLens?.paint();render();rehearsal.onPlayerMove?.(state);},
    player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,
-   canTraverse:edge=>permitsAssemblyPortal(rehearsal.portalConditions,edge.id,role=>runtime.get(ids[role])?.state)});
-  rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,setPaused:value=>{
+   canTraverse:edge=>waypointOpen(edge.id)});
+  rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,warpTo:destination=>actor.warpTo(destination),
+   frameDialogue:lower=>{
+    if(lower)scene.dataset.cueFraming='lower';else delete scene.dataset.cueFraming;
+    camera?.paint(actor.snapshot());spiritLens?.paint();
+   },onCueUnavailable:cue=>{
+    if(postOffer?.finishCue(cue.id,offered())){currentSave();render();}
+   },onCueComplete:cue=>{
+    if(postOffer?.finishCue(cue.id,offered()))tell('제상 가까이에서 F를 눌러 물그릇을 다시 드세요.');
+    if(cue.id===trailCfg?.afterTriggerId)trail.unlock();
+    if(cue.id===epilogue?.afterTriggerId)epilogueEnabled=true;
+    syncGround();currentSave();render();
+   },setPaused:value=>{
    storyPaused=value;scene.inert=controls.inert=meterView.inert=value;actor.setEnabled(!value&&!pressing);
   }});
-  showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
+  if(!rehearsal.resumePlayer||!actor.warpTo(rehearsal.resumePlayer)){
+   showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());spiritLens?.paint();rehearsal.onPlayerMove?.(actor.snapshot());
+  }
+  if(spirit){spiritToggle.textContent='서진 능력 · ON';spiritToggle.setAttribute('aria-pressed','true');actor.playSight(true,{animate:false});}
+  if(offered()&&postOffer)rehearsal.onRestoreOffering?.();
  }else if(rehearsal)showRegion(currentRegion);else render();
 }
 
@@ -286,7 +460,7 @@ export function createSpiritManifestation(){
  };
 }
 function spiritManifestationLayer(scene,configs,regions){
- if(!configs.length)return {paint(){},activate(){return false;}};
+ if(!configs.length)return {paint(){},candidates(){return [];}};
  const layer=el('div',null,'map-decoration-layer spirit-manifestation-layer');
  scene.append(layer);
  const targets=configs.map(cfg=>{
@@ -309,15 +483,22 @@ function spiritManifestationLayer(scene,configs,regions){
    }
   }
  }
- function activate(regionId,sight,near){
-  for(const {cfg,model} of targets){
-   if(cfg.point.regionId!==regionId)continue;
-   const result=model.activate({sight,near:near(cfg.point)});
-   if(result){cfg.onReveal?.(result);paint(regionId,sight);return true;}
-  }
-  return false;
+ function candidates(regionId,sight){
+  if(!sight)return [];
+  const region=regions.find(r=>r.id===regionId);
+  return targets.flatMap(({cfg,badge,model},index)=>{
+   if(cfg.point.regionId!==regionId||badge.hidden||model.state()!=='veiled')return [];
+   // A manifestation PNG uses a bottom-center anchor, while a plain badge uses its placement point.
+   const sprite=cfg.media?decorationBox({visibility:'both',anchor:{x:cfg.point.x*10,y:cfg.point.y*10},scale:cfg.scale},cfg.media,region,sight):null;
+   const point={...cfg.point,y:cfg.point.y-(sprite?.height??0)/2};
+   return [{id:'spirit:'+(cfg.id??index),point,label:'영물 현현',activate(){
+    const result=model.activate({sight,near:true});
+    if(!result)return false;
+    cfg.onReveal?.(result);paint(regionId,sight);return true;
+   }}];
+  });
  }
- return {paint,activate};
+ return {paint,candidates};
 }
 export function mountSpiritManifestation(host,{signal,rehearsal}){
  if(signal?.aborted)return;
@@ -328,6 +509,7 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  scene.tabIndex=0;scene.setAttribute('aria-label','영물 현현 플레이');
  story.setAttribute('role','status');if(!rehearsal)story.textContent='서진 능력을 켜고 F로 상호작용한 뒤, 능력을 꺼서 결과를 확인하세요.';
  if(rehearsal){scene.classList.add('well-demo-map','prop-depth-scene');regionArt.alt='';regionArt.draggable=false;regionArt.addEventListener('error',()=>{regionArt.hidden=true;});scene.append(regionArt,decor);}
+ const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,decorations:Boolean(rehearsal.decorArt)}):null;
  const point=rehearsal?.point??{regionId:'test',x:50,y:56};
  const layers=spiritManifestationLayer(scene,rehearsal?.manifestations??[{...rehearsal,point}],rehearsal?.regions??[]);
  let sight=false,actor,storyPaused=false,regionId=rehearsal?.graph.startRegionId??'test';
@@ -336,30 +518,37 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
   scene.dataset.region=regionId;
   const region=rehearsal?.regions.find(r=>r.id===regionId);
   if(region){
-   const url=sight?region.spiritSrc??region.src:region.pixelSrc??region.src;
+   const pixel=region.pixelSrc??region.src;
+   const url=sight&&!spiritLens?region.spiritSrc??region.src:pixel;
    paintBackground(regionArt,url);
-   regionArt.dataset.sightArt=sight?'spirit':'normal';scene.style.aspectRatio=String(region.width/region.height);
-   if(rehearsal.decorArt)renderMapDecorations(decor,rehearsal.graph.decorations??[],rehearsal.decorArt,region,sight,mapDecorPinKey);
+   regionArt.dataset.sightArt=sight&&!spiritLens?'spirit':'normal';scene.style.aspectRatio=String(region.width/region.height);
+   spiritLens?.update({enabled:sight,alternate:region.spiritSrc!==pixel?region.spiritSrc:null});
+   if(rehearsal.decorArt){
+    const placements=rehearsal.graph.decorations??[];
+    renderMapDecorations(decor,placements,rehearsal.decorArt,region,sight&&!spiritLens,mapDecorPinKey);
+    if(spiritLens?.decorations)renderMapDecorations(spiritLens.decorations,placements.filter(row=>row.visibility==='cinematic'),rehearsal.decorArt,region,sight,mapDecorPinKey);
+   }
   }
   scene.dataset.spirit=sight?'on':'off';layers.paint(regionId,sight);
  };
  const activate=()=>{
-  if(layers.activate(regionId,sight,p=>!actor||actor.isNear(p.regionId,p.x,p.y)))story.textContent='영물이 모습을 드러냈어요.';
+  const target=nearestPuzzleInteraction(layers.candidates(regionId,sight),p=>actor?actorTargetDistance(actor,p):0);
+  if(target?.activate())story.textContent='영물이 모습을 드러냈어요.';
  };
  const toggleSight=()=>{if(!storyPaused){sight=!sight;display();actor?.playSight(sight);}};
  switchSight.setAttribute('aria-label','서진 능력');switchSight.addEventListener('click',()=>{toggleSight();if(!storyPaused)scene.focus({preventScroll:true});},{signal});
  engage.addEventListener('click',()=>{activate();scene.focus({preventScroll:true});},{signal});
  root.addEventListener('keydown',ev=>{
-  if(!storyPaused&&!ev.repeat&&(ev.code==='KeyF'||ev.key?.toLowerCase()==='f')){ev.preventDefault();activate();}
+  if(!storyPaused&&!ev.repeat&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&(ev.code==='KeyF'||ev.key?.toLowerCase()==='f')){ev.preventDefault();activate();}
  },{signal});
  controls.append(switchSight,engage);root.append(scene,controls,story);host.append(root);
  if(rehearsal){
   const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,undefined,{player:!!rehearsal.player,forceViewport:!!rehearsal.bindStoryStage});
-  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);rehearsal.onPlayerMove?.(state);}});
-  rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,setPaused:value=>{
+  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);spiritLens?.paint();rehearsal.onPlayerMove?.(state);}});
+  rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,warpTo:destination=>actor.warpTo(destination),setPaused:value=>{
    storyPaused=value;scene.inert=controls.inert=value;actor.setEnabled(!value);
   }});
-  camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
+  camera?.paint(actor.snapshot());spiritLens?.paint();rehearsal.onPlayerMove?.(actor.snapshot());
  }
  display();signal?.addEventListener('abort',()=>root.remove(),{once:true});if(!storyPaused)scene.focus({preventScroll:true});
 }

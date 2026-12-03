@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {storyPlayBeats,storyPortrait,isAssemblyPlaybackBeat} from '../build/assembly-story-play.mjs';
+import {storyPlayBeats,storyPortrait,assemblyDialogueLayout,isAssemblyPlaybackBeat} from '../build/assembly-story-play.mjs';
 const oid=c=>'request.official.'+c.repeat(64),sha='a'.repeat(64);
 const npc='npc.guardian';
 const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:oid('a'),officialRequestId:oid('a'),revision:1,
@@ -54,7 +54,7 @@ test('gameplay never turns synopsis or missing cinematic direction into narratio
  assert.deepEqual(storyPlayBeats({...story,bindings:{...story.bindings,cinematics:[]}},[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line']);
 });
 
-test('gameplay BGM loops, pauses in a cut and resumes from the same position',async()=>{
+test('unscored cuts retain the base BGM; dedicated music switches only after playback starts',async()=>{
  const {mountAssemblyBgm}=await import('../build/assembly-story-play.mjs');
  const {validAssemblyBgm}=await import('../build/assembly-contract.mjs');
  const pin={id:oid('e'),sha256:sha};
@@ -67,19 +67,102 @@ test('gameplay BGM loops, pauses in a cut and resumes from the same position',as
  }
  const scope=new AbortController(),host=new Node();
  host.ownerDocument={createElement:()=>new Node()};
- const audio=Object.assign(new Node(),{
+ const makeAudio=()=>Object.assign(new Node(),{
   paused:true,currentTime:12.75,
   play(){this.paused=false;calls.push('play');return Promise.resolve();},
   pause(){this.paused=true;calls.push('pause');},
   load(){calls.push('release');},
  });
- const music=mountAssemblyBgm({pin,projectId:'binari',signal:scope.signal,host,createAudio:()=>audio});
+ const audio=makeAudio(),special=makeAudio();
+ const media=[audio,special];
+ const music=mountAssemblyBgm({pin,projectId:'binari',signal:scope.signal,host,createAudio:()=>media.shift()});
  assert.equal(audio.loop,true);
  assert.match(audio.src,/^\/api\/audio-workspace\?projectId=binari&id=request\.official\./);
  assert.deepEqual(calls,['play']);
- music.setCinematic(true);music.setCinematic(true);assert.equal(audio.paused,true);
+ assert.equal(await music.ready,true);
+ music.setCinematic(true);music.setCinematic(true);assert.equal(audio.paused,false);
+ assert.deepEqual(calls,['play']);
+ music.setCinematic(true,{id:oid('f'),sha256:'b'.repeat(64)});
+ assert.equal(audio.paused,false,'do not pause base until dedicated actually starts');
+ await new Promise(setImmediate);
+ assert.equal(special.paused,false);assert.equal(audio.paused,true);
  music.setCinematic(false);assert.equal(audio.paused,false);assert.equal(audio.currentTime,12.75);
  host.children[0].dispatchEvent(new Event('click'));
  music.setCinematic(true);music.setCinematic(false);assert.equal(audio.paused,true);
  scope.abort();assert.ok(!audio.src);assert.equal(calls.at(-1),'release');
+});
+
+test('the Seojin and Gyeol pairing has distinct staging without changing other stories',()=>{
+ const roles=[{id:'seojin',label:'서진'},{id:'gyeol',label:'결'}];
+ assert.equal(assemblyDialogueLayout(roles,'seojin'),'seojin');
+ assert.equal(assemblyDialogueLayout(roles,'gyeol'),'gyeol');
+ assert.equal(assemblyDialogueLayout(roles,'unknown'),'');
+ assert.equal(assemblyDialogueLayout(roles.slice(1),'gyeol'),'');
+ assert.equal(assemblyDialogueLayout([{id:'seojin',label:'다정'},roles[1]],'seojin'),'');
+});
+
+test('an encountered main trigger interrupts a companion aside without dropping the main trigger',async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const played=[];
+ const run=createAssemblyStoryTriggerRun({triggers:[
+  {id:'aside',kind:'region.enter',targetId:'gate'},
+  {id:'main',kind:'region.enter',targetId:'yard'}
+ ]},(cue,finish)=>{
+  played.push(cue.id);
+  if(cue.id==='aside')return ()=>{played.push('closed aside');finish();};
+ },cue=>cue.id==='aside');
+ run.move({regionId:'gate'});
+ run.move({regionId:'path'});
+ assert.deepEqual(played,['aside']);
+ run.move({regionId:'yard'});
+ assert.deepEqual(played,['aside','closed aside','main']);
+});
+
+test('restoring scene progress replays only an unfinished cinematic and latches completed stages',async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const flow={triggers:[{id:'intro',kind:'region.enter',targetId:'gate'},{id:'cut',kind:'puzzle.completed',targetId:'sprinkle'},{id:'leave',kind:'region.enter',targetId:'house'}]};
+ const calls=[];let end,saved;
+ const run=createAssemblyStoryTriggerRun(flow,(cue,finish)=>{calls.push(cue.id);end=finish;},()=>false,
+  {resume:{index:2,activeId:'cut',donePuzzles:['sprinkle']},onProgress:s=>saved=s});
+ run.move({regionId:'yard'});assert.deepEqual(calls,['cut']);assert.equal(saved.activeId,'cut');
+ end();run.move({regionId:'house'});assert.deepEqual(calls,['cut','leave']);end();assert.equal(saved.activeId,null);
+ run.reset();run.move({regionId:'gate'});assert.deepEqual(calls,['cut','leave','intro']);
+});
+
+test('assembly fades are off-overlap by default and hold the endpoint frames', async()=>{
+ const {defaultAssemblyFade:f,assemblyFadeFrame:at}=await import('../build/assembly-story-play.mjs');
+ assert.deepEqual(f,{inMs:350,outMs:350,overlap:false});
+ assert.deepEqual(at(175,1000,f),{media:0,darkness:.5,done:false});
+ assert.deepEqual(at(350,1000,f),{media:0,darkness:0,done:false});
+ assert.deepEqual(at(850,1000,f),{media:500,darkness:0,done:false});
+ assert.deepEqual(at(1525,1000,f),{media:1000,darkness:.5,done:false});
+ assert.deepEqual(at(1700,1000,f),{media:1000,darkness:1,done:true});
+ assert.deepEqual(at(175,1000,{...f,overlap:true}),{media:175,darkness:.5,done:false});
+ assert.deepEqual(at(1000,1000,{...f,overlap:true}),{media:1000,darkness:1,done:true});
+ assert.deepEqual(at(1000,1000,{inMs:0,outMs:0,overlap:false}),{media:1000,darkness:0,done:true});
+});
+
+test('per-beat fades validate strictly without invalidating old published triggers',async()=>{
+ const {validStoryFlow}=await import('../build/assembly-contract.mjs');
+ const old={storyId:oid('a'),storyOfficialId:oid('a'),storyRevision:1,triggers:[{id:'intro',kind:'region.enter',targetId:'gate',fromBeatId:'shot',toBeatId:'line'}]};
+ assert.equal(validStoryFlow(old),true);
+ const updated=f=>({...old,triggers:[{...old.triggers[0],cinematicFades:{shot:f}}]});
+ assert.equal(validStoryFlow(updated({inMs:350,outMs:350,overlap:false})),true);
+ for(const f of [{inMs:-1,outMs:350,overlap:false},{inMs:350,outMs:10001,overlap:false},{inMs:350,outMs:350,overlap:0}])
+  assert.equal(validStoryFlow(updated(f)),false);
+});
+
+test('passing through required zones during opening dialogue does not strand bowl completion', async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const flow={triggers:[{id:'opening',kind:'region.enter',targetId:'gate'},
+  {id:'first-yard',kind:'region.enter',targetId:'yard'},{id:'well',kind:'region.enter',targetId:'well'},
+  {id:'return',kind:'region.enter',targetId:'yard'},{id:'offered',kind:'puzzle.completed',targetId:'bowl'}]};
+ const seen=[];let endIntro;const run=createAssemblyStoryTriggerRun(flow,(cue,done)=>{
+  seen.push(cue.id);if(cue.id==='opening')endIntro=done;else done();
+ });
+ run.move({regionId:'gate'});run.move({regionId:'yard'});run.move({regionId:'well'});run.move({regionId:'path'});
+ assert.deepEqual(seen,['opening']);endIntro();
+ assert.deepEqual(seen,['opening','first-yard','well']);
+ run.move({regionId:'yard'});run.completed('bowl');
+ assert.deepEqual(seen,['opening','first-yard','well','return','offered']);
 });

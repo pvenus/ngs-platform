@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSpiritManifestation} from '../build/well-puzzle-demo.mjs';
+import {createSpiritManifestation,nearestPuzzleInteraction} from '../build/well-puzzle-demo.mjs';
 import {decorationArt,decorationBox,decorationsLoader} from '../build/assembly-sprite-layout.mjs';
 import {validAssemblyPuzzle,spiritPuzzleType} from '../build/assembly-contract.mjs';
 import {mapSchemas,mapStagesFor,validMapRequest,validMapGraph} from '../build/map-contract.mjs';
@@ -13,6 +13,15 @@ const art={propId:pin.propId,source:{revision:2,sha256:pin.sha256},media:{
 }};
 const regionRows=['r1','r2'].map((id,i)=>({id,name:id,description:id,backgroundId:'background.'+(i?'2':'1').repeat(64),imageSha256:(i?'2':'1').repeat(64)}));
 const graph={title:'Fixture',regions:regionRows,startRegionId:'r1',connections:[{id:'route-1',from:'r1',to:'r2',label:'구역 이동',hit:null,spawn:null}]};
+test('overlapping interactivity picks one nearest valid object with a stable exact-distance tie',()=>{
+ const candidate=(id,distance)=>({id,point:{distance}});
+ const close=candidate('water',18),far=candidate('bowl',36),closed=candidate('unavailable',Infinity),same=candidate('altar',18);
+ const distance=p=>p.distance;
+ assert.equal(nearestPuzzleInteraction([far,closed,close],distance),close);
+ assert.equal(nearestPuzzleInteraction([close,far,same,closed],distance),same);
+ assert.equal(nearestPuzzleInteraction([closed,candidate('bad',NaN),candidate('negative',-1)],distance),null);
+ assert.equal(nearestPuzzleInteraction([],distance),null);
+});
 test('Manifestation is initially visible only with ability ON, requires proximity and never turns back',()=>{
  const s=createSpiritManifestation(),other=createSpiritManifestation();
  assert.equal(s.state(),'veiled');assert.equal(s.visible(false),false);assert.equal(s.visible(true),true);

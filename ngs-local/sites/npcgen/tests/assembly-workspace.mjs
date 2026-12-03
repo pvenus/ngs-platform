@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {validAssemblyRequest,validAssemblyState,assemblyReachable} from '../build/assembly-contract.mjs';
 import {assemblyWorkspaceRead} from '../build/assembly-workspace.mjs';
+import {assemblyUpdateRoot,fileUpdateSchema,validFileUpdate} from '../build/file-update-envelope.mjs';
 
 const id='request.official.'+'c'.repeat(64),pin={propId:'test-prop',revision:2,sha256:'a'.repeat(64)};
 const puzzle={id:'placed-water',type:'binari.ritual-well-water-demo',layout:{altar:{regionId:'a',x:40,y:70},well:{regionId:'b',x:70,y:70}},
@@ -57,4 +58,31 @@ test('canonical assembly catalog reads one verified head and rejects orphan fold
  await assert.rejects(read(orphan),{status:404});
  files.set(path,Buffer.concat([raw,Buffer.from(' ')]));
  await assert.rejects(read(id),{status:503});
+});
+
+test('published assembly owns a strict independent outro and keeps the versioned story pin',async()=>{
+ const flow={storyId:id,storyRevision:1,storyOfficialId:id,finishAfterTriggerId:'finish',
+  triggers:[{id:'finish',kind:'puzzle.completed',targetId:'placed-water',fromBeatId:'puddle',toBeatId:'puddle'}]};
+ const clip={sequenceId:id,playbackRate:.6,fade:{inMs:500,outMs:500,overlap:true}};
+ const contents={...state,storyFlow:flow,outro:{clips:[clip],bgm:{id,sha256:'9'.repeat(64)},audioFadeMs:3000}};
+ assert.equal(validAssemblyState(contents),true);
+ const edit={schemaVersion:fileUpdateSchema,projectId:'binari',target:{root:assemblyUpdateRoot,path:id,kind:'metadata'},
+  expected:{revision:1,officialRequestId:id},content:{title:state.title,mapId:id,puzzles:[puzzle],storyFlow:flow,outro:contents.outro}};
+ assert.equal(validFileUpdate(edit),true);
+ assert.equal(validFileUpdate({...edit,content:{...edit.content,storyFlow:null}}),false);
+ const assemblyFolder='cinematics/assemblies/'+id,body=Buffer.from(JSON.stringify(contents));
+ const project={listChildren:async path=>path===assemblyFolder?[{kind:'file',name:'1.json'}]:[],
+  readBytes:async path=>path===assemblyFolder+'/1.json'?body:null};
+ const read=await assemblyWorkspaceRead({query:new URLSearchParams({projectId:'binari',item:id}),openProject:()=>project,authorize:()=>{}});
+ assert.deepEqual(read.json.assembly.outro,contents.outro);
+ assert.equal(validAssemblyState({...contents,storyFlow:{...flow,finishAfterTriggerId:undefined}}),false);
+ const outroState=clips=>({...contents,outro:{...contents.outro,clips}});
+ const titleCard={title:'비나리',subtitle:'BINARI'};
+ const titleClip={...clip,sequenceId:'request.official.'+'e'.repeat(64),titleCard};
+ assert.equal(validAssemblyState(outroState([clip,titleClip])),true);
+ for(const clips of [[clip,clip],[{...clip,playbackRate:.71}],[{...clip,fade:{...clip.fade,inMs:-1}}],[],
+  [titleClip,clip],[clip,{...titleClip,titleCard:{...titleCard,title:'a'.repeat(61)}}],
+  [clip,{...titleClip,titleCard:{...titleCard,title:'a\n'}}],
+  [clip,{...titleClip,titleCard:{...titleCard,subtitle:'abc\u202ede'}}]])
+  assert.equal(validAssemblyState(outroState(clips)),false);
 });

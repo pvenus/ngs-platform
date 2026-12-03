@@ -15,6 +15,7 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
  <main id="host"></main><p id="result">running</p>
  <script type="module">
  import {mountWellPuzzleDemo} from '/well-puzzle-demo.mjs';
+ import {mountAssemblyPerspective} from '/assembly-actor.mjs';
  const root=document.getElementById('host'),result=document.getElementById('result');
  const assert=(condition,error)=>{if(!condition)throw Error(error);};
  try{
@@ -72,6 +73,28 @@ for(const perspective of [false,true])test('Assembly preserves actor and puzzle 
   assert(!carried.hidden&&changes===1,'movement camera unexpectedly changed puzzle state');
  }
  controller.abort();assert(!root.firstChild,'preview teardown failed');
+ const board=document.createElement('div'),stage=document.createElement('div'),control=document.createElement('div'),player=document.createElement('span');
+ board.style.width='640px';stage.className='well-demo-scene';stage.style.aspectRatio='16/9';
+ player.className='assembly-actor';player.dataset.animationReady='true';stage.append(player);board.append(stage,control);root.append(board);
+ const follow=mountAssemblyPerspective(stage,control,{regions:mapRegions},new AbortController().signal,null,{forceViewport:true,player:true});
+ const move=(x,y)=>{player.style.left=(x/10)+'%';player.style.top=(y/10)+'%';follow.paint({regionId:'yard',position:{x,y}});};
+ move(500,500);
+ const viewport=board.querySelector('.assembly-perspective-viewport');
+ const w=viewport.getBoundingClientRect(),map=stage.getBoundingClientRect();
+ assert(stage.dataset.followCamera==='body'&&Math.abs(w.width/map.width-.75)<.01&&Math.abs(w.height/map.height-.75)<.01,'formal camera must show 75 percent of the map');
+ const body=player.getBoundingClientRect(),foot=map.top+map.height*.5;
+ assert(Math.abs(body.left+body.width/2-w.left-w.width/2)<2&&Math.abs(body.top+body.height/2-w.top-w.height/2)<2&&foot-w.top-w.height/2>5,'camera must follow body center rather than feet');
+ move(100,980);
+ const clamped=stage.getBoundingClientRect();
+ assert(Math.abs(clamped.left-w.left)<2&&Math.abs(clamped.bottom-w.bottom)<2,'formal camera exceeds the world edges');
+ if(${perspective}){
+  move(160,110);
+  const far=stage.getBoundingClientRect(), farBody=player.getBoundingClientRect();
+  assert(Math.abs(w.width/far.width-.75*(1+(87/176-1)*.5))<.01&&Math.abs(w.height/far.height-.75*(1+(87/176-1)*.5))<.01,'camera does not follow authored perspective scale');
+  assert(farBody.height<body.height && farBody.height>body.height*(87/176),'camera does not compensate for half of actor depth');
+  control.querySelector('button[aria-label="캐릭터 원근"]').click();
+  assert(stage.dataset.perspective==='off'&&stage.dataset.followCamera==='body'&&Math.abs(w.width/stage.getBoundingClientRect().width-.75)<.01,'turning off character depth changed formal camera framing');
+ }
  result.textContent='PASS';
  }catch(e){result.textContent=e.message;}
  </script>`;

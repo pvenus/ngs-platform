@@ -70,6 +70,7 @@ export function mountAssemblyActorFrames(marker,{player,signal,requestFrame,canc
  });
  const presenter=createImageFramePresenter(images);
  marker.setAttribute('aria-label',player.name);
+ marker.style.setProperty?.('--actor-display-scale',String((player.displayScalePercent??100)/100));
  let plan,frame=null,busy=false,disposed=false,shown;
  function schedule(){if(!disposed&&!busy&&frame===null)frame=requestFrame(tick);}
  async function tick(now){

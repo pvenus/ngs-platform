@@ -19,15 +19,23 @@ export async function propDesignPin(openProject,projectId){
   const src=await openProject(projectId);
   need(projectId==='binari'&&src);
   const signatures=new Map();
-  async function read(path,max){
+  async function read(path,max,{allowMissing=false}={}){
    const raw=await src.readBytes(concept+path,max);
+   if(allowMissing&&raw===null)return null;
    need(raw instanceof Uint8Array&&raw.length>0&&raw.length<=max);
    const hash=await hashReplicaBytes(raw);
    signatures.set(path,{hash,max});
    return {text:decoder.decode(raw),hash};
   }
   const readJSON=async(path,max=2*1024*1024)=>JSON.parse((await read(path,max)).text);
-  const index=await readJSON('metadata.json'),h=index.document?.hierarchy;
+  // Filex canonicalized the index and section paths. Legacy replicas may
+  // fall back only when the canonical index is absent, never when it is invalid.
+  const canonicalIndexPath='meta/content.json';
+  const canonicalIndex=await read(canonicalIndexPath,2*1024*1024,{allowMissing:true});
+  const indexPath=canonicalIndex?canonicalIndexPath:'metadata.json';
+  const sectionPrefix=canonicalIndex?'':'sections/';
+  const index=canonicalIndex?JSON.parse(canonicalIndex.text):await readJSON(indexPath);
+  const h=index.document?.hierarchy;
   const groups=h?.groups,ids=index.sectionIds,archived=h?.archivedCategoryIds??[],archivedItems=h?.archivedItems??[];
   need(Array.isArray(groups)&&Array.isArray(ids)&&Array.isArray(archived)&&Array.isArray(archivedItems)&&groups.every(g=>Array.isArray(g?.categoryIds)));
   const art=groups.filter(g=>g.id==='group.art-design');
@@ -38,13 +46,13 @@ export async function propDesignPin(openProject,projectId){
   const markers=index._markdownSections??{};
   const propMarker=markers[prop];
   need(record(markers)&&propMarker?.mode==='authored'&&propMarker.title===title&&propSha(propMarker.sha256));
-  const propBytes=await read('sections/'+prop+'/content.md',24000);
+  const propBytes=await read(sectionPrefix+prop+'/content.md',24000);
   need(propBytes.hash===propMarker.sha256&&bounded(propBytes.text,24000)&&
    propBytes.text.split(/\r?\n/u)[0]==='# '+title&&
    eq([...propBytes.text.matchAll(/^## (.+)$/gmu)].map(m=>m[1]),headings));
 
   let fields;
-  const base='sections/'+master+'/';
+  const base=sectionPrefix+master+'/';
   if(Object.hasOwn(markers,master)){
    const marker=markers[master];
    need(marker?.mode==='structured'&&propSha(marker.sha256));
@@ -79,7 +87,7 @@ export async function propDesignPin(openProject,projectId){
   // Replica sync commits one file at a time; never combine a mixed revision.
   // Check project membership/index last after re-verifying both source payloads.
   for(const [path,{hash,max}] of [...signatures].sort(([a],[b])=>
-   Number(a==='metadata.json')-Number(b==='metadata.json'))){
+   Number(a===indexPath)-Number(b===indexPath))){
    const meta=typeof src.head==='function'?await src.head(concept+path):null;
    if(meta?.sha256!==undefined)need(meta.sha256===hash);
    else {
@@ -87,6 +95,7 @@ export async function propDesignPin(openProject,projectId){
     need(raw instanceof Uint8Array&&await hashReplicaBytes(raw)===hash);
    }
   }
+  if(!canonicalIndex)need(await src.readBytes(concept+canonicalIndexPath,2*1024*1024)===null);
   // Python Filex digest canonicalizes keys; id, sha256, text above are in that order.
   return {designContextSha256:await jsonHash([['master-design',master,await jsonHash(masterParts)],['prop-design',prop,propBytes.hash]])};
  }catch{

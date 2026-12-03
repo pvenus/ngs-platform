@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validMapGraph,validMapPerspective} from '../build/map-contract.mjs';
-import {assemblyPerspective} from '../build/assembly-actor.mjs';
+import {assemblyActorPerspectiveHeight,assemblyPerspective} from '../build/assembly-actor.mjs';
 import {projectMapTab} from '../build/map-workspace-ui.mjs';
 import {validFileUpdate,fileUpdateSchema,mapUpdateRoot} from '../build/file-update-envelope.mjs';
 
@@ -38,4 +38,12 @@ test('camera follows foot depth only, uses independent size and zoom, and never 
   assert(v.x<=0&&v.y<=0&&v.x>=-100*(v.zoom-1)&&v.y>=-100*(v.zoom-1));
  }
  assert.equal(assemblyPerspective(null,{x:0,y:0}),null);
+});
+
+test('published Actor sizes honor the authored near and far map profile',()=>{
+ const near=assemblyPerspective(perspective,perspective.near.point);
+ const far=assemblyPerspective(perspective,perspective.far.point);
+ for(const x of [near,far])assert.ok(Math.abs(parseFloat(assemblyActorPerspectiveHeight(x))*.72/100-x.actorHeight)<1e-10);
+ assert.ok(parseFloat(assemblyActorPerspectiveHeight(near))>parseFloat(assemblyActorPerspectiveHeight(far)));
+ assert.equal(assemblyActorPerspectiveHeight(null),null);
 });

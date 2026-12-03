@@ -617,6 +617,15 @@ async function loadWorkspace(search){
    }
   }
  }
+ function showAssemblyPreload(progress){
+  if(signal.aborted)return;
+  if(!progress){note('');return;}
+  const {phase:step,completed,total,bytes}=progress;
+  if(step==='index'){note('게시본과 연결 리소스 확인 중',false,'플레이 준비');return;}
+  const mb=numbers.format(Math.round(bytes/1024/102.4)/10)+' MiB';
+  const pct=total?Math.floor(completed*100/total):100;
+  note('파일 '+numbers.format(completed)+' / '+numbers.format(total)+' · '+pct+'% · '+mb+' 수신',false,'플레이 준비');
+ }
  function showHeader(row){
   if(!row||signal.aborted)return;
   document.querySelector('#workspace-title').textContent=row.name;
@@ -894,7 +903,7 @@ async function loadWorkspace(search){
   if(tab==='assembly'){
    const {mountAssemblyCatalog}=await import('./assembly-catalog-ui.mjs');
    const deleteItem=session.assemblyDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,assemblyFolderDeletePayload(row)):undefined;
-   if(!signal.aborted)await mountAssemblyCatalog({items,detail,tools:listToolbar,request,projectId,item,panel:search.get('assemblyTab'),navigate:next,signal,deleteItem,submit:session.assemblyEnabled?submit:undefined,updateEnabled:session.fileUpdateEnabled===true,puzzleCoreVersion:session.puzzleCoreVersion});
+   if(!signal.aborted)await mountAssemblyCatalog({items,detail,tools:listToolbar,request,projectId,item,panel:search.get('assemblyTab'),navigate:next,signal,deleteItem,submit:session.assemblyEnabled?submit:undefined,updateEnabled:session.fileUpdateEnabled===true,puzzleCoreVersion:session.puzzleCoreVersion,onPlayLoading:showAssemblyPreload});
    if(!signal.aborted)note('');
    return;
   }
