@@ -834,6 +834,10 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .assembly-story-cinema canvas,.assembly-story-cinema video{width:100%;height:100%;object-fit:contain}
 .assembly-story-dialogue{z-index:1;display:flex;align-items:center;gap:.85rem;background:#181710eb;padding:.8rem 1rem;min-height:5rem;border:1px solid #c8ac79;border-radius:.55rem}
 .assembly-story-dialogue img{width:clamp(3.25rem,13vw,7rem);height:clamp(4rem,15vw,8rem);object-fit:contain}
+/* The speaker's portrait floats above, rather than taking space in, the caption bar. */
+.assembly-story-portrait{position:absolute;inset:clamp(.5rem,4%,2rem) 8% clamp(5.25rem,17%,9rem);display:grid;place-items:center;pointer-events:none}
+.assembly-story-portrait img{display:block;width:auto;height:100%;max-width:100%;max-height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 .35rem .8rem #130e0ba0)}
+.assembly-story-inline .assembly-story-portrait{bottom:clamp(6.5rem,19%,10rem)}
 .assembly-story-dialogue strong{color:#f6d6a3}.assembly-story-dialogue p{margin:.4rem 0 0;white-space:pre-wrap;line-height:1.52}
 .assembly-story-dialogue audio{max-width:100%}
 .assembly-story-overlay-stage{min-height:0;background:transparent!important;padding:0}
@@ -875,5 +879,33 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
  .assembly-story-inline .prop-actions{right:.6rem;bottom:.5rem}
  .assembly-story-inline .assembly-story-dialogue{min-height:0;gap:.4rem;padding:.4rem 4.25rem .4rem .4rem}
  .assembly-story-inline .assembly-story-dialogue img{width:2.4rem;height:3rem}
+ .assembly-story-inline .assembly-story-portrait{inset:1.75rem 5% clamp(4.5rem,26%,6.5rem)}
  .assembly-story-inline .assembly-story-dialogue p{font-size:.8rem;line-height:1.25}
 }
+
+/* V04-style pairing: a broad right cutout and a compact left guardian badge. */
+.assembly-story-stage[data-dialogue-layout]{--dialogue-ink:#ede0ba;--gyeol-badge:clamp(3.2rem,13%,11rem);--gyeol-left:3%;--gyeol-bottom:6%}
+.assembly-story-inline:has(.assembly-story-stage[data-dialogue-layout="seojin"]){background:linear-gradient(0deg,#120e0cc9,transparent 45%);padding:0;overflow:hidden}
+.assembly-story-inline.assembly-story-ambient{background:none;padding:0;overflow:hidden;pointer-events:none}
+.assembly-story-inline.assembly-story-ambient .assembly-story-skip[hidden]{display:none}
+.assembly-story-stage[data-dialogue-layout="seojin"] .assembly-story-portrait{inset:3% 1% 0 auto;width:36%;place-items:end center}
+.assembly-story-stage[data-dialogue-layout="seojin"] .assembly-story-portrait img{width:100%;height:100%;object-position:center bottom}
+.assembly-story-companion,.assembly-story-stage[data-dialogue-layout="gyeol"] .assembly-story-portrait{position:absolute;display:grid;box-sizing:border-box;inset:auto auto var(--gyeol-bottom) var(--gyeol-left);width:var(--gyeol-badge);aspect-ratio:1;overflow:hidden;border:1px solid var(--dialogue-ink);border-radius:50%;background:radial-gradient(circle at 50% 32%,#6f593260,#1c160ed9);box-shadow:0 0 0 2px #1c160e,0 .2rem .75rem #0006;pointer-events:none}
+.assembly-story-companion img,.assembly-story-stage[data-dialogue-layout="gyeol"] .assembly-story-portrait img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;filter:none}
+.assembly-story-stage[data-dialogue-layout] .assembly-story-dialogue{position:absolute;min-height:0;box-sizing:border-box;padding:clamp(.35rem,1.2vw,1rem) clamp(.65rem,1.6vw,1.4rem);color:#fff7e9;overflow-wrap:anywhere}
+.assembly-story-stage[data-dialogue-layout="seojin"] .assembly-story-dialogue{top:40%;left:47%;width:min(43%,34rem);transform:translate(-50%,-50%);border:0;border-radius:0;background:radial-gradient(ellipse at center,#120d0bed 15%,#120d0bbb 54%,transparent 80%);text-shadow:0 2px 4px #000}
+.assembly-story-stage[data-dialogue-layout="gyeol"] .assembly-story-dialogue{bottom:8%;left:calc(var(--gyeol-left) + var(--gyeol-badge) + .55rem);width:min(40%,27rem);border:1px solid #e5d7b1b8;border-radius:1.4rem;background:#17120ee6;box-shadow:0 .25rem .8rem #0005}
+.assembly-story-stage[data-dialogue-layout="gyeol"] .assembly-story-dialogue::before{content:"";position:absolute;left:-.44rem;bottom:30%;width:.68rem;height:.68rem;transform:rotate(45deg);border-left:1px solid #e5d7b1b8;border-bottom:1px solid #e5d7b1b8;background:#17120e}
+.assembly-story-stage[data-dialogue-layout] .assembly-story-dialogue p{font-size:clamp(.8rem,1.9vw,1.22rem);line-height:1.42}
+.assembly-story-inline:has(.assembly-story-stage[data-dialogue-layout]) .meta{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.assembly-story-inline:has(.assembly-story-stage[data-dialogue-layout="seojin"]) .prop-actions{top:55%;right:32%;bottom:auto}
+.assembly-story-inline:has(.assembly-story-stage[data-dialogue-layout]) .prop-actions button:not([hidden]){font-size:0;background:#16100dcc;color:#f6e9c6;border:1px solid #c8ac7970;padding:.15rem .42rem;min-width:1.65rem}
+.assembly-story-inline:has(.assembly-story-stage[data-dialogue-layout]) .prop-actions button:not([hidden])::after{content:"▾";font-size:.95rem}
+@media(max-width:520px){
+ .assembly-story-stage[data-dialogue-layout="seojin"] .assembly-story-dialogue{left:37%;width:60%}
+ .assembly-story-stage[data-dialogue-layout="seojin"] .assembly-story-portrait{right:0;width:35%}
+ .assembly-story-inline:has(.assembly-story-stage[data-dialogue-layout="seojin"]) .prop-actions{top:60%;right:35%}
+ .assembly-story-stage[data-dialogue-layout="gyeol"] .assembly-story-dialogue{width:min(62%,27rem);bottom:9%}
+}
+
+.assembly-story-stage[data-dialogue-layout="gyeol"] .assembly-story-dialogue p{font-size:clamp(.73rem,1.55vw,1rem)}

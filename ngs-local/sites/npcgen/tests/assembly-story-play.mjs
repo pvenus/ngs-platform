@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {storyPlayBeats,storyPortrait,isAssemblyPlaybackBeat} from '../build/assembly-story-play.mjs';
+import {storyPlayBeats,storyPortrait,assemblyDialogueLayout,isAssemblyPlaybackBeat} from '../build/assembly-story-play.mjs';
 const oid=c=>'request.official.'+c.repeat(64),sha='a'.repeat(64);
 const npc='npc.guardian';
 const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:oid('a'),officialRequestId:oid('a'),revision:1,
@@ -82,4 +82,30 @@ test('gameplay BGM loops, pauses in a cut and resumes from the same position',as
  host.children[0].dispatchEvent(new Event('click'));
  music.setCinematic(true);music.setCinematic(false);assert.equal(audio.paused,true);
  scope.abort();assert.ok(!audio.src);assert.equal(calls.at(-1),'release');
+});
+
+test('the Seojin and Gyeol pairing has distinct staging without changing other stories',()=>{
+ const roles=[{id:'seojin',label:'서진'},{id:'gyeol',label:'결'}];
+ assert.equal(assemblyDialogueLayout(roles,'seojin'),'seojin');
+ assert.equal(assemblyDialogueLayout(roles,'gyeol'),'gyeol');
+ assert.equal(assemblyDialogueLayout(roles,'unknown'),'');
+ assert.equal(assemblyDialogueLayout(roles.slice(1),'gyeol'),'');
+ assert.equal(assemblyDialogueLayout([{id:'seojin',label:'다정'},roles[1]],'seojin'),'');
+});
+
+test('an encountered main trigger interrupts a companion aside without dropping the main trigger',async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const played=[];
+ const run=createAssemblyStoryTriggerRun({triggers:[
+  {id:'aside',kind:'region.enter',targetId:'gate'},
+  {id:'main',kind:'region.enter',targetId:'yard'}
+ ]},(cue,finish)=>{
+  played.push(cue.id);
+  if(cue.id==='aside')return ()=>{played.push('closed aside');finish();};
+ },cue=>cue.id==='aside');
+ run.move({regionId:'gate'});
+ run.move({regionId:'path'});
+ assert.deepEqual(played,['aside']);
+ run.move({regionId:'yard'});
+ assert.deepEqual(played,['aside','closed aside','main']);
 });

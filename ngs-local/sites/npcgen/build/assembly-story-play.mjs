@@ -19,6 +19,12 @@ export function storyPlayBeats(story,actorRows=[]){
  return story.script.beats.map(b=>({...b,label:roles.get(b.roleId)??'',actor:roleActors.get(b.roleId),
   voice:tts.get(b.id),cinematicId:cinematic.get(b.id)}));
 }
+// This authored pairing has its own staging; other stories keep their own layout.
+export function assemblyDialogueLayout(roles,roleId){
+ const has=(id,label)=>roles.some(role=>role.id===id&&role.label===label);
+ if(!has('seojin','서진')||!has('gyeol','결'))return '';
+ return roleId==='seojin'?'seojin':roleId==='gyeol'?'gyeol':'';
+}
 export function storyPortrait(result,projectId,npcId){
  if(result?.npc?.id!==npcId)return null;
  const row=(result.portraits??[]).find(p=>p.posePreset==='representative'&&p.referenceType==='portrait'&&(p.direction===undefined||p.direction==='center'));
@@ -56,7 +62,7 @@ export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host
 }
 
 export const isAssemblyPlaybackBeat=b=>b.kind==='dialogue'||b.kind==='cinematic'&&storyAssetId(b.cinematicId);
-export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic}){
+export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking}){
  const doc=parent.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=text=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -64,13 +70,13 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
  const picker=el('select'),start=button('스토리 플레이'),stop=button('종료'),next=button('다음');
  const label=el('label','게시 스토리','prop-form-field');label.append(picker);
  const stage=el('section',null,'assembly-story-stage'),scene=el('div',null,'assembly-story-cinema'),
-  bar=el('div',null,'assembly-story-dialogue'),art=el('img'),lines=el('div'),
+  portrait=el('div',null,'assembly-story-portrait'),companion=el('div',null,'assembly-story-companion'),companionArt=el('img'),bar=el('div',null,'assembly-story-dialogue'),art=el('img'),lines=el('div'),
   speaker=el('strong'),words=el('p');
  const actions=el('div',null,'prop-actions');
- actions.append(start,stop,next);lines.append(speaker,words);bar.append(art,lines);
- stage.append(scene,bar);parent.append(label,actions,status,stage);
+ actions.append(start,stop,next);lines.append(speaker,words);bar.append(lines);portrait.append(art);companion.append(companionArt);companionArt.alt='결';
+ stage.append(scene,portrait,companion,bar);parent.append(label,actions,status,stage);
  if(fixedStory){label.hidden=start.hidden=stop.hidden=true;stage.classList.add('assembly-story-overlay-stage');}
- stage.hidden=stop.hidden=next.hidden=true;picker.disabled=start.disabled=true;
+ companion.hidden=portrait.hidden=stage.hidden=stop.hidden=next.hidden=true;picker.disabled=start.disabled=true;
  let rows=[],run,step,advanceCurrent,background=null;
  const read=(path,p={})=>request(q(path,projectId,p));
  if(assembly?.map?.mapId)void read('/api/map-workspace',{item:assembly.map.mapId}).then(({map})=>{
@@ -78,8 +84,10 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
   if(r&&hash.test(r.imageSha256))background=q('/api/background-workspace',projectId,{image:r.imageSha256});
   if(background&&!signal.aborted)stage.style.backgroundImage='url("'+background+'")';
  }).catch(()=>{});
+ const clearDialogue=()=>{delete stage.dataset.dialogueLayout;companion.hidden=portrait.hidden=bar.hidden=true;
+  art.removeAttribute('src');companionArt.removeAttribute('src');};
  const reset=()=>{
-  step?.abort();run?.abort();onCinematic?.(false);advanceCurrent=null;scene.replaceChildren();bar.hidden=true;
+  step?.abort();run?.abort();onCinematic?.(false);advanceCurrent=null;scene.replaceChildren();clearDialogue();
   stop.hidden=next.hidden=stage.hidden=true;picker.disabled=start.disabled=!rows.length;
  };
  signal.addEventListener('abort',reset,{once:true});
@@ -92,37 +100,60 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
   try{
    const [{story},{actors}]=await Promise.all([fixedStory?{story:fixedStory}:read(storyPath,{item:chosen}),read(actorPath)]);
    life.throwIfAborted();if(!validStoryRecord(story)||story.storyId!==chosen)throw Error('STORY_MISSING');
-   let beats=storyPlayBeats(story,Array.isArray(actors)?actors:[]);
+   const actorRows=Array.isArray(actors)?actors:[];
+   let beats=storyPlayBeats(story,actorRows);
+   const companionId=story.bindings.actors.find(binding=>binding.roleId==='gyeol')?.actorId;
+   const gyeolActor=actorRows.find(actor=>actor?.actorId===companionId&&validActorRecord(actor));
    if(range){const from=beats.findIndex(b=>b.id===range.fromBeatId),to=beats.findIndex(b=>b.id===range.toBeatId);
     if(from<0||to<from)throw Error('STORY_BEAT_RANGE');
     beats=beats.slice(from,to+1);}
    beats=beats.filter(isAssemblyPlaybackBeat);
    const portraits=new Map();
-   for(const b of beats)if(b.actor){
-    const id=b.actor.settings.npcId;
+   for(const actor of [...beats.map(b=>b.actor),gyeolActor])if(actor){
+    const id=actor.settings.npcId;
     if(!portraits.has(id))portraits.set(id,read('/api/npc-workspace',{npcId:id}).then(row=>storyPortrait(row,projectId,id)).catch(()=>null));
    }
    const preview=async i=>{
     if(life.aborted)return;
     step?.abort();step=new AbortController();const phase=AbortSignal.any([life,step.signal]);
-    scene.replaceChildren();scene.hidden=bar.hidden=true;advanceCurrent=null;next.hidden=true;
+    scene.replaceChildren();scene.hidden=true;clearDialogue();advanceCurrent=null;next.hidden=true;
     if(i>=beats.length){reset();status.textContent='연출을 마쳤어요.';if(onComplete)onComplete();else start.focus();return;}
-    const b=beats[i];onCinematic?.(b.kind==='cinematic');
+    const b=beats[i],layout=b.kind==='dialogue'?assemblyDialogueLayout(story.script.roles,b.roleId):'';
+    onPlaybackBlocking?.(layout!=='gyeol');
+    onCinematic?.(b.kind==='cinematic');
     stage.hidden=false;status.textContent=(i+1)+' / '+beats.length+' · '+story.title;
     const go=()=>{if(!phase.aborted)void preview(i+1);};
     const manual=(hint='')=>{if(phase.aborted)return;if(hint)status.textContent+=' · '+hint;next.hidden=false;advanceCurrent=go;};
     if(b.kind==='dialogue'){
-     speaker.textContent=b.label;words.textContent=b.text;bar.hidden=false;art.hidden=true;art.removeAttribute('src');
-     if(b.actor)void portraits.get(b.actor.settings.npcId)?.then(src=>{if(src&&!phase.aborted){art.alt=b.label+' 대표 포트레이트';art.src=src;art.hidden=false;}});
+     const auto=layout==='gyeol';
+     let waitForReading,decided=false;
+     const noAudio=(hint='')=>{
+      if(phase.aborted||decided||waitForReading)return;
+      if(!auto){manual(hint);return;}
+      if(hint)status.textContent+=' · '+hint;
+      const readingMs=Math.max(1800,Math.min(10000,700+[...b.text].length*100));
+      waitForReading=setTimeout(()=>{decided=true;go();},readingMs);
+      phase.addEventListener('abort',()=>clearTimeout(waitForReading),{once:true});
+     };
+     if(layout)stage.dataset.dialogueLayout=layout;
+     speaker.textContent=b.label;words.textContent=b.text;bar.hidden=false;
+     const showPortrait=(actor,img,container)=>{if(actor)void portraits.get(actor.settings.npcId)?.then(src=>{
+      if(!src||phase.aborted)return;
+      img.src=src;
+      void img.decode().then(()=>{if(!phase.aborted)container.hidden=false;}).catch(()=>{});
+     });};
+     art.alt=b.label+' 대표 포트레이트';
+     showPortrait(b.actor,art,portrait);
+     if(layout==='seojin')showPortrait(gyeolActor,companionArt,companion);
      const pin=b.voice;
-     if(!pin||!b.actor?.settings.tts||!storyAssetId(pin.voiceId)||!hash.test(pin.sha256)){manual();return;}
+     if(!pin||!b.actor?.settings.tts||!storyAssetId(pin.voiceId)||!hash.test(pin.sha256)){noAudio();return;}
      const audio=el('audio');audio.preload='auto';audio.src=q('/api/audio-workspace',projectId,{kind:'tts',id:pin.voiceId,sha256:pin.sha256});
      phase.addEventListener('abort',()=>{audio.pause();audio.removeAttribute('src');audio.load();},{once:true});
-     audio.addEventListener('ended',()=>manual(),{signal:phase});
-     audio.addEventListener('playing',()=>{next.hidden=true;advanceCurrent=null;},{signal:phase});
-     audio.addEventListener('error',()=>{if(advanceCurrent!==go)manual('음성을 재생하지 못했어요.');},{once:true,signal:phase});
+     audio.addEventListener('ended',()=>{if(decided)return;decided=true;clearTimeout(waitForReading);if(auto)go();else manual();},{once:true,signal:phase});
+     audio.addEventListener('playing',()=>{clearTimeout(waitForReading);waitForReading=null;next.hidden=true;advanceCurrent=null;},{signal:phase});
+     audio.addEventListener('error',()=>{if(advanceCurrent!==go)noAudio('음성을 재생하지 못했어요.');},{once:true,signal:phase});
      try{await audio.play();}
-     catch{if(!phase.aborted&&advanceCurrent!==go){audio.controls=true;lines.append(audio);phase.addEventListener('abort',()=>audio.remove(),{once:true});manual('음성을 재생하거나 다음으로 갈 수 있어요.');}}
+     catch{if(!phase.aborted&&advanceCurrent!==go){audio.controls=true;lines.append(audio);phase.addEventListener('abort',()=>audio.remove(),{once:true});noAudio(auto?'음성을 재생할 수 없어서 읽을 시간을 준 뒤 넘어가요.':'음성을 재생하거나 다음으로 갈 수 있어요.');}}
      return;
     }
     scene.hidden=false;
@@ -175,19 +206,21 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
 
 // Playback belongs to one published assembly run. Revisiting a region cannot
 // fire the same cue twice; puzzle completion stays latched during playback.
-export function createAssemblyStoryTriggerRun(flow,play){
- let index=0,running=false,closed=false,location;
+export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false){
+ let index=0,running=false,closed=false,location,interrupt;
  const donePuzzles=new Set();
  const settle=()=>{
   const t=flow.triggers[index];
-  if(closed||running||!t)return;
+  if(closed||!t)return;
   const match=t.kind==='puzzle.completed'?donePuzzles.has(t.targetId):
    location?.regionId===t.targetId&&(t.kind==='region.enter'||
     Math.hypot(location.position.x/10-t.area.x,location.position.y/10-t.area.y)<=t.area.radius);
   if(!match)return;
+  if(running){interrupt?.();return;}
   running=true;index++;
   let ended=false;
-  play(t,()=>{if(ended)return;ended=true;running=false;settle();});
+  const stop=play(t,()=>{if(ended)return;ended=true;running=false;interrupt=undefined;settle();});
+  if(!ended&&isAmbient(t)&&typeof stop==='function')interrupt=stop;
  };
  return {move(state){location=state;settle();},completed(id){donePuzzles.add(id);settle();},close(){closed=true;}};
 }
@@ -199,28 +232,46 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal}){
  if(!validStoryRecord(story)||story.storyId!==flow.storyId||story.revision!==flow.storyRevision||
     story.officialRequestId!==flow.storyOfficialId)throw Error('ASSEMBLY_STORY_PIN_STALE');
  const beats=storyPlayBeats(story),index=new Map(beats.map((b,i)=>[b.id,i]));
+ const ambientBeat=b=>b?.kind==='dialogue'&&assemblyDialogueLayout(story.script.roles,b.roleId)==='gyeol';
+ const playableRange=range=>{
+  const from=index.get(range.fromBeatId),to=index.get(range.toBeatId);
+  return from===undefined||to===undefined?[]:beats.slice(from,to+1).filter(isAssemblyPlaybackBeat);
+ };
+ const isAmbient=range=>{const cues=playableRange(range);return cues.length>0&&cues.every(ambientBeat);};
  let stage;
  const play=(range,finish)=>{
   if(signal.aborted)return;
-  const from=index.get(range.fromBeatId),to=index.get(range.toBeatId);
-  if(!stage||from===undefined||to===undefined||!beats.slice(from,to+1).some(isAssemblyPlaybackBeat)){finish();return;}
+  const cues=playableRange(range);
+  if(!stage||!cues.length){finish();return;}
   const {surface,scene,setPaused}=stage,doc=surface.ownerDocument,
    overlay=doc.createElement('section'),body=doc.createElement('section'),close=doc.createElement('button');
-  overlay.className='assembly-story-overlay assembly-story-inline';overlay.setAttribute('aria-label','스토리 장면');
+  overlay.className='assembly-story-overlay assembly-story-inline';
+  overlay.setAttribute('aria-label','스토리 장면');
   close.type='button';close.textContent='연출 건너뛰기';close.className='prop-control assembly-story-skip';
-  overlay.append(body,close);surface.append(overlay);setPaused(true);close.focus({preventScroll:true});
+  overlay.append(body,close);surface.append(overlay);
+  let blocking;
+  function present(next){
+   if(blocking===next)return;
+   const wasBlocking=blocking;blocking=next;
+   overlay.classList.toggle('assembly-story-ambient',!next);close.hidden=!next;
+   if(next||wasBlocking)setPaused(next);
+   if(next)close.focus({preventScroll:true});
+   else if(wasBlocking)scene.focus({preventScroll:true});
+  }
+  present(!ambientBeat(cues[0]));
   const local=new AbortController(),life=AbortSignal.any([signal,local.signal]);
   function end(){
    if(local.signal.aborted)return;
    local.abort();overlay.remove();
-   if(!signal.aborted){setPaused(false);scene.focus({preventScroll:true});finish();}
+   if(!signal.aborted){if(blocking){setPaused(false);scene.focus({preventScroll:true});}finish();}
   }
   overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();end();}},{signal:life});
   close.addEventListener('click',end,{signal:life});
   signal.addEventListener('abort',end,{once:true,signal:local.signal});
-  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:end,onCinematic:stage.onCinematic});
+  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:end,onCinematic:stage.onCinematic,onPlaybackBlocking:present});
+  return end;
  };
- const runtime=createAssemblyStoryTriggerRun(flow,play);
+ const runtime=createAssemblyStoryTriggerRun(flow,play,isAmbient);
  signal.addEventListener('abort',()=>runtime.close(),{once:true});
  return {...runtime,story,bindStage(value){stage=value;}};
 }
@@ -235,7 +286,7 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
  const storyPicker=el('select'),grid=el('div',null,'assembly-story-trigger-grid'),status=el('p','연결할 맵과 스토리를 읽고 있어요.','meta'),
   add=button('트리거 추가'),save=button('연결 적용'),bgm=el('select'),bgmStatus=el('p',null,'meta');
  status.setAttribute('role','status');save.disabled=add.disabled=storyPicker.disabled=true;
- parent.append(el('h3','스토리·연출 연결'),el('p','게시본 플레이는 이 순서대로 트리거를 기다립니다. 대사와 시네마틱은 플레이 화면에서 이어지고, 상황 설명은 스토리 설계의 시놉시스에만 표시돼요.','meta'),
+ parent.append(el('h3','스토리·연출 연결'),el('p','게시본 플레이는 이 순서대로 트리거를 기다립니다. 대사와 시네마틱은 플레이 화면에서 이어져요. 결의 대사를 트리거에 연결하면 이동 중 왼쪽 말풍선으로 재생되고 자동으로 닫혀요.','meta'),
   field('상시 BGM',bgm),bgmStatus,field('스토리 조립본',storyPicker),grid,add,save,status);
  bgm.disabled=true;bgmStatus.setAttribute('role','status');bgmStatus.textContent='게시된 BGM을 불러오는 중…';
  let stories=[],regions=[],rows=structuredClone(assembly.storyFlow?.triggers??[]),sequence=0,dirty=false,bgmDirty=false,tracks=new Map(),pending=null,saving=false;
