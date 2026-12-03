@@ -178,8 +178,14 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
    const roles=new Set(beats.filter(b=>b.kind==='dialogue').map(b=>b.roleId));roles.add('gyeol');
    const used=new Set(story.bindings.actors.filter(b=>roles.has(b.roleId)).map(b=>b.actorId));
    await Promise.all([...new Set((actors??[]).filter(a=>used.has(a.actorId)).map(a=>a.settings.npcId))].map(async id=>{
-    const result=await read(q('/api/npc-workspace',projectId,{npcId:id}));
-    register(storyPortrait(result,projectId,id));
+    try{
+     const result=await read(q('/api/npc-workspace',projectId,{npcId:id}));
+     register(storyPortrait(result,projectId,id));
+    }catch(error){
+     // Dialogue portraits are optional presentation. The Story and Actor pins,
+     // playable actor, TTS and every registered media file remain mandatory.
+     if(error?.status!==404)throw error;
+    }
    }));
    for(const b of beats)if(b.kind==='dialogue'&&b.voice)audio({id:b.voice.voiceId,sha256:b.voice.sha256},'tts');
   }

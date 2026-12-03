@@ -119,3 +119,25 @@ test('each retry pass reads only the previous pass failures, stops on success, a
  await assert.rejects(terminal.readPlaybackMedia({projectId,active:{},config:{regions:[{src:paths[0]}]}}),{status:503});
  assert.equal(tries,6,'initial read plus five retry passes');
 });
+
+test('a missing optional dialogue portrait cannot block a replay or hide authorization errors',async()=>{
+ const npcId='npc.gyeol',actorId=id('e'),storyId=id('f');
+ const story={schemaVersion:'ngs.story-metadata.v1',projectId,storyId,officialRequestId:storyId,revision:1,title:'굿판',intent:'연출',
+  script:{roles:[{id:'gyeol',label:'결',description:'수호령'}],beats:[{id:'line',kind:'dialogue',roleId:'gyeol',text:'아저씨.',direction:'낮게 말한다.'}]},
+  bindings:{actors:[{roleId:'gyeol',actorId}],cinematics:[],tts:[{beatId:'line',voiceId:id('a'),sha256:sha}]}};
+ const active={storyFlow:{triggers:[{fromBeatId:'line',toBeatId:'line'}]}};
+ const actor={schemaVersion:'ngs.actor-metadata.v1',projectId,actorId,officialRequestId:actorId,revision:1,
+  settings:{name:'결',npcId,tts:null,motions:[]},intent:'요청',characterNotes:'메모'};
+ const voices=[];
+ for(const status of [404,404,403]){
+  const loader=createAssemblyPlayPreload({signal:new AbortController().signal,request:async url=>{
+   if(url.startsWith('/api/actor-workspace?'))return {actors:[actor]};
+   assert.ok(url.includes(npcId));
+   throw Object.assign(Error('portrait error'),{status});
+  },fetchMedia:async url=>{voices.push(url);return body(69,'audio/wav');},makeUrl:()=> 'blob:voice'});
+  const play=loader.readPlaybackMedia({active,story,projectId});
+  if(status===404)await play;else await assert.rejects(play,{status:403});
+ }
+ assert.equal(voices.length,2);
+ assert.ok(voices.every(v=>v.startsWith('/api/audio-workspace?')));
+});
