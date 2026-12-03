@@ -2,6 +2,8 @@ import sceneGraphCss from "../ngs-local/sites/npcgen/build/assembly-scene-graph.
 import sceneGraph from "../ngs-local/sites/npcgen/build/assembly-scene-graph.mjs?raw";
 import sceneState from "../ngs-local/sites/npcgen/build/assembly-scene-state.mjs?raw";
 import spiritTrail from "../ngs-local/sites/npcgen/build/assembly-spirit-trail.mjs?raw";
+import spiritLens from "../ngs-local/sites/npcgen/build/assembly-spirit-lens.mjs?raw";
+import offeringBowl from "../ngs-local/sites/npcgen/build/assembly-offering-bowl.mjs?raw";
 import animationFramePlayer from "../ngs-local/sites/npcgen/build/animation-frame-player.mjs?raw";
 import browserSha256 from "../ngs-local/sites/npcgen/build/browser-sha256.mjs?raw";
 import browserRequestId from "../ngs-local/sites/npcgen/build/browser-request-id.mjs?raw";
@@ -71,6 +73,8 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/assembly-scene-graph.mjs",{type:javascript,body:sceneGraph}],
  ["/assembly-scene-state.mjs",{type:javascript,body:sceneState}],
  ["/assembly-spirit-trail.mjs",{type:javascript,body:spiritTrail}],
+ ["/assembly-spirit-lens.mjs",{type:javascript,body:spiritLens}],
+ ["/assembly-offering-bowl.mjs",{type:javascript,body:offeringBowl}],
  ["/browser-sha256.mjs",{type:javascript,body:browserSha256}],
  ["/browser-request-id.mjs",{type:javascript,body:browserRequestId}],
  ["/", {type: "text/html; charset=utf-8", body: withSharedPuzzlePlaytests(withPuzzleCore(withProductionAudio(html)))}],

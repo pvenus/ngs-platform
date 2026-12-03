@@ -348,10 +348,19 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    const add=control('물 뿌리기 프랍 추가');add.addEventListener('click',()=>{owner.sprinkle={id:newGroundId('sprinkle'),layout:safePoint(),binding:null};save();renderGround();},{signal});
    ground.append(add);return;
   }
-  const afterSprinkle=owner.trail?.afterTriggerId??'after-'+owner.sprinkle.id;
+  const sourceCues=published?.storyFlow?.triggers??[];
+  const afterSprinkle=owner.trail?.afterTriggerId??sourceCues.find(t=>t.kind==='puzzle.completed'&&t.targetId===owner.sprinkle.id)?.id??'after-'+owner.sprinkle.id;
+  const before=el('select');
+  const offeringCues=sourceCues.filter(t=>t.kind==='puzzle.completed'&&t.targetId===owner.id);
+  before.append(option('','제상에 올리기 전'),...offeringCues.map(t=>option(t.id,'제상에 올린 뒤 · '+t.id)));
+  before.value=owner.sprinkle.afterOfferingTriggerId??'';
+  before.addEventListener('change',()=>{
+   if(before.value)owner.sprinkle.afterOfferingTriggerId=before.value;else delete owner.sprinkle.afterOfferingTriggerId;
+   save();
+  },{signal});
   const remove=control('물 뿌리기 제거');remove.disabled=Boolean(owner.trail);
   remove.addEventListener('click',()=>{delete owner.sprinkle;save();renderGround();},{signal});
-  ground.append(entry('물을 뿌릴 바닥 프랍',owner.sprinkle),chooseCue('물 뿌리기 뒤 시네마틱',afterSprinkle),remove);
+  ground.append(entry('물을 뿌릴 바닥 프랍',owner.sprinkle),field('물그릇 다시 들기 조건',before),chooseCue('물 뿌리기 뒤 시네마틱',afterSprinkle),remove);
   if(!owner.trail){
    const add=control('발자국 흐름 추가');add.addEventListener('click',()=>{owner.trail={afterTriggerId:afterSprinkle,points:[0,1].map(()=>({id:newGroundId('trace'),layout:safePoint(),binding:null}))};save();renderGround();},{signal});ground.append(add);return;
   }
@@ -383,7 +392,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   for(const p of instances){
    if(!p.sprinkle)continue;
    const end=p.trail?.epilogue,last=p.trail?.points.at(-1);
-   const rows=[[p.trail?.afterTriggerId??'after-'+p.sprinkle.id,p.sprinkle.id],
+   const rows=[[p.trail?.afterTriggerId??flow.triggers.find(t=>t.kind==='puzzle.completed'&&t.targetId===p.sprinkle.id)?.id??'after-'+p.sprinkle.id,p.sprinkle.id],
     ...(last?[[end?.afterTriggerId??'after-'+last.id,last.id]]:[]),...(end?[['after-'+end.id,end.id]]:[])];
    for(const [id,targetId] of rows){
     const beat=p.groundCues?.[id];if(!beat)continue;

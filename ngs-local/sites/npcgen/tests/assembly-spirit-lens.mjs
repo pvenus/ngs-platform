@@ -42,7 +42,7 @@ test('formal assembly keeps pixel art and moves a masked circular spirit layer w
    check(!spirit.hidden && pixel.getAttribute('src')==='/pixel' && spirit.getAttribute('src')==='/spirit','pixel source replaced');
    const mask=getComputedStyle(spirit).maskImage;
    const radius=parseFloat(world.style.getPropertyValue('--spirit-lens-radius'));
-   check(mask.includes('radial-gradient(circle') && Math.abs(radius*zoom-93.6)<1,'not round or radius was zoom-dependent: '+mask);
+   check(mask.startsWith('radial-gradient(') && mask.split(' at ')[0].trim().endsWith('px') && Math.abs(radius*zoom-93.6)<1,'not round or radius was zoom-dependent: '+mask);
   }
   const x=parseFloat(world.style.getPropertyValue('--spirit-lens-x'));
   actor.style.left='80%';lens.paint();
