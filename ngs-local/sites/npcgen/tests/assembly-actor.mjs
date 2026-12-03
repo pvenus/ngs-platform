@@ -51,7 +51,7 @@ test('ellipse uses its real curved boundary; rotation is in scene pixels',()=>{
 test('scoped marker, movement callbacks, reset, near guard and teardown',()=>{
  const doc={defaultView:new EventTarget(),createElement:()=>new Element()};
  class Element extends EventTarget{
-  constructor(control=false){super();this.ownerDocument=doc;this.children=[];this.style={};this.attrs=new Map();this.control=control;}
+  constructor(control=false){super();this.ownerDocument=doc;this.children=[];this.style={};this.dataset={};this.attrs=new Map();this.control=control;}
   hasAttribute(k){return this.attrs.has(k);}
   getAttribute(k){return this.attrs.get(k);}
   setAttribute(k,v){this.attrs.set(k,v);}
@@ -71,7 +71,7 @@ test('scoped marker, movement callbacks, reset, near guard and teardown',()=>{
  assert.equal(scene.getAttribute('tabindex'),'0');
  assert.equal(scene.children[0].style.left,'50%');
  assert.equal(a.isNear('r1',50,54),true);assert.equal(a.isNear('r2',50,54),false);
- const event=(type,key,code)=>{const e=new Event(type,{cancelable:true});Object.defineProperties(e,{key:{value:key},code:{value:code}});root.dispatchEvent(e);return e;};
+ const event=(type,key,code,shiftKey=false)=>{const e=new Event(type,{cancelable:true});Object.defineProperties(e,{key:{value:key},code:{value:code},shiftKey:{value:shiftKey}});root.dispatchEvent(e);return e;};
  const tick=t=>{const batch=[...frames.values()];frames.clear();batch.forEach(f=>f(t));};
  doc.activeElement=control;assert.equal(event('keydown','d').defaultPrevented,false);assert.equal(frames.size,0);
  doc.activeElement=scene;assert.equal(event('keydown','d','KeyL').defaultPrevented,false);assert.equal(event('keydown','ㅇ','KeyD').defaultPrevented,true);tick(0);tick(50);tick(100);
@@ -83,4 +83,12 @@ test('scoped marker, movement callbacks, reset, near guard and teardown',()=>{
  a.setEnabled(true);event('keydown','w');assert.equal(frames.size,1);
  controller.abort();assert.equal(frames.size,0);assert.equal(scene.children.length,0);assert.equal(scene.hasAttribute('tabindex'),false);
  assert.equal(event('keydown','w').defaultPrevented,false);
+ const slow=new AbortController();
+ const b=mountAssemblyActor(scene,{root,graph,signal:slow.signal,speed:1000,player:{
+  movement:{walkSpeed:80,runSpeed:160},clip:()=>null,
+ },requestFrame:fn=>{frames.set(++count,fn);return count;},cancelFrame:id=>frames.delete(id)});
+ event('keydown','d','KeyD');tick(200);tick(250);close(b.snapshot().position.x,504);
+ event('keydown','Shift','ShiftLeft',true);tick(300);close(b.snapshot().position.x,512);
+ event('keyup','Shift','ShiftLeft');tick(350);close(b.snapshot().position.x,516);
+ slow.abort();
 });

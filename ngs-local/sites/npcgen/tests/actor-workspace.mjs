@@ -111,3 +111,14 @@ test('Actor per-motion frame percentage validates and preserves unedited legacy 
  assert.equal(chosen[0],0);assert.equal(chosen.at(-1),24);
  assert.deepEqual([...new Set(actorFrameTicks(25,1))],[0,24]);
 });
+
+test('optional Actor movement preserves legacy records and rejects malformed speeds',async()=>{
+ const {validActorSettings,actorDefaultMovement}=await import('../build/actor-contract.mjs');
+ const base={name:'서진',npcId,tts:null,motions:[]};
+ assert.equal(validActorSettings(base),true);
+ assert.equal(validActorSettings({...base,movement:actorDefaultMovement}),true);
+ for(const movement of [null,{},[],{walkSpeed:'100',runSpeed:200},{walkSpeed:0,runSpeed:200},
+  {walkSpeed:100,runSpeed:2001},{walkSpeed:99.5,runSpeed:200},{walkSpeed:100,runSpeed:90},{walkSpeed:100,runSpeed:200,extra:1}]){
+  assert.equal(validActorSettings({...base,movement}),false);
+ }
+});

@@ -106,7 +106,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   if(!keys.size&&!target){last=null;visual?.play('idle',facing);return;}
   const previous=last;last=time;
   if(previous!==null){
-   const dt=Math.min(50,Math.max(0,time-previous))/1000,step=speed*(running?1.75:1)*dt;
+   const dt=Math.min(50,Math.max(0,time-previous))/1000,step=(running?(player?.movement?.runSpeed??speed*1.75):(player?.movement?.walkSpeed??speed))*dt;
    const before=actor.snapshot();let {x,y}=assemblyDirection(new Set(keys.values()));
    if(target){
     const dx=target.x-before.position.x,dy=target.y-before.position.y,len=Math.hypot(dx,dy)||1,dist=Math.min(len,step);
@@ -258,10 +258,8 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
   scene.style.transform=value?'translate('+value.x+'%,'+value.y+'%) scale('+value.zoom+')':'';
   scene.dataset.perspective=value?'on':'off';
   marker.hidden=Boolean(profile&&!visible);
-  if(player){
-   marker.style.setProperty('--actor-canvas-height',((value?.actorHeight??(profile?profile.far.actorHeight/1000:.135))/.72*100)+'%');
-   return;
-  }
+  // The real frame already has QHD-relative dimensions; the shared camera transform scales it with the map.
+  if(player)return;
   if(!profile){delete marker.dataset.perspectiveAvatar;marker.style.height='';if(avatar?.parentNode===marker)avatar.remove();return;}
   marker.dataset.perspectiveAvatar='';marker.style.height=((value?.actorHeight??profile.far.actorHeight/1000)*100)+'%';
   avatar??=rearAvatar(doc);if(avatar.parentNode!==marker)marker.append(avatar);

@@ -5,6 +5,8 @@ export const actorPath='/api/actor-workspace';
 export const actorRoot='cinematics/actors';
 export const actorDirections=[['nw','북서'],['n','북'],['ne','북동'],['w','서'],['e','동'],['sw','남서'],['s','남'],['se','남동']];
 export const actorVariants=['pixel','quarter'];
+export const actorDefaultDurationMs=1000;
+export const actorDefaultMovement=Object.freeze({walkSpeed:130,runSpeed:230});
 const directions=new Set(actorDirections.map(([id])=>id));
 const safeId=/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/u;
 const hash=/^[a-f0-9]{64}$/u;
@@ -32,14 +34,22 @@ export const actorOfficialId=v=>typeof v==='string'&&/^request\.official\.[a-f0-
 export const actorRevision=v=>Number.isSafeInteger(v)&&v>0&&v<Number.MAX_SAFE_INTEGER;
 const text=(v,max)=>typeof v==='string'&&v===v.trim()&&v.isWellFormed()&&v.length>=1&&v.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v);
 export function validActorSettings(s){
- if(!exact(s,['name','npcId','tts','motions'])||!text(s.name,100)||!validActorInputId(s.npcId)
+ const hasMovement=s!==null&&typeof s==='object'&&Object.hasOwn(s,'movement');
+ const hasScale=s!==null&&typeof s==='object'&&Object.hasOwn(s,'displayScalePercent');
+ if(!exact(s,['name','npcId','tts','motions',...(hasMovement?['movement']:[]),...(hasScale?['displayScalePercent']:[])])||
+    hasScale&&(!Number.isSafeInteger(s.displayScalePercent)||s.displayScalePercent<1||s.displayScalePercent>400)||
+    hasMovement&&(!exact(s.movement,['walkSpeed','runSpeed'])||
+      !Object.values(s.movement).every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2000)||
+      s.movement.runSpeed<s.movement.walkSpeed)||!text(s.name,100)||!validActorInputId(s.npcId)
     ||s.tts!==null&&(!exact(s.tts,['id','sha256'])||!validActorInputId(s.tts.id)||typeof s.tts.sha256!=='string'||!hash.test(s.tts.sha256))
     ||!Array.isArray(s.motions)||s.motions.length>24)return false;
  const seen=new Set();
  return s.motions.every(m=>{
   const slots=lane=>exact(lane,[...directions])&&Object.values(lane).every(p=>p===null||exact(p,['folderPath'])&&Boolean(actorFrameFolderInfo(p.folderPath,s.npcId)));
   const hasPercent=m!==null&&typeof m==='object'&&Object.hasOwn(m,'framePercent');
-  const extra=hasPercent?['framePercent']:[];
+  const hasDuration=m!==null&&typeof m==='object'&&Object.hasOwn(m,'durationMs');
+  const extra=[...(hasPercent?['framePercent']:[]),...(hasDuration?['durationMs']:[])];
+  if(hasDuration&&(!Number.isSafeInteger(m.durationMs)||m.durationMs<100||m.durationMs>10000))return false;
   if(hasPercent&&(!Number.isSafeInteger(m.framePercent)||m.framePercent<0||m.framePercent>100))return false;
   if(!(exact(m,['key','slots',...extra])&&slots(m.slots)||exact(m,['key','variants',...extra])&&exact(m.variants,actorVariants)&&Object.values(m.variants).every(slots))||
    typeof m.key!=='string'||!motionKey.test(m.key)||seen.has(m.key.toLowerCase()))return false;

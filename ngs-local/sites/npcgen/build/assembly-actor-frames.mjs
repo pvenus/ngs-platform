@@ -1,9 +1,14 @@
-import {actorPath,validActorRecord} from './actor-contract.mjs';
+import {actorPath,validActorRecord,actorDefaultMovement} from './actor-contract.mjs';
 import {actorFrameTicks,publishedActorMotionChoices} from './actor-workspace-ui.mjs';
 import {createImageFramePresenter} from './animation-frame-player.mjs';
 
 const motionKeys=new Set(['idle','walk','run','attack','spirit_vision_on','spirit_vision_off']);
 const q=(path,projectId,extra={})=>path+'?'+new URLSearchParams({projectId,...extra});
+// Frame pixels are world pixels on the 1440 px reference map, not screen CSS pixels.
+export function assemblyFrameScale(width,height,percent=100){
+ if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1)return null;
+ return {height:((height/1440)*percent)+'%',aspect:width+' / '+height};
+}
 export function assemblyFacing(x,y,fallback='s'){
  return (y<0?'n':y>0?'s':'')+(x<0?'w':x>0?'e':'')||fallback;
 }
@@ -19,8 +24,9 @@ export function assemblyPlayerClips(actor,workspace,variant='quarter'){
   for(const direction of lane?.directions??[]){
    const p=direction.clip?.preview;
    if(!p?.urls.length||direction.clip.direction!==direction.direction)continue;
-   const fps=Number.isFinite(p.fps)&&p.fps>0?Math.min(p.fps,60):24;
-   clips.set(key+':'+direction.direction,{fps,urls:actorFrameTicks(p.urls.length,group.framePercent).map(i=>p.urls[i])});
+   const urls=actorFrameTicks(p.urls.length,group.framePercent).map(i=>p.urls[i]);
+   const fps=urls.length*1000/group.durationMs;
+   clips.set(key+':'+direction.direction,{fps,urls});
   }
  }
  return (motion,direction)=>{
@@ -51,7 +57,7 @@ export async function readAssemblyPlayer({story,request,projectId,signal}){
  const clip=assemblyPlayerClips(actor,workspace);
  const directions=['n','ne','e','se','s','sw','w','nw'];
  const missing=['walk','run','attack','spirit_vision_on'].flatMap(m=>directions.filter(d=>!clip(m,d)).map(d=>m+':'+d));
- return {name:actor.settings.name,clip,missing};
+ return {name:actor.settings.name,movement:actor.settings.movement??actorDefaultMovement,displayScalePercent:actor.settings.displayScalePercent??100,clip,missing};
 }
 
 // Keep one decode in flight, and retain the last good image while changing pose.
@@ -78,6 +84,12 @@ export function mountAssemblyActorFrames(marker,{player,signal,requestFrame,canc
     return;
    }
    delete marker.dataset.frameError;
+   const painted=images.find(img=>img.dataset.presented==='true');
+   const size=assemblyFrameScale(painted?.naturalWidth,painted?.naturalHeight,player.displayScalePercent);
+   if(size){
+    marker.style.setProperty('--actor-canvas-height',size.height);
+    marker.style.setProperty('--actor-canvas-aspect',size.aspect);
+   }
    shown=url;marker.dataset.animationReady='true';
   }
   // One-shots start at frame zero and show the last pose before returning.
@@ -85,7 +97,7 @@ export function mountAssemblyActorFrames(marker,{player,signal,requestFrame,canc
   p.until??=at+1000/p.clip.fps;
   if(at>=p.until){
    if(index+1===p.clip.urls.length&&p.once){plan=null;p.done?.();return;}
-   p.index=(index+1)%p.clip.urls.length;p.until=at+1000/p.clip.fps;
+   p.index=(index+1)%p.clip.urls.length;p.until+=1000/p.clip.fps;
   }
   if(p.clip.urls.length>1||p.once)schedule();
  }
