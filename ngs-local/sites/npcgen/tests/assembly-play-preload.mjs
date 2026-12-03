@@ -1,3 +1,4 @@
+import {retryAssemblyRead} from '../build/assembly-play-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -68,4 +69,17 @@ test('strict byte length and memory bound keep incomplete content out of play',a
  await assert.rejects(build('total').readPlaybackMedia({config,active:{},projectId}),/TOO_LARGE/u);
  await assert.rejects(build('size').readPlaybackMedia({active:{outro:{clips:[{sequenceId:clipId}],bgm}},projectId}),/ASSET_SIZE/u);
  assert.equal(config.regions[0].src,p);
+});
+
+test('published playback retries temporary read errors but not authorization or permanent pins',async()=>{
+ let attempts=0;
+ const signal=new AbortController().signal;
+ const payload=await retryAssemblyRead(async()=>{
+  if(++attempts<2)throw Object.assign(Error('temporary'),{status:503});
+  return {backgrounds:[]};
+ },{signal,delays:[0]});
+ assert.equal(attempts,2);assert.deepEqual(payload,{backgrounds:[]});
+ const denied=Object.assign(Error('denied'),{status:403});
+ await assert.rejects(retryAssemblyRead(async()=>{attempts++;throw denied;},{signal,delays:[0]}),error=>error===denied);
+ assert.equal(attempts,3);
 });
