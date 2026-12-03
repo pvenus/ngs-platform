@@ -12,6 +12,7 @@ export const validCinematicUpscale=p=>exact(p,['schemaVersion','projectId','sequ
 export const cinematicSequenceSchema='ngs.cinematic-sequence-generate.v1';
 export const cinematicSequenceNamedSchema='ngs.cinematic-sequence-generate.v4';
 const native81Schema='ngs.cinematic-sequence-generate.v3';
+export const validCinematicSeed=v=>Number.isSafeInteger(v)&&v>=0&&v<2**48;
 const settings=v=>[16,24].includes(v?.fps)&&[4,8,12,16,20].includes(v?.steps)&&Number.isInteger(v?.frameCount)&&v.frameCount>=17&&v.frameCount<=81&&(v.frameCount-1)%4===0;
 const legacyNamedSchema='ngs.cinematic-sequence-generate.v2';
 export const nativeCinematicPlayback=count=>({durationFrames:count,speedCurve:[{frame:0,rate:1}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]});
@@ -23,9 +24,10 @@ export const isBackgroundQhd=(width,height)=>width===backgroundQhdWidth&&height=
 export const sequenceFrameByteLimit=sequence=>sequence?.group&&(sequence.upscale?.finalGeometry||sequence.upscale?.sourceSequenceId)?backgroundQhdPngLimit:cinematicSequenceFrameLimit;
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 export function validCinematicSequencePayload(p){
- const custom=p?.schemaVersion===cinematicSequenceNamedSchema;
+ const custom=p?.schemaVersion===cinematicSequenceNamedSchema,seeded=Object.hasOwn(p??{},'seed');
+ if(seeded&&(!custom||!validCinematicSeed(p.seed)))return false;
  if(custom||[legacyNamedSchema,native81Schema].includes(p?.schemaVersion))
-  return exact(p,['schemaVersion','projectId','sourceSha256','motionPrompt','title',...(custom?['fps','steps','frameCount']:[])])&&(!custom||settings(p))&&p.projectId==='binari'&&
+  return exact(p,['schemaVersion','projectId','sourceSha256','motionPrompt','title',...(custom?['fps','steps','frameCount',...(seeded?['seed']:[])]:[])])&&(!custom||settings(p))&&p.projectId==='binari'&&
    cinematicHash(p.sourceSha256)&&cinematicMotion(p.motionPrompt)&&boundedText(p.title,480,120);
  return exact(p,['schemaVersion','projectId','sourceSha256','motionPrompt','playback'])&&p.schemaVersion===cinematicSequenceSchema&&
   p.projectId==='binari'&&cinematicHash(p.sourceSha256)&&cinematicMotion(p.motionPrompt)&&validCinematicPlayback(p.playback);
@@ -36,6 +38,11 @@ export function validCinematicSequenceResult(m){
  if(grouped)fields.push('group');
  if(Object.hasOwn(m??{},'title')){if(grouped||!boundedText(m.title,480,120))return false;fields.push('title');}
  if(upscale)fields.push('upscale');
+ if(Object.hasOwn(m??{},'generation')){
+  const g=m.generation;
+  if(grouped||upscale||!m.title||!exact(g,['motionPrompt','seed','steps'])||!cinematicMotion(g.motionPrompt)||!validCinematicSeed(g.seed)||![4,8,12,16,20].includes(g.steps))return false;
+  fields.push('generation');
+ }
  const baseSize=n=>Number.isInteger(n)&&n>=128&&n<=512&&n%32===0;
  const u=m?.upscale;
  const compact=grouped&&m.playback?.durationFrames===84&&m.playback?.speedCurve?.[0]?.rate===1/6;

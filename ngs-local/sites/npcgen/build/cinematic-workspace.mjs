@@ -68,18 +68,29 @@ async function archivedSequences(p,catalog){
 }
 const validSequenceLocation=(m,id,location)=>validCinematicSequenceResult(m)&&m.officialRequestId===id&&
  (location.source===null||location.source===m.sourceSha256&&Boolean(m.group)===(location.kind==='background'));
-async function getSequence(p,id,{timeline=true,catalog}={}){
+async function getSequence(p,id,{timeline=true,includeGeneration=false,catalog}={}){
  if((await archivedSequences(p,catalog)).has(id))return null;
  const location=await resultRoot(p,'sequences',id,catalog);
  if(!location)return null;
  const root=location.root+'/'+id;
- const m=await readReplicaObject(p,root+'/manifest.json',nativeMetadataLimit);
- if(!m)return null;
+ const manifest=await p.readBytes(root+'/manifest.json',nativeMetadataLimit);
+ if(!manifest)return null;
+ let m;try{m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(manifest));}catch{throw replicaUnavailable();}
  if(!validSequenceLocation(m,id,location))throw replicaUnavailable();
  if(!timeline)return {sequence:m,revision:0,playback:m.playback};
  const state=await readReplicaObject(p,root+'/timeline.json',nativeMetadataLimit);
  if(state!==null&&(!validCinematicPlaybackState(state)||state.sequenceId!==id))throw replicaUnavailable();
- return {sequence:m,revision:state?.revision??0,playback:state?.playback??m.playback};
+ let generation;
+ if(includeGeneration&&!m.group&&!m.upscale&&m.title){
+  const data=await readReplicaObject(p,root+'/generation.json',8192);
+  if(data!==null){
+   const merged={...m,generation:data.generation};
+   if(Object.keys(data).sort().join(',')!=='generation,manifestSha256'||
+     data.manifestSha256!==await hashReplicaBytes(manifest)||!validCinematicSequenceResult(merged))throw replicaUnavailable();
+   generation=data.generation;
+  }
+ }
+ return {sequence:m,revision:state?.revision??0,playback:state?.playback??m.playback,...(generation?{generation}:{})};
 }
 async function admitCinematicSourceReferences(storage,projectId,refs,authorize){
  if(refs.characters.length&&await authorize(projectId,'npcs')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
@@ -186,7 +197,7 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
  if(!p)throw replicaUnavailable();
  const catalog=await readCinematicFolderCatalog(p);
  if(sequenceId!==null){
-  const state=await getSequence(p,sequenceId,{timeline:frame===null,catalog});
+  const state=await getSequence(p,sequenceId,{timeline:frame===null,includeGeneration:frame===null&&pin===null,catalog});
   if(!state)throw missing();
   if(pin!==null){
    const {root}=await resultRoot(p,'sequences',sequenceId,catalog);

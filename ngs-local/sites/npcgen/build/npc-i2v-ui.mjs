@@ -6,6 +6,24 @@ import {npcI2vType,npcI2vSchema,npcI2vDirections,npcI2vSource,npcI2vFps,npcI2vSt
 export function randomNpcI2vSeed(crypto=globalThis.crypto){
  return Array.from(crypto.getRandomValues(new Uint8Array(6))).reduce((seed,b)=>seed*256+b,0);
 }
+export function makeI2vSeedInput(create,previous){
+ const seed=create('input');
+ let next=randomNpcI2vSeed();
+ if(next===previous)next=(next+1)%(npcI2vSeedMax+1);
+ seed.type='number';seed.min='0';seed.max=String(npcI2vSeedMax);seed.step='1';seed.required=true;seed.value=String(next);
+ return {seed,next};
+}
+export function i2vGenerationInfo(doc,{referenceLabel,referenceUrl,referenceField='레퍼런스',seed,fps,steps,frameCount,motionPrompt}){
+ const node=(tag,cls,text)=>{const el=doc.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
+ const info=node('section','npc-i2v-preview-info'),source=node('div','npc-i2v-preview-source'),fields=node('dl');
+ if(referenceUrl){const image=node('img');image.src=referenceUrl;image.alt=referenceLabel;source.append(image);}
+ for(const [label,value] of [[referenceField,referenceLabel],['시드',seed],['FPS',fps===undefined?undefined:fps+'fps'],['스텝',steps],['프레임',frameCount]]){
+  fields.append(node('dt','',label),node('dd','',value==null?'기록 없음':String(value)));
+ }
+ source.append(fields);
+ info.append(source,node('h3','','프롬프트'),node('p','npc-i2v-prompt',motionPrompt??'기록 없음'));
+ return info;
+}
 // Shared FPS, frame slider and step controls. Only NPC derives its initial count from FPS.
 export function makeI2vTuning(create,{fps:initialFps=16,steps:initialSteps=4,frameCount=17,followFps=false}={}){
  const fps=create('select'),steps=create('select'),frames=create('input'),display=create('output');
@@ -77,14 +95,8 @@ export function openNpcI2vPreview(panel,item,portrait,trigger,onDuplicate){
  }
  actions.append(close);header.append(node('h2','',item.name),actions);
  const video=clipVideo(node,item);video.className='npc-i2v-preview-video';
- const info=node('section','npc-i2v-preview-info'),source=node('div','npc-i2v-preview-source');
- if(portrait?.url){const image=node('img');image.src=portrait.url;image.alt=portraitDescription(item);source.append(image);}
- const fields=node('dl');
- fields.append(node('dt','','포트레이트'),node('dd','',portraitDescription(item)),
-  node('dt','','시드'),node('dd','',Number.isSafeInteger(item.seed)?String(item.seed):'기록 없음'),
-  node('dt','','FPS'),node('dd','',(item.fps??16)+'fps'),node('dt','','스텝'),node('dd','',String(item.steps??4)),node('dt','','프레임'),node('dd','',String(item.frameCount??((item.fps??16)+1))));
- source.append(fields);
- info.append(source,node('h3','','프롬프트'),node('p','npc-i2v-prompt',item.motionPrompt??''));
+ const info=i2vGenerationInfo(doc,{referenceField:'포트레이트',referenceLabel:portraitDescription(item),referenceUrl:portrait?.url,seed:item.seed,
+  fps:item.fps??16,steps:item.steps??4,frameCount:item.frameCount??((item.fps??16)+1),motionPrompt:item.motionPrompt});
  dialog.append(header,video,info);panel.append(dialog);
  dialog.addEventListener('close',()=>{releaseClip(video);dialog.remove();if(!duplicating&&trigger?.isConnected)trigger.focus();},{once:true});
  dialog.showModal();close.focus();
@@ -162,10 +174,8 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove,onStatus=()
   if(modal||!intake)return;
   modal=node('dialog','npc-one-stop-dialog');modal.setAttribute('aria-label','I2V 애니메이션 생성');
   const heading=node('h2','','I2V 애니메이션 생성'),form=node('form');
-  const name=node('input'),source=node('select'),variant=node('select'),dir=node('select'),prompt=node('textarea'),seed=node('input');
-  let next=randomNpcI2vSeed();
-  if(next===lastSeed)next=(next+1)%(npcI2vSeedMax+1);
-  lastSeed=next;seed.type='number';seed.min='0';seed.max=String(npcI2vSeedMax);seed.step='1';seed.required=true;seed.value=String(next);
+  const name=node('input'),source=node('select'),variant=node('select'),dir=node('select'),prompt=node('textarea');
+  const {seed,next}=makeI2vSeedInput(tag=>node(tag),lastSeed);lastSeed=next;
   name.maxLength=90;name.required=true;source.required=true;variant.required=true;dir.required=true;prompt.required=true;prompt.maxLength=1000;prompt.rows=7;
   const option=(label,value='')=>{const o=node('option','',label);o.value=value;return o;};
   const tuning=makeI2vTuning((tag,text)=>node(tag,'',text),{followFps:true});

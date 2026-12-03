@@ -186,7 +186,7 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
 }
 
 /** A native-frame loop with a dimension-preserving, keyboard-accessible inspector. */
-export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,signal}){
+export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,signal,decorateInspector}){
  const d=parent.ownerDocument,make=(tag,cls,text)=>{const n=d.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
  const trigger=make('button','cinematic-preview-trigger');trigger.type='button';trigger.disabled=true;
  trigger.setAttribute('aria-label','원본 크기 애니메이션 보기');trigger.setAttribute('aria-haspopup','dialog');
@@ -238,7 +238,8 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
   const range=make('input','cinematic-frame-progress');range.type='range';range.min='1';range.max=String(frames.length);range.step='1';
   range.setAttribute('aria-label','재생 프레임');
   const close=make('button','prop-control category-roster-icon cinematic-frame-close','×');close.type='button';close.setAttribute('aria-label','닫기');
-  dialog.append(count,viewport,controls,close);controls.append(toggle,range);parent.append(dialog);
+  dialog.append(count,viewport,controls,close);controls.append(toggle,range);
+  const focusOverride=decorateInspector?.(dialog,trigger);parent.append(dialog);
   inspector={dialog,count,range,ctx:frame.getContext('2d',{alpha:false})};
   toggleIcon(toggle,true);paint();
   toggle.addEventListener('click',()=>{
@@ -249,7 +250,7 @@ export async function mountNativeCinematicPreview(parent,{manifest,frameUrl,sign
   close.addEventListener('click',()=>dialog.close(),{signal});
   dialog.addEventListener('close',()=>{
    dialog.remove();inspector=null;
-   if(!signal.aborted){paint();play();trigger.focus();}
+   if(!signal.aborted){paint();play();if(!focusOverride?.())trigger.focus();}
   },{once:true});
   dialog.showModal();
  }
