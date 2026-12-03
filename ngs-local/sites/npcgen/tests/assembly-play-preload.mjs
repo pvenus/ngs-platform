@@ -120,7 +120,7 @@ test('each retry pass reads only the previous pass failures, stops on success, a
  assert.equal(tries,6,'initial read plus five retry passes');
 });
 
-test('a missing optional dialogue portrait cannot block a replay or hide authorization errors',async()=>{
+test('published play identifies the missing required dialogue portrait without hiding authorization errors',async()=>{
  const npcId='npc.gyeol',actorId=id('e'),storyId=id('f');
  const story={schemaVersion:'ngs.story-metadata.v1',projectId,storyId,officialRequestId:storyId,revision:1,title:'굿판',intent:'연출',
   script:{roles:[{id:'gyeol',label:'결',description:'수호령'}],beats:[{id:'line',kind:'dialogue',roleId:'gyeol',text:'아저씨.',direction:'낮게 말한다.'}]},
@@ -136,8 +136,33 @@ test('a missing optional dialogue portrait cannot block a replay or hide authori
    throw Object.assign(Error('portrait error'),{status});
   },fetchMedia:async url=>{voices.push(url);return body(69,'audio/wav');},makeUrl:()=> 'blob:voice'});
   const play=loader.readPlaybackMedia({active,story,projectId});
-  if(status===404)await play;else await assert.rejects(play,{status:403});
+  if(status===404)await assert.rejects(play,{message:'ASSEMBLY_DIALOGUE_PORTRAIT_MISSING',actorName:'결'});else await assert.rejects(play,{status:403});
  }
- assert.equal(voices.length,2);
- assert.ok(voices.every(v=>v.startsWith('/api/audio-workspace?')));
+ assert.equal(voices.length,0);
+});
+
+test('a replay reuses verified immutable files but refreshes manifests and drops cached files on revision change',async()=>{
+ const {createAssemblyReplayMedia}=await import('../build/assembly-play-preload.mjs');
+ const revoked=[],replay=createAssemblyReplayMedia(url=>revoked.push(url));
+ const unpinned='/api/background-workspace?projectId=binari&image=not-pinned';
+ const reqs=[],downloads=[];let serial=0;
+ async function once(revision){
+  const controller=new AbortController();
+  const loader=createAssemblyPlayPreload({signal:controller.signal,retainedMedia:replay.select(revision),
+   request:async url=>{reqs.push(url);return result();},
+   fetchMedia:async url=>{downloads.push(url);return body();},
+   makeUrl:()=> 'blob:'+ ++serial,revokeUrl:url=>revoked.push(url)});
+  const cfg={regions:[{src:p},{src:unpinned}]};
+  await loader.readPlaybackMedia({active:{outro:{clips:[{sequenceId:clipId}],bgm}},projectId,config:cfg});
+  const src=cfg.regions[0].src;controller.abort();return src;
+ }
+ const first=await once('r1');
+ const firstCount=downloads.length;
+ const second=await once('r1');
+ assert.equal(second,first);assert.equal(downloads.length,firstCount+1);
+ assert.equal(reqs.length,2);assert.deepEqual(downloads.slice(firstCount),[unpinned.replace('?projectId=binari&image=not-pinned','?image=not-pinned&projectId=binari')]);
+ assert.ok(!revoked.includes(first));assert.ok(revoked.length===2);
+ assert.notEqual(await once('r2'),first);
+ assert.ok(revoked.includes(first));replay.dispose();
+ assert.equal(revoked.length,serial);
 });

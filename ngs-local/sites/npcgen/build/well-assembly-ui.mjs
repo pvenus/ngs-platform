@@ -1,4 +1,4 @@
-import {createAssemblyPlayPreload,retryAssemblyRead} from './assembly-play-preload.mjs';
+import {createAssemblyPlayPreload,retryAssemblyRead,createAssemblyReplayMedia} from './assembly-play-preload.mjs';
 import {offeringCueSettled} from './assembly-offering-bowl.mjs';
 import {createAssemblySceneState} from './assembly-scene-state.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -217,6 +217,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  let drafts,previous;try{drafts=JSON.parse(sessionStorage.getItem(draftKey)??'null');previous=JSON.parse(sessionStorage.getItem('ngs:well-rehearsal:v1:'+projectId)??'null');}catch{}
  if(!drafts||typeof drafts!=='object'||Array.isArray(drafts))drafts={};
  let boundStory=null,map,mapMissing=false,run,generation=0,busy=false,instances=[],selected=null,removing=null;
+ const replayMedia=createAssemblyReplayMedia();
  const overlays=new Map(),pins=new Map(),spriteViews=new Map(),artCache=new Map();let dragging=null;
  const lastMap=(()=>{try{return sessionStorage.getItem(stateKey+projectId+':active');}catch{return null;}})();
  mapSelect.append(option('','맵 선택'),...maps.map(x=>option(x.mapId,x.title)));
@@ -787,7 +788,9 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    if(signal.aborted)return;
    run=new AbortController();
    const life=AbortSignal.any([signal,run.signal]);
-   const preload=onPlayLoading?createAssemblyPlayPreload({request,signal:life,onProgress:onPlayLoading}):null;
+   const cacheScope=JSON.stringify([active.officialRequestId,latest.officialRequestId,latest.revision,original?.id??null]);
+   const preload=onPlayLoading?createAssemblyPlayPreload({request,signal:life,onProgress:onPlayLoading,
+    retainedMedia:replayMedia.select(cacheScope)}):null;
    const playRequest=preload?.request??request,assetUrl=preload?.assetUrl;
    const [{prepareAssemblyStoryRun,mountAssemblyBgm,assemblyStoryFinished},{readAssemblyPlayer}]=await Promise.all([import('./assembly-story-play.mjs'),import('./assembly-actor-frames.mjs')]);
    const outro=active.outro;
@@ -926,7 +929,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    }
    if(assemblyStoryFinished(active.storyFlow,checkpoint.story))finishStage();
    const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
-  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message==='ASSEMBLY_INPUT_UNAVAILABLE'?e.stage+'을(를) 다시 조회했지만 읽지 못했어요'+(e.status?' (HTTP '+e.status+')':'')+'.':e.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE'?'재생 리소스가 커서 한 번에 메모리에 올리지 못했어요. 조립본의 연결 리소스를 확인해 주세요.':e.message.startsWith('ASSEMBLY_PRELOAD_')?'플레이 파일을 모두 받지 못했어요. 게시본의 연결 또는 네트워크를 확인하고 다시 시작해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
+  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_DIALOGUE_PORTRAIT_MISSING'?((e.actorName||'등장인물')+'의 필수 대표 포트레이트를 찾을 수 없어요. 스토리에 연결한 Actor와 NPC 게시 상태를 확인해 주세요.'):e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message==='ASSEMBLY_INPUT_UNAVAILABLE'?e.stage+'을(를) 다시 조회했지만 읽지 못했어요'+(e.status?' (HTTP '+e.status+')':'')+'.':e.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE'?'재생 리소스가 커서 한 번에 메모리에 올리지 못했어요. 조립본의 연결 리소스를 확인해 주세요.':e.message.startsWith('ASSEMBLY_PRELOAD_')?'플레이 파일을 모두 받지 못했어요. 게시본의 연결 또는 네트워크를 확인하고 다시 시작해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
   finally{if(!signal.aborted){onPlayLoading?.(null);busy=false;refresh();}}
  }
  playMain.addEventListener('click',async()=>{
@@ -945,6 +948,6 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   }
   if(active&&!signal.aborted)void playWith(active);
  },{signal});
- signal.addEventListener('abort',()=>{if(removeDialog.open)removeDialog.close();cancelDrag();stopPlay();},{once:true});
+ signal.addEventListener('abort',()=>{if(removeDialog.open)removeDialog.close();cancelDrag();stopPlay();replayMedia.dispose();},{once:true});
  await readMap();
 }

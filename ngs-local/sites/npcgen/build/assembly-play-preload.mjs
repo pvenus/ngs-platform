@@ -14,6 +14,25 @@ const key=url=>{
  return entry.pathname+entry.search;
 };
 
+function pinnedMedia(id){
+ const url=new URL(id,'https://ngs.invalid'),q=url.searchParams;
+ const hash=/^[0-9a-f]{64}$/u;
+ return ['sha256','image','medium','mediumSha256'].some(k=>hash.test(q.get(k)??''))||
+  url.pathname==='/api/cinematic-workspace'&&q.has('frame')&&/^request\.official\.[0-9a-f]{64}$/u.test(q.get('sequence')??'');
+}
+export function createAssemblyReplayMedia(revokeUrl=url=>URL.revokeObjectURL(url)){
+ let scope=null,files=new Map();
+ return {
+  select(next){
+   if(scope===next)return files;
+   for(const f of files.values())revokeUrl(f.url);
+   scope=next;files=new Map();
+   return files;
+  },
+  dispose(){this.select(null);}
+ };
+}
+
 const retryableReadStatus=new Set([502,503,504]);
 function retryDelay(ms,signal){
  return new Promise((resolve,reject)=>{
@@ -49,15 +68,15 @@ export function activeAssemblyBeats(story,flow){
 // Keep compressed media as per-play Blob URLs. Rendering consumes these URLs
 // instead of asking a service, but decoded canvases still only keep active cuts.
 export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetchMedia=fetch,
- makeUrl=b=>URL.createObjectURL(b),revokeUrl=u=>URL.revokeObjectURL(u),parallel=3,maxBytes=768*1024*1024,mediaRetryDelays=[750,2200,4800,8500,12000]}){
+ makeUrl=b=>URL.createObjectURL(b),revokeUrl=u=>URL.revokeObjectURL(u),retainedMedia,parallel=3,maxBytes=768*1024*1024,mediaRetryDelays=[750,2200,4800,8500,12000]}){
  if(!Number.isSafeInteger(parallel)||parallel<1||parallel>8)throw Error('ASSEMBLY_PRELOAD_PARALLEL_INVALID');
  const own=new AbortController(),life=AbortSignal.any([own.signal,signal]);
- const json=new Map(),media=new Map(),blobs=new Map();
+ const json=new Map(),media=new Map(),blobs=new Map(),sizes=new Map();
  let size=0,completed=0,downloaded=0,released=false,last=0,retryRound=0,retryCount=0,cooldownUntil=0;
  function dispose(){
   if(released)return;
-  released=true;own.abort();for(const address of blobs.values())revokeUrl(address);
-  blobs.clear();json.clear();media.clear();
+  released=true;own.abort();for(const [id,address] of blobs)if(retainedMedia?.get(id)?.url!==address)revokeUrl(address);
+  blobs.clear();sizes.clear();json.clear();media.clear();
  }
  signal.addEventListener('abort',dispose,{once:true});
  if(signal.aborted)dispose();
@@ -112,7 +131,7 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
    }else add(new Uint8Array(await response.arrayBuffer()));
    life.throwIfAborted();
    if(!received||expected!==null&&received!==expected)throw Error('ASSEMBLY_PRELOAD_ASSET_SIZE');
-   blobs.set(id,makeUrl(new Blob(pieces,{type:mime})));completed++;report('media');
+   blobs.set(id,makeUrl(new Blob(pieces,{type:mime})));sizes.set(id,received);completed++;report('media');
   }catch(error){
    size-=received;downloaded-=received;
    throw error;
@@ -176,16 +195,21 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
   if(beats.length){
    const {actors}=await read(q(actorPath,projectId));
    const roles=new Set(beats.filter(b=>b.kind==='dialogue').map(b=>b.roleId));roles.add('gyeol');
-   const used=new Set(story.bindings.actors.filter(b=>roles.has(b.roleId)).map(b=>b.actorId));
-   await Promise.all([...new Set((actors??[]).filter(a=>used.has(a.actorId)).map(a=>a.settings.npcId))].map(async id=>{
-    try{
-     const result=await read(q('/api/npc-workspace',projectId,{npcId:id}));
-     register(storyPortrait(result,projectId,id));
-    }catch(error){
-     // Dialogue portraits are optional presentation. The Story and Actor pins,
-     // playable actor, TTS and every registered media file remain mandatory.
-     if(error?.status!==404)throw error;
-    }
+   const missingPortrait=(name,cause)=>Object.assign(Error('ASSEMBLY_DIALOGUE_PORTRAIT_MISSING',{cause}),{actorName:name});
+   const cast=new Map((actors??[]).map(actor=>[actor.actorId,actor])),required=new Map();
+   for(const binding of story.bindings.actors)if(roles.has(binding.roleId)){
+    const name=story.script.roles.find(r=>r.id===binding.roleId)?.label??binding.roleId;
+    const id=cast.get(binding.actorId)?.settings?.npcId;
+    if(!id)throw missingPortrait(name);
+    required.set(id,name);
+   }
+   await Promise.all([...required].map(async([id,name])=>{
+    let result;
+    try{result=await read(q('/api/npc-workspace',projectId,{npcId:id}));}
+    catch(error){if(error?.status===404)throw missingPortrait(name,error);throw error;}
+    const portrait=storyPortrait(result,projectId,id);
+    if(!portrait)throw missingPortrait(name);
+    register(portrait);
    }));
    for(const b of beats)if(b.kind==='dialogue'&&b.voice)audio({id:b.voice.voiceId,sha256:b.voice.sha256},'tts');
   }
@@ -209,10 +233,26 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
     for(const frame of seq.frames)register(q('/api/cinematic-workspace',projectId,{sequence:id,frame:frame.index}),frame.bytes);
    }
   }));
-  let pending=[...media],lastError;
+  let lastError;
+  let pending=[...media];
   const delays=mediaRetryDelays.slice(0,5);
   report('media',true);
   try{
+   // Reuse only already verified, immutable media on the same published assembly
+   // and map. Requests and the manifest registry above are refreshed every run.
+   if(retainedMedia){
+    for(const [id,entry] of retainedMedia)if(!media.has(id)||(media.get(id)!==null&&media.get(id)!==entry.bytes)){
+     revokeUrl(entry.url);retainedMedia.delete(id);
+    }
+    pending=pending.filter(([id,wanted])=>{
+    const entry=retainedMedia.get(id);
+    if(!entry||!pinnedMedia(id)||(wanted!==null&&wanted!==entry.bytes))return true;
+    size+=entry.bytes;
+    if(size>maxBytes)throw Error('ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE');
+    sizes.set(id,entry.bytes);blobs.set(id,entry.url);completed++;
+    return false;
+    });
+   }
    for(let round=0;pending.length;round++){
     if(round){
      if(round>delays.length)throw lastError;
@@ -237,6 +277,12 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
    }
    life.throwIfAborted();
    for(const apply of updates)apply();
+   if(retainedMedia){
+    for(const [id,entry] of retainedMedia)if(blobs.get(id)!==entry.url){
+     revokeUrl(entry.url);retainedMedia.delete(id);
+    }
+    for(const [id,url] of blobs)if(pinnedMedia(id))retainedMedia.set(id,{url,bytes:sizes.get(id)});
+   }
    report('media',true);
   }catch(error){dispose();throw error;}
  }
