@@ -828,3 +828,50 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .actor-detail-media .actor-frame-preview[hidden],.actor-detail-media button[hidden]{display:none}
 .actor-detail-media audio{width:min(100%,30rem)}
 .actor-detail-media [aria-pressed=true]{outline:2px solid currentColor;outline-offset:-3px}
+.assembly-story-stage{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:clamp(17rem,44vw,33rem);padding:clamp(.65rem,2vw,1.2rem);border-radius:.75rem;overflow:hidden;background:#262019 center/cover no-repeat;color:#fff7e9}
+.assembly-story-stage [hidden],.assembly-story-stage[hidden]{display:none!important}
+.assembly-story-cinema{position:absolute;inset:0;display:grid;place-items:center;background:#171411}
+.assembly-story-cinema canvas,.assembly-story-cinema video{width:100%;height:100%;object-fit:contain}
+.assembly-story-dialogue{z-index:1;display:flex;align-items:center;gap:.85rem;background:#181710eb;padding:.8rem 1rem;min-height:5rem;border:1px solid #c8ac79;border-radius:.55rem}
+.assembly-story-dialogue img{width:clamp(3.25rem,13vw,7rem);height:clamp(4rem,15vw,8rem);object-fit:contain}
+.assembly-story-dialogue strong{color:#f6d6a3}.assembly-story-dialogue p{margin:.4rem 0 0;white-space:pre-wrap;line-height:1.52}
+.assembly-story-dialogue audio{max-width:100%}
+.assembly-story-overlay-stage{min-height:0;background:transparent!important;padding:0}
+.assembly-story-overlay-stage .assembly-story-cinema:not([hidden]){position:relative;aspect-ratio:2/1;width:100%;max-height:75vh;border-radius:.65rem;overflow:hidden}
+.assembly-story-overlay .prop-actions{justify-content:flex-end}
+.assembly-story-overlay .meta{color:#fff7e9;text-shadow:0 1px 4px #000}
+.assembly-story-skip{display:block;margin:.35rem 0 .35rem auto}
+/* Gameplay story lives in the fixed viewport, above the projected world. */
+.assembly-story-inline{position:absolute;inset:0;z-index:12000;display:flex;flex-direction:column;justify-content:flex-end;color:#fff7e9;padding:clamp(.4rem,1.5vw,.85rem);overflow:auto;box-sizing:border-box;background:linear-gradient(transparent 46%,#17120da0 100%)}
+.assembly-story-inline:has(.assembly-story-cinema:not([hidden])){background:#100e0c;padding:0}
+.assembly-story-inline .assembly-story-overlay-stage{position:static;overflow:visible}
+.assembly-story-inline .assembly-story-cinema:not([hidden]){position:absolute;inset:0;aspect-ratio:auto;max-height:none;border-radius:0}
+.assembly-story-inline:has(.assembly-story-cinema:not([hidden]))>section{height:100%}
+.assembly-story-inline .assembly-story-skip,.assembly-story-inline .prop-actions,.assembly-story-inline .meta{position:relative;z-index:2}
+.assembly-story-inline .prop-actions{position:absolute;right:1rem;bottom:.77rem}
+.assembly-story-inline .assembly-story-dialogue{padding-right:5.5rem}
+.assembly-story-inline:has(.assembly-story-cinema:not([hidden])) .meta{position:absolute;left:1rem;top:0}
+.assembly-story-inline .assembly-story-skip{position:absolute;right:.65rem;top:.25rem}
+.assembly-actor[data-animation-ready]{background:none;border:0;border-radius:0;box-shadow:none;width:auto;height:var(--actor-canvas-height,18.75%);aspect-ratio:var(--actor-canvas-aspect,16/9);transform:translate(-50%,-86%)}
+.assembly-actor[data-animation-ready]::after{display:none}
+.assembly-actor img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden}
+.assembly-actor img[data-presented=true]{visibility:visible}
+
+/* On play, give the game the workspace rather than squeezing it into the editor detail column. */
+.project-layout:has(.well-assembly-playing){grid-template-columns:minmax(0,1fr)}
+.project-layout:has(.well-assembly-playing)>.project-sidebar,
+.project-layout:has(.well-assembly-playing) .project-content-heading,
+.catalog-grid:has(.well-assembly-playing)>.catalog-list,
+.catalog-detail:has(.well-assembly-playing)>:not(:has(.well-assembly-playing)):not(.well-assembly-playing),
+.well-assembly-playing>:not(.well-assembly-stage):not([role=status]){display:none}
+.catalog-grid:has(.well-assembly-playing){grid-template-columns:minmax(0,1fr)}
+.catalog-detail:has(.well-assembly-playing){width:100%;box-sizing:border-box;padding:clamp(.5rem,2vw,1.2rem)}
+.catalog-detail .well-assembly-playing,.catalog-detail .well-assembly-playing>.well-assembly-stage,
+.catalog-detail .well-assembly-playing .well-demo,.catalog-detail .assembly-story-inline section{margin-top:0}
+.well-assembly-play-heading{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:.35rem}
+@media(max-width:520px){
+ .assembly-story-inline .prop-actions{right:.6rem;bottom:.5rem}
+ .assembly-story-inline .assembly-story-dialogue{min-height:0;gap:.4rem;padding:.4rem 4.25rem .4rem .4rem}
+ .assembly-story-inline .assembly-story-dialogue img{width:2.4rem;height:3rem}
+ .assembly-story-inline .assembly-story-dialogue p{font-size:.8rem;line-height:1.25}
+}

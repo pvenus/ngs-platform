@@ -103,11 +103,22 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   [...get('detail').querySelectorAll('button')].find(e=>e.textContent==='메타 수정').click();
   check(await wait(()=>document.querySelector('dialog.actor-editor[open]')),'Actor edit popup not opened');
   const edit=document.querySelector('dialog.actor-editor[open]');edit.querySelector('textarea').value='메타만 변경';
+  const [walk,run]=edit.querySelectorAll('input[type=number]:not([data-actor-frame-percent]):not([data-actor-duration]):not([data-actor-display-scale])');
+  check(walk.value==='130'&&run.value==='230','legacy speed defaults not shown');
+  walk.value='100';run.value='90';
+  [...edit.querySelectorAll('button')].find(e=>e.textContent==='메타 수정 요청').click();
+  check(sent.length===1&&edit.open&&edit.textContent.includes('달리기는 걷기보다'),'invalid speed should not be submitted');
+  run.value='195';
+  const scale=edit.querySelector('[data-actor-display-scale]');check(scale.value==='100','default QHD scale not shown');scale.value='75';
+  const duration=edit.querySelector('[data-actor-duration]');
+  check(duration.value==='1000','default duration not shown');
+  duration.value='1350';duration.dispatchEvent(new Event('input'));
   [...edit.querySelectorAll('button')].find(e=>e.textContent==='메타 수정 요청').click();
   check(await wait(()=>sent.length===2&&!edit.open),'update not admitted');
   check(sent[1].requestType==='actor.update'&&sent[1].payload.actorId===actorId&&sent[1].payload.expectedRevision===2&&
    sent[1].payload.expectedOfficialRequestId===currentRequest&&sent[1].payload.characterNotes==='메타만 변경'&&
-   !('intent' in sent[1].payload),'update body not pinned or altered original intent');
+   !('intent' in sent[1].payload)&&sent[1].payload.settings.movement.walkSpeed===100&&
+   sent[1].payload.settings.movement.runSpeed===195&&sent[1].payload.settings.displayScalePercent===75&&sent[1].payload.settings.motions[0].durationMs===1350,'update body not pinned or altered original intent');
   const modify=get('tools').querySelector('[aria-label="목록 편집"]');
   check(!modify.disabled,'published Actor list modify is disabled');modify.click();
   const boxes=[...get('items').querySelectorAll('input[type=checkbox]')];

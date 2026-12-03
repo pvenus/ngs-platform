@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {storyPlayBeats,storyPortrait,isAssemblyPlaybackBeat} from '../build/assembly-story-play.mjs';
+const oid=c=>'request.official.'+c.repeat(64),sha='a'.repeat(64);
+const npc='npc.guardian';
+const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:oid('a'),officialRequestId:oid('a'),revision:1,
+ settings:{name:'결',npcId:npc,tts:null,motions:[]},intent:'요청',characterNotes:'메모'};
+const story={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:oid('b'),officialRequestId:oid('b'),revision:1,title:'굿판',intent:'연출',
+ script:{roles:[{id:'gyeol',label:'결',description:'수호령'}],beats:[
+  {id:'setup',kind:'direction',roleId:null,text:'',direction:'문을 본다.'},
+  {id:'line',kind:'dialogue',roleId:'gyeol',text:'아저씨.',direction:'낮게 말한다.'},
+  {id:'shot',kind:'cinematic',roleId:null,text:'',direction:'어둠이 다가온다.'}
+ ]},bindings:{actors:[{roleId:'gyeol',actorId:oid('a')}],cinematics:[{beatId:'shot',cinematicId:oid('c')}],tts:[{beatId:'line',voiceId:oid('d'),sha256:sha}]}};
+test('story play preserves original beat order and attaches only authoritative bindings',()=>{
+ const r=storyPlayBeats(story,[actor]);
+ assert.deepEqual(r.map(({id,kind})=>[id,kind]),[['setup','direction'],['line','dialogue'],['shot','cinematic']]);
+ assert.equal(r[1].actor,actor);assert.equal(r[1].label,'결');assert.equal(r[1].voice.voiceId,oid('d'));assert.equal(r[2].cinematicId,oid('c'));
+ assert.equal(r[0].voice,undefined);assert.equal(storyPlayBeats(story,[])[1].actor,undefined);
+ assert.equal(storyPlayBeats({...story,bindings:{...story.bindings,cinematics:[{beatId:'line',cinematicId:oid('d')}]}}).length,0);
+});
+test('dialogue uses only the published representative portrait of its bound NPC',()=>{
+ const url='/api/npc-workspace?projectId=binari&npcId='+npc+'&media=portrait&sha256='+sha;
+ const rep={posePreset:'representative',referenceType:'portrait',url};
+ assert.equal(storyPortrait({npc:{id:npc},portraits:[{...rep,posePreset:'combat'},rep]},'binari',npc),url);
+ for(const bad of [{...rep,referenceType:'pixel'},{...rep,url:url.replace('npc.guardian','npc.other')},{...rep,url:'https://example.com'+url}])
+  assert.equal(storyPortrait({npc:{id:npc},portraits:[bad]},'binari',npc),null);
+});
+
+test('one published play run orders arrivals and a real puzzle completion without restarting',async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const {validStoryFlow}=await import('../build/assembly-contract.mjs');
+ const flow={storyId:oid('b'),storyOfficialId:oid('b'),storyRevision:1,triggers:[
+  {id:'opening',kind:'region.enter',targetId:'yard',fromBeatId:'setup',toBeatId:'setup'},
+  {id:'near-well',kind:'area.enter',targetId:'well',area:{x:15,y:73,radius:8},fromBeatId:'line',toBeatId:'line'},
+  {id:'ritual',kind:'puzzle.completed',targetId:'water-bowl',fromBeatId:'shot',toBeatId:'shot'},
+ ]};
+ assert.equal(validStoryFlow(flow),true);
+ let done,played=[];
+ const run=createAssemblyStoryTriggerRun(flow,(t,end)=>{played.push(t.id);done=end;});
+ const move=(regionId,x=500,y=550)=>run.move({regionId,position:{x,y}});
+ move('threshold');assert.deepEqual(played,[]);
+ move('yard');assert.deepEqual(played,['opening']);
+ move('yard');assert.equal(played.length,1);done();
+ move('well',500,550);assert.equal(played.length,1);
+ move('well',150,730);assert.deepEqual(played,['opening','near-well']);done();
+ move('yard');run.completed('other');assert.equal(played.length,2);
+ run.completed('water-bowl');assert.deepEqual(played,['opening','near-well','ritual']);
+ done();run.completed('water-bowl');move('yard');assert.equal(played.length,3);
+ run.close();assert.equal(validStoryFlow({...flow,triggers:[flow.triggers[0],flow.triggers[0]]}),false);
+});
+
+test('gameplay never turns synopsis or missing cinematic direction into narration',()=>{
+ assert.deepEqual(storyPlayBeats(story,[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line','shot']);
+ assert.deepEqual(storyPlayBeats({...story,bindings:{...story.bindings,cinematics:[]}},[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line']);
+});
+
+test('gameplay BGM loops, pauses in a cut and resumes from the same position',async()=>{
+ const {mountAssemblyBgm}=await import('../build/assembly-story-play.mjs');
+ const {validAssemblyBgm}=await import('../build/assembly-contract.mjs');
+ const pin={id:oid('e'),sha256:sha};
+ assert.equal(validAssemblyBgm(pin),true);
+ assert.equal(validAssemblyBgm({id:'../../a',sha256:sha}),false);
+ const calls=[];
+ class Node extends EventTarget{
+  setAttribute(k,v){this[k]=v;} removeAttribute(k){delete this[k];}
+  append(...children){this.children=children;} remove(){this.removed=true;}
+ }
+ const scope=new AbortController(),host=new Node();
+ host.ownerDocument={createElement:()=>new Node()};
+ const audio=Object.assign(new Node(),{
+  paused:true,currentTime:12.75,
+  play(){this.paused=false;calls.push('play');return Promise.resolve();},
+  pause(){this.paused=true;calls.push('pause');},
+  load(){calls.push('release');},
+ });
+ const music=mountAssemblyBgm({pin,projectId:'binari',signal:scope.signal,host,createAudio:()=>audio});
+ assert.equal(audio.loop,true);
+ assert.match(audio.src,/^\/api\/audio-workspace\?projectId=binari&id=request\.official\./);
+ assert.deepEqual(calls,['play']);
+ music.setCinematic(true);music.setCinematic(true);assert.equal(audio.paused,true);
+ music.setCinematic(false);assert.equal(audio.paused,false);assert.equal(audio.currentTime,12.75);
+ host.children[0].dispatchEvent(new Event('click'));
+ music.setCinematic(true);music.setCinematic(false);assert.equal(audio.paused,true);
+ scope.abort();assert.ok(!audio.src);assert.equal(calls.at(-1),'release');
+});
