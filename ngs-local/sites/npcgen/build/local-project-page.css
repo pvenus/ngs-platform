@@ -913,3 +913,11 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .well-play-portal[data-open="false"]{opacity:.38;border-style:dashed;filter:grayscale(1)}
 
 .assembly-story-cinema>.assembly-cinematic-fade{position:absolute;inset:0;z-index:1;background:#000;pointer-events:none}
+
+/* The spirit layer inherits the same world transform as the unchanged pixel background. */
+.well-demo-map-bg.assembly-spirit-lens{z-index:-1}
+.assembly-spirit-lens[hidden]{display:none}
+.assembly-spirit-lens{
+ mask-image:radial-gradient(circle var(--spirit-lens-radius,0px) at var(--spirit-lens-x,50%) var(--spirit-lens-y,50%),#000 0 84%,transparent 100%);
+ pointer-events:none;
+}
