@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {accessSync,createReadStream} from 'node:fs';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
-import {execFile} from 'node:child_process';
+import {execFile,spawn} from 'node:child_process';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {createImageFramePresenter} from '../build/animation-frame-player.mjs';
 import {npcAnimationCatalogRows,npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
 
@@ -375,7 +376,7 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
  const controller=new AbortController(),out=document.querySelector('output');
  const check=(value,message)=>{if(!value)throw Error(message);};
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- const until=async predicate=>{for(let n=0;n<200;n++){if(predicate())return;await delay(10);}throw Error('timed out');};
+ const until=async (predicate,stage)=>{for(let n=0;n<500;n++){if(predicate())return;await delay(10);}throw Error('timed out: '+stage);};
  // Headless --dump-dom virtual time does not reliably present compositor frames.
  requestAnimationFrame=fn=>setTimeout(()=>fn(performance.now()),16);
  cancelAnimationFrame=clearTimeout;
@@ -391,10 +392,10 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   renderNpcAnimations(data,document.querySelector('main'),controller.signal,{percent:100,intervalMs:100},Promise.resolve([]),{single:true,named:true});
   check(!document.querySelector('#npc-animation-variant'),'named result still shows a redundant frame picker');
   const cell=document.querySelector('[data-direction=n]'),front=()=>cell.querySelector('img[data-presented=true]');
-  await until(()=>front());
+  await until(()=>front(),'initial frame decode');
   const playback=document.querySelector('.npc-animation-transport [aria-pressed]');
   if(playback.getAttribute('aria-pressed')==='false')playback.click();
-  await until(()=>held.length>0);
+  await until(()=>held.length>0,'next frame held');
   const before=front(),first=before.src;
   await delay(180);
   check(front()===before&&front().src===first&&getComputedStyle(before).visibility==='visible','front disappeared or changed during decoding');
@@ -402,7 +403,7 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   const back=cell.querySelector('img[data-presented=false]');
   check(back!==before&&back.src!==first&&getComputedStyle(back).visibility==='hidden','pending frame is visible');
   held.shift()();
-  await until(()=>front()===back&&cell.dataset.frameIndex!=='0');
+  await until(()=>front()===back&&cell.dataset.frameIndex!=='0','decoded frame committed');
   check(cell.querySelectorAll('img[data-presented=true]').length===1,'multiple frames are visible');
   out.textContent='PASS';
  }catch(error){out.textContent=error.message;}
@@ -418,9 +419,43 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
- const {stdout}=await promisify(execFile)(browser,['--headless','--disable-gpu','--disable-background-networking',
-  '--no-first-run','--user-data-dir='+profile,'--virtual-time-budget=4000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:20000});
- assert.match(stdout,/<output>PASS<\/output>/,stdout.match(/<output>.*?<\/output>/)?.[0]);
+
+ // Use a real elapsed clock: dump-dom can run virtual timeout loops to
+ // completion before Linux Chrome schedules an actual image decode.
+ const chrome=spawn(browser,['--headless','--disable-background-networking','--no-first-run',
+  '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,
+  'http://127.0.0.1:'+server.address().port+'/'],{stdio:'ignore'});
+ t.after(()=>{chrome.kill();});
+ let port;
+ for(let n=0;n<120&&!port;n++){
+  try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);}catch{}
+  if(!port)await sleep(50);
+ }
+ assert.ok(port,'Chrome debug port was not available');
+ const tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(5000)})).json();
+ const tab=tabs.find(x=>x.type==='page');
+ assert.ok(tab?.webSocketDebuggerUrl,'Chrome did not open the fixture page');
+ const socket=new WebSocket(tab.webSocketDebuggerUrl);
+ t.after(()=>socket.close());
+ await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Chrome debugger connection timed out')),5000);
+  socket.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
+  socket.addEventListener('error',()=>{clearTimeout(timer);reject(Error('Chrome debugger error'));},{once:true});
+ });
+ let result,id=0;
+ for(let attempts=0;attempts<150;attempts++){
+  const command=++id;
+  result=await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{socket.removeEventListener('message',receive);reject(Error('Chrome evaluation timed out'));},3000);
+   const receive=e=>{const data=JSON.parse(e.data);if(data.id!==command)return;clearTimeout(timer);socket.removeEventListener('message',receive);resolve(data.result?.result?.value);};
+   socket.addEventListener('message',receive);
+   socket.send(JSON.stringify({id:command,method:'Runtime.evaluate',params:{expression:"document.querySelector('output')?.textContent",returnByValue:true}}));
+  });
+  if(result&&result!=='pending')break;
+  await sleep(60);
+ }
+ assert.equal(result,'PASS',String(result));
+
 });
 
 test('NPC tabs render before metadata and I2V unloads old video on page and tab navigation',{skip:!browser},async t=>{
