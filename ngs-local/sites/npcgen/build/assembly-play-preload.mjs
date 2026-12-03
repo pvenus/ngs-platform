@@ -23,13 +23,14 @@ function retryDelay(ms,signal){
   signal?.addEventListener('abort',abort,{once:true});
  });
 }
-export async function retryAssemblyRead(read,{signal,delays=[180,450,900]}={}){
+export async function retryAssemblyRead(read,{signal,delays=[180,450,900],onRetry}={}){
  for(let attempt=0;;attempt++){
   signal?.throwIfAborted();
   try{return await read();}
   catch(error){
    signal?.throwIfAborted();
    if(!retryableReadStatus.has(error?.status)||attempt>=delays.length)throw error;
+   onRetry?.(delays[attempt],error);
    await retryDelay(delays[attempt],signal);
   }
  }
@@ -48,11 +49,11 @@ export function activeAssemblyBeats(story,flow){
 // Keep compressed media as per-play Blob URLs. Rendering consumes these URLs
 // instead of asking a service, but decoded canvases still only keep active cuts.
 export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetchMedia=fetch,
- makeUrl=b=>URL.createObjectURL(b),revokeUrl=u=>URL.revokeObjectURL(u),parallel=4,maxBytes=768*1024*1024}){
+ makeUrl=b=>URL.createObjectURL(b),revokeUrl=u=>URL.revokeObjectURL(u),parallel=3,maxBytes=768*1024*1024,mediaRetryDelays=[750,2200,6000,12000]}){
  if(!Number.isSafeInteger(parallel)||parallel<1||parallel>8)throw Error('ASSEMBLY_PRELOAD_PARALLEL_INVALID');
  const own=new AbortController(),life=AbortSignal.any([own.signal,signal]);
  const json=new Map(),media=new Map(),blobs=new Map();
- let size=0,completed=0,downloaded=0,released=false,last=0;
+ let size=0,completed=0,downloaded=0,released=false,last=0,cooldownUntil=0;
  function dispose(){
   if(released)return;
   released=true;own.abort();for(const address of blobs.values())revokeUrl(address);
@@ -87,13 +88,18 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
  };
  async function download(id,expected){
   const response=await retryAssemblyRead(async()=>{
+   while(cooldownUntil>Date.now())await retryDelay(cooldownUntil-Date.now(),life);
    const result=await fetchMedia(id,{signal:life,cache:'no-store',redirect:'error'});
    if(result.status!==200){
     void result.body?.cancel().catch(()=>{});
     throw Object.assign(Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE'),{status:result.status});
    }
    return result;
-  },{signal:life});
+  },{signal:life,delays:mediaRetryDelays,onRetry:delay=>{
+   // A replica outage affects other reads too. Hold the queue together and
+   // keep every Blob already loaded rather than restarting at the first file.
+   cooldownUntil=Math.max(cooldownUntil,Date.now()+delay);
+  }});
   const mime=response.headers.get('content-type')??'';
   if(!/^(?:image|audio|video)\//iu.test(mime))throw Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE');
   const pieces=[];

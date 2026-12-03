@@ -45,7 +45,7 @@ function max(iter){return Math.max(...iter);}
 
 test('a missing result or navigation abort leaves the old configuration intact and revokes temporary media',async()=>{
  const c=new AbortController(),revoked=[],config={regions:[{src:p},{src:'/api/background-workspace?image='+'e'.repeat(64)}]};
- const fail=createAssemblyPlayPreload({request:async()=>({}),signal:c.signal,parallel:1,
+ const fail=createAssemblyPlayPreload({request:async()=>({}),signal:c.signal,parallel:1,mediaRetryDelays:[0],
   fetchMedia:async u=>u.includes('e'.repeat(64))?new Response(null,{status:503}):body(),
   makeUrl:()=> 'blob:temporary',revokeUrl:u=>revoked.push(u)});
  await assert.rejects(fail.readPlaybackMedia({config,active:{},projectId}),{status:503});
@@ -82,4 +82,19 @@ test('published playback retries temporary read errors but not authorization or 
  const denied=Object.assign(Error('denied'),{status:403});
  await assert.rejects(retryAssemblyRead(async()=>{attempts++;throw denied;},{signal,delays:[0]}),error=>error===denied);
  assert.equal(attempts,3);
+});
+
+test('all preload lanes pause together on 503 and completed files are not read again',async()=>{
+ const paths=['a','b','c','d'].map(ch=>'/api/background-workspace?image='+ch.repeat(64));
+ const reads=new Map();let paused=0;
+ const loader=createAssemblyPlayPreload({request:async()=>({}),signal:new AbortController().signal,parallel:2,
+  mediaRetryDelays:[30,50],makeUrl:()=> 'blob:ok',fetchMedia:async url=>{
+   const n=(reads.get(url)??0)+1;reads.set(url,n);
+   if(url===paths[1]&&n===1){paused=Date.now();return new Response(null,{status:503});}
+   if(url===paths[0])await wait(8);
+   if(url===paths[2]||url===paths[3])assert.ok(Date.now()-paused>=25);
+   return body();
+  }});
+ await loader.readPlaybackMedia({projectId,active:{},config:{regions:paths.map(src=>({src}))}});
+ assert.deepEqual(paths.map(x=>reads.get(x)),[1,2,1,1]);
 });
