@@ -3,7 +3,7 @@ import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot} from './file-update-envelope.mjs';
-import {validStoryFlow} from './assembly-contract.mjs';
+import {validAssemblyBgm,validStoryFlow} from './assembly-contract.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
 import {assemblyTypes} from './assembly-contract.mjs';
@@ -111,7 +111,8 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
   const result={seen:rows.length,acknowledged:0,unresolved:0,rejected:0,deferred:0};
   for(const row of rows){
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
-      Object.hasOwn(row.payload?.content??{},'storyFlow')&&!validStoryFlow(row.payload.content.storyFlow)){
+      ((Object.hasOwn(row.payload?.content??{},'storyFlow')&&!validStoryFlow(row.payload.content.storyFlow))||
+       (Object.hasOwn(row.payload?.content??{},'bgm')&&!validAssemblyBgm(row.payload.content.bgm)))){
     result.rejected++;continue;
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
@@ -126,7 +127,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
        row.payload.playback.durationFrames===84&&![backgroundAnimationSchema,priorBackgroundAnimationSchema].includes(row.payload.schemaVersion)))||
       (row.requestType===backgroundPixelType&&!validBackgroundPixelRequest(row.payload))||
-      (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion framePercent.
+      (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion timing, display scale, and movement.
       (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
       (workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
    // Background media v2 has real scheduler stages; relay the contract unchanged,
