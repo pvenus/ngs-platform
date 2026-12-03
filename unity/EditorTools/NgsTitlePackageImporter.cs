@@ -143,7 +143,7 @@ namespace Ngs.Editor.Title
                  Hash(Utf8.GetBytes(packedManifest.Substring(prefix.Length,packedManifest.Length-prefix.Length-1)))==content.background.sequence.sha256);
             var native=Parse<Timeline>(bytes[Sequence]).sequence;
             Need(native!=null&&native.schemaVersion=="ngs.cinematic-sequence-result.v1"&&native.officialRequestId==content.background.sequence.id&&
-                (native.masterFps==24||native.masterFps==16&&native.frameCount==81)&&meta.background?.fps==native.masterFps&&native.frameCount>=1&&native.frameCount<=96&&native.frames?.Length==native.frameCount&&
+                (native.masterFps==24||native.masterFps==16&&native.frameCount>=17&&native.frameCount<=81&&(native.frameCount-1)%4==0)&&meta.background?.fps==native.masterFps&&native.frameCount>=1&&native.frameCount<=96&&native.frames?.Length==native.frameCount&&
                 native.playback?.speedCurve?.Length>0&&native.playback.durationFrames>0);
             for(int i=0;i<native.frameCount;i++)
             {

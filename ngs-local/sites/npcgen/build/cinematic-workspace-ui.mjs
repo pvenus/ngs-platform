@@ -1,3 +1,4 @@
+import {makeI2vTuning} from './npc-i2v-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
@@ -384,11 +385,12 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
    canDelete:row=>typeof row.expected?.sceneFolder==='boolean',confirmDelete:true,
    deleteMessage:'선택한 애니메이션 폴더만 삭제해요. 장면 원본과 선택하지 않은 버전은 그대로예요.',
    create:enabled&&typeof submit==='function'?()=>action(null,()=>{
-    const name=make('input'),motion=make('textarea');name.maxLength=120;name.required=true;motion.rows=5;motion.maxLength=1000;
+    const name=make('input'),motion=make('textarea');
+    const tuning=makeI2vTuning(make,{fps:16,steps:20,frameCount:81});name.maxLength=120;name.required=true;motion.rows=5;motion.maxLength=1000;
     requestForm(detail,{caption:'애니메이션 추가',signal,send:queueAction(submit,cinematicSequenceType),notice,isValid:validCinematicSequencePayload,
-     makePayload:()=>({schemaVersion:cinematicSequenceNamedSchema,projectId,sourceSha256:currentSource,title:name.value.trim(),motionPrompt:motion.value.trim()}),
+     makePayload:()=>({schemaVersion:cinematicSequenceNamedSchema,projectId,sourceSha256:currentSource,title:name.value.trim(),motionPrompt:motion.value.trim(),...tuning.read()}),
      body:form=>form.append(make('p',sceneLabel(selected)+' · 생성된 PNG 프레임을 원래 순서대로 재생해요.','meta'),
-      labeled('애니메이션 제목',name),labeled('움직임·연출 지시',motion))});
+      labeled('애니메이션 제목',name),labeled('FPS',tuning.fps),labeled('총 프레임',tuning.frameControl),labeled('스텝',tuning.steps),labeled('움직임·연출 지시',motion))});
     name.focus();
    },signal,'npc-one-stop-trigger'):undefined});
   function renderAnimationRows(){

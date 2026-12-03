@@ -292,7 +292,12 @@ test('prop-style scene controls create a single original and add only versions o
  for(let n=0;n<2;n++){
   add.click();
   const form=walk(versions.detail,x=>x.tag==='form')[0];
-  assert.equal(walk(form,x=>x.tag==='select').length,0);
+  const [fps,steps]=walk(form,x=>x.tag==='select'), frames=walk(form,x=>x.type==='range')[0];
+  assert.deepEqual([fps.value,steps.value,frames.value],['16','20','81']);
+  assert.deepEqual([frames.min,frames.max,frames.step],['17','81','4']);
+  assert.deepEqual(fps.children.map(o=>o.value),['16','24']);
+  assert.deepEqual(steps.children.map(o=>o.value),['4','8','12','16','20']);
+  if(n===1){fps.value='24';fps.events.change();assert.equal(frames.value,'81');frames.value='21';frames.events.input();steps.value='8';}
   walk(form,x=>x.tag==='input')[0].value='문이 열린다 '+(n+1);
   walk(form,x=>x.tag==='textarea')[0].value='문이 조금 열린다';
   await form.events.submit({preventDefault(){}});
@@ -305,6 +310,7 @@ test('prop-style scene controls create a single original and add only versions o
   assert.match(c.payload.title,/문이 열린다/);
   assert.equal(c.payload.playback,undefined);
  }
+ assert.deepEqual(submissions.slice(1).map(({payload:x})=>[x.frameCount,x.fps,x.steps]),[[81,16,20],[21,24,8]]);
  assert.notEqual(submissions[1].idempotencyKey,submissions[2].idempotencyKey);
  const rawPlayback={durationFrames:45,speedCurve:[{frame:0,rate:1}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]};
  const picked=await mount({source:sourceSha256,panel:'animations',upscaleEnabled:true,
@@ -628,17 +634,20 @@ test('formal cinematic source intake pins the published background, NPC portrait
 test('recognizes new 81-frame 16fps scenes and leaves 45-frame and grouped clocks intact', async()=>{
  const {validCinematicSequenceResult,validCinematicSequencePayload,cinematicSequenceNamedSchema,nativeCinematicPlayback}=
   await import('../build/cinematic-sequence-contract.mjs');
- assert.equal(cinematicSequenceNamedSchema,'ngs.cinematic-sequence-generate.v3');
+ assert.equal(cinematicSequenceNamedSchema,'ngs.cinematic-sequence-generate.v4');
  const src='a'.repeat(64),oid='request.official.'+'b'.repeat(64);
  const payload={schemaVersion:cinematicSequenceNamedSchema,projectId:'binari',sourceSha256:src,motionPrompt:'The sleeve settles.',title:'A quiet scene'};
- assert.equal(validCinematicSequencePayload(payload),true);
+ assert.equal(validCinematicSequencePayload({...payload,frameCount:21,fps:24,steps:8}),true);
+ assert.equal(validCinematicSequencePayload({...payload,frameCount:22,fps:24,steps:8}),false);
  assert.equal(validCinematicSequencePayload({...payload,schemaVersion:'ngs.cinematic-sequence-generate.v2'}),true);
  const make=(frameCount,masterFps)=>({schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:oid,
   sourceSha256:src,width:512,height:256,masterFps,frameCount,
   frames:Array.from({length:frameCount},(_,index)=>({index,sha256:src,bytes:80})),playback:nativeCinematicPlayback(frameCount)});
  assert.equal(validCinematicSequenceResult(make(45,24)),true);
  assert.equal(validCinematicSequenceResult(make(81,16)),true);
- assert.equal(validCinematicSequenceResult(make(81,24)),false);
- assert.equal(validCinematicSequenceResult(make(45,16)),false);
+ assert.equal(validCinematicSequenceResult(make(81,24)),true);
+ assert.equal(validCinematicSequenceResult(make(21,24)),true);
+ assert.equal(validCinematicSequenceResult(make(45,16)),true);
+ assert.equal(validCinematicSequenceResult(make(22,16)),false);
  assert.equal(validCinematicSequenceResult({...make(81,16),group:{requestId:oid,variant:'cinematic',backgroundSha256:src}}),false);
 });

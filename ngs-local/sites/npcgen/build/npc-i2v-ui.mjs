@@ -6,6 +6,27 @@ import {npcI2vType,npcI2vSchema,npcI2vDirections,npcI2vSource,npcI2vFps,npcI2vSt
 export function randomNpcI2vSeed(crypto=globalThis.crypto){
  return Array.from(crypto.getRandomValues(new Uint8Array(6))).reduce((seed,b)=>seed*256+b,0);
 }
+// Shared FPS, frame slider and step controls. Only NPC derives its initial count from FPS.
+export function makeI2vTuning(create,{fps:initialFps=16,steps:initialSteps=4,frameCount=17,followFps=false}={}){
+ const fps=create('select'),steps=create('select'),frames=create('input'),display=create('output');
+ const option=(name,value)=>{const o=create('option',name);o.value=String(value);return o;};
+ fps.append(...npcI2vFps.map(v=>option(v+'fps',v)));
+ steps.append(...npcI2vSteps.map(v=>option('×'+v/4,v)));
+ fps.value=String(initialFps);steps.value=String(initialSteps);
+ frames.type='range';frames.min=String(npcI2vFrameMin);frames.max=String(npcI2vFrameMax);
+ frames.step=String(npcI2vFrameStep);frames.value=String(frameCount);frames.setAttribute('aria-label','총 프레임');
+ const frameControl=create('span');frameControl.className='npc-i2v-frame-control';frameControl.append(frames,display);
+ const show=()=>{display.textContent=frames.value+' 프레임';frames.setAttribute('aria-valuetext',display.textContent);};
+ let manual=false;
+ frames.addEventListener('input',()=>{manual=true;show();});
+ fps.addEventListener('change',()=>{if(followFps&&!manual){frames.value=String(Number(fps.value)+1);show();}});
+ show();
+ function fill(value){
+  fps.value=String(value.fps);steps.value=String(value.steps);frames.value=String(value.frameCount);
+  manual=value.frameCount!==value.fps+1;show();
+ }
+ return {fps,steps,frames,frameControl,fill,read:()=>({fps:Number(fps.value),steps:Number(steps.value),frameCount:Number(frames.value)})};
+}
 const labels={n:'북',ne:'북동',se:'남동',s:'남',sw:'남서',nw:'북서'};
 const variantLabels={original:'원본',quarter:'축소',pixel:'픽셀','sprite-quarter':'축소-스프라이트','sprite-pixel':'픽셀-스프라이트'};
 export function npcI2vPortraitChoices(data){
@@ -141,23 +162,14 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove,onStatus=()
   if(modal||!intake)return;
   modal=node('dialog','npc-one-stop-dialog');modal.setAttribute('aria-label','I2V 애니메이션 생성');
   const heading=node('h2','','I2V 애니메이션 생성'),form=node('form');
-  const name=node('input'),source=node('select'),variant=node('select'),dir=node('select'),prompt=node('textarea'),seed=node('input'),fps=node('select'),steps=node('select'),frames=node('input'),frameOutput=node('output');
+  const name=node('input'),source=node('select'),variant=node('select'),dir=node('select'),prompt=node('textarea'),seed=node('input');
   let next=randomNpcI2vSeed();
   if(next===lastSeed)next=(next+1)%(npcI2vSeedMax+1);
   lastSeed=next;seed.type='number';seed.min='0';seed.max=String(npcI2vSeedMax);seed.step='1';seed.required=true;seed.value=String(next);
   name.maxLength=90;name.required=true;source.required=true;variant.required=true;dir.required=true;prompt.required=true;prompt.maxLength=1000;prompt.rows=7;
   const option=(label,value='')=>{const o=node('option','',label);o.value=value;return o;};
-  fps.append(...npcI2vFps.map(v=>option(v+'fps',String(v))));
-  steps.append(...npcI2vSteps.map(v=>option('×'+v/4,String(v))));
-  fps.value='16';steps.value='4';
-  frames.type='range';frames.min=String(npcI2vFrameMin);frames.max=String(npcI2vFrameMax);
-  frames.step=String(npcI2vFrameStep);frames.value='17';frames.setAttribute('aria-label','총 프레임');
-  const frameControl=node('span','npc-i2v-frame-control');frameControl.append(frames,frameOutput);
-  const showFrames=()=>{frameOutput.textContent=frames.value+' 프레임';frames.setAttribute('aria-valuetext',frameOutput.textContent);};
-  let manualFrames=false;
-  frames.addEventListener('input',()=>{manualFrames=true;showFrames();});
-  fps.addEventListener('change',()=>{if(!manualFrames){frames.value=String(Number(fps.value)+1);showFrames();}});
-  showFrames();
+  const tuning=makeI2vTuning((tag,text)=>node(tag,'',text),{followFps:true});
+  const {fps,steps,frameControl}=tuning;
   source.append(option('포트레이트 선택'),...[...groups.values()].map(g=>{
    const el=option(g.variants.size?g.name:g.name+' (방향 이미지 없음)',g.id);el.disabled=!g.variants.size;return el;
   }));
@@ -174,7 +186,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove,onStatus=()
   const status=node('p','meta');status.setAttribute('role','status');
   const fill=item=>{
    const v=npcI2vLoadValues(item,groups);
-   name.value=v.name;prompt.value=v.motionPrompt;fps.value=String(v.fps);steps.value=String(v.steps);frames.value=String(v.frameCount);manualFrames=v.frameCount!==v.fps+1;showFrames();
+   name.value=v.name;prompt.value=v.motionPrompt;tuning.fill(v);
    if(v.seed!==null)seed.value=String(v.seed);
    source.value=v.portrait?.sourceId??'';updateVariants();
    if(v.portrait){variant.value=v.portrait.stage;updateDirections();dir.value=v.portrait.direction;}
@@ -218,7 +230,7 @@ export function mountNpcI2v(data,panel,signal,{submit,refresh,remove,onStatus=()
     const pin=directions()?.get(dir.value);
     const portrait=pin&&{referencePath:pin.referencePath,sha256:pin.sha256};
     if(!pin?.fits||!npcI2vReferenceInfo(portrait?.referencePath,data.npc.id))throw Error('NGS_NPC_I2V_PAYLOAD_INVALID');
-    const payload=validateNpcI2v({schemaVersion:npcI2vSchema,projectId:'binari',npcId:data.npc.id,name:name.value.trim(),portrait,motionPrompt:prompt.value.trim(),seed:seed.valueAsNumber,fps:Number(fps.value),steps:Number(steps.value),frameCount:frames.valueAsNumber});
+    const payload=validateNpcI2v({schemaVersion:npcI2vSchema,projectId:'binari',npcId:data.npc.id,name:name.value.trim(),portrait,motionPrompt:prompt.value.trim(),seed:seed.valueAsNumber,...tuning.read()});
     send.disabled=true;const v=await intake.send(()=>payload);
     if(v){status.textContent='생성 요청을 접수했어요. 게시되면 갱신으로 확인할 수 있어요.';send.textContent='접수 완료';intake=createNpcOneStopIntake(submit,{requestType:npcI2vType});}
     else send.disabled=false;
