@@ -925,3 +925,5 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 /* A placed-story cue puts Seojin’s dialogue above the live sprite, not the portrait. */
 .assembly-story-stage[data-dialogue-layout="seojin"][data-dialogue-anchor="actor"] .assembly-story-dialogue{top:var(--dialogue-anchor-bottom);left:50%;width:min(62%,42rem);max-height:var(--dialogue-anchor-bottom);overflow:auto;transform:translate(-50%,-100%)}
 .assembly-story-inline:has(.assembly-story-stage[data-dialogue-anchor="actor"]) .prop-actions{top:12%;right:8%;bottom:auto}
+
+.assembly-warp-matte{position:absolute;inset:0;z-index:3;background:#000;opacity:0;pointer-events:none}

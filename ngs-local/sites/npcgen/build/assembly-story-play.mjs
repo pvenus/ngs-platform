@@ -335,13 +335,6 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
   }
   present(Boolean(range.lockControls||range.warp)||!ambientBeat(cues[0]));
   const lower=Boolean(range.warp&&range.kind==='puzzle.completed');
-  if(lower)stage.frameDialogue?.(true);
-  if(range.warp&&!stage.warpTo?.(range.warp)){
-   if(lower)stage.frameDialogue?.(false);
-   overlay.remove();setPaused(false);scene.focus({preventScroll:true});
-   stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요. 트리거의 워프 좌표를 확인해 주세요.');
-   finish();return;
-  }
   const local=new AbortController(),life=AbortSignal.any([signal,local.signal]);
   function end(completed=false){
    if(local.signal.aborted)return;
@@ -349,10 +342,41 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
    if(lower&&!signal.aborted)stage.frameDialogue?.(false);
    if(!signal.aborted){if(blocking){setPaused(false);scene.focus({preventScroll:true});}if(completed)stage.onCueComplete?.(range);finish();}
   }
-  overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();end(true);}},{signal:life});
+  overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();if(!close.disabled)end(true);}},{signal:life});
   close.addEventListener('click',()=>end(true),{signal:life});
   signal.addEventListener('abort',end,{once:true,signal:local.signal});
-  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||value),playbackRate:range.playbackRate??1});
+  async function begin(){
+   // A puzzle-triggered landing that opens with dialogue has no cinematic
+   // to mask the teleport. Fade the game itself and do not emit cinematic audio events.
+   const useFade=lower&&cues[0].kind==='dialogue';
+   let matte;
+   async function fade(from,to){
+    if(!matte?.animate||doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+    const animation=matte.animate([{opacity:from},{opacity:to}],{duration:220,easing:'ease-in-out',fill:'forwards'});
+    const cancel=()=>animation.cancel();
+    life.addEventListener('abort',cancel,{once:true});
+    try{await animation.finished;}catch(e){if(!life.aborted)throw e;}
+    finally{life.removeEventListener('abort',cancel);}
+   }
+   if(useFade){
+    matte=doc.createElement('div');matte.className='assembly-warp-matte';matte.setAttribute('aria-hidden','true');overlay.append(matte);
+    close.disabled=true;
+    await fade(0,1);if(life.aborted)return;
+   }
+   if(lower)stage.frameDialogue?.(true);
+   if(range.warp&&!stage.warpTo?.(range.warp)){
+    stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요. 트리거의 워프 좌표를 확인해 주세요.');
+    end();return;
+   }
+   if(useFade){
+    await fade(1,0);if(life.aborted)return;
+    matte.remove();close.disabled=false;close.focus({preventScroll:true});
+   }
+   await mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||Boolean(range.warp)||value),playbackRate:range.playbackRate??1});
+  }
+  void begin().catch(error=>{
+   if(!life.aborted){stage.onCueError?.(error?.message??'스토리 장면을 불러오지 못했어요.');end();}
+  });
   return end;
  };
  const runtime=createAssemblyStoryTriggerRun(flow,play,isAmbient,{resume,onProgress});
