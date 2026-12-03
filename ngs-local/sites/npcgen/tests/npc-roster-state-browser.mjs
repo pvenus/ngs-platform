@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
+import {verifyChromeFixture} from './chrome-ready-fixture.mjs';
 import {createImageFramePresenter} from '../build/animation-frame-player.mjs';
 import {npcAnimationCatalogRows,npcRosterPage} from '../build/local-npc-workspace-ui.mjs';
 
@@ -369,13 +370,13 @@ test('frame presentation keeps the last image visible while the next decodes or 
 test('Chrome NPC playback retains visible frame at 100 ms until offscreen decoding completes',{skip:!browser},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'npc-buffer-'));
  t.after(()=>rm(profile,{recursive:true,force:true}));
- const html=`<!doctype html><meta charset=utf-8><link rel=stylesheet href=/local-project-page.css><main></main><output>pending</output>
+ const html=`<!doctype html><meta charset=utf-8><link rel=stylesheet href=/local-project-page.css><main></main><output id="buffer-test-result">pending</output>
  <script type=module>
  import {renderNpcAnimations} from '/local-npc-workspace-ui.mjs';
- const controller=new AbortController(),out=document.querySelector('output');
+ const controller=new AbortController(),out=document.getElementById('buffer-test-result');
  const check=(value,message)=>{if(!value)throw Error(message);};
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- const until=async predicate=>{for(let n=0;n<200;n++){if(predicate())return;await delay(10);}throw Error('timed out');};
+ const until=async (predicate,stage)=>{for(let n=0;n<500;n++){if(predicate())return;await delay(10);}throw Error('timed out: '+stage);};
  // Headless --dump-dom virtual time does not reliably present compositor frames.
  requestAnimationFrame=fn=>setTimeout(()=>fn(performance.now()),16);
  cancelAnimationFrame=clearTimeout;
@@ -391,10 +392,10 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   renderNpcAnimations(data,document.querySelector('main'),controller.signal,{percent:100,intervalMs:100},Promise.resolve([]),{single:true,named:true});
   check(!document.querySelector('#npc-animation-variant'),'named result still shows a redundant frame picker');
   const cell=document.querySelector('[data-direction=n]'),front=()=>cell.querySelector('img[data-presented=true]');
-  await until(()=>front());
+  await until(()=>front(),'initial frame decode');
   const playback=document.querySelector('.npc-animation-transport [aria-pressed]');
   if(playback.getAttribute('aria-pressed')==='false')playback.click();
-  await until(()=>held.length>0);
+  await until(()=>held.length>0,'next frame held');
   const before=front(),first=before.src;
   await delay(180);
   check(front()===before&&front().src===first&&getComputedStyle(before).visibility==='visible','front disappeared or changed during decoding');
@@ -402,13 +403,13 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   const back=cell.querySelector('img[data-presented=false]');
   check(back!==before&&back.src!==first&&getComputedStyle(back).visibility==='hidden','pending frame is visible');
   held.shift()();
-  await until(()=>front()===back&&cell.dataset.frameIndex!=='0');
+  await until(()=>front()===back&&cell.dataset.frameIndex!=='0','decoded frame committed');
   check(cell.querySelectorAll('img[data-presented=true]').length===1,'multiple frames are visible');
   out.textContent='PASS';
  }catch(error){out.textContent=error.message;}
  finally{controller.abort();}
  </script>`;
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOYsGDDfwAGhALgHvog9AAAAABJRU5ErkJggg==','base64');
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
@@ -418,9 +419,8 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
   createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
- const {stdout}=await promisify(execFile)(browser,['--headless','--disable-gpu','--disable-background-networking',
-  '--no-first-run','--user-data-dir='+profile,'--virtual-time-budget=4000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:20000});
- assert.match(stdout,/<output>PASS<\/output>/,stdout.match(/<output>.*?<\/output>/)?.[0]);
+
+ await verifyChromeFixture(t,{browser,profile,selector:'#buffer-test-result',url:'http://127.0.0.1:'+server.address().port+'/'});
 });
 
 test('NPC tabs render before metadata and I2V unloads old video on page and tab navigation',{skip:!browser},async t=>{

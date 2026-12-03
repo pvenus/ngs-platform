@@ -1,4 +1,4 @@
-import {createAssemblyPlayPreload} from './assembly-play-preload.mjs';
+import {createAssemblyPlayPreload,retryAssemblyRead} from './assembly-play-preload.mjs';
 import {offeringCueSettled} from './assembly-offering-bowl.mjs';
 import {createAssemblySceneState} from './assembly-scene-state.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -238,8 +238,12 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   return next;
  }
  async function playInputs(id,loadMedia){
+  const read=async(stage,load)=>{
+   try{return await retryAssemblyRead(load,{signal});}
+   catch(error){throw Object.assign(Error('ASSEMBLY_INPUT_UNAVAILABLE',{cause:error}),{stage,status:error?.status});}
+  };
   const [latest,{backgrounds:art},entries]=await Promise.all([
-   latestMap(id),request(api('background')),loadMedia,
+   read('맵',()=>latestMap(id)),read('배경 목록',()=>request(api('background'))),loadMedia,
   ]);
   if(!Array.isArray(art))throw Error('MAP_ART_MISSING');
   return {latest,art,media:Object.fromEntries(entries),decorArt:await loadDecor.load(latest.graph.decorations??[])};
@@ -922,7 +926,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    }
    if(assemblyStoryFinished(active.storyFlow,checkpoint.story))finishStage();
    const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
-  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE'?'재생 리소스가 커서 한 번에 메모리에 올리지 못했어요. 조립본의 연결 리소스를 확인해 주세요.':e.message.startsWith('ASSEMBLY_PRELOAD_')?'플레이 파일을 모두 받지 못했어요. 게시본의 연결 또는 네트워크를 확인하고 다시 시작해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
+  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message==='ASSEMBLY_INPUT_UNAVAILABLE'?e.stage+'을(를) 다시 조회했지만 읽지 못했어요'+(e.status?' (HTTP '+e.status+')':'')+'.':e.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE'?'재생 리소스가 커서 한 번에 메모리에 올리지 못했어요. 조립본의 연결 리소스를 확인해 주세요.':e.message.startsWith('ASSEMBLY_PRELOAD_')?'플레이 파일을 모두 받지 못했어요. 게시본의 연결 또는 네트워크를 확인하고 다시 시작해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
   finally{if(!signal.aborted){onPlayLoading?.(null);busy=false;refresh();}}
  }
  playMain.addEventListener('click',async()=>{

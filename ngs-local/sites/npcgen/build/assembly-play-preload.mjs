@@ -14,6 +14,27 @@ const key=url=>{
  return entry.pathname+entry.search;
 };
 
+const retryableReadStatus=new Set([502,503,504]);
+function retryDelay(ms,signal){
+ return new Promise((resolve,reject)=>{
+  signal?.throwIfAborted();
+  const abort=()=>{clearTimeout(timer);reject(signal.reason);};
+  const timer=setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
+  signal?.addEventListener('abort',abort,{once:true});
+ });
+}
+export async function retryAssemblyRead(read,{signal,delays=[180,450,900]}={}){
+ for(let attempt=0;;attempt++){
+  signal?.throwIfAborted();
+  try{return await read();}
+  catch(error){
+   signal?.throwIfAborted();
+   if(!retryableReadStatus.has(error?.status)||attempt>=delays.length)throw error;
+   await retryDelay(delays[attempt],signal);
+  }
+ }
+}
+
 export function activeAssemblyBeats(story,flow){
  const all=storyPlayBeats(story),out=new Map();
  for(const t of flow?.triggers??[]){
@@ -47,7 +68,7 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
   const {signal:call,...rest}=opts;
   life.throwIfAborted();call?.throwIfAborted();
   const id=key(url);
-  if(!json.has(id))json.set(id,request(id,{...rest,signal:life,trackStatus:false}));
+  if(!json.has(id))json.set(id,retryAssemblyRead(()=>request(id,{...rest,signal:life,trackStatus:false}),{signal:life}));
   return json.get(id).then(val=>{life.throwIfAborted();call?.throwIfAborted();return val;});
  };
  const register=(url,limit=null)=>{
@@ -65,8 +86,14 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
   return file;
  };
  async function download(id,expected){
-  const response=await fetchMedia(id,{signal:life,cache:'no-store',redirect:'error'});
-  if(response.status!==200)throw Object.assign(Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE'),{status:response.status});
+  const response=await retryAssemblyRead(async()=>{
+   const result=await fetchMedia(id,{signal:life,cache:'no-store',redirect:'error'});
+   if(result.status!==200){
+    void result.body?.cancel().catch(()=>{});
+    throw Object.assign(Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE'),{status:result.status});
+   }
+   return result;
+  },{signal:life});
   const mime=response.headers.get('content-type')??'';
   if(!/^(?:image|audio|video)\//iu.test(mime))throw Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE');
   const pieces=[];

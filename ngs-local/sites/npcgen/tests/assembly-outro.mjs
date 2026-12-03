@@ -1,3 +1,4 @@
+import {verifyChromeFixture} from './chrome-ready-fixture.mjs';
 import test from 'node:test';
 import {assemblyStoryFinished} from '../build/assembly-story-play.mjs';
 import assert from 'node:assert/strict';
@@ -24,8 +25,8 @@ test('outro only resumes after the final story cue has completed and applies fad
 
 test('finished-stage outro opens one black modal, plays two exact clips with one music track, and restarts cleanly',
  {skip:!process.env.CHROME_BIN},async t=>{
- const {createServer}=await import('node:http'),{execFile}=await import('node:child_process');
- const {promisify}=await import('node:util'),{mkdtemp,readFile,rm}=await import('node:fs/promises');
+ const {createServer}=await import('node:http');
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises');
  const {tmpdir}=await import('node:os'),{join}=await import('node:path');
  const root=new URL('../build/',import.meta.url);
  const html=`<!doctype html><link rel="stylesheet" href="/local-project-page.css"><button id="unrelated">Game input</button><main></main><p id="result">pending</p>
@@ -68,7 +69,7 @@ test('finished-stage outro opens one black modal, plays two exact clips with one
   dlg.querySelector('.assembly-outro-restart').click();assert(restarts===1&&!main.querySelector('dialog'),'dialog not cleaned up');observer.disconnect();status.textContent='PASS';
  }catch(error){status.textContent=error.message;}
  </script>`;
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3+8AAAAASUVORK5CYII=','base64');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOYsGDDfwAGhALgHvog9AAAAABJRU5ErkJggg==','base64');
  const server=createServer(async(req,res)=>{
   try{
    const path=new URL(req.url,'http://127.0.0.1').pathname;
@@ -82,7 +83,6 @@ test('finished-stage outro opens one black modal, plays two exact clips with one
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
  const profile=await mkdtemp(join(tmpdir(),'ngs-outro-browser-'));t.after(()=>rm(profile,{recursive:true,force:true}));
- const {stdout}=await promisify(execFile)(process.env.CHROME_BIN,['--headless','--no-sandbox','--no-first-run','--disable-background-networking','--user-data-dir='+profile,
-  '--virtual-time-budget=8000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:30000,maxBuffer:1024*1024});
- assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+ await verifyChromeFixture(t,{browser:process.env.CHROME_BIN,profile,selector:'#result',chromeArgs:['--no-sandbox'],
+  url:'http://127.0.0.1:'+server.address().port+'/'});
 });
