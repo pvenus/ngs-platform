@@ -620,11 +620,12 @@ async function loadWorkspace(search){
  function showAssemblyPreload(progress){
   if(signal.aborted)return;
   if(!progress){note('');return;}
-  const {phase:step,completed,total,bytes}=progress;
+  const {phase:step,completed,total,bytes,retryRound,retryCount}=progress;
   if(step==='index'){note('게시본과 연결 리소스 확인 중',false,'플레이 준비');return;}
   const mb=numbers.format(Math.round(bytes/1024/102.4)/10)+' MiB';
   const pct=total?Math.floor(completed*100/total):100;
-  note('파일 '+numbers.format(completed)+' / '+numbers.format(total)+' · '+pct+'% · '+mb+' 수신',false,'플레이 준비');
+  note('파일 '+numbers.format(completed)+' / '+numbers.format(total)+' · '+pct+'% · '+mb+' 수신'+
+   (retryRound?' · 미수신 '+numbers.format(retryCount)+'개 재시도 '+retryRound+'/5':''),false,'플레이 준비');
  }
  function showHeader(row){
   if(!row||signal.aborted)return;

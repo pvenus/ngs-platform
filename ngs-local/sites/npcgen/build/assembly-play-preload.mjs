@@ -49,11 +49,11 @@ export function activeAssemblyBeats(story,flow){
 // Keep compressed media as per-play Blob URLs. Rendering consumes these URLs
 // instead of asking a service, but decoded canvases still only keep active cuts.
 export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetchMedia=fetch,
- makeUrl=b=>URL.createObjectURL(b),revokeUrl=u=>URL.revokeObjectURL(u),parallel=3,maxBytes=768*1024*1024,mediaRetryDelays=[750,2200,6000,12000]}){
+ makeUrl=b=>URL.createObjectURL(b),revokeUrl=u=>URL.revokeObjectURL(u),parallel=3,maxBytes=768*1024*1024,mediaRetryDelays=[750,2200,4800,8500,12000]}){
  if(!Number.isSafeInteger(parallel)||parallel<1||parallel>8)throw Error('ASSEMBLY_PRELOAD_PARALLEL_INVALID');
  const own=new AbortController(),life=AbortSignal.any([own.signal,signal]);
  const json=new Map(),media=new Map(),blobs=new Map();
- let size=0,completed=0,downloaded=0,released=false,last=0,cooldownUntil=0;
+ let size=0,completed=0,downloaded=0,released=false,last=0,retryRound=0,retryCount=0,cooldownUntil=0;
  function dispose(){
   if(released)return;
   released=true;own.abort();for(const address of blobs.values())revokeUrl(address);
@@ -63,7 +63,7 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
  if(signal.aborted)dispose();
  const report=(phase,force=false)=>{
   const now=performance.now();
-  if(force||now-last>=100){last=now;onProgress({phase,completed,total:media.size,bytes:downloaded});}
+  if(force||now-last>=100){last=now;onProgress({phase,completed,total:media.size,bytes:downloaded,...(retryRound?{retryRound,retryCount}:{} )});}
  };
  const read=(url,opts={})=>{
   const {signal:call,...rest}=opts;
@@ -87,19 +87,12 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
   return file;
  };
  async function download(id,expected){
-  const response=await retryAssemblyRead(async()=>{
-   while(cooldownUntil>Date.now())await retryDelay(cooldownUntil-Date.now(),life);
-   const result=await fetchMedia(id,{signal:life,cache:'no-store',redirect:'error'});
-   if(result.status!==200){
-    void result.body?.cancel().catch(()=>{});
-    throw Object.assign(Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE'),{status:result.status});
-   }
-   return result;
-  },{signal:life,delays:mediaRetryDelays,onRetry:delay=>{
-   // A replica outage affects other reads too. Hold the queue together and
-   // keep every Blob already loaded rather than restarting at the first file.
-   cooldownUntil=Math.max(cooldownUntil,Date.now()+delay);
-  }});
+  while(cooldownUntil>Date.now())await retryDelay(cooldownUntil-Date.now(),life);
+  const response=await fetchMedia(id,{signal:life,cache:'no-store',redirect:'error'});
+  if(response.status!==200){
+   void response.body?.cancel().catch(()=>{});
+   throw Object.assign(Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE'),{status:response.status});
+  }
   const mime=response.headers.get('content-type')??'';
   if(!/^(?:image|audio|video)\//iu.test(mime))throw Error('ASSEMBLY_PRELOAD_ASSET_UNAVAILABLE');
   const pieces=[];
@@ -110,15 +103,20 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
    if(expected!==null&&received>expected)throw Error('ASSEMBLY_PRELOAD_ASSET_SIZE');
    pieces.push(value);report('media');
   }
-  if(response.body?.getReader){
-   const reader=response.body.getReader();
-   try{while(true){life.throwIfAborted();const {done,value}=await reader.read();if(done)break;add(value);}}
-   catch(error){void reader.cancel().catch(()=>{});throw error;}
-   finally{reader.releaseLock();}
-  }else add(new Uint8Array(await response.arrayBuffer()));
-  life.throwIfAborted();
-  if(!received||expected!==null&&received!==expected)throw Error('ASSEMBLY_PRELOAD_ASSET_SIZE');
-  blobs.set(id,makeUrl(new Blob(pieces,{type:mime})));completed++;report('media');
+  try{
+   if(response.body?.getReader){
+    const reader=response.body.getReader();
+    try{while(true){life.throwIfAborted();const {done,value}=await reader.read();if(done)break;add(value);}}
+    catch(error){void reader.cancel().catch(()=>{});throw error;}
+    finally{reader.releaseLock();}
+   }else add(new Uint8Array(await response.arrayBuffer()));
+   life.throwIfAborted();
+   if(!received||expected!==null&&received!==expected)throw Error('ASSEMBLY_PRELOAD_ASSET_SIZE');
+   blobs.set(id,makeUrl(new Blob(pieces,{type:mime})));completed++;report('media');
+  }catch(error){
+   size-=received;downloaded-=received;
+   throw error;
+  }
  }
  async function readPlaybackMedia({active,story,player,projectId,config,reveals=[]}){
   life.throwIfAborted();
@@ -205,13 +203,32 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
     for(const frame of seq.frames)register(q('/api/cinematic-workspace',projectId,{sequence:id,frame:frame.index}),frame.bytes);
    }
   }));
-  const files=[...media];
-  let next=0;
+  let pending=[...media],lastError;
+  const delays=mediaRetryDelays.slice(0,5);
   report('media',true);
   try{
-   await Promise.all(Array.from({length:Math.min(parallel,files.length)},async()=>{
-    while(next<files.length)await download(...files[next++]);
-   }));
+   for(let round=0;pending.length;round++){
+    if(round){
+     if(round>delays.length)throw lastError;
+     retryRound=round;retryCount=pending.length;
+     report('media',true);
+     await retryDelay(delays[round-1],life);
+    }
+    const failed=[];let next=0;
+    await Promise.all(Array.from({length:Math.min(parallel,pending.length)},async()=>{
+     while(next<pending.length){
+      const file=pending[next++];
+      try{await download(...file);}
+      catch(error){
+       life.throwIfAborted();
+       if([400,401,403,409,412].includes(error?.status)||error.message==='ASSEMBLY_PRELOAD_MEDIA_TOO_LARGE')throw error;
+       failed.push(file);lastError=error;
+       if(retryableReadStatus.has(error?.status))cooldownUntil=Math.max(cooldownUntil,Date.now()+Math.min(250,delays[round]??250));
+      }
+     }
+    }));
+    pending=failed;
+   }
    life.throwIfAborted();
    for(const apply of updates)apply();
    report('media',true);

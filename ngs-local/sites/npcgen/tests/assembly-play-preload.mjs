@@ -98,3 +98,24 @@ test('all preload lanes pause together on 503 and completed files are not read a
  await loader.readPlaybackMedia({projectId,active:{},config:{regions:paths.map(src=>({src}))}});
  assert.deepEqual(paths.map(x=>reads.get(x)),[1,2,1,1]);
 });
+
+test('each retry pass reads only the previous pass failures, stops on success, and caps retries at five',async()=>{
+ const paths=['a','b','c'].map(ch=>'/api/background-workspace?image='+ch.repeat(64));
+ const passes=[],calls=[],attempts=new Map(),controller=new AbortController();
+ const loader=createAssemblyPlayPreload({request:async()=>({}),signal:controller.signal,parallel:1,
+  onProgress:p=>{if(p.retryRound)passes.push([p.retryRound,p.retryCount]);},
+  mediaRetryDelays:[0,0,0,0,0],makeUrl:()=> 'blob:ready',fetchMedia:async url=>{
+   calls.push(url);const count=(attempts.get(url)??0)+1;attempts.set(url,count);
+   if((url===paths[0]&&count<3)||(url===paths[1]&&count<2))return new Response(null,{status:503});
+   return body();
+  }});
+ await loader.readPlaybackMedia({projectId,active:{},config:{regions:paths.map(src=>({src}))}});
+ assert.deepEqual(calls,[...paths,paths[0],paths[1],paths[0]]);
+ assert.ok(passes.some(([r,n])=>r===1&&n===2));
+ assert.ok(passes.some(([r,n])=>r===2&&n===1));
+ let tries=0;
+ const terminal=createAssemblyPlayPreload({request:async()=>({}),signal:controller.signal,parallel:1,
+  mediaRetryDelays:[0,0,0,0,0,0],fetchMedia:async()=>{tries++;return new Response(null,{status:503});}});
+ await assert.rejects(terminal.readPlaybackMedia({projectId,active:{},config:{regions:[{src:paths[0]}]}}),{status:503});
+ assert.equal(tries,6,'initial read plus five retry passes');
+});
