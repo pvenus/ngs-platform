@@ -46,8 +46,8 @@ const button=(label,cls)=>{const b=el('button',label,cls);b.type='button';return
 export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  if(signal.aborted)return;
  const ids=assembly.bindings,points=rehearsal?.positions??assembly.positions,worldSized=Boolean(rehearsal?.artSizes),useActor=Boolean(rehearsal?.graph);
- let actor=null,spirit=false;
- const root=el('section',null,'well-demo'),instructions=el('p',useActor?'WASD로 8방향 이동 · 포털에 걸어 들어가기 · 프랍 가까이에서 F 또는 그릇 드롭':'제상이나 우물을 클릭해 대상 선택 · F로 상호작용 시작 · 인벤토리 그릇을 우물이나 제상에 드래그','meta');
+ let actor=null,spirit=false,storyPaused=false;
+ const root=el('section',null,'well-demo'),instructions=el('p',useActor?(rehearsal.player?'WASD/방향키 걷기 · Shift 달리기 · Space 공격 · Ctrl 영안 · F 상호작용':'WASD로 8방향 이동 · 포털에 걸어 들어가기 · 프랍 가까이에서 F 또는 그릇 드롭'):'제상이나 우물을 클릭해 대상 선택 · F로 상호작용 시작 · 인벤토리 그릇을 우물이나 제상에 드래그','meta');
  const decorLayer=el('div',null,'map-decoration-layer');
  const scene=el('div',null,'well-demo-scene');scene.tabIndex=0;scene.setAttribute('aria-label','앞마당과 뒤뜰이 있는 테스트 배경');
  const altar=el('div',null,'well-demo-station well-demo-altar'),well=el('div',null,'well-demo-station well-demo-well');
@@ -103,6 +103,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   return assemblySpriteBox({role,layout:points,attachments:rehearsal.attachments,asset:rehearsal.artSizes?.[role],scale:rehearsal.scale,region});
  }
  function paintSight(){
+  scene.dataset.spirit=spirit?'on':'off';
   const repaint=(image,normal,alternate)=>{
    const hasAlternate=Boolean(spirit&&alternate&&alternate!==normal);
    const src=hasAlternate?alternate:normal;
@@ -117,16 +118,18 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   for(const [role,img] of artImages)repaint(img,rehearsal.art[role],rehearsal.spiritArt?.[role]);
  }
  root.addEventListener('keydown',ev=>{
-  if(ev.code!=='KeyF'&&ev.key?.toLowerCase()!=='f'||ev.repeat||!actor)return;
+  if(storyPaused||ev.code!=='KeyF'&&ev.key?.toLowerCase()!=='f'||ev.repeat||!actor)return;
   if(spirits.activate(currentRegion,spirit,point=>actor.isNear(point.regionId,point.x,point.y))){
    ev.preventDefault();ev.stopImmediatePropagation();paintSight();
   }
  },{capture:true,signal});
- spiritToggle.addEventListener('click',()=>{
-  spirit=!spirit;spiritToggle.textContent=spirit?'서진 능력 · ON':'서진 능력 · OFF';
+ function setSight(active,{animate=true}={}){
+  spirit=active;spiritToggle.textContent=spirit?'서진 능력 · ON':'서진 능력 · OFF';
   spiritToggle.setAttribute('aria-pressed',String(spirit));paintSight();
-  if(useActor)scene.focus({preventScroll:true});
- },{signal});
+  if(animate)actor?.playSight(spirit);
+ }
+ const toggleSight=()=>{if(!storyPaused&&!pressing)setSight(!spirit);};
+ spiritToggle.addEventListener('click',()=>{toggleSight();if(useActor&&!storyPaused)scene.focus({preventScroll:true});},{signal});
  function showRegion(id){
   if(!rehearsal)return;
   const region=rehearsal.regions.find(r=>r.id===id);if(!region)return;
@@ -232,12 +235,12 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  function cancelMeter(){pressing=false;actor?.setEnabled(true);tell('뚜껑을 열지 않았어요. F로 다시 시도할 수 있어요.');render();scene.focus();}
  cancel.addEventListener('click',cancelMeter,{signal});
  resetButton.addEventListener('click',()=>{
-  pressing=false;
+  pressing=false;setSight(false,{animate:false});
   runtime.close?.();runtime=makeRuntime();selected=null;held=dragged=false;
   tell('제상 위의 빈 물그릇을 챙기세요.');if(actor){actor.setEnabled(true);actor.reset();}else if(rehearsal)showRegion(rehearsal.initialRegion);else render();scene.focus();
  },{signal});
  root.addEventListener('keydown',e=>{
-  if(e.target===spiritToggle)return;
+  if(storyPaused||e.target===spiritToggle)return;
   if(pressing){
    if(e.code==='Space'){e.preventDefault();if(!e.repeat)force();}
    else if(e.code==='Escape'){e.preventDefault();cancelMeter();}
@@ -255,9 +258,13 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  function wake(){if(raf===null){lastTick=undefined;raf=requestAnimationFrame(frame);}}
  signal.addEventListener('abort',()=>{runtime.close?.();cancelAnimationFrame(raf);root.remove();},{once:true});
  if(useActor){
-  const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,meterView);
+  const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,meterView,{player:!!rehearsal.player,forceViewport:!!rehearsal.bindStoryStage});
   actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:showRegion,onMove:state=>{camera?.paint(state);render();rehearsal.onPlayerMove?.(state);},
+   player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,
    canTraverse:edge=>permitsAssemblyPortal(rehearsal.portalConditions,edge.id,role=>runtime.get(ids[role])?.state)});
+  rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,setPaused:value=>{
+   storyPaused=value;scene.inert=controls.inert=meterView.inert=value;actor.setEnabled(!value&&!pressing);
+  }});
   showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
  }else if(rehearsal)showRegion(currentRegion);else render();
 }
@@ -323,7 +330,7 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  if(rehearsal){scene.classList.add('well-demo-map','prop-depth-scene');regionArt.alt='';regionArt.draggable=false;regionArt.addEventListener('error',()=>{regionArt.hidden=true;});scene.append(regionArt,decor);}
  const point=rehearsal?.point??{regionId:'test',x:50,y:56};
  const layers=spiritManifestationLayer(scene,rehearsal?.manifestations??[{...rehearsal,point}],rehearsal?.regions??[]);
- let sight=false,actor,regionId=rehearsal?.graph.startRegionId??'test';
+ let sight=false,actor,storyPaused=false,regionId=rehearsal?.graph.startRegionId??'test';
  const display=()=>{
   switchSight.textContent='서진 능력 · '+(sight?'ON':'OFF');switchSight.setAttribute('aria-pressed',String(sight));
   scene.dataset.region=regionId;
@@ -339,16 +346,20 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  const activate=()=>{
   if(layers.activate(regionId,sight,p=>!actor||actor.isNear(p.regionId,p.x,p.y)))story.textContent='영물이 모습을 드러냈어요.';
  };
- switchSight.setAttribute('aria-label','서진 능력');switchSight.addEventListener('click',()=>{sight=!sight;display();scene.focus({preventScroll:true});},{signal});
+ const toggleSight=()=>{if(!storyPaused){sight=!sight;display();actor?.playSight(sight);}};
+ switchSight.setAttribute('aria-label','서진 능력');switchSight.addEventListener('click',()=>{toggleSight();if(!storyPaused)scene.focus({preventScroll:true});},{signal});
  engage.addEventListener('click',()=>{activate();scene.focus({preventScroll:true});},{signal});
  root.addEventListener('keydown',ev=>{
-  if(!ev.repeat&&(ev.code==='KeyF'||ev.key?.toLowerCase()==='f')){ev.preventDefault();activate();}
+  if(!storyPaused&&!ev.repeat&&(ev.code==='KeyF'||ev.key?.toLowerCase()==='f')){ev.preventDefault();activate();}
  },{signal});
  controls.append(switchSight,engage);root.append(scene,controls,story);host.append(root);
  if(rehearsal){
-  const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal);
-  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);rehearsal.onPlayerMove?.(state);}});
+  const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,undefined,{player:!!rehearsal.player,forceViewport:!!rehearsal.bindStoryStage});
+  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);rehearsal.onPlayerMove?.(state);}});
+  rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,setPaused:value=>{
+   storyPaused=value;scene.inert=controls.inert=value;actor.setEnabled(!value);
+  }});
   camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
  }
- display();signal?.addEventListener('abort',()=>root.remove(),{once:true});scene.focus({preventScroll:true});
+ display();signal?.addEventListener('abort',()=>root.remove(),{once:true});if(!storyPaused)scene.focus({preventScroll:true});
 }

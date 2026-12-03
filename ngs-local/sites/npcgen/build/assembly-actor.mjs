@@ -1,6 +1,8 @@
 import {createMapWarp,entryFraction} from './map-warp.mjs';
 import {mapColliderRotation,mapColliderShape,validMapPerspective} from './map-contract.mjs';
 
+import {assemblyFacing,mountAssemblyActorFrames} from './assembly-actor-frames.mjs';
+
 const clamp=n=>Math.min(1000,Math.max(0,n));
 const movementKeys=new Set(['w','a','s','d']);
 const physicalMovement=new Map([['KeyW','w'],['KeyA','a'],['KeyS','s'],['KeyD','d']]);
@@ -67,7 +69,7 @@ export function createAssemblyActor(graph,{collisions=true,canTraverse}={}){
 }
 
 const isControl=target=>Boolean(target?.isContentEditable||target?.closest?.('input,textarea,select,button,[role="textbox"],[contenteditable]:not([contenteditable="false"])'));
-export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegion,nearRadius=8,speed=260,arrows=false,clickToMove=false,collisions=true,markerClass='assembly-actor',canTraverse,
+export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegion,player,onToggleSight,nearRadius=8,speed=260,arrows=false,clickToMove=false,collisions=true,markerClass='assembly-actor',canTraverse,
  requestFrame=globalThis.requestAnimationFrame?.bind(globalThis),
  cancelFrame=globalThis.cancelAnimationFrame?.bind(globalThis)}={}){
  const actor=createAssemblyActor(graph,{collisions,canTraverse}),keys=new Map();
@@ -77,7 +79,9 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
  marker.setAttribute('role','img');marker.setAttribute('aria-label','캐릭터 위치');
  marker.style.pointerEvents='none';
  const addTab=!scene.hasAttribute('tabindex');
- let enabled=!signal?.aborted,disposed=Boolean(signal?.aborted),frame=null,last=null,target=null;
+ let enabled=!signal?.aborted,disposed=Boolean(signal?.aborted),frame=null,last=null,target=null,facing='s',running=false,action=false;
+ const visual=!disposed&&player&&requestFrame?mountAssemblyActorFrames(marker,{player,signal,requestFrame,cancelFrame}):null;
+ visual?.play('idle',facing);
  if(!disposed){
   if(addTab)scene.setAttribute('tabindex','0');
   scene.append(marker);
@@ -87,7 +91,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   marker.style.left=position.x/10+'%';marker.style.top=position.y/10+'%';
  }
  function stop(){
-  keys.clear();target=null;last=null;
+  keys.clear();target=null;last=null;running=false;action=false;visual?.play('idle',facing);
   if(frame!==null){cancelFrame?.(frame);frame=null;}
  }
  function inScope(){
@@ -97,36 +101,63 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
  function schedule(){if(frame===null)frame=requestFrame?.(tick)??null;}
  function tick(time){
   frame=null;
-  if(!enabled||(!keys.size&&!target)||!inScope()){stop();return;}
+  if(!enabled||!inScope()){stop();return;}
+  if(action){last=null;return;}
+  if(!keys.size&&!target){last=null;visual?.play('idle',facing);return;}
   const previous=last;last=time;
   if(previous!==null){
-   const dt=Math.min(50,Math.max(0,time-previous))/1000,step=speed*dt;
+   const dt=Math.min(50,Math.max(0,time-previous))/1000,step=speed*(running?1.75:1)*dt;
    const before=actor.snapshot();let {x,y}=assemblyDirection(new Set(keys.values()));
    if(target){
     const dx=target.x-before.position.x,dy=target.y-before.position.y,len=Math.hypot(dx,dy)||1,dist=Math.min(len,step);
     x=dx/len*dist;y=dy/len*dist;if(dist>=len)target=null;
    }else{x*=step;y*=step;}
    if(x||y){
+    facing=assemblyFacing(x,y,facing);
     const size=scene.getBoundingClientRect();
     const next=actor.move(x,y,size.width/size.height);
     if(next.warp){target=null;onRegion?.(next.regionId,next.warp);}
     if(next.warp||before.position.x!==next.position.x||before.position.y!==next.position.y){
-     draw(next);onMove?.(actor.snapshot());
-    }else if(target)target=null;
-   }else if(target&&target.x===before.position.x&&target.y===before.position.y)target=null;
+     draw(next);visual?.play(running?'run':'walk',facing);onMove?.(actor.snapshot());
+    }else {if(target)target=null;visual?.play('idle',facing);}
+   }else {if(target&&target.x===before.position.x&&target.y===before.position.y)target=null;visual?.play('idle',facing);}
   }
-  if(enabled&&(keys.size||target))schedule();else last=null;
+  if(enabled&&!action&&(keys.size||target))schedule();else last=null;
+ }
+ function oneShot(motion){
+  if(!enabled||action)return false;
+  action=Boolean(visual?.play(motion,facing,{once:true,done:()=>{
+   action=false;last=null;
+   if(enabled&&(target||keys.size)&&inScope())schedule();else visual?.play('idle',facing);
+  }}));
+  return action;
  }
  function down(event){
+  if(!enabled||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||isControl(event.target)||!inScope())return;
+  const code=movementCode(event);
+  if(onToggleSight&&(code==='ControlLeft'||code==='ControlRight'||event.key==='Control')){
+   event.preventDefault();if(!event.repeat&&!action)onToggleSight();return;
+  }
+  if(event.ctrlKey)return;
+  if(code==='ShiftLeft'||code==='ShiftRight'||event.key==='Shift'){running=Boolean(player);return;}
+  if(visual&&code==='Space'){
+   event.preventDefault();
+   if(!event.repeat&&!action){
+    const {x,y}=assemblyDirection(new Set(keys.values()));facing=assemblyFacing(x,y,facing);oneShot('attack');
+   }
+   return;
+  }
   const key=movementKey(event,arrows);
-  if(!enabled||!movementKeys.has(key)||event.defaultPrevented||event.isComposing||
-     event.altKey||event.ctrlKey||event.metaKey||isControl(event.target)||!inScope())return;
-  event.preventDefault();target=null;
-  keys.set(event.code&&event.code!=='Unidentified'?event.code:key,key);schedule();
+  if(!movementKeys.has(key))return;
+  event.preventDefault();target=null;running=Boolean(player&&event.shiftKey);
+  keys.set(event.code&&event.code!=='Unidentified'?event.code:key,key);if(!action)schedule();
  }
  function up(event){
+  if(event.key==='Shift'||event.code==='ShiftLeft'||event.code==='ShiftRight')running=Boolean(player&&event.shiftKey);
   const key=movementKey(event,arrows);
-  if(keys.delete(event.code&&event.code!=='Unidentified'?event.code:key)&&!keys.size&&!target)stop();
+  if(keys.delete(event.code&&event.code!=='Unidentified'?event.code:key)&&!keys.size&&!target&&!action){
+   last=null;if(frame!==null){cancelFrame?.(frame);frame=null;}visual?.play('idle',facing);
+  }
  }
  function focusOut(event){
   const next=event.relatedTarget;
@@ -161,7 +192,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
  return Object.freeze({
   snapshot:()=>actor.snapshot(),
   reset(){
-   stop();const state=actor.reset();
+   facing='s';stop();const state=actor.reset();
    if(!disposed){onRegion?.(state.regionId);draw(state);onMove?.(actor.snapshot());}
    return state;
   },
@@ -170,6 +201,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
    return state.regionId===regionId&&Number.isFinite(xPerc)&&Number.isFinite(yPerc)&&
     Math.hypot(state.position.x/10-xPerc,state.position.y/10-yPerc)<=nearRadius;
   },
+  playSight(active){return oneShot(active?'spirit_vision_on':'spirit_vision_off');},
   setEnabled(value){enabled=Boolean(value)&&!disposed;if(!enabled)stop();},
  });
 }
@@ -205,9 +237,9 @@ export function rearAvatar(doc){
  return svg;
 }
 
-export function mountAssemblyPerspective(scene,controls,graph,signal,overlay){
+export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{player=false,forceViewport=false}={}){
  const profiles=new Map(graph.regions.filter(r=>r.perspective&&validMapPerspective(r.perspective)).map(r=>[r.id,r.perspective]));
- if(!profiles.size)return null;
+ if(!profiles.size&&!forceViewport)return null;
  const doc=scene.ownerDocument,viewport=doc.createElement('div');
  viewport.className='assembly-perspective-viewport';scene.replaceWith(viewport);viewport.append(scene);
  if(overlay)viewport.append(overlay);
@@ -226,6 +258,10 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay){
   scene.style.transform=value?'translate('+value.x+'%,'+value.y+'%) scale('+value.zoom+')':'';
   scene.dataset.perspective=value?'on':'off';
   marker.hidden=Boolean(profile&&!visible);
+  if(player){
+   marker.style.setProperty('--actor-canvas-height',((value?.actorHeight??(profile?profile.far.actorHeight/1000:.135))/.72*100)+'%');
+   return;
+  }
   if(!profile){delete marker.dataset.perspectiveAvatar;marker.style.height='';if(avatar?.parentNode===marker)avatar.remove();return;}
   marker.dataset.perspectiveAvatar='';marker.style.height=((value?.actorHeight??profile.far.actorHeight/1000)*100)+'%';
   avatar??=rearAvatar(doc);if(avatar.parentNode!==marker)marker.append(avatar);

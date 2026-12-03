@@ -54,17 +54,33 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    const npc=row.cast?.find(v=>v.id===r.id)?.npcId;
    roles.append(el('li',r.label+' · '+r.description+(assembly?' ('+(row.bindings.actors.some(v=>v.roleId===r.id)?'Actor 연결됨':'미연결')+')':npc?' · NPC 기획 연결: '+(npcNames.get(npc)??npc):'')));
   }
+  const synopsis=el('section'),outline=el('ol',undefined,'story-beats');
+  synopsis.append(el('h4','시놉시스 · 상황과 연출'),el('p','플레이 중에는 표시하지 않는 장면 설명입니다.','meta'),outline);
   const beats=el('ol',undefined,'story-beats');
+  let act;
   for(const beat of row.script.beats){
+   if(beat.kind!=='dialogue'){
+    const head=beat.direction.split('\n',1)[0];
+    if(beat.kind==='direction'&&/^제?\s*\d+막(?:[. :·]|$)/u.test(head)){
+     act=el('ol',undefined,'story-beats');
+     const card=el('li',undefined,'story-beat');
+     card.append(el('h5',head),el('p',beat.direction.slice(head.length).trim(),'story-copy meta'),act);outline.append(card);
+    }else{
+     const note=el('li',undefined,'story-beat');
+     note.append(el('strong',beat.kind==='cinematic'?'시네마틱 연출':'상황'),el('p',beat.direction,'story-copy'));
+     if(assembly&&beat.kind==='cinematic')note.append(el('p',row.bindings.cinematics.some(v=>v.beatId===beat.id)?'리소스 연결됨':'리소스 미연결','meta'));
+     (act??outline).append(note);
+    }
+    continue;
+   }
    const card=el('li',undefined,'story-beat');
    card.append(el('strong',storyBeatKinds[beat.kind]+(beat.roleId?' · '+roleMap.get(beat.roleId):'')));
-   if(beat.kind==='dialogue')card.append(el('p',beat.text,'story-copy'));
-   card.append(el('p',(beat.kind==='dialogue'?'감정·상황: ':'')+beat.direction,'story-copy meta'));
-   if(assembly&&beat.kind!=='direction')card.append(el('p',
-    (beat.kind==='dialogue'?row.bindings.tts:row.bindings.cinematics).some(v=>v.beatId===beat.id)?'리소스 연결됨':'리소스 미연결','meta'));
+   const performance=el('details');performance.append(el('summary','연기 메모'),el('p',beat.direction,'story-copy meta'));
+   card.append(el('p',beat.text,'story-copy'),performance);
+   if(assembly)card.append(el('p',row.bindings.tts.some(v=>v.beatId===beat.id)?'음성 연결됨':'음성 미연결','meta'));
    beats.append(card);
   }
-  content.replaceChildren(heading,revision,action,ai,el('h4','등장 역할'),roles,el('h4','장면 진행'),beats,el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));
+  content.replaceChildren(heading,revision,action,ai,el('h4','등장 역할'),roles,synopsis,el('h4','대사'),beats,el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));
  }
  async function load(){
   try{

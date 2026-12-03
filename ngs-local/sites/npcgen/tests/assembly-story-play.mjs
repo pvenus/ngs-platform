@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {storyPlayBeats,storyPortrait} from '../build/assembly-story-play.mjs';
+import {storyPlayBeats,storyPortrait,isAssemblyPlaybackBeat} from '../build/assembly-story-play.mjs';
 const oid=c=>'request.official.'+c.repeat(64),sha='a'.repeat(64);
 const npc='npc.guardian';
 const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:oid('a'),officialRequestId:oid('a'),revision:1,
@@ -47,4 +47,9 @@ test('one published play run orders arrivals and a real puzzle completion withou
  run.completed('water-bowl');assert.deepEqual(played,['opening','near-well','ritual']);
  done();run.completed('water-bowl');move('yard');assert.equal(played.length,3);
  run.close();assert.equal(validStoryFlow({...flow,triggers:[flow.triggers[0],flow.triggers[0]]}),false);
+});
+
+test('gameplay never turns synopsis or missing cinematic direction into narration',()=>{
+ assert.deepEqual(storyPlayBeats(story,[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line','shot']);
+ assert.deepEqual(storyPlayBeats({...story,bindings:{...story.bindings,cinematics:[]}},[actor]).filter(isAssemblyPlaybackBeat).map(x=>x.id),['line']);
 });

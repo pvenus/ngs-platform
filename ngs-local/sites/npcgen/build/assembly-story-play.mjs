@@ -24,6 +24,8 @@ export function storyPortrait(result,projectId,npcId){
  return u.origin==='https://ngs.invalid'&&u.pathname==='/api/npc-workspace'&&u.searchParams.get('projectId')===projectId&&
   u.searchParams.get('npcId')===npcId&&hash.test(u.searchParams.get('sha256')??'')?u.pathname+u.search:null;
 }
+// Direction is a production note, never a substitute for narration.
+export const isAssemblyPlaybackBeat=b=>b.kind==='dialogue'||b.kind==='cinematic'&&storyAssetId(b.cinematicId);
 export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete}){
  const doc=parent.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -33,10 +35,10 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
  const label=el('label','게시 스토리','prop-form-field');label.append(picker);
  const stage=el('section',null,'assembly-story-stage'),scene=el('div',null,'assembly-story-cinema'),
   bar=el('div',null,'assembly-story-dialogue'),art=el('img'),lines=el('div'),
-  speaker=el('strong'),words=el('p'),narration=el('p',null,'assembly-story-narration');
+  speaker=el('strong'),words=el('p');
  const actions=el('div',null,'prop-actions');
  actions.append(start,stop,next);lines.append(speaker,words);bar.append(art,lines);
- stage.append(scene,narration,bar);parent.append(label,actions,status,stage);
+ stage.append(scene,bar);parent.append(label,actions,status,stage);
  if(fixedStory){label.hidden=start.hidden=stop.hidden=true;stage.classList.add('assembly-story-overlay-stage');}
  stage.hidden=stop.hidden=next.hidden=true;picker.disabled=start.disabled=true;
  let rows=[],run,step,advanceCurrent,background=null;
@@ -47,7 +49,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
   if(background&&!signal.aborted)stage.style.backgroundImage='url("'+background+'")';
  }).catch(()=>{});
  const reset=()=>{
-  step?.abort();run?.abort();advanceCurrent=null;scene.replaceChildren();bar.hidden=narration.hidden=true;
+  step?.abort();run?.abort();advanceCurrent=null;scene.replaceChildren();bar.hidden=true;
   stop.hidden=next.hidden=stage.hidden=true;picker.disabled=start.disabled=!rows.length;
  };
  signal.addEventListener('abort',reset,{once:true});
@@ -64,6 +66,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
    if(range){const from=beats.findIndex(b=>b.id===range.fromBeatId),to=beats.findIndex(b=>b.id===range.toBeatId);
     if(from<0||to<from)throw Error('STORY_BEAT_RANGE');
     beats=beats.slice(from,to+1);}
+   beats=beats.filter(isAssemblyPlaybackBeat);
    const portraits=new Map();
    for(const b of beats)if(b.actor){
     const id=b.actor.settings.npcId;
@@ -72,13 +75,12 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
    const preview=async i=>{
     if(life.aborted)return;
     step?.abort();step=new AbortController();const phase=AbortSignal.any([life,step.signal]);
-    scene.replaceChildren();scene.hidden=bar.hidden=narration.hidden=true;advanceCurrent=null;next.hidden=true;
+    scene.replaceChildren();scene.hidden=bar.hidden=true;advanceCurrent=null;next.hidden=true;
     if(i>=beats.length){reset();status.textContent='연출을 마쳤어요.';if(onComplete)onComplete();else start.focus();return;}
     const b=beats[i];
     stage.hidden=false;status.textContent=(i+1)+' / '+beats.length+' · '+story.title;
     const go=()=>{if(!phase.aborted)void preview(i+1);};
     const manual=(hint='')=>{if(phase.aborted)return;if(hint)status.textContent+=' · '+hint;next.hidden=false;advanceCurrent=go;};
-    if(b.kind==='direction'){narration.textContent=b.direction;narration.hidden=false;manual();return;}
     if(b.kind==='dialogue'){
      speaker.textContent=b.label;words.textContent=b.text;bar.hidden=false;art.hidden=true;art.removeAttribute('src');
      if(b.actor)void portraits.get(b.actor.settings.npcId)?.then(src=>{if(src&&!phase.aborted){art.alt=b.label+' 대표 포트레이트';art.src=src;art.hidden=false;}});
@@ -93,7 +95,6 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      catch{if(!phase.aborted&&advanceCurrent!==go){audio.controls=true;lines.append(audio);phase.addEventListener('abort',()=>audio.remove(),{once:true});manual('음성을 재생하거나 다음으로 갈 수 있어요.');}}
      return;
     }
-    if(!storyAssetId(b.cinematicId)){narration.textContent=b.direction;narration.hidden=false;manual('연결된 시네마틱 없음');return;}
     scene.hidden=false;
     try{
      let data;
@@ -126,7 +127,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
       raf=requestAnimationFrame(tick);
      };
      if(!phase.aborted){raf=requestAnimationFrame(tick);phase.addEventListener('abort',()=>cancelAnimationFrame(raf),{once:true});}
-    }catch{if(!phase.aborted){scene.hidden=true;narration.textContent=b.direction;narration.hidden=false;manual('시네마틱을 재생하지 못했어요.');}}
+    }catch{if(!phase.aborted){scene.hidden=true;manual('시네마틱을 재생하지 못했어요.');}}
    };
    void preview(0);
   }catch{if(!life.aborted){reset();status.textContent='게시된 스토리 또는 Actor 연결을 읽지 못했어요.';if(onComplete)onComplete();}}
@@ -161,28 +162,37 @@ export function createAssemblyStoryTriggerRun(flow,play){
  return {move(state){location=state;settle();},completed(id){donePuzzles.add(id);settle();},close(){closed=true;}};
 }
 
-export async function prepareAssemblyStoryRun({flow,host,request,projectId,signal}){
+export async function prepareAssemblyStoryRun({flow,request,projectId,signal}){
  if(!flow)return null;
- const {story}=await request(q(storyPath,projectId,{item:flow.storyId}));
+ const {story}=await request(q(storyPath,projectId,{item:flow.storyId}),{signal});
  signal.throwIfAborted();
  if(!validStoryRecord(story)||story.storyId!==flow.storyId||story.revision!==flow.storyRevision||
     story.officialRequestId!==flow.storyOfficialId)throw Error('ASSEMBLY_STORY_PIN_STALE');
+ const beats=storyPlayBeats(story),index=new Map(beats.map((b,i)=>[b.id,i]));
+ let stage;
  const play=(range,finish)=>{
   if(signal.aborted)return;
-  const doc=host.ownerDocument,popup=doc.createElement('dialog'),body=doc.createElement('section'),close=doc.createElement('button');
-  popup.className='assembly-story-overlay';popup.setAttribute('aria-label','스토리 장면');
+  const from=index.get(range.fromBeatId),to=index.get(range.toBeatId);
+  if(!stage||from===undefined||to===undefined||!beats.slice(from,to+1).some(isAssemblyPlaybackBeat)){finish();return;}
+  const {surface,scene,setPaused}=stage,doc=surface.ownerDocument,
+   overlay=doc.createElement('section'),body=doc.createElement('section'),close=doc.createElement('button');
+  overlay.className='assembly-story-overlay assembly-story-inline';overlay.setAttribute('aria-label','스토리 장면');
   close.type='button';close.textContent='연출 건너뛰기';close.className='prop-control assembly-story-skip';
-  popup.append(body,close);host.append(popup);popup.showModal();
-  const local=new AbortController();
-  popup.addEventListener('close',()=>{local.abort();popup.remove();if(!signal.aborted){host.querySelector('.well-demo-scene')?.focus({preventScroll:true});finish();}},{once:true});
-  close.addEventListener('click',()=>popup.close(),{signal:local.signal});
-  signal.addEventListener('abort',()=>popup.close(),{once:true,signal:local.signal});
-  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:AbortSignal.any([signal,local.signal]),fixedStory:story,range,
-   onComplete:()=>{if(popup.open)popup.close();}});
+  overlay.append(body,close);surface.append(overlay);setPaused(true);close.focus({preventScroll:true});
+  const local=new AbortController(),life=AbortSignal.any([signal,local.signal]);
+  function end(){
+   if(local.signal.aborted)return;
+   local.abort();overlay.remove();
+   if(!signal.aborted){setPaused(false);scene.focus({preventScroll:true});finish();}
+  }
+  overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();end();}},{signal:life});
+  close.addEventListener('click',end,{signal:life});
+  signal.addEventListener('abort',end,{once:true,signal:local.signal});
+  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:end});
  };
  const runtime=createAssemblyStoryTriggerRun(flow,play);
  signal.addEventListener('abort',()=>runtime.close(),{once:true});
- return runtime;
+ return {...runtime,story,bindStage(value){stage=value;}};
 }
 
 export async function mountAssemblyStoryEditor({parent,projectId,request,submit,assembly,signal}){
@@ -195,7 +205,7 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
  const storyPicker=el('select'),grid=el('div',null,'assembly-story-trigger-grid'),status=el('p','연결할 맵과 스토리를 읽고 있어요.','meta'),
   add=button('트리거 추가'),save=button('연결 적용');
  status.setAttribute('role','status');save.disabled=add.disabled=storyPicker.disabled=true;
- parent.append(el('h3','스토리·연출 연결'),el('p','게시본 플레이에서 이 순서대로 트리거를 기다립니다. 연출이 끝나면 같은 위치로 돌아갑니다.','meta'),
+ parent.append(el('h3','스토리·연출 연결'),el('p','게시본 플레이는 이 순서대로 트리거를 기다립니다. 대사와 시네마틱은 플레이 화면에서 이어지고, 상황 설명은 스토리 설계의 시놉시스에만 표시돼요.','meta'),
   field('스토리 조립본',storyPicker),grid,add,save,status);
  let stories=[],regions=[],rows=structuredClone(assembly.storyFlow?.triggers??[]),sequence=0,dirty=false,pending=null,saving=false;
  const req=(p,other={})=>request(q(p,projectId,other));

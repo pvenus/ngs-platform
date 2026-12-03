@@ -836,11 +836,23 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .assembly-story-dialogue img{width:clamp(3.25rem,13vw,7rem);height:clamp(4rem,15vw,8rem);object-fit:contain}
 .assembly-story-dialogue strong{color:#f6d6a3}.assembly-story-dialogue p{margin:.4rem 0 0;white-space:pre-wrap;line-height:1.52}
 .assembly-story-dialogue audio{max-width:100%}
-.assembly-story-narration{align-self:center;max-width:68ch;padding:1rem;border-radius:.5rem;background:#16140ee8;white-space:pre-wrap;line-height:1.55}
-.assembly-story-overlay{position:fixed;inset:auto 0 0;margin:0 auto;padding:.5rem;width:min(100%,58rem);max-height:92vh;background:transparent;color:#fff7e9;border:0;overflow:auto}
-.assembly-story-overlay::backdrop{background:rgba(0,0,0,.26)}
 .assembly-story-overlay-stage{min-height:0;background:transparent!important;padding:0}
 .assembly-story-overlay-stage .assembly-story-cinema:not([hidden]){position:relative;aspect-ratio:2/1;width:100%;max-height:75vh;border-radius:.65rem;overflow:hidden}
 .assembly-story-overlay .prop-actions{justify-content:flex-end}
 .assembly-story-overlay .meta{color:#fff7e9;text-shadow:0 1px 4px #000}
 .assembly-story-skip{display:block;margin:.35rem 0 .35rem auto}
+/* Gameplay story lives in the fixed viewport, above the projected world. */
+.assembly-story-inline{position:absolute;inset:0;z-index:12000;display:flex;flex-direction:column;justify-content:flex-end;color:#fff7e9;padding:clamp(.4rem,1.5vw,.85rem);overflow:auto;box-sizing:border-box;background:linear-gradient(transparent 46%,#17120da0 100%)}
+.assembly-story-inline:has(.assembly-story-cinema:not([hidden])){background:#100e0c;padding:0}
+.assembly-story-inline .assembly-story-overlay-stage{position:static;overflow:visible}
+.assembly-story-inline .assembly-story-cinema:not([hidden]){position:absolute;inset:0;aspect-ratio:auto;max-height:none;border-radius:0}
+.assembly-story-inline:has(.assembly-story-cinema:not([hidden]))>section{height:100%}
+.assembly-story-inline .assembly-story-skip,.assembly-story-inline .prop-actions,.assembly-story-inline .meta{position:relative;z-index:2}
+.assembly-story-inline .prop-actions{position:absolute;right:1rem;bottom:.77rem}
+.assembly-story-inline .assembly-story-dialogue{padding-right:5.5rem}
+.assembly-story-inline:has(.assembly-story-cinema:not([hidden])) .meta{position:absolute;left:1rem;top:0}
+.assembly-story-inline .assembly-story-skip{position:absolute;right:.65rem;top:.25rem}
+.assembly-actor[data-animation-ready]{background:none;border:0;border-radius:0;box-shadow:none;width:auto;height:var(--actor-canvas-height,18.75%);aspect-ratio:16/9;transform:translate(-50%,-86%)}
+.assembly-actor[data-animation-ready]::after{display:none}
+.assembly-actor img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden}
+.assembly-actor img[data-presented=true]{visibility:visible}

@@ -619,7 +619,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    rehearsal.decorArt=decorArt;rehearsal.makeRuntime=await prepareWellPuzzle(instance.definition);if(signal.aborted||ticket!==generation)return;
    run=new AbortController();mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal});stop.hidden=false;
    setStatus('테스트 중이에요. WASD로 움직이고, 표시된 포털 영역에 걸어 들어가면 이동해요.');
-   stage.querySelector('.well-demo-scene')?.focus();
+   const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
   }catch{if(!signal.aborted&&ticket===generation)setStatus('맵 이미지나 선택한 프랍 버전을 읽지 못했어요. 새로고침 후 다시 연결해 주세요.');}
   finally{if(!signal.aborted&&ticket===generation){busy=false;refresh();}}
  },{signal});
@@ -665,8 +665,11 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     Object.entries(original?.bindings??{}).map(async([role,pin])=>[role,(await pinnedRead(pin)).prop])));
    if(signal.aborted)return;
    run=new AbortController();
-   const {prepareAssemblyStoryRun}=await import('./assembly-story-play.mjs');
-   const narrative=await prepareAssemblyStoryRun({flow:published.storyFlow,host:stage,request,projectId,signal:AbortSignal.any([signal,run.signal])});
+   const life=AbortSignal.any([signal,run.signal]);
+   const [{prepareAssemblyStoryRun},{readAssemblyPlayer}]=await Promise.all([import('./assembly-story-play.mjs'),import('./assembly-actor-frames.mjs')]);
+   const narrative=await prepareAssemblyStoryRun({flow:published.storyFlow,request,projectId,signal:life});
+   const player=await readAssemblyPlayer({story:narrative?.story,request,projectId,signal:life});
+   const playStatus='게시 리비전 '+published.revision+'로 플레이 중이에요.'+(player?.missing.length?' 서진 Actor에서 연결되지 않은 방향: '+player.missing.join(', '):'');
    const move=state=>narrative?.move(state);
    const revealConfigs=await Promise.all(reveals.map(async puzzle=>{
     const pin=puzzle.bindings.spirit,{prop}=await pinnedRead(pin);
@@ -681,9 +684,9 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    }));
    if(signal.aborted)return;
    if(!original){
-    const config={...revealConfigs[0],manifestations:revealConfigs,onPlayerMove:move};
+    const config={...revealConfigs[0],manifestations:revealConfigs,onPlayerMove:move,player,bindStoryStage:narrative?.bindStage};
     mountSpiritManifestation(stage,{signal:run.signal,rehearsal:config});stop.hidden=false;
-    setStatus('게시 리비전 '+published.revision+'로 플레이 중이에요.');return;
+    setStatus(playStatus);return;
    }
    const config=buildWellRehearsal({map:latest,backgrounds:art,props,layout:original.layout,attachments:original.attachments,scale:original.scale,bindings:Object.fromEntries(Object.entries(original.bindings).map(([k,v])=>[k,v.propId])),pins:original.bindings,media,zOrder:original.zOrder,portalConditions:original.portalConditions});
    config.manifestations=revealConfigs;config.makeRuntime=await prepareWellPuzzle(original.definition);if(signal.aborted)return;
@@ -691,16 +694,16 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     const event={type:'prop.changed',assemblyId:published.assemblyId,presetId:original.id,asset:original.bindings[change.role],...change};
     detail.dispatchEvent(new CustomEvent('ngs:prop-changed',{detail:event,bubbles:true}));
    };
-   config.onPlayerMove=move;
+   config.onPlayerMove=move;config.player=player;config.bindStoryStage=narrative?.bindStage;
    config.onCompleted=()=>{
     narrative?.completed(original.id);
     const event={type:'puzzle.completed',assemblyId:published.assemblyId,presetId:original.id,puzzleType:original.type};
     detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{detail:event,bubbles:true}));
    };
    mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal:config});stop.hidden=false;
-   setStatus('게시 리비전 '+published.revision+'로 플레이 중이에요.');
-   stage.querySelector('.well-demo-scene')?.focus();
-  }catch(e){run?.abort();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
+   setStatus(playStatus);
+   const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
+  }catch(e){run?.abort();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
   finally{if(!signal.aborted){busy=false;refresh();}}
  },{signal});
  signal.addEventListener('abort',()=>{if(removeDialog.open)removeDialog.close();cancelDrag();stopPlay();},{once:true});
