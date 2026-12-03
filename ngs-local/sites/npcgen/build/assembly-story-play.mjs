@@ -151,11 +151,11 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      if(dialogueActor&&layout==='seojin'){
       stage.dataset.dialogueAnchor='actor';
       const place=()=>{
-       const frame=stage.getBoundingClientRect(),actor=dialogueActor.getBoundingClientRect();
+       const frame=(bar.offsetParent??parent).getBoundingClientRect(),actor=dialogueActor.getBoundingClientRect();
        stage.style.setProperty('--dialogue-anchor-bottom',Math.max(32,Math.min(frame.height-12,actor.top-frame.top-10))+'px');
       };
       place();
-      const watch=new ResizeObserver(place);watch.observe(stage);watch.observe(dialogueActor);
+      const watch=new ResizeObserver(place);watch.observe(bar.offsetParent??parent);watch.observe(dialogueActor);
       phase.addEventListener('abort',()=>{watch.disconnect();delete stage.dataset.dialogueAnchor;stage.style.removeProperty('--dialogue-anchor-bottom');},{once:true});
      }
      const showPortrait=(actor,img,container)=>{if(actor)void portraits.get(actor.settings.npcId)?.then(src=>{

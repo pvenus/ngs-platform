@@ -36,7 +36,7 @@
     "sites/npcgen/build/assembly-catalog-ui.mjs": "ff3058eeb955b60bc579cf1cbbe1658de4700128fa3f9cb8f6feed4082e4f96c",
     "sites/npcgen/build/assembly-contract.mjs": "5365729f0e76150e6143c7285d3c08b7cbffbd3c3b39b37fe156a4752d10acf3",
     "sites/npcgen/build/assembly-sprite-layout.mjs": "cc997b7266fd925a0176a0c48a8492bfffeef32e589b1793c285aa1c1f14f746",
-    "sites/npcgen/build/assembly-story-play.mjs": "64bda0e11d5b602a0affff788fe01c247d98794a70293efcd3c83c4403b34304",
+    "sites/npcgen/build/assembly-story-play.mjs": "ec2be078bc69dbaede365f31b65119eb3362082b341c03d24403eb7838d0d6ce",
     "sites/npcgen/build/assembly-workspace.mjs": "b37df97252c05cb47c58145583b3526909914d25a3576958b220db6a73768a18",
     "sites/npcgen/build/audio-result-index.mjs": "9d3e7ed28465aab5945dbaee049072d9acb02962c433ea75d91144e2b01800ac",
     "sites/npcgen/build/auth-core.mjs": "141f2adbf48f80966e7735261ac2f29e58335441fdebb94cd59a07178fe8d3a9",
