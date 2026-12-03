@@ -370,10 +370,10 @@ test('frame presentation keeps the last image visible while the next decodes or 
 test('Chrome NPC playback retains visible frame at 100 ms until offscreen decoding completes',{skip:!browser},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'npc-buffer-'));
  t.after(()=>rm(profile,{recursive:true,force:true}));
- const html=`<!doctype html><meta charset=utf-8><link rel=stylesheet href=/local-project-page.css><main></main><output>pending</output>
+ const html=`<!doctype html><meta charset=utf-8><link rel=stylesheet href=/local-project-page.css><main></main><output id="buffer-test-result">pending</output>
  <script type=module>
  import {renderNpcAnimations} from '/local-npc-workspace-ui.mjs';
- const controller=new AbortController(),out=document.querySelector('output');
+ const controller=new AbortController(),out=document.getElementById('buffer-test-result');
  const check=(value,message)=>{if(!value)throw Error(message);};
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const until=async (predicate,stage)=>{for(let n=0;n<500;n++){if(predicate())return;await delay(10);}throw Error('timed out: '+stage);};
@@ -449,7 +449,7 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
    const timer=setTimeout(()=>{socket.removeEventListener('message',receive);reject(Error('Chrome evaluation timed out'));},3000);
    const receive=e=>{const data=JSON.parse(e.data);if(data.id!==command)return;clearTimeout(timer);socket.removeEventListener('message',receive);resolve(data.result?.result?.value);};
    socket.addEventListener('message',receive);
-   socket.send(JSON.stringify({id:command,method:'Runtime.evaluate',params:{expression:"document.querySelector('output')?.textContent",returnByValue:true}}));
+   socket.send(JSON.stringify({id:command,method:'Runtime.evaluate',params:{expression:"document.getElementById('buffer-test-result')?.textContent",returnByValue:true}}));
   });
   if(result&&result!=='pending')break;
   await sleep(60);
