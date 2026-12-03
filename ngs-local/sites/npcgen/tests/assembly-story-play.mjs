@@ -143,3 +143,18 @@ test('per-beat fades validate strictly without invalidating old published trigge
  for(const f of [{inMs:-1,outMs:350,overlap:false},{inMs:350,outMs:10001,overlap:false},{inMs:350,outMs:350,overlap:0}])
   assert.equal(validStoryFlow(updated(f)),false);
 });
+
+test('passing through required zones during opening dialogue does not strand bowl completion', async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const flow={triggers:[{id:'opening',kind:'region.enter',targetId:'gate'},
+  {id:'first-yard',kind:'region.enter',targetId:'yard'},{id:'well',kind:'region.enter',targetId:'well'},
+  {id:'return',kind:'region.enter',targetId:'yard'},{id:'offered',kind:'puzzle.completed',targetId:'bowl'}]};
+ const seen=[];let endIntro;const run=createAssemblyStoryTriggerRun(flow,(cue,done)=>{
+  seen.push(cue.id);if(cue.id==='opening')endIntro=done;else done();
+ });
+ run.move({regionId:'gate'});run.move({regionId:'yard'});run.move({regionId:'well'});run.move({regionId:'path'});
+ assert.deepEqual(seen,['opening']);endIntro();
+ assert.deepEqual(seen,['opening','first-yard','well']);
+ run.move({regionId:'yard'});run.completed('bowl');
+ assert.deepEqual(seen,['opening','first-yard','well','return','offered']);
+});

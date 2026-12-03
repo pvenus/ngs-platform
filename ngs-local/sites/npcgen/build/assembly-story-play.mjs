@@ -255,14 +255,25 @@ export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false,{res
  if(pending)index=flow.triggers.findIndex(t=>t.id===pending);
  let replay=Boolean(pending),running=false,closed=false,location,interrupt,activeStop,activeId=null,generation=0;
  const donePuzzles=new Set(Array.isArray(resume?.donePuzzles)?resume.donePuzzles.filter(id=>flow.triggers.some(t=>t.kind==='puzzle.completed'&&t.targetId===id)):[]);
- const publish=()=>onProgress?.({index,activeId,donePuzzles:[...donePuzzles]});
+ // Observe arrivals even while the previous cue (e.g. a long ambient
+ // line after the opening) is still playing. Only latch the next contiguous
+ // steps, so the first courtyard visit cannot count as a later return.
+ let matched=Math.max(index,Number.isInteger(resume?.matchedThrough)?Math.min(flow.triggers.length,resume.matchedThrough):index);
+ const matches=t=>t.kind==='puzzle.completed'?donePuzzles.has(t.targetId):
+  location?.regionId===t.targetId&&(t.kind==='region.enter'||
+   location.position&&Math.hypot(location.position.x/10-t.area.x,location.position.y/10-t.area.y)<=t.area.radius);
+ const publish=()=>onProgress?.({index,activeId,donePuzzles:[...donePuzzles],...(matched>index?{matchedThrough:matched}:{})});
+ const observe=()=>{
+  const before=matched;
+  matched=Math.max(matched,index);
+  while(matched<flow.triggers.length&&matches(flow.triggers[matched]))matched++;
+  if(matched>Math.max(index,before)&&running)publish();
+ };
  const settle=()=>{
   const t=flow.triggers[index];
   if(closed||!t)return;
-  const match=replay||(t.kind==='puzzle.completed'?donePuzzles.has(t.targetId):
-   location?.regionId===t.targetId&&(t.kind==='region.enter'||
-    Math.hypot(location.position.x/10-t.area.x,location.position.y/10-t.area.y)<=t.area.radius));
-  if(!match)return;
+  observe();
+  if(!replay&&matched<=index)return;
   if(running){interrupt?.();return;}
   running=true;activeId=t.id;index++;replay=false;publish();
   let ended=false;const token=generation;
@@ -270,7 +281,7 @@ export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false,{res
   if(!ended&&token===generation&&typeof stop==='function'){activeStop=stop;if(isAmbient(t))interrupt=stop;}
  };
  return {move(state){location=state;settle();},completed(id){if(!donePuzzles.has(id)){donePuzzles.add(id);publish();}settle();},
-  reset(){generation++;const end=activeStop;activeStop=interrupt=undefined;running=false;activeId=null;index=0;replay=false;location=null;donePuzzles.clear();end?.();publish();},
+  reset(){generation++;const end=activeStop;activeStop=interrupt=undefined;running=false;activeId=null;index=0;matched=0;replay=false;location=null;donePuzzles.clear();end?.();publish();},
   close(){closed=true;generation++;}};
 }
 
