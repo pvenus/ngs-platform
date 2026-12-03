@@ -856,3 +856,22 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .assembly-actor[data-animation-ready]::after{display:none}
 .assembly-actor img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden}
 .assembly-actor img[data-presented=true]{visibility:visible}
+
+/* On play, give the game the workspace rather than squeezing it into the editor detail column. */
+.project-layout:has(.well-assembly-playing){grid-template-columns:minmax(0,1fr)}
+.project-layout:has(.well-assembly-playing)>.project-sidebar,
+.project-layout:has(.well-assembly-playing) .project-content-heading,
+.catalog-grid:has(.well-assembly-playing)>.catalog-list,
+.catalog-detail:has(.well-assembly-playing)>:not(:has(.well-assembly-playing)):not(.well-assembly-playing),
+.well-assembly-playing>:not(.well-assembly-stage):not([role=status]){display:none}
+.catalog-grid:has(.well-assembly-playing){grid-template-columns:minmax(0,1fr)}
+.catalog-detail:has(.well-assembly-playing){width:100%;box-sizing:border-box;padding:clamp(.5rem,2vw,1.2rem)}
+.catalog-detail .well-assembly-playing,.catalog-detail .well-assembly-playing>.well-assembly-stage,
+.catalog-detail .well-assembly-playing .well-demo,.catalog-detail .assembly-story-inline section{margin-top:0}
+.well-assembly-play-heading{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:.35rem}
+@media(max-width:520px){
+ .assembly-story-inline .prop-actions{right:.6rem;bottom:.5rem}
+ .assembly-story-inline .assembly-story-dialogue{min-height:0;gap:.4rem;padding:.4rem 4.25rem .4rem .4rem}
+ .assembly-story-inline .assembly-story-dialogue img{width:2.4rem;height:3rem}
+ .assembly-story-inline .assembly-story-dialogue p{font-size:.8rem;line-height:1.25}
+}

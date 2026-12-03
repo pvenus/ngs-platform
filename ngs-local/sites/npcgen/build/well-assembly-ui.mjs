@@ -185,8 +185,10 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   field('이동 연결',gateEdge),field('물그릇 상태',gateState),gateSet,gateList);
  const overview=el('div',null,'well-assembly-board'),boardNotice=el('p','제상·우물은 다른 구역으로도 옮길 수 있어요. 그릇과 뚜껑은 연결된 프랍 근처에서 위치만 조정해요.','meta');
  overview.setAttribute('aria-label','맵 전체 배치');
- const stage=el('section'),play=control('테스트 플레이'),stop=control('테스트 종료'),apply=control('변경 적용'),playPublished=control('게시본 플레이');stop.hidden=true;
+ const stage=el('section',null,'well-assembly-stage'),play=control('테스트 플레이'),stop=control('테스트 종료'),apply=control('변경 적용'),playPublished=control('게시본 플레이');stop.hidden=true;
  const actions=el('div',null,'prop-actions');actions.append(play,stop);
+ const exitPublished=control('플레이 종료');
+ const playHeading=()=>{const row=el('header',null,'well-assembly-play-heading');row.append(el('strong',published.title),exitPublished);stage.append(row);};
  if(published){apply.disabled=!submit;playPublished.disabled=!published.puzzles.length;}
  const shell=el('div',null,'well-assembly-shell'), boardSide=el('section'), sidebar=el('aside',null,'well-assembly-sidebar');
  const list=el('ul',null,'well-assembly-list'),add=control('퍼즐 추가'),inspector=el('section',null,'well-assembly-inspector');
@@ -371,7 +373,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   apply.disabled=busy||!submit||!updateEnabled||!map||mapMissing;
   playPublished.disabled=busy||!map||!published?.puzzles.length;
  }
- function stopPlay(){run?.abort();run=null;stop.hidden=true;stage.replaceChildren();}
+ function stopPlay(){run?.abort();run=null;stop.hidden=true;card.classList.remove('well-assembly-playing');stage.replaceChildren();}
  function movePin(preset,role){
   const pin=pins.get(preset.id+':'+role);
   if(!pin)return;
@@ -599,6 +601,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   selected.zOrder={...selected.zOrder,[role]:next};movePin(selected,role);if(run)stopPlay();remember();refresh();
  },{signal});
  for(const [role,input] of Object.entries(propInputs))input.addEventListener('change',()=>{if(selected)void paintArt(selected,role);},{signal});
+ exitPublished.addEventListener('click',()=>{stopPlay();setStatus('플레이를 종료했어요.');playPublished.focus({preventScroll:true});},{signal});
  stop.addEventListener('click',()=>{stopPlay();setStatus('테스트를 종료했어요. 연결 값은 그대로예요.');play.focus();},{signal});
  play.addEventListener('click',async()=>{
   if(!ready()||busy)return;
@@ -685,7 +688,8 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    if(signal.aborted)return;
    if(!original){
     const config={...revealConfigs[0],manifestations:revealConfigs,onPlayerMove:move,player,bindStoryStage:narrative?.bindStage};
-    mountSpiritManifestation(stage,{signal:run.signal,rehearsal:config});stop.hidden=false;
+    card.classList.add('well-assembly-playing');playHeading();
+    mountSpiritManifestation(stage,{signal:run.signal,rehearsal:config});
     setStatus(playStatus);return;
    }
    const config=buildWellRehearsal({map:latest,backgrounds:art,props,layout:original.layout,attachments:original.attachments,scale:original.scale,bindings:Object.fromEntries(Object.entries(original.bindings).map(([k,v])=>[k,v.propId])),pins:original.bindings,media,zOrder:original.zOrder,portalConditions:original.portalConditions});
@@ -700,10 +704,11 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
     const event={type:'puzzle.completed',assemblyId:published.assemblyId,presetId:original.id,puzzleType:original.type};
     detail.dispatchEvent(new CustomEvent('ngs:puzzle-completed',{detail:event,bubbles:true}));
    };
-   mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal:config});stop.hidden=false;
+   card.classList.add('well-assembly-playing');playHeading();
+   mountWellPuzzleDemo(stage,{signal:run.signal,rehearsal:config});
    setStatus(playStatus);
    const scene=stage.querySelector('.well-demo-scene');if(!scene?.inert)scene?.focus();
-  }catch(e){run?.abort();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
+  }catch(e){stopPlay();if(!signal.aborted)setStatus(e.message==='ASSEMBLY_STORY_PIN_STALE'?'연결한 스토리 리비전이 바뀌었어요. 스토리·연출 연결을 다시 적용하세요.':e.message==='ASSEMBLY_PLAYER_ACTOR_MISSING'?'스토리에 연결한 서진 Actor 또는 NPC를 찾을 수 없어요. Actor 연결을 확인하세요.':e.message==='ASSEMBLY_PROP_PIN_INACTIVE'?'연결된 프랍의 게시 버전이 바뀌었어요. 현재 버전을 다시 연결하고 적용해 주세요.':e.message.includes('PUZZLE_CSHARP')?'공용 C# 코어를 불러올 수 없는 환경이라 이 검증 퍼즐을 실행하지 않았어요.':'게시본의 맵과 프랍을 읽지 못했어요.');}
   finally{if(!signal.aborted){busy=false;refresh();}}
  },{signal});
  signal.addEventListener('abort',()=>{if(removeDialog.open)removeDialog.close();cancelDrag();stopPlay();},{once:true});
