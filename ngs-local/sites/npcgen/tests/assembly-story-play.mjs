@@ -109,3 +109,14 @@ test('an encountered main trigger interrupts a companion aside without dropping 
  run.move({regionId:'yard'});
  assert.deepEqual(played,['aside','closed aside','main']);
 });
+
+test('restoring scene progress replays only an unfinished cinematic and latches completed stages',async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const flow={triggers:[{id:'intro',kind:'region.enter',targetId:'gate'},{id:'cut',kind:'puzzle.completed',targetId:'sprinkle'},{id:'leave',kind:'region.enter',targetId:'house'}]};
+ const calls=[];let end,saved;
+ const run=createAssemblyStoryTriggerRun(flow,(cue,finish)=>{calls.push(cue.id);end=finish;},()=>false,
+  {resume:{index:2,activeId:'cut',donePuzzles:['sprinkle']},onProgress:s=>saved=s});
+ run.move({regionId:'yard'});assert.deepEqual(calls,['cut']);assert.equal(saved.activeId,'cut');
+ end();run.move({regionId:'house'});assert.deepEqual(calls,['cut','leave']);end();assert.equal(saved.activeId,null);
+ run.reset();run.move({regionId:'gate'});assert.deepEqual(calls,['cut','leave','intro']);
+});

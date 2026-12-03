@@ -31,6 +31,11 @@ export function createMapWarp(graph,{start=graph?.startPoint??{x:500,y:850},canT
  blockLandingExits();
  return Object.freeze({
   snapshot,
+  teleport(to,point){
+   if(!edges.has(to)||!mapPoint(point))return null;
+   const from=regionId;regionId=to;position={...point};blockLandingExits();
+   return {...snapshot(),warp:{id:null,from,to}};
+  },
   move(x,y){
    if(!Number.isFinite(x)||!Number.isFinite(y))throw Error('MAP_WARP_POSITION_INVALID');
    const next={x:clamp(x),y:clamp(y)};

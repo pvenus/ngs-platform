@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {mountAssemblySceneGraph} from '../build/assembly-scene-graph.mjs';
+
+class Element {
+ constructor(tag,doc){this.tag=tag;this.ownerDocument=doc;this.children=[];this.events={};this.attrs={};}
+ append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}
+ replaceChildren(...nodes){this.children=[];this.append(...nodes);}
+ remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);}
+ closest(tag){return this.tag===tag?this:this.parent?.closest(tag);}
+ setAttribute(name,value){this.attrs[name]=value;}
+ addEventListener(name,fn){this.events[name]=fn;}
+ querySelector(){return null;}
+ fire(name){this.events[name]?.({preventDefault(){}});}
+ all(matches){return this.children.flatMap(n=>[...(matches(n)?[n]:[]),...n.all(matches)]);}
+}
+const doc={createElement:tag=>new Element(tag,doc),createTextNode:text=>Object.assign(new Element('text',doc),{textContent:text})};
+const fixture = {
+ flow:{triggers:[{id:'intro',kind:'region.enter',targetId:'gate',fromBeatId:'first',toBeatId:'first'}]},
+ graph:{regions:[{id:'gate',name:'대문'},{id:'yard',name:'마당'}],connections:[{id:'return',from:'yard',to:'gate',label:'돌아가기'}]},
+ story:{script:{beats:[{id:'first',text:'시작 장면'}]}},
+ puzzles:[{id:'water',type:'binari.ritual-well-water-demo'}],
+ canEdit:true,
+};
+function view(overrides={}){
+ const root = doc.createElement('div');
+ const results=[], triggers=[];
+ mountAssemblySceneGraph(root,{...fixture,onChange:v=>results.push(v),onSelectTrigger:i=>triggers.push(i),...overrides});
+ const byText=text=>root.all(e=>e.tag==='button'&&e.textContent===text)[0];
+ const form=()=>root.all(e=>e.tag==='form')[0];
+ const set=(index,value)=>{const el=form().all(e=>e.tag==='select')[index];el.value=value;el.fire('change');};
+ return {root,results,triggers,byText,form,set,submit:()=>form().fire('submit')};
+}
+
+test('scene flow edits use real trigger ids and cannot leave a dangling waypoint flag',()=>{
+ const {root,results,triggers,byText,form,set,submit}=view();
+ root.all(e=>e.className==='sg-card')[0].fire('click');
+ assert.deepEqual(triggers,[0]);
+ byText('상태 규칙 추가').fire('click');
+ set(0,'story.completed');set(1,'intro');
+ form().all(e=>e.tag==='input')[0].value='invalid.flag';submit();
+ assert.equal(results.length,0);
+ form().all(e=>e.tag==='input')[0].value='opened';submit();
+ assert.deepEqual(results.at(-1),{rules:[{event:'story.completed',targetId:'intro',set:['opened']}],waypoints:[]});
+ byText('웨이포인트 조건 추가').fire('click');set(0,'return');
+ form().all(e=>e.tag==='input')[0].checked=true;submit();
+ assert.deepEqual(results.at(-1).waypoints,[{portalId:'return',requires:['opened']}]);
+ byText('스토리 연출을 끝내면 · 트리거 1 · first').fire('click');
+ byText('이 조건 삭제').fire('click');
+ assert.equal(results.length,2);
+ assert.match(root.all(e=>e.attrs.role==='status')[0].textContent,/opened/u);
+});
+
+test('prop transitions and read-only overview preserve the persisted metadata',()=>{
+ const {results,byText,form,set,submit}=view();
+ byText('상태 규칙 추가').fire('click');
+ set(1,'water:bowl');set(2,'carried-empty');
+ form().all(e=>e.tag==='input')[0].value='bowl-picked';submit();
+ assert.deepEqual(results.at(-1).rules,[{event:'prop.state',targetId:'water:bowl',state:'carried-empty',set:['bowl-picked']}]);
+ const preview=view({canEdit:false,flow:{...fixture.flow,sceneState:results.at(-1)}});
+ assert.equal(preview.byText('상태 규칙 추가'),undefined);
+ assert.ok(preview.root.all(e=>e.tag==='code'&&e.textContent==='bowl-picked').length);
+});

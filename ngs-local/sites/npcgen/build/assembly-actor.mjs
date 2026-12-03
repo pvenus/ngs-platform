@@ -4,6 +4,13 @@ import {mapColliderRotation,mapColliderShape,validMapPerspective} from './map-co
 import {assemblyFacing,mountAssemblyActorFrames} from './assembly-actor-frames.mjs';
 
 const clamp=n=>Math.min(1000,Math.max(0,n));
+export const ASSEMBLY_INTERACTION_RADIUS_QHD=160;
+const QHD_WIDTH=2560,QHD_HEIGHT=1440;
+const facingDirections=new Set(['n','ne','e','se','s','sw','w','nw']);
+export function assemblyInteractionDistance(center,propCenter){
+ if(![center?.x,center?.y,propCenter?.x,propCenter?.y].every(Number.isFinite))return Infinity;
+ return Math.hypot((center.x-propCenter.x)*QHD_WIDTH/100,(center.y-propCenter.y)*QHD_HEIGHT/100);
+}
 const movementKeys=new Set(['w','a','s','d']);
 const physicalMovement=new Map([['KeyW','w'],['KeyA','a'],['KeyS','s'],['KeyD','d']]);
 const arrowMovement=new Map([['ArrowUp','w'],['ArrowLeft','a'],['ArrowDown','s'],['ArrowRight','d']]);
@@ -45,6 +52,7 @@ export function createAssemblyActor(graph,{collisions=true,canTraverse}={}){
  for(const c of collisions?graph.colliders??[]:[])walls.get(c.regionId).push(c);
  return {
   snapshot:()=>warp.snapshot(),
+  teleport:(regionId,point)=>warp.teleport(regionId,point),
   reset(){warp=createMapWarp(graph,{canTraverse});return warp.snapshot();},
   move(dx,dy,aspect=1){
    if(!Number.isFinite(dx)||!Number.isFinite(dy))throw Error('ASSEMBLY_ACTOR_DELTA_INVALID');
@@ -69,10 +77,11 @@ export function createAssemblyActor(graph,{collisions=true,canTraverse}={}){
 }
 
 const isControl=target=>Boolean(target?.isContentEditable||target?.closest?.('input,textarea,select,button,[role="textbox"],[contenteditable]:not([contenteditable="false"])'));
-export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegion,player,onToggleSight,nearRadius=8,speed=260,arrows=false,clickToMove=false,collisions=true,markerClass='assembly-actor',canTraverse,
+export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegion,player,onToggleSight,speed=260,arrows=false,clickToMove=false,collisions=true,markerClass='assembly-actor',canTraverse,
  requestFrame=globalThis.requestAnimationFrame?.bind(globalThis),
  cancelFrame=globalThis.cancelAnimationFrame?.bind(globalThis)}={}){
  const actor=createAssemblyActor(graph,{collisions,canTraverse}),keys=new Map();
+ const perspectiveProfiles=new Map(graph.regions.map(r=>[r.id,r.perspective]));
  const document=scene.ownerDocument??globalThis.document;
  const marker=document.createElement('span');
  marker.className=markerClass;
@@ -111,14 +120,19 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
    if(target){
     const dx=target.x-before.position.x,dy=target.y-before.position.y,len=Math.hypot(dx,dy)||1,dist=Math.min(len,step);
     x=dx/len*dist;y=dy/len*dist;if(dist>=len)target=null;
-   }else{x*=step;y*=step;}
+   }else{
+    x*=step;y*=step;
+    // Keyboard motion follows depth without changing authored speed, camera, or coordinates.
+    if(y&&player&&scene.dataset.perspective==='on')
+     y*=assemblyVerticalTravelScale(perspectiveProfiles.get(before.regionId),before.position);
+   }
    if(x||y){
     facing=assemblyFacing(x,y,facing);
     const size=scene.getBoundingClientRect();
     const next=actor.move(x,y,size.width/size.height);
     if(next.warp){target=null;onRegion?.(next.regionId,next.warp);}
     if(next.warp||before.position.x!==next.position.x||before.position.y!==next.position.y){
-     draw(next);visual?.play(running?'run':'walk',facing,{sight});onMove?.(actor.snapshot());
+     draw(next);visual?.play(running?'run':'walk',facing,{sight});onMove?.({...actor.snapshot(),facing});
     }else {if(target)target=null;visual?.play('idle',facing,{sight});}
    }else {if(target&&target.x===before.position.x&&target.y===before.position.y)target=null;visual?.play('idle',facing,{sight});}
   }
@@ -172,6 +186,13 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   keys.clear();target={x:clamp((event.clientX-rect.left)*1000/rect.width),y:clamp((event.clientY-rect.top)*1000/rect.height)};
   schedule();
  }
+ function interactionDistance(regionId,xPerc,yPerc,origin=actor.snapshot()){
+  if(origin.regionId!==regionId)return Infinity;
+  const rect=scene.getBoundingClientRect(),body=marker.getBoundingClientRect();
+  if(!(rect.width>0&&rect.height>0))return Infinity;
+  const center={x:100*(body.left+body.width/2-rect.left)/rect.width,y:100*(body.top+body.height/2-rect.top)/rect.height};
+  return assemblyInteractionDistance(center,{x:xPerc,y:yPerc});
+ }
  function dispose(){
   disposed=true;enabled=false;stop();
   root.removeEventListener('keydown',down);root.removeEventListener('keyup',up);
@@ -193,14 +214,20 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   snapshot:()=>actor.snapshot(),
   reset(){
    facing='s';stop();const state=actor.reset();
-   if(!disposed){onRegion?.(state.regionId);draw(state);onMove?.(actor.snapshot());}
+   if(!disposed){onRegion?.(state.regionId);draw(state);onMove?.({...actor.snapshot(),facing});}
    return state;
   },
-  isNear(regionId,xPerc,yPerc){
-   const state=actor.snapshot();
-   return state.regionId===regionId&&Number.isFinite(xPerc)&&Number.isFinite(yPerc)&&
-    Math.hypot(state.position.x/10-xPerc,state.position.y/10-yPerc)<=nearRadius;
+  warpTo({regionId,x,y,facing:nextFacing}={}){
+   if(disposed||!facingDirections.has(nextFacing)||![x,y].every(v=>Number.isInteger(v)&&v>=0&&v<=100))return null;
+   const next=actor.teleport(regionId,{x:x*10,y:y*10});
+   if(!next)return null;
+   facing=nextFacing;stop();
+   onRegion?.(next.regionId,next.warp);draw(next);
+   onMove?.({...actor.snapshot(),facing});
+   return next;
   },
+  interactionDistance,
+  isNear(regionId,xPerc,yPerc){return interactionDistance(regionId,xPerc,yPerc)<=ASSEMBLY_INTERACTION_RADIUS_QHD;},
   playSight(active,{animate=true}={}){
    sight=Boolean(active);
    if(animate&&oneShot(active?'spirit_vision_on':'spirit_vision_off'))return true;
@@ -223,6 +250,12 @@ export function assemblyPerspective(profile,position){
  const offset=v=>Math.max(-100*(zoom-1),Math.min(0,v));
  return {depth,actorHeight,zoom,x:offset(50-position.x/10*zoom),
   y:offset(50-(position.y/10-actorHeight*50)*zoom)};
+}
+
+export function assemblyVerticalTravelScale(profile,position){
+ const projection=assemblyPerspective(profile,position);
+ if(!projection)return 1;
+ return Math.max(.2,Math.min(1,projection.actorHeight*1000/Math.max(profile.near.actorHeight,profile.far.actorHeight)));
 }
 
 // Authored heights refer to the body; published Actor canvases include padding.

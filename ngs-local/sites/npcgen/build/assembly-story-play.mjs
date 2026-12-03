@@ -62,7 +62,7 @@ export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host
 }
 
 export const isAssemblyPlaybackBeat=b=>b.kind==='dialogue'||b.kind==='cinematic'&&storyAssetId(b.cinematicId);
-export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking}){
+export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,playbackRate=1}){
  const doc=parent.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=text=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -166,7 +166,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
       phase.throwIfAborted();
       if(!Array.isArray(scenes)||!scenes.some(s=>s.clips?.includes(b.cinematicId)))throw error;
       const video=el('video');
-      video.controls=true;video.playsInline=true;video.preload='auto';
+      video.controls=true;video.playsInline=true;video.preload='auto';video.playbackRate=playbackRate;
       video.src=q('/api/cinematic-workspace',projectId,{clip:b.cinematicId,video:'1'});
       video.setAttribute('aria-label','연결된 시네마틱 영상');
       video.addEventListener('ended',go,{once:true,signal:phase});
@@ -182,7 +182,7 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      let then=null,frame=-1,raf;
      const tick=now=>{
       if(phase.aborted)return;
-      then??=now;const elapsed=Math.floor((now-then)*sequence.masterFps/1000),f=Math.min(elapsed,manifest.playback.durationFrames-1);
+      then??=now;const elapsed=Math.floor((now-then)*sequence.masterFps*playbackRate/1000),f=Math.min(elapsed,manifest.playback.durationFrames-1);
       if(f!==frame){paint(f);frame=f;}
       if(elapsed>=manifest.playback.durationFrames){go();return;}
       raf=requestAnimationFrame(tick);
@@ -206,26 +206,33 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
 
 // Playback belongs to one published assembly run. Revisiting a region cannot
 // fire the same cue twice; puzzle completion stays latched during playback.
-export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false){
- let index=0,running=false,closed=false,location,interrupt;
- const donePuzzles=new Set();
+export function createAssemblyStoryTriggerRun(flow,play,isAmbient=()=>false,{resume,onProgress}={}){
+ const known=new Set(flow.triggers.map(t=>t.id));
+ const pending=known.has(resume?.activeId)?resume.activeId:null;
+ let index=Number.isInteger(resume?.index)?Math.min(flow.triggers.length,Math.max(0,resume.index)):0;
+ if(pending)index=flow.triggers.findIndex(t=>t.id===pending);
+ let replay=Boolean(pending),running=false,closed=false,location,interrupt,activeStop,activeId=null,generation=0;
+ const donePuzzles=new Set(Array.isArray(resume?.donePuzzles)?resume.donePuzzles.filter(id=>flow.triggers.some(t=>t.kind==='puzzle.completed'&&t.targetId===id)):[]);
+ const publish=()=>onProgress?.({index,activeId,donePuzzles:[...donePuzzles]});
  const settle=()=>{
   const t=flow.triggers[index];
   if(closed||!t)return;
-  const match=t.kind==='puzzle.completed'?donePuzzles.has(t.targetId):
+  const match=replay||(t.kind==='puzzle.completed'?donePuzzles.has(t.targetId):
    location?.regionId===t.targetId&&(t.kind==='region.enter'||
-    Math.hypot(location.position.x/10-t.area.x,location.position.y/10-t.area.y)<=t.area.radius);
+    Math.hypot(location.position.x/10-t.area.x,location.position.y/10-t.area.y)<=t.area.radius));
   if(!match)return;
   if(running){interrupt?.();return;}
-  running=true;index++;
-  let ended=false;
-  const stop=play(t,()=>{if(ended)return;ended=true;running=false;interrupt=undefined;settle();});
-  if(!ended&&isAmbient(t)&&typeof stop==='function')interrupt=stop;
+  running=true;activeId=t.id;index++;replay=false;publish();
+  let ended=false;const token=generation;
+  const stop=play(t,()=>{if(ended||token!==generation)return;ended=true;running=false;interrupt=undefined;activeStop=undefined;activeId=null;publish();settle();});
+  if(!ended&&token===generation&&typeof stop==='function'){activeStop=stop;if(isAmbient(t))interrupt=stop;}
  };
- return {move(state){location=state;settle();},completed(id){donePuzzles.add(id);settle();},close(){closed=true;}};
+ return {move(state){location=state;settle();},completed(id){if(!donePuzzles.has(id)){donePuzzles.add(id);publish();}settle();},
+  reset(){generation++;const end=activeStop;activeStop=interrupt=undefined;running=false;activeId=null;index=0;replay=false;location=null;donePuzzles.clear();end?.();publish();},
+  close(){closed=true;generation++;}};
 }
 
-export async function prepareAssemblyStoryRun({flow,request,projectId,signal}){
+export async function prepareAssemblyStoryRun({flow,request,projectId,signal,resume,onProgress}){
  if(!flow)return null;
  const {story}=await request(q(storyPath,projectId,{item:flow.storyId}),{signal});
  signal.throwIfAborted();
@@ -237,12 +244,17 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal}){
   const from=index.get(range.fromBeatId),to=index.get(range.toBeatId);
   return from===undefined||to===undefined?[]:beats.slice(from,to+1).filter(isAssemblyPlaybackBeat);
  };
- const isAmbient=range=>{const cues=playableRange(range);return cues.length>0&&cues.every(ambientBeat);};
+ const isAmbient=range=>{const cues=playableRange(range);return !range.lockControls&&!range.warp&&cues.length>0&&cues.every(ambientBeat);};
  let stage;
  const play=(range,finish)=>{
   if(signal.aborted)return;
   const cues=playableRange(range);
-  if(!stage||!cues.length){finish();return;}
+  if(!stage){finish();return;}
+  if(!cues.length){
+   if(!range.warp||stage.warpTo?.(range.warp))stage.onCueComplete?.(range);
+   else stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요.');
+   finish();return;
+  }
   const {surface,scene,setPaused}=stage,doc=surface.ownerDocument,
    overlay=doc.createElement('section'),body=doc.createElement('section'),close=doc.createElement('button');
   overlay.className='assembly-story-overlay assembly-story-inline';
@@ -258,20 +270,25 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal}){
    if(next)close.focus({preventScroll:true});
    else if(wasBlocking)scene.focus({preventScroll:true});
   }
-  present(!ambientBeat(cues[0]));
+  present(Boolean(range.lockControls||range.warp)||!ambientBeat(cues[0]));
+  if(range.warp&&!stage.warpTo?.(range.warp)){
+   overlay.remove();setPaused(false);scene.focus({preventScroll:true});
+   stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요. 트리거의 워프 좌표를 확인해 주세요.');
+   finish();return;
+  }
   const local=new AbortController(),life=AbortSignal.any([signal,local.signal]);
-  function end(){
+  function end(completed=false){
    if(local.signal.aborted)return;
    local.abort();overlay.remove();
-   if(!signal.aborted){if(blocking){setPaused(false);scene.focus({preventScroll:true});}finish();}
+   if(!signal.aborted){if(blocking){setPaused(false);scene.focus({preventScroll:true});}if(completed)stage.onCueComplete?.(range);finish();}
   }
-  overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();end();}},{signal:life});
-  close.addEventListener('click',end,{signal:life});
+  overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();end(true);}},{signal:life});
+  close.addEventListener('click',()=>end(true),{signal:life});
   signal.addEventListener('abort',end,{once:true,signal:local.signal});
-  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:end,onCinematic:stage.onCinematic,onPlaybackBlocking:present});
+  void mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),onCinematic:stage.onCinematic,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||value),playbackRate:range.playbackRate??1});
   return end;
  };
- const runtime=createAssemblyStoryTriggerRun(flow,play,isAmbient);
+ const runtime=createAssemblyStoryTriggerRun(flow,play,isAmbient,{resume,onProgress});
  signal.addEventListener('abort',()=>runtime.close(),{once:true});
  return {...runtime,story,bindStage(value){stage=value;}};
 }
@@ -284,23 +301,36 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
  const option=(v,title)=>{const o=el('option',title);o.value=v;return o;};
  const values=(s,rows,wanted)=>{s.replaceChildren(...rows.map(([v,n])=>option(v,n)));if(rows.some(([v])=>v===wanted))s.value=wanted;};
  const storyPicker=el('select'),grid=el('div',null,'assembly-story-trigger-grid'),status=el('p','연결할 맵과 스토리를 읽고 있어요.','meta'),
-  add=button('트리거 추가'),save=button('연결 적용'),bgm=el('select'),bgmStatus=el('p',null,'meta');
+  add=button('트리거 추가'),save=button('연결 적용'),bgm=el('select'),bgmStatus=el('p',null,'meta'),graphHost=el('section',null,'assembly-scene-graph-host');
  status.setAttribute('role','status');save.disabled=add.disabled=storyPicker.disabled=true;
  parent.append(el('h3','스토리·연출 연결'),el('p','게시본 플레이는 이 순서대로 트리거를 기다립니다. 대사와 시네마틱은 플레이 화면에서 이어져요. 결의 대사를 트리거에 연결하면 이동 중 왼쪽 말풍선으로 재생되고 자동으로 닫혀요.','meta'),
-  field('상시 BGM',bgm),bgmStatus,field('스토리 조립본',storyPicker),grid,add,save,status);
+  field('상시 BGM',bgm),bgmStatus,field('스토리 조립본',storyPicker),graphHost,grid,add,save,status);
  bgm.disabled=true;bgmStatus.setAttribute('role','status');bgmStatus.textContent='게시된 BGM을 불러오는 중…';
- let stories=[],regions=[],rows=structuredClone(assembly.storyFlow?.triggers??[]),sequence=0,dirty=false,bgmDirty=false,tracks=new Map(),pending=null,saving=false;
+ let draftScene=structuredClone(assembly.storyFlow?.sceneState??null),mapGraph=null,graphMount,stories=[],regions=[],rows=structuredClone(assembly.storyFlow?.triggers??[]),sequence=0,dirty=false,bgmDirty=false,tracks=new Map(),pending=null,saving=false;
  const req=(p,other={})=>request(q(p,projectId,other));
  const nameFor=b=>b.kind==='dialogue'?b.text:(b.direction.split('\n')[0]??'').trim();
- const puzzles=assembly.puzzles.map(p=>[p.id,p.type==='binari.ritual-well-water-demo'?'물 올리기 · '+p.id:'영물 현현 · '+p.id]);
+ const puzzles=assembly.puzzles.flatMap(p=>[
+  [p.id,p.type==='binari.ritual-well-water-demo'?'물 올리기 · '+p.id:'영물 현현 · '+p.id],
+  ...(p.sprinkle?[[p.sprinkle.id,'물 뿌리기 · '+p.sprinkle.id]]:[]),
+  ...(p.trail?.points?.length?[[p.trail.points.at(-1).id,'마지막 흔적 · '+p.trail.points.at(-1).id]]:[])
+ ]);
  const selected=()=>stories.find(s=>s.storyId===storyPicker.value);
+ function renderGraph(story=selected()){
+  if(!story||!graphMount||!mapGraph)return;
+  if(graphMount&&mapGraph)graphMount(graphHost,{
+   flow:{triggers:rows,...(draftScene?{sceneState:draftScene}:{})},graph:mapGraph,story,puzzles:assembly.puzzles,signal,
+   canEdit:Boolean(submit&&!saving&&!pending),onChange:value=>{draftScene=value;dirty=true;pending=null;save.disabled=!submit||(storyPicker.value!==''&&!rows.length);},
+   onSelectTrigger:i=>{const target=grid.children[i];target?.scrollIntoView({block:'nearest'});target?.querySelector('select')?.focus();}
+  });
+ }
  const redraw=()=>{
   if(signal.aborted)return;
   grid.replaceChildren();
   const story=selected();
   add.disabled=!submit||!story||rows.length>=32||saving||Boolean(pending);
   save.disabled=!submit||(!dirty&&!bgmDirty)||saving||(dirty&&storyPicker.value!==''&&(!story||!rows.length));
-  if(!story)return;
+  if(!story){graphHost.replaceChildren();return;}
+  renderGraph(story);
   const beats=story.script.beats.map(b=>[b.id,nameFor(b).slice(0,68)||b.id]);
   for(const [i,row] of rows.entries()){
    const card=el('section',null,'story-beat');
@@ -310,7 +340,7 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
    values(kind,[['region.enter','맵 구역 도착'],['area.enter','맵 좌표 근처 도착'],['puzzle.completed','퍼즐 완료']],row.kind);pickTarget();
    values(from,[['','시작 장면 선택'],...beats],row.fromBeatId);
    values(to,[['','끝 장면 선택'],...beats],row.toBeatId);
-   const changed=()=>{pending=null;dirty=true;save.disabled=!submit;};
+   const changed=()=>{pending=null;dirty=true;save.disabled=!submit;renderGraph();};
    kind.addEventListener('change',()=>{row.kind=kind.value;row.targetId='';if(row.kind==='area.enter')row.area={x:50,y:50,radius:8};else delete row.area;changed();redraw();},{signal});
    target.addEventListener('change',()=>{row.targetId=target.value;changed();},{signal});
    from.addEventListener('change',()=>{row.fromBeatId=from.value;if(!row.toBeatId)row.toBeatId=from.value;changed();redraw();},{signal});
@@ -322,6 +352,34 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
      input.addEventListener('input',()=>{row.area[key]=input.valueAsNumber;changed();},{signal});card.append(field(caption,input));
     }
    }
+   const warp=el('input'),lock=el('input');warp.type=lock.type='checkbox';
+   warp.checked=Boolean(row.warp);lock.checked=row.lockControls===true;
+   warp.disabled=lock.disabled=!submit||saving||Boolean(pending);
+   warp.addEventListener('change',()=>{
+    if(warp.checked)row.warp={regionId:regions.some(([id])=>id===row.targetId)?row.targetId:regions[0]?.[0]??'',x:50,y:65,facing:'n'};
+    else delete row.warp;
+    changed();redraw();
+   },{signal});
+   lock.addEventListener('change',()=>{if(lock.checked)row.lockControls=true;else delete row.lockControls;changed();},{signal});
+   card.append(field('대사·연출 전에 워프',warp),field('이 연출이 끝날 때까지 플레이 조작 잠금',lock));
+   if(row.warp){
+    const destination=el('select'),facing=el('select');
+    values(destination,[['','도착 구역 선택'],...regions],row.warp.regionId);
+    values(facing,[['n','북 ↑'],['ne','북동 ↗'],['e','동 →'],['se','남동 ↘'],['s','남 ↓'],['sw','남서 ↙'],['w','서 ←'],['nw','북서 ↖']],row.warp.facing);
+    destination.disabled=facing.disabled=warp.disabled;
+    destination.addEventListener('change',()=>{row.warp.regionId=destination.value;changed();},{signal});
+    facing.addEventListener('change',()=>{row.warp.facing=facing.value;changed();},{signal});
+    card.append(field('워프 도착 구역',destination));
+    for(const [key,caption] of [['x','워프 가로 위치 (%)'],['y','워프 세로 위치 (%)']]){
+     const input=el('input');input.type='number';input.min='0';input.max='100';input.step='1';input.value=String(row.warp[key]);input.disabled=warp.disabled;
+     input.addEventListener('input',()=>{row.warp[key]=input.valueAsNumber;changed();},{signal});
+     card.append(field(caption,input));
+    }
+    card.append(field('도착 시 바라보는 방향',facing));
+   }
+   const rate=el('input');rate.type='number';rate.min='.1';rate.max='2';rate.step='.1';rate.value=String(row.playbackRate??1);rate.disabled=warp.disabled;
+   rate.addEventListener('change',()=>{if(rate.valueAsNumber===1)delete row.playbackRate;else row.playbackRate=rate.valueAsNumber;changed();},{signal});
+   card.append(field('이 연출의 시네마틱 배속',rate));
    remove.disabled=up.disabled=down.disabled=!submit||saving||Boolean(pending);
    up.disabled||=i===0;down.disabled||=i===rows.length-1;
    const move=delta=>{[rows[i],rows[i+delta]]=[rows[i+delta],rows[i]];changed();redraw();};
@@ -339,18 +397,18 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
   values(bgm,[['','사용 안 함'],...[...tracks].map(([id,row])=>[id,row.title])],chosen);
   bgm.disabled=!submit;bgmStatus.textContent='탐색·대사 중에는 반복 재생하고 시네마틱 동안만 멈춥니다.';
  }).catch(()=>{if(!signal.aborted)bgmStatus.textContent='BGM 목록을 읽지 못했어요. 기존 연결은 유지됩니다.';});
- storyPicker.addEventListener('change',()=>{rows=[];pending=null;dirty=true;redraw();},{signal});
+ storyPicker.addEventListener('change',()=>{rows=[];draftScene=null;pending=null;dirty=true;redraw();},{signal});
  add.addEventListener('click',()=>{let id;do{id='trigger-'+(++sequence);}while(rows.some(r=>r.id===id));
   rows.push({id,kind:'region.enter',targetId:'',fromBeatId:'',toBeatId:''});dirty=true;redraw();},{signal});
  save.addEventListener('click',async()=>{
   const story=selected();
-  const flow=story?{storyId:story.storyId,storyRevision:story.revision,storyOfficialId:story.officialRequestId,triggers:structuredClone(rows)}:null;
-  const {validStoryFlow}=await import('./assembly-contract.mjs');
+  const flow=story?{storyId:story.storyId,storyRevision:story.revision,storyOfficialId:story.officialRequestId,triggers:structuredClone(rows),...(draftScene?{sceneState:structuredClone(draftScene)}:{})}:null;
+  const {validStoryFlow,validAssemblySceneStateLinks}=await import('./assembly-contract.mjs');
   if(signal.aborted||saving||!submit)return;
   const index=new Map(story?.script.beats.map((b,i)=>[b.id,i])??[]);
-  if(dirty&&(!validStoryFlow(flow)||flow?.triggers.some((r,i)=>!index.has(r.fromBeatId)||!index.has(r.toBeatId)||
+  if(dirty&&(!validStoryFlow(flow)||!validAssemblySceneStateLinks(assembly.puzzles,flow,mapGraph)||flow?.triggers.some((r,i)=>!index.has(r.fromBeatId)||!index.has(r.toBeatId)||(r.warp&&!regions.some(([id])=>id===r.warp.regionId))||
     index.get(r.fromBeatId)>index.get(r.toBeatId)||(i>0&&index.get(r.fromBeatId)<=index.get(flow.triggers[i-1].toBeatId))))){
-   status.textContent='모든 조건과 장면을 지정하고, 겹치지 않는 대본 순서로 정렬하세요.';return;
+   status.textContent='트리거의 조건·장면·워프 목적지를 지정하고 겹치지 않는 대본 순서로 정렬하세요.';return;
   }
   const {browserRequestId}=await import('./browser-request-id.mjs');
   const {isQueuedRequest}=await import('./local-request-queue-browser.mjs');
@@ -368,7 +426,8 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
   finally{saving=false;if(submit&&bgm.options.length)bgm.disabled=false;redraw();}
  },{signal});
  try{
-  const [{stories:list},{map}]=await Promise.all([req(storyPath),req('/api/map-workspace',{item:assembly.map.mapId})]);
+  const [{stories:list},{map},graphModule]=await Promise.all([req(storyPath),req('/api/map-workspace',{item:assembly.map.mapId}),import('./assembly-scene-graph.mjs')]);
+  mapGraph=map.graph;graphMount=graphModule.mountAssemblySceneGraph;
   signal.throwIfAborted();
   stories=list.filter(validStoryRecord).filter(s=>Object.values(s.bindings).some(v=>v.length));
   regions=map.graph.regions.map(r=>[r.id,r.name+' · '+r.id]);

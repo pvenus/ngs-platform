@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 424,
+  "fileCountIncludingManifest": 438,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1232,12 +1232,12 @@
       "sha256": "0e6ae3dde4e045b3496dd43a7449b8759f39c18036a2f1c1ce6a384dd896f866"
     },
     "ngs-local/sites/npcgen/build/assembly-actor.mjs": {
-      "bytes": 14364,
-      "sha256": "b52bb8acf062a36ed416f23481be9c52babf1980244d42c2ca4cc4137c2135c4"
+      "bytes": 16190,
+      "sha256": "2d32f024874ec4a4b664d8cbf9d5a53946ba31d1a3750d18bc886820a0617710"
     },
     "ngs-local/sites/npcgen/build/local-project-page.css": {
-      "bytes": 84705,
-      "sha256": "897db26e7a1d32b2d3da268612d8929f5cc255aa4a321dfe73f67f9e100d60f5"
+      "bytes": 84796,
+      "sha256": "847e64719e6cea81e759c1675287fa88393bd3da989cc8905fb8b16f52863266"
     },
     "ngs-local/sites/npcgen/build/map-contract.mjs": {
       "bytes": 14773,
@@ -1248,8 +1248,8 @@
       "sha256": "0a7fc1b15002e603b685b393c5a0c9d3c04b7e3a5270fcaedf047b46e31044e9"
     },
     "ngs-local/sites/npcgen/build/well-puzzle-demo.mjs": {
-      "bytes": 23485,
-      "sha256": "5c731d9315cb4ef7deee7546b286b0e566c93178b781595ea35a715378f532d9"
+      "bytes": 32083,
+      "sha256": "251316a1d79c9ee6e617dd5bb675e741bbe915736cc0dc3f39cb1a5667080101"
     },
     "ngs-local/sites/npcgen/tests/assembly-spirit-browser.mjs": {
       "bytes": 6957,
@@ -1260,12 +1260,12 @@
       "sha256": "c844286625b11d5a655f9dd7de979aeddb1c4269338263e859280d050fbfafb9"
     },
     "ngs-local/source-manifest.json": {
-      "bytes": 25882,
-      "sha256": "25029d63821e84d97cdba3ab172b7ca2672cb2608b0ab70730a93d97d2888180"
+      "bytes": 26835,
+      "sha256": "7c6cd2b6d65d7d0c49a3e7bdab228415e750e26b5cccd3e42fd7414333377e3d"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
-      "bytes": 18394,
-      "sha256": "0a83cf9819533fbdc6736abf8e33efeddb0c0cf45b1a1f54e434893167ff1813"
+      "bytes": 19917,
+      "sha256": "0abd2c31ff3a4ce0bc38845346e7b186ac84713da534817f3d22790df79d3eca"
     },
     "ngs-local/sites/npcgen/tests/rs-mcp.mjs": {
       "bytes": 29574,
@@ -1488,8 +1488,8 @@
       "sha256": "472ec51761641c10f227f6f0c43d7a9ac9a8a085db7c4524b7536acc470ce7f9"
     },
     "ngs-local/sites/npcgen/build/local-project-page-server.mjs": {
-      "bytes": 51044,
-      "sha256": "efd3cff36bc7d4dbe9c8ef770fa9aa9cd2bb9f0b06a80889302751a680b04fa8"
+      "bytes": 54881,
+      "sha256": "987806876aa357b3fc4b2226b9763f84a4b5fc37ab03a64fadfa5dacc9b9ed38"
     },
     "ngs-local/sites/npcgen/build/local-project-page.js": {
       "bytes": 55646,
@@ -1624,8 +1624,8 @@
       "sha256": "3d07bdef5a6cb71096d1d13d6482d7467c3cab21e04c750d976506040f0f9194"
     },
     "space-hosting/overlay/build/shared-ngs-assets.ts": {
-      "bytes": 8120,
-      "sha256": "c11fe4305f7b71fad30f393b8887fbc7fd54b1cbdfaac4ca6898b1a1ab765536"
+      "bytes": 10363,
+      "sha256": "24c2a644a3366c1dcf0bba15a2f4d79ee47913e9cbd098f493ee13366daf71a7"
     },
     "space-hosting/overlay/build/shared-ngs-response.mjs": {
       "bytes": 3590,
@@ -1668,8 +1668,8 @@
       "sha256": "ad48227b6941cc7437de41ae57aa25fbaad9a433fb1c0514f956250c75198ad6"
     },
     "ngs-local/sites/npcgen/build/well-assembly-ui.mjs": {
-      "bytes": 51650,
-      "sha256": "31b1b8681a070ce0613bdc554794a0649d11422253abec8587bb40a23d312fcd"
+      "bytes": 63752,
+      "sha256": "a9f9f8338b10fc7a10f54fcd9ab27100836059576d7df6ebb645fd22964d0688"
     },
     "ngs-local/docs/prop-workspace.md": {
       "bytes": 7575,
@@ -1684,8 +1684,8 @@
       "sha256": "f45b426c6bf00f1174ebd7303c76f167e7ee0ad1ed322f6a9e2c7e8dcdd337f8"
     },
     "ngs-local/sites/npcgen/build/assembly-contract.mjs": {
-      "bytes": 9503,
-      "sha256": "bdc1b5af3bc76dfcb1d92f6e2ea706a2fbc6e2f37d4195cfa59f11436d3a0b37"
+      "bytes": 16475,
+      "sha256": "5321a3cb74d42b2180dd9c068d6c32c40c4a3d2413cd8d51c0500507543bfd8b"
     },
     "ngs-local/sites/npcgen/build/prop-workspace-ui.mjs": {
       "bytes": 31887,
@@ -1694,6 +1694,62 @@
     "ngs-local/sites/npcgen/build/assembly-sprite-layout.mjs": {
       "bytes": 6568,
       "sha256": "cc997b7266fd925a0176a0c48a8492bfffeef32e589b1793c285aa1c1f14f746"
+    },
+    "ngs-local/sites/npcgen/build/assembly-scene-graph.css": {
+      "bytes": 1165,
+      "sha256": "7dc0592ef1c220565b3d3dfafa844dd6d6e84223977c8a2276d11420116239b6"
+    },
+    "ngs-local/sites/npcgen/build/assembly-scene-graph.mjs": {
+      "bytes": 13184,
+      "sha256": "389ac97a089ab3fe94294539312ae2fe961bafa4ab21ddc3ec99ce88cba4f577"
+    },
+    "ngs-local/sites/npcgen/build/assembly-scene-state.mjs": {
+      "bytes": 5744,
+      "sha256": "d9c3832c19d91ac95fe8967dad90d32f86235ddcc949f52a91c4aeaa0a09a5d3"
+    },
+    "ngs-local/sites/npcgen/build/assembly-spirit-trail.mjs": {
+      "bytes": 2279,
+      "sha256": "1a0c789049b3c07b54386ede1bddd2462bf69aeee2ccc6ed394d171c9a1d7449"
+    },
+    "ngs-local/sites/npcgen/build/assembly-story-play.mjs": {
+      "bytes": 32987,
+      "sha256": "d42ed8207584004c15c5106becb60967ee1ed7f12e1be209371e9844043bf6b8"
+    },
+    "ngs-local/sites/npcgen/build/file-update-envelope.mjs": {
+      "bytes": 5143,
+      "sha256": "594920bfda95f149e2f0c3ce22db067ac3e48a14b1745ea87f07af3bfc1318f8"
+    },
+    "ngs-local/sites/npcgen/build/map-warp.mjs": {
+      "bytes": 2831,
+      "sha256": "e2db17232f375b8408db7cb65d4bc4e0e70a514a24711430c0b65bfcce1ce5c7"
+    },
+    "ngs-local/sites/npcgen/tests/assembly-actor.mjs": {
+      "bytes": 8119,
+      "sha256": "0f2134510cc1b8c2bd6e10d6ace160552e0031363b855c61275c050b3d1b6f87"
+    },
+    "ngs-local/sites/npcgen/tests/assembly-scene-graph.mjs": {
+      "bytes": 3664,
+      "sha256": "7ca95e28dcfac6417813fd47608391440e73b0bb124c7f4fdc3d0ddc832d7963"
+    },
+    "ngs-local/sites/npcgen/tests/assembly-scene-state.mjs": {
+      "bytes": 4432,
+      "sha256": "6d0483c744ce8c116f938d58884e171d8368d5f33b75e1c718fd343dcd89d8f8"
+    },
+    "ngs-local/sites/npcgen/tests/assembly-spirit-trail.mjs": {
+      "bytes": 3329,
+      "sha256": "a6b527778e597a16da116a11d070d86b7863adfe2b0b65fe2ecd7113e31a9389"
+    },
+    "ngs-local/sites/npcgen/tests/assembly-story-play.mjs": {
+      "bytes": 7947,
+      "sha256": "8841d947ba101c4d6f964bdfa9d8b594ba7bf77eda60fd6047ecd050f4221157"
+    },
+    "ngs-local/sites/npcgen/tests/spirit-manifestation.mjs": {
+      "bytes": 6551,
+      "sha256": "df870656ab33633aeba4f72bdd3d85fb687a684d7702c7a89f411d3558944506"
+    },
+    "ngs-local/sites/npcgen/tests/story-warp-contract.mjs": {
+      "bytes": 8037,
+      "sha256": "68ee545b4a9758f4df7116d338b9bc13143f69f6851664c2a0768185da67c762"
     }
   }
 }

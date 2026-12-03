@@ -1,3 +1,7 @@
+import sceneGraphCss from "../ngs-local/sites/npcgen/build/assembly-scene-graph.css?raw";
+import sceneGraph from "../ngs-local/sites/npcgen/build/assembly-scene-graph.mjs?raw";
+import sceneState from "../ngs-local/sites/npcgen/build/assembly-scene-state.mjs?raw";
+import spiritTrail from "../ngs-local/sites/npcgen/build/assembly-spirit-trail.mjs?raw";
 import animationFramePlayer from "../ngs-local/sites/npcgen/build/animation-frame-player.mjs?raw";
 import browserSha256 from "../ngs-local/sites/npcgen/build/browser-sha256.mjs?raw";
 import browserRequestId from "../ngs-local/sites/npcgen/build/browser-request-id.mjs?raw";
@@ -63,6 +67,10 @@ if (!logo.startsWith(pngPrefix)) throw Error("SHARED_NGS_LOGO_BUILD_UNCONFIRMED"
 const png = Uint8Array.from(atob(logo.slice(pngPrefix.length)), c => c.charCodeAt(0));
 const javascript = "text/javascript; charset=utf-8";
 const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>([
+ ["/assembly-scene-graph.css",{type:"text/css; charset=utf-8",body:sceneGraphCss}],
+ ["/assembly-scene-graph.mjs",{type:javascript,body:sceneGraph}],
+ ["/assembly-scene-state.mjs",{type:javascript,body:sceneState}],
+ ["/assembly-spirit-trail.mjs",{type:javascript,body:spiritTrail}],
  ["/browser-sha256.mjs",{type:javascript,body:browserSha256}],
  ["/browser-request-id.mjs",{type:javascript,body:browserRequestId}],
  ["/", {type: "text/html; charset=utf-8", body: withSharedPuzzlePlaytests(withPuzzleCore(withProductionAudio(html)))}],
