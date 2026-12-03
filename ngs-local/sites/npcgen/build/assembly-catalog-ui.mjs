@@ -147,7 +147,7 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
  detail.replaceChildren(tabs,info,body);
  if(active==='puzzles')await mountWellAssembly({items,detail:body,request,projectId,signal,published:assembly,submit,updateEnabled});
  else {
-  const {mountAssemblyStoryPlay}=await import('./assembly-story-play.mjs');
-  if(!signal.aborted)await mountAssemblyStoryPlay({parent:body,request,projectId,assembly,signal});
+  const {mountAssemblyStoryEditor}=await import('./assembly-story-play.mjs');
+  if(!signal.aborted)await mountAssemblyStoryEditor({parent:body,request,submit,projectId,assembly,signal});
  }
 }

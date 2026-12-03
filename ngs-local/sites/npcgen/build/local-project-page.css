@@ -837,3 +837,10 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .assembly-story-dialogue strong{color:#f6d6a3}.assembly-story-dialogue p{margin:.4rem 0 0;white-space:pre-wrap;line-height:1.52}
 .assembly-story-dialogue audio{max-width:100%}
 .assembly-story-narration{align-self:center;max-width:68ch;padding:1rem;border-radius:.5rem;background:#16140ee8;white-space:pre-wrap;line-height:1.55}
+.assembly-story-overlay{position:fixed;inset:auto 0 0;margin:0 auto;padding:.5rem;width:min(100%,58rem);max-height:92vh;background:transparent;color:#fff7e9;border:0;overflow:auto}
+.assembly-story-overlay::backdrop{background:rgba(0,0,0,.26)}
+.assembly-story-overlay-stage{min-height:0;background:transparent!important;padding:0}
+.assembly-story-overlay-stage .assembly-story-cinema:not([hidden]){position:relative;aspect-ratio:2/1;width:100%;max-height:75vh;border-radius:.65rem;overflow:hidden}
+.assembly-story-overlay .prop-actions{justify-content:flex-end}
+.assembly-story-overlay .meta{color:#fff7e9;text-shadow:0 1px 4px #000}
+.assembly-story-skip{display:block;margin:.35rem 0 .35rem auto}

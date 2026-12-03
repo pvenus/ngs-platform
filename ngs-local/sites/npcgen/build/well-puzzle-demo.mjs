@@ -256,9 +256,9 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  signal.addEventListener('abort',()=>{runtime.close?.();cancelAnimationFrame(raf);root.remove();},{once:true});
  if(useActor){
   const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,meterView);
-  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:showRegion,onMove:state=>{camera?.paint(state);render();},
+  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:showRegion,onMove:state=>{camera?.paint(state);render();rehearsal.onPlayerMove?.(state);},
    canTraverse:edge=>permitsAssemblyPortal(rehearsal.portalConditions,edge.id,role=>runtime.get(ids[role])?.state)});
-  showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());
+  showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
  }else if(rehearsal)showRegion(currentRegion);else render();
 }
 
@@ -347,8 +347,8 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  controls.append(switchSight,engage);root.append(scene,controls,story);host.append(root);
  if(rehearsal){
   const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal);
-  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:id=>{regionId=id;display();},onMove:state=>camera?.paint(state)});
-  camera?.paint(actor.snapshot());
+  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);rehearsal.onPlayerMove?.(state);}});
+  camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
  }
  display();signal?.addEventListener('abort',()=>root.remove(),{once:true});scene.focus({preventScroll:true});
 }

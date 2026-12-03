@@ -25,3 +25,26 @@ test('dialogue uses only the published representative portrait of its bound NPC'
  for(const bad of [{...rep,referenceType:'pixel'},{...rep,url:url.replace('npc.guardian','npc.other')},{...rep,url:'https://example.com'+url}])
   assert.equal(storyPortrait({npc:{id:npc},portraits:[bad]},'binari',npc),null);
 });
+
+test('one published play run orders arrivals and a real puzzle completion without restarting',async()=>{
+ const {createAssemblyStoryTriggerRun}=await import('../build/assembly-story-play.mjs');
+ const {validStoryFlow}=await import('../build/assembly-contract.mjs');
+ const flow={storyId:oid('b'),storyOfficialId:oid('b'),storyRevision:1,triggers:[
+  {id:'opening',kind:'region.enter',targetId:'yard',fromBeatId:'setup',toBeatId:'setup'},
+  {id:'near-well',kind:'area.enter',targetId:'well',area:{x:15,y:73,radius:8},fromBeatId:'line',toBeatId:'line'},
+  {id:'ritual',kind:'puzzle.completed',targetId:'water-bowl',fromBeatId:'shot',toBeatId:'shot'},
+ ]};
+ assert.equal(validStoryFlow(flow),true);
+ let done,played=[];
+ const run=createAssemblyStoryTriggerRun(flow,(t,end)=>{played.push(t.id);done=end;});
+ const move=(regionId,x=500,y=550)=>run.move({regionId,position:{x,y}});
+ move('threshold');assert.deepEqual(played,[]);
+ move('yard');assert.deepEqual(played,['opening']);
+ move('yard');assert.equal(played.length,1);done();
+ move('well',500,550);assert.equal(played.length,1);
+ move('well',150,730);assert.deepEqual(played,['opening','near-well']);done();
+ move('yard');run.completed('other');assert.equal(played.length,2);
+ run.completed('water-bowl');assert.deepEqual(played,['opening','near-well','ritual']);
+ done();run.completed('water-bowl');move('yard');assert.equal(played.length,3);
+ run.close();assert.equal(validStoryFlow({...flow,triggers:[flow.triggers[0],flow.triggers[0]]}),false);
+});
