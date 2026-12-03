@@ -1,5 +1,6 @@
 import {bowlStates,permitsAssemblyPortal,spiritPuzzleType} from './assembly-contract.mjs';
 import {createAssemblyOfferingBowl} from './assembly-offering-bowl.mjs';
+import {mountAssemblySpiritLens} from './assembly-spirit-lens.mjs';
 import {createAssemblySpiritTrail} from './assembly-spirit-trail.mjs';
 import {assemblySpriteBox,applyAssemblySpriteBox,decorationBox,paintDecoration,renderMapDecorations,paintPropDepth,puzzleZOrder} from './assembly-sprite-layout.mjs';
 import {mapDecorPinKey} from './map-contract.mjs';
@@ -152,6 +153,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   label.append(jump);if(!useActor)root.append(label);root.append(route);
  }
  root.append(instructions,scene,controls,status);host.append(root);
+ const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,decorations:Boolean(rehearsal.decorArt)}):null;
  const makeRuntime=rehearsal?.makeRuntime??makeWellPuzzle;
  let runtime=makeRuntime(),selected=null,held=false,dragged=false,progress=0,lastTick,raf=null,pressing=false;
  const history=[];let restoring=true;
@@ -193,11 +195,19 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    image.dataset.sightArt=hasAlternate?'spirit':'normal';
   };
   const region=rehearsal?.regions.find(r=>r.id===currentRegion);
-  if(region)repaint(bg,region.pixelSrc??region.src,region.spiritSrc);
-  if(rehearsal?.decorArt)renderMapDecorations(decorLayer,rehearsal.graph?.decorations??[],rehearsal.decorArt,region,spirit,mapDecorPinKey);
+  if(region){
+   const pixel=region.pixelSrc??region.src;
+   repaint(bg,pixel,spiritLens?null:region.spiritSrc);
+   spiritLens?.update({enabled:spirit,alternate:region.spiritSrc!==pixel?region.spiritSrc:null});
+  }
+  if(rehearsal?.decorArt){
+   const placements=rehearsal.graph?.decorations??[];
+   renderMapDecorations(decorLayer,placements,rehearsal.decorArt,region,spirit&&!spiritLens,mapDecorPinKey);
+   if(spiritLens?.decorations)renderMapDecorations(spiritLens.decorations,placements.filter(row=>row.visibility==='cinematic'),rehearsal.decorArt,region,spirit,mapDecorPinKey);
+  }
   spirits.paint(currentRegion,spirit);
   syncGround();
-  for(const [role,img] of artImages)repaint(img,rehearsal.art[role],rehearsal.spiritArt?.[role]);
+  for(const [role,img] of artImages)repaint(img,rehearsal.art[role],spiritLens&&scene.contains(img)?null:rehearsal.spiritArt?.[role]);
  }
  function setSight(active,{animate=true}={}){
   spirit=active;spiritToggle.textContent=spirit?'서진 능력 · ON':'서진 능력 · OFF';
@@ -376,7 +386,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  signal.addEventListener('abort',()=>{runtime.close?.();cancelAnimationFrame(raf);root.remove();},{once:true});
  if(useActor){
   const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,meterView,{player:!!rehearsal.player,forceViewport:!!rehearsal.bindStoryStage});
-  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:showRegion,onMove:state=>{camera?.paint(state);render();rehearsal.onPlayerMove?.(state);},
+  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,onRegion:showRegion,onMove:state=>{camera?.paint(state);spiritLens?.paint();render();rehearsal.onPlayerMove?.(state);},
    player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,
    canTraverse:edge=>waypointOpen(edge.id)});
   rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,warpTo:destination=>actor.warpTo(destination),
@@ -389,7 +399,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    storyPaused=value;scene.inert=controls.inert=meterView.inert=value;actor.setEnabled(!value&&!pressing);
   }});
   if(!rehearsal.resumePlayer||!actor.warpTo(rehearsal.resumePlayer)){
-   showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
+   showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());spiritLens?.paint();rehearsal.onPlayerMove?.(actor.snapshot());
   }
   if(spirit){spiritToggle.textContent='서진 능력 · ON';spiritToggle.setAttribute('aria-pressed','true');actor.playSight(true,{animate:false});}
  }else if(rehearsal)showRegion(currentRegion);else render();
@@ -461,6 +471,7 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  scene.tabIndex=0;scene.setAttribute('aria-label','영물 현현 플레이');
  story.setAttribute('role','status');if(!rehearsal)story.textContent='서진 능력을 켜고 F로 상호작용한 뒤, 능력을 꺼서 결과를 확인하세요.';
  if(rehearsal){scene.classList.add('well-demo-map','prop-depth-scene');regionArt.alt='';regionArt.draggable=false;regionArt.addEventListener('error',()=>{regionArt.hidden=true;});scene.append(regionArt,decor);}
+ const spiritLens=rehearsal?.bindStoryStage?mountAssemblySpiritLens(scene,{signal,decorations:Boolean(rehearsal.decorArt)}):null;
  const point=rehearsal?.point??{regionId:'test',x:50,y:56};
  const layers=spiritManifestationLayer(scene,rehearsal?.manifestations??[{...rehearsal,point}],rehearsal?.regions??[]);
  let sight=false,actor,storyPaused=false,regionId=rehearsal?.graph.startRegionId??'test';
@@ -469,10 +480,16 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
   scene.dataset.region=regionId;
   const region=rehearsal?.regions.find(r=>r.id===regionId);
   if(region){
-   const url=sight?region.spiritSrc??region.src:region.pixelSrc??region.src;
+   const pixel=region.pixelSrc??region.src;
+   const url=sight&&!spiritLens?region.spiritSrc??region.src:pixel;
    paintBackground(regionArt,url);
-   regionArt.dataset.sightArt=sight?'spirit':'normal';scene.style.aspectRatio=String(region.width/region.height);
-   if(rehearsal.decorArt)renderMapDecorations(decor,rehearsal.graph.decorations??[],rehearsal.decorArt,region,sight,mapDecorPinKey);
+   regionArt.dataset.sightArt=sight&&!spiritLens?'spirit':'normal';scene.style.aspectRatio=String(region.width/region.height);
+   spiritLens?.update({enabled:sight,alternate:region.spiritSrc!==pixel?region.spiritSrc:null});
+   if(rehearsal.decorArt){
+    const placements=rehearsal.graph.decorations??[];
+    renderMapDecorations(decor,placements,rehearsal.decorArt,region,sight&&!spiritLens,mapDecorPinKey);
+    if(spiritLens?.decorations)renderMapDecorations(spiritLens.decorations,placements.filter(row=>row.visibility==='cinematic'),rehearsal.decorArt,region,sight,mapDecorPinKey);
+   }
   }
   scene.dataset.spirit=sight?'on':'off';layers.paint(regionId,sight);
  };
@@ -489,11 +506,11 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  controls.append(switchSight,engage);root.append(scene,controls,story);host.append(root);
  if(rehearsal){
   const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,undefined,{player:!!rehearsal.player,forceViewport:!!rehearsal.bindStoryStage});
-  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);rehearsal.onPlayerMove?.(state);}});
+  actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);spiritLens?.paint();rehearsal.onPlayerMove?.(state);}});
   rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,warpTo:destination=>actor.warpTo(destination),setPaused:value=>{
    storyPaused=value;scene.inert=controls.inert=value;actor.setEnabled(!value);
   }});
-  camera?.paint(actor.snapshot());rehearsal.onPlayerMove?.(actor.snapshot());
+  camera?.paint(actor.snapshot());spiritLens?.paint();rehearsal.onPlayerMove?.(actor.snapshot());
  }
  display();signal?.addEventListener('abort',()=>root.remove(),{once:true});if(!storyPaused)scene.focus({preventScroll:true});
 }
