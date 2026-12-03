@@ -49,6 +49,7 @@ test('hosted bundling uses the single authored Local source tree, with no parall
  const paths=[...imports.matchAll(/from "\.\.\/ngs-local\/sites\/npcgen\/(.+?)\?(?:raw|inline)";/g)].map(m=>m[1]);
  assert.deepEqual(paths.toSorted(),[
   'build/browser-request-id.mjs','build/browser-sha256.mjs',
+  'build/assembly-scene-graph.css','build/assembly-scene-graph.mjs','build/assembly-scene-state.mjs','build/assembly-spirit-trail.mjs',
   'build/map-warp.mjs','build/map-contract.mjs','build/file-update-envelope.mjs','build/map-workspace-ui.mjs',
   'build/title-contract.mjs','build/title-package.mjs','build/title-workspace-ui.mjs','build/ui-asset-contract.mjs','build/ui-workspace-ui.mjs','build/assembly-catalog-ui.mjs','build/assembly-story-play.mjs','build/assembly-contract.mjs','build/well-assembly-ui.mjs','build/well-puzzle-demo.mjs',
   'build/puzzle-state-runtime.mjs','build/assembly-sprite-layout.mjs','build/assembly-actor.mjs','build/assembly-actor-frames.mjs','build/actor-workspace-ui.mjs','build/actor-contract.mjs','build/story-workspace-ui.mjs','build/story-contract.mjs',
