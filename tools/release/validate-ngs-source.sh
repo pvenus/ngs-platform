@@ -8,7 +8,9 @@ export SPACE_TEST_PACKAGE_JSON="$NGS_MINIFLARE_TEST_PACKAGE_JSON"
 python3 -B -m unittest discover -s tools/release -p 'test_prepare_ngs_release.py'
 # The Local suite skips integrations requiring separate, intentionally
 # unavailable live/deployment services; the Local Workerd fixture is enabled.
-npm --prefix ngs-local test
+# Browser and Workerd fixtures each start their own native process. Serialise
+# them so a shared runner cannot exhaust the Chromium virtual-time window.
+(cd ngs-local && node --test --test-concurrency=1 sites/npcgen/tests/*.mjs)
 npm --prefix ngs-viewer test
 node --test --test-concurrency=1 \
   space-hosting/overlay/tests/{space-npc-workspace,space-npc-shared-cache,space-npc-media-cache,space-file-replica,space-viewer-export,space-viewer-install}.mjs
