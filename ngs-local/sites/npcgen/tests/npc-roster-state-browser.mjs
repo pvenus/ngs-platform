@@ -408,7 +408,7 @@ test('Chrome NPC playback retains visible frame at 100 ms until offscreen decodi
  }catch(error){out.textContent=error.message;}
  finally{controller.abort();}
  </script>`;
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOYsGDDfwAGhALgHvog9AAAAABJRU5ErkJggg==','base64');
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);

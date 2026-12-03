@@ -68,7 +68,7 @@ test('finished-stage outro opens one black modal, plays two exact clips with one
   dlg.querySelector('.assembly-outro-restart').click();assert(restarts===1&&!main.querySelector('dialog'),'dialog not cleaned up');observer.disconnect();status.textContent='PASS';
  }catch(error){status.textContent=error.message;}
  </script>`;
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3+8AAAAASUVORK5CYII=','base64');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOYsGDDfwAGhALgHvog9AAAAABJRU5ErkJggg==','base64');
  const server=createServer(async(req,res)=>{
   try{
    const path=new URL(req.url,'http://127.0.0.1').pathname;
