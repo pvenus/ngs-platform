@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAssemblyOfferingBowl} from '../build/assembly-offering-bowl.mjs';
+import {createAssemblyOfferingBowl,offeringCueSettled} from '../build/assembly-offering-bowl.mjs';
 import {validAssemblyTrailLinks,validAssemblyPuzzle,assemblyPuzzleType} from '../build/assembly-contract.mjs';
 
 test('post-offering bowl is unpickable until completion of its exact cue, then used exactly once',()=>{
@@ -57,4 +57,19 @@ test('requiresSpiritSight is a boolean and only valid on the sprinkle step',()=>
  assert.equal(validAssemblyPuzzle({...puzzle,sprinkle:{...generated,requiresSpiritSight:false}}),false);
  assert.equal(validAssemblyPuzzle({...puzzle,sprinkle:{...entry,requiresSpiritSight:'true'}}),false);
  assert.equal(validAssemblyPuzzle({...puzzle,trail:{...puzzle.trail,points:[{...point('trace'),requiresSpiritSight:true},point('trace-final')]}}),false);
+});
+
+test('resuming a settled offering recovers an old altar snapshot without resetting held or spent bowls',()=>{
+ const flow={triggers:[{id:'intro',kind:'region.enter',targetId:'yard'},offer,sprinkle]};
+ const checkpoint={index:2,activeId:null,donePuzzles:['water']};
+ assert.equal(offeringCueSettled(flow,checkpoint,offer.id),true);
+ assert.equal(offeringCueSettled(flow,{...checkpoint,activeId:offer.id},offer.id),false);
+ assert.equal(offeringCueSettled(flow,{...checkpoint,index:1},offer.id),false);
+ assert.equal(offeringCueSettled(flow,{...checkpoint,donePuzzles:[]},offer.id),false);
+ const recovered=createAssemblyOfferingBowl(offer.id);
+ recovered.restore('awaiting-offer',true,true);assert.equal(recovered.pickup(),true);
+ const empty=createAssemblyOfferingBowl(offer.id);
+ empty.restore(null,false,true);assert.equal(empty.canPickup(),false);
+ const spent=createAssemblyOfferingBowl(offer.id);
+ spent.restore('spent',true,true);assert.equal(spent.canPickup(),false);
 });

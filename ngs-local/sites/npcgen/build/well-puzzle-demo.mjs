@@ -194,7 +194,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   if(!['pickup','drop','meter-success'].includes(action?.type)||!Object.values(ids).includes(action.target))continue;
   if(runtime.dispatch(action).ok)history.push(action);
  }
- postOffer?.restore(loaded?.offeringBowl,offered());
+ postOffer?.restore(loaded?.offeringBowl,offered(),rehearsal?.offeringCueSettled===true);
  const currentSave=()=>{if(!restoring)rehearsal?.saveState?.({actions:history,...(postOffer?{offeringBowl:postOffer.snapshot()}:{}),sprinkled:sprinkleAction?.isDone()??false,trail:trail?.snapshot()??null,epilogueEnabled,epilogueDone:epilogueAction?.isDone()??false,sight:spirit});};
  if(loaded?.sprinkled&&postOffer?.snapshot()==='spent'){
   // Replay just the sidecar transition; the C# solution stays completed.
@@ -399,7 +399,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   tell('제상 위의 빈 물그릇을 챙기세요.');if(actor){actor.setEnabled(true);actor.reset();}else if(rehearsal)showRegion(rehearsal.initialRegion);else render();scene.focus();
  },{signal});
  root.addEventListener('keydown',e=>{
-  if(storyPaused||e.target===spiritToggle)return;
+  if(storyPaused)return;
   if(pressing){
    if(e.code==='Space'){e.preventDefault();if(!e.repeat)force();}
    else if(e.code==='Escape'){e.preventDefault();cancelMeter();}
@@ -425,6 +425,8 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    frameDialogue:lower=>{
     if(lower)scene.dataset.cueFraming='lower';else delete scene.dataset.cueFraming;
     camera?.paint(actor.snapshot());spiritLens?.paint();
+   },onCueUnavailable:cue=>{
+    if(postOffer?.finishCue(cue.id,offered())){currentSave();render();}
    },onCueComplete:cue=>{
     if(postOffer?.finishCue(cue.id,offered()))tell('제상 가까이에서 F를 눌러 물그릇을 다시 드세요.');
     if(cue.id===trailCfg?.afterTriggerId)trail.unlock();
@@ -437,6 +439,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());spiritLens?.paint();rehearsal.onPlayerMove?.(actor.snapshot());
   }
   if(spirit){spiritToggle.textContent='서진 능력 · ON';spiritToggle.setAttribute('aria-pressed','true');actor.playSight(true,{animate:false});}
+  if(offered()&&postOffer)rehearsal.onRestoreOffering?.();
  }else if(rehearsal)showRegion(currentRegion);else render();
 }
 

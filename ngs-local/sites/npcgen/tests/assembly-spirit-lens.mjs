@@ -15,7 +15,7 @@ test('spirit lens applies a constant screen-space round radius at 2x and 7.5x',(
   const body={left:world.left+world.width*.7-25,top:world.top+world.height*.4-40,width:50,height:80};
   const lens=assemblySpiritLensFrame(world,body,viewport,layoutHeight);
   assert.equal(lens.x,70);assert.equal(lens.y,40);
-  assert.ok(Math.abs(lens.radius*zoom-93.6)<1e-7);
+  assert.ok(Math.abs(lens.radius*zoom-187.2)<1e-7);
  }
  assert.equal(assemblySpiritLensFrame({width:0},null,viewport,layoutHeight),null);
 });
@@ -42,7 +42,7 @@ test('formal assembly keeps pixel art and moves a masked circular spirit layer w
    check(!spirit.hidden && pixel.getAttribute('src')==='/pixel' && spirit.getAttribute('src')==='/spirit','pixel source replaced');
    const mask=getComputedStyle(spirit).maskImage;
    const radius=parseFloat(world.style.getPropertyValue('--spirit-lens-radius'));
-   check(mask.startsWith('radial-gradient(') && mask.split(' at ')[0].trim().endsWith('px') && Math.abs(radius*zoom-93.6)<1,'not round or radius was zoom-dependent: '+mask);
+   check(mask.startsWith('radial-gradient(') && mask.split(' at ')[0].trim().endsWith('px') && Math.abs(radius*zoom-187.2)<1,'not round or radius was zoom-dependent: '+mask);
   }
   const x=parseFloat(world.style.getPropertyValue('--spirit-lens-x'));
   actor.style.left='80%';lens.paint();

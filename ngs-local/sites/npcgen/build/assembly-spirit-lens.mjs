@@ -6,7 +6,7 @@ export function assemblySpiritLensFrame(world,body,viewport,layoutHeight){
  return {
   x:(body.left+body.width/2-world.left)*100/world.width,
   y:(body.top+body.height/2-world.top)*100/world.height,
-  radius:viewport.height*.26/zoom,
+  radius:viewport.height*.52/zoom,
  };
 }
 

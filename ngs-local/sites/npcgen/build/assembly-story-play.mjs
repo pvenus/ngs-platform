@@ -345,7 +345,7 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
   if(!stage){finish();return;}
   if(!cues.length){
    if(!range.warp||stage.warpTo?.(range.warp))stage.onCueComplete?.(range);
-   else stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요.');
+   else stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요.',range);
    finish();return;
   }
   const {surface,scene,setPaused}=stage,doc=surface.ownerDocument,
@@ -395,7 +395,7 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
    }
    if(lower)stage.frameDialogue?.(true);
    if(range.warp&&!stage.warpTo?.(range.warp)){
-    stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요. 트리거의 워프 좌표를 확인해 주세요.');
+    stage.onCueError?.('스토리에 설정된 이동 위치를 찾지 못했어요. 트리거의 워프 좌표를 확인해 주세요.',range);
     end();return;
    }
    if(useFade){
@@ -405,7 +405,7 @@ export async function prepareAssemblyStoryRun({flow,request,projectId,signal,res
    await mountAssemblyStoryPlay({parent:body,request,projectId,signal:life,fixedStory:story,range,onComplete:()=>end(true),dialogueActor:lower?scene.querySelector('.assembly-actor'):null,onCinematic:stage.onCinematic,onBeatComplete:stage.onBeatComplete,onPlaybackBlocking:value=>present(Boolean(range.lockControls)||Boolean(range.warp)||value),playbackRate:range.playbackRate??1});
   }
   void begin().catch(error=>{
-   if(!life.aborted){stage.onCueError?.(error?.message??'스토리 장면을 불러오지 못했어요.');end();}
+   if(!life.aborted){stage.onCueError?.(error?.message??'스토리 장면을 불러오지 못했어요.',range);end();}
   });
   return end;
  };

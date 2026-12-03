@@ -1,3 +1,4 @@
+import {offeringCueSettled} from './assembly-offering-bowl.mjs';
 import {createAssemblySceneState} from './assembly-scene-state.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
@@ -832,7 +833,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    }
    function bindStoryStage(context){
     finishContext=context;
-    narrative?.bindStage({...context,onCueError:setStatus,onCueComplete:cue=>{
+    narrative?.bindStage({...context,onCueError:(message,cue)=>{setStatus(message);if(cue)context.onCueUnavailable?.(cue);},onCueComplete:cue=>{
      persisted.emit('story.completed',cue.id);context.onCueComplete?.(cue);
      if(encounter&&cue.targetId===encounter.points.at(-1).id)endCombat();
      if(cue.id===finishId)finishStage();
@@ -871,6 +872,8 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
    };
    config.canTraverse=portalId=>persisted.permits(portalId);
    config.resume=checkpoint.puzzle;config.resumePlayer=checkpoint.player;
+   config.offeringCueSettled=offeringCueSettled(active.storyFlow,checkpoint.story,original.sprinkle?.afterOfferingTriggerId);
+   config.onRestoreOffering=()=>narrative?.completed(original.id);
    config.saveState=puzzle=>savePart({puzzle},true);
    config.resetProgress=()=>{checkpoint={};delete stage.dataset.combatPhase;persisted.reset();narrative?.reset();};
    config.decorArt=decorArt;config.formal=true;config.onPropChanged=change=>{
