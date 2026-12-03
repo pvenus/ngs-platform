@@ -120,3 +120,26 @@ test('restoring scene progress replays only an unfinished cinematic and latches 
  end();run.move({regionId:'house'});assert.deepEqual(calls,['cut','leave']);end();assert.equal(saved.activeId,null);
  run.reset();run.move({regionId:'gate'});assert.deepEqual(calls,['cut','leave','intro']);
 });
+
+test('assembly fades are off-overlap by default and hold the endpoint frames', async()=>{
+ const {defaultAssemblyFade:f,assemblyFadeFrame:at}=await import('../build/assembly-story-play.mjs');
+ assert.deepEqual(f,{inMs:350,outMs:350,overlap:false});
+ assert.deepEqual(at(175,1000,f),{media:0,darkness:.5,done:false});
+ assert.deepEqual(at(350,1000,f),{media:0,darkness:0,done:false});
+ assert.deepEqual(at(850,1000,f),{media:500,darkness:0,done:false});
+ assert.deepEqual(at(1525,1000,f),{media:1000,darkness:.5,done:false});
+ assert.deepEqual(at(1700,1000,f),{media:1000,darkness:1,done:true});
+ assert.deepEqual(at(175,1000,{...f,overlap:true}),{media:175,darkness:.5,done:false});
+ assert.deepEqual(at(1000,1000,{...f,overlap:true}),{media:1000,darkness:1,done:true});
+ assert.deepEqual(at(1000,1000,{inMs:0,outMs:0,overlap:false}),{media:1000,darkness:0,done:true});
+});
+
+test('per-beat fades validate strictly without invalidating old published triggers',async()=>{
+ const {validStoryFlow}=await import('../build/assembly-contract.mjs');
+ const old={storyId:oid('a'),storyOfficialId:oid('a'),storyRevision:1,triggers:[{id:'intro',kind:'region.enter',targetId:'gate',fromBeatId:'shot',toBeatId:'line'}]};
+ assert.equal(validStoryFlow(old),true);
+ const updated=f=>({...old,triggers:[{...old.triggers[0],cinematicFades:{shot:f}}]});
+ assert.equal(validStoryFlow(updated({inMs:350,outMs:350,overlap:false})),true);
+ for(const f of [{inMs:-1,outMs:350,overlap:false},{inMs:350,outMs:10001,overlap:false},{inMs:350,outMs:350,overlap:0}])
+  assert.equal(validStoryFlow(updated(f)),false);
+});

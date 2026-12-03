@@ -61,6 +61,17 @@ export function mountAssemblyBgm({pin,projectId,signal,host,createAudio=()=>host
  return {setCinematic(value){if(cinematic!==value){cinematic=value;apply();}}};
 }
 
+export const defaultAssemblyFade=Object.freeze({inMs:350,outMs:350,overlap:false});
+const noAssemblyFade=Object.freeze({inMs:0,outMs:0,overlap:false});
+const unit=n=>Math.min(1,Math.max(0,n));
+// elapsed and duration are wall-clock milliseconds after media is ready.
+export function assemblyFadeFrame(elapsed,duration,{inMs,outMs,overlap}){
+ const pre=overlap?0:inMs, post=overlap?0:outMs;
+ const media=Math.min(duration,Math.max(0,elapsed-pre));
+ const enter=inMs?unit(1-elapsed/inMs):0;
+ const leave=outMs?unit(1-(duration+pre+post-elapsed)/outMs):0;
+ return {media,darkness:Math.max(enter,leave),done:elapsed>=pre+duration+post};
+}
 export const isAssemblyPlaybackBeat=b=>b.kind==='dialogue'||b.kind==='cinematic'&&storyAssetId(b.cinematicId);
 export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,signal,fixedStory=null,range=null,onComplete,onCinematic,onPlaybackBlocking,playbackRate=1}){
  const doc=parent.ownerDocument;
@@ -156,7 +167,18 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
      catch{if(!phase.aborted&&advanceCurrent!==go){audio.controls=true;lines.append(audio);phase.addEventListener('abort',()=>audio.remove(),{once:true});noAudio(auto?'음성을 재생할 수 없어서 읽을 시간을 준 뒤 넘어가요.':'음성을 재생하거나 다음으로 갈 수 있어요.');}}
      return;
     }
-    scene.hidden=false;
+    const fade=range?(range.cinematicFades?.[b.id]??defaultAssemblyFade):noAssemblyFade;
+    const matte=el('div',null,'assembly-cinematic-fade');
+    matte.setAttribute('aria-hidden','true');
+    const dark=value=>{matte.style.opacity=String(value);};
+    dark(fade.inMs?1:0);
+    scene.hidden=false;scene.append(matte);
+    function frames(fn){
+     let raf;
+     const tick=now=>{if(!phase.aborted&&fn(now)!==false)raf=requestAnimationFrame(tick);};
+     raf=requestAnimationFrame(tick);
+     phase.addEventListener('abort',()=>cancelAnimationFrame(raf),{once:true});
+    }
     try{
      let data;
      try{data=await read('/api/cinematic-workspace',{sequence:b.cinematicId});}
@@ -169,25 +191,45 @@ export async function mountAssemblyStoryPlay({parent,request,projectId,assembly,
       video.controls=true;video.playsInline=true;video.preload='auto';video.playbackRate=playbackRate;
       video.src=q('/api/cinematic-workspace',projectId,{clip:b.cinematicId,video:'1'});
       video.setAttribute('aria-label','연결된 시네마틱 영상');
-      video.addEventListener('ended',go,{once:true,signal:phase});
-      video.addEventListener('error',()=>{onCinematic?.(false);manual('시네마틱을 재생하지 못했어요.');},{once:true,signal:phase});
+      const playVideo=async()=>{try{await video.play();}catch{if(!phase.aborted)status.textContent+=' · 영상의 재생 버튼을 눌러주세요.';}};
+      if(fade.overlap){
+       frames(()=>{
+        const d=video.duration,ms=1000/video.playbackRate;
+        if(Number.isFinite(d)&&d>0)dark(assemblyFadeFrame(video.currentTime*ms,d*ms,fade).darkness);
+       });
+       video.addEventListener('ended',go,{once:true,signal:phase});
+      }else video.addEventListener('ended',()=>{
+       if(!fade.outMs){go();return;}
+       let since;
+       frames(now=>{since??=now;const p=unit((now-since)/fade.outMs);dark(p);if(p===1){go();return false;}});
+      },{once:true,signal:phase});
+      video.addEventListener('error',()=>{scene.hidden=true;onCinematic?.(false);manual('시네마틱을 재생하지 못했어요.');},{once:true,signal:phase});
       phase.addEventListener('abort',()=>{video.pause();video.removeAttribute('src');video.load();},{once:true});
-      scene.append(video);try{await video.play();}catch{if(!phase.aborted)status.textContent+=' · 영상의 재생 버튼을 눌러주세요.';}
+      scene.prepend(video);
+      if(fade.overlap||!fade.inMs)void playVideo();
+      else{
+       video.controls=false;
+       const appear=()=>{let since;frames(now=>{since??=now;const p=unit((now-since)/fade.inMs);
+        dark(1-p);if(p===1){video.controls=true;void playVideo();return false;}});};
+       if(video.readyState>=2)appear();else video.addEventListener('loadeddata',appear,{once:true,signal:phase});
+      }
       return;
      }
      const {sequence}=data;
      phase.throwIfAborted();if(!validCinematicSequenceResult(sequence)||sequence.officialRequestId!==b.cinematicId)throw Error('CINEMATIC_INVALID');
      const manifest=validCinematicPlayback(data.playback)?{...sequence,playback:data.playback}:sequence;
      const paint=await mountCinematicPlayer(scene,{manifest,frameUrl:i=>q('/api/cinematic-workspace',projectId,{sequence:b.cinematicId,frame:i}),signal:phase,edit:false,externalClock:true});
-     let then=null,frame=-1,raf;
-     const tick=now=>{
-      if(phase.aborted)return;
-      then??=now;const elapsed=Math.floor((now-then)*sequence.masterFps*playbackRate/1000),f=Math.min(elapsed,manifest.playback.durationFrames-1);
+     scene.append(matte);
+     const duration=manifest.playback.durationFrames*1000/(sequence.masterFps*playbackRate);
+     let start=null,frame=-1;
+     frames(now=>{
+      start??=now;
+      const tick=assemblyFadeFrame(now-start,duration,fade);
+      const f=Math.min(Math.floor(tick.media*sequence.masterFps*playbackRate/1000),manifest.playback.durationFrames-1);
       if(f!==frame){paint(f);frame=f;}
-      if(elapsed>=manifest.playback.durationFrames){go();return;}
-      raf=requestAnimationFrame(tick);
-     };
-     if(!phase.aborted){raf=requestAnimationFrame(tick);phase.addEventListener('abort',()=>cancelAnimationFrame(raf),{once:true});}
+      dark(tick.darkness);
+      if(tick.done){go();return false;}
+     });
     }catch{if(!phase.aborted){scene.hidden=true;onCinematic?.(false);manual('시네마틱을 재생하지 못했어요.');}}
    };
    void preview(0);
@@ -343,8 +385,19 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
    const changed=()=>{pending=null;dirty=true;save.disabled=!submit;renderGraph();};
    kind.addEventListener('change',()=>{row.kind=kind.value;row.targetId='';if(row.kind==='area.enter')row.area={x:50,y:50,radius:8};else delete row.area;changed();redraw();},{signal});
    target.addEventListener('change',()=>{row.targetId=target.value;changed();},{signal});
-   from.addEventListener('change',()=>{row.fromBeatId=from.value;if(!row.toBeatId)row.toBeatId=from.value;changed();redraw();},{signal});
-   to.addEventListener('change',()=>{row.toBeatId=to.value;changed();},{signal});
+   const clipsInRange=()=>{
+    const all=story.script.beats,l=all.findIndex(b=>b.id===row.fromBeatId),r=all.findIndex(b=>b.id===row.toBeatId);
+    const linked=new Set(story.bindings.cinematics.map(c=>c.beatId));
+    return l<0||r<l?[]:all.slice(l,r+1).filter(b=>b.kind==='cinematic'&&linked.has(b.id));
+   };
+   const pruneFades=()=>{
+    if(!row.cinematicFades)return;
+    const ids=new Set(clipsInRange().map(b=>b.id));
+    for(const id of Object.keys(row.cinematicFades))if(!ids.has(id))delete row.cinematicFades[id];
+    if(!Object.keys(row.cinematicFades).length)delete row.cinematicFades;
+   };
+   from.addEventListener('change',()=>{row.fromBeatId=from.value;if(!row.toBeatId)row.toBeatId=from.value;pruneFades();changed();redraw();},{signal});
+   to.addEventListener('change',()=>{row.toBeatId=to.value;pruneFades();changed();redraw();},{signal});
    card.append(el('h4','트리거 '+(i+1)),field('시작 조건',kind),field('도착 구역 또는 퍼즐',target));
    if(row.kind==='area.enter'){
     for(const [key,caption,max] of [['x','가로 위치 (%)',100],['y','세로 위치 (%)',100],['radius','반경 (%)',35]]){
@@ -385,7 +438,27 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
    const move=delta=>{[rows[i],rows[i+delta]]=[rows[i+delta],rows[i]];changed();redraw();};
    remove.addEventListener('click',()=>{rows.splice(i,1);changed();redraw();},{signal});
    up.addEventListener('click',()=>move(-1),{signal});down.addEventListener('click',()=>move(1),{signal});
-   card.append(field('재생 시작',from),field('재생 끝',to),up,down,remove);grid.append(card);
+   card.append(field('재생 시작',from),field('재생 끝',to));
+   for(const clip of clipsInRange()){
+    const section=el('fieldset'),legend=el('legend','시네마틱 · '+(nameFor(clip).slice(0,60)||clip.id));
+    const fade={...defaultAssemblyFade,...row.cinematicFades?.[clip.id]};
+    const remember=()=>{
+     if(Object.keys(defaultAssemblyFade).every(key=>fade[key]===defaultAssemblyFade[key])){
+      if(row.cinematicFades){delete row.cinematicFades[clip.id];if(!Object.keys(row.cinematicFades).length)delete row.cinematicFades;}
+     }else (row.cinematicFades??={})[clip.id]={...fade};
+     changed();
+    };
+    section.append(legend);
+    for(const [key,title] of [['inMs','페이드 인 (ms)'],['outMs','페이드 아웃 (ms)']]){
+     const input=el('input');input.type='number';input.min='0';input.max='10000';input.step='1';input.value=String(fade[key]);input.disabled=warp.disabled;
+     input.addEventListener('change',()=>{if(input.checkValidity()&&Number.isInteger(input.valueAsNumber)){fade[key]=input.valueAsNumber;remember();}else input.value=String(fade[key]);},{signal});
+     section.append(field(title,input));
+    }
+    const overlap=el('input');overlap.type='checkbox';overlap.checked=fade.overlap;overlap.disabled=warp.disabled;
+    overlap.addEventListener('change',()=>{fade.overlap=overlap.checked;remember();},{signal});
+    section.append(field('영상 재생과 페이드 오버랩',overlap));card.append(section);
+   }
+   card.append(up,down,remove);grid.append(card);
   }
  };
  bgm.addEventListener('change',()=>{bgmDirty=true;pending=null;redraw();},{signal});

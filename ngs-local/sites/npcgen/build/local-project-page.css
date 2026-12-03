@@ -911,3 +911,5 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .assembly-story-stage[data-dialogue-layout="gyeol"] .assembly-story-dialogue p{font-size:clamp(.73rem,1.55vw,1rem)}
 
 .well-play-portal[data-open="false"]{opacity:.38;border-style:dashed;filter:grayscale(1)}
+
+.assembly-story-cinema>.assembly-cinematic-fade{position:absolute;inset:0;z-index:1;background:#000;pointer-events:none}
