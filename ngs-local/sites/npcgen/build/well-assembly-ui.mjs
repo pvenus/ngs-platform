@@ -186,11 +186,12 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   field('이동 연결',gateEdge),field('물그릇 상태',gateState),gateSet,gateList);
  const ground=el('fieldset'),overview=el('div',null,'well-assembly-board'),boardNotice=el('p','제상·우물은 다른 구역으로도 옮길 수 있어요. 그릇과 뚜껑은 연결된 프랍 근처에서 위치만 조정해요.','meta');
  overview.setAttribute('aria-label','맵 전체 배치');
- const stage=el('section',null,'well-assembly-stage'),play=control('테스트 플레이'),stop=control('테스트 종료'),apply=control('변경 적용'),playPublished=control('게시본 플레이'),playLocal=control('로컬 미리보기');playLocal.hidden=true;stop.hidden=true;
+ const canReadLocalPreview=Boolean(published&&location.hostname==='127.0.0.1');
+ const stage=el('section',null,'well-assembly-stage'),play=control('테스트 플레이'),stop=control('테스트 종료'),apply=control('변경 적용'),playMain=control(canReadLocalPreview?'플레이 버전 확인 중…':'게시본 플레이'),playPublished=control('기존 게시본 플레이');playPublished.hidden=true;stop.hidden=true;
  const actions=el('div',null,'prop-actions');actions.append(play,stop);
  const exitPublished=control('플레이 종료');
  const playHeading=()=>{const row=el('header',null,'well-assembly-play-heading');row.append(el('strong',published.title),exitPublished);stage.append(row);};
- if(published){apply.disabled=!submit;playPublished.disabled=!published.puzzles.length;}
+ if(published){apply.disabled=!submit;playMain.disabled=canReadLocalPreview||!published.puzzles.length;}
  const shell=el('div',null,'well-assembly-shell'), boardSide=el('section'), sidebar=el('aside',null,'well-assembly-sidebar');
  const list=el('ul',null,'well-assembly-list'),add=control('퍼즐 추가'),inspector=el('section',null,'well-assembly-inspector');
  const search=el('input',null,'npc-search');search.type='search';search.placeholder='퍼즐 이름 검색';search.maxLength=100;
@@ -210,11 +211,11 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  sidebar.append(presetTools,field('추가할 퍼즐',puzzle),field('검색',search),list,inspector);
  inspector.append(inspectorTitle,bindingFields,fine,gates,ground,actions,remove);inspector.hidden=true;
  shell.append(boardSide,sidebar);
- card.append(head,note,inputs);if(published){const buttons=el('div',null,'prop-actions');buttons.append(apply,playPublished,playLocal);card.append(buttons);}
+ card.append(head,note,inputs);if(published){const buttons=el('div',null,'prop-actions');buttons.append(apply,playMain,playPublished);card.append(buttons);}
  card.append(shell,feedback,stage,removeDialog);detail.replaceChildren(card);
  let drafts,previous;try{drafts=JSON.parse(sessionStorage.getItem(draftKey)??'null');previous=JSON.parse(sessionStorage.getItem('ngs:well-rehearsal:v1:'+projectId)??'null');}catch{}
  if(!drafts||typeof drafts!=='object'||Array.isArray(drafts))drafts={};
- let localPreview=null,boundStory=null,map,mapMissing=false,run,generation=0,busy=false,instances=[],selected=null,removing=null;
+ let localPreview=null,previewPending=canReadLocalPreview,boundStory=null,map,mapMissing=false,run,generation=0,busy=false,instances=[],selected=null,removing=null;
  const overlays=new Map(),pins=new Map(),spriteViews=new Map(),artCache=new Map();let dragging=null;
  const lastMap=(()=>{try{return sessionStorage.getItem(stateKey+projectId+':active');}catch{return null;}})();
  mapSelect.append(option('','맵 선택'),...maps.map(x=>option(x.mapId,x.title)));
@@ -463,7 +464,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  function refresh(){play.disabled=Boolean(busy||!ready());add.disabled=busy||!map;remove.disabled=busy||!selected;
   apply.disabled=busy||!submit||!updateEnabled||!map||mapMissing;
   playPublished.disabled=busy||!map||!published?.puzzles.length;
-  playLocal.disabled=busy||!map||!localPreview;
+  playMain.disabled=busy||!map||previewPending||!(localPreview?.assembly??published)?.puzzles.length;
  }
  function stopPlay(){run?.abort();run=null;stop.hidden=true;card.classList.remove('well-assembly-playing');delete stage.dataset.combatPhase;delete stage.dataset.stageComplete;stage.replaceChildren();}
  function movePin(preset,role){
@@ -712,7 +713,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   selected.zOrder={...selected.zOrder,[role]:next};movePin(selected,role);if(run)stopPlay();remember();refresh();
  },{signal});
  for(const [role,input] of Object.entries(propInputs))input.addEventListener('change',()=>{if(selected)void paintArt(selected,role);},{signal});
- exitPublished.addEventListener('click',()=>{stopPlay();setStatus('플레이를 종료했어요.');(localPreview&&!playLocal.disabled?playLocal:playPublished).focus({preventScroll:true});},{signal});
+ exitPublished.addEventListener('click',()=>{stopPlay();setStatus('플레이를 종료했어요.');playMain.focus({preventScroll:true});},{signal});
  stop.addEventListener('click',()=>{stopPlay();setStatus('테스트를 종료했어요. 연결 값은 그대로예요.');play.focus();},{signal});
  play.addEventListener('click',async()=>{
   if(!ready()||busy)return;
@@ -897,12 +898,16 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
   finally{if(!signal.aborted){busy=false;refresh();}}
  }
  playPublished.addEventListener('click',()=>void playWith(published),{signal});
- playLocal.addEventListener('click',()=>void playWith(localPreview?.assembly,localPreview?.story),{signal});
- if(published&&location.hostname==='127.0.0.1')void request('/api/assembly-workspace/local-preview?'+new URLSearchParams({projectId,item:published.assemblyId})).then(({preview})=>{
-  if(!signal.aborted&&preview?.assembly?.officialRequestId===published.officialRequestId){
-   localPreview=preview;playLocal.hidden=false;refresh();
+ playMain.addEventListener('click',()=>void playWith(localPreview?.assembly??published,localPreview?.story),{signal});
+ if(canReadLocalPreview)void request('/api/assembly-workspace/local-preview?'+new URLSearchParams({projectId,item:published.assemblyId})).then(({preview})=>{
+  if(!signal.aborted&&preview?.assembly?.officialRequestId===published.officialRequestId&&preview?.story){
+   localPreview=preview;playPublished.hidden=false;
+   playMain.title='로컬 수정본으로 플레이합니다. 기존 게시본은 바뀌지 않습니다.';
   }
- }).catch(()=>{});
+ }).catch(()=>{}).finally(()=>{
+  if(signal.aborted)return;
+  previewPending=false;playMain.textContent=localPreview?'조립 플레이':'게시본 플레이';refresh();
+ });
  signal.addEventListener('abort',()=>{if(removeDialog.open)removeDialog.close();cancelDrag();stopPlay();},{once:true});
  await readMap();
 }
