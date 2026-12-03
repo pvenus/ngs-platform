@@ -79,7 +79,7 @@ test('Actor metadata is synced as a scoped cinematics folder even before the fir
  assert.deepEqual(catalogSyncScopes(['cinematics',folder],[],{catalogScopes:3}),[folder]);
 });
 
-test('published Actor only previews exact bound frame folders and exact linked NPC voice',()=>{
+test('published Actor only previews exact bound frame folders and exact linked voice',()=>{
  const npcId='npc.actor',p='npcs/'+npcId+'/assets/animation-processed-directions/idle/walk/nw',q='npcs/'+npcId+'/assets/animation-sequences/idle/walk/se';
  const settings={name:'Actor',npcId,tts:{id:'voice1',sha256:'b'.repeat(64)},motions:[{key:'walk',variants:{pixel:{nw:{folderPath:p}},quarter:{se:{folderPath:q}}}}]};
  const frames={direction:'nw',fps:24,frameFolders:[{layer:'pixel',folderPath:p}],frames:[{pixelUrl:'/pixel'}]};
@@ -91,8 +91,10 @@ test('published Actor only previews exact bound frame folders and exact linked N
  assert.deepEqual(lanes[1].directions.find(d=>d.direction==='se'),{direction:'se',label:'남동',assigned:true,clip:null});
  assert.deepEqual(publishedActorMotionChoices(settings,{...workspace,npc:{id:'npc.other'}}),[]);
  const voice={...settings.tts,npcId,ttsKind:'voice',url:'/exact'};
- assert.equal(publishedActorVoice(settings,[{...voice,sha256:'a'.repeat(64)},{...voice,npcId:'npc.else'},
+ assert.equal(publishedActorVoice(settings,[{...voice,sha256:'a'.repeat(64)},
   {...voice,ttsKind:'dialogue'},{...voice,ttsKind:'dialogue-direct'},voice]),voice);
+ const shared={...voice,npcId:'npc.original-design'};
+ assert.equal(publishedActorVoice(settings,[shared]),shared);
  assert.equal(publishedActorVoice(settings,[{...voice,url:'/wrong',id:'other'}]),null);
 });
 

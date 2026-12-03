@@ -122,7 +122,7 @@ export function publishedActorMotionChoices(settings,workspace){
 }
 
 export function publishedActorVoice(settings,rows){
- return settings.tts?rows.find(row=>row.npcId===settings.npcId&&row.ttsKind==='voice'&&
+ return settings.tts?rows.find(row=>row.ttsKind==='voice'&&
   row.id===settings.tts.id&&row.sha256===settings.tts.sha256)??null:null;
 }
 
@@ -455,7 +455,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   }
   let voiceOptions=new Map();
   function refreshVoice(){
-   voiceOptions=new Map(voices.filter(row=>row.npcId===npc.value&&row.ttsKind==='voice').map(row=>[voiceKey(row),row]));
+   voiceOptions=new Map(voices.filter(row=>row.ttsKind==='voice'&&(row.npcId===npc.value||wantedTts&&voiceKey(row)===voiceKey(wantedTts))).map(row=>[voiceKey(row),row]));
    tts.replaceChildren(option('TTS 없음'),...Array.from(voiceOptions,([key,row])=>option(row.title,key)));
    const value=wantedTts?voiceKey(wantedTts):'';
    if(value&&!voiceOptions.has(value)){

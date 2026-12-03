@@ -22,7 +22,7 @@ test('Local TTS request dialogs list only published Actors with their exact link
  const hash='c'.repeat(64),voice={id:voiceId,sha256:hash},base={name:'서진 Actor',npcId,tts:voice};
  const actors=[{actorId,settings:base},
   {actorId:oid('e'),settings:{...base,name:'연결 없음',tts:null}},
-  {actorId:oid('f'),settings:{...base,name:'잘못된 NPC',npcId:'npc.other'}},
+  {actorId:oid('f'),settings:{...base,name:'같은 음성을 쓰는 다른 형태',npcId:'npc.other'}},
   {actorId:oid('1'),settings:{...base,name:'구버전',tts:{...voice,sha256:'d'.repeat(64)}}},
   {actorId:oid('2'),settings:{...base,name:'대사 음성',tts:{...voice,id:oid('3')}}}];
  const audioRow=(id,ttsKind)=>({id,sha256:hash,npcId,ttsKind,title:'서진 목소리',durationSeconds:1,
@@ -69,7 +69,7 @@ test('Local TTS request dialogs list only published Actors with their exact link
   for(let i=0;i<30&&!document.querySelector('dialog[open] option[value="'+actorId+'"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
   const dialog=document.querySelector('dialog[open]'),npc=dialog.querySelector('select'),label=dialog.querySelector('input'),brief=dialog.querySelector('textarea');
   check(dialog.textContent.includes(ttsVoiceSample)&&dialog.textContent.includes('다듬을 수'),'starting draft missing');
-  check(npc.options.length===2&&npc.options[1].value===actorId,'voice picker showed an ineligible Actor');
+  check(npc.options.length===3&&npc.options[1].value===actorId&&npc.options[2].value===oid('f'),'voice picker did not respect exact published pins');
   npc.value=actorId;npc.dispatchEvent(new Event('change'));
   check(label.value==='서진 Actor · 기준 목소리','Actor label missing');
   brief.value='낮고 침착하게 말하다가 마지막은 부드럽게.';
@@ -87,7 +87,7 @@ test('Local TTS request dialogs list only published Actors with their exact link
   for(let i=0;i<30&&!document.querySelector('dialog[open] option[value="'+actorId+'"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
   const dialog2=document.querySelector('dialog[open]');
   check(dialog2,'dialogue picker did not open');
-  check(dialog2.querySelector('select').options.length===2&&dialog2.querySelector('select').options[1].value===actorId,
+  check(dialog2.querySelector('select').options.length===3&&dialog2.querySelector('select').options[1].value===actorId&&dialog2.querySelector('select').options[2].value===oid('f'),
     'dialogue picker showed an ineligible Actor');
   const [speaker,storyPick,line]=dialog2.querySelectorAll('select');
   const select=(control,value)=>{control.value=value;control.dispatchEvent(new Event('change'));};

@@ -737,12 +737,12 @@ function effectCreate({detail,signal,submit,status,onAccepted}){
 
 export function filterTtsActors(actors,voices){
  const usable=new Set(voices.filter(row=>row.ttsKind==='voice')
-  .map(row=>JSON.stringify([row.npcId,row.id,row.sha256])));
+  .map(row=>JSON.stringify([row.id,row.sha256])));
  return actors.filter(row=>{
   const settings=row?.settings,voice=settings?.tts;
   return isString(row?.actorId,ttsId)&&typeof settings?.name==='string'&&settings.name.trim()&&
    isString(settings.npcId,/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u)&&ttsPin(voice)&&
-   usable.has(JSON.stringify([settings.npcId,voice.id,voice.sha256]));
+   usable.has(JSON.stringify([voice.id,voice.sha256]));
  });
 }
 async function readTtsActors({request,signal}){
