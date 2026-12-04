@@ -131,3 +131,46 @@ test('real Miniflare keeps data/progress across restart while exact Local auth, 
   assert.equal(typeof await direct.replica.npcCache.version(),'number');
  }finally{await direct.close();}
 });
+
+test('native NGS keeps the last verified background catalog across an incomplete Workerd replica sync',
+ {skip:!dependency,timeout:40_000},async t=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'ngs-local-bg-versions-')));
+ const env={NGS_FILE_SYNC_MODE:'push',NGS_FILE_SYNC_PROJECTS:'binari',
+  NGS_LOCAL_MINIFLARE_ROOT:root,NGS_REQUEST_QUEUE_DB:join(root,'queue.sqlite')};
+ const load=async()=>createRequire(dependency)('miniflare').Miniflare;
+ const running=await startLocalMiniflareNgs({env,fixture:true,load,browserPort:0,receiverPort:0});
+ t.after(async()=>{await running.close();rmSync(root,{recursive:true,force:true});});
+ const origin='http://127.0.0.1:'+running.ports.web,endpoint='http://127.0.0.1:'+running.ports.mcp+'/mcp';
+ const ngs=loopbackJsonMCP(endpoint),upload=createLoopbackFileUpload(endpoint);
+ const dir='cinematics/backgrounds',catalogPath=dir+'/meta/content.json';
+ const fixture=(id,value)=>{
+  const bytes=Buffer.alloc(70,value),asset=sha(bytes);
+  const row=Buffer.from(JSON.stringify({schemaVersion:'ngs.background-source-result.v1',projectId:'binari',
+   officialRequestId:'request.official.'+asset,title:id,sha256:asset,bytes:bytes.length,width:1536,height:1024}));
+  return {asset,bytes,row,prefix:dir+'/'+asset+'/source'};
+ };
+ const a=fixture('old',1),b=fixture('new',2);
+ const manifest=(...rows)=>Buffer.from(JSON.stringify({schemaVersion:'ngs.background-folder-catalog.v1',
+  itemIds:rows.map(x=>x.asset),entries:Object.fromEntries(rows.map(x=>[x.asset,{sha256:sha(x.row)}]))}));
+ async function send(folder,files){
+  const {syncId}=await ngs('ngs_file_sync_begin',{scope:'binari',folder});
+  await ngs('ngs_file_sync_plan',{syncId,totalFiles:files.length});
+  for(const [path,data] of files)await upload({syncId,path,sha256:sha(data),size:data.length},()=>body(data).body);
+  await ngs('ngs_file_sync_finish',{syncId});
+ }
+ await send(dir+'/'+a.asset,[[a.prefix+'.json',a.row],[a.prefix+'.png',a.bytes]]);
+ await send(dir+'/meta',[[catalogPath,manifest(a)]]);
+ await send(dir+'/meta',[[catalogPath,manifest(a,b)]]);
+ const headers={Cookie:(await fetch(origin+'/__npcgen_session')).headers.get('Set-Cookie').split(';')[0]};
+ const listurl=origin+'/api/background-workspace?projectId=binari';
+ const read=async()=>{
+  const response=await fetch(listurl,{headers});assert.equal(response.status,200);
+  return response.json();
+ };
+ const partial=await read();assert.deepEqual(partial.backgrounds.map(x=>x.title),['old']);assert.equal(partial.syncPending,true);
+ await send(dir+'/'+b.asset,[[b.prefix+'.json',b.row],[b.prefix+'.png',b.bytes]]);
+ const complete=await read();assert.deepEqual(complete.backgrounds.map(x=>x.title).sort(),['new','old']);
+ assert.equal(complete.syncPending,undefined);
+ const image=await fetch(listurl+'&image='+b.asset,{headers});
+ assert.equal(image.status,200);assert.deepEqual(Buffer.from(await image.arrayBuffer()),b.bytes);
+});
