@@ -225,7 +225,8 @@ test('background preview lists gameplay variants as independently playable rows 
  const spiritOnlyGroup='request.official.'+'3'.repeat(64),spiritOnlySequence='request.official.'+'4'.repeat(64);
  const soloSpirit={id:spiritOnlySequence,sourceSha256:spiritual.sha256};
  const playback={durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]};
- const backgrounds=[{...pixel,displayTitle:'안뜰',variants:{spiritual,pixel}}];
+ const concept={schemaVersion:'ngs.background-source-result.v1',projectId:'binari',officialRequestId:'request.official.'+'3'.repeat(64),title:'독립 구도안',sha256:'7'.repeat(64),width:2560,height:1440};
+ const backgrounds=[{...pixel,displayTitle:'안뜰',variants:{spiritual,pixel}},concept];
  const sent=[],loadedSequences=[];let groupLoads=0;
  // One decoded fixture pixel suffices for testing the player DOM and its frame URL contract.
  const sample=document.createElement('img');
@@ -258,8 +259,8 @@ test('background preview lists gameplay variants as independently playable rows 
   return {backgrounds};
  };
  let abort=new AbortController(),routed;
- const mount=panel=>mountBackgroundWorkspace({items:document.querySelector('#items'),detail:document.querySelector('#detail'),
-  tools:document.querySelector('#tools'),projectId:'binari',item:pixel.sha256,panel,pixelEnabled:true,animationEnabled:true,animationUpscaleEnabled:true,
+ const mount=(panel,item=pixel.sha256)=>mountBackgroundWorkspace({items:document.querySelector('#items'),detail:document.querySelector('#detail'),
+  tools:document.querySelector('#tools'),projectId:'binari',item,panel,pixelEnabled:true,animationEnabled:true,animationUpscaleEnabled:true,
   signal:abort.signal,request:call,navigate:options=>{routed=options;return '?'+new URLSearchParams(options);},submit:async req=>{
    sent.push(req);return Response.json({status:'queued',queueId:'ngs.local.a82bf7f5-c880-49e5-b490-3712b02eef72'},{status:202});
   }});
@@ -377,6 +378,16 @@ test('background preview lists gameplay variants as independently playable rows 
   search.value='일반 픽셀';search.dispatchEvent(new Event('input',{bubbles:true}));
   assert(JSON.stringify(subTitles())===JSON.stringify(['안개 · 일반 픽셀','픽셀만 · 일반 픽셀']),
    'animation search should match the type shown in each title');
+  abort.abort();abort=new AbortController();
+  await mount('source',concept.sha256);
+  const primary=document.querySelector('#background-tab-panel img');
+  assert(new URL(primary.src).searchParams.get('image')===concept.sha256,'standalone source is not displayed');
+  await primary.decode();
+  assert(primary.naturalWidth>0&&!document.querySelector('[data-flag="seojin.spiritSight"]'),'standalone source must decode without a gameplay toggle');
+  await enlarged('구도안 원본',concept);
+  abort.abort();abort=new AbortController();
+  await mount('animations',concept.sha256);
+  assert(!document.querySelector('[aria-label="배경 애니메이션 추가"]'),'standalone source must not enable gameplay animation creation');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent=e.message;}
  </script>`;

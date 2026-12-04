@@ -4,7 +4,7 @@ import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setC
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBackgroundAnimationUpscale,cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
- isBackgroundQhd,backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
+ isBackgroundQhd,backgroundResultSchema,backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
  cinematicReferenceCharacterLimit,cinematicReferenceBeatLimit,validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
@@ -683,7 +683,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const section=make('section',null,'npc-tab-panel prop-tab-panel');section.id='background-tab-panel';section.tabIndex=0;
  section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(notice);
  detail.replaceChildren(header,tabs,section);
- const labels={pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지'};
+ const labels={pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
  const sight=backgroundSightVariants(selected),variants={pixel:sight.normal,spiritual:sight.spirit};
  const available=Object.entries(variants).filter(([,v])=>v);
  if(active==='source'){
@@ -694,18 +694,25 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
     onEnlarge:enabled=>openStill(enabled?'spiritual':'pixel',enabled?variants.spiritual:variants.pixel)});
    return;
   }
-  const grid=backgroundComparison();section.append(grid);
-  for(const [variant,source] of Object.entries(variants)){
-   const card=make('section',null,'prop-surface');card.append(make('h4',labels[variant],'npc-media-heading'));
-   if(source){
-    const img=make('img',null,'cinematic-source-image');img.src=url({image:source.sha256});img.alt=labels[variant]+': '+(selected.displayTitle??selected.title);
-    const enlarge=action('',()=>openStill(variant,source),signal,'npc-media-enlarge-trigger background-still-enlarge');
-    enlarge.setAttribute('aria-label',labels[variant]+' 확대');enlarge.setAttribute('aria-haspopup','dialog');
-    enlarge.append(img);card.append(enlarge,make('p',source.width+' × '+source.height+' · PNG','meta'));
-   }else card.append(make('p','게시된 이미지가 없습니다.','meta'));
-   grid.append(card);
+  // Standalone published sources are concepts, not gameplay variants.
+  // Keep the preview here: no fallback in runtime, maps, or animation admission.
+  if(!available.length&&selected.schemaVersion===backgroundResultSchema){
+   section.append(stillCard('original',selected));
+   return;
   }
+  const grid=backgroundComparison();section.append(grid);
+  for(const [variant,source] of Object.entries(variants))grid.append(stillCard(variant,source));
   return;
+ }
+ function stillCard(variant,source){
+  const card=make('section',null,'prop-surface');card.append(make('h4',labels[variant],'npc-media-heading'));
+  if(source){
+   const img=make('img',null,'cinematic-source-image');img.src=url({image:source.sha256});img.alt=labels[variant]+': '+(selected.displayTitle??selected.title);
+   const enlarge=action('',()=>openStill(variant,source),signal,'npc-media-enlarge-trigger background-still-enlarge');
+   enlarge.setAttribute('aria-label',labels[variant]+' 확대');enlarge.setAttribute('aria-haspopup','dialog');
+   enlarge.append(img);card.append(enlarge,make('p',source.width+' × '+source.height+' · PNG','meta'));
+  }else card.append(make('p','게시된 이미지가 없습니다.','meta'));
+  return card;
  }
  function openStill(variant,source){
   const title=labels[variant]+': '+(selected.displayTitle??selected.title);
