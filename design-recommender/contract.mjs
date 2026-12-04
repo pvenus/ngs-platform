@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 
 export const maxDisplayTags=5;
+export const summaryTitleSchema={type:'string',minLength:1,maxLength:48};
 export const summaryKeywordSchema={type:'array',minItems:1,maxItems:6,items:{type:'string',maxLength:36}};
 export const strategies=['stable','expand','explore'];
 export const imageRe=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/u;
@@ -57,7 +58,7 @@ const obj=properties=>({type:'object',properties,required:Object.keys(properties
 const strings={type:'array',items:{type:'string'}};
 export function modelSchema(r){
  return obj({preserved:strings,recommendedTags:strings,candidates:{type:'array',minItems:r.count,maxItems:r.count,items:obj({
- title:{type:'string'},summaryKeywords:summaryKeywordSchema,purpose:{type:'string'},tags:strings,strategy:{type:'string',enum:strategies},
+ title:summaryTitleSchema,summaryKeywords:summaryKeywordSchema,purpose:{type:'string'},tags:strings,strategy:{type:'string',enum:strategies},
  contextTags:strings,changeTags:strings,values:obj(Object.fromEntries(r.fields.filter(f=>f.recommendable).map(f=>[f.key,{type:jsonType(f),...(f.options?{enum:f.options.map(o=>o.value)}:{})}]))),
  })}});
 }
@@ -82,10 +83,10 @@ export function normalizeOutput(r,m){
   const signature=JSON.stringify(Object.fromEntries(Object.entries(values).filter(([k])=>k!=='slug')));
   if(seen.has(signature))throw Error('DUPLICATE_CODEX_RECOMMENDATION');
   seen.add(signature);
-  const title=limitString(c.title,150);
+  const title=limitString(c.title,c.summaryKeywords===undefined?150:summaryTitleSchema.maxLength);
   let summaryKeywords;
   if(c.summaryKeywords!==undefined){
-   if(!Array.isArray(c.summaryKeywords)||c.summaryKeywords.length>summaryKeywordSchema.maxItems)throw Error('INVALID_CODEX_DISPLAY');
+   if(/[\r\n\u2028\u2029]/u.test(title)||!Array.isArray(c.summaryKeywords)||c.summaryKeywords.length>summaryKeywordSchema.maxItems)throw Error('INVALID_CODEX_DISPLAY');
    const keywords=c.summaryKeywords.map(value=>limitString(value,36).replace(/\s+/gu,' '));
    if(!keywords.length||keywords.some(value=>!value))throw Error('INVALID_CODEX_DISPLAY');
    summaryKeywords=[...new Set(keywords)];

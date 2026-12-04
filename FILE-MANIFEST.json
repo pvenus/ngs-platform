@@ -1752,16 +1752,16 @@
       "sha256": "68ee545b4a9758f4df7116d338b9bc13143f69f6851664c2a0768185da67c762"
     },
     "design-recommender/README.md": {
-      "bytes": 6481,
-      "sha256": "10ecc57402de47eb1deaaf917ccd3b3e13df7fac0c0d946f9e83e0a96e51472a"
+      "bytes": 6552,
+      "sha256": "8665fb0f3a8eb0e34ebd9e2d85f5ce6537955787d887b0033ef45b4c83199b6d"
     },
     "design-recommender/codex.mjs": {
-      "bytes": 11563,
-      "sha256": "cd0d5c417e50eb1221db1b171b4f272d8a61074e5619e5a5c07d7cf463e2f3c8"
+      "bytes": 12255,
+      "sha256": "f221f0eddcd6f203543203defad9bcec3218179a8d7647b57703cffc34000a59"
     },
     "design-recommender/contract.mjs": {
-      "bytes": 8185,
-      "sha256": "f3e2e515f13fc930e482a31d3a6c118f8cf47963930fee71ae73a73eb99d0751"
+      "bytes": 8356,
+      "sha256": "d846ce7726f077a37c6c43f93b29e5a3964ecef2cc8f7b0ed5c9027d6e402c43"
     },
     "design-recommender/history.mjs": {
       "bytes": 8518,
@@ -1780,8 +1780,8 @@
       "sha256": "0487221532b54c2c9427df6084fb6ad7ff43103954bc83ffad1083fec6d71fa3"
     },
     "design-recommender/service.test.mjs": {
-      "bytes": 13309,
-      "sha256": "af7ea830c03fc73993c8ae06032b49c47f2ba8daeb690e61debdc77dc35438c4"
+      "bytes": 13985,
+      "sha256": "e812de04aee854165e8b6674e8125cf2939581561117bf58575f3d360c4e2f2f"
     },
     "design-recommender/style.css": {
       "bytes": 549,

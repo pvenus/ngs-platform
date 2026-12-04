@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {imageRe,limitString,uniqueTags,strategies,summaryKeywordSchema} from './contract.mjs';
+import {imageRe,limitString,uniqueTags,strategies,summaryTitleSchema,summaryKeywordSchema} from './contract.mjs';
 
 function run(bin,args,{cwd,input,ms,signal}){
  return new Promise((resolve,reject)=>{
@@ -44,7 +44,7 @@ function planningSchema(count){
   })}});
 }
 function draftSchema(request){
- return obj({title:string,summaryKeywords:summaryKeywordSchema,contextTags:stringList,changeTags:stringList,
+ return obj({title:summaryTitleSchema,summaryKeywords:summaryKeywordSchema,contextTags:stringList,changeTags:stringList,
   values:obj(Object.fromEntries(request.fields.filter(f=>f.recommendable).map(f=>[
    f.key,{type:f.type==='number'?'number':f.type==='boolean'?'boolean':'string',...(f.options?{enum:f.options.map(o=>o.value)}:{})},
   ]))),
@@ -85,7 +85,9 @@ export async function recommendStaged(request,profile,invoke,{concurrency=4,sign
    try{
     const draft=await invoke({stage:'draft',schema:draftSchema(request),reference:request.reference,signal:active,
      prompt:[safety,locked,
-      'Write exactly one finished recommendation from the assigned slot and original brief. This is not a new planning pass: the assigned direction sentence is the blueprint. Honor its specific design decisions; treat its tags as descriptive, not as a replacement for the sentence. Keep the assigned purpose, silhouette, palette and material direction while carrying the original requirements through. Fill only recommendable keys, obey options, patterns, and field limits; never invent a locked field. For summaryKeywords, give up to six short Korean keywords or noun phrases, not prose or hashtags. Order them by how well they distinguish this design, strongest first (e.g. silhouette, costume construction, material, palette, or visual motif); describe the final proposal, not the writing process. For NPC requests always include one clear gender presentation keyword for the character (e.g. 중년 여성, 젊은 남성, 중성적 인상, or 성별 불명 for an unspecified or non-human design). Match the actual proposal, brief, or reference; do not infer gender identity solely from appearance or change reference identity. Rank the gender keyword by its relevance alongside the visual terms; the other keywords should omit facts all candidates share. Fill scoped concrete contextTags/changeTags separately. Do not regenerate or rank the tag choices. When required, use a valid ASCII lowercase slug with the slot index as a suffix.',
+      'Write exactly one finished recommendation from the assigned slot and original brief. This is not a new planning pass: the assigned direction sentence is the blueprint. Honor its specific design decisions; treat its tags as descriptive, not as a replacement for the sentence. Keep the assigned purpose, silhouette, palette and material direction while carrying the original requirements through. Fill only recommendable keys, obey options, patterns, and field limits; never invent a locked field.',
+      'For title, write one short natural Korean sentence (48 characters max, one line) that captures both what the character does and the atmosphere they bring. Use one evocative action or image instead of explaining the concept. Example: “말없이 새벽길을 지키는 파수꾼이다.” Neither a bare job label nor an inventory of clothes or keywords is a title. Ground it in this candidate’s role and mood without inventing lore.',
+      'For summaryKeywords, give up to six short Korean keywords or noun phrases, not prose or hashtags. Put the single strongest visual design decision first, then rank the remaining concrete design details in descending importance for this specific candidate. Do not use a fixed category order or restate the title. Favor visible, distinguishing choices ahead of generic context (e.g. silhouette, costume construction, material, palette, or visual motif); describe the final proposal, not the writing process. For NPC requests always include one clear gender presentation keyword for the character (e.g. 중년 여성, 젊은 남성, 중성적 인상, or 성별 불명 for an unspecified or non-human design). Match the actual proposal, brief, or reference; do not infer gender identity solely from appearance or change reference identity. Rank the gender keyword by its relevance alongside the visual terms; the other keywords should omit facts all candidates share. Fill scoped concrete contextTags/changeTags separately. Do not regenerate or rank the tag choices. When required, use a valid ASCII lowercase slug with the slot index as a suffix.',
       JSON.stringify({brief:{...brief,count:1},assigned:slot,preserved:plan.preserved})].join('\n')});
     if(!draft||typeof draft!=='object'||!Array.isArray(draft.summaryKeywords))throw Error('INVALID_CODEX_RECOMMENDATION');
     results[i]={...draft,purpose:slot.purpose,direction:slot.direction,tags:slot.tags,strategy:slot.strategy};
