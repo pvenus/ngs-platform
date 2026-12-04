@@ -9,7 +9,7 @@ import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validT
 import {motionPresetConvertType,validMotionPresetConvert} from '../ngs-local/sites/npcgen/build/motion-preset-convert-2d.mjs';
 import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
-import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundSourceType,validBackgroundRequest,backgroundPixelType,validBackgroundPixelRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
+import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundPixelType,validBackgroundPixelRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
 import {cinematicType,validCinematicPayload} from '../ngs-local/sites/npcgen/build/cinematic-contract.mjs';
 const table='ngs_space_request_queue_v1';
 const cap=128,maxList=16,receiptTTL=24*60*60*1000;
@@ -48,7 +48,6 @@ function commandOK(cmd){
  case cinematicUpscaleType:return validCinematicUpscale(p);
  case cinematicSequenceType:return validCinematicSequencePayload(p);
  case cinematicPlaybackUpdateType:return validCinematicPlaybackUpdate(p);
- case backgroundSourceType:return validBackgroundRequest(p);
  case backgroundPixelType:return validBackgroundPixelRequest(p);
  case backgroundAnimationType:return validBackgroundAnimation(p);
  case cinematicSourceGenerateType:return validCinematicSourceGenerate(p);

@@ -140,8 +140,6 @@ export const validCinematicFolderCatalog=catalog=>
  validCatalogRecord(catalog.resultLocations,cinematicHash)&&
  validCinematicArchive({schemaVersion:cinematicArchiveSchema,projectId:'binari',sequenceIds:catalog.archiveSequenceIds})&&
  catalog.archiveSequenceIds.every(id=>!Object.hasOwn(catalog.sequenceLocations,id));
-export const backgroundSourceType='background.source.generate';
-export const backgroundSourceSchema='ngs.background-source-generate.v1';
 export const backgroundResultSchema='ngs.background-source-result.v1';
 export const backgroundPath='/api/background-workspace';
 export const backgroundFields=Object.freeze([
@@ -152,18 +150,18 @@ export const backgroundFields=Object.freeze([
 const bounds=(value,n,multi)=>typeof value==='string'&&value.isWellFormed()&&value.trim()===value&&
  [...value].length>0&&[...value].length<=n&&
  !(multi?/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|\bembedding:/iu:/[\x00-\x1f\x7f-\x9f]|\bembedding:/iu).test(value);
-export const validBackgroundRequest=p=>exact(p,['schemaVersion','projectId',...backgroundFields.map(x=>x[0])])&&
- p.schemaVersion===backgroundSourceSchema&&p.projectId==='binari'&&backgroundFields.every(([key,,n])=>
+const validBackgroundDesign=p=>exact(p,['projectId',...backgroundFields.map(x=>x[0])])&&
+ p.projectId==='binari'&&backgroundFields.every(([key,,n])=>
   key==='additionalNotes'&&p[key]===''||bounds(p[key],n,key==='requirements'||key==='additionalNotes'));
 export const backgroundPixelType='background.pixel.workflow';
 export const legacyBackgroundPixelSchema='ngs.background-pixel-workflow.v1';
 export const backgroundPixelSchema='ngs.background-pixel-workflow.v2';
 export function validBackgroundPixelRequest(p){
  if(![backgroundPixelSchema,legacyBackgroundPixelSchema].includes(p?.schemaVersion))return false;
- const {sourceSceneSha256,spiritualRequirements,...body}=p;
+ const {sourceSceneSha256,spiritualRequirements,schemaVersion,...body}=p;
  return (!Object.hasOwn(p,'spiritualRequirements')||p.schemaVersion===backgroundPixelSchema&&bounds(spiritualRequirements,900,true))&&
   (!Object.hasOwn(p,'sourceSceneSha256')||p.schemaVersion===backgroundPixelSchema&&cinematicHash(sourceSceneSha256))&&
-  typeof p.title==='string'&&[...p.title].length<=105&&validBackgroundRequest({...body,schemaVersion:backgroundSourceSchema});
+  typeof p.title==='string'&&[...p.title].length<=105&&validBackgroundDesign(body);
 }
 export const backgroundSourceByteLimit=(width,height)=>isBackgroundQhd(width,height)?backgroundQhdPngLimit:8*1024*1024;
 export const backgroundVariantSchema='ngs.background-source-result.v2';
@@ -194,7 +192,7 @@ export const validBackgroundAnimation=p=>exact(p,['schemaVersion','projectId','b
  (p.schemaVersion===backgroundAnimationSchema||!isShortBackgroundLoop(p.playback));
 export const validBackgroundAnimationGroup=g=>exact(g,['requestId','variant','backgroundSha256'])&&
  cinematicId(g.requestId)&&['cinematic','spiritual','pixel'].includes(g.variant)&&cinematicHash(g.backgroundSha256);
-export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,backgroundAnimationUpscaleType,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,cinematicSequencesRemoveType]);
+export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,backgroundAnimationUpscaleType,cinematicSourceGenerateType,backgroundPixelType,backgroundAnimationType,cinematicSequencesRemoveType]);
 
 export const cinematicCropType='cinematic.source.crop',cinematicCropSchema='ngs.cinematic-source-crop.v1';
 export const validCinematicGeometry=(w,h)=>[w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=4096)&&w*h<=8388608;

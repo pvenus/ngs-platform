@@ -534,7 +534,7 @@ test('Space browser and Viewer MCP share background generation and animation adm
   await import('../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs');
  const {backgroundLoopPlayback}=await import('../ngs-local/sites/npcgen/build/cinematic-timeline.mjs');
  const db=store(t),seen=[],a=headers('a');
- const opts={db,secret:token,replicaReads:true,workspaceReady:true,backgroundSourceEnabled:true,puzzleCoreVersion:"c".repeat(64),releaseCapabilities:{motionFolderDeleteEnabled:true,uiFolderDeleteEnabled:true,titleFolderDeleteEnabled:true},
+ const opts={db,secret:token,replicaReads:true,workspaceReady:true,backgroundGenerationEnabled:true,puzzleCoreVersion:"c".repeat(64),releaseCapabilities:{motionFolderDeleteEnabled:true,uiFolderDeleteEnabled:true,titleFolderDeleteEnabled:true},
   mapAssemblyGrant:async()=>({role:"owner",projectId:"binari"}),admitMapAssembly:async()=>{},
   authorize:async()=>true,authorizeWrite:async u=>u.userId==='a',
   admitCinematic:async(u,command)=>{assert.equal(u.userId,'a');
@@ -543,7 +543,7 @@ test('Space browser and Viewer MCP share background generation and animation adm
    seen.push(command.requestType);}};
  const call=(path,method,headers,body,changes={})=>browserQueueResponse(request(path,method,headers,body),{...opts,...changes});
  const on=await (await call('/__npcgen_session','GET',a)).json();
- const off=await (await call('/__npcgen_session','GET',a,undefined,{backgroundSourceEnabled:false})).json();
+ const off=await (await call('/__npcgen_session','GET',a,undefined,{backgroundGenerationEnabled:false})).json();
  assert.equal(on.backgroundPixelEnabled,true);assert.equal(on.backgroundAnimationEnabled,true);
  assert.equal(off.backgroundPixelEnabled,undefined);
  const macMcp=async(name,args,identity=a)=>spaceViewerMcpResponse(request('/mcp','POST',identity,
@@ -555,7 +555,7 @@ test('Space browser and Viewer MCP share background generation and animation adm
      'X-NPCGen-Frontend-Context':on.contextId},cmd)
  });
  const legacyBridge=await (await macMcp('ngs_viewer_request_session',{})).json();
- assert.equal(legacyBridge.result.structuredContent.data.backgroundSourceEnabled,true);
+ assert.equal(legacyBridge.result.structuredContent.data.backgroundSourceEnabled,undefined);
  assert.equal(legacyBridge.result.structuredContent.data.backgroundPixelEnabled,undefined);
  const bridge=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:2})).json();
  assert.equal(bridge.result.structuredContent.data.backgroundPixelEnabled,true);
@@ -589,7 +589,7 @@ test('Space browser and Viewer MCP share background generation and animation adm
  ];
  const auth={...a,Origin:origin,'X-NPCGen-Csrf':on.csrfToken,'X-NPCGen-Frontend-Context':on.contextId};
  for(const cmd of inputs){
-  assert.equal((await call('/api/requests','POST',auth,cmd,{backgroundSourceEnabled:false})).status,404);
+  assert.equal((await call('/api/requests','POST',auth,cmd,{backgroundGenerationEnabled:false})).status,404);
   assert.equal((await call('/api/requests','POST',auth,cmd)).status,202);
   const bridged=await (await macMcp('ngs_viewer_request_submit',{command:cmd})).json();
   assert.equal(bridged.result.structuredContent.status,202);
@@ -722,7 +722,7 @@ test('Space browser and Viewer accept the exact formal background upscale payloa
  const req={requestType:'background.animation.upscale',idempotencyKey:'background-upscale',
   payload:{schemaVersion:'ngs.background-animation-upscale.v1',projectId:'binari',sequenceId:'request.official.'+'a'.repeat(64),
    sourceSha256:'b'.repeat(64),expectedRevision:0,playback:{durationFrames:84,speedCurve:[{frame:0,rate:1/6}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]}}};
- const options={db,secret:token,replicaReads:true,workspaceReady:true,backgroundSourceEnabled:true,
+ const options={db,secret:token,replicaReads:true,workspaceReady:true,backgroundGenerationEnabled:true,
   authorize:async()=>true,authorizeWrite:async u=>u.userId==='viewer',releaseCapabilities:{backgroundAnimationUpscaleEnabled:true},
   async admitCinematic(_u,command){assert.deepEqual(command.payload,req.payload);}};
  const browser=(...args)=>browserQueueResponse(request(...args),options);

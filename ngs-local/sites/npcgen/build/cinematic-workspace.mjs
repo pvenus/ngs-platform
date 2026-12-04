@@ -1,6 +1,6 @@
 import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicUpscaleType,validCinematicUpscale,cinematicSequencePrefix,cinematicSequenceFramePath,sequenceFrameByteLimit,cinematicSequenceType,cinematicPlaybackUpdateType,
  validCinematicSequencePayload,validCinematicSequenceResult,validCinematicPlaybackUpdate,validCinematicPlaybackState,
- cinematicCropType,validCinematicCrop,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSequencesRemoveType,cinematicArchivePath,validCinematicSourceGenerate,validCinematicSourceResult,
+ cinematicCropType,validCinematicCrop,cinematicSourceGenerateType,backgroundPixelType,backgroundAnimationType,validBackgroundAnimation,validBackgroundPixelRequest,cinematicSequencesRemoveType,cinematicArchivePath,validCinematicSourceGenerate,validCinematicSourceResult,
  validCinematicSequencesRemove,validCinematicArchive,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {admitBackgroundReferences,admitBackgroundSceneReference,readCinematicFolderCatalog} from './background-workspace.mjs';
 import {storyRoot,validStoryRecord} from './story-contract.mjs';
@@ -115,12 +115,12 @@ async function admitCinematicSourceReferences(storage,projectId,refs,authorize){
 export async function admitCinematicRequest({command,openProject,authorize}){
  const p=command?.payload,type=command?.requestType;
  const validator=type===backgroundAnimationUpscaleType?validBackgroundAnimationUpscale:type===cinematicUpscaleType?validCinematicUpscale:type===backgroundAnimationType?validBackgroundAnimation:type===cinematicSequenceType?validCinematicSequencePayload:
-  type===cinematicPlaybackUpdateType?validCinematicPlaybackUpdate:type===backgroundSourceType?validBackgroundRequest:type===backgroundPixelType?validBackgroundPixelRequest:type===cinematicCropType?validCinematicCrop:type===cinematicSourceGenerateType?validCinematicSourceGenerate:
+  type===cinematicPlaybackUpdateType?validCinematicPlaybackUpdate:type===backgroundPixelType?validBackgroundPixelRequest:type===cinematicCropType?validCinematicCrop:type===cinematicSourceGenerateType?validCinematicSourceGenerate:
   type===cinematicSequencesRemoveType?validCinematicSequencesRemove:validCinematicPayload;
  if(!validator(p))throw failure('NGS_CINEMATIC_PAYLOAD_INVALID',400);
  if(await authorize(p.projectId,'cinematics')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
  const storage=await openProject(p.projectId);
- if(type===cinematicCropType||type===cinematicSourceGenerateType||type===backgroundSourceType||type===backgroundPixelType){if(!storage)throw replicaUnavailable();if(type===backgroundPixelType&&p.sourceSceneSha256)await admitBackgroundSceneReference(storage,p.sourceSceneSha256);
+ if(type===cinematicCropType||type===cinematicSourceGenerateType||type===backgroundPixelType){if(!storage)throw replicaUnavailable();if(type===backgroundPixelType&&p.sourceSceneSha256)await admitBackgroundSceneReference(storage,p.sourceSceneSha256);
   if(type===cinematicSourceGenerateType&&p.references)await admitCinematicSourceReferences(storage,p.projectId,p.references,authorize);return;}
  if(type===backgroundAnimationType){if(!storage)throw replicaUnavailable();return admitBackgroundReferences(storage,p);}
  if(type===cinematicSequencesRemoveType){

@@ -112,16 +112,16 @@ test('formal cinematic upscale keeps the exact source revision through the Local
  }});
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
-test('structured background intake relays the exact payload and rejects missing required inputs',async()=>{
- const valid={...makeQueue(),requestType:'background.source.generate',payload:{schemaVersion:'ngs.background-source-generate.v1',projectId:'binari',
-  title:'굿 준비방',timeOfDay:'초저녁',season:'늦가을',mood:'고요함',color:'남청',location:'한옥',requirements:'빈 마루',additionalNotes:''}};
- const bad={...makeQueue(),requestType:valid.requestType,payload:{...valid.payload,season:''}};
+test('retired standalone background cannot be relayed, while paired workflow remains supported',async()=>{
+ const payload={schemaVersion:'ngs.background-pixel-workflow.v2',projectId:'binari',
+  title:'굿 준비방',timeOfDay:'초저녁',season:'늦가을',mood:'고요함',color:'남청',location:'한옥',requirements:'빈 마루',additionalNotes:''};
+ const valid={...makeQueue(),requestType:'background.pixel.workflow',payload};
+ const retired={...makeQueue(),requestType:'background.source.generate',payload:{...payload,schemaVersion:'ngs.background-source-generate.v1'}};
  const pump=createRSQueueConsumer({callNGS:async(name,args)=>{
-  if(name===list)return {requests:[valid,bad]};
+  if(name===list)return {requests:[valid,retired]};
   assert.equal(args.queueId,valid.queueId);return {queueId:valid.queueId,status:'acknowledged'};
  },callRS:async(name,args)=>{
-  assert.equal(name,submit);assert.equal(args.idempotencyKey,valid.queueId);assert.deepEqual(args.payload,valid.payload);
-  return receipt(valid);
+  assert.equal(name,submit);assert.equal(args.requestType,valid.requestType);assert.deepEqual(args.payload,payload);return receipt(valid);
  }});
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });

@@ -6,14 +6,14 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
 import {fileDeleteType,backgroundFolderDeletePayload,validBackgroundFolderDelete} from '../build/prop-folder-delete-contract.mjs';
-import {backgroundPath,backgroundSourceSchema,backgroundSourceType,backgroundPixelType,backgroundPixelSchema,backgroundResultSchema,backgroundFields,validBackgroundRequest} from '../build/cinematic-sequence-contract.mjs';
+import {backgroundPath,backgroundPixelType,backgroundPixelSchema,backgroundResultSchema,backgroundFields} from '../build/cinematic-sequence-contract.mjs';
 
-test('Local background workspace requires the six inputs, queues one typed request and reads its published PNG',async t=>{
+test('Local workspace retires standalone requests but preserves reads and the paired workflow',async t=>{
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-'));t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects');mkdirSync(root,{mode:0o700});
  const project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
  mkdirSync(project,{mode:0o700});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
- const jobs=[];let deleteReady=false,pixelReady=false;const server=createLocalProjectPageServer({root,readBackgroundReady:async()=>true,readBackgroundPixelReady:async()=>pixelReady,readBackgroundDeleteReady:async()=>deleteReady,
+ const jobs=[];let deleteReady=false,pixelReady=false;const server=createLocalProjectPageServer({root,readBackgroundPixelReady:async()=>pixelReady,readBackgroundDeleteReady:async()=>deleteReady,
   requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const origin='http://127.0.0.1:'+server.address().port,base=backgroundPath+'?projectId=binari';
@@ -21,16 +21,15 @@ test('Local background workspace requires the six inputs, queues one typed reque
  assert.equal((await fetch(origin+'/catalog-roster-edit.mjs')).status,200);
  assert.equal((await fetch(origin+'/background-playback.mjs')).status,200);
  const boot=await fetch(origin+'/__npcgen_session'),cookie=boot.headers.get('set-cookie').split(';')[0],settings=await boot.json();
- assert.equal(settings.backgroundSourceEnabled,true);
+ assert.equal(settings.backgroundSourceEnabled,undefined);
  const get=path=>fetch(origin+path,{headers:{cookie}});
- const post=(p,type=backgroundSourceType)=>fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
+ const post=(p,type='background.source.generate')=>fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
   'x-npcgen-csrf':settings.csrfToken,'x-npcgen-frontend-context':settings.contextId},
   body:JSON.stringify({requestType:type,idempotencyKey:'fixture-background',payload:p})});
- const payload={schemaVersion:backgroundSourceSchema,projectId:'binari',title:'테스트 원본',timeOfDay:'해질녘',season:'늦가을',
+ const payload={schemaVersion:'ngs.background-source-generate.v1',projectId:'binari',title:'테스트 원본',timeOfDay:'해질녘',season:'늦가을',
   mood:'적막',color:'먹색',location:'한옥 마당',requirements:'마루와 문턱을 구분',additionalNotes:''};
- assert.ok(validBackgroundRequest(payload));
  for(const [k] of backgroundFields.filter(([k])=>k!=='additionalNotes'))assert.equal((await post({...payload,[k]:''})).status,400,k);
- assert.equal((await post(payload)).status,202);assert.deepEqual(jobs.map(x=>x.payload),[payload]);
+ assert.equal((await post(payload)).status,400);assert.deepEqual(jobs,[]);
  assert.deepEqual(await (await get(base)).json(),{backgrounds:[]});
  mkdirSync(folder,{recursive:true,mode:0o700});
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
@@ -51,7 +50,7 @@ test('Local background workspace requires the six inputs, queues one typed reque
  assert.equal((await post({...deletion,target:{...deletion.target,path:'../a.png'}},fileDeleteType)).status,400);
  assert.equal((await post({...deletion,target:{...deletion.target,path:sha256+'.png',kind:'file'}},fileDeleteType)).status,400);
  assert.equal((await post(deletion,fileDeleteType)).status,202);
- assert.deepEqual(jobs.slice(1).map(x=>x.payload),[deletion]);
+ assert.deepEqual(jobs.map(x=>x.payload),[deletion]);
  const chain={...payload,schemaVersion:backgroundPixelSchema};
  assert.equal((await post(chain,backgroundPixelType)).status,404);
  pixelReady=true;

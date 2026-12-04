@@ -536,7 +536,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  }
 }
 
-export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,enabled,pixelEnabled,animationEnabled,animationUpscaleEnabled,deleteItem}){
+export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,pixelEnabled,animationEnabled,animationUpscaleEnabled,deleteItem}){
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
  const routeSignal=signal,storageKey='ngs:background-roster:v1:'+projectId,searchKey=storageKey+':query';
  const plainClick=event=>!(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey);
@@ -660,7 +660,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const signal=(detailAbort=new AbortController()).signal;
  notice.textContent='';
  if(!selected){
-  detail.replaceChildren(make('h3','배경 설계'),notice,make('p',(enabled||pixelEnabled)?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
+  detail.replaceChildren(make('h3','배경 설계'),notice,make('p',pixelEnabled?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
   return;
  }
  const pages=[['source','배경 이미지'],['animations','애니메이션']];

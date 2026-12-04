@@ -11,7 +11,7 @@ export const workspaceReleaseCapabilities=Object.freeze({
  ...ordinaryWrites,
  cinematicEnabled:true,cinematicSequenceEnabled:true,cinematicUpscaleEnabled:true,cinematicPlaybackEnabled:true,
  cinematicSourceEnabled:true,cinematicCropEnabled:true,cinematicRemoveEnabled:true,
- backgroundSourceEnabled:true,backgroundPixelEnabled:true,backgroundAnimationEnabled:true,backgroundAnimationUpscaleEnabled:true,
+ backgroundPixelEnabled:true,backgroundAnimationEnabled:true,backgroundAnimationUpscaleEnabled:true,
  propAnimationRemoveEnabled:true,propActions:Object.freeze(Object.keys(propTypes)),
  npcBasicPortraitEnabled:true,npcNamedPortraitEnabled:true,poseSelectionV2Enabled:true,
  audioFullLengthEnabled:true,audioSeparationEnabled:true,
