@@ -44,7 +44,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
  import {mountDesignRecommendation} from '/design-recommendation-ui.mjs';
  const fields=${JSON.stringify(fields)}, seed=${JSON.stringify(fixture)}, result=document.querySelector('#result');
  const sleep=()=>new Promise(resolve=>setTimeout(resolve,25));const until=async fn=>{for(let i=0;i<80;i++){if(fn())return;await sleep();}throw Error('timed out');};
- const button=text=>[...document.querySelectorAll('dialog button')].find(node=>node.textContent===text);
+ const button=text=>[...document.querySelectorAll('dialog button')].find(node=>node.textContent===text||node.getAttribute('aria-label')===text);
  const fail=message=>{throw Error(message);};
  const check=(value,message)=>{if(!value)fail(message);};
  const calls=[],sent=[],life=new AbortController();let batch=0,refs=0,hold=false,rejectHeld,queued,polls=0;
@@ -90,11 +90,20 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   all().click();check(dlg.querySelectorAll('tbody input:checked').length===3,'header select all');
   dlg.querySelector('tbody input').click();check(all().indeterminate,'partial selection state');
   all().click();all().click();check(dlg.querySelectorAll('tbody input:checked').length===0,'header clear');
-  dlg.querySelector('tbody button').click();check(sent.length===0,'review silently submitted');
+  const chips=[...dlg.querySelectorAll('tr[data-recommendation-id="c0"] .design-recommendation-hashtag')];
+  check(chips.length===2&&chips[0].textContent==='#저채도'&&chips[0].dataset.tagRank==='2'&&
+   chips[1].textContent==='#단정'&&!chips[1].dataset.tagRank,'hashtag rank markers mismatch');
+  check(!!button('상세보기').querySelector('svg')&&!!button('추가 추천').querySelector('svg'),'row buttons are not icons');
+  button('상세보기').click();
+  const popup=()=>document.querySelector('dialog[aria-label="개별 요청 검토"]');
+  check(popup()?.open&&sent.length===0,'detail not a popup or review silently submitted');
+  button('검토 닫기').click();check(!popup()&&sent.length===0,'closing review sent a request');
+  button('상세보기').click();
   const review=button('정식 요청 보내기').form;review.querySelector('textarea').value='편집 이름';
   button('정식 요청 보내기').click();await until(()=>dlg.textContent.includes('접수 1건'));
   check(sent[0].values.name==='편집 이름'&&sent[0].values.role==='영혼 수호자'&&sent[0].values.slug==='c0','edited/fixed values mismatch');
   check(calls.filter(r=>r.url.endsWith('/selection')).length===1,'chosen candidate not learned');
+  button('상세보기').click();check(popup()?.open&&!button('정식 요청 보내기')&&popup().textContent.includes('편집 이름'),'accepted detail is not readonly');button('검토 닫기').click();
   const checkbox=()=>[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].find(node=>node.textContent.includes('저채도')).querySelector('input');checkbox().click();
   check(dlg.querySelectorAll('tr[data-recommendation-id]').length===1,'filter did not constrain display');
   const other=dlg.querySelector('[aria-label="기타 태그"] input');other.click();
@@ -113,13 +122,13 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   hold=true;
   const beforeRefine=calls.length;
   originalNotes.value='아직 제출하지 않은 새 요청';
-  button('이 안에서 추가 추천').click();
+  button('추가 추천').click();
   const findRefine=()=>document.querySelector('dialog[aria-label="이 안에서 추가 추천"]');
   check(findRefine()?.open&&findRefine().textContent.includes('기준 시안: 안 0'),'refinement popup or source label missing');
   check(calls.length===beforeRefine&&!!dlg.querySelector('table'),'opening popup started a request');
   button('취소').click();
   check(!findRefine()&&calls.length===beforeRefine&&!!dlg.querySelector('table'),'cancelling popup changed the list');
-  button('이 안에서 추가 추천').click();
+  button('추가 추천').click();
   findRefine().querySelector('input[type=number]').value='2';
   findRefine().querySelector('textarea').value='소매만 좁게';
   button('추가 추천받기').click();
@@ -178,13 +187,13 @@ test('real NPC adapter uses plus neighbor and request JSON with the same submit 
  const plus=mountNpcOneStop(owner,{submit,request,signal:life.signal,basic:true});
  const adapter=npcRecommendationAdapter({submit,loadRoster:async()=>({npcs:[]})});
  const ui=mountDesignRecommendation(owner,{before:plus,adapter,request,signal:life.signal});
- const button=text=>[...document.querySelectorAll('dialog button')].find(node=>node.textContent===text);
+ const button=text=>[...document.querySelectorAll('dialog button')].find(node=>node.textContent===text||node.getAttribute('aria-label')===text);
  try{
   await until(()=>!ui.button.disabled);
   assert(plus.previousElementSibling===ui.button,'recommend icon not immediately left of actual plus');
   ui.button.click();button('추천받기').click();await until(()=>!!button('전체 3건 요청'));
   assert(sent.length===0,'candidate generation should not submit');
-  button('개별 요청 검토').click();
+  button('상세보기').click();
   const appearance=[...document.querySelectorAll('dialog form label')].find(node=>node.textContent.startsWith('외형')).querySelector('textarea');
   appearance.value='소매를 더 짧게';
   button('정식 요청 보내기').click();await until(()=>document.querySelector('dialog').textContent.includes('접수 1건'));
