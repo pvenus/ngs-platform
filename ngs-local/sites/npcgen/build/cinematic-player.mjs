@@ -1,3 +1,4 @@
+import {isShortBackgroundLoop} from './cinematic-timeline.mjs';
 import {loadDecodedFrames,presentDecodedFrame} from './animation-frame-player.mjs';
 import {MASTER_FPS,backgroundLoopFrame,validCinematicPlayback,compileCinematicTimeline,cinematicSpeedAt,cinematicStageRect} from './cinematic-timeline.mjs';
 
@@ -141,7 +142,7 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
  }
  function paint(masterFrame){
   const frame=Math.min(masterFrame,playback.durationFrames-1);
-  const camera=loop?{source:backgroundLoopFrame(frame,manifest.frameCount),zoom:1,x:.5,y:.5}:evaluate(frame);const source=frames[camera.source];
+  const camera=loop?{source:isShortBackgroundLoop(playback)?frame:backgroundLoopFrame(frame,manifest.frameCount),zoom:1,x:.5,y:.5}:evaluate(frame);const source=frames[camera.source];
   showingNative=false;setSourceIndex(camera.source);
   const r=cinematicStageRect(stage.width,stage.height,manifest.width,manifest.height,camera);
   presentDecodedFrame(canvas,source,r.left,r.top,r.width,r.height);

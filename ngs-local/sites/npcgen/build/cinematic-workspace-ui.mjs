@@ -4,7 +4,7 @@ import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setC
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBackgroundAnimationUpscale,cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
- backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
+ isBackgroundQhd,backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
  cinematicReferenceCharacterLimit,cinematicReferenceBeatLimit,validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
@@ -736,7 +736,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
    const motion=make('textarea'),sourceSelect=make('select');
    motion.name='requirements';motion.maxLength=650;motion.rows=5;motion.required=true;
    sourceSelect.name='imageVariant';sourceSelect.required=true;
-   const opts=new Map(available),playback=backgroundLoopPlayback();
+   const opts=new Map(available);
    if(opts.size>1){
     const placeholder=make('option','이미지 선택');placeholder.value='';placeholder.disabled=true;placeholder.selected=true;sourceSelect.append(placeholder);
    }
@@ -749,7 +749,8 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
      const variant=sourceSelect.value,source=opts.get(variant);
      return {schemaVersion:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
       references:source?{[variant]:source.sha256}:{},
-      motionPrompt:motion.value.trim()?backgroundLoopPrompt(motion.value):'',playback};
+      motionPrompt:motion.value.trim()?backgroundLoopPrompt(motion.value):'',
+      playback:backgroundLoopPlayback(source&&isBackgroundQhd(selected.width,selected.height)&&isBackgroundQhd(source.width,source.height)?17:8)};
     },isValid:validBackgroundAnimation,
     body(form,changed,formSignal){
      sourceSelect.addEventListener('change',changed,{signal:formSignal});

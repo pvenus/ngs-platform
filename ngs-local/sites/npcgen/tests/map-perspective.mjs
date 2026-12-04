@@ -47,3 +47,17 @@ test('published Actor sizes honor the authored near and far map profile',()=>{
  assert.ok(parseFloat(assemblyActorPerspectiveHeight(near))>parseFloat(assemblyActorPerspectiveHeight(far)));
  assert.equal(assemblyActorPerspectiveHeight(null),null);
 });
+
+test('background animation edits are scoped to region playback and cannot follow a changed still pin',()=>{
+ const pixel='request.official.'+'c'.repeat(64),spiritual='request.official.'+'d'.repeat(64);
+ const backgroundPlayback={framePercent:30,pixel,spiritual};
+ const animation={...base,regions:[{...region,backgroundPlayback}]};
+ assert.equal(validMapGraph(animation),true);
+ assert.equal(validMapGraph({...base,regions:[{...region,backgroundPlayback:{...backgroundPlayback,framePercent:0}}]}),false);
+ assert.equal(validMapGraph({...base,regions:[{...region,backgroundPlayback:{...backgroundPlayback,spiritual:pixel}}]}),false);
+ const edited={...animation,title:'do not apply',regions:[{...animation.regions[0],name:'do not apply',perspective}]};
+ assert.deepEqual(projectMapTab(base,edited,'background'),animation);
+ assert.deepEqual(projectMapTab(base,edited,'links').regions,[{...region,name:'do not apply'}]);
+ assert.deepEqual(projectMapTab(animation,edited,'perspective').regions,[{...region,backgroundPlayback,perspective}]);
+ assert.deepEqual(projectMapTab(animation,{...edited,regions:[{...region,imageSha256:'e'.repeat(64)}]},'links').regions,[{...region,imageSha256:'e'.repeat(64)}]);
+});

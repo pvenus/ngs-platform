@@ -1,3 +1,4 @@
+import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
 import {titleType,titleUpdateRoot,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,assemblyUpdateRoot,spriteUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
@@ -73,6 +74,20 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   const pins=new Map(backgrounds.filter(b=>!b.title.endsWith(' · 시네마틱 원본')).map(b=>[b.backgroundId,b.sha256]));
   const graph=type===fileUpdateType?p.content:p.graph;
   need(graph.regions.every(r=>pins.get(r.backgroundId)===r.imageSha256),404,'MAP_BACKGROUND_NOT_FOUND');
+  const assets=new Map(backgrounds.map(asset=>[asset.backgroundId,asset])),checked=new Map();
+  for(const region of graph.regions){
+   if(!region.backgroundPlayback)continue;
+   if(!checked.has(region.imageSha256)){
+    const scoped=new URLSearchParams({projectId:p.projectId,groups:region.imageSha256});
+    const {groups}=await read('/api/background-workspace',scoped);
+    checked.set(region.imageSha256,mapBackgroundVariantsForGroups(groups,assets.get(region.backgroundId)));
+   }
+   const valid=checked.get(region.imageSha256);
+   for(const variant of ['pixel','spiritual']){
+    const pin=region.backgroundPlayback[variant];
+    need(pin===null||valid[variant].some(row=>row.id===pin),404,'MAP_BACKGROUND_ANIMATION_NOT_FOUND');
+   }
+  }
   if(type===fileUpdateType){
    query.set('item',p.target.path);
    const {map}=await read('/api/map-workspace',query);

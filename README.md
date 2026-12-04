@@ -79,3 +79,7 @@ The current standalone local application is in [ngs-local](ngs-local/README.md).
 shared Space workspace UI. Official requests go only through the existing Space
 session; a verified copy of Space-published files is stored in a user-selected
 local P2 folder. It does not join OPS or run local production services.
+
+### Local design recommendations
+
+[Independent design recommender](design-recommender/README.md) connects the signed-in user's Codex to NGS Local and Viewer. The recommender returns draft values, never submits official requests, and keeps Markdown history on the user's computer.

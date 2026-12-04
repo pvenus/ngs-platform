@@ -10,7 +10,7 @@ import {mountPropWorkspace} from './prop-workspace-ui.mjs';
 import {validPropActions,propAnimationRemoveType,propAnimationRemoveSchema} from './prop-workspace-contract.mjs';
 import {conceptCanRemove,conceptRosterRows,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions} from './local-concept-category-ui.mjs';
 import {mountAudioCatalog,normalizeAudioCatalogArea,readAudioSoundConcepts} from './local-audio-workspace.mjs';
-import {loadNpcFolder} from './local-npc-workspace-ui.mjs';
+import {loadNpcFolder,spaceRecommendationViewerUrl} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
 import {motionConversionForm,motionPresetConvertType} from './motion-preset-convert-2d.mjs';
 
@@ -620,11 +620,12 @@ async function loadWorkspace(search){
  function showAssemblyPreload(progress){
   if(signal.aborted)return;
   if(!progress){note('');return;}
-  const {phase:step,completed,total,bytes}=progress;
+  const {phase:step,completed,total,bytes,retryRound,retryCount}=progress;
   if(step==='index'){note('게시본과 연결 리소스 확인 중',false,'플레이 준비');return;}
   const mb=numbers.format(Math.round(bytes/1024/102.4)/10)+' MiB';
   const pct=total?Math.floor(completed*100/total):100;
-  note('파일 '+numbers.format(completed)+' / '+numbers.format(total)+' · '+pct+'% · '+mb+' 수신',false,'플레이 준비');
+  note('파일 '+numbers.format(completed)+' / '+numbers.format(total)+' · '+pct+'% · '+mb+' 수신'+
+   (retryRound?' · 미수신 '+numbers.format(retryCount)+'개 재시도 '+retryRound+'/5':''),false,'플레이 준비');
  }
  function showHeader(row){
   if(!row||signal.aborted)return;
@@ -969,7 +970,19 @@ async function loadWorkspace(search){
     row=>submitFolderDelete(submit,npcAnimationItemDeletePayload(row)):undefined;
    const deletePortrait=session.npcPortraitGroupDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,npcPortraitGroupDeletePayload(row)):undefined;
-   await loadNpcFolder({search,projectId,signal,request,post,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,deleteI2v:deleteAnimation?row=>deleteAnimation({npcId:row.expected.npcId,id:row.id,expected:{officialRequestId:row.id,sha256:row.expected.sha256}}):undefined,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:session.npcNamedPortraitEnabled===true,scopedPortraitRequests:session.npcScopedPortraitEnabled===true});
+   const recommendationViewerUrl=spaceRecommendationViewerUrl(location.origin,projectId,typeof submit==='function');
+   await loadNpcFolder({search,projectId,signal,request,post,recommendationViewerUrl,recommendationRequest:location.hostname==='127.0.0.1'&&submit?async(path,options={})=>{
+    const headers=new Headers(options.headers);
+    if(options.method==='POST'){
+     headers.set('Content-Type','application/json');
+     headers.set('X-NPCGen-Csrf',session.csrfToken);
+     headers.set('X-NPCGen-Frontend-Context',session.contextId);
+    }
+    const reply=await fetch(path,{...options,headers,cache:'no-store',signal:options.signal??signal});
+    const value=await reply.json();
+    if(!reply.ok)throw Error(value?.error??'DESIGN_RECOMMENDATION_UNAVAILABLE');
+    return value;
+   }:null,submitOneStop:submit,submitPlanning:submit,note,items,detail,workspace,deleteItem,deletePortrait,deleteAnimation,deleteI2v:deleteAnimation?row=>deleteAnimation({npcId:row.expected.npcId,id:row.id,expected:{officialRequestId:row.id,sha256:row.expected.sha256}}):undefined,listTools:listToolbar,poseSelectionV2Enabled:session.poseSelectionV2Enabled===true,basicPortraitRequests:session.npcBasicPortraitEnabled===true,namedPortraitRequests:session.npcNamedPortraitEnabled===true,scopedPortraitRequests:session.npcScopedPortraitEnabled===true});
    return;
   }
   if((tab==='concept'||tab==='motion-presets')&&projectId==='binari'){

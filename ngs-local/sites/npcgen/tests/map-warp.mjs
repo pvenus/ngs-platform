@@ -617,3 +617,52 @@ test('perspective handles and numeric inputs edit both anchors directly and appl
  assert.deepEqual(payload.content.regions[1].perspective.near.point,{x:520,y:905});
  assert.deepEqual(payload.content.connections,graph.connections);
 });
+
+test('background loop tab previews the bound PNGs and submits only one scoped map edit',async t=>{
+ const {mountMapWorkspace}=await import('../build/map-workspace-ui.mjs');
+ const {Element}=fakeDom(t),detail=new Element('div'),items=new Element('div'),tools=new Element('div');
+ const mapId='request.official.'+'a'.repeat(64),pixel='request.official.'+'b'.repeat(64),ancestor='request.official.'+'c'.repeat(64);
+ const sha=regions[0].imageSha256,backgroundPlayback={framePercent:100,pixel,spiritual:null};
+ const state={schemaVersion:'ngs.map-metadata.v1',projectId:'binari',mapId,revision:1,updatedAt:1,officialRequestId:mapId,
+  graph:{...graph,regions:[{...regions[0],backgroundPlayback},...regions.slice(1)]}};
+ const backgrounds=regions.map(r=>({backgroundId:r.backgroundId,sha256:r.imageSha256,title:r.name,width:2560,height:1440}));
+ backgrounds[0].variants={pixel:{sha256:sha,width:2560,height:1440}};
+ const manifest={schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:pixel,sourceSha256:sha,
+  width:2560,height:1440,masterFps:16,frameCount:17,frames:Array.from({length:17},(_,index)=>({index,sha256:sha,bytes:69})),
+  playback:{durationFrames:17,speedCurve:[{frame:0,rate:1}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]},
+  group:{requestId:ancestor,variant:'pixel',backgroundSha256:sha},
+  upscale:{model:'seedvr2-7b-fp16',scale:2,sourceWidth:512,sourceHeight:288,finalGeometry:{method:'uniform-resize-v1',width:2560,height:1440},
+   pixelCorrection:{method:'reference-palette-v1',downscale:2,upscaledFramesSha256:sha}}};
+ let serial=0;const frames=new Map(),signal=new AbortController();
+ document.defaultView={requestAnimationFrame:fn=>{frames.set(++serial,fn);return serial;},cancelAnimationFrame:id=>frames.delete(id)};
+ Object.defineProperty(Element.prototype,'isConnected',{get(){return this.parent!==null&&this.parent!==undefined;}});
+ Element.prototype.insertBefore=function(node,target){node.parent=this;this.children.splice(this.children.indexOf(target),0,node);};
+ Element.prototype.checkValidity=function(){return this.valueAsNumber>=1&&this.valueAsNumber<=100;};
+ const sent=[],order=[];
+ await mountMapWorkspace({items,detail,tools,projectId:'binari',item:mapId,enabled:true,signal:signal.signal,navigate:()=>'/map',
+  storage:{getItem:()=>null,setItem(){}},
+  request:async path=>{
+   if(path.includes('groups='))return {groups:[{requestId:ancestor,variants:{pixel:{id:pixel,sourceSha256:sha}}}]};
+   if(path.includes('sequence=')){order.push(path);return {sequence:manifest};}
+   if(path.includes('background'))return {backgrounds};
+   return path.includes('item=')?{map:state}:{maps:[]};
+  },submit:async packet=>{sent.push(packet);return Response.json({status:'queued',queueId:'ngs.local.15d60410-3f24-480d-9072-cd51f3d2a006'},{status:202});}});
+ const by=t=>detail.descendants().find(n=>n.textContent===t),img=()=>detail.descendants().find(n=>n.className==='map-canvas')?.querySelector('img');
+ detail.descendants().find(n=>n.id==='map-tab-background').onclick();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(img().src,/frame=0$/);
+ const tick=time=>{const fns=[...frames.values()];frames.clear();for(const fn of fns)fn(time);};
+ tick(0);tick(200);assert.match(img().src,/frame=3$/);
+ const ratio=detail.descendants().find(n=>n.attrs['aria-label']==='사용 프레임 (%)');
+ ratio.valueAsNumber=30;ratio.onchange();
+ assert.equal(sent.length,0);
+ await new Promise(resolve=>setImmediate(resolve));
+ tick(1000);tick(1050);assert.match(img().src,/frame=0$/);
+ tick(1200);assert.match(img().src,/frame=3$/);
+ await by('배경 애니메이션 적용').onclick();
+ assert.equal(sent.length,1);assert.equal(sent[0].requestType,'file.update');
+ assert.deepEqual(sent[0].payload.content.regions[0].backgroundPlayback,{...backgroundPlayback,framePercent:30});
+ assert.deepEqual(sent[0].payload.content.connections,graph.connections);
+ assert(order.length>=1);
+ signal.abort();assert.equal(frames.size,0);
+});

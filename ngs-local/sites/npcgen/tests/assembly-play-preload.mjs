@@ -45,7 +45,7 @@ function max(iter){return Math.max(...iter);}
 
 test('a missing result or navigation abort leaves the old configuration intact and revokes temporary media',async()=>{
  const c=new AbortController(),revoked=[],config={regions:[{src:p},{src:'/api/background-workspace?image='+'e'.repeat(64)}]};
- const fail=createAssemblyPlayPreload({request:async()=>({}),signal:c.signal,parallel:1,
+ const fail=createAssemblyPlayPreload({request:async()=>({}),signal:c.signal,parallel:1,mediaRetryDelays:[0],
   fetchMedia:async u=>u.includes('e'.repeat(64))?new Response(null,{status:503}):body(),
   makeUrl:()=> 'blob:temporary',revokeUrl:u=>revoked.push(u)});
  await assert.rejects(fail.readPlaybackMedia({config,active:{},projectId}),{status:503});
@@ -82,4 +82,103 @@ test('published playback retries temporary read errors but not authorization or 
  const denied=Object.assign(Error('denied'),{status:403});
  await assert.rejects(retryAssemblyRead(async()=>{attempts++;throw denied;},{signal,delays:[0]}),error=>error===denied);
  assert.equal(attempts,3);
+});
+
+test('all preload lanes pause together on 503 and completed files are not read again',async()=>{
+ const paths=['a','b','c','d'].map(ch=>'/api/background-workspace?image='+ch.repeat(64));
+ const reads=new Map();let paused=0;
+ const loader=createAssemblyPlayPreload({request:async()=>({}),signal:new AbortController().signal,parallel:2,
+  mediaRetryDelays:[30,50],makeUrl:()=> 'blob:ok',fetchMedia:async url=>{
+   const n=(reads.get(url)??0)+1;reads.set(url,n);
+   if(url===paths[1]&&n===1){paused=Date.now();return new Response(null,{status:503});}
+   if(url===paths[0])await wait(8);
+   if(url===paths[2]||url===paths[3])assert.ok(Date.now()-paused>=25);
+   return body();
+  }});
+ await loader.readPlaybackMedia({projectId,active:{},config:{regions:paths.map(src=>({src}))}});
+ assert.deepEqual(paths.map(x=>reads.get(x)),[1,2,1,1]);
+});
+
+test('each retry pass reads only the previous pass failures, stops on success, and caps retries at five',async()=>{
+ const paths=['a','b','c'].map(ch=>'/api/background-workspace?image='+ch.repeat(64));
+ const passes=[],calls=[],attempts=new Map(),controller=new AbortController();
+ const loader=createAssemblyPlayPreload({request:async()=>({}),signal:controller.signal,parallel:1,
+  onProgress:p=>{if(p.retryRound)passes.push([p.retryRound,p.retryCount]);},
+  mediaRetryDelays:[0,0,0,0,0],makeUrl:()=> 'blob:ready',fetchMedia:async url=>{
+   calls.push(url);const count=(attempts.get(url)??0)+1;attempts.set(url,count);
+   if((url===paths[0]&&count<3)||(url===paths[1]&&count<2))return new Response(null,{status:503});
+   return body();
+  }});
+ await loader.readPlaybackMedia({projectId,active:{},config:{regions:paths.map(src=>({src}))}});
+ assert.deepEqual(calls,[...paths,paths[0],paths[1],paths[0]]);
+ assert.ok(passes.some(([r,n])=>r===1&&n===2));
+ assert.ok(passes.some(([r,n])=>r===2&&n===1));
+ let tries=0;
+ const terminal=createAssemblyPlayPreload({request:async()=>({}),signal:controller.signal,parallel:1,
+  mediaRetryDelays:[0,0,0,0,0,0],fetchMedia:async()=>{tries++;return new Response(null,{status:503});}});
+ await assert.rejects(terminal.readPlaybackMedia({projectId,active:{},config:{regions:[{src:paths[0]}]}}),{status:503});
+ assert.equal(tries,6,'initial read plus five retry passes');
+});
+
+test('published play identifies the missing required dialogue portrait without hiding authorization errors',async()=>{
+ const npcId='npc.gyeol',actorId=id('e'),storyId=id('f');
+ const story={schemaVersion:'ngs.story-metadata.v1',projectId,storyId,officialRequestId:storyId,revision:1,title:'굿판',intent:'연출',
+  script:{roles:[{id:'gyeol',label:'결',description:'수호령'}],beats:[{id:'line',kind:'dialogue',roleId:'gyeol',text:'아저씨.',direction:'낮게 말한다.'}]},
+  bindings:{actors:[{roleId:'gyeol',actorId}],cinematics:[],tts:[{beatId:'line',voiceId:id('a'),sha256:sha}]}};
+ const active={storyFlow:{triggers:[{fromBeatId:'line',toBeatId:'line'}]}};
+ const actor={schemaVersion:'ngs.actor-metadata.v1',projectId,actorId,officialRequestId:actorId,revision:1,
+  settings:{name:'결',npcId,tts:null,motions:[]},intent:'요청',characterNotes:'메모'};
+ const voices=[];
+ for(const status of [404,404,403]){
+  const loader=createAssemblyPlayPreload({signal:new AbortController().signal,request:async url=>{
+   if(url.startsWith('/api/actor-workspace?'))return {actors:[actor]};
+   assert.ok(url.includes(npcId));
+   throw Object.assign(Error('portrait error'),{status});
+  },fetchMedia:async url=>{voices.push(url);return body(69,'audio/wav');},makeUrl:()=> 'blob:voice'});
+  const play=loader.readPlaybackMedia({active,story,projectId});
+  if(status===404)await assert.rejects(play,{message:'ASSEMBLY_DIALOGUE_PORTRAIT_MISSING',actorName:'결'});else await assert.rejects(play,{status:403});
+ }
+ assert.equal(voices.length,0);
+});
+
+test('a replay reuses verified immutable files but refreshes manifests and drops cached files on revision change',async()=>{
+ const {createAssemblyReplayMedia}=await import('../build/assembly-play-preload.mjs');
+ const revoked=[],replay=createAssemblyReplayMedia(url=>revoked.push(url));
+ const unpinned='/api/background-workspace?projectId=binari&image=not-pinned';
+ const reqs=[],downloads=[];let serial=0;
+ async function once(revision){
+  const controller=new AbortController();
+  const loader=createAssemblyPlayPreload({signal:controller.signal,retainedMedia:replay.select(revision),
+   request:async url=>{reqs.push(url);return result();},
+   fetchMedia:async url=>{downloads.push(url);return body();},
+   makeUrl:()=> 'blob:'+ ++serial,revokeUrl:url=>revoked.push(url)});
+  const cfg={regions:[{src:p},{src:unpinned}]};
+  await loader.readPlaybackMedia({active:{outro:{clips:[{sequenceId:clipId}],bgm}},projectId,config:cfg});
+  const src=cfg.regions[0].src;controller.abort();return src;
+ }
+ const first=await once('r1');
+ const firstCount=downloads.length;
+ const second=await once('r1');
+ assert.equal(second,first);assert.equal(downloads.length,firstCount+1);
+ assert.equal(reqs.length,2);assert.deepEqual(downloads.slice(firstCount),[unpinned.replace('?projectId=binari&image=not-pinned','?image=not-pinned&projectId=binari')]);
+ assert.ok(!revoked.includes(first));assert.ok(revoked.length===2);
+ assert.notEqual(await once('r2'),first);
+ assert.ok(revoked.includes(first));replay.dispose();
+ assert.equal(revoked.length,serial);
+});
+
+test('map background preload fetches only retained PNG slots, rewrites both tracks, and reuses them on same-revision replay',async()=>{
+ const retainedMedia=new Map(),controller=new AbortController(),calls=[];
+ const frame=index=>({index,bytes:69,url:'/api/cinematic-workspace?projectId='+projectId+'&sequence='+clipId+'&frame='+index});
+ const setup=()=>({regions:[{src:p,loops:{pixel:{frames:[frame(0),frame(3),frame(10)]},spiritual:{frames:[frame(3)]}}}]});
+ const loader=()=>createAssemblyPlayPreload({signal:controller.signal,request:async()=>({}),retainedMedia,
+  fetchMedia:async url=>{calls.push(url);return body();},makeUrl:()=> 'blob:map-'+calls.length,revokeUrl:()=>{}});
+ const config=setup();await loader().readPlaybackMedia({active:{},projectId,config});
+ assert.deepEqual(calls.filter(x=>x.includes('frame')).map(x=>Number(new URL(x,'https://example.org').searchParams.get('frame'))).sort((a,b)=>a-b),[0,3,10]);
+ assert(config.regions[0].loops.pixel.frames.every(f=>f.url.startsWith('blob:')));
+ assert.equal(config.regions[0].loops.pixel.frames[1].url,config.regions[0].loops.spiritual.frames[0].url);
+ const reopen=setup();await loader().readPlaybackMedia({active:{},projectId,config:reopen});
+ assert.equal(calls.length,4);
+ assert.deepEqual(reopen.regions[0].loops,config.regions[0].loops);
+ controller.abort();
 });

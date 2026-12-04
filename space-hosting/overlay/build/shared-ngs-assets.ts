@@ -55,6 +55,7 @@ import namedPortraitUi from "../ngs-local/sites/npcgen/build/named-portrait-ui.m
 import productionPortraitContract from "../ngs-local/sites/npcgen/build/portrait-production-contract.mjs?raw";
 import eightPortraitContract from "../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs?raw";
 import namedPortraitContract from "../ngs-local/sites/npcgen/build/named-portrait-contract.mjs?raw";
+import designRecommendation from "../ngs-local/sites/npcgen/build/design-recommendation-ui.mjs?raw";
 import oneStop from "../ngs-local/sites/npcgen/build/local-npc-one-stop-ui.mjs?raw";
 import motionSelection from "../ngs-local/sites/npcgen/build/npc-motion-selection.mjs?raw";
 import concept from "../ngs-local/sites/npcgen/build/local-concept-category-ui.mjs?raw";
@@ -127,6 +128,7 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/portrait-production-contract.mjs", {type: javascript, body: productionPortraitContract}],
  ["/portrait-eight-contract.mjs", {type: javascript, body: eightPortraitContract}],
  ["/named-portrait-contract.mjs", {type: javascript, body: namedPortraitContract}],
+ ["/design-recommendation-ui.mjs", {type: javascript, body: designRecommendation}],
  ["/local-npc-one-stop-ui.mjs", {type: javascript, body: oneStop}],
  ["/npc-motion-selection.mjs", {type: javascript, body: motionSelection}],
  ["/local-concept-category-ui.mjs", {type: javascript, body: concept}],

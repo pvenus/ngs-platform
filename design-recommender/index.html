@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="design-csrf" content="__NGS_LOCAL_CSRF__"><title>내 디자인 취향</title><link rel="stylesheet" href="/style.css"><script type="module" src="/manage.mjs"></script></head>
+<body><main><h1>내 디자인 취향</h1>
+<p>NGS와 분리된 로컬 추천 서비스입니다. 개인의 선택 기록과 기준은 이 컴퓨터에 저장됩니다.</p>
+<section><h2>Codex 연결</h2><div class="bar"><span id="connection" role="status">확인 중</span><button id="refresh">연결 다시 확인</button></div>
+<p>연결되지 않았다면 본인 OS 계정의 터미널에서 <code>codex login</code>으로 ChatGPT 공식 로그인 후 다시 확인하세요. 이 페이지에 비밀번호나 토큰을 입력하지 않습니다. 요청 내용과 선택한 기준 이미지는 Codex로 전달됩니다.</p></section>
+<section><h2>직접 지정한 취향</h2><label for="preferences">언제 적용할지 함께 적어 주세요.</label><textarea rows="5" maxlength="4500" id="preferences" placeholder="예: 달빛 아래 소형 캐릭터는 윤곽을 우선. 중후한 분위기에는 장식 밀도를 낮춤."></textarea><button id="save">저장</button><span id="message" role="status"></span></section>
+<section><h2>추천 및 선택 데이터</h2><p id="stats"></p><div id="tags"></div><details><summary>최근 추천 기록</summary><ul id="history"></ul></details><details><summary>추론된 디자인 취향</summary><ul id="profile"></ul></details><button id="clear">추천 기록 지우기</button><p>직접 지정한 취향은 유지됩니다.</p></section>
+</main></body></html>

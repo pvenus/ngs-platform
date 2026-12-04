@@ -62,7 +62,16 @@ function remote(path,method='GET',headers={},body,signal){
   catch(e){stop(e);}
  });
 }
+const fetchWithLocalRecommendation=(input,init)=>{
+ const request=new Request(input,init),url=new URL(request.url);
+ if(url.origin===location.origin&&url.pathname.startsWith('/api/design-recommendation/')){
+  const headers=new Headers(request.headers);headers.set('x-ngs-viewer-key',key);
+  return nativeFetch(new Request(request,{headers}));
+ }
+ return nativeFetch(input,init);
+};
 if(config.backend==='codex'){
+ window.fetch=fetchWithLocalRecommendation;
  connect.hidden=true;sync.disabled=false;
  sync.addEventListener('click',()=>void local('sync/now',{}).catch(()=>{}));
  const poll=async()=>{
@@ -94,7 +103,7 @@ window.addEventListener('message',event=>{
 window.fetch=async (input,init)=>{
  const request=new Request(input,init);
  const url=new URL(request.url,location.origin);
- if(url.origin!==location.origin||!allowRemote.has(url.pathname))return nativeFetch(input,init);
+ if(url.origin!==location.origin||!allowRemote.has(url.pathname))return fetchWithLocalRecommendation(request);
  const session=modern&&url.pathname==='/__npcgen_session'&&request.method==='GET'&&!url.search;
  const localSession=()=>nativeFetch('/__viewer/local-session',{cache:'no-store',signal:request.signal});
  const retrySession=()=>{

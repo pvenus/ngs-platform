@@ -26,6 +26,7 @@ import {dirname,isAbsolute,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {projectPermission} from './auth-core.mjs';
 import {replicaSyncProgressPath,readReplicaSyncProgress} from './replica-sync-progress.mjs';
+import {recommendationBodyLimit,recommendationRoute,relayDesignRecommendation} from './design-recommendation-relay.mjs';
 import {assertLoopbackRequest,createLoopbackAuth} from './loopback-auth.mjs';
 import {createLocalProjectFolders,validProjectId} from './local-project-folders.mjs';
 import {localProjectFolderRoute,projectFolderRoutes} from './local-project-folder-route.mjs';
@@ -85,6 +86,7 @@ const assets=new Map([
  ['/named-portrait-contract.mjs', ['text/javascript; charset=utf-8', new URL('./named-portrait-contract.mjs',import.meta.url)]],
  ['/local-npc-workspace-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-npc-workspace-ui.mjs',import.meta.url)]],
  ['/npc-motion-selection.mjs', ['text/javascript; charset=utf-8', new URL('./npc-motion-selection.mjs',import.meta.url)]],
+ ['/design-recommendation-ui.mjs', ['text/javascript; charset=utf-8', new URL('./design-recommendation-ui.mjs',import.meta.url)]],
  ['/local-npc-one-stop-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-npc-one-stop-ui.mjs',import.meta.url)]],
  ['/local-concept-category-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-concept-category-ui.mjs',import.meta.url)]],
  ['/local-concept-category-contract.mjs', ['text/javascript; charset=utf-8', new URL('./local-concept-category-contract.mjs',import.meta.url)]],
@@ -357,6 +359,24 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     try{cinematicDeletePayloads(source,value);}catch{throw failure('CINEMATIC_DELETE_INVENTORY_UNAVAILABLE',409);}
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     return json(200,value);
+   }
+   if(url.pathname.startsWith('/api/design-recommendation/')){
+    const route=recommendationRoute(url.pathname,req.method,url.search);
+    if(!route)throw failure('NOT_FOUND',404);
+    const session=auth.read(req);
+    if(!session)throw failure('LOCAL_SIGN_IN_REQUIRED',401);
+    projectPermission(session.principal,'binari',undefined,false);
+    let body;
+    if(req.method==='POST'){
+     auth.csrf(req,session);
+     if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
+     if(req.headers['content-type']!=='application/json')throw failure('JSON_REQUIRED',415);
+     try{body=JSON.parse(await readSmallBody(req,recommendationBodyLimit));}
+     catch(e){if(e.status)throw e;throw failure('DESIGN_RECOMMENDER_JSON_INVALID',400);}
+     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+    }
+    const answer=await relayDesignRecommendation(route,body);
+    return json(answer.status,answer.data);
    }
    if(url.pathname==='/api/requests'){
     const session=auth.read(req);
