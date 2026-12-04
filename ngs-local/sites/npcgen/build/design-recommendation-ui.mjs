@@ -6,6 +6,7 @@ const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 function el(tag,label){const node=document.createElement(tag);if(label!==undefined)node.textContent=label;return node;}
 function btn(label,action){const node=el('button',label);node.type='button';node.addEventListener('click',action);return node;}
 const actionIcons={
+ home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',
  detail:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
  refine:'M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2z M18 14v6m-3-3h6',
 };
@@ -141,7 +142,10 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   if(!connected||current||signal?.aborted)return;
   const dialog=el('dialog');dialog.className='npc-one-stop-dialog design-recommendation-dialog';
   const title=adapter.title??'디자인 추천 요청';dialog.setAttribute('aria-label',title);
-  const life=new AbortController();const header=el('header');header.append(el('h2',title),btn('닫기',close));
+  const life=new AbortController();const header=el('header'),headerActions=el('div');
+  headerActions.className='design-recommendation-header-actions';
+  const home=iconButton('추천 홈','home',showHome);home.hidden=true;
+  headerActions.append(home,btn('닫기',close));header.append(el('h2',title),headerActions);
   const form=el('form');form.className='one-stop-intake';
   const settings=el('fieldset');const section=el('section');section.className='one-stop-section one-stop-planning';
   const mode=el('select');mode.append(option('new','신규 설계'));
@@ -168,7 +172,16 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    if(trigger.isConnected)trigger.focus({preventScroll:true});
   }
   function isLive(){return !life.signal.aborted;}
-  function lock(state){busy=state;settings.disabled=state;result.inert=state;}
+  function lock(state){busy=state;settings.disabled=state;result.inert=state;home.disabled=state;}
+  function clearBatch(){
+   batch=null;fields=null;input=null;states.clear();checked.clear();selected=new Set();
+   closeReview();result.replaceChildren();
+  }
+  function showHome(){
+   if(busy||!isLive())return;
+   clearBatch();form.hidden=false;home.hidden=true;note.textContent='';
+   dialog.scrollTop=0;notes.focus({preventScroll:true});
+  }
   current={dialog,close};
   dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
   mode.addEventListener('change',async()=>{
@@ -216,7 +229,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    popup.showModal();amountInput.focus();
   }
   async function run(parent,base,rememberParent,options){
-   if(busy||!isLive()||(!parent&&!form.reportValidity()))return;
+   if(busy||!isLive()||(!parent&&(form.hidden||!form.reportValidity())))return;
    const amount=parent?options.amount:Number(count.value);
    if(!Number.isInteger(amount)||amount<1||amount>30){note.textContent='추천 개수를 1~30으로 입력해 주세요.';return;}
    const free=parent?base.tags:splitTags(tags.value);
@@ -224,9 +237,9 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    const initialInstructions=parent?base.instructions:notes.value.trim();
    const instructions=parent&&options.additional?[initialInstructions,'추가 추천 요청: '+options.additional].filter(Boolean).join('\n\n'):initialInstructions;
    const previousFilters=selected;
-   lock(true);
-   batch=null;fields=null;input=null;states.clear();checked.clear();selected=new Set();
-   closeReview();result.replaceChildren();note.textContent='태그 조합을 설계하고 추천안을 만드는 중…';
+   lock(true);clearBatch();form.hidden=true;home.hidden=false;
+   note.textContent='태그 조합을 설계하고 추천안을 만드는 중…';
+   note.tabIndex=-1;note.focus({preventScroll:true});dialog.scrollTop=0;
    try{
     let nextFields;
     if(!base){

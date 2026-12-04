@@ -980,8 +980,8 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .design-recommendation-review{width:min(620px,calc(100vw - 28px))}
 .design-recommendation-review .one-stop-intake{max-height:70vh;overflow:auto}
 .design-recommendation-row-actions{display:flex;align-items:center;gap:5px;margin-top:3px}
-.design-recommendation-row-actions .design-recommendation-icon{display:inline-grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--primary);cursor:pointer}
-.design-recommendation-row-actions .design-recommendation-icon:hover{background:var(--secondary)}
+.design-recommendation-dialog .design-recommendation-icon{display:inline-grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--primary);cursor:pointer}
+.design-recommendation-dialog .design-recommendation-icon:hover{background:var(--secondary)}
 .design-recommendation-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .design-recommendation-hashtag{display:block;width:fit-content;max-width:100%;border-radius:5px;padding:0 5px;margin:0 0 3px;background:#f1efe7;color:#4c534a;font-size:.9em;font-weight:550}
 .design-recommendation-hashtag[data-tag-rank],.design-recommendation-filters label[data-tag-rank]{background:var(--tag-bg);color:var(--tag-fg)}
@@ -990,3 +990,5 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .design-recommendation-dialog [data-tag-rank="3"]{--tag-bg:#ebe2f6;--tag-fg:#623779}
 .design-recommendation-dialog [data-tag-rank="4"]{--tag-bg:#faeac9;--tag-fg:#73490a}
 .design-recommendation-dialog [data-tag-rank="5"]{--tag-bg:#f6e0e5;--tag-fg:#853850}
+
+.design-recommendation-header-actions{display:flex;align-items:center;gap:8px}
