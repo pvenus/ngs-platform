@@ -972,3 +972,7 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .design-recommendation-filters{overflow-x:auto;white-space:nowrap;padding:4px 0}
 .design-recommendation-filters strong{min-width:4.3em}
 .design-recommendation-filters label{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;background:var(--secondary);border-radius:8px}
+
+.design-recommendation-refinement{width:min(450px,calc(100vw - 28px))}
+.design-recommendation-refinement .one-stop-intake{display:grid;gap:10px}
+.design-recommendation-refinement .one-stop-intake label{display:grid;gap:4px}

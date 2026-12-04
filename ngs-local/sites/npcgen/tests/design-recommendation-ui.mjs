@@ -75,6 +75,8 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   ui.button.click();
   const dlg=document.querySelector('dialog');check(dlg?.open,'popup not open');
   check(dlg.querySelector('form div').hidden,'new mode should hide reference');
+  const sourceForm=dlg.querySelector('form'),originalNotes=sourceForm.querySelector('textarea');
+  originalNotes.value='원래 요청';
   button('추천받기').click();
   await until(()=>dlg.textContent.includes('1/2 태그 조합 설계 중'));
   await until(()=>dlg.textContent.includes('2/2 추천안 만드는 중'));
@@ -109,10 +111,25 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   check(sent.length===3&&new Set(sent.map(row=>row.meta.candidateId)).size===3,'filter altered total or repeated accepted row');
   check(calls.filter(r=>r.url.endsWith('/selection')).length===2,'send all mutated learning');
   hold=true;
+  const beforeRefine=calls.length;
+  originalNotes.value='아직 제출하지 않은 새 요청';
   button('이 안에서 추가 추천').click();
+  const findRefine=()=>document.querySelector('dialog[aria-label="이 안에서 추가 추천"]');
+  check(findRefine()?.open&&findRefine().textContent.includes('기준 시안: 안 0'),'refinement popup or source label missing');
+  check(calls.length===beforeRefine&&!!dlg.querySelector('table'),'opening popup started a request');
+  button('취소').click();
+  check(!findRefine()&&calls.length===beforeRefine&&!!dlg.querySelector('table'),'cancelling popup changed the list');
+  button('이 안에서 추가 추천').click();
+  findRefine().querySelector('input[type=number]').value='2';
+  findRefine().querySelector('textarea').value='소매만 좁게';
+  button('추가 추천받기').click();
+  check(!findRefine()&&originalNotes.value==='아직 제출하지 않은 새 요청','refinement changed the initial form');
   check(!dlg.querySelector('table')&&!dlg.querySelector('[aria-label="추천 태그"]'),'old table remained before the response');
   check(dlg.textContent.includes('태그 조합을 설계하고 추천안을 만드는 중'),'loading status missing');
   await until(()=>!!rejectHeld);
+  check(calls.at(-1).body.count===2&&calls.at(-1).body.parent.candidateId==='c0','refinement count or parent missing');
+  check(calls.at(-1).body.instructions.includes('원래 요청')&&calls.at(-1).body.instructions.includes('소매만 좁게')&&
+   !calls.at(-1).body.instructions.includes('아직 제출하지 않은 새 요청'),'refinement mixed in unsent initial form');
   const priorSelection=calls.filter(r=>r.url.endsWith('/selection')).at(-1).body;
   check(priorSelection.seenCandidateIds.join(',')==='c0','refinement did not use previous filters');
   rejectHeld(Error('추천 실패 테스트'));

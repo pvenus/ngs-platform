@@ -147,11 +147,12 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   dialog.append(header,form,note,review,result);owner.append(dialog);
   let refs=null,loadingRef=false,busy=false,batch=null,fields=null,input=null,selected=new Set(),runningJob=null;
   const states=new Map(),checked=new Set();
+  let refineDialog=null;
   const materialChange=(row,values)=>fields.some(field=>field.recommendable&&!['name','slug'].includes(field.key)&&
    String(values[field.key]??'').trim()!==String(row.request[field.key]??'').trim());
   function close(){
    if(runningJob)void request(api+'recommend-cancel',post({jobId:runningJob},signal)).catch(()=>{});
-   life.abort();if(dialog.open)dialog.close();dialog.remove();if(current?.dialog===dialog)current=null;
+   closeRefinement();life.abort();if(dialog.open)dialog.close();dialog.remove();if(current?.dialog===dialog)current=null;
    if(trigger.isConnected)trigger.focus({preventScroll:true});
   }
   function isLive(){return !life.signal.aborted;}
@@ -170,10 +171,46 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    }catch{if(isLive())note.textContent='레퍼런스를 불러오지 못했어요. 설계 방식을 다시 선택해 주세요.';}
    finally{loadingRef=false;reference.disabled=false;recommend.disabled=false;}
   });
-  async function run(parent,base,rememberParent){
-   if(busy||!isLive()||(!base&&!form.reportValidity()))return;
-   const amount=Number(count.value);if(!Number.isInteger(amount)||amount<1||amount>30){note.textContent='추천 개수를 1~30으로 입력해 주세요.';return;}
-   const free=splitTags(tags.value);if(free.length>tagLimit||free.some(tag=>[...tag].length>60)){note.textContent='태그는 최대 5개, 각 60자 이내로 입력해 주세요.';return;}
+  function closeRefinement(){
+   if(!refineDialog)return;
+   const {popup,source}=refineDialog;
+   refineDialog=null;popup.close();popup.remove();
+   if(source.isConnected)source.focus({preventScroll:true});
+  }
+  function refine(row,source){
+   if(busy||!batch||!input||refineDialog)return;
+   const snapshot=batch,base=input,previous=states.get(row.id),values=previous?.values??row.request;
+   const parentValues=Object.fromEntries(fields.filter(field=>field.recommendable&&own(values,field.key))
+    .map(field=>[field.key,values[field.key]]));
+   const popup=el('dialog');popup.className='npc-one-stop-dialog design-recommendation-refinement';
+   popup.setAttribute('aria-label','이 안에서 추가 추천');
+   const head=el('header');head.append(el('h2','이 안에서 추가 추천'));
+   const refineForm=el('form');refineForm.className='one-stop-intake';
+   const amountInput=el('input');amountInput.type='number';amountInput.min='1';amountInput.max='30';
+   amountInput.step='1';amountInput.value='3';amountInput.required=true;
+   const additions=el('textarea');additions.rows=3;additions.maxLength=1200;
+   additions.placeholder='예: 색은 유지하고, 옷자락의 형태만 다르게';
+   const go=el('button','추가 추천받기');go.type='submit';
+   refineForm.append(el('p','기준 시안: '+row.display.title),labelled('추천 개수 (1–30)',amountInput),
+    labelled('추가 추천 요청 사항 (선택)',additions),go,btn('취소',closeRefinement));
+   popup.append(head,refineForm);owner.append(popup);refineDialog={popup,source};
+   popup.addEventListener('cancel',event=>{event.preventDefault();closeRefinement();});
+   refineForm.addEventListener('submit',event=>{
+    event.preventDefault();if(!refineForm.reportValidity())return;
+    const options={amount:amountInput.valueAsNumber,additional:additions.value.trim()};
+    closeRefinement();
+    void run({batchId:snapshot.batchId,candidateId:row.id,values:parentValues},base,previous?.modified?undefined:snapshot,options);
+   });
+   popup.showModal();amountInput.focus();
+  }
+  async function run(parent,base,rememberParent,options){
+   if(busy||!isLive()||(!parent&&!form.reportValidity()))return;
+   const amount=parent?options.amount:Number(count.value);
+   if(!Number.isInteger(amount)||amount<1||amount>30){note.textContent='추천 개수를 1~30으로 입력해 주세요.';return;}
+   const free=parent?base.tags:splitTags(tags.value);
+   if(free.length>tagLimit||free.some(tag=>[...tag].length>60)){note.textContent='태그는 최대 5개, 각 60자 이내로 입력해 주세요.';return;}
+   const initialInstructions=parent?base.instructions:notes.value.trim();
+   const instructions=parent&&options.additional?[initialInstructions,'추가 추천 요청: '+options.additional].filter(Boolean).join('\n\n'):initialInstructions;
    const previousFilters=selected;
    lock(true);
    batch=null;fields=null;input=null;states.clear();checked.clear();selected=new Set();
@@ -189,7 +226,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
     }else nextFields=base.fields;
     if(rememberParent)await record(rememberParent,parent.candidateId,previousFilters);
     if(!isLive())return;
-    const payload={...base,count:amount,tags:free,instructions:notes.value.trim(),...(parent?{parent}:{})};
+    const payload={...base,count:amount,tags:free,instructions,...(parent?{parent}:{})};
     let remote=await request(api+'recommend',post({...payload,delivery:'job'},life.signal));
     if(typeof remote?.jobId==='string'){
      if(!isLive()){
@@ -214,7 +251,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
      }
     }
     if(!isLive())return;
-    batch=response;fields=nextFields;input=base;draw();
+    batch=response;fields=nextFields;input={...base,tags:free,instructions:initialInstructions};draw();
     note.textContent=amount+'개 추천안을 받았어요.';
    }catch(error){
     if(isLive()){
@@ -375,13 +412,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
        if(status?.error)actions.append(el('p',status.error));
        actions.append(btn(status?.pending?'접수 다시 확인':'개별 요청 검토',()=>{if(!busy)edit(row);}));
       }
-      actions.append(btn('이 안에서 추가 추천',async()=>{
-       if(busy)return;const snapshot=batch;const base=input;
-       const previous=states.get(row.id);const values=previous?.values??row.request;
-       const parentValues=Object.fromEntries(fields.filter(field=>field.recommendable&&own(values,field.key))
-        .map(field=>[field.key,values[field.key]]));
-       await run({batchId:snapshot.batchId,candidateId:row.id,values:parentValues},base,previous?.modified?undefined:snapshot);
-      }));
+      actions.append(btn('이 안에서 추가 추천',event=>refine(row,event.currentTarget)));
       tr.append(checkCell,tagCell,summaryCell,actions);body.append(tr);
      }
      table.append(body);
