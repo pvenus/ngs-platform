@@ -1632,8 +1632,8 @@
       "sha256": "69b3a17f236a45ffe50f2d02457b6bc718a34d6009a9e268e6553f32fc41f01c"
     },
     "space-hosting/overlay/tests/shared-ngs-response.mjs": {
-      "bytes": 6572,
-      "sha256": "f9b7325e9343b4393863a41d3d3fa96dcff615b29c4758e9a4ff2182563161ac"
+      "bytes": 7176,
+      "sha256": "56325ae40730bea63fe2556d5229f7498f8ad3eb6def36bb4375f5f99225a79b"
     },
     "tools/puzzle-core/README.md": {
       "bytes": 1466,
