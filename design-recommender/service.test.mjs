@@ -110,13 +110,18 @@ test('ranked tags follow intent order, separate from compact presentation and de
  m.recommendedTags=['비단','어두운 남색','없는태그','비단'];
  m.candidates[0].purpose='달빛 잠입';
  m.candidates[0].tags=['어두운 남색','비단','직선','매듭','겹옷','숨김'];
- m.candidates[0].summary='얇은 비단\n직선 옷깃';
+ m.candidates[0].summaryKeywords=['  직선 옷깃  ','중년 여성','얇은 비단','직선 옷깃'];
  const b=normalizeOutput(normalizeRequest(input),m);
  assert.deepEqual(b.recommendedTags,['비단','어두운 남색']);
  assert.deepEqual(b.candidates[0].display.tags,['어두운 남색','비단','직선','매듭','겹옷']);
  assert.deepEqual(b.candidates[0].display.filters.changes,['짧은 망토','공통 색']);
  assert.equal(b.candidates[0].display.filters.purpose,'달빛 잠입');
- assert.equal(b.candidates[0].display.summary,'얇은 비단 직선 옷깃');
+ assert.deepEqual(b.candidates[0].display.summaryKeywords,['직선 옷깃','중년 여성','얇은 비단']);
+ assert.equal(b.candidates[0].display.summary,'직선 옷깃 · 중년 여성 · 얇은 비단');
+ assert.equal(b.candidates[1].display.summary,'긴 망토');
+ assert(!Object.hasOwn(b.candidates[0].values,'summaryKeywords'));
+ m.candidates[0].summaryKeywords=['   '];
+ assert.throws(()=>normalizeOutput(normalizeRequest(input),m),/INVALID_CODEX_DISPLAY/);
 });
 
 test('new proposals explore across directions before refining, without treating references as new',async()=>{
@@ -157,11 +162,13 @@ test('30 planned tag sets become 30 independent drafts without sending preferenc
   assert.equal(data.assigned.direction,'설계 '+(data.assigned.index-1));
   assert.deepEqual(data.preserved,['눈매']);
   assert.equal(data.brief.count,1);
+  assert.equal(schema.properties.summaryKeywords.maxItems,6);
+  assert.match(prompt,/always include one clear gender presentation keyword/);
   running++;peak=Math.max(peak,running);
   await new Promise(r=>setTimeout(r,4-(data.assigned.index%4)));
   running--;
   const name='외형 '+data.assigned.index;
-  return {title:name,summary:name,contextTags:['경쾌'],changeTags:[name],values:{appearance:name}};
+  return {title:name,summaryKeywords:[name,'중성적 인상'],contextTags:['경쾌'],changeTags:[name],values:{appearance:name}};
  });
  const out=normalizeOutput(r,result);
  assert.deepEqual(calls,['plan',...Array(30).fill('draft')]);

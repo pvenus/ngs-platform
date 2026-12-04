@@ -74,6 +74,11 @@ export function normalizeRecommendationBatch(response,expectedVersion,fields,cou
   return {id:candidate.id,display:candidate.display,request:recommendationValues(fields,candidate.values)};
  })};
 }
+function designSummary(display){
+ const keywords=Array.isArray(display.summaryKeywords)?
+  display.summaryKeywords.filter(value=>typeof value==='string'&&value.trim()):[];
+ return el('p',keywords.length?keywords.join(' · '):display.summary);
+}
 export function recommendationTagGroups(candidates,ranking){
  const counts=new Map();
  for(const {display} of candidates)for(const tag of new Set(display.tags.slice(0,tagLimit)))counts.set(tag,(counts.get(tag)??0)+1);
@@ -355,6 +360,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    const head=el('header'),heading=el('h2',row.display.title+' · 정식 요청 검토');
    head.append(heading);
    const pane=el('form');pane.className='one-stop-intake';
+   pane.append(designSummary(row.display));
    const panel=el('fieldset');const inputs=[];
    for(const field of fields){
     const value=draft[field.key];
@@ -467,7 +473,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
        if(tagRanks.has(tag)){chip.dataset.tagRank=String(tagRanks.get(tag));chip.title='추천 태그 '+tagRanks.get(tag)+'순위';}
        tagCell.append(chip);
       }
-      const summaryCell=el('td');summaryCell.append(el('strong',row.display.title),el('p',row.display.summary));
+      const summaryCell=el('td');summaryCell.append(el('strong',row.display.title),designSummary(row.display));
       const actions=el('td'),icons=el('div');icons.className='design-recommendation-row-actions';
       if(status?.accepted)actions.append(el('span','접수됨'));
       else if(status?.error)actions.append(el('p',status.error));

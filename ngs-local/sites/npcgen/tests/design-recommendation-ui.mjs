@@ -61,7 +61,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   }
   if(hold)return new Promise((_,reject)=>{rejectHeld=reject;});
   const candidates=Array.from({length:body.count},(_,i)=>({...seed.candidates[0],id:'c'+i,display:{...seed.candidates[0].display,
-    title:'안 '+i,tags:i===0?['저채도','단정']:['비단','단정'],filters:{purpose:'수호자의 단정한 실루엣'}},values:{name:'시안 '+i}}));
+    title:'안 '+i,...(i===0?{summaryKeywords:['직선 옷깃','중년 여성','먹청색']}:{}),tags:i===0?['저채도','단정']:['비단','단정'],filters:{purpose:'수호자의 단정한 실루엣'}},values:{name:'시안 '+i}}));
   const response={...seed,batchId:'b'+(++batch),candidates};
   if(batch===1){queued=response;return {jobId:'browser-fixture',progress:{phase:'plan',completed:0,total:body.count}};}
   return response;
@@ -97,6 +97,8 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   all().click();check(dlg.querySelectorAll('tbody input:checked').length===3,'header select all');
   dlg.querySelector('tbody input').click();check(all().indeterminate,'partial selection state');
   all().click();all().click();check(dlg.querySelectorAll('tbody input:checked').length===0,'header clear');
+  check(dlg.querySelector('tr[data-recommendation-id="c0"] td:nth-child(3) p').textContent==='직선 옷깃 · 중년 여성 · 먹청색','keyword summary order');
+  check(dlg.querySelector('tr[data-recommendation-id="c1"] td:nth-child(3) p').textContent==='옷깃을 겹칩니다.','legacy summary fallback');
   const chips=[...dlg.querySelectorAll('tr[data-recommendation-id="c0"] .design-recommendation-hashtag')];
   check(chips.length===2&&chips[0].textContent==='#저채도'&&chips[0].dataset.tagRank==='2'&&
    chips[1].textContent==='#단정'&&!chips[1].dataset.tagRank,'hashtag rank markers mismatch');
@@ -104,6 +106,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   button('상세보기').click();
   const popup=()=>document.querySelector('dialog[aria-label="개별 요청 검토"]');
   check(popup()?.open&&sent.length===0,'detail not a popup or review silently submitted');
+  check(popup().textContent.includes('직선 옷깃 · 중년 여성 · 먹청색'),'detail summary is missing');
   button('검토 닫기').click();check(!popup()&&sent.length===0,'closing review sent a request');
   button('상세보기').click();
   const review=button('정식 요청 보내기').form;review.querySelector('textarea').value='편집 이름';
