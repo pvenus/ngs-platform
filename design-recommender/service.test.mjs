@@ -122,8 +122,9 @@ test('ranked tags follow intent order, separate from compact presentation and de
 test('new proposals explore across directions before refining, without treating references as new',async()=>{
  const {designDirection}=await import('./codex.mjs');
  const brief=normalizeRequest({...input,count:3});
- assert.match(designDirection(brief),/each of 3 genuinely distinct/);
- assert.match(designDirection({...brief,count:12}),/each of 5 genuinely distinct/);
+ assert.match(designDirection(brief),/at least 3 genuinely distinct.*at most 1/);
+ assert.match(designDirection({...brief,count:12}),/at least 5 genuinely distinct.*at most 3/);
+ assert.match(designDirection({...brief,count:30}),/at least 10 genuinely distinct.*at most 3/);
  assert.match(designDirection({...brief,reference:{name:'고정 인물'}}),/^REFERENCE MODE/);
  assert.match(designDirection({...brief,parent:{candidateId:randomUUID()}}),/^REFINE MODE/);
 });
