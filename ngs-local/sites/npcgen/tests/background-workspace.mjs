@@ -235,7 +235,10 @@ test('background preview lists gameplay variants as independently playable rows 
  const soloSpirit={id:spiritOnlySequence,sourceSha256:spiritual.sha256};
  const playback={durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]};
  const concept={schemaVersion:'ngs.background-source-result.v1',projectId:'binari',officialRequestId:'request.official.'+'3'.repeat(64),title:'독립 구도안',sha256:'7'.repeat(64),width:2560,height:1440};
- const backgrounds=[{...pixel,displayTitle:'안뜰',variants:{spiritual,pixel}},concept];
+ const normal={...concept,sha256:'5'.repeat(64),title:'새 안뜰 · 비영안'};
+ const adjustedSpirit={...normal,sha256:'6'.repeat(64),title:'새 안뜰 · 영안'};
+ const backgrounds=[{...pixel,displayTitle:'안뜰',variants:{spiritual,pixel}},concept,
+  {...normal,displayTitle:'새 안뜰',variants:{normal,spiritual:adjustedSpirit}}];
  const sent=[],loadedSequences=[];let groupLoads=0;
  // One decoded fixture pixel suffices for testing the player DOM and its frame URL contract.
  const sample=document.createElement('img');
@@ -319,22 +322,8 @@ test('background preview lists gameplay variants as independently playable rows 
   abort.abort();abort=new AbortController();
   globalThis.requestAnimationFrame=realRaf;globalThis.cancelAnimationFrame=realCancel;
   await mount('animations');
-  document.querySelector('[aria-label="배경 애니메이션 추가"]').click();
-  for(const [index,variant,source] of [[1,'spiritual',spiritual],[2,'pixel',pixel]]){
-   if(index===2)document.querySelector('[aria-label="배경 애니메이션 추가"]').click();
-   const form=document.querySelector('dialog[open] form'),text=form.querySelector('textarea'),select=form.querySelector('select[name="imageVariant"]');
-   const send=form.querySelector('button[type="submit"]');
-   assert(select?.options.length===3&&!select.multiple&&select.value===''&&send.disabled,'must start with one explicit image choice');
-   select.value=variant;select.dispatchEvent(new Event('change',{bubbles:true}));
-   assert(send.disabled&&text.labels[0].textContent.includes('요청 사항'),'request details must be required');
-   text.value='바닥에서 옅은 안개가 흐른다';text.dispatchEvent(new Event('input',{bubbles:true}));
-   assert(!send.disabled,'one selection and an intent must enable send');
-   form.requestSubmit();await new Promise(r=>setTimeout(r,25));
-   assert(sent.length===index+1&&sent[index].requestType==='background.animation.workflow'&&
-    sent[index].payload.schemaVersion==='ngs.background-animation-workflow.v3'&&
-    JSON.stringify(sent[index].payload.references)===JSON.stringify({[variant]:source.sha256})&&
-    sent[index].payload.motionPrompt.endsWith('바닥에서 옅은 안개가 흐른다')&&sent[index].payload.playback.durationFrames===84,'one selected source and its intent must be sent');
-  }
+  assert(![...document.querySelectorAll('button')].some(b=>b.textContent.endsWith('애니메이션 추가')),
+   'historical pixel playback must not offer pixel-animation generation');
   const split=document.querySelector('[data-catalog-media="background-animations"]');
   const list=split.querySelector('.cinematic-animation-list'),right=split.querySelector('.cinematic-animation-preview');
   const search=list.querySelector('input[type="search"]');
@@ -397,6 +386,24 @@ test('background preview lists gameplay variants as independently playable rows 
   abort.abort();abort=new AbortController();
   await mount('animations',concept.sha256);
   assert(!document.querySelector('[aria-label="배경 애니메이션 추가"]'),'standalone source must not enable gameplay animation creation');
+  abort.abort();abort=new AbortController();
+  await mount('animations',normal.sha256);
+  const create=document.querySelector('[aria-label="배경 애니메이션 추가"]');
+  assert(create,'existing background animation button must remain');
+  for(const [variant,still,motion] of [['normal',normal,'등불이 천천히 흔들린다'],['spiritual',adjustedSpirit,'검은 안개가 가늘게 흐른다']]){
+   create.click();
+   const form=document.querySelector('dialog[open] form'),text=form.querySelector('textarea'),send=form.querySelector('[type=submit]');
+   const select=form.elements.namedItem('imageVariant');
+   assert(select&&send.disabled,'one explicit source and a motion prompt are required');
+   select.value=variant;select.dispatchEvent(new Event('change',{bubbles:true}));
+   text.value=motion;text.dispatchEvent(new Event('input',{bubbles:true}));
+   assert(!send.disabled,'one prompt enables its request');
+   form.requestSubmit();await new Promise(r=>setTimeout(r,25));
+   const {requestType,payload}=sent.at(-1);
+   assert(requestType==='background.animation.workflow'&&payload.schemaVersion==='ngs.background-animation-workflow.v4'&&
+    JSON.stringify(payload.references)===JSON.stringify({[variant]:still.sha256})&&payload.backgroundSha256===normal.sha256&&
+    payload.motionPrompt.endsWith(motion)&&payload.playback.durationFrames===17,'must send exactly the chosen role and its own short-loop prompt');
+  }
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent=e.message;}
  </script>`;

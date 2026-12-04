@@ -4,7 +4,7 @@ import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setC
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBackgroundAnimationUpscale,cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
- isBackgroundQhd,backgroundResultSchema,backgroundPath,backgroundFields,backgroundVisionType,backgroundVisionSchema,validBackgroundVisionRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
+ isBackgroundQhd,backgroundResultSchema,backgroundPath,backgroundFields,backgroundVisionType,backgroundVisionSchema,validBackgroundVisionRequest,backgroundAnimationType,backgroundAnimationSchema,splitBackgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
  cinematicReferenceCharacterLimit,cinematicReferenceBeatLimit,validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
@@ -711,9 +711,8 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const section=make('section',null,'npc-tab-panel prop-tab-panel');section.id='background-tab-panel';section.tabIndex=0;
  section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(syncNotice,notice);
  detail.replaceChildren(header,tabs,section);
- const labels={pixel:'비영안 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
+ const labels={normal:'비영안 이미지',pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
  const sight=backgroundSightVariants(selected),variants={pixel:sight.normal,spiritual:sight.spirit};
- const available=Object.entries(variants).filter(([,v])=>v);
  if(active==='source'){
   if(variants.pixel&&variants.spiritual){
    const title=selected.displayTitle??selected.title;
@@ -763,6 +762,10 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const playerTitle=make('h4',null,'npc-media-heading');
  const playerHeader=make('div',null,'prop-panel-heading');playerHeader.append(playerTitle,playerTools);viewer.append(playerHeader,player);
  let animations=[],running,current;
+ const normalSource=selected.variants?.normal;
+ const nativePair=normalSource?.sha256===selected.sha256&&isBackgroundQhd(normalSource.width,normalSource.height);
+ const sources=nativePair?{normal:normalSource,spiritual:variants.spiritual}:variants;
+ const available=Object.entries(sources).filter(([,source])=>source);
  const links=new Map(),animationLayout=mountCatalogRosterLayout({
   items:animationRows,tools:animationTools,modalOwner:detail,signal,refresh,
   searchId:'background-animation-search',searchKey:'ngs:background-animation-search:'+projectId+':'+selected.sha256,
@@ -776,21 +779,19 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
     const placeholder=make('option','이미지 선택');placeholder.value='';placeholder.disabled=true;placeholder.selected=true;sourceSelect.append(placeholder);
    }
    for(const [variant] of available){
-    const option=make('option',variant==='pixel'?'픽셀 이미지':'영안 이미지');option.value=variant;
-    sourceSelect.append(option);
+    const option=make('option',labels[variant]);option.value=variant;sourceSelect.append(option);
    }
    requestForm(detail,{caption:'배경 애니메이션 생성',signal,notice,send:queueAction(submit,backgroundAnimationType),
     makePayload:()=>{
      const variant=sourceSelect.value,source=opts.get(variant);
-     return {schemaVersion:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
+     return {schemaVersion:nativePair?splitBackgroundAnimationSchema:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
       references:source?{[variant]:source.sha256}:{},
       motionPrompt:motion.value.trim()?backgroundLoopPrompt(motion.value):'',
       playback:backgroundLoopPlayback(source&&isBackgroundQhd(selected.width,selected.height)&&isBackgroundQhd(source.width,source.height)?17:8)};
     },isValid:validBackgroundAnimation,
     body(form,changed,formSignal){
      sourceSelect.addEventListener('change',changed,{signal:formSignal});
-     form.append(labeled('애니메이션에 사용할 이미지',sourceSelect),
-      labeled('요청 사항',motion));
+     form.append(labeled('애니메이션에 사용할 이미지',sourceSelect),labeled('요청 사항',motion));
     }});
    (opts.size>1?sourceSelect:motion).focus();
   },signal,'npc-one-stop-trigger'):undefined,
@@ -801,11 +802,11 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   animations=(Array.isArray(response.groups)?response.groups:[]).flatMap(group=>{
    if(!cinematicId(group?.requestId))return [];
    const title=group.name??group.title??(group.upscaled?'업스케일링 2× ':'애니메이션 ')+short(group.requestId);
-   return ['pixel','spiritual'].flatMap(variant=>{
+   return ['normal','pixel','spiritual'].flatMap(variant=>{
     const result=group.variants?.[variant];
-    return cinematicId(result?.id)&&variants[variant]?.sha256===result.sourceSha256?
+    return cinematicId(result?.id)&&(variant==='normal'?normalSource:variants[variant])?.sha256===result.sourceSha256?
      [{id:result.id,sourceSha256:result.sourceSha256,variant,requestId:group.requestId,
-      title:title+' · '+(variant==='pixel'?'일반 픽셀':'영적 시야')}]:[];
+      title:title+' · '+({normal:'비영안',pixel:'일반 픽셀',spiritual:'영적 시야'}[variant])}]:[];
    });
   });
  }catch{

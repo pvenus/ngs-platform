@@ -186,21 +186,24 @@ export function validBackgroundResult(p){
   (isBackgroundQhd(p.width,p.height)||p.width===1536&&p.height===1024);
 }
 export const backgroundAnimationType='background.animation.workflow',backgroundAnimationSchema='ngs.background-animation-workflow.v3';
+export const splitBackgroundAnimationSchema='ngs.background-animation-workflow.v4';
 export const priorBackgroundAnimationSchema='ngs.background-animation-workflow.v2';
 const legacyBackgroundAnimationSchema='ngs.background-animation-workflow.v1';
 export const backgroundLoopInstruction='Continuous seamless ambient loop, static camera.';
 export const backgroundLoopPrompt=intent=>backgroundLoopInstruction+
  ' Keep motion present throughout, with no hold or one-shot event. Treat the following as cyclic ambient motion only: '+intent.trim();
 export const validBackgroundAnimation=p=>exact(p,['schemaVersion','projectId','backgroundSha256','references','motionPrompt','playback'])&&
- [backgroundAnimationSchema,priorBackgroundAnimationSchema,legacyBackgroundAnimationSchema].includes(p.schemaVersion)&&p.projectId==='binari'&&cinematicHash(p.backgroundSha256)&&
+ [splitBackgroundAnimationSchema,backgroundAnimationSchema,priorBackgroundAnimationSchema,legacyBackgroundAnimationSchema].includes(p.schemaVersion)&&p.projectId==='binari'&&cinematicHash(p.backgroundSha256)&&
+ (p.schemaVersion!==splitBackgroundAnimationSchema||isShortBackgroundLoop(p.playback))&&
  p.references&&typeof p.references==='object'&&!Array.isArray(p.references)&&Object.keys(p.references).length>=1&&
- Object.entries(p.references).every(([variant,hash])=>(p.schemaVersion===backgroundAnimationSchema?['spiritual','pixel']:['cinematic','pixel']).includes(variant)&&cinematicHash(hash))&&
+ (p.schemaVersion!==splitBackgroundAnimationSchema||Object.keys(p.references).length===1)&&
+ Object.entries(p.references).every(([variant,hash])=>(p.schemaVersion===splitBackgroundAnimationSchema?['normal','spiritual']:p.schemaVersion===backgroundAnimationSchema?['spiritual','pixel']:['cinematic','pixel']).includes(variant)&&cinematicHash(hash))&&
  new Set(Object.values(p.references)).size===Object.keys(p.references).length&&cinematicMotion(p.motionPrompt)&&
  p.motionPrompt.startsWith(backgroundLoopInstruction+' ')&&validBackgroundLoopPlayback(p.playback)&&
  (p.schemaVersion!==legacyBackgroundAnimationSchema||p.playback.durationFrames===264)&&
- (p.schemaVersion===backgroundAnimationSchema||!isShortBackgroundLoop(p.playback));
+ ([backgroundAnimationSchema,splitBackgroundAnimationSchema].includes(p.schemaVersion)||!isShortBackgroundLoop(p.playback));
 export const validBackgroundAnimationGroup=g=>exact(g,['requestId','variant','backgroundSha256'])&&
- cinematicId(g.requestId)&&['cinematic','spiritual','pixel'].includes(g.variant)&&cinematicHash(g.backgroundSha256);
+ cinematicId(g.requestId)&&['normal','cinematic','spiritual','pixel'].includes(g.variant)&&cinematicHash(g.backgroundSha256);
 export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,backgroundAnimationUpscaleType,cinematicSourceGenerateType,backgroundVisionType,backgroundAnimationType,cinematicSequencesRemoveType]);
 
 export const cinematicCropType='cinematic.source.crop',cinematicCropSchema='ngs.cinematic-source-crop.v1';
