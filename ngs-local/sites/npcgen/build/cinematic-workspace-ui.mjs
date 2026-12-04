@@ -540,20 +540,40 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
  const routeSignal=signal,storageKey='ngs:background-roster:v1:'+projectId,searchKey=storageKey+':query';
  const plainClick=event=>!(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey);
- const notice=statusLine(),visible=new Map(),animationSelections=new Map();
- let saved,detailAbort,pending,selectedItem=item;
+ const notice=statusLine(),syncNotice=statusLine(),visible=new Map(),animationSelections=new Map();
+ let saved,detailAbort,pending,retryTimer,selectedItem=item;
+ const retryable=error=>error?.status===503||error?.status===409;
+ function syncStatus(waiting){
+  syncNotice.textContent=waiting?'배경 동기화 중 · 마지막으로 확인한 목록을 표시합니다.':'';
+  clearTimeout(retryTimer);
+  if(waiting&&!routeSignal.aborted)retryTimer=setTimeout(()=>void refresh(true),3000);
+ }
  try{
   saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
   const query=saved.query??globalThis.sessionStorage.getItem('ngs.background.search:'+projectId);
   if(typeof query==='string'&&globalThis.sessionStorage.getItem(searchKey)==null)globalThis.sessionStorage.setItem(searchKey,query);
  }catch{}
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
- async function readRows(){
-  const payload=await request(url({}));
+ async function readRows(trackStatus=true){
+  const payload=await request(url({}),{trackStatus});
   if(!Array.isArray(payload.backgrounds))throw Error('BACKGROUND_WORKSPACE_INVALID');
-  return payload.backgrounds;
+  return payload;
  }
- let rows=await readRows();
+ async function initial(){
+  for(const delay of [0,400,800,1600,3200]){
+   if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+   if(routeSignal.aborted)return null;
+   try{return await readRows();}
+   catch(error){
+    if(!retryable(error)||delay===3200)throw error;
+    syncNotice.textContent='배경 파일을 확인하는 중입니다…';
+   }
+  }
+ }
+ detail.replaceChildren(make('h3','배경 설계'),syncNotice);
+ const first=await initial();
+ if(!first||routeSignal.aborted)return;
+ let rows=first.backgrounds;
  if(routeSignal.aborted)return;
  const find=id=>rows.find(x=>x.sha256===id||x.original?.sha256===id||x.cinematic?.sha256===id||x.spiritual?.sha256===id||x.variants?.spiritual?.sha256===id||x.draftAlias===id);
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
@@ -631,15 +651,22 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   items.scrollTop=Math.max(0,anchor&&typeof items.getBoundingClientRect==='function'?
    rowTop(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0);
  }
- async function refresh(){
+ async function refresh(automatic=false){
   if(pending)return pending;
   pending=(async()=>{
    try{
-    const next=await readRows();
+    const next=await readRows(!automatic);
     if(routeSignal.aborted)return;
-    const scroll=state();rows=next;renderRows(scroll);await renderDetail();remember();
-   }catch{if(!routeSignal.aborted)notice.textContent='현재 배경 목록을 갱신하지 못했어요.';}
-   finally{pending=null;}
+    const changed=JSON.stringify(next.backgrounds)!==JSON.stringify(rows);
+    if(changed||!automatic&&!next.syncPending){
+     const scroll=state();rows=next.backgrounds;renderRows(scroll);await renderDetail();remember();
+    }
+    syncStatus(next.syncPending===true);
+   }catch(error){
+    if(routeSignal.aborted)return;
+    if(retryable(error))syncStatus(true);
+    else{syncStatus(false);notice.textContent='현재 배경 목록을 갱신하지 못했어요.';}
+   }finally{pending=null;}
   })();
   return pending;
  }
@@ -650,8 +677,9 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   if(query.get('projectId')!==projectId||query.get('catalogArea')!=='resources')return;
   selectedItem=query.get('item');syncSelection();void renderDetail().catch(showError);
  },{signal:routeSignal});
- routeSignal.addEventListener('abort',()=>{detailAbort?.abort();remember();},{once:true});
+ routeSignal.addEventListener('abort',()=>{clearTimeout(retryTimer);detailAbort?.abort();remember();},{once:true});
  renderRows(saved);
+ syncStatus(first.syncPending===true);
  await renderDetail();
  function showError(){if(!routeSignal.aborted)notice.textContent='선택한 배경을 읽지 못했습니다.';}
  async function renderDetail(){
@@ -660,7 +688,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const signal=(detailAbort=new AbortController()).signal;
  notice.textContent='';
  if(!selected){
-  detail.replaceChildren(make('h3','배경 설계'),notice,make('p',pixelEnabled?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
+  detail.replaceChildren(make('h3','배경 설계'),syncNotice,notice,make('p',pixelEnabled?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
   return;
  }
  const pages=[['source','배경 이미지'],['animations','애니메이션']];
@@ -681,7 +709,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  });
  tabs.append(...tabLinks);
  const section=make('section',null,'npc-tab-panel prop-tab-panel');section.id='background-tab-panel';section.tabIndex=0;
- section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(notice);
+ section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(syncNotice,notice);
  detail.replaceChildren(header,tabs,section);
  const labels={pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
  const sight=backgroundSightVariants(selected),variants={pixel:sight.normal,spiritual:sight.spirit};

@@ -709,5 +709,15 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return await close(name,args.syncId);
  }
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
- return {checkpoint,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ // The public background list can choose an older, complete catalog during
+ // a non-atomic sync. These versions are server-selected, never query inputs.
+ const backgroundCatalogVersions=async through=>(await all(
+  `SELECT version FROM ${entries} WHERE path=? AND version<=? ORDER BY version DESC LIMIT 4`,
+  'cinematics/backgrounds/meta/content.json',through)).map(row=>Number(row.version));
+ const atVersion=version=>{
+  need(safeInt(version,0,Number.MAX_SAFE_INTEGER));
+  const reader=createObjectReplica({db,bucket,now,namespace,readVersion:version});
+  return {list:reader.list,head:reader.head,get:reader.get};
+ };
+ return {checkpoint,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

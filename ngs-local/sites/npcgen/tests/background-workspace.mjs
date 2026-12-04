@@ -72,11 +72,11 @@ test('background create dialog marks each required field and submits optional no
  import {mountBackgroundWorkspace} from '/cinematic-workspace-ui.mjs';
  const id=x=>document.getElementById(x),assert=(v,m)=>{if(!v)throw Error(m);};
  try{
- let received,max=0;
+ let received,max=0,syncPending=false;
  const saved=[];
  const backgrounds=[1,2,3].map(n=>({title:'장면 '+n,officialRequestId:'request.official.'+String(n).repeat(64),sha256:String(n).repeat(64),width:1536,height:1024}));
  await mountBackgroundWorkspace({items:id('items'),detail:id('detail'),tools:id('tools'),projectId:'binari',
-  signal:new AbortController().signal,request:async()=>({backgrounds}),navigate:()=>'',pixelEnabled:true,
+  signal:new AbortController().signal,request:async()=>({backgrounds:[...backgrounds],syncPending}),navigate:()=>'',pixelEnabled:true,
   deleteItem:async row=>{saved.push(row.title);},submit:async req=>{
    received=req;max++;return Response.json({status:'queued',queueId:'ngs.local.a82bf7f5-c880-49e5-b490-3712b02eef72'},{status:202});}});
  const search=id('background-search');
@@ -115,6 +115,15 @@ test('background create dialog marks each required field and submits optional no
  assert(id('background-search')===search&&id('items').querySelectorAll('li').length===25,'refresh did not use pager');
  search.nextElementSibling.querySelector('[data-page=next]').click();
  assert(id('items').querySelectorAll('li').length===5,'second page count wrong');
+ syncPending=true;
+ const detailHeading=id('detail').querySelector('h3');
+ id('tools').querySelector('[aria-label="목록 새로고침"]').click();
+ await new Promise(r=>setTimeout(r,15));
+ assert(id('detail').querySelector('h3')===detailHeading&&id('detail').textContent.includes('마지막으로 확인한 목록'),'sync dropped current detail');
+ syncPending=false;backgrounds.pop();
+ await new Promise(r=>setTimeout(r,3050));
+ assert(!id('detail').textContent.includes('마지막으로 확인한 목록')&&id('background-search')===search,'list did not recover automatically');
+
  id('result').textContent='PASS';
  }catch(e){id('result').textContent=e.message;}
  </script>`;

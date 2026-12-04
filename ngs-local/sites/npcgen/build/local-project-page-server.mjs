@@ -40,6 +40,7 @@ import {admitCinematicRequest,cinematicVideoResponse} from './cinematic-workspac
 import {propAction,validPropActions} from './prop-workspace-contract.mjs';
 import {admitPropRequest,admitPropAnimationRemove} from './prop-workspace.mjs';
 import {createRSPropReadiness} from './rs-mcp.mjs';
+import {stableBackgroundReplicaRead} from './stable-background-replica.mjs';
 import {dispatchWorkspaceRead,workspaceReadRoute} from './workspace-read-registry.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 import {parseRequestSubmission} from './local-request-submission.mjs';
@@ -233,7 +234,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  if(!object)prepareFreshParent(root);
  const projectCatalog=object?.catalog??createLocalProjectFolders({root});
  const openProject=object?.openProject??(id=>openLocalWorkspaceProject(root,id));
- const readWorkspace=(pathname,query,authorize,mediaCache)=>dispatchWorkspaceRead({pathname,query,openProject,authorize,mediaCache});
+ const backgroundRead=stableBackgroundReplicaRead(objectReplica);
+ const readWorkspace=(pathname,query,authorize,mediaCache)=>dispatchWorkspaceRead({pathname,query,openProject,authorize,mediaCache,backgroundRead});
  // Preserve the established browser paths, but only the separate receiver
  // may mutate content. Discovery, list, icon and workspace use local files.
  const catalog={...projectCatalog,

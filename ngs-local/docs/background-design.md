@@ -37,3 +37,7 @@
 16fps로 게시하고 왕복 없이 0→16→0 순환한다. 이전 8/24 및 45/24 왕복 결과를 바꾸지
 않으며 비QHD v3 생성은 기존 경량 경로를 유지한다. 편집자는 끝 프레임과 첫 프레임의
 환경 상태가 맞는지 반드시 눈으로 확인한다.
+
+### Background replica consistency
+
+Local and Space object-backed background readers validate one committed storage version at a time. Missing files or mismatched metadata never promote a partial list. A previous complete catalog version and its pinned media remain readable while the workspace refreshes automatically. A complete deletion stays deleted, and generation admission always validates the current data.
