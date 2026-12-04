@@ -158,6 +158,23 @@ export const validAssemblyBgm=v=>v===null||mapFields(v,['id','sha256'])&&typeof 
 export const assemblyOutroAudioFadeMs=3000;
 const titleCardText=text=>typeof text==='string'&&text.isWellFormed()&&text===text.trim()&&
  [...text].length>=1&&[...text].length<=60&&!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text);
+export function validCinematicTransitions(value,flow,outro){
+ if(!Array.isArray(value)||value.length>128)return false;
+ const edges=new Set(),scopes=new Set((Array.isArray(flow?.triggers)?flow.triggers:[]).map(t=>t?.id));
+ const ending=Array.isArray(outro?.clips)?outro.clips:[];
+ for(const row of value){
+  if(!mapFields(row,['scopeId','fromSequenceId','toSequenceId','mode','durationMs'])||
+     !(row.scopeId==='outro'||scopes.has(row.scopeId))||
+     !officialId(row.fromSequenceId)||!officialId(row.toSequenceId)||
+     !['fade','paperTurn','burnDissolve'].includes(row.mode)||
+     !Number.isInteger(row.durationMs)||!(row.mode==='fade'?row.durationMs===0:row.durationMs>=100&&row.durationMs<=1800))return false;
+  if(row.scopeId==='outro'&&!ending.some((clip,i)=>clip?.sequenceId===row.fromSequenceId&&ending[i+1]?.sequenceId===row.toSequenceId))return false;
+  const id=JSON.stringify([row.scopeId,row.fromSequenceId,row.toSequenceId]);
+  if(edges.has(id))return false;
+  edges.add(id);
+ }
+ return true;
+}
 export function validAssemblyOutro(outro){
  const hasAudioFade=Object.hasOwn(outro??{},'audioFadeMs');
  const validMs=ms=>Number.isInteger(ms)&&ms>=0&&ms<=10000;
@@ -177,7 +194,7 @@ export function validAssemblyOutro(outro){
 export function validAssemblyState(p){
  const hasOutro=Object.hasOwn(p??{},'outro');
  return (!hasOutro||Boolean(p.storyFlow?.finishAfterTriggerId)&&validAssemblyOutro(p.outro))&&
-  mapFields(p,['schemaVersion','projectId','assemblyId','revision','updatedAt','officialRequestId','title','map','puzzles',...(Object.hasOwn(p??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(p??{},'bgm')?['bgm']:[]),...(hasOutro?['outro']:[])])&&(!Object.hasOwn(p??{},'bgm')||validAssemblyBgm(p.bgm))&&(!Object.hasOwn(p??{},'storyFlow')||validStoryFlow(p.storyFlow))&&
+  mapFields(p,['schemaVersion','projectId','assemblyId','revision','updatedAt','officialRequestId','title','map','puzzles',...(Object.hasOwn(p??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(p??{},'bgm')?['bgm']:[]),...(hasOutro?['outro']:[]),...(Object.hasOwn(p??{},'cinematicTransitions')?['cinematicTransitions']:[])])&&(!Object.hasOwn(p??{},'cinematicTransitions')||validCinematicTransitions(p.cinematicTransitions,p.storyFlow,p.outro))&&(!Object.hasOwn(p??{},'bgm')||validAssemblyBgm(p.bgm))&&(!Object.hasOwn(p??{},'storyFlow')||validStoryFlow(p.storyFlow))&&
   p.schemaVersion==='ngs.assembly.v1'&&p.projectId==='binari'&&officialId(p.assemblyId)&&officialId(p.officialRequestId)&&
   propRevision(p.revision)&&Number.isSafeInteger(p.updatedAt)&&p.updatedAt>=0&&mapText(p.title,100)&&
   mapFields(p.map,['mapId','revision','officialRequestId'])&&officialId(p.map.mapId)&&propRevision(p.map.revision)&&officialId(p.map.officialRequestId)&&puzzleList(p.puzzles)&&validAssemblyTrailLinks(p.puzzles,p.storyFlow)&&validAssemblySceneStateLinks(p.puzzles,p.storyFlow);
