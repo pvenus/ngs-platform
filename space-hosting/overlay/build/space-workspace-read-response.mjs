@@ -1,5 +1,6 @@
 /** Authenticate the existing hosted audience; delegate all DTOs to the common registry. */
 import {dispatchWorkspaceRead,workspaceReadResource,workspaceReadRoute} from '../ngs-local/sites/npcgen/build/workspace-read-registry.mjs';
+import {stableBackgroundReplicaRead} from '../ngs-local/sites/npcgen/build/stable-background-replica.mjs';
 import {cinematicVideoResponse} from '../ngs-local/sites/npcgen/build/cinematic-workspace.mjs';
 import {openSpaceWorkspaceProject} from './space-workspace-read-storage.mjs';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
@@ -14,7 +15,7 @@ export async function spaceWorkspaceReadResponse(request,replica,{authorize,npcR
  if(origin&&origin!==url.origin||request.headers.get('Sec-Fetch-Site')==='cross-site')return error('ORIGIN_FORBIDDEN',403);
  if(request.method!=='GET')return error('METHOD_NOT_ALLOWED',405);
  try{
-  const result=await dispatchWorkspaceRead({pathname:url.pathname,query:url.searchParams,npcRead,
+  const result=await dispatchWorkspaceRead({pathname:url.pathname,query:url.searchParams,npcRead,backgroundRead:stableBackgroundReplicaRead(replica),
    mediaCache:!request.headers.has('Range')&&!request.headers.has('If-Range'),
    openProject:id=>openSpaceWorkspaceProject(replica,id),
    authorize:async (id,resource)=>{
