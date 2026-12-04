@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {npcRecommendationAdapter} from '../build/local-npc-workspace-ui.mjs';
+import {npcRecommendationAdapter,spaceRecommendationViewerUrl} from '../build/local-npc-workspace-ui.mjs';
 import {npcBasicFieldDefinitions} from '../build/local-npc-one-stop-ui.mjs';
 import {validNpcBasicRequest} from '../build/npc-motion-selection.mjs';
 import {recommendationRoute,relayDesignRecommendation} from '../build/design-recommendation-relay.mjs';
@@ -48,4 +48,13 @@ test('Recommendation relay permits only declared local routes and disables on di
   assert.equal(options.body,'{"count":2}');
   return Response.json({batchId:'one'});
  }),{status:200,data:{batchId:'one'}});
+});
+
+test('hosted PRS entry opens only the approved local Viewer and forwards no data',()=>{
+ const origin='https://vinus-npcgen.park-venus0518.chatgpt.site';
+ assert.equal(spaceRecommendationViewerUrl(origin,'binari',true),'http://127.0.0.1:5281/?projectId=binari&catalogArea=npcs');
+ assert.equal(spaceRecommendationViewerUrl(origin,'binari',false),undefined);
+ assert.equal(spaceRecommendationViewerUrl(origin,'other',true),undefined);
+ assert.equal(spaceRecommendationViewerUrl('http://127.0.0.1:5274','binari',true),undefined);
+ assert.equal(spaceRecommendationViewerUrl(origin+'.example','binari',true),undefined);
 });

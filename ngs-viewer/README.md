@@ -84,6 +84,10 @@ P2, 포트, 기존 브라우저·Codex 연결 방식은 그대로 유지됩니�
 업데이트 일시 중지 기능이 없던 옛 버전은 첫 동기화가 끝나고 제작 요청이 없는
 상태를 확인한 뒤 한 번만 `-AllowLegacyIdle`을 추가해서 업데이트하세요.
 
+## 개인 추천 서비스 (PRS)
+
+PRS는 Viewer와 별도의 로컬 서비스입니다. Windows 팀원은 [PRS 설치·연결·업데이트 안내](../design-recommender/README.md#windows-팀원-설치)를 따라 주세요. Space 웹의 PRS 아이콘은 이 PC의 기본 Viewer(5281)로 이동합니다.
+
 ## 동작
 
 - 파일은 Space R2 → 승인된 Space 브라우저 창(또는 기존 Codex MCP) → Miniflare 로컬 R2 방향으로만 전달합니다. D1 목록과 R2 수신 엔진은 로컬 NGS와 같은 모듈을 사용합니다. 전체

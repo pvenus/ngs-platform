@@ -598,7 +598,11 @@ export function npcRecommendationAdapter({submit,loadRoster,get,makeId=browserRe
  };
 }
 
-export async function loadNpcFolder({search,projectId,signal,request,recommendationRequest,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,deleteI2v,listTools}){
+export function spaceRecommendationViewerUrl(origin,projectId,canSubmit){
+ if(origin!=='https://vinus-npcgen.park-venus0518.chatgpt.site'||projectId!=='binari'||canSubmit!==true)return undefined;
+ return 'http://127.0.0.1:5281/?projectId=binari&catalogArea=npcs';
+}
+export async function loadNpcFolder({search,projectId,signal,request,recommendationRequest,recommendationViewerUrl,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,deleteI2v,listTools}){
 
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
@@ -614,6 +618,14 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
     const add=mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:actions});
     if(recommendationRequest&&add)mountDesignRecommendation(workspace,{before:add,request:recommendationRequest,signal,
      adapter:npcRecommendationAdapter({submit:submitOneStop,loadRoster:live=>base??get('',live,false),get:(...args)=>get(...args)})});
+    else if(recommendationViewerUrl&&add){
+     const link=document.createElement('a');
+     link.href=recommendationViewerUrl;link.target='_blank';link.rel='noopener noreferrer';
+     link.textContent='✦';link.className='concept-category-trigger concept-category-icon design-recommendation-open';
+     link.setAttribute('aria-label','Viewer에서 PRS 열기');
+     link.title='이 PC의 NGS Viewer에서 PRS 추천을 열어요. Viewer가 먼저 실행되어 있어야 합니다.';
+     add.before(link);signal?.addEventListener('abort',()=>link.remove(),{once:true});
+    }
     return add;
    }:undefined,
   deleteItem,modalOwner:workspace,canDelete:row=>typeof row.expected?.creationTaskId==='string'&&!!row.expected.creationTaskId,

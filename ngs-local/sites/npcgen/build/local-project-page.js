@@ -10,7 +10,7 @@ import {mountPropWorkspace} from './prop-workspace-ui.mjs';
 import {validPropActions,propAnimationRemoveType,propAnimationRemoveSchema} from './prop-workspace-contract.mjs';
 import {conceptCanRemove,conceptRosterRows,conceptDetailOperations,conceptMarkdown,createConceptCategoryActions} from './local-concept-category-ui.mjs';
 import {mountAudioCatalog,normalizeAudioCatalogArea,readAudioSoundConcepts} from './local-audio-workspace.mjs';
-import {loadNpcFolder} from './local-npc-workspace-ui.mjs';
+import {loadNpcFolder,spaceRecommendationViewerUrl} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
 import {motionConversionForm,motionPresetConvertType} from './motion-preset-convert-2d.mjs';
 
@@ -970,7 +970,8 @@ async function loadWorkspace(search){
     row=>submitFolderDelete(submit,npcAnimationItemDeletePayload(row)):undefined;
    const deletePortrait=session.npcPortraitGroupDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,npcPortraitGroupDeletePayload(row)):undefined;
-   await loadNpcFolder({search,projectId,signal,request,post,recommendationRequest:location.hostname==='127.0.0.1'&&submit?async(path,options={})=>{
+   const recommendationViewerUrl=spaceRecommendationViewerUrl(location.origin,projectId,typeof submit==='function');
+   await loadNpcFolder({search,projectId,signal,request,post,recommendationViewerUrl,recommendationRequest:location.hostname==='127.0.0.1'&&submit?async(path,options={})=>{
     const headers=new Headers(options.headers);
     if(options.method==='POST'){
      headers.set('Content-Type','application/json');

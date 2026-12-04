@@ -1,4 +1,4 @@
-# 독립 디자인 추천 서비스
+# PRS · 개인 추천 서비스
 
 NGS·제작 워커와 독립적으로 동작하는 사용자 PC의 개인 서비스입니다. NGS는 현재 팝업에서 읽은 입력 정의를 보내고, 표시용 추천 정보와 편집 가능한 값만 받습니다. 정식 요청 변환·검증·접수는 NGS가 기존 계약을 사용해 수행합니다. 서비스는 NGS의 게시·생성 API를 호출하지 않습니다.
 
@@ -10,6 +10,23 @@ NGS·제작 워커와 독립적으로 동작하는 사용자 PC의 개인 서비
 4. <http://127.0.0.1:5292/>의 **연결 다시 확인**을 눌러 개인 취향과 기록을 관리합니다. 서비스나 로그인 연결이 없을 때 NGS 추천 버튼은 비활성화됩니다. Codex 인증 정보는 서비스에 입력하거나 복사하지 않습니다.
 
 Windows는 PowerShell에서 `node .\design-recommender\server.mjs`로 실행합니다. `DESIGN_CODEX_BIN`으로 설치된 CLI 실행 경로를 지정할 수 있습니다. 데이터는 기본적으로 사용자 홈의 `.ngs-design-recommender`에 보관하며, `DESIGN_DATA_DIR`로 장소를 지정할 수 있습니다. NGS 로컬 연동은 기본 포트 5292를 사용합니다.
+
+## Windows 팀원 설치
+
+1. **Windows 10/11 일반 사용자 PowerShell**, Node.js 24+, Git, 네이티브 Codex CLI를 준비합니다. WSL이나 관리자 권한은 필요하지 않습니다. [NGS Viewer 설치 안내](../ngs-viewer/README.md)로 Viewer를 설치하고 본인 팀 계정으로 비나리 Space를 연결합니다.
+2. Viewer와 PRS는 각각 연결합니다. PRS는 해당 Windows 사용자로 로그인한 Codex CLI를 사용합니다. 터미널에서 본인의 계정으로 `codex login` 후 `codex login status`로 로그인 상태를 확인합니다. 키나 쿠키를 복사할 필요는 없습니다. 실행 파일이 PATH에 없다면 PowerShell에서 `$env:DESIGN_CODEX_BIN = 'C:\path\to\codex.exe'`처럼 실제 네이티브 실행 파일을 지정합니다.
+3. 검증된 Viewer 브랜치를 받은 저장소 루트에서 아래처럼 PRS를 시작합니다. 이미 Viewer용으로 클론했다면 다시 클론하지 않아도 됩니다. 서비스는 이 PowerShell을 열어 두는 동안 동작합니다.
+
+   ```powershell
+   git clone --branch team-viewer-stable --single-branch https://github.com/pvenus/ngs-platform.git
+   cd ngs-platform
+   node .\design-recommender\server.mjs
+   ```
+
+4. [PRS 관리 화면](http://127.0.0.1:5292/)에서 연결 상태를 확인합니다. [NGS Viewer](http://127.0.0.1:5281/)의 비나리 → NPC 설계에서 **✦ 디자인 추천**이 활성화되는지 확인하세요. Space 웹의 **Viewer에서 PRS 열기**도 기본 포트 5281로 이동합니다. Viewer 포트를 바꾼 팀원은 직접 해당 Viewer 주소를 열면 됩니다.
+5. **업데이트:** 작업이 끝난 뒤 PRS 터미널에서 Ctrl+C를 누르고 `git pull --ff-only origin team-viewer-stable` 후 같은 실행 명령을 다시 사용합니다. Viewer 런타임도 업데이트하려면 Viewer의 `update-windows.ps1`을 별도로 실행하세요. PRS 데이터는 기본적으로 `$HOME\.ngs-design-recommender`에 있어 코드 업데이트와 별개입니다. 기존에 `DESIGN_DATA_DIR`을 지정했다면 같은 값을 유지하세요.
+
+추천 버튼이 비활성화되어 있으면 먼저 Viewer의 Space 연결 및 로컬 사본, 그다음 PRS 5292 실행과 `codex login status`를 확인합니다. PRS 5292를 인터넷이나 LAN에 개방하지 않습니다.
 
 ## 개인 데이터와 추천
 
