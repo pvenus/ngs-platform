@@ -83,18 +83,25 @@ export async function openLocalMiniflareReplica({persistRoot,fixture=false,load=
   if(!response.ok)throw parsedError(response,result);
   return result.value;
  };
+ async function get(op,args){
+  const response=await io('/call',{headers:{'Content-Type':'application/json'},body:JSON.stringify({op,args})});
+  if(response.status===404)return null;
+  if(!response.ok)throw parsedError(response,await response.json().catch(()=>null));
+  const header=response.headers.get('x-ngs-storage-meta');
+  if(!header||!response.body)throw down();
+  const meta=JSON.parse(header);
+  return {...meta,body:response.body,arrayBuffer:()=>response.arrayBuffer()};
+ }
  const replica=Object.freeze({
   call:(...args)=>json('call',...args),list:(...args)=>json('list',...args),head:(...args)=>json('head',...args),
   progress:()=>json('progress'),audioIndex:(...args)=>json('audioIndex',...args),
-  async get(path,options={}){
-   const response=await io('/call',{headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'get',args:[path,options]})});
-   if(response.status===404)return null;
-   if(!response.ok)throw parsedError(response,await response.json().catch(()=>null));
-   const header=response.headers.get('x-ngs-storage-meta');
-   if(!header||!response.body)throw down();
-   const meta=JSON.parse(header);
-   return {...meta,body:response.body,arrayBuffer:()=>response.arrayBuffer()};
-  },
+  checkpoint:()=>json('checkpoint'),backgroundCatalogVersions:version=>json('backgroundCatalogVersions',version),
+  atVersion:version=>Object.freeze({
+   list:prefix=>prefix===undefined?json('background-list',version):json('background-list',version,prefix),
+   head:path=>json('background-head',version,path),
+   get:(path,options={})=>get('background-get',[version,path,options]),
+  }),
+  get:(path,options={})=>get('get',[path,options]),
   async readVerifiedPng(path,sha256,max){
    const response=await io('/call',{headers:{'Content-Type':'application/json'},
     body:JSON.stringify({op:'verified-png',args:[path,sha256,max]})});
