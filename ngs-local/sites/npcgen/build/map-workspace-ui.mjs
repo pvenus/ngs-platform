@@ -11,7 +11,7 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,fn,cls='prop-control')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
 const empty=()=>({title:'',regions:[],startRegionId:null,connections:[]});
-const mapTabs=[['start','시작 맵'],['links','이동 연결'],['colliders','충돌 영역'],['decorations','꾸미기'],['perspective','원근'],['background','배경 애니메이션']];
+const mapTabs=[['start','시작 맵'],['links','이동 연결'],['colliders','충돌 영역'],['decorations','꾸미기'],['perspective','원근'],['background','배경']];
 const tabFields={start:['startRegionId','startPoint'],links:['regions','connections'],colliders:['colliders'],decorations:['decorations']};
 const tabTitle=tab=>mapTabs.find(([key])=>key===tab)?.[1];
 const sameRegionArt=(x,y)=>x?.backgroundId===y?.backgroundId&&x?.imageSha256===y?.imageSha256;
@@ -20,24 +20,27 @@ export function projectMapTab(base,draft,tab){
  if(tab==='background'){
   graph.regions=base.regions.map(row=>{
    const edit=draft.regions.find(r=>r.id===row.id);
-   if(!sameRegionArt(row,edit))return row;
+   if(!edit)return row;
    const {backgroundPlayback,...rest}=row;
-   return edit.backgroundPlayback?{...rest,backgroundPlayback:edit.backgroundPlayback}:rest;
+   return {...rest,backgroundId:edit.backgroundId,imageSha256:edit.imageSha256,
+    ...(edit.backgroundPlayback?{backgroundPlayback:edit.backgroundPlayback}:{})};
   });
   return graph;
  }
- if(tab==='perspective'||tab==='links'){
-  const rows=tab==='perspective'?base.regions:draft.regions;
-  const source=tab==='perspective'?draft.regions:base.regions;
-  graph.regions=rows.map(({perspective,backgroundPlayback,...r})=>{
-   const match=source.find(x=>x.id===r.id);
-   const camera=sameRegionArt(r,match)?(Object.hasOwn(match,'perspective')?match.perspective:tab==='perspective'?perspective:undefined):
-    tab==='perspective'?perspective:undefined;
-   const priorMotion=tab==='perspective'?backgroundPlayback:
-    sameRegionArt(r,match)?match.backgroundPlayback:undefined;
-   return {...r,...(camera===undefined?{}:{perspective:camera}),...(priorMotion?{backgroundPlayback:priorMotion}:{})};
+ if(tab==='perspective'){
+  graph.regions=base.regions.map(row=>{
+   const edit=draft.regions.find(r=>r.id===row.id);
+   if(!sameRegionArt(row,edit)||!Object.hasOwn(edit,'perspective'))return row;
+   return {...row,perspective:edit.perspective};
   });
-  if(tab==='links')graph.connections=draft.connections;
+  return graph;
+ }
+ if(tab==='links'){
+  graph.regions=draft.regions.map(({perspective,backgroundPlayback,...edit})=>{
+   const old=base.regions.find(r=>r.id===edit.id);
+   return old?{...old,name:edit.name,description:edit.description}:edit;
+  });
+  graph.connections=draft.connections;
   return graph;
  }
  for(const name of tabFields[tab]??[]){
@@ -71,7 +74,7 @@ export function chooseMapDraft(saved,published){
  if(tabTitle(submission?.tab)&&submission?.graph&&
     (published.officialRequestId===submission.id||mapCanonical(published.graph)===mapCanonical(submission.graph))){
   let graph=published.graph;
-  for(const [tab] of mapTabs)if(tab!==submission.tab||tabChanged(submission.graph,saved.graph,tab))
+  for(const tab of ['start','links','colliders','decorations','background','perspective'])if(tab!==submission.tab||tabChanged(submission.graph,saved.graph,tab))
    graph=projectMapTab(graph,saved.graph,tab);
   return {graph,conflict:false,done:true};
  }
@@ -262,10 +265,6 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  const aspectOf=r=>{const a=r&&assets.get(r.backgroundId);return a?.width>0&&a?.height>0?a.width/a.height:1;};
  const region=id=>graph.regions.find(r=>r.id===id), regionIds=()=>graph.regions.map(r=>r.id), title=id=>region(id)?.name??'구역 미선택';
  const dirty=key=>published&&tabChanged(published.graph,graph,key);
- const decorRegionDirty=id=>published&&mapCanonical((graph.decorations??[]).filter(c=>c.regionId===id))!==
-  mapCanonical((published.graph.decorations??[]).filter(c=>c.regionId===id));
- const colliderRegionDirty=id=>published&&mapCanonical((graph.colliders??[]).filter(c=>c.regionId===id))!==
-  mapCanonical((published.graph.colliders??[]).filter(c=>c.regionId===id));
  const store=()=>{try{storage.setItem(key,JSON.stringify({base:conflict?saved?.base:published?.revision??0,
   baseline:conflict?saved?.baseline:published?.graph,graph,intent,routeText,tab,pending,submission,
   ...(!published?{design,startSelected,decorationDesign}:{}),
@@ -285,12 +284,6 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   const currentTab=tab;
   if(published&&!dirty(currentTab))return;
   const scoped=published?projectMapTab(published.graph,graph,currentTab):graph;
-  if(published&&currentTab==='links'&&scoped.regions.some(r=>{
-   const base=publishedRegion(r.id);
-   return base&&(base.backgroundId!==r.backgroundId||base.imageSha256!==r.imageSha256)&&(colliderRegionDirty(r.id)||decorRegionDirty(r.id));
-  })){
-   bark.textContent='바꿀 배경에 충돌 영역 또는 꾸미기 초안이 있어요. 해당 탭부터 적용해 주세요.';return;
-  }
   if(!published&&!startSelected){bark.textContent='시작 맵 구역을 먼저 선택해 주세요.';return;}
   if(!published&&!['suggest','none'].includes(design.collisionMode)){bark.textContent='충돌 방식에서 자동 제안 또는 사용 안 함을 먼저 선택해 주세요.';return;}
   const requestType=published?fileUpdateType:mapTypes[0];
@@ -870,12 +863,39 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    regionDetails.ontoggle=()=>{setupExpanded=regionDetails.open;};
    if(tab==='start')sections.append(start);else if(tab==='links')sections.append(movement,regionDetails);else if(tab==='colliders')sections.append(collision);else if(tab==='decorations'){renderDecorations();sections.append(decoration);}
    else if(tab==='background'){
-    const pane=card('구역별 배경 애니메이션'),selected=region(active);
-    const pick=setOptions(regionIds(),active);pick.onchange=()=>{active=pick.value;render();};
+    if(!publishedRegion(active))active=published.graph.startRegionId;
+    const pane=card('구역별 배경'),selected=region(active);
+    const pick=setOptions(publishedIds(),active);pick.onchange=()=>{active=pick.value;render();};
     pane.append(label('편집할 구역',pick));
     if(selected){
      const asset=assets.get(selected.backgroundId),base=publishedRegion(active);
-     if(asset&&base&&sameRegionArt(selected,base)){
+     if(base){
+      const choices=[...new Set([selected.backgroundId,...assets.keys()])];
+      const choose=setOptions(choices,selected.backgroundId,assetTitle);
+      choose.disabled=locked;
+      choose.onchange=()=>{
+       const next=assets.get(choose.value);
+       if(!next||sameRegionArt(selected,{backgroundId:choose.value,imageSha256:next.sha256}))return;
+       selected.backgroundId=choose.value;selected.imageSha256=next.sha256;
+       if(sameRegionArt(selected,base)&&base.backgroundPlayback)selected.backgroundPlayback=structuredClone(base.backgroundPlayback);
+       else delete selected.backgroundPlayback;
+       changed();
+      };
+      pane.append(label('게시된 배경 교체',choose),
+       el('p','시작 위치·프랍·워프·충돌 영역·원근 값은 그대로 유지합니다. 다른 배경의 루프는 해제되며, 교체 후 배치를 미리 확인하세요.','meta'));
+      if(!locked&&!imageAligned(selected)&&asset)pane.append(button('최신 이미지로 교체',()=>choose.onchange()));
+      if(!sameRegionArt(selected,base)){
+       pane.append(el('p','정식 적용 전 미리보기입니다.','meta'),
+        button('게시된 배경으로 되돌리기',()=>{
+         if(locked)return;
+         selected.backgroundId=base.backgroundId;selected.imageSha256=base.imageSha256;
+         if(base.backgroundPlayback)selected.backgroundPlayback=structuredClone(base.backgroundPlayback);
+         else delete selected.backgroundPlayback;
+         changed();
+        }));
+      }
+     }
+     if(asset&&base&&imageAligned(selected)){
       const edit=selected.backgroundPlayback??{framePercent:100,pixel:null,spiritual:null};
       const ratio=el('input');ratio.setAttribute('aria-label','사용 프레임 (%)');ratio.type='number';ratio.min='1';ratio.max='100';ratio.step='1';ratio.value=String(edit.framePercent);
       ratio.disabled=locked||!(edit.pixel||edit.spiritual);
@@ -902,7 +922,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
         pane.insertBefore(label(variant==='pixel'?'일반 시야 루프':'영안 루프',choice),status);
        }
       }).catch(()=>{if(!presentation.aborted)status.textContent='게시된 배경 루프 목록을 읽을 수 없어요.';});
-     }else pane.append(el('p','배경을 이동 연결 탭에서 먼저 적용해 주세요.','meta'));
+     }else pane.append(el('p',base?'게시된 배경을 선택해 주세요.':'새 구역은 이동 연결에서 먼저 적용해 주세요.','meta'));
     }
     sections.append(pane);
    }
@@ -914,7 +934,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
      const base=publishedRegion(current.id);
      const compatible=base&&sameRegionArt(base,current);
      const profile=current.perspective;
-     if(!compatible)pane.append(el('p','새 배경을 이동 연결 탭에서 먼저 적용해 주세요.','meta'));
+     if(!compatible)pane.append(el('p','새 배경을 배경 탭에서 먼저 적용해 주세요.','meta'));
      else if(!profile)pane.append(button('v6 원근 프리셋 사용',()=>{
       if(locked)return;
       current.perspective={near:{point:{x:486,y:645},actorHeight:376,viewWidth:872},far:{point:{x:308,y:366},actorHeight:87,viewWidth:543}};
@@ -1045,22 +1065,19 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
     const memo=el('textarea');memo.value=current.description;memo.maxLength=1000;memo.disabled=locked;
     memo.oninput=()=>{current.description=memo.value;changed(false);};
     const linked=setOptions([...new Set([current.backgroundId,...assets.keys()])],current.backgroundId,assetTitle);
-    linked.disabled=locked;
+    linked.disabled=locked||!!published;
     const rebind=()=>{
      const bg=assets.get(linked.value);
      if(!bg||current.backgroundId===linked.value&&current.imageSha256===bg.sha256)return;
-     if(published&&(colliderRegionDirty(current.id)||decorRegionDirty(current.id)||
-        JSON.stringify(publishedRegion(current.id)?.perspective)!==JSON.stringify(current.perspective))){
-      linked.value=current.backgroundId;bark.textContent='이 구역의 충돌, 꾸미기 또는 원근 초안을 먼저 적용하거나 지운 뒤 배경을 바꿔 주세요.';return;
-     }
+     if(published)return;
      current.backgroundId=linked.value;current.imageSha256=bg.sha256;delete current.perspective;delete current.backgroundPlayback;
      for(const e of graph.connections){if(e.from===current.id)e.hit=null;if(e.to===current.id)e.spawn=null;}
-     changed();bark.textContent='새 배경에서 출입구와 도착점을 다시 지정해 주세요.'+
-      (published&&(published.graph.colliders??[]).some(c=>c.regionId===current.id)?' 적용한 뒤 기존 충돌 영역도 새 배경에 맞는지 확인해 주세요.':'');
+     changed();bark.textContent='새 배경에서 출입구와 도착점을 다시 지정해 주세요.';
     };
     linked.onchange=rebind;
     setup.append(label('구역 이름',name),label('구역 설명',memo),label('연결한 배경',linked),el('small','구역 ID: '+current.id));
-    if(!locked&&!imageAligned(current)&&assets.has(current.backgroundId))setup.append(button('최신 이미지 연결',rebind));
+    if(published)setup.append(button('배경 탭에서 교체',()=>{tab='background';drawingCollider=false;store();render();}));
+    else if(!locked&&!imageAligned(current)&&assets.has(current.backgroundId))setup.append(button('최신 이미지 연결',rebind));
     if(current.backgroundId)setup.append(el('small','배경 ID: '+current.backgroundId));
     if(published){const thumb=el('div',undefined,'map-start-thumbnail');preview(thumb,current);setup.append(thumb);}
    }

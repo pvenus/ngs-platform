@@ -26,7 +26,8 @@ test('editing perspective is isolated from portal drafts and pinned to matching 
  assert.deepEqual(projectMapTab(base,edited,'links').regions[0],{...region,name:'do not apply'});
  const replacement={...depth,regions:[{...depth.regions[0],imageSha256:'c'.repeat(64)}]};
  assert.deepEqual(projectMapTab(depth,replacement,'perspective'),depth);
- assert(!Object.hasOwn(projectMapTab(depth,replacement,'links').regions[0],'perspective'));
+ assert.deepEqual(projectMapTab(depth,replacement,'links'),depth);
+ assert.deepEqual(projectMapTab(depth,replacement,'background'),replacement);
  assert.equal(projectMapTab(depth,{...base,regions:[{...region,perspective:null}]},'perspective').regions[0].perspective,null);
 });
 test('camera follows foot depth only, uses independent size and zoom, and never exposes outside image',()=>{
@@ -59,5 +60,7 @@ test('background animation edits are scoped to region playback and cannot follow
  assert.deepEqual(projectMapTab(base,edited,'background'),animation);
  assert.deepEqual(projectMapTab(base,edited,'links').regions,[{...region,name:'do not apply'}]);
  assert.deepEqual(projectMapTab(animation,edited,'perspective').regions,[{...region,backgroundPlayback,perspective}]);
- assert.deepEqual(projectMapTab(animation,{...edited,regions:[{...region,imageSha256:'e'.repeat(64)}]},'links').regions,[{...region,imageSha256:'e'.repeat(64)}]);
+ const newArt={...edited,regions:[{...region,imageSha256:'e'.repeat(64)}]};
+ assert.deepEqual(projectMapTab(animation,newArt,'links'),animation);
+ assert.deepEqual(projectMapTab(animation,newArt,'background').regions,newArt.regions);
 });
