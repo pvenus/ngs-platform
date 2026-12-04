@@ -104,3 +104,17 @@ test('preserved constraints reach official-bound notes and refinement preserves 
  assert.equal(result.submissionSchema,submissionSchema);
  assert(result.candidates.every(c=>c.values.notes.includes('유지 조건: 눈매')));
 });
+
+test('ranked tags follow intent order, separate from compact presentation and detailed history tags',()=>{
+ const m=propose();
+ m.recommendedTags=['비단','어두운 남색','없는태그','비단'];
+ m.candidates[0].purpose='달빛 잠입';
+ m.candidates[0].tags=['어두운 남색','비단','직선','매듭','겹옷','숨김'];
+ m.candidates[0].summary='얇은 비단\n직선 옷깃';
+ const b=normalizeOutput(normalizeRequest(input),m);
+ assert.deepEqual(b.recommendedTags,['비단','어두운 남색']);
+ assert.deepEqual(b.candidates[0].display.tags,['어두운 남색','비단','직선','매듭','겹옷']);
+ assert.deepEqual(b.candidates[0].display.filters.changes,['짧은 망토','공통 색']);
+ assert.equal(b.candidates[0].display.filters.purpose,'달빛 잠입');
+ assert.equal(b.candidates[0].display.summary,'얇은 비단 직선 옷깃');
+});

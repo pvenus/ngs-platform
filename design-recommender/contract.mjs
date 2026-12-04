@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 
+export const maxDisplayTags=5;
 export const strategies=['stable','expand','explore'];
 export const imageRe=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/u;
 const keyRe=/^[A-Za-z][A-Za-z0-9_.-]{0,79}$/u;
@@ -41,7 +42,7 @@ export function normalizeRequest(v){
   parent.values=Object.fromEntries(fields.filter(f=>f.recommendable&&f.key!=='slug'&&validFieldValue(f,v.parent.values[f.key])).map(f=>[f.key,v.parent.values[f.key]]));
  }
  if(v.submissionSchema!==undefined&&!keyRe.test(v.submissionSchema))throw Error('INVALID_RECOMMENDATION_REQUEST');
- return {requestType:v.requestType,formVersion:v.formVersion,submissionSchema:v.submissionSchema,fields,count:v.count,tags:uniqueTags(v.tags),instructions:limitString(v.instructions,3500),reference,parent};
+ return {requestType:v.requestType,formVersion:v.formVersion,submissionSchema:v.submissionSchema,fields,count:v.count,tags:uniqueTags(v.tags,maxDisplayTags),instructions:limitString(v.instructions,3500),reference,parent};
 }
 function validFieldValue(f,val,current=false){
  if((current||!f.required)&&val==='')return true;
@@ -54,8 +55,8 @@ const jsonType=f=>f.type==='number'?'number':f.type==='boolean'?'boolean':'strin
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const strings={type:'array',items:{type:'string'}};
 export function modelSchema(r){
- return obj({preserved:strings,candidates:{type:'array',items:obj({
- title:{type:'string'},summary:{type:'string'},tags:strings,strategy:{type:'string',enum:strategies},
+ return obj({preserved:strings,recommendedTags:strings,candidates:{type:'array',items:obj({
+ title:{type:'string'},summary:{type:'string'},purpose:{type:'string'},tags:strings,strategy:{type:'string',enum:strategies},
  contextTags:strings,changeTags:strings,values:obj(Object.fromEntries(r.fields.filter(f=>f.recommendable).map(f=>[f.key,{type:jsonType(f),...(f.options?{enum:f.options.map(o=>o.value)}:{})}]))),
  })}});
 }
@@ -80,10 +81,13 @@ export function normalizeOutput(r,m){
   const signature=JSON.stringify(Object.fromEntries(Object.entries(values).filter(([k])=>k!=='slug')));
   if(seen.has(signature))throw Error('DUPLICATE_CODEX_RECOMMENDATION');
   seen.add(signature);
-  const title=limitString(c.title,150),summary=limitString(c.summary,600);
+  const title=limitString(c.title,150),summary=limitString(c.summary,600).replace(/\s+/gu,' ');
   if(!title||!summary)throw Error('INVALID_CODEX_DISPLAY');
   const contextTags=uniqueTags(c.contextTags,12),changeTags=uniqueTags(c.changeTags,12);
-  return {id:randomUUID(),display:{title,summary,tags:uniqueTags([...uniqueTags(c.tags),...contextTags,...changeTags]),filters:{strategy:c.strategy,context:contextTags,changes:changeTags}},values};
+  return {id:randomUUID(),display:{title,summary,tags:uniqueTags(c.tags,maxDisplayTags),filters:{strategy:c.strategy,purpose:limitString(c.purpose,36),context:contextTags,changes:changeTags}},values};
  });
- return {batchId:randomUUID(),formVersion:r.formVersion,...(r.submissionSchema?{submissionSchema:r.submissionSchema}:{}),preserved,candidates};
+ // The model supplies an independent ranked list. Only keep tags that can filter a result.
+ const available=new Set(candidates.flatMap(({display})=>display.tags));
+ const recommendedTags=uniqueTags(m.recommendedTags,maxDisplayTags).filter(tag=>available.has(tag));
+ return {batchId:randomUUID(),formVersion:r.formVersion,...(r.submissionSchema?{submissionSchema:r.submissionSchema}:{}),preserved,recommendedTags,candidates};
 }

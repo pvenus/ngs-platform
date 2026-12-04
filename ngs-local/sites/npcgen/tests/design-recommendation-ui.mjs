@@ -5,12 +5,12 @@ import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {verifyChromeFixture} from './chrome-ready-fixture.mjs';
-import {recommendationValues,normalizeRecommendationBatch,matchesRecommendation} from '../build/design-recommendation-ui.mjs';
+import {recommendationValues,normalizeRecommendationBatch,matchesRecommendation,recommendationTagGroups} from '../build/design-recommendation-ui.mjs';
 
 const fields=[{key:'role',label:'역할',type:'text',required:true,recommendable:false,value:'영혼 수호자'},
  {key:'name',label:'이름',type:'text',required:true,recommendable:true,maxLength:20}];
 const display={title:'한지 도령',summary:'옷깃을 겹칩니다.',tags:['저채도','겹옷깃'],filters:{strategy:'stable',context:['달빛']}};
-const fixture={batchId:'b1',formVersion:'v1',preserved:['역할'],candidates:[{id:'a',display,values:{name:'도령'}}]};
+const fixture={batchId:'b1',formVersion:'v1',preserved:['역할'],recommendedTags:['비단','저채도'],candidates:[{id:'a',display,values:{name:'도령'}}]};
 
 test('candidate display data never becomes submitted values, locked fields use local definitions',()=>{
  const [row]=normalizeRecommendationBatch(fixture,'v1',fields,1).candidates;
@@ -26,6 +26,13 @@ test('filter combines different dimensions, accepts any selected strategy within
  assert.equal(matchesRecommendation(display,new Set(['tag:저채도','filter:strategy:stable','filter:strategy:explore','filter:context:달빛'])),true);
  assert.equal(matchesRecommendation(display,new Set(['tag:저채도','tag:비단'])),false);
  assert.equal(matchesRecommendation(display,new Set(['filter:strategy:explore'])),false);
+});
+
+test('tag groups keep independent rank and cap each row, not other tags',()=>{
+ const rows=[{display:{tags:['먹색','린넨','빛','긴옷','무광','숨김']}},{display:{tags:['린넨','은색','층']}}];
+ assert.deepEqual(recommendationTagGroups(rows,['무광','없는 태그','먹색','무광']),{
+  recommended:['무광','먹색'],other:['린넨','빛','긴옷','은색','층'],
+ });
 });
 
 const browser=process.env.CHROME_BIN;
@@ -46,7 +53,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   const body=JSON.parse(opts.body);calls.push({url,body});
   if(url.endsWith('/selection'))return {ok:true};
   const candidates=Array.from({length:body.count},(_,i)=>({...seed.candidates[0],id:'c'+i,display:{...seed.candidates[0].display,
-    title:'안 '+i,tags:i===0?['저채도']:['비단']},values:{name:'시안 '+i}}));
+    title:'안 '+i,tags:i===0?['저채도','단정']:['비단','단정'],filters:{purpose:'수호자의 단정한 실루엣'}},values:{name:'시안 '+i}}));
   return {...seed,batchId:'b'+(++batch),candidates};
  };
  const plus=document.querySelector('#plus');
@@ -63,17 +70,34 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   check(dlg.querySelector('form div').hidden,'new mode should hide reference');
   button('추천받기').click();await until(()=>!!button('전체 3건 요청'));
   check(refs===0,'new mode loaded reference');check(sent.length===0,'unexpected send');
-  dlg.querySelector('article button').click();check(sent.length===0,'review silently submitted');
+  check(dlg.querySelectorAll('tbody').length===1,'purpose grouping');
+  const ranked=[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].map(node=>node.textContent);
+  check(ranked.join(',')==='비단,저채도','recommended tag order');
+  check(dlg.querySelector('[aria-label="기타 태그"] label').textContent==='단정','other tags row');
+  const all=()=>dlg.querySelector('thead input');
+  all().click();check(dlg.querySelectorAll('tbody input:checked').length===3,'header select all');
+  dlg.querySelector('tbody input').click();check(all().indeterminate,'partial selection state');
+  all().click();all().click();check(dlg.querySelectorAll('tbody input:checked').length===0,'header clear');
+  dlg.querySelector('tbody button').click();check(sent.length===0,'review silently submitted');
   const review=button('정식 요청 보내기').form;review.querySelector('textarea').value='편집 이름';
   button('정식 요청 보내기').click();await until(()=>dlg.textContent.includes('접수 1건'));
   check(sent[0].values.name==='편집 이름'&&sent[0].values.role==='영혼 수호자'&&sent[0].values.slug==='c0','edited/fixed values mismatch');
   check(calls.filter(r=>r.url.endsWith('/selection')).length===1,'chosen candidate not learned');
-  const checkbox=[...dlg.querySelectorAll('details label')].find(node=>node.textContent.includes('저채도')).querySelector('input');checkbox.click();
-  check(dlg.querySelectorAll('article').length===1,'filter did not constrain display');
-  button('전체 2건 요청').click();check(sent.length===1,'send all bypassed confirmation');
-  button('전체 요청 확인').click();await until(()=>dlg.textContent.includes('접수 2건'));
+  const checkbox=[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].find(node=>node.textContent.includes('저채도')).querySelector('input');checkbox.click();
+  check(dlg.querySelectorAll('tr[data-recommendation-id]').length===1,'filter did not constrain display');
+  const other=dlg.querySelector('[aria-label="기타 태그"] input');other.click();
+  check(dlg.querySelectorAll('tr[data-recommendation-id]').length===1,'recommended and other filters did not intersect');other.click();
+  check(all().disabled,'accepted checklist should be disabled');
+  checkbox.click();
+  dlg.querySelector('[data-recommendation-id="c1"] input').click();
+  button('선택 1건 요청').click();check(sent.length===1,'selected send bypassed confirmation');
+  button('선택 요청 확인').click();await until(()=>sent.length===2&&!!button('전체 1건 요청'));
+  check(sent[1].meta.candidateId==='c1','unselected candidate submitted');
+  checkbox.click();
+  button('전체 1건 요청').click();check(sent.length===2,'send all bypassed confirmation');
+  button('전체 요청 확인').click();await until(()=>sent.length===3&&!!button('전체 0건 요청'));
   check(sent.length===3&&new Set(sent.map(row=>row.meta.candidateId)).size===3,'filter altered total or repeated accepted row');
-  check(calls.filter(r=>r.url.endsWith('/selection')).length===1,'send all mutated learning');
+  check(calls.filter(r=>r.url.endsWith('/selection')).length===2,'send all mutated learning');
   const [mode,ref]=dlg.querySelectorAll('select');mode.value='reference';mode.dispatchEvent(new Event('change'));
   await until(()=>ref.options.length===2);check(refs===0,'selected reference sent before confirmation');
   ref.value='g';button('추천받기').click();await until(()=>calls.filter(r=>r.url.endsWith('/recommend')).length===2);
