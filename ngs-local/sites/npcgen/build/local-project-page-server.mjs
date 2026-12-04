@@ -79,6 +79,7 @@ const assets=new Map([
  ['/catalog-roster-edit.mjs',['text/javascript; charset=utf-8',new URL('./catalog-roster-edit.mjs',import.meta.url)]],
  ['/cinematic-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-workspace-ui.mjs',import.meta.url)]],
  ['/prop-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-ui.mjs',import.meta.url)]],
+ ['/prop-apng-frames.mjs',['text/javascript; charset=utf-8',new URL('./prop-apng-frames.mjs',import.meta.url)]],
  ['/prop-workspace-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-contract.mjs',import.meta.url)]],
  ['/portrait-production-contract.mjs', ['text/javascript; charset=utf-8', new URL('./portrait-production-contract.mjs',import.meta.url)]],
  ['/portrait-eight-contract.mjs', ['text/javascript; charset=utf-8', new URL('./portrait-eight-contract.mjs',import.meta.url)]],
