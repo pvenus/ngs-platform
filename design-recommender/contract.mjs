@@ -55,7 +55,7 @@ const jsonType=f=>f.type==='number'?'number':f.type==='boolean'?'boolean':'strin
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const strings={type:'array',items:{type:'string'}};
 export function modelSchema(r){
- return obj({preserved:strings,recommendedTags:strings,candidates:{type:'array',items:obj({
+ return obj({preserved:strings,recommendedTags:strings,candidates:{type:'array',minItems:r.count,maxItems:r.count,items:obj({
  title:{type:'string'},summary:{type:'string'},purpose:{type:'string'},tags:strings,strategy:{type:'string',enum:strategies},
  contextTags:strings,changeTags:strings,values:obj(Object.fromEntries(r.fields.filter(f=>f.recommendable).map(f=>[f.key,{type:jsonType(f),...(f.options?{enum:f.options.map(o=>o.value)}:{})}]))),
  })}});

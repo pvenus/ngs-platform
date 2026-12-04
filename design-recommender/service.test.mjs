@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createDesignService} from './server.mjs';
 import {makeHistory,retention} from './history.mjs';
-import {normalizeRequest,normalizeOutput} from './contract.mjs';
+import {normalizeRequest,normalizeOutput,modelSchema} from './contract.mjs';
 
 const input={requestType:'npc.workflow',formVersion:'f1',fields:[
  {key:'name',label:'이름',type:'text',required:true,recommendable:false,value:'private-person'},
@@ -127,4 +127,11 @@ test('new proposals explore across directions before refining, without treating 
  assert.match(designDirection({...brief,count:30}),/at least 10 genuinely distinct.*at most 3/);
  assert.match(designDirection({...brief,reference:{name:'고정 인물'}}),/^REFERENCE MODE/);
  assert.match(designDirection({...brief,parent:{candidateId:randomUUID()}}),/^REFINE MODE/);
+});
+
+test('model schema requires the exact requested number of candidates',()=>{
+ const r=normalizeRequest({...input,count:30});
+ const list=modelSchema(r).properties.candidates;
+ assert.equal(list.minItems,30);
+ assert.equal(list.maxItems,30);
 });
