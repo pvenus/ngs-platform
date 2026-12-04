@@ -992,3 +992,8 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .design-recommendation-dialog [data-tag-rank="5"]{--tag-bg:#f6e0e5;--tag-fg:#853850}
 
 .design-recommendation-header-actions{display:flex;align-items:center;gap:8px}
+
+.design-recommendation-method{display:grid;align-content:start;gap:10px;min-width:0}
+.design-recommendation-reference{display:grid;gap:5px;min-width:0}
+.design-recommendation-reference p{color:var(--muted-foreground);font-size:.82rem;line-height:1.4}
+.design-recommendation-method select{min-width:0;width:100%;padding:6px 8px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:7px}

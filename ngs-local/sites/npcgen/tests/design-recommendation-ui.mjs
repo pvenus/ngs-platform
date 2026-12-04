@@ -74,7 +74,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   check(plus.previousElementSibling===ui.button,'recommend icon placement');
   ui.button.click();
   const dlg=document.querySelector('dialog');check(dlg?.open,'popup not open');
-  check(dlg.querySelector('form div').hidden,'new mode should hide reference');
+  check(dlg.querySelector('.design-recommendation-reference').hidden,'new mode should hide reference');
   const sourceForm=dlg.querySelector('form'),originalNotes=sourceForm.querySelector('textarea');
   originalNotes.value='원래 요청';
   check(button('추천 홈').hidden&&!sourceForm.hidden,'home screen starts in the wrong state');
@@ -168,7 +168,13 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   await until(()=>dlg.textContent.includes('새 추천 실패'));
   hold=false;button('추천 홈').click();
   const [mode,ref]=dlg.querySelectorAll('select');mode.value='reference';mode.dispatchEvent(new Event('change'));
-  await until(()=>ref.options.length===2);check(refs===0,'selected reference sent before confirmation');
+  await until(()=>ref.options.length===2);
+  const refGroup=dlg.querySelector('.design-recommendation-reference');
+  check(!refGroup.hidden&&refGroup.previousElementSibling?.contains(mode)&&refGroup.contains(ref),
+   'reference selector should sit immediately beneath design mode');
+  mode.value='new';mode.dispatchEvent(new Event('change'));check(refGroup.hidden&&!ref.required,'new mode retained the reference row');
+  mode.value='reference';mode.dispatchEvent(new Event('change'));
+  check(refs===0,'selected reference sent before confirmation');
   ref.value='g';button('추천받기').click();await until(()=>calls.filter(r=>r.url.endsWith('/recommend')).length===5);
   check(refs===1&&calls.at(-1).body.reference.name==='결','reference missing');
   result.textContent='PASS';

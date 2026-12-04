@@ -153,12 +153,15 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   const mode=el('select');mode.append(option('new','신규 설계'));
   if(typeof adapter.loadReferences==='function')mode.append(option('reference','레퍼런스 기반 신규 설계'));
   const reference=el('select');reference.append(option('','레퍼런스 선택'));
-  const referenceLabel=el('div');referenceLabel.append(labelled('기준 레퍼런스',reference));referenceLabel.hidden=true;
-  const refNotice=el('p','추천을 요청하면 선택한 레퍼런스 이미지가 추천 서비스와 Codex에 전달돼요.');refNotice.hidden=true;
+  const methodGroup=el('div');methodGroup.className='design-recommendation-method';
+  const referenceLabel=el('div');referenceLabel.className='design-recommendation-reference';referenceLabel.hidden=true;
+  const refNotice=el('p','선택한 이미지는 추천 요청 시 PRS와 Codex에 전달돼요.');
+  referenceLabel.append(labelled('기준 레퍼런스',reference),refNotice);
+  methodGroup.append(labelled('설계 방식',mode),referenceLabel);
   const notes=el('textarea');notes.rows=3;notes.maxLength=2000;notes.placeholder='예: 장식은 적고 옷자락 움직임이 자연스러운 디자인';
   const tags=el('input');tags.placeholder='예: 직선 실루엣, 낮은 채도';tags.maxLength=400;
   const count=el('input');count.type='number';count.min='1';count.max='30';count.step='1';count.value='3';count.required=true;
-  section.append(labelled('설계 방식',mode),referenceLabel,refNotice,labelled('요청 사항 (선택)',notes),
+  section.append(methodGroup,labelled('요청 사항 (선택)',notes),
    labelled('태그 (선택, 최대 5개, 쉼표로 구분)',tags),labelled('추천 개수 (1–30)',count));
   const recommend=el('button','추천받기');recommend.type='submit';settings.append(section,recommend);form.append(settings);
   const homeNote=el('p');homeNote.setAttribute('role','status');
@@ -197,7 +200,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   current={dialog,close};
   dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
   mode.addEventListener('change',async()=>{
-   const show=mode.value==='reference';referenceLabel.hidden=refNotice.hidden=!show;reference.required=show;
+   const show=mode.value==='reference';referenceLabel.hidden=!show;reference.required=show;
    if(!show||refs||loadingRef)return;
    loadingRef=true;reference.disabled=true;recommend.disabled=true;homeNote.textContent='기준 레퍼런스를 불러오는 중…';
    try{
