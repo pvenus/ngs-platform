@@ -92,8 +92,8 @@ export function matchesRecommendation(display,selected){
  const available=new Set(facets(display).map(facet=>facet.key));
  const groups=new Map();
  for(const key of selected){
-  if(key.startsWith('tag:')){if(!available.has(key))return false;continue;}
-  const group=key.split(':',2).join(':');
+  // Recommended and other tags are one facet: match any selected tag.
+  const group=key.startsWith('tag:')?'tag':key.split(':',2).join(':');
   if(!groups.has(group))groups.set(group,[]);
   groups.get(group).push(key);
  }

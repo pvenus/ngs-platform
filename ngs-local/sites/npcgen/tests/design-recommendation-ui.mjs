@@ -24,7 +24,10 @@ test('candidate display data never becomes submitted values, locked fields use l
 
 test('filter combines different dimensions, accepts any selected strategy within strategy',()=>{
  assert.equal(matchesRecommendation(display,new Set(['tag:저채도','filter:strategy:stable','filter:strategy:explore','filter:context:달빛'])),true);
- assert.equal(matchesRecommendation(display,new Set(['tag:저채도','tag:비단'])),false);
+ assert.equal(matchesRecommendation(display,new Set(['tag:저채도','tag:비단'])),true);
+ assert.equal(matchesRecommendation(display,new Set(['tag:무광','tag:비단'])),false);
+ assert.equal(matchesRecommendation(display,new Set(['tag:저채도','tag:비단','filter:context:낮'])),false);
+ assert.equal(matchesRecommendation(display,new Set()),true);
  assert.equal(matchesRecommendation(display,new Set(['filter:strategy:explore'])),false);
 });
 
@@ -111,7 +114,10 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   const checkbox=()=>[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].find(node=>node.textContent.includes('저채도')).querySelector('input');checkbox().click();
   check(dlg.querySelectorAll('tr[data-recommendation-id]').length===1,'filter did not constrain display');
   const other=dlg.querySelector('[aria-label="기타 태그"] input');other.click();
-  check(dlg.querySelectorAll('tr[data-recommendation-id]').length===1,'recommended and other filters did not intersect');other.click();
+  check(dlg.querySelectorAll('tr[data-recommendation-id]').length===3,'recommended and other tags did not form a union without duplicates');
+  other.click();
+  const silk=[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].find(node=>node.textContent.includes('비단')).querySelector('input');
+  silk.click();check(dlg.querySelectorAll('tr[data-recommendation-id]').length===3,'two recommended tags did not form a union');silk.click();
   check(all().disabled,'accepted checklist should be disabled');
   checkbox().click();
   dlg.querySelector('[data-recommendation-id="c1"] input').click();
