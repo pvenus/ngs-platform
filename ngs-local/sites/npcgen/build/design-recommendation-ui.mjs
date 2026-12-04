@@ -165,7 +165,10 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    if(busy||!isLive()||(!base&&!form.reportValidity()))return;
    const amount=Number(count.value);if(!Number.isInteger(amount)||amount<1||amount>30){note.textContent='추천 개수를 1~30으로 입력해 주세요.';return;}
    const free=splitTags(tags.value);if(free.length>tagLimit||free.some(tag=>[...tag].length>60)){note.textContent='태그는 최대 5개, 각 60자 이내로 입력해 주세요.';return;}
-   lock(true);note.textContent='추천안을 만드는 중…';
+   const previousFilters=selected;
+   lock(true);
+   batch=null;fields=null;input=null;states.clear();checked.clear();selected=new Set();
+   review.replaceChildren();result.replaceChildren();note.textContent='추천안을 만드는 중…';
    try{
     let nextFields;
     if(!base){
@@ -175,7 +178,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
      const ref=row?await row.load(life.signal):undefined;
      base={requestType:adapter.requestType,formVersion:adapter.formVersion,...(adapter.submissionSchema?{submissionSchema:adapter.submissionSchema}:{}),fields:nextFields,...(ref?{reference:ref}:{})};
     }else nextFields=base.fields;
-    if(rememberParent)await record(rememberParent,parent.candidateId);
+    if(rememberParent)await record(rememberParent,parent.candidateId,previousFilters);
     if(!isLive())return;
     const payload={...base,count:amount,tags:free,instructions:notes.value.trim(),...(parent?{parent}:{})};
     const response=normalizeRecommendationBatch(await request(api+'recommend',post(payload,life.signal)),adapter.formVersion,nextFields,amount,adapter.submissionSchema);
@@ -186,7 +189,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
      }
     }
     if(!isLive())return;
-    batch=response;fields=nextFields;input=base;states.clear();checked.clear();selected=new Set();review.replaceChildren();draw();
+    batch=response;fields=nextFields;input=base;draw();
     note.textContent=amount+'개 추천안을 받았어요.';
    }catch(error){
     if(isLive()){
@@ -196,8 +199,8 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    }finally{if(isLive())lock(false);}
   }
   form.addEventListener('submit',event=>{event.preventDefault();void run();});
-  function record({batchId,candidates},id){
-   const seenCandidateIds=candidates.filter(row=>matchesRecommendation(row.display,selected)).map(row=>row.id);
+  function record({batchId,candidates},id,filters=selected){
+   const seenCandidateIds=candidates.filter(row=>matchesRecommendation(row.display,filters)).map(row=>row.id);
    if(!seenCandidateIds.includes(id))seenCandidateIds.push(id);
    // Learning failure must not re-open a request already accepted by NGS.
    return request(api+'selection',post({batchId,candidateIds:[id],seenCandidateIds},signal)).catch(()=>null);

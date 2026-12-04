@@ -118,3 +118,12 @@ test('ranked tags follow intent order, separate from compact presentation and de
  assert.equal(b.candidates[0].display.filters.purpose,'달빛 잠입');
  assert.equal(b.candidates[0].display.summary,'얇은 비단 직선 옷깃');
 });
+
+test('new proposals explore across directions before refining, without treating references as new',async()=>{
+ const {designDirection}=await import('./codex.mjs');
+ const brief=normalizeRequest({...input,count:3});
+ assert.match(designDirection(brief),/each of 3 genuinely distinct/);
+ assert.match(designDirection({...brief,count:12}),/each of 5 genuinely distinct/);
+ assert.match(designDirection({...brief,reference:{name:'고정 인물'}}),/^REFERENCE MODE/);
+ assert.match(designDirection({...brief,parent:{candidateId:randomUUID()}}),/^REFINE MODE/);
+});

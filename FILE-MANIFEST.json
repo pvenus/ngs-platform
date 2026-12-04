@@ -1261,7 +1261,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 28404,
-      "sha256": "963a0b6390773db22377e27774534db52d9ca1dac3fccc48eb198d8fbd36e7a4"
+      "sha256": "bfb371c7141a842f7ab6de12f04862aaf295d0ca794cfb00b2a03c7cc44a72bd"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 19917,
@@ -1756,8 +1756,8 @@
       "sha256": "89bcf5d36d23281f4dce87a0cab2c1a9fc599737de4bdea536df27a24244e251"
     },
     "design-recommender/codex.mjs": {
-      "bytes": 5327,
-      "sha256": "d01b7427f64bf3f74d098f3be8e2d9ba7bd2dcd817b75bf7cd9154776c0b63d4"
+      "bytes": 6458,
+      "sha256": "571564c059a979050f9c6448769087b037c0f9427e7c3e65b6744026c56f6330"
     },
     "design-recommender/contract.mjs": {
       "bytes": 7363,
@@ -1780,8 +1780,8 @@
       "sha256": "7a85a4726f1e4c25de542bbf43cb0462218a630fd2ef744f8b6bb418a4222cbb"
     },
     "design-recommender/service.test.mjs": {
-      "bytes": 7463,
-      "sha256": "20666d3163b9e515759dced7edc7a57dc28f85c63aa595c5cef0b334e95f3408"
+      "bytes": 8025,
+      "sha256": "6d7b6d12986a19ede3b4c1908bbc6a58aadf103784bedb2eb1562f58264f04b3"
     },
     "design-recommender/style.css": {
       "bytes": 549,
@@ -1792,8 +1792,8 @@
       "sha256": "02f6b1582dce5b89923563fdd31e767ff627a1fc77fee4ff7b6217f8d701f485"
     },
     "ngs-local/sites/npcgen/build/design-recommendation-ui.mjs": {
-      "bytes": 23627,
-      "sha256": "da4b22e692a77ad74601ab177e3ba6cac31963d284b3d81bd897c90704d1d375"
+      "bytes": 23761,
+      "sha256": "e3abd7564ce294a829db58c27706697b95b3ebfff3698560d38c475f0a372e3c"
     },
     "ngs-local/sites/npcgen/build/local-npc-workspace-ui.mjs": {
       "bytes": 84052,
@@ -1804,8 +1804,8 @@
       "sha256": "d030f8836b9c490d97a8bfce6628ba34b59d464a5bdf99a4c452f10af766b212"
     },
     "ngs-local/sites/npcgen/tests/design-recommendation-ui.mjs": {
-      "bytes": 13528,
-      "sha256": "1785c7e23f6eaaa27d4d30f6d68bd46effaf6bef81f0d051dcb710b8e06d363d"
+      "bytes": 14852,
+      "sha256": "fcdab4004f3419a2aaf906b69a154bda22db93cf5da5ade84673aa083ff7524f"
     }
   }
 }
