@@ -8,6 +8,14 @@ function btn(label,action){const node=el('button',label);node.type='button';node
 function option(value,label){const node=el('option',label);node.value=value;return node;}
 function labelled(label,control){const node=el('label',label);node.append(control);return node;}
 const splitTags=value=>[...new Set(value.split(/[,\n]/u).map(tag=>tag.trim()).filter(Boolean))];
+function delay(ms,signal){
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(signal.reason);return;}
+  const stop=()=>{clearTimeout(timer);reject(signal.reason);};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve();},ms);
+  signal.addEventListener('abort',stop,{once:true});
+ });
+}
 function post(body,signal){return {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,trackStatus:false};}
 
 // Canonical request identity and validation still belong to the caller's existing submission adapter.
@@ -137,11 +145,12 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   const recommend=el('button','추천받기');recommend.type='submit';settings.append(section,recommend);form.append(settings);
   const note=el('p');note.setAttribute('role','status');const result=el('section');const review=el('section');
   dialog.append(header,form,note,review,result);owner.append(dialog);
-  let refs=null,loadingRef=false,busy=false,batch=null,fields=null,input=null,selected=new Set();
+  let refs=null,loadingRef=false,busy=false,batch=null,fields=null,input=null,selected=new Set(),runningJob=null;
   const states=new Map(),checked=new Set();
   const materialChange=(row,values)=>fields.some(field=>field.recommendable&&!['name','slug'].includes(field.key)&&
    String(values[field.key]??'').trim()!==String(row.request[field.key]??'').trim());
   function close(){
+   if(runningJob)void request(api+'recommend-cancel',post({jobId:runningJob},signal)).catch(()=>{});
    life.abort();if(dialog.open)dialog.close();dialog.remove();if(current?.dialog===dialog)current=null;
    if(trigger.isConnected)trigger.focus({preventScroll:true});
   }
@@ -168,7 +177,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    const previousFilters=selected;
    lock(true);
    batch=null;fields=null;input=null;states.clear();checked.clear();selected=new Set();
-   review.replaceChildren();result.replaceChildren();note.textContent='추천안을 만드는 중…';
+   review.replaceChildren();result.replaceChildren();note.textContent='태그 조합을 설계하고 추천안을 만드는 중…';
    try{
     let nextFields;
     if(!base){
@@ -181,7 +190,23 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
     if(rememberParent)await record(rememberParent,parent.candidateId,previousFilters);
     if(!isLive())return;
     const payload={...base,count:amount,tags:free,instructions:notes.value.trim(),...(parent?{parent}:{})};
-    const response=normalizeRecommendationBatch(await request(api+'recommend',post(payload,life.signal)),adapter.formVersion,nextFields,amount,adapter.submissionSchema);
+    let remote=await request(api+'recommend',post({...payload,delivery:'job'},life.signal));
+    if(typeof remote?.jobId==='string'){
+     if(!isLive()){
+      void request(api+'recommend-cancel',post({jobId:remote.jobId},signal)).catch(()=>{});return;
+     }
+     runningJob=remote.jobId;
+     while(remote?.jobId===runningJob&&isLive()){
+      const progress=remote.progress;
+      note.textContent=progress?.phase==='draft'
+       ?'2/2 추천안 만드는 중 · '+Number(progress.completed||0)+' / '+amount
+       :'1/2 태그 조합 설계 중…';
+      await delay(1600,life.signal);
+      remote=await request(api+'recommend-progress',post({jobId:runningJob},life.signal));
+     }
+    }
+    if(!isLive())return;
+    const response=normalizeRecommendationBatch(remote,adapter.formVersion,nextFields,amount,adapter.submissionSchema);
     if(!isLive())return;
     if(typeof adapter.prepare==='function'){
      for(const row of response.candidates){
@@ -196,7 +221,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
      note.textContent=typeof error?.message==='string'&&/[가-힣]/u.test(error.message)?error.message:'추천을 받지 못했어요. 추천 서비스와 Codex 연결을 확인해 주세요.';
      void refreshStatus();
     }
-   }finally{if(isLive())lock(false);}
+   }finally{runningJob=null;if(isLive())lock(false);}
   }
   form.addEventListener('submit',event=>{event.preventDefault();void run();});
   function record({batchId,candidates},id,filters=selected){
@@ -256,7 +281,7 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
    }
    const error=el('p');error.setAttribute('role','alert');
    const enter=el('button',editable?'정식 요청 보내기':'기존 접수 다시 확인');enter.type='submit';
-   pane.append(heading,panel,error,enter,btn('검토 닫기',()=>review.replaceChildren()));
+   pane.append(heading,...(typeof row.display.direction==='string'&&row.display.direction?[el('p','디자인 방향: '+row.display.direction)]:[]),panel,error,enter,btn('검토 닫기',()=>review.replaceChildren()));
    pane.addEventListener('submit',event=>{
     event.preventDefault();if(busy||!pane.reportValidity())return;
     try{const changes=editable?{...draft,...recommendationValues(

@@ -3,15 +3,15 @@ import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {randomBytes,timingSafeEqual} from 'node:crypto';
+import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {makeCodex} from './codex.mjs';
 import {makeHistory} from './history.mjs';
-import {normalizeRequest,normalizeOutput,limitString} from './contract.mjs';
+import {normalizeRequest,normalizeOutput,limitString,idRe} from './contract.mjs';
 import {readFile} from 'node:fs/promises';
 
 const here=fileURLToPath(new URL('.',import.meta.url));
 const MAX=4_500_000;
-const cleanErrors=new Set(['INVALID_RECOMMENDATION_REQUEST','INVALID_RECOMMENDATION_FIELD','INVALID_RECOMMENDATION_OPTIONS','INVALID_CURRENT_VALUE','NO_RECOMMENDABLE_FIELDS','INVALID_REFERENCE_IMAGE','INVALID_SELECTION','BODY_TOO_LARGE','INVALID_JSON','INVALID_PREFERENCES','CODEX_RECOMMENDATION_FAILED','CODEX_RECOMMENDATION_INVALID_JSON','INVALID_CODEX_RECOMMENDATION','INVALID_CODEX_FIELD','DUPLICATE_CODEX_RECOMMENDATION','INVALID_CODEX_DISPLAY']);
+const cleanErrors=new Set(['INVALID_RECOMMENDATION_REQUEST','INVALID_RECOMMENDATION_FIELD','INVALID_RECOMMENDATION_OPTIONS','INVALID_CURRENT_VALUE','NO_RECOMMENDABLE_FIELDS','INVALID_REFERENCE_IMAGE','INVALID_SELECTION','BODY_TOO_LARGE','INVALID_JSON','INVALID_PREFERENCES','CODEX_RECOMMENDATION_FAILED','CODEX_PLAN_FAILED','CODEX_DRAFT_FAILED','INVALID_CODEX_PLAN','CODEX_RECOMMENDATION_INVALID_JSON','INVALID_CODEX_RECOMMENDATION','INVALID_CODEX_FIELD','DUPLICATE_CODEX_RECOMMENDATION','INVALID_CODEX_DISPLAY']);
 function jsonBody(req){
  return new Promise((resolve,reject)=>{
   let size=0;
@@ -33,6 +33,26 @@ function equal(a,b){
 export function createDesignService({history,codex,port=5292,clock=Date.now}){
  const auth=randomBytes(32).toString('hex');
  let statusAt=-Infinity,statusPromise,inFlight=false;
+ const jobs=new Map();
+ const codeFor=error=>error==='BODY_TOO_LARGE'?413:error==='DESIGN_SERVICE_ERROR'?500:error.includes('CODEX')?502:400;
+ const errorFor=e=>cleanErrors.has(e?.message)?e.message:'DESIGN_SERVICE_ERROR';
+ function prune(){
+  for(const [id,job] of jobs)if(job.doneAt!==undefined&&clock()-job.doneAt>15*60_000)jobs.delete(id);
+  while(jobs.size>=12){
+   const old=[...jobs].find(([,job])=>job.doneAt!==undefined);
+   if(!old)break;
+   jobs.delete(old[0]);
+  }
+ }
+ async function generate(input,signal,onProgress){
+  const profile=await history.profile(input);
+  signal.throwIfAborted();
+  const result=normalizeOutput(input,await codex.recommend(input,profile,{signal,onProgress}));
+  signal.throwIfAborted();
+  await history.save(input,result);
+  return result;
+ }
+
  const status=(force=false)=>{
   const now=clock();
   if(force||now-statusAt>5000){statusAt=now;statusPromise=Promise.resolve().then(()=>codex.status()).catch(()=>({connected:false,provider:null}));}
@@ -80,21 +100,47 @@ export function createDesignService({history,codex,port=5292,clock=Date.now}){
     await history.clear();return send(200,{cleared:true});
    }
    if(path==='/api/selection')return send(200,await history.select(await jsonBody(req)));
+   if(path==='/api/recommend-progress'||path==='/api/recommend-cancel'){
+    prune();
+    const {jobId}=await jsonBody(req);
+    const job=typeof jobId==='string'&&idRe.test(jobId)?jobs.get(jobId):null;
+    if(!job)return send(404,{error:'RECOMMENDATION_JOB_NOT_FOUND'});
+    if(path==='/api/recommend-cancel'){
+     if(!job.doneAt)job.lifetime.abort();
+     return send(200,{ok:true});
+    }
+    if(job.result)return send(200,job.result);
+    if(job.error)return send(codeFor(job.error),{error:job.error});
+    return send(202,{jobId,progress:job.progress});
+   }
    if(path==='/api/recommend'){
     if(!(await status()).connected)return send(503,{error:'CODEX_NOT_CONNECTED'});
+    const payload=await jsonBody(req);
+    const input=normalizeRequest(payload);
     if(inFlight)return send(409,{error:'RECOMMENDATION_BUSY'});
     inFlight=true;
+    const lifetime=new AbortController();
+    if(payload.delivery==='job'){
+     prune();
+     const jobId=randomUUID(),job={lifetime,progress:{phase:'plan',completed:0,total:input.count}};
+     jobs.set(jobId,job);
+     void generate(input,lifetime.signal,progress=>{job.progress=progress;}).then(result=>{job.result=result;})
+      .catch(error=>{job.error=lifetime.signal.aborted?'RECOMMENDATION_CANCELLED':errorFor(error);})
+      .finally(()=>{job.doneAt=clock();inFlight=false;});
+     return send(202,{jobId,progress:job.progress});
+    }
+    const onClose=()=>{if(!res.writableFinished)lifetime.abort();};
+    res.once('close',onClose);
     try{
-     const input=normalizeRequest(await jsonBody(req)),profile=await history.profile(input);
-     const result=normalizeOutput(input,await codex.recommend(input,profile));
-     await history.save(input,result);
-     return send(200,result);
-    }finally{inFlight=false;}
+     const result=await generate(input,lifetime.signal);
+     if(!res.destroyed)return send(200,result);
+    }finally{res.removeListener('close',onClose);inFlight=false;}
    }
    return send(404,{error:'NOT_FOUND'});
   }catch(e){
-   const error=cleanErrors.has(e?.message)?e.message:'DESIGN_SERVICE_ERROR';
-   return send(error==='BODY_TOO_LARGE'?413:error==='DESIGN_SERVICE_ERROR'?500:error.includes('CODEX')?502:400,{error});
+   if(res.destroyed)return;
+   const error=errorFor(e);
+   return send(codeFor(error),{error});
   }
  });
 }

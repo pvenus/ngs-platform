@@ -47,15 +47,21 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
  const button=text=>[...document.querySelectorAll('dialog button')].find(node=>node.textContent===text);
  const fail=message=>{throw Error(message);};
  const check=(value,message)=>{if(!value)fail(message);};
- const calls=[],sent=[],life=new AbortController();let batch=0,refs=0,hold=false,rejectHeld;
+ const calls=[],sent=[],life=new AbortController();let batch=0,refs=0,hold=false,rejectHeld,queued,polls=0;
  const request=async (url,opts)=>{
   if(url.endsWith('/status'))return {connected:true};
   const body=JSON.parse(opts.body);calls.push({url,body});
   if(url.endsWith('/selection'))return {ok:true};
+  if(url.endsWith('/recommend-progress')){
+   if(++polls===1)return {jobId:'browser-fixture',progress:{phase:'draft',completed:1,total:3}};
+   return queued;
+  }
   if(hold)return new Promise((_,reject)=>{rejectHeld=reject;});
   const candidates=Array.from({length:body.count},(_,i)=>({...seed.candidates[0],id:'c'+i,display:{...seed.candidates[0].display,
     title:'안 '+i,tags:i===0?['저채도','단정']:['비단','단정'],filters:{purpose:'수호자의 단정한 실루엣'}},values:{name:'시안 '+i}}));
-  return {...seed,batchId:'b'+(++batch),candidates};
+  const response={...seed,batchId:'b'+(++batch),candidates};
+  if(batch===1){queued=response;return {jobId:'browser-fixture',progress:{phase:'plan',completed:0,total:body.count}};}
+  return response;
  };
  const plus=document.querySelector('#plus');
  const ui=mountDesignRecommendation(document.querySelector('main'),{before:plus,request,signal:life.signal,adapter:{
@@ -69,7 +75,10 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   ui.button.click();
   const dlg=document.querySelector('dialog');check(dlg?.open,'popup not open');
   check(dlg.querySelector('form div').hidden,'new mode should hide reference');
-  button('추천받기').click();await until(()=>!!button('전체 3건 요청'));
+  button('추천받기').click();
+  await until(()=>dlg.textContent.includes('1/2 태그 조합 설계 중'));
+  await until(()=>dlg.textContent.includes('2/2 추천안 만드는 중'));
+  await until(()=>!!button('전체 3건 요청'));
   check(refs===0,'new mode loaded reference');check(sent.length===0,'unexpected send');
   check(dlg.querySelectorAll('tbody').length===1,'purpose grouping');
   const ranked=[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].map(node=>node.textContent);
@@ -102,7 +111,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   hold=true;
   button('이 안에서 추가 추천').click();
   check(!dlg.querySelector('table')&&!dlg.querySelector('[aria-label="추천 태그"]'),'old table remained before the response');
-  check(dlg.textContent.includes('추천안을 만드는 중'),'loading status missing');
+  check(dlg.textContent.includes('태그 조합을 설계하고 추천안을 만드는 중'),'loading status missing');
   await until(()=>!!rejectHeld);
   const priorSelection=calls.filter(r=>r.url.endsWith('/selection')).at(-1).body;
   check(priorSelection.seenCandidateIds.join(',')==='c0','refinement did not use previous filters');

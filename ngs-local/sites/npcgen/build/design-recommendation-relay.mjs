@@ -4,7 +4,7 @@ const base='/api/design-recommendation/';
 export function recommendationRoute(path,method,search){
  if(search||!path.startsWith(base))return null;
  const name=path.slice(base.length);
- return (name==='status'&&method==='GET'||['recommend','selection'].includes(name)&&method==='POST')?name:null;
+ return (name==='status'&&method==='GET'||['recommend','recommend-progress','recommend-cancel','selection'].includes(name)&&method==='POST')?name:null;
 }
 export async function relayDesignRecommendation(route,body,call=fetch){
  try{
@@ -12,7 +12,7 @@ export async function relayDesignRecommendation(route,body,call=fetch){
    method:body===undefined?'GET':'POST',redirect:'error',
    headers:body===undefined?{}:{'Content-Type':'application/json'},
    body:body===undefined?undefined:JSON.stringify(body),
-   signal:AbortSignal.timeout(route==='recommend'?240_000:3000),
+   signal:AbortSignal.timeout(route==='recommend'?240_000:5000),
   });
   const data=await result.json();
   return {status:result.status,data};

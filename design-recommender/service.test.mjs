@@ -135,3 +135,87 @@ test('model schema requires the exact requested number of candidates',()=>{
  assert.equal(list.minItems,30);
  assert.equal(list.maxItems,30);
 });
+
+test('30 planned tag sets become 30 independent drafts without sending preferences to draft calls',async()=>{
+ const {recommendStaged}=await import('./codex.mjs');
+ const r=normalizeRequest({...input,count:30});
+ const distinct=Array.from({length:30},(_,i)=>['공통 대비','개별 태그 '+(i+1)]);
+ const calls=[];let running=0,peak=0;
+ const result=await recommendStaged(r,{privateMarker:'isolated-taste-signal'},async ({stage,prompt,schema})=>{
+  calls.push(stage);
+  const data=JSON.parse(prompt.split('\n').at(-1));
+  if(stage==='plan'){
+   assert.equal(data.preferences.privateMarker,'isolated-taste-signal');
+   assert.equal(schema.properties.slots.minItems,30);
+   return {preserved:['눈매'],recommendedTags:['공통 대비',...distinct.slice(0,4).map(x=>x[1])],
+    slots:distinct.map((tags,i)=>({purpose:'방향 '+Math.floor(i/3),direction:'설계 '+i,tags,strategy:'explore'}))};
+  }
+  assert.equal(Object.hasOwn(data,'preferences'),false);
+  assert(!prompt.includes('isolated-taste-signal'));
+  assert.equal(data.brief.instructions,input.instructions);
+  assert.deepEqual(data.assigned.tags,distinct[data.assigned.index-1]);
+  assert.equal(data.assigned.direction,'설계 '+(data.assigned.index-1));
+  assert.deepEqual(data.preserved,['눈매']);
+  assert.equal(data.brief.count,1);
+  running++;peak=Math.max(peak,running);
+  await new Promise(r=>setTimeout(r,4-(data.assigned.index%4)));
+  running--;
+  const name='외형 '+data.assigned.index;
+  return {title:name,summary:name,contextTags:['경쾌'],changeTags:[name],values:{appearance:name}};
+ });
+ const out=normalizeOutput(r,result);
+ assert.deepEqual(calls,['plan',...Array(30).fill('draft')]);
+ assert.equal(peak,4);
+ assert.equal(out.candidates.at(-1).display.title,'외형 30');
+ assert.equal(out.candidates.at(-1).display.direction,'설계 29');
+ assert.equal(Object.hasOwn(out.candidates.at(-1).values,'direction'),false);
+ assert.deepEqual(out.candidates.at(-1).display.tags,distinct.at(-1));
+ assert.equal(out.recommendedTags.length,5);
+});
+
+test('a duplicate planning combination starts no drafting processes',async()=>{
+ const {recommendStaged}=await import('./codex.mjs');
+ const r=normalizeRequest(input),slot={purpose:'연출',direction:'겹옷',tags:['저채도','겹옷'],strategy:'stable'};
+ const stages=[];
+ await assert.rejects(recommendStaged(r,{},async ({stage})=>{
+  stages.push(stage);return {slots:[slot,{...slot,direction:'다른 방향',tags:[...slot.tags].reverse()}],preserved:[],recommendedTags:slot.tags};
+ }),/INVALID_CODEX_PLAN/);
+ assert.deepEqual(stages,['plan']);
+});
+
+test('async HTTP job returns both phases and saves only the completed batch',async t=>{
+ const dir=await temp(t),port= 37_000+(process.pid%5000),origin='http://127.0.0.1:'+port;
+ const history=makeHistory(dir);
+ let publishDraft,finish;
+ const draft=new Promise(resolve=>{publishDraft=resolve;});
+ const done=new Promise(resolve=>{finish=resolve;});
+ const s=createDesignService({history,port,codex:{
+  status:async()=>({connected:true}),recommend:async(r,p,{onProgress})=>{
+   await draft;onProgress({phase:'draft',completed:1,total:r.count});
+   await done;return propose();
+  },
+ }});
+ await new Promise((ok,bad)=>s.once('error',bad).listen(port,'127.0.0.1',ok));t.after(()=>s.close());
+ const post=(path,body)=>fetch(origin+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const start=await post('/api/recommend',{...input,delivery:'job'});
+ assert.equal(start.status,202);
+ const {jobId,progress}=await start.json();assert.equal(progress.phase,'plan');
+ assert.equal((await post('/api/recommend',{...input,delivery:'job'})).status,409);
+ assert.equal((await history.dashboard()).batches,0);
+ publishDraft();
+ const intermediate=await post('/api/recommend-progress',{jobId});
+ assert.equal(intermediate.status,202);
+ assert.deepEqual((await intermediate.json()).progress,{phase:'draft',completed:1,total:2});
+ finish();
+ for(let i=0;i<30;i++){
+  const end=await post('/api/recommend-progress',{jobId});
+  if(end.status===200){
+   assert.equal((await end.json()).candidates.length,2);
+   assert.equal((await history.dashboard()).batches,1);
+   return;
+  }
+  assert.equal(end.status,202);
+  await new Promise(r=>setTimeout(r,10));
+ }
+ assert.fail('job did not complete');
+});

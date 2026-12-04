@@ -84,7 +84,8 @@ export function normalizeOutput(r,m){
   const title=limitString(c.title,150),summary=limitString(c.summary,600).replace(/\s+/gu,' ');
   if(!title||!summary)throw Error('INVALID_CODEX_DISPLAY');
   const contextTags=uniqueTags(c.contextTags,12),changeTags=uniqueTags(c.changeTags,12);
-  return {id:randomUUID(),display:{title,summary,tags:uniqueTags(c.tags,maxDisplayTags),filters:{strategy:c.strategy,purpose:limitString(c.purpose,36),context:contextTags,changes:changeTags}},values};
+  const direction=limitString(c.direction,500);
+  return {id:randomUUID(),display:{title,summary,...(direction?{direction}:{}),tags:uniqueTags(c.tags,maxDisplayTags),filters:{strategy:c.strategy,purpose:limitString(c.purpose,36),context:contextTags,changes:changeTags}},values};
  });
  // The model supplies an independent ranked list. Only keep tags that can filter a result.
  const available=new Set(candidates.flatMap(({display})=>display.tags));
