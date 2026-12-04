@@ -476,3 +476,14 @@ test('modern sources publish one paired item and cannot serve or animate origina
  assert.equal(jobs.at(-1).payload.sourceSceneSha256,original);
  assert.equal((await fetch(api+'&image='+original,{headers})).status,404);
 });
+
+test('catalog creation time sorts visible backgrounds even when replica time is zero or newer', async()=>{
+ const {projectBackgrounds}=await import('../build/background-workspace.mjs');
+ const oid=c=>'request.official.'+c.repeat(64), hash=c=>c.repeat(64);
+ const v=(id,variant,sha,title,t,fs=0)=>({schemaVersion:'ngs.background-source-result.v2',parentRequestId:oid(id),officialRequestId:oid(sha),
+  variant,sha256:hash(sha),title,width:2560,height:1440,publishedAtMs:t,modifiedAtMs:fs});
+ const a=[v('a','original','1','새 뒤뜰 · 원본',2000),v('a','spiritual','2','새 뒤뜰 · 영적 시야',2100),v('a','pixel','3','새 뒤뜰 · 픽셀 보정',2200)];
+ const b=[v('b','original','4','이전 마당 · 원본',1000),v('b','spiritual','5','이전 마당 · 영적 시야',3000),v('b','pixel','6','이전 마당 · 픽셀 보정',4000,9000)];
+ const rows=await projectBackgrounds([...b,...a]);
+ assert.deepEqual(rows.map(r=>[r.displayTitle,r.publishedAtMs]),[['새 뒤뜰',2000],['이전 마당',1000]]);
+});

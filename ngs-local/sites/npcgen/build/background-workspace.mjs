@@ -15,7 +15,11 @@ async function readBackgroundCatalog(p){
  return catalog;
 }
 const sourcePath=(sha,catalog,extension)=>root+'/'+sha+(catalog?'/source.':'.')+extension;
-async function record(p,sha,catalog){
+async function readBackgroundCreationOrder(p){
+ const order=await readReplicaObject(p,root+'/meta/order.json',1024*1024);
+ return order?.schemaVersion==='ngs.background-creation-order.v1'&&order.entries&&typeof order.entries==='object'&&!Array.isArray(order.entries)?order.entries:null;
+}
+async function record(p,sha,catalog,creationOrder=null){
  if(catalog&&!Object.hasOwn(catalog.entries,sha))return null;
  const path=sourcePath(sha,catalog,'json');
  let row;
@@ -33,7 +37,9 @@ async function record(p,sha,catalog){
   if(catalog)throw replicaUnavailable();
   return null;
  }
- return {...row,backgroundId:backgroundIdFromRequest(row.parentRequestId??row.officialRequestId),modifiedAtMs:Number.isSafeInteger(meta.modifiedAtMs)?meta.modifiedAtMs:0};
+ const time=catalog&&creationOrder&&Object.hasOwn(creationOrder,sha)?creationOrder[sha]:null;
+ const publishedAtMs=time?.sha256===catalog?.entries[sha]?.sha256&&Number.isSafeInteger(time?.publishedAtMs)&&time.publishedAtMs>0?time.publishedAtMs:0;
+ return {...row,...(publishedAtMs?{publishedAtMs}:{}),backgroundId:backgroundIdFromRequest(row.parentRequestId??row.officialRequestId),modifiedAtMs:Number.isSafeInteger(meta.modifiedAtMs)?meta.modifiedAtMs:0};
 }
 const encode=value=>new TextEncoder().encode(JSON.stringify(value));
 const publicationId=async(id,key)=>'request.official.'+await hashReplicaBytes(encode([id,key]));
@@ -46,6 +52,8 @@ const modernBackground=row=>row?.schemaVersion===backgroundVariantSchema;
 const publicVariant=row=>({sha256:row.sha256,width:row.width,height:row.height});
 export async function projectBackgrounds(rows){
  const sourceRows=rows.filter(modernBackground),families=new Map();
+ const originalTimes=new Map(sourceRows.filter(row=>row.variant==='original'&&row.publishedAtMs)
+  .map(row=>[row.parentRequestId,row.publishedAtMs]));
  for(const row of sourceRows){
   if(!backgroundVariantVisible(row))continue;
   const family=families.get(row.parentRequestId)??{};
@@ -56,7 +64,7 @@ export async function projectBackgrounds(rows){
  for(const {spiritual,pixel} of families.values()){
   if(!spiritual||!pixel)continue;
   const safe=({sourceSha256,...rest})=>rest;
-  modern.push({...safe(pixel),displayTitle:pixel.title.replace(/ · 픽셀 보정$/u,''),
+  modern.push({...safe(pixel),...(originalTimes.has(pixel.parentRequestId)?{publishedAtMs:originalTimes.get(pixel.parentRequestId)}:{}),displayTitle:pixel.title.replace(/ · 픽셀 보정$/u,''),
    variants:{pixel:publicVariant(pixel),spiritual:publicVariant(spiritual)}});
  }
  rows=rows.filter(row=>!modernBackground(row));
@@ -66,10 +74,11 @@ export async function projectBackgrounds(rows){
   const title=row.title.slice(0,-suffix.final.length);
   const original=byRequest.get(await publicationId(row.officialRequestId,'background_cinematic_source'));
   const draft=byRequest.get(await publicationId(row.officialRequestId,'background_pixel_generate'));
-  return {...row,displayTitle:title,cinematic:original?.title===title+suffix.original?original:null,
+  return {...row,...(original?.publishedAtMs?{publishedAtMs:original.publishedAtMs}:{}),displayTitle:title,cinematic:original?.title===title+suffix.original?original:null,
    draftAlias:draft?.title===title+suffix.draft?draft.sha256:null,pixel:row};
  }));
- return [...publicBackgrounds(paired),...modern].sort((a,b)=>b.modifiedAtMs-a.modifiedAtMs||a.title.localeCompare(b.title,'ko')||a.sha256.localeCompare(b.sha256));
+ return [...publicBackgrounds(paired),...modern].sort((a,b)=>(b.publishedAtMs??b.modifiedAtMs??0)-(a.publishedAtMs??a.modifiedAtMs??0)||
+  a.title.localeCompare(b.title,'ko')||a.sha256.localeCompare(b.sha256));
 }
 async function allBackgrounds(p,catalog){
  let ids=catalog?.itemIds;
@@ -78,8 +87,8 @@ async function allBackgrounds(p,catalog){
   if(inventory.length>4096)throw replicaUnavailable();
   ids=inventory.filter(x=>x.kind==='file'&&x.name.endsWith('.json')&&cinematicHash(x.name.slice(0,-5))).map(x=>x.name.slice(0,-5));
  }
- const backgrounds=[];
- for(let i=0;i<ids.length;i+=12)backgrounds.push(...(await Promise.all(ids.slice(i,i+12).map(id=>record(p,id,catalog)))).filter(Boolean));
+ const backgrounds=[],creationOrder=catalog?await readBackgroundCreationOrder(p):null;
+ for(let i=0;i<ids.length;i+=12)backgrounds.push(...(await Promise.all(ids.slice(i,i+12).map(id=>record(p,id,catalog,creationOrder)))).filter(Boolean));
  return backgrounds.sort((a,b)=>b.modifiedAtMs-a.modifiedAtMs||a.title.localeCompare(b.title,'ko')||a.sha256.localeCompare(b.sha256));
 }
 export async function admitBackgroundSceneReference(p,sha){
