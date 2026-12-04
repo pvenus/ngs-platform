@@ -71,9 +71,11 @@ export async function admitPropRequest({openProject,command,actions=[],authorize
    if(await authorize?.(p.projectId,'backgrounds')===false)throw fail('PROJECT_OR_RESOURCE_DENIED',403);
    try{await admitBackgroundSceneReference(project,p.reference.backgroundSha256);}
    catch(error){if(error?.status===404)throw fail('PROP_WORKSPACE_BACKGROUND_STALE',409);throw error;}
-  }else if(p.reference){
-   const reference=await pointer(project,p.reference.propId);
-   if(!reference||reference.revision!==p.reference.revision||reference.sha256!==p.reference.sha256)
+  }
+  const propRef=p.reference?.prop??(p.reference?.propId?p.reference:null);
+  if(propRef){
+   const reference=await pointer(project,propRef.propId);
+   if(!reference||reference.revision!==propRef.revision||reference.sha256!==propRef.sha256)
     throw fail('PROP_WORKSPACE_REFERENCE_STALE',409);
    const existing=await packageFrom(project,reference);
    if(existing.media.detail.bytes>8*1024*1024)throw fail('PROP_WORKSPACE_REFERENCE_UNAVAILABLE',409);

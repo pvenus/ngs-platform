@@ -472,13 +472,14 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const id=action==='generate'?input('예: paper-collar-candle',80):null;
   const motionId=action==='animation'?input('예: candle-flicker',80):null;
   const intent=action==='scale'?null:textarea(action==='animation'?'어떻게 움직이는지 적어 주세요.':'용도, 형태, 상태를 적어 주세요.',action==='animation'?2000:4000);
-  let referenceSelect,referenceOptions;
+  let referenceSelect,referenceOptions,environmentSelect,environmentOptions;
   if(id){
    form.append(field('프랍 폴더 이름',id));
    referenceSelect=node('select');
    const noReference=node('option','레퍼런스 없음');noReference.value='';referenceSelect.append(noReference);
    referenceOptions=new Map();
-   const bgGroup=node('optgroup');bgGroup.label='게시된 배경';
+   environmentOptions=new Map();environmentSelect=node('select');
+   const noEnvironment=node('option','배경 없음');noEnvironment.value='';environmentSelect.append(noEnvironment);
    for(const row of rows){
     if(!row)continue;
     const {propId,revision,sha256}=row,pin={propId,revision,sha256};
@@ -487,8 +488,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     const option=node('option',row.title+' · '+propId+' · v'+revision);option.value=propId;
     referenceSelect.append(option);
    }
-   const note=node('p','프랍은 기존 물체를 바꾸는 기준, 배경은 그 장소에 어울리는 새 물체를 만드는 기준이에요.','meta');
-   form.append(field('레퍼런스 (선택)',referenceSelect),note);
+   const note=node('p','두 레퍼런스를 함께 선택할 수 있어요. 배경은 시점과 빛, 프랍은 형태와 맞물릴 부분의 기준입니다.','meta');
+   form.append(field('레퍼런스 프랍 (선택)',referenceSelect),field('레퍼런스 배경 (선택)',environmentSelect),note);
    const bgLoad=new AbortController();
    modal.addEventListener('close',()=>bgLoad.abort(),{once:true});
    const projectQuery=new URLSearchParams({projectId:'binari'});
@@ -496,8 +497,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     if(bgLoad.signal.aborted||!Array.isArray(backgrounds))return;
     const add=(sha,title)=>{
      const pin={backgroundSha256:sha},key='background:'+sha;
-     if(!validPropGenerateReference(pin)||referenceOptions.has(key))return;
-     referenceOptions.set(key,pin);const option=node('option',title);option.value=key;bgGroup.append(option);
+     if(!validPropGenerateReference(pin)||environmentOptions.has(key))return;
+     environmentOptions.set(key,pin);const option=node('option',title);option.value=key;environmentSelect.append(option);
     };
     for(const row of backgrounds){
      const title=row?.displayTitle??row?.title;
@@ -508,7 +509,6 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
       add(row.variants.spiritual?.sha256,title+' · 영안');
      }else{add(row.cinematic?.sha256,title+' · 원본');add(row.sha256,title);}
     }
-    if(bgGroup.children.length)referenceSelect.append(bgGroup);
    }).catch(()=>{if(!bgLoad.signal.aborted)note.textContent+=' 배경 목록을 불러오지 못했어요.';});
   }
   const useScales=action==='scale'||action==='generate'&&can('scale');
@@ -555,11 +555,11 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     const propId=id?id.value.trim():original.propId;
     const type=propTypes[action],body={propId};
     if(action!=='generate')body.source=original.source;
-    else if(referenceSelect.value){
-     const chosen=referenceOptions.get(referenceSelect.value);
-     if(!chosen)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
-     if(chosen.propId===propId){info.textContent='레퍼런스와 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
-     body.reference=chosen;
+    else {
+     const chosen=referenceOptions.get(referenceSelect.value),environment=environmentOptions.get(environmentSelect.value);
+     if(referenceSelect.value&&!chosen||environmentSelect.value&&!environment)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
+     if(chosen?.propId===propId){info.textContent='레퍼런스와 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
+     if(chosen||environment)body.reference=chosen&&environment?{...environment,prop:chosen}:chosen??environment;
     }
     if(useScales){
      body.scalePercents=scaleBoxes.filter(x=>x.checked).map(x=>Number(x.value));

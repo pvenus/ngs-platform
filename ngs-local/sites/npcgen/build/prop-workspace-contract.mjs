@@ -22,8 +22,11 @@ export const exactPropKeys=(v,keys)=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const text=(v,max)=>typeof v==='string'&&v.isWellFormed()&&v===v.trim()&&v.length>0&&utf8.encode(v).length<=max&&
  !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(v);
 const source=v=>exactPropKeys(v,['revision','sha256'])&&propRevision(v.revision)&&propSha(v.sha256);
-export const validPropGenerateReference=(v,target)=>exactPropKeys(v,['backgroundSha256'])&&propSha(v.backgroundSha256)||exactPropKeys(v,['propId','revision','sha256'])&&
+const validPropReferencePin=(v,target)=>exactPropKeys(v,['propId','revision','sha256'])&&
  propSlug(v.propId)&&v.propId!==target&&source({revision:v.revision,sha256:v.sha256});
+export const validPropGenerateReference=(v,target)=>validPropReferencePin(v,target)||
+ exactPropKeys(v,['backgroundSha256'])&&propSha(v.backgroundSha256)||
+ exactPropKeys(v,['backgroundSha256','prop'])&&propSha(v.backgroundSha256)&&validPropReferencePin(v.prop,target);
 export const propAction=type=>names.find(k=>propTypes[k]===type);
 export function validPropActions(v){
  return Array.isArray(v)&&v.length>0&&v.length<=knownCapabilityNames.length&&v.every((name,i)=>knownCapabilityNames.includes(name)&&v.indexOf(name)===i);
