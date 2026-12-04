@@ -101,12 +101,13 @@ export function layoutTimelineControls(parent,initial,onValid,{signal,onSaveRequ
  parent.append(group);evaluate();
 }
 
-export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit=true,onSaveRequest,autoplay=false,externalClock=false,inspectFrames=false,loop=false}){
+export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit=true,onSaveRequest,autoplay=false,externalClock=false,inspectFrames=false,loop=false,readFrames,transparent=false,artLabel,frameDurationsMs}){
  const d=parent.ownerDocument,make=(tag,text)=>{const e=d.createElement(tag);if(text)e.textContent=text;return e;};
  const fps=manifest.masterFps??MASTER_FPS;
+ const timeline=frameDurationsMs?.reduce((a,ms)=>(a.push(a.at(-1)+ms),a),[0]);
  const stage=make('canvas');stage.width=manifest.width;stage.height=manifest.height;
- stage.style.maxWidth='100%';stage.style.display='block';stage.setAttribute('aria-label','시네마틱 전용 카메라 화면');
- const canvas=stage.getContext('2d',{alpha:false});
+ stage.style.maxWidth='100%';stage.style.display='block';stage.setAttribute('aria-label',artLabel??'시네마틱 전용 카메라 화면');
+ const canvas=stage.getContext('2d',{alpha:transparent});
  const transport=make('div');transport.className='cinematic-player-transport';
  const native=make('input');native.type='range';native.min='1';native.max=String(manifest.frameCount);native.step='1';native.value='1';native.disabled=true;
  native.setAttribute('aria-label','PNG 원본 프레임');
@@ -142,18 +143,19 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
  }
  function paint(masterFrame){
   const frame=Math.min(masterFrame,playback.durationFrames-1);
-  const camera=loop?{source:isShortBackgroundLoop(playback)?frame:backgroundLoopFrame(frame,manifest.frameCount),zoom:1,x:.5,y:.5}:evaluate(frame);const source=frames[camera.source];
+  const camera=timeline?{source:frame,zoom:1,x:.5,y:.5}:loop?{source:isShortBackgroundLoop(playback)?frame:backgroundLoopFrame(frame,manifest.frameCount),zoom:1,x:.5,y:.5}:evaluate(frame);const source=frames[camera.source];
   showingNative=false;setSourceIndex(camera.source);
   const r=cinematicStageRect(stage.width,stage.height,manifest.width,manifest.height,camera);
   presentDecodedFrame(canvas,source,r.left,r.top,r.width,r.height);
   range.value=String(frame);
-  status.textContent=(frame/fps).toFixed(2)+'초 / '+(playback.durationFrames/fps).toFixed(2)+'초';
+  status.textContent=(timeline?timeline[frame]/1000:frame/fps).toFixed(2)+'초 / '+(timeline?timeline.at(-1)/1000:playback.durationFrames/fps).toFixed(2)+'초';
  }
  function advance(now){
   if(signal.aborted)return disable();
   if(started===null)started=now;
   const raw=base+Math.floor((now-started)*fps/1000);
-  const next=loop?raw%playback.durationFrames:raw;
+  const elapsed=timeline?(timeline[base]+now-started)%timeline.at(-1):0;
+  const next=timeline?Math.max(0,timeline.findLastIndex(t=>t<=elapsed)):loop?raw%playback.durationFrames:raw;
   if(next!==tick){tick=Math.min(next,playback.durationFrames-1);paint(tick);}
   if(next>=playback.durationFrames){disable();return;}
   handle=requestAnimationFrame(advance);
@@ -173,7 +175,8 @@ export async function mountCinematicPlayer(parent,{manifest,frameUrl,signal,edit
  }
  signal.addEventListener('abort',disable,{once:true});
  try{
-  frames=await loadDecodedFrames(manifest.frames.map(frame=>frameUrl(frame.index)),{signal});
+  frames=readFrames?await readFrames():await loadDecodedFrames(manifest.frames.map(frame=>frameUrl(frame.index)),{signal});
+  if(frames.length!==manifest.frameCount)throw Error('NGS_FRAME_COUNT');
   signal.throwIfAborted();
  }catch(error){if(!signal.aborted)status.textContent='PNG 프레임을 읽지 못했어요.';throw error;}
  toggle.disabled=false;range.disabled=false;native.disabled=false;paint(0);

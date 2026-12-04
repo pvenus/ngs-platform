@@ -150,7 +150,7 @@ test('only the inline APNG copy loops: checksum valid, original frame bytes and 
  assert.throws(()=>loopingPropPreview(input,3),/PROP_PREVIEW_INVALID/);
 });
 
-test('shared Prop DOM keeps tabs, independently loops and stops previews, and verifies batch requests',async t=>{
+test('shared Prop DOM keeps tabs, shares the media split, switches vision and stops playback, and verifies batch requests',async t=>{
  const {mountPropWorkspace}=await import('../build/prop-workspace-ui.mjs');
  class Element{
   constructor(tag){
@@ -158,6 +158,8 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
    this.styles={};this.style={setProperty:(key,value)=>{this.styles[key]=value;}};
    this.classList={add:(...names)=>{this.className=[this.className,...names].filter(Boolean).join(' ');},remove:(...removed)=>{this.className=(this.className??'').split(' ').filter(x=>x&&!removed.includes(x)).join(' ');},contains:name=>(this.className??'').split(' ').includes(name)};
   }
+  prepend(...children){for(const c of children)c.parentElement=this;this.children.unshift(...children);}
+  getContext(){return {drawImage(){},clearRect(){},getImageData(){},putImageData(){}};}
   append(...children){for(const child of children)child.parentElement=this;this.children.push(...children);}
   replaceChildren(...children){this.children=[];this.append(...children);}
   before(...nodes){const parent=this.parentElement;for(const n of nodes)n.parentElement=parent;parent.children.splice(parent.children.indexOf(this),0,...nodes);}
@@ -314,41 +316,37 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   assert.equal(walk(allGroups[0],x=>x.type==='checkbox').length,0);
   assert.equal(walk(allGroups[1],x=>x.type==='checkbox'&&!x.disabled).length,11);
   document.body.children[0].close();
-  const previewController=new AbortController(),nativeFetch=fetch,fetches=[];
+  const previewController=new AbortController(),fetches=[],frames=[];
+  globalThis.createImageBitmap=async()=>{const out={closed:false,close(){this.closed=true;}};frames.push(out);return out;};
+  globalThis.requestAnimationFrame=()=>1;
+  globalThis.cancelAnimationFrame=()=>{};
   t.mock.method(globalThis,'fetch',async (url,opts)=>{
-   fetches.push({url,opts});return new Response(png(20,20,true));
+   fetches.push({url,opts});return new Response(png(url===second.media.pixel.url?20:40,url===second.media.pixel.url?20:40,true));
   });
   const animated=await mount({propTab:'animation',propAnimation:second.id,signal:previewController.signal});
   const menu=walk(animated.detail,x=>x.attributes['aria-label']==='프랍 애니메이션 목록')[0];
-  const [firstRow,secondRow]=menu.children;
-  assert.deepEqual(menu.children.map(x=>[x.children[1].children[1].textContent,x.children[1].attributes['aria-current']??null]),
-   [['initial',null],['flame-flicker','page']]);
-  assert.match(secondRow.children[1].href,/propTab=animation&propAnimation=flame-flicker/);
-  assert.equal(walk(animated.detail,x=>x.tag==='img').length,0);
+  assert.equal(menu.children.length,2);
+  assert.equal(walk(menu.children[0],n=>n.tag==='a')[0].attributes['aria-current'],undefined);
+  const selectedLink=walk(menu.children[1],n=>n.tag==='a')[0];
+  assert.equal(selectedLink.attributes['aria-current'],'page');
+  assert.match(selectedLink.href,/propTab=animation&propAnimation=flame-flicker/);
+  assert.equal(walk(menu,x=>x.tag==='canvas'||x.tag==='img').length,0);
   assert.equal(walk(animated.detail,x=>x.textContent==='재생성 요청'||x.textContent==='애니메이션 생성 요청').length,0);
-  assert.equal(walk(animated.detail,x=>x.textContent==='선택 삭제 요청')[0].disabled,true);
-  const play=walk(secondRow,x=>x.textContent==='픽셀 재생')[0];await play.click();
-  assert.equal(walk(firstRow,x=>x.tag==='img').length,0);
-  const [preview]=walk(secondRow,x=>x.tag==='img');
-  assert.equal(preview.alt,'불꽃 떨림 픽셀');
-  assert.match(preview.src,/^blob:/);
-  assert.equal(Buffer.from(await (await nativeFetch(preview.src)).arrayBuffer()).readUInt32BE(45),0);
+  const wait=()=>new Promise(resolve=>setImmediate(resolve));
+  await wait();
+  assert.equal(walk(animated.detail,x=>x.tag==='canvas').length,1);
   assert.equal(fetches[0].url,second.media.pixel.url);
   assert.equal(fetches[0].opts.credentials,'same-origin');
-  assert.equal(play.textContent,'픽셀 정지');
-  const nonSelected=walk(firstRow,x=>x.textContent==='디테일 재생')[0];await nonSelected.click();
-  const [detailPreview]=walk(firstRow,x=>x.tag==='img');
-  assert.equal(fetches[1].url,first.media.detail.url);
-  assert.equal(Buffer.from(await (await nativeFetch(detailPreview.src)).arrayBuffer()).readUInt32BE(45),0);
-  await play.click();
-  assert.equal(walk(secondRow,x=>x.tag==='img').length,0);
-  assert.equal(play.textContent,'픽셀 재생');
-  assert.equal(walk(firstRow,x=>x.tag==='img').length,1);
-  await assert.rejects(nativeFetch(preview.src));
-  previewController.abort();
-  assert.equal(walk(firstRow,x=>x.tag==='img').length,0);
-  await assert.rejects(nativeFetch(detailPreview.src));
-  assert.equal(fetches.length,2);
+  const sight=walk(animated.detail,x=>x.textContent==='영안 켜기')[0];
+  await sight.click();
+  assert.equal(sight.textContent,'영안 끄기');
+  assert.equal(sight.attributes['aria-pressed'],'true');
+  assert.equal(fetches[1].url,second.media.detail.url);
+  assert.ok(fetches[0].opts.signal.aborted);
+  const pause=walk(animated.detail,x=>x.textContent==='일시 정지')[0];pause.click();assert.equal(pause.textContent,'재생');
+  await sight.click();assert.equal(fetches[2].url,second.media.pixel.url);
+  assert.equal(walk(animated.detail,x=>x.type==='search'&&x.attributes['aria-label']==='애니메이션 검색').length,1);
+  previewController.abort();assert.ok(fetches[2].opts.signal.aborted);assert.ok(frames.every(x=>x.closed));
 
   const controller=new AbortController();
   let allow=false,releasePending;
@@ -389,11 +387,12 @@ test('shared Prop DOM keeps tabs, independently loops and stops previews, and ve
   controller.abort();assert.equal(calls[0].options.signal.aborted,true);
   const allowed=await mount({propTab:'animation',actions:['generate','regenerate','animation']});
   assert.equal(walk(allowed.detail,x=>x.textContent==='애니메이션 생성 요청').length,1);
-  assert.equal(walk(allowed.detail,x=>x.tag==='img').length,0);
+  assert.equal(walk(allowed.detail,x=>x.tag==='img').length,0);await wait();allowed.controller.abort();
   const empty=await mount({propTab:'animation',propAnimation:'not-published'},[]);
   assert.equal(walk(empty.detail,x=>x.textContent==='게시된 애니메이션이 없습니다.').length,1);
   assert.equal(walk(empty.detail,x=>x.tag==='img').length,0);
  }finally{
+  delete globalThis.createImageBitmap;delete globalThis.requestAnimationFrame;delete globalThis.cancelAnimationFrame;
   if(own)Object.defineProperty(globalThis,'document',own);
   else delete globalThis.document;
   if(stored)Object.defineProperty(globalThis,'sessionStorage',stored);

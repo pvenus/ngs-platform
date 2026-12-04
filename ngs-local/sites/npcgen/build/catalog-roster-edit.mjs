@@ -137,7 +137,7 @@ export function mountCatalogMediaSplit(owner,{title,kind='cinematic-animation'})
 
 /** Standard list shell. Category adapters supply data and authorized actions only. */
 export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchId,searchKey,searchMaxLength=120,paged=true,
- onChange,create,createLabel,refresh,refreshHref,deleteItem,canDelete,modalOwner,confirmDelete=false,deleteMessage}){
+ onChange,create,createLabel,refresh,refreshHref,deleteItem,canDelete,modalOwner,confirmDelete=false,deleteMessage,hideUnavailableEdit=false}){
  if(paged){
   items.classList.add('category-roster-page-items');
   signal?.addEventListener('abort',()=>items.classList.remove('category-roster-page-items'),{once:true});
@@ -152,7 +152,7 @@ export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchI
  const edit=mountCatalogRosterEdit({
   items,tools:actions,deleteTools:destructive,modalOwner,deleteItem,canDelete,confirmDelete,deleteMessage,signal,
  });
- if(!edit){
+ if(!edit&&!hideUnavailableEdit){
   const unavailable=el(items.ownerDocument,'button','prop-control catalog-roster-edit-trigger');
   unavailable.type='button';unavailable.disabled=true;
   styleCategoryEdit(unavailable);
