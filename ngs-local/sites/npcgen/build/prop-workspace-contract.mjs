@@ -42,7 +42,7 @@ export function validPropPayload(type,p){
  }
  const profile=Object.hasOwn(p,'renderProfile');
  return exactPropKeys(p,[...base,'source','motionId','prompt',...(profile?['renderProfile']:[])])&&
-  (!profile||p.propId==='candle-brass-petal-unlit-clean'&&p.renderProfile==='candle-chroma-headroom-v1')&&
+  (!profile||p.renderProfile==='prop-loop-17-v1'||p.propId==='candle-brass-petal-unlit-clean'&&p.renderProfile==='candle-chroma-headroom-v1')&&
   source(p.source)&&propSlug(p.motionId)&&text(p.prompt,2000)&&!/\bembedding:/iu.test(p.prompt);
 }
 export const propPayload=(action,input)=>({...input,schemaVersion:schema[action],projectId:'binari'});

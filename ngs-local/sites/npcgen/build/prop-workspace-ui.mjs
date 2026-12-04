@@ -491,7 +491,11 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    }else form.append(node('p','큰 원본은 그대로 저장하고, 선택한 배율별로 픽셀·시네마틱 배치 이미지를 만듭니다.','meta'));
   }
   if(action==='generate'&&!useScales)form.append(node('p','시네마틱 원본과 1/5 시네마틱·픽셀 배치 이미지가 함께 생성됩니다.','meta'));
-  if(motionId)form.append(field('애니메이션 이름',motionId));
+  const shortLoop=motionId?node('input'):null;
+  if(motionId){
+   shortLoop.type='checkbox';
+   form.append(field('애니메이션 이름',motionId),field('짧은 루프 (16fps · 17프레임)',shortLoop));
+  }
   if(intent)form.append(field(action==='animation'?'움직임 프롬프트':'요청 내용',intent));
   const info=node('p',null,'meta');info.setAttribute('role','status');
   const footer=node('div',null,'prop-actions'),cancel=node('button','닫기','prop-control'),send=node('button','요청 보내기','prop-control prop-primary-control');
@@ -519,7 +523,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
      body.scalePercents=scaleBoxes.filter(x=>x.checked).map(x=>Number(x.value));
      if(!body.scalePercents.length){info.textContent='생성할 배율을 하나 이상 선택해 주세요.';return;}
     }
-    if(action==='animation')Object.assign(body,{motionId:motionId.value.trim(),prompt:intent.value.trim()});
+    if(action==='animation')Object.assign(body,{motionId:motionId.value.trim(),prompt:intent.value.trim(),...(shortLoop.checked?{renderProfile:'prop-loop-17-v1'}:{})});
     else if(action!=='scale'){
      body.intent=intent.value.trim();
      body.motion='still';
