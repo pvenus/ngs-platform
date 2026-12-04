@@ -9,6 +9,7 @@ const node=(tag,text,className)=>{const n=document.createElement(tag);if(text)n.
 const api=fields=>propWorkspacePath+'?'+new URLSearchParams({projectId:'binari',...fields});
 const actionsLabel={generate:'프랍 종합 생성 요청',animation:'애니메이션 생성 요청',scale:'배율 추가 생성 요청'};
 const errors={
+ PROP_WORKSPACE_BACKGROUND_STALE:'선택한 배경이 게시 목록에 없어요. 다른 배경을 선택해 주세요.',
  PROP_WORKSPACE_REFERENCE_STALE:'레퍼런스 프랍이 변경되었거나 삭제됐어요. 페이지를 새로 열어 다시 선택해 주세요.',
  PROP_WORKSPACE_REFERENCE_UNAVAILABLE:'이 프랍의 디테일 이미지는 레퍼런스로 사용할 수 없어요. 다른 프랍을 선택해 주세요.',
  PROP_WORKSPACE_SOURCE_STALE:'게시 버전이 바뀌었습니다. 목록에서 프랍을 다시 열어 주세요.',
@@ -477,6 +478,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    referenceSelect=node('select');
    const noReference=node('option','레퍼런스 없음');noReference.value='';referenceSelect.append(noReference);
    referenceOptions=new Map();
+   const bgGroup=node('optgroup');bgGroup.label='게시된 배경';
    for(const row of rows){
     if(!row)continue;
     const {propId,revision,sha256}=row,pin={propId,revision,sha256};
@@ -485,8 +487,29 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     const option=node('option',row.title+' · '+propId+' · v'+revision);option.value=propId;
     referenceSelect.append(option);
    }
-   form.append(field('레퍼런스 프랍 (선택)',referenceSelect));
-   if(referenceOptions.size)form.append(node('p','선택한 프랍의 디테일 이미지를 기준으로 새 프랍을 만들어요. 유지할 부분과 바꿀 부분을 요청에 적어 주세요.','meta'));
+   const note=node('p','프랍은 기존 물체를 바꾸는 기준, 배경은 그 장소에 어울리는 새 물체를 만드는 기준이에요.','meta');
+   form.append(field('레퍼런스 (선택)',referenceSelect),note);
+   const bgLoad=new AbortController();
+   modal.addEventListener('close',()=>bgLoad.abort(),{once:true});
+   const projectQuery=new URLSearchParams({projectId:'binari'});
+   void Promise.resolve().then(()=>request('/api/background-workspace?'+projectQuery,{signal:bgLoad.signal})).then(({backgrounds})=>{
+    if(bgLoad.signal.aborted||!Array.isArray(backgrounds))return;
+    const add=(sha,title)=>{
+     const pin={backgroundSha256:sha},key='background:'+sha;
+     if(!validPropGenerateReference(pin)||referenceOptions.has(key))return;
+     referenceOptions.set(key,pin);const option=node('option',title);option.value=key;bgGroup.append(option);
+    };
+    for(const row of backgrounds){
+     const title=row?.displayTitle??row?.title;
+     if(typeof title!=='string')continue;
+     if(row.variants){
+      add(row.variants.original?.sha256,title+' · 원본');
+      add(row.variants.pixel?.sha256,title+' · 픽셀');
+      add(row.variants.spiritual?.sha256,title+' · 영안');
+     }else{add(row.cinematic?.sha256,title+' · 원본');add(row.sha256,title);}
+    }
+    if(bgGroup.children.length)referenceSelect.append(bgGroup);
+   }).catch(()=>{if(!bgLoad.signal.aborted)note.textContent+=' 배경 목록을 불러오지 못했어요.';});
   }
   const useScales=action==='scale'||action==='generate'&&can('scale');
   const scaleBoxes=[];

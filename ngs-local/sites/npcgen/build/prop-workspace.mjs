@@ -1,6 +1,7 @@
 /** Folder identity, latest pointer and immutable package; never a generic file browser. */
 import {propWorkspacePath,propSlug,propRevision,propSha,propAction,validPropPayload,validPropAnimationRemove} from './prop-workspace-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,workspaceItemIds} from './workspace-read-storage.mjs';
+import {admitBackgroundSceneReference} from './background-workspace.mjs';
 import {propDesignPin} from './prop-design-pin.mjs';
 import {parsePropPointer,parsePropPackage,propManifestPath,propPointerPath,propAssetPath,propPackageMediaLimit} from './prop-package-contract.mjs';
 
@@ -66,7 +67,11 @@ export async function admitPropRequest({openProject,command,actions=[],authorize
  if(!project)throw unavailable();
  if(k==='generate'){
   if(await pointer(project,p.propId))throw fail('PROP_WORKSPACE_TARGET_EXISTS',409);
-  if(p.reference){
+  if(p.reference?.backgroundSha256){
+   if(await authorize?.(p.projectId,'backgrounds')===false)throw fail('PROJECT_OR_RESOURCE_DENIED',403);
+   try{await admitBackgroundSceneReference(project,p.reference.backgroundSha256);}
+   catch(error){if(error?.status===404)throw fail('PROP_WORKSPACE_BACKGROUND_STALE',409);throw error;}
+  }else if(p.reference){
    const reference=await pointer(project,p.reference.propId);
    if(!reference||reference.revision!==p.reference.revision||reference.sha256!==p.reference.sha256)
     throw fail('PROP_WORKSPACE_REFERENCE_STALE',409);
