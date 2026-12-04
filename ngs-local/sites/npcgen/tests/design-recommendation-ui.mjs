@@ -155,10 +155,15 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   button('추천받기').click();await until(()=>!!button('전체 3건 요청'));
   all().click();check(dlg.querySelectorAll('tbody input:checked').length===3,'new batch checkbox setup');
   button('추천 홈').click();
-  check(!dlg.querySelector('table')&&!button('선택 3건 요청'),'home did not clear the results');
+  const storedTable=dlg.querySelector('table');
+  check(storedTable.closest('section').hidden&&!button('결과보기').hidden,'home did not hide previous results or offer return');
+  button('결과보기').click();
+  check(dlg.querySelector('table')===storedTable&&!storedTable.closest('section').hidden&&
+   dlg.querySelectorAll('tbody input:checked').length===3,'return did not restore previous result or selection');
+  button('추천 홈').click();
   hold=true;rejectHeld=undefined;
   button('추천받기').click();
-  check(!dlg.querySelector('table')&&!button('선택 3건 요청'),'new request retained old table or selection');
+  check(!dlg.querySelector('table')&&!button('선택 3건 요청')&&button('결과보기').hidden,'new request retained old table or selection');
   await until(()=>!!rejectHeld);rejectHeld(Error('새 추천 실패'));
   await until(()=>dlg.textContent.includes('새 추천 실패'));
   hold=false;button('추천 홈').click();

@@ -1261,7 +1261,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 28404,
-      "sha256": "725e122c924b3b91026a6a4a0631c83784be022e1d7b0275393ad70ff0874a13"
+      "sha256": "6f0af400e87cf26ee5249618ed1af9c0c8194cf8e732e4f6fc63503c51655950"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 19917,
@@ -1792,8 +1792,8 @@
       "sha256": "7ad07be5a254408e2aff0544c39153ac973c40d099acdaa0f565befccd569428"
     },
     "ngs-local/sites/npcgen/build/design-recommendation-ui.mjs": {
-      "bytes": 29617,
-      "sha256": "ca18f0c5a8b55927afd1cc98f9f9b5716e22e9caefa7d859710fa64c86510707"
+      "bytes": 30267,
+      "sha256": "c7b2cdf5d69dc875b083352c6f2577ca2d2faa6c6511f8f2d618e6e04cca1179"
     },
     "ngs-local/sites/npcgen/build/local-npc-workspace-ui.mjs": {
       "bytes": 84052,
@@ -1804,8 +1804,8 @@
       "sha256": "d030f8836b9c490d97a8bfce6628ba34b59d464a5bdf99a4c452f10af766b212"
     },
     "ngs-local/sites/npcgen/tests/design-recommendation-ui.mjs": {
-      "bytes": 18637,
-      "sha256": "e1018dd9f86951fb7e956eb89b079239cf1ccdae7280d011f3e2acc1443b8ecd"
+      "bytes": 19018,
+      "sha256": "b78cd9c756b774c5a684ea1fc1caa85b62873df628224e6286aeb339c18b46fb"
     }
   }
 }

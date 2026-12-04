@@ -7,6 +7,7 @@ function el(tag,label){const node=document.createElement(tag);if(label!==undefin
 function btn(label,action){const node=el('button',label);node.type='button';node.addEventListener('click',action);return node;}
 const actionIcons={
  home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',
+ results:'M3 4h18v16H3z M3 9h18 M8 9v11 M3 14h18',
  detail:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
  refine:'M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2z M18 14v6m-3-3h6',
 };
@@ -145,7 +146,8 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   const life=new AbortController();const header=el('header'),headerActions=el('div');
   headerActions.className='design-recommendation-header-actions';
   const home=iconButton('추천 홈','home',showHome);home.hidden=true;
-  headerActions.append(home,btn('닫기',close));header.append(el('h2',title),headerActions);
+  const resultsButton=iconButton('결과보기','results',()=>showResults(true));resultsButton.hidden=true;
+  headerActions.append(home,resultsButton,btn('닫기',close));header.append(el('h2',title),headerActions);
   const form=el('form');form.className='one-stop-intake';
   const settings=el('fieldset');const section=el('section');section.className='one-stop-section one-stop-planning';
   const mode=el('select');mode.append(option('new','신규 설계'));
@@ -159,8 +161,10 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   section.append(labelled('설계 방식',mode),referenceLabel,refNotice,labelled('요청 사항 (선택)',notes),
    labelled('태그 (선택, 최대 5개, 쉼표로 구분)',tags),labelled('추천 개수 (1–30)',count));
   const recommend=el('button','추천받기');recommend.type='submit';settings.append(section,recommend);form.append(settings);
-  const note=el('p');note.setAttribute('role','status');const result=el('section');
-  dialog.append(header,form,note,result);owner.append(dialog);
+  const homeNote=el('p');homeNote.setAttribute('role','status');
+  const note=el('p');note.setAttribute('role','status');note.hidden=true;
+  const result=el('section');result.hidden=true;
+  dialog.append(header,form,homeNote,note,result);owner.append(dialog);
   let refs=null,loadingRef=false,busy=false,batch=null,fields=null,input=null,selected=new Set(),runningJob=null;
   const states=new Map(),checked=new Set();
   let refineDialog=null,reviewDialog=null;
@@ -179,21 +183,29 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   }
   function showHome(){
    if(busy||!isLive())return;
-   clearBatch();form.hidden=false;home.hidden=true;note.textContent='';
+   form.hidden=false;homeNote.hidden=false;home.hidden=true;
+   note.hidden=true;result.hidden=true;resultsButton.hidden=!batch;
    dialog.scrollTop=0;notes.focus({preventScroll:true});
+  }
+  function showResults(restore=false){
+   if(restore&&(busy||!batch))return;
+   form.hidden=true;homeNote.hidden=true;home.hidden=false;
+   note.hidden=false;result.hidden=false;resultsButton.hidden=true;
+   dialog.scrollTop=0;
+   if(restore)home.focus({preventScroll:true});
   }
   current={dialog,close};
   dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
   mode.addEventListener('change',async()=>{
    const show=mode.value==='reference';referenceLabel.hidden=refNotice.hidden=!show;reference.required=show;
    if(!show||refs||loadingRef)return;
-   loadingRef=true;reference.disabled=true;recommend.disabled=true;note.textContent='기준 레퍼런스를 불러오는 중…';
+   loadingRef=true;reference.disabled=true;recommend.disabled=true;homeNote.textContent='기준 레퍼런스를 불러오는 중…';
    try{
     refs=await adapter.loadReferences(life.signal);
     if(!isLive())return;
     for(const row of refs)reference.append(option(row.id,row.label));
-    note.textContent=refs.length?'':'선택 가능한 기준 레퍼런스가 없어요.';
-   }catch{if(isLive())note.textContent='레퍼런스를 불러오지 못했어요. 설계 방식을 다시 선택해 주세요.';}
+    homeNote.textContent=refs.length?'':'선택 가능한 기준 레퍼런스가 없어요.';
+   }catch{if(isLive())homeNote.textContent='레퍼런스를 불러오지 못했어요. 설계 방식을 다시 선택해 주세요.';}
    finally{loadingRef=false;reference.disabled=false;recommend.disabled=false;}
   });
   function closeRefinement(){
@@ -231,13 +243,13 @@ export function mountDesignRecommendation(owner,{before,adapter,request,signal})
   async function run(parent,base,rememberParent,options){
    if(busy||!isLive()||(!parent&&(form.hidden||!form.reportValidity())))return;
    const amount=parent?options.amount:Number(count.value);
-   if(!Number.isInteger(amount)||amount<1||amount>30){note.textContent='추천 개수를 1~30으로 입력해 주세요.';return;}
+   if(!Number.isInteger(amount)||amount<1||amount>30){(parent?note:homeNote).textContent='추천 개수를 1~30으로 입력해 주세요.';return;}
    const free=parent?base.tags:splitTags(tags.value);
-   if(free.length>tagLimit||free.some(tag=>[...tag].length>60)){note.textContent='태그는 최대 5개, 각 60자 이내로 입력해 주세요.';return;}
+   if(free.length>tagLimit||free.some(tag=>[...tag].length>60)){(parent?note:homeNote).textContent='태그는 최대 5개, 각 60자 이내로 입력해 주세요.';return;}
    const initialInstructions=parent?base.instructions:notes.value.trim();
    const instructions=parent&&options.additional?[initialInstructions,'추가 추천 요청: '+options.additional].filter(Boolean).join('\n\n'):initialInstructions;
    const previousFilters=selected;
-   lock(true);clearBatch();form.hidden=true;home.hidden=false;
+   lock(true);clearBatch();showResults();
    note.textContent='태그 조합을 설계하고 추천안을 만드는 중…';
    note.tabIndex=-1;note.focus({preventScroll:true});dialog.scrollTop=0;
    try{
