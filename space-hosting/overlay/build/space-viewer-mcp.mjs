@@ -113,7 +113,7 @@ export async function spaceViewerMcpResponse(request,options){
    if(![3,4,5].includes(a.workspaceProtocol))delete data.puzzleCoreVersion;
    if(a.workspaceProtocol!==5){{delete data.actorEnabled;delete data.storyEnabled;}delete data.storyEnabled;}
    if(![4,5].includes(a.workspaceProtocol)){delete data.motionFolderDeleteEnabled;delete data.uiFolderDeleteEnabled;delete data.titleFolderDeleteEnabled;}
-   if(![2,3,4,5].includes(a.workspaceProtocol)){delete data.backgroundPixelEnabled;delete data.backgroundAnimationEnabled;delete data.audioFullLengthEnabled;delete data.cinematicDeleteEnabled;}
+   if(![2,3,4,5].includes(a.workspaceProtocol)){delete data.backgroundVisionEnabled;delete data.backgroundAnimationEnabled;delete data.audioFullLengthEnabled;delete data.cinematicDeleteEnabled;}
   }
   return rpc(id,{status:result.status,data});
  }

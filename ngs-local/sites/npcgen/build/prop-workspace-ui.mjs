@@ -505,7 +505,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
      if(typeof title!=='string')continue;
      if(row.variants){
       add(row.variants.original?.sha256,title+' · 원본');
-      add(row.variants.pixel?.sha256,title+' · 픽셀');
+      add((row.variants.normal??row.variants.pixel)?.sha256,title+' · 비영안');
       add(row.variants.spiritual?.sha256,title+' · 영안');
      }else{add(row.cinematic?.sha256,title+' · 원본');add(row.sha256,title);}
     }

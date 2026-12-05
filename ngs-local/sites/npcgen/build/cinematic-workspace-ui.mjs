@@ -4,7 +4,7 @@ import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setC
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBackgroundAnimationUpscale,cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
- isBackgroundQhd,backgroundResultSchema,backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
+ isBackgroundQhd,backgroundResultSchema,backgroundPath,backgroundFields,backgroundVisionType,backgroundVisionSchema,validBackgroundVisionRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
  cinematicReferenceCharacterLimit,cinematicReferenceBeatLimit,validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
@@ -151,7 +151,7 @@ function cinematicReferencePicker({request,projectId}){
     const title=row.displayTitle??row.title;
     if(typeof title!=='string')continue;
     if(row.variants){
-     add(row.variants.pixel?.sha256,title+' · 픽셀');add(row.variants.spiritual?.sha256,title+' · 영안');
+     add((row.variants.normal??row.variants.pixel)?.sha256,title+' · 비영안');add(row.variants.spiritual?.sha256,title+' · 영안');
     }else{
      add(row.sha256,title);add(row.cinematic?.sha256,title+' · 시네마틱 원본');
     }
@@ -536,7 +536,7 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  }
 }
 
-export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,pixelEnabled,animationEnabled,animationUpscaleEnabled,deleteItem}){
+export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,visionEnabled,animationEnabled,animationUpscaleEnabled,deleteItem}){
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
  const routeSignal=signal,storageKey='ngs:background-roster:v1:'+projectId,searchKey=storageKey+':query';
  const plainClick=event=>!(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey);
@@ -583,19 +583,19 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   createLabel:caption,onChange:()=>{renderRows();remember();},refresh,confirmDelete:true,
   canDelete:row=>Boolean(row.expected?.sourceRequestId),
   deleteItem,
-  create:pixelEnabled&&submit?()=>action(null,()=>{
+  create:visionEnabled&&submit?()=>action(null,()=>{
    const inputs={},reference=make('select'),examples={title:'예: 의식 전의 한옥 안채',timeOfDay:'예: 해가 진 직후',season:'예: 늦가을',
     mood:'예: 고요하지만 불길한 기운',color:'예: 먹색, 바랜 목재색, 옅은 등불색',
     location:'예: 한옥 안채에서 마당을 바라보는 구도',requirements:'예: 마루와 문턱이 분명하고 가운데에 이동 공간 확보',
     additionalNotes:'예: 바닥에 비친 부드러운 그림자'};
    const generationFields=backgroundFields.flatMap(field=>field[0]==='requirements'?[['requirements','일반 배경 필수 요청 사항',900],['spiritualRequirements','영적 시야 필수 요청 사항',900]]:[field]);
    examples.spiritualRequirements='예: 문틈에 붉은 안개, 일반 배경과 동일한 구도';
-   requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,backgroundPixelType),
-    makePayload:()=>({schemaVersion:backgroundPixelSchema,projectId,...Object.fromEntries(
+   requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,backgroundVisionType),
+    makePayload:()=>({schemaVersion:backgroundVisionSchema,projectId,...Object.fromEntries(
      generationFields.map(([field])=>[field,inputs[field]?.value.trim()??''])),
-     ...(reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:validBackgroundPixelRequest,
+     ...(reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:validBackgroundVisionRequest,
     body(form){
-     form.append(make('p','새 배경은 2560 × 1440 (16:9)로 만들고, 일반 픽셀과 영적 시야 이미지만 화면에 표시해요. 기존 이미지는 바뀌지 않아요.','meta'));
+     form.append(make('p','새 배경은 2560 × 1440 (16:9)로 만들고, 비영안 원본을 먼저 그린 뒤, 그 이미지로 같은 구도의 영안을 만들어요. 기존 이미지는 바뀌지 않아요.','meta'));
      {
       const blank=make('option','참조 없이 생성');blank.value='';reference.append(blank);
       const sources=new Set();
@@ -688,7 +688,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const signal=(detailAbort=new AbortController()).signal;
  notice.textContent='';
  if(!selected){
-  detail.replaceChildren(make('h3','배경 설계'),syncNotice,notice,make('p',pixelEnabled?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
+  detail.replaceChildren(make('h3','배경 설계'),syncNotice,notice,make('p',visionEnabled?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
   return;
  }
  const pages=[['source','배경 이미지'],['animations','애니메이션']];
@@ -711,7 +711,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const section=make('section',null,'npc-tab-panel prop-tab-panel');section.id='background-tab-panel';section.tabIndex=0;
  section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(syncNotice,notice);
  detail.replaceChildren(header,tabs,section);
- const labels={pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
+ const labels={pixel:'비영안 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
  const sight=backgroundSightVariants(selected),variants={pixel:sight.normal,spiritual:sight.spirit};
  const available=Object.entries(variants).filter(([,v])=>v);
  if(active==='source'){

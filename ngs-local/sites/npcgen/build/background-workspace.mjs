@@ -1,4 +1,4 @@
-import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundVariantSchema,backgroundVariantVisible,backgroundAnimationSchema,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
+import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundVariantSchema,backgroundVariantVisible,isBackgroundVisionNormal,backgroundAnimationSchema,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {backgroundIdFromRequest} from './map-contract.mjs';
 import {isShortBackgroundLoop,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicHash,cinematicId} from './cinematic-contract.mjs';
@@ -61,9 +61,17 @@ export async function projectBackgrounds(rows){
   family[row.variant]=row;families.set(row.parentRequestId,family);
  }
  const modern=[];
- for(const {spiritual,pixel} of families.values()){
-  if(!spiritual||!pixel)continue;
+ for(const {spiritual,pixel,original} of families.values()){
+  if(!spiritual)continue;
   const safe=({sourceSha256,...rest})=>rest;
+  if(isBackgroundVisionNormal(original)){
+   if(pixel||spiritual.sourceSha256!==original.sha256||spiritual.width!==original.width||spiritual.height!==original.height||
+     spiritual.title!==original.title.replace(/ · 비영안$/u,' · 영적 시야'))throw replicaUnavailable();
+   modern.push({...safe(original),displayTitle:original.title.replace(/ · 비영안$/u,''),
+    variants:{normal:publicVariant(original),spiritual:publicVariant(spiritual)}});
+   continue;
+  }
+  if(!pixel)continue;
   modern.push({...safe(pixel),...(originalTimes.has(pixel.parentRequestId)?{publishedAtMs:originalTimes.get(pixel.parentRequestId)}:{}),displayTitle:pixel.title.replace(/ · 픽셀 보정$/u,''),
    variants:{pixel:publicVariant(pixel),spiritual:publicVariant(spiritual)}});
  }

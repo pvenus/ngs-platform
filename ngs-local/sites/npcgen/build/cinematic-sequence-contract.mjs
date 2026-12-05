@@ -153,6 +153,13 @@ const bounds=(value,n,multi)=>typeof value==='string'&&value.isWellFormed()&&val
 const validBackgroundDesign=p=>exact(p,['projectId',...backgroundFields.map(x=>x[0])])&&
  p.projectId==='binari'&&backgroundFields.every(([key,,n])=>
   key==='additionalNotes'&&p[key]===''||bounds(p[key],n,key==='requirements'||key==='additionalNotes'));
+export const backgroundVisionType='background.vision.workflow',backgroundVisionSchema='ngs.background-vision-workflow.v1';
+export function validBackgroundVisionRequest(p){
+ if(p?.schemaVersion!==backgroundVisionSchema)return false;
+ const {sourceSceneSha256,spiritualRequirements,schemaVersion,...fields}=p;
+ return bounds(spiritualRequirements,900,true)&&(!Object.hasOwn(p,'sourceSceneSha256')||cinematicHash(sourceSceneSha256))&&
+  typeof p.title==='string'&&[...p.title].length<=105&&validBackgroundDesign(fields);
+}
 export const backgroundPixelType='background.pixel.workflow';
 export const legacyBackgroundPixelSchema='ngs.background-pixel-workflow.v1';
 export const backgroundPixelSchema='ngs.background-pixel-workflow.v2';
@@ -165,7 +172,9 @@ export function validBackgroundPixelRequest(p){
 }
 export const backgroundSourceByteLimit=(width,height)=>isBackgroundQhd(width,height)?backgroundQhdPngLimit:8*1024*1024;
 export const backgroundVariantSchema='ngs.background-source-result.v2';
-export const backgroundVariantVisible=p=>p.schemaVersion!==backgroundVariantSchema||['spiritual','pixel'].includes(p.variant);
+export const isBackgroundVisionNormal=p=>p?.schemaVersion===backgroundVariantSchema&&p.variant==='original'&&
+ typeof p.title==='string'&&p.title.endsWith(' · 비영안');
+export const backgroundVariantVisible=p=>p.schemaVersion!==backgroundVariantSchema||['spiritual','pixel'].includes(p.variant)||isBackgroundVisionNormal(p);
 export function validBackgroundResult(p){
  const fields=['schemaVersion','projectId','officialRequestId','title','sha256','bytes','width','height'];
  const modern=p?.schemaVersion===backgroundVariantSchema;
@@ -192,7 +201,7 @@ export const validBackgroundAnimation=p=>exact(p,['schemaVersion','projectId','b
  (p.schemaVersion===backgroundAnimationSchema||!isShortBackgroundLoop(p.playback));
 export const validBackgroundAnimationGroup=g=>exact(g,['requestId','variant','backgroundSha256'])&&
  cinematicId(g.requestId)&&['cinematic','spiritual','pixel'].includes(g.variant)&&cinematicHash(g.backgroundSha256);
-export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,backgroundAnimationUpscaleType,cinematicSourceGenerateType,backgroundPixelType,backgroundAnimationType,cinematicSequencesRemoveType]);
+export const cinematicNewTypes=Object.freeze([...cinematicNativeTypes,cinematicUpscaleType,backgroundAnimationUpscaleType,cinematicSourceGenerateType,backgroundVisionType,backgroundAnimationType,cinematicSequencesRemoveType]);
 
 export const cinematicCropType='cinematic.source.crop',cinematicCropSchema='ngs.cinematic-source-crop.v1';
 export const validCinematicGeometry=(w,h)=>[w,h].every(n=>Number.isInteger(n)&&n>=1&&n<=4096)&&w*h<=8388608;
