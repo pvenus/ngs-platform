@@ -5,7 +5,7 @@ import {validLayerRequest} from '../build/background-layer-workspace-ui.mjs';
 import {paginateCatalogRoster,searchCatalogRoster} from '../build/catalog-roster-edit.mjs';
 
 const original={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'폐가 진입',
- scene:'젖은 한지와 등불',layers:[{id:'valley',role:'far',direction:'산 능선'},{id:'frame',role:'near',direction:'가까운 바위'}]};
+ scene:'젖은 한지와 등불',layers:[{id:'far',role:'far',direction:'산 능선'},{id:'middle',role:'middle',direction:'숲'},{id:'near',role:'near',direction:'가까운 바위'}]};
 test('creative and revision dialogs emit distinct accepted shape and preserve set ownership',()=>{
  assert.equal(validLayerRequest(original),true);
  assert.equal(validLayerRequest({...original,layers:original.layers.toReversed()}),false);

@@ -474,7 +474,7 @@ test('formal cinematic still relay passes exact catalog pins while rejecting arb
 
 test('Local relay forwards exact layer create/update but rejects spoofed worker children',async()=>{
  const scene={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'폐가 진입',scene:'화풍',
-  layers:[{id:'valley',role:'far',direction:'원경'},{id:'roots',role:'near',direction:'근경'}]};
+  layers:[{id:'far',role:'far',direction:'원경'},{id:'middle',role:'middle',direction:'중경'},{id:'near',role:'near',direction:'근경'}]};
  const entry=(requestType,payload)=>({...makeQueue(),requestType,payload});
  const create=entry('background.layer.workflow',scene),
   update=entry('background.layer.update',{...scene,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'b'.repeat(64),expectedRevision:1}),

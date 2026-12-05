@@ -1,11 +1,10 @@
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
-const roles=['far','middle','near','occluder'];
 const roleLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
 const make=(tag,text,css)=>{const x=document.createElement(tag);if(text)x.textContent=text;if(css)x.className=css;return x;};
 const field=(name,input)=>{const label=make('label',name,'prop-form-field');label.append(input);return label;};
@@ -23,31 +22,23 @@ const queue=(submit,requestType)=>{let last,key;return async payload=>{
 function formFor(owner,{projectId,row,submit,signal,notice}){
  let title,scene,body,controls=[];
  const editing=Boolean(row);
- const seed=row?.layers??[{id:'far',role:'far'},{id:'middle',role:'middle'},{id:'near',role:'near'}];
+ const seed=role=>row?.layers?.find(layer=>layer.role===role)?.direction;
  return requestForm(owner,{caption:editing?'배경 레이어 수정 요청':'배경 레이어 생성 요청',signal,notice,
   send:queue(submit,editing?editType:type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:editing?editSchema:schema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',
-   layers:controls.map(({key,role,direction})=>({id:key.value.trim(),role:role.value,direction:direction.value.trim()})),
+   layers:controls.map(({role,direction})=>({id:role,role,direction:direction.value.trim()})),
    ...(editing?{targetId:row.id,expectedRevision:row.revision}:{})}),
   body(form,changed,dialogSignal){
    const input=(tag,value,max)=>{const x=make(tag);x.maxLength=max;x.value=value??'';x.required=true;return x;};
    title=input('input',row?.title,105);scene=input('textarea',row?.scene,1400);scene.rows=4;
    body=make('div',null,'prop-surface');
-   function add(source={}){
-    if(controls.length>=6)return;
-    const key=input('input',source.id,36),role=make('select'),direction=input('textarea',source.direction,650);
-    key.placeholder='예: pine-bank';direction.rows=2;
-    for(const name of roles){const option=make('option',roleLabel[name]);option.value=name;role.append(option);}
-    role.value=source.role??'near';
-    const section=make('section',null,'prop-surface'),entry={key,role,direction};
-    controls.push(entry);
-    section.append(field('레이어 ID',key),field('깊이 역할',role),field('레이어 요청 사항',direction),
-     action('이 레이어 제거',()=>{controls=controls.filter(x=>x!==entry);section.remove();changed();},dialogSignal));
-    body.append(section);
-   }
-   seed.forEach(add);
-   form.append(make('p','QHD 메인 원본 한 장부터 만든 뒤, 같은 원본에서 레이어별로 한 장씩 제작합니다. 2–6개를 원경부터 배치하세요.','meta'),
-    field('이름',title),field('메인 이미지 요청 사항',scene),body,action('레이어 추가',()=>{add();changed();},dialogSignal));
+   controls=fixedLayerRoles.map(role=>{
+    const direction=input('textarea',seed(role),650);direction.rows=2;
+    body.append(field(roleLabel[role]+' 요청 사항',direction));
+    return {role,direction};
+   });
+   form.append(make('p','정식 요청 한 건으로 QHD 원본 → 원경 → 중경 → 근경 순서로 모두 제작합니다. 사용할 레이어는 맵에서 고릅니다.','meta'),
+    field('이름',title),field('메인 이미지 요청 사항',scene),body);
   }});
 }
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal}){
