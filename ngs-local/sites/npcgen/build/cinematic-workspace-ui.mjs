@@ -49,7 +49,7 @@ function dialog(parent,heading,signal,afterClose){
  return modal;
 }
 
-function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice,modalClass,afterClose}){
+export function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice,modalClass,afterClose}){
  const child=new AbortController();
  const modal=dialog(parent,caption,signal,()=>{child.abort();afterClose?.();}),form=make('form'),info=statusLine();
  if(modalClass)modal.classList.add(modalClass);

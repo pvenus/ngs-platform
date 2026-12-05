@@ -1,3 +1,4 @@
+import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
 import {sixExpansionSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from './portrait-eight-contract.mjs';
@@ -72,6 +73,7 @@ const assets=new Map([
  ...['ui-asset-contract.mjs','ui-workspace-ui.mjs','title-contract.mjs','title-package.mjs','title-workspace-ui.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ...['story-contract.mjs','story-workspace-ui.mjs','actor-contract.mjs','file-update-envelope.mjs','map-contract.mjs','map-workspace-ui.mjs','map-warp.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ...['assembly-scene-graph.mjs','assembly-scene-state.mjs','assembly-spirit-trail.mjs','assembly-spirit-lens.mjs','assembly-offering-bowl.mjs','puzzle-state-runtime.mjs','well-puzzle-demo.mjs','well-assembly-ui.mjs','assembly-contract.mjs','assembly-catalog-ui.mjs','assembly-story-play.mjs','assembly-outro.mjs','assembly-play-preload.mjs','assembly-sprite-layout.mjs','assembly-actor.mjs','assembly-actor-frames.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
+ ['/background-layer-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./background-layer-workspace-ui.mjs',import.meta.url)]],
  ['/background-playback.mjs',['text/javascript; charset=utf-8',new URL('./background-playback.mjs',import.meta.url)]],
  ['/animation-frame-player.mjs',['text/javascript; charset=utf-8',new URL('./animation-frame-player.mjs',import.meta.url)]],
  ['/cinematic-player.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-player.mjs',import.meta.url)]],
@@ -659,6 +661,19 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const result=await assemblyWorkspaceRead({query:url.searchParams,openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     return json(200,result.json);
+   }
+   if(url.pathname==='/api/background-layers'){
+    const session=auth.read(req);
+    if(!session)throw failure('LOCAL_SIGN_IN_REQUIRED',401);
+    if(req.method!=='GET')throw failure('METHOD_NOT_ALLOWED',405);
+    const result=await backgroundLayerWorkspaceRead({query:url.searchParams,openProject,
+     authorize:projectId=>projectPermission(session.principal,projectId,undefined,false)});
+    if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+    res.setHeader('X-NPCGen-Frontend-Context',session.contextId);
+    if(result.json)return json(200,result.json);
+    res.setHeader('Content-Type',result.mime);res.setHeader('Content-Length',String(result.bytes.length));
+    res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
+    return res.end(result.bytes);
    }
    if(workspaceReadRoute(url.pathname)){
     const session=auth.read(req);
