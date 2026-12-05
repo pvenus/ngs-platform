@@ -14,7 +14,9 @@ item ID and requires the current published revision. The official
 `file.delete` workflow checks a single item folder and revision/request pin.
 Local admission never writes catalog files directly. Store and publish are
 separate; an original-only row identifies that the original is saved, not
-that a sheet or the entire request is complete.
+that a sheet or the entire request is complete. If a draft retains its
+original after cancellation or failure, its checked row submits the same
+pinned deletion. The server prevents deletion while the workflow is active.
 
 The standard per-item replica layout is
 `cinematics/assembly-props/{itemId}/source.json` plus content-addressed

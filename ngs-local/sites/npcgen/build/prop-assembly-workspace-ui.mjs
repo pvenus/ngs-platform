@@ -6,9 +6,11 @@ import {requestForm} from './cinematic-workspace-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
-const statusLabels={saving:'원본 저장됨 · 시트 대기',running:'원본 저장됨 · 시트 제작 중',failed:'실패',blocked:'확인 필요',cancelled:'취소됨',published:'게시 완료'};
+const statusLabels={saving:'원본 저장됨 · 시트 게시 전',running:'원본 저장됨 · 시트 제작 중',failed:'실패',blocked:'확인 필요',cancelled:'취소됨',published:'게시 완료'};
 const status=row=>row?.status??'published';
-const deletable=new Set(['published','failed','blocked','cancelled']);
+// A stored original remains "saving" even after failure/cancellation. The
+// authoritative workflow rejects deletion if any bound work is still active.
+const deletable=new Set(['saving','published','failed','blocked','cancelled']);
 const make=(tag,caption,css)=>{const x=document.createElement(tag);if(caption)x.textContent=caption;if(css)x.className=css;return x;};
 const field=(label,input)=>{const x=make('label',label,'prop-form-field');x.append(input);return x;};
 const option=(value,label)=>{const x=make('option',label);x.value=value;return x;};
@@ -57,7 +59,7 @@ export async function mountPropAssemblyWorkspace({items,detail,tools,projectId,i
  const layout=mountCatalogRosterLayout({items,tools,signal,searchId:'prop-assembly-search',searchKey:'ngs.assembly-props.search:'+projectId,
   searchLabel:'조립 프랍 검색',create:submit?()=>add:undefined,createLabel:'조립 프랍 생성 요청',
   deleteItem,canDelete:authorizedDelete,confirmDelete:true,
-  deleteMessage:'선택한 조립 프랍마다 원본과 시트를 함께 삭제하는 정식 요청을 보냅니다.',onChange:renderRows,refresh});
+  deleteMessage:'선택한 조립 프랍마다 원본과 시트를 함께 삭제하는 정식 요청을 보냅니다. 제작이 진행 중인 항목은 작업을 먼저 취소해야 삭제할 수 있습니다.',onChange:renderRows,refresh});
  function renderRows(){
   const words=layout.query.trim().split(/\s+/u).filter(Boolean);
   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['name','kindLabel','statusLabel']),rows);

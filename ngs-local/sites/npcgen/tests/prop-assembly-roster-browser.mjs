@@ -36,6 +36,13 @@ test('common assembly-prop roster supports draft previews, refresh, pagination, 
   check(all('#detail img').length===1,'draft original missing');
   check(one('#detail img').width<=window.innerWidth,'detail overflows');
   check(!all('#detail button').some(b=>b.textContent==='수정 요청'),'draft offered edit');
+  const pencil=one('[aria-label="목록 편집"]');pencil.click();
+  const draftBox=one('#items input[type=checkbox]');
+  check(!draftBox.disabled,'a retained original cannot be selected for stopped-job cleanup');
+  draftBox.click();
+  all('#tools button').find(b=>b.textContent==='선택 삭제 (1)').click();
+  check(one('dialog[open]').textContent.includes('작업을 먼저 취소'),'draft cleanup warning is missing');
+  all('dialog[open] button').find(b=>b.textContent==='취소').click();pencil.click();
   one('[aria-label="다음 페이지"]').click();
   check(all('#items li').length===4,'common pagination missing');
   const search=one('#prop-assembly-search');change(search,'지붕 28');
