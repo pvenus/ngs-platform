@@ -161,3 +161,13 @@ An ownership failure before the executor saves a rollback receipt does **not**
 qualify for the same-SHA rollback-retry path. Preserve the failure receipt,
 resolve the listener collision, and use a freshly attested release through
 the ordinary OPS flow. Do not manufacture a rollback record.
+
+### Native background-history transport update
+
+The source supports only the two pinned native modules from the indexed-audio
+predecessor to the read-only background-history transport in 7d12a7e.
+The package lock, migrations, audio index implementation, authenticated OPS
+route, source archive attestation, storage inode and selector CAS do not
+change. The transition requires no D1 migration. Review the assembler and
+native runner together before provisioning their matching fixed owner copies.
+Do not replace a runtime file in an already deployed or attested release.

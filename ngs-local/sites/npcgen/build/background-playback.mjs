@@ -12,7 +12,7 @@ export function backgroundSightVariants(row){
   return typeof value?.sha256==='string'&&/^[a-f0-9]{64}$/u.test(value.sha256)&&value.sha256!==row?.original?.sha256&&
    Number.isSafeInteger(value.width)&&value.width>0&&Number.isSafeInteger(value.height)&&value.height>0?value:null;
  };
- return {normal:variant('pixel'),spirit:variant('spiritual')};
+ return {normal:variant('normal')??variant('pixel'),spirit:variant('spiritual')};
 }
 export function createSpiritBlend(seconds=backgroundTransitionSeconds){
  let value=0,target=0,initial=0,elapsed=0,duration=0;

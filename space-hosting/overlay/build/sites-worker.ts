@@ -111,7 +111,7 @@ export default {
       cinematicEnabled:released.cinematicEnabled,
       cinematicSequenceEnabled:released.cinematicSequenceEnabled,
       cinematicPlaybackEnabled:released.cinematicPlaybackEnabled,
-      backgroundGenerationEnabled:released.backgroundPixelEnabled,
+      backgroundGenerationEnabled:released.backgroundVisionEnabled,
       cinematicSourceEnabled:released.cinematicSourceEnabled,
       cinematicSceneDeleteEnabled:released.cinematicDeleteEnabled,
       cinematicRemoveEnabled:released.cinematicRemoveEnabled,

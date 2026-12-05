@@ -15,7 +15,7 @@ export const backgroundIdFromRequest=v=>officialId(v)?'background.'+v.slice(-64)
 const usableBackgroundImage=image=>typeof image?.sha256==='string'&&/^[a-f0-9]{64}$/.test(image.sha256)&&image.width>0&&image.height>0;
 export function mapBackgroundArt(asset,pin=asset?.sha256){
  const modern=asset!=null&&Object.hasOwn(asset,'variants');
- const pixel=modern?asset.variants?.pixel:asset?.pixel;
+ const pixel=modern?(asset.variants?.normal??asset.variants?.pixel):asset?.pixel;
  const spiritual=modern?asset.variants?.spiritual:asset?.cinematic;
  const pinned=[asset,pixel,spiritual,...(modern?[asset.variants?.original]:[])].find(image=>image?.sha256===pin&&usableBackgroundImage(image));
  if(!pinned)return null;

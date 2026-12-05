@@ -1,4 +1,4 @@
-import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundVariantSchema,backgroundVariantVisible,backgroundAnimationSchema,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
+import {cinematicSequencePrefix,cinematicArchivePath,validCinematicArchive,validCinematicSequenceResult,validBackgroundResult,backgroundVariantSchema,backgroundVariantVisible,isBackgroundVisionNormal,backgroundAnimationSchema,splitBackgroundAnimationSchema,backgroundSourceByteLimit,isBackgroundQhd,cinematicFolderCatalogPath,validCinematicFolderCatalog,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {backgroundIdFromRequest} from './map-contract.mjs';
 import {isShortBackgroundLoop,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicHash,cinematicId} from './cinematic-contract.mjs';
@@ -61,9 +61,17 @@ export async function projectBackgrounds(rows){
   family[row.variant]=row;families.set(row.parentRequestId,family);
  }
  const modern=[];
- for(const {spiritual,pixel} of families.values()){
-  if(!spiritual||!pixel)continue;
+ for(const {spiritual,pixel,original} of families.values()){
+  if(!spiritual)continue;
   const safe=({sourceSha256,...rest})=>rest;
+  if(isBackgroundVisionNormal(original)){
+   if(pixel||spiritual.sourceSha256!==original.sha256||spiritual.width!==original.width||spiritual.height!==original.height||
+     spiritual.title!==original.title.replace(/ · 비영안$/u,' · 영적 시야'))throw replicaUnavailable();
+   modern.push({...safe(original),displayTitle:original.title.replace(/ · 비영안$/u,''),
+    variants:{normal:publicVariant(original),spiritual:publicVariant(spiritual)}});
+   continue;
+  }
+  if(!pixel)continue;
   modern.push({...safe(pixel),...(originalTimes.has(pixel.parentRequestId)?{publishedAtMs:originalTimes.get(pixel.parentRequestId)}:{}),displayTitle:pixel.title.replace(/ · 픽셀 보정$/u,''),
    variants:{pixel:publicVariant(pixel),spiritual:publicVariant(spiritual)}});
  }
@@ -111,6 +119,17 @@ export async function admitBackgroundReferences(p,payload){
  const catalog=await readBackgroundCatalog(p);
  const row=await record(p,payload.backgroundSha256,catalog);
  if(!row||row.title.endsWith(suffix.draft))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+ if(payload.schemaVersion===splitBackgroundAnimationSchema){
+  const refs=Object.entries(payload.references);
+  const [variant,sha]=refs[0]??[];
+  const normal=modernBackground(row)&&row.variant==='original'&&row.title.endsWith(' · 비영안');
+  if(!normal||!isBackgroundQhd(row.width,row.height)||refs.length!==1)throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+  if(variant==='normal'&&sha===row.sha256)return;
+  const linked=variant==='spiritual'?await record(p,sha,catalog):null;
+  if(!modernBackground(linked)||linked.parentRequestId!==row.parentRequestId||linked.sourceSha256!==row.sha256||linked.variant!=='spiritual'||
+     !isBackgroundQhd(linked.width,linked.height))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);
+  return;
+ }
  if(payload.schemaVersion===backgroundAnimationSchema){
   const qhd=isShortBackgroundLoop(payload.playback);
   if(!modernBackground(row)||!backgroundVariantVisible(row)||qhd&&!isBackgroundQhd(row.width,row.height))throw failure('BACKGROUND_REFERENCE_NOT_FOUND',404);

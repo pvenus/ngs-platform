@@ -131,6 +131,26 @@ class AssemblyTests(unittest.TestCase):
             self.assemble()
         self.assertEqual(self.calls, 0)
 
+    def test_exact_background_history_transition_keeps_all_other_startup_inputs_pinned(self):
+        from unittest.mock import patch
+        core = (self.repo / "ngs-local" / a.AUDIO_CORE).read_bytes()
+        (self.old / a.AUDIO_CORE).write_bytes(core)
+        self.files[a.AUDIO_CORE.as_posix()] = core
+        changed = {}
+        for f in a.BACKGROUND_HISTORY_CHANGED:
+            original = self.files[f.as_posix()]
+            candidate = original + b"\n// fixture transition\n"
+            self.files[f.as_posix()] = candidate
+            changed[f] = (a.digest(original), a.digest(candidate))
+        with patch.object(a, "BACKGROUND_HISTORY_CHANGED", changed):
+            self.assertTrue(a.startup_compatible(self.old, self.files))
+            for f in (*changed, a.AUDIO_CORE, a.STARTUP[-2], a.AUDIO_SQL):
+                key = f.as_posix()
+                value = self.files[key]
+                self.files[key] = value + b"\n"
+                self.assertFalse(a.startup_compatible(self.old, self.files))
+                self.files[key] = value
+
     def test_candidate_cannot_change_native_schema(self):
         self.files["dev/0015_replica_sync_progress.sql"] += b"\n-- changed startup\n"
         with self.assertRaisesRegex(a.AssemblyError, "RUNTIME_CHANGE_OUTSIDE_SCOPE"):
