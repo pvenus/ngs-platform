@@ -73,3 +73,16 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal(queued.length,1);
  assert.deepEqual(queued[0].payload,original);
 });
+
+test('only exact PDS readiness opens the deployed Local layer actions',async()=>{
+ const {readLocalBackgroundLayerCapabilities}=await import('../build/local-project-page-server.mjs');
+ const good={capability:'workflow.background-layer-write.v1',createEnabled:true,updateEnabled:false};
+ const read=v=>readLocalBackgroundLayerCapabilities(async url=>{
+  assert.equal(url,'http://127.0.0.1:8030/v1/background-layers/ownership/workflow/readiness');
+  return Response.json(v);
+ });
+ assert.deepEqual(await read(good),{createEnabled:true,updateEnabled:false});
+ assert.deepEqual(await read({...good,capability:'other'}),{createEnabled:false,updateEnabled:false});
+ assert.deepEqual(await read({...good,createEnabled:'true',updateEnabled:1}),{createEnabled:false,updateEnabled:false});
+ assert.deepEqual(await readLocalBackgroundLayerCapabilities(async()=>new Response(null,{status:404})),{createEnabled:false,updateEnabled:false});
+});

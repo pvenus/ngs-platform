@@ -1,5 +1,5 @@
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
-const base='background-layer-sets',catalogPath=base+'/meta/content.json';
+const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 const setId=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v);
 const key=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,35}$/u.test(v);

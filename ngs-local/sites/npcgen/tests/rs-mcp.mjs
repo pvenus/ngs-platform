@@ -471,3 +471,24 @@ test('formal cinematic still relay passes exact catalog pins while rejecting arb
  },callRS:async(name,args)=>{assert.equal(name,submit);assert.equal(args.requestType,requestType);assert.deepEqual(args.payload,payload);return receipt(valid);}});
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
+
+test('Local relay forwards exact layer create/update but rejects spoofed worker children',async()=>{
+ const scene={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'폐가 진입',scene:'화풍',
+  layers:[{id:'valley',role:'far',direction:'원경'},{id:'roots',role:'near',direction:'근경'}]};
+ const entry=(requestType,payload)=>({...makeQueue(),requestType,payload});
+ const create=entry('background.layer.workflow',scene),
+  update=entry('background.layer.update',{...scene,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'b'.repeat(64),expectedRevision:1}),
+  bad=entry('background.layer.image',scene),wrong=entry('background.layer.update',scene);
+ const byKey=new Map([create,update].map(x=>[x.idempotencyKey,x]));
+ const posted=[];
+ const consumer=createRSQueueConsumer({
+  callRS:async(name,args)=>{
+   assert.equal(name,submit);assert.equal(args.sourceId,'local');const row=byKey.get(args.idempotencyKey);
+   assert.equal(row.requestType,args.requestType);assert.deepEqual(row.payload,args.payload);posted.push(row);
+   return receipt(row);
+  },
+  callNGS:async(name,args)=>name===list?{requests:[create,update,bad,wrong]}:{queueId:args.queueId,status:'acknowledged'},
+ });
+ assert.deepEqual(await consumer.pollOnce(),{seen:4,acknowledged:2,unresolved:0,rejected:2,deferred:0});
+ assert.deepEqual(posted,[create,update]);
+});
