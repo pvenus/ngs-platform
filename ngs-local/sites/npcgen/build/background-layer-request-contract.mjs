@@ -1,6 +1,7 @@
 export const backgroundLayerCreateType='background.layer.workflow', backgroundLayerCreateSchema='ngs.background-layer-workflow.v1';
 export const backgroundLayerUpdateType='background.layer.update', backgroundLayerUpdateSchema='ngs.background-layer-update.v1';
 export const backgroundLayerTypes=Object.freeze([backgroundLayerCreateType,backgroundLayerUpdateType]);
+export const layerAspectRatios=Object.freeze(['2:1','3:1','4:1']);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
 export const groupedLayerRole=(group,i)=>group==='far'?(i===0?'far':'middle'):'near';
 export const referencePin=row=>row?.reference??(row?.assets?.[0]?.role==='original'?{
@@ -17,6 +18,7 @@ export function validLayerRequest(v){
  const keys=creating?['schemaVersion','projectId','title','scene','layers']:[
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
  if(grouped)keys.push('depthGroup','reference');
+ if(Object.hasOwn(v??{},'aspectRatio')){if(!grouped||!layerAspectRatios.includes(v.aspectRatio))return false;keys.push('aspectRatio');}
  if(!v||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k))||v.projectId!=='binari'||
    (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||
    !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!['far','near'].includes(v.depthGroup)||!validLayerPin(v.reference)||

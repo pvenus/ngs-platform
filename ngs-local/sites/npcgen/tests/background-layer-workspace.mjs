@@ -132,7 +132,7 @@ test('full-resolution layer previews are constrained to the detail panel',()=>{
 
 test('near and far group counts vary independently but require a published reference pin',()=>{
  const reference={bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)};
- const one={...original,depthGroup:'near',reference,layers:[{id:'near-01',role:'near',direction:'가장자리'}]};
+ const one={...original,depthGroup:'near',reference,aspectRatio:'3:1',layers:[{id:'near-01',role:'near',direction:'가장자리'}]};
  const far={...original,depthGroup:'far',reference,layers:Array.from({length:5},(_,i)=>({
   id:'far-0'+(i+1),role:i===0?'far':'middle',direction:'먼 곳'}))};
  assert.equal(validLayerRequest(one),true);
@@ -140,4 +140,5 @@ test('near and far group counts vary independently but require a published refer
  assert.equal(validLayerRequest({...far,reference:null}),false);
  assert.equal(validLayerRequest({...far,depthGroup:'near'}),false);
  assert.equal(validLayerRequest({...one,layers:[]}),false);
+ assert.equal(validLayerRequest({...one,aspectRatio:'16:9'}),false);
 });

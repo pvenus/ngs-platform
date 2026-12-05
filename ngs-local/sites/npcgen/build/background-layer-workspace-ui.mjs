@@ -1,4 +1,4 @@
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
@@ -20,7 +20,7 @@ const queue=(submit,requestType)=>{let last,key;return async payload=>{
  if(!isQueuedRequest(response,result))throw Error('BACKGROUND_LAYER_QUEUE_UNCONFIRMED');
 };};
 function formFor(owner,{projectId,row,rows,submit,signal,notice}){
- let title,scene,group,count,picker,controls=[];
+ let title,scene,group,count,picker,aspectRatio,controls=[];
  const editing=Boolean(row);
  const refs=rows.filter(r=>!r.depthGroup).map(row=>({row,pin:referencePin(row)})).filter(v=>validLayerPin(v.pin));
  const label={far:'원경 그룹',near:'근경 그룹'};
@@ -28,7 +28,7 @@ function formFor(owner,{projectId,row,rows,submit,signal,notice}){
   send:queue(submit,editing?editType:type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:editing?editSchema:schema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',
    layers:controls.map(({id,role,direction})=>({id,role,direction:direction.value.trim()})),
-   ...(group?.value?{depthGroup:group.value,reference:refs[Number(picker?.value)]?.pin??null}:{}),
+   ...(group?.value?{depthGroup:group.value,reference:refs[Number(picker?.value)]?.pin??null,aspectRatio:aspectRatio.value}:{}),
    ...(editing?{targetId:row.id,expectedRevision:row.revision}:{})}),
   body(form,changed,dialogSignal){
    const input=(tag,value,max)=>{const x=make(tag);x.maxLength=max;x.value=value??'';x.required=true;return x;};
@@ -39,20 +39,23 @@ function formFor(owner,{projectId,row,rows,submit,signal,notice}){
    picker=make('select');refs.forEach((x,i)=>picker.append(option(String(i),x.row.title)));
    if(row&&validLayerPin(row.reference)){const i=refs.findIndex(x=>JSON.stringify(x.pin)===JSON.stringify(row.reference));if(i>=0)picker.value=String(i);}
    count=make('select');for(let i=1;i<=6;i++)count.append(option(String(i),i+'장'));count.value=String(row?.layers.length??3);
-   const sourceField=field('같은 구도 원본',picker),countField=field('레이어 장수',count);
+   aspectRatio=make('select');for(const ratio of layerAspectRatios)aspectRatio.append(option(ratio,ratio));
+   aspectRatio.value=row?.aspectRatio??(group.value==='near'?'3:1':'2:1');
+   const sourceField=field('같은 구도 원본',picker),countField=field('레이어 장수',count),ratioField=field('가로세로비',aspectRatio);
    const body=make('div',null,'prop-surface'),old=new Map(row?.layers.map(l=>[l.id,l.direction])??[]);
    const rebuild=()=>{
     for(const x of controls)old.set(x.id,x.direction.value);
-    sourceField.hidden=countField.hidden=!group.value;
+    sourceField.hidden=countField.hidden=ratioField.hidden=!group.value;
     const spec=group.value?Array.from({length:Number(count.value)},(_,i)=>({id:group.value+'-0'+(i+1),role:groupedLayerRole(group.value,i),label:label[group.value]+' '+(i+1)})):
      fixedLayerRoles.map(role=>({id:role,role,label:roleLabel[role]}));
     body.replaceChildren();
     controls=spec.map(x=>{const direction=input('textarea',old.get(x.id),650);direction.rows=2;body.append(field(x.label+' 요청 사항',direction));return {...x,direction};});
    };
-   for(const control of [group,count])control.addEventListener('change',()=>{rebuild();changed();},{signal:dialogSignal});
+   group.addEventListener('change',()=>{aspectRatio.value=group.value==='near'?'3:1':'2:1';rebuild();changed();},{signal:dialogSignal});
+   count.addEventListener('change',()=>{rebuild();changed();},{signal:dialogSignal});
    rebuild();
    form.append(make('p','원경과 근경을 따로 요청하고 같은 구도 원본을 참조할 수 있습니다. 새 배경 레이어는 요청한 장수만큼 순서대로 제작합니다.','meta'),
-    field('이름',title),field('구성',group),sourceField,countField,field('장면 요청 사항',scene),body);
+    field('이름',title),field('구성',group),sourceField,countField,ratioField,field('장면 요청 사항',scene),body);
   }});
 }
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal}){
@@ -81,7 +84,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   for(const asset of media){
    if(!hash(asset?.sha256))continue;
    const figure=make('figure',null,'prop-surface background-layer-preview'),picture=make('img');
-   picture.alt=row.depthGroup?(asset.role==='original'?'참고 원본':(row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))):
+   picture.alt=row.depthGroup?(asset.role==='original'?'참고 원본':(row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))+(row.aspectRatio?' · '+row.aspectRatio:'')):
     (roleLabel[asset.role]??'메인 원본');
    picture.loading='lazy';picture.src=listUrl+'&'+new URLSearchParams({assetSha256:asset.sha256});
    figure.append(make('figcaption',picture.alt),picture);detail.append(figure);
