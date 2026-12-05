@@ -121,3 +121,11 @@ test('layer folder discovery uses common per-item scopes and syncs index after s
  assert.deepEqual(orderSyncScopes(catalogSyncScopes([marker,id],[],{catalogScopes:3})),[id,marker]);
  assert.deepEqual(catalogSyncScopes([marker,id],[],{catalogScopes:2}),[]);
 });
+
+test('full-resolution layer previews are constrained to the detail panel',()=>{
+ const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../build/local-project-page.css',import.meta.url),'utf8');
+ assert.match(ui,/prop-surface background-layer-preview/);
+ assert.match(css,/\.background-layer-preview\{[^}]*width:100%;max-width:100%;min-width:0;margin:12px 0;overflow:hidden/);
+ assert.match(css,/\.background-layer-preview>img\{[^}]*width:100%;max-width:100%;height:auto;max-height:58vh;object-fit:contain/);
+});

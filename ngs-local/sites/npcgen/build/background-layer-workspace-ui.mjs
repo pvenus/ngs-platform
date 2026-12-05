@@ -66,7 +66,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   const media=Array.isArray(row.assets)?row.assets:[];
   for(const asset of media){
    if(!hash(asset?.sha256))continue;
-   const figure=make('figure',null,'prop-surface'),picture=make('img');
+   const figure=make('figure',null,'prop-surface background-layer-preview'),picture=make('img');
    picture.alt=roleLabel[asset.role]??'메인 원본';
    picture.loading='lazy';picture.src=listUrl+'&'+new URLSearchParams({assetSha256:asset.sha256});
    figure.append(make('figcaption',picture.alt),picture);detail.append(figure);

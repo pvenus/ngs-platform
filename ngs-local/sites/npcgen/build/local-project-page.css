@@ -330,6 +330,9 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .prop-detail .prop-tab-panel,.prop-detail .prop-surface,.prop-detail .prop-animation-player{margin:0}
 .prop-request-status:empty{display:none}
 .prop-surface{min-width:0;padding:10px 12px 12px;border:1px solid var(--border);border-radius:9px;background:#fcfbf5}
+.background-layer-preview{box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:12px 0;overflow:hidden}
+.background-layer-preview>img{display:block;width:100%;max-width:100%;height:auto;max-height:58vh;object-fit:contain}
+.background-layer-preview>figcaption{margin-bottom:6px}
 .prop-detail .prop-interaction{margin-top:12px}
 .prop-panel-heading,.prop-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .prop-control{padding:6px 11px;min-height:35px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--primary);font:inherit;font-size:.83rem;cursor:pointer}
