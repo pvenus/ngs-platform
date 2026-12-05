@@ -34,6 +34,11 @@ SCHEMA_INPUTS = (ENTRY, ENTRY.with_name("local-miniflare-runtime.mjs"),
 AUDIO_SQL = SCHEMA_INPUTS[-2]
 AUDIO_CORE = ENTRY.with_name("audio-result-index.mjs")
 AUDIO_OPT_IN = "audio-separation-enable.json"
+# Exact read-only background history bridge. No schema or dependency change.
+BACKGROUND_HISTORY_CHANGED = {
+    ENTRY.with_name("local-miniflare-runtime.mjs"): ('95e18083073c40b52090b969034b4a018dfba0959afcbd29b42e92ab2bcab944', 'b4e2e8a3a2a2edd1d459f024a50ff090519fa1758abf9d86a9c149f272245c75'),
+    ENTRY.with_name("local-miniflare-worker.mjs"): ('be0a551b301320d33e33557e349078a04a06ae4e401eacefa6b59a0abb862bb5', '7eb63a56eeae277f2709706059012a9ca2bf2907f880179dd48d5c6f9c934aae'),
+}
 AUDIO_CHANGED = {
     SCHEMA_INPUTS[1]: ("ee6ecfd6d0b8686e8bb84d5173af7bf0c1ae6b7ae02c5bd5b08c66fc2a0b51e5",
                        "95e18083073c40b52090b969034b4a018dfba0959afcbd29b42e92ab2bcab944"),
@@ -276,13 +281,19 @@ def file_digest(path):
 
 
 def audio_upgrade(old, release):
-    """Recognize the single reviewed migration pair, not arbitrary startup drift."""
+    """Return True only when the exact audio transition needs D1 migration."""
     watched = set(SCHEMA_INPUTS)
     pairs = {path: (file_digest(old / path), file_digest(release / path)) for path in watched}
     require(all(None not in pairs[path] for path in SCHEMA_INPUTS if path != AUDIO_SQL),
             "STORAGE_STARTUP_INPUTS_CHANGED")
     changes = {path: pair for path, pair in pairs.items() if pair[0] != pair[1]}
     if not changes:
+        return False
+    if changes == BACKGROUND_HISTORY_CHANGED:
+        require(pairs[AUDIO_SQL][0] == "6894df8c2f93faad885dee1d4155b2268fd318fd1a412b07e43cfc8efaa23ef3"
+                and file_digest(old / AUDIO_CORE) == file_digest(release / AUDIO_CORE)
+                == "9d3e7ed28465aab5945dbaee049072d9acb02962c433ea75d91144e2b01800ac",
+                "STORAGE_STARTUP_INPUTS_CHANGED")
         return False
     changes[AUDIO_CORE] = (file_digest(old / AUDIO_CORE), file_digest(release / AUDIO_CORE))
     require(changes == AUDIO_CHANGED
