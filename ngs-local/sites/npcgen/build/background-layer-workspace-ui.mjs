@@ -1,4 +1,4 @@
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
@@ -19,26 +19,40 @@ const queue=(submit,requestType)=>{let last,key;return async payload=>{
  const response=await submit({requestType,idempotencyKey:key,payload}),result=await response.json();
  if(!isQueuedRequest(response,result))throw Error('BACKGROUND_LAYER_QUEUE_UNCONFIRMED');
 };};
-function formFor(owner,{projectId,row,submit,signal,notice}){
- let title,scene,body,controls=[];
+function formFor(owner,{projectId,row,rows,submit,signal,notice}){
+ let title,scene,group,count,picker,controls=[];
  const editing=Boolean(row);
- const seed=role=>row?.layers?.find(layer=>layer.role===role)?.direction;
+ const refs=rows.filter(r=>!r.depthGroup).map(row=>({row,pin:referencePin(row)})).filter(v=>validLayerPin(v.pin));
+ const label={far:'원경 그룹',near:'근경 그룹'};
  return requestForm(owner,{caption:editing?'배경 레이어 수정 요청':'배경 레이어 생성 요청',signal,notice,
   send:queue(submit,editing?editType:type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:editing?editSchema:schema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',
-   layers:controls.map(({role,direction})=>({id:role,role,direction:direction.value.trim()})),
+   layers:controls.map(({id,role,direction})=>({id,role,direction:direction.value.trim()})),
+   ...(group?.value?{depthGroup:group.value,reference:refs[Number(picker?.value)]?.pin??null}:{}),
    ...(editing?{targetId:row.id,expectedRevision:row.revision}:{})}),
   body(form,changed,dialogSignal){
    const input=(tag,value,max)=>{const x=make(tag);x.maxLength=max;x.value=value??'';x.required=true;return x;};
+   const option=(value,label)=>{const o=make('option',label);o.value=value;return o;};
    title=input('input',row?.title,105);scene=input('textarea',row?.scene,1400);scene.rows=4;
-   body=make('div',null,'prop-surface');
-   controls=fixedLayerRoles.map(role=>{
-    const direction=input('textarea',seed(role),650);direction.rows=2;
-    body.append(field(roleLabel[role]+' 요청 사항',direction));
-    return {role,direction};
-   });
-   form.append(make('p','정식 요청 한 건으로 QHD 원본 → 원경 → 중경 → 근경 순서로 모두 제작합니다. 사용할 레이어는 맵에서 고릅니다.','meta'),
-    field('이름',title),field('메인 이미지 요청 사항',scene),body);
+   group=make('select');group.append(option('','구도 원본 포함'),option('far','원경 그룹'),option('near','근경 그룹'));
+   group.value=row?.depthGroup??'';group.disabled=editing;
+   picker=make('select');refs.forEach((x,i)=>picker.append(option(String(i),x.row.title)));
+   if(row&&validLayerPin(row.reference)){const i=refs.findIndex(x=>JSON.stringify(x.pin)===JSON.stringify(row.reference));if(i>=0)picker.value=String(i);}
+   count=make('select');for(let i=1;i<=6;i++)count.append(option(String(i),i+'장'));count.value=String(row?.layers.length??3);
+   const sourceField=field('같은 구도 원본',picker),countField=field('레이어 장수',count);
+   const body=make('div',null,'prop-surface'),old=new Map(row?.layers.map(l=>[l.id,l.direction])??[]);
+   const rebuild=()=>{
+    for(const x of controls)old.set(x.id,x.direction.value);
+    sourceField.hidden=countField.hidden=!group.value;
+    const spec=group.value?Array.from({length:Number(count.value)},(_,i)=>({id:group.value+'-0'+(i+1),role:groupedLayerRole(group.value,i),label:label[group.value]+' '+(i+1)})):
+     fixedLayerRoles.map(role=>({id:role,role,label:roleLabel[role]}));
+    body.replaceChildren();
+    controls=spec.map(x=>{const direction=input('textarea',old.get(x.id),650);direction.rows=2;body.append(field(x.label+' 요청 사항',direction));return {...x,direction};});
+   };
+   for(const control of [group,count])control.addEventListener('change',()=>{rebuild();changed();},{signal:dialogSignal});
+   rebuild();
+   form.append(make('p','원경과 근경을 따로 요청하고 같은 구도 원본을 참조할 수 있습니다. 새 배경 레이어는 요청한 장수만큼 순서대로 제작합니다.','meta'),
+    field('이름',title),field('구성',group),sourceField,countField,field('장면 요청 사항',scene),body);
   }});
 }
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal}){
@@ -46,7 +60,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
  let rows=[],selected=item,ready=false,editReady=false,refreshing;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
- const add=action('',()=>{if(ready&&submit)formFor(detail,{projectId,submit,signal,notice});},signal);
+ const add=action('',()=>{if(ready&&submit)formFor(detail,{projectId,rows,submit,signal,notice});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
@@ -62,12 +76,13 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   detail.replaceChildren(make('h3',row?.title??'배경 레이어'),notice);
   if(!row){detail.append(make('p','메인 원본과 깊이별 레이어를 한 세트로 관리합니다.','meta'));return;}
   if(editReady&&submit&&Number.isSafeInteger(row.revision)&&Array.isArray(row.layers))
-   detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,submit,signal,notice}),signal));
+   detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,rows,submit,signal,notice}),signal));
   const media=Array.isArray(row.assets)?row.assets:[];
   for(const asset of media){
    if(!hash(asset?.sha256))continue;
    const figure=make('figure',null,'prop-surface background-layer-preview'),picture=make('img');
-   picture.alt=roleLabel[asset.role]??'메인 원본';
+   picture.alt=row.depthGroup?(asset.role==='original'?'참고 원본':(row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))):
+    (roleLabel[asset.role]??'메인 원본');
    picture.loading='lazy';picture.src=listUrl+'&'+new URLSearchParams({assetSha256:asset.sha256});
    figure.append(make('figcaption',picture.alt),picture);detail.append(figure);
   }

@@ -11,7 +11,7 @@ const roles=new Set(['original','far','middle','near','occluder']);
 function validSet(s) {
  return setId(s?.id)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
-  typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=2&&s.layers.length<=6&&
+  typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.depthGroup?1:2)&&s.layers.length<=6&&
   s.layers.every(l=>key(l?.id)&&roles.has(l.role)&&l.role!=='original'&&typeof l.direction==='string')&&
   new Set(s.layers.map(l=>l.id)).size===s.layers.length&&
   Array.isArray(s.assets)&&s.assets.length===s.layers.length+1&&s.assets.every((a,i)=>

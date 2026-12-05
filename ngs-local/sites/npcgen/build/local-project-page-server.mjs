@@ -1,4 +1,4 @@
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -431,12 +431,21 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
       throw failure('NGS_BACKGROUND_LAYER_PAYLOAD_INVALID',400);
      const caps=await layerCapabilities();
      if(!caps[creating?'createEnabled':'updateEnabled'])throw failure('BACKGROUND_LAYER_WORKFLOW_UNAVAILABLE',404);
-     if(!creating){
+     if(command.payload.reference||!creating){
       const current=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:command.payload.projectId}),
        openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
-      const target=current.json.sets.find(row=>row.id===command.payload.targetId);
-      if(!target)throw failure('BACKGROUND_LAYER_UPDATE_TARGET_NOT_FOUND',404);
-      if(target.revision!==command.payload.expectedRevision)throw failure('BACKGROUND_LAYER_REVISION_CONFLICT',409);
+      if(command.payload.reference){
+       const wanted=command.payload.reference;
+       const source=current.json.sets.find(row=>row.id===wanted.bundleId);
+       const known=referencePin(source);
+       if(!known||known.bundleId!==wanted.bundleId||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
+        throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
+      }
+      if(!creating){
+       const target=current.json.sets.find(row=>row.id===command.payload.targetId);
+       if(!target)throw failure('BACKGROUND_LAYER_UPDATE_TARGET_NOT_FOUND',404);
+       if(target.revision!==command.payload.expectedRevision)throw failure('BACKGROUND_LAYER_REVISION_CONFLICT',409);
+      }
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
