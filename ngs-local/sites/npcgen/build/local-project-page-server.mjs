@@ -1,3 +1,4 @@
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -73,6 +74,7 @@ const assets=new Map([
  ...['ui-asset-contract.mjs','ui-workspace-ui.mjs','title-contract.mjs','title-package.mjs','title-workspace-ui.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ...['story-contract.mjs','story-workspace-ui.mjs','actor-contract.mjs','file-update-envelope.mjs','map-contract.mjs','map-workspace-ui.mjs','map-warp.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
  ...['assembly-scene-graph.mjs','assembly-scene-state.mjs','assembly-spirit-trail.mjs','assembly-spirit-lens.mjs','assembly-offering-bowl.mjs','puzzle-state-runtime.mjs','well-puzzle-demo.mjs','well-assembly-ui.mjs','assembly-contract.mjs','assembly-catalog-ui.mjs','assembly-story-play.mjs','assembly-outro.mjs','assembly-play-preload.mjs','assembly-sprite-layout.mjs','assembly-actor.mjs','assembly-actor-frames.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
+ ['/background-layer-request-contract.mjs',['text/javascript; charset=utf-8',new URL('./background-layer-request-contract.mjs',import.meta.url)]],
  ['/background-layer-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./background-layer-workspace-ui.mjs',import.meta.url)]],
  ['/background-playback.mjs',['text/javascript; charset=utf-8',new URL('./background-playback.mjs',import.meta.url)]],
  ['/animation-frame-player.mjs',['text/javascript; charset=utf-8',new URL('./animation-frame-player.mjs',import.meta.url)]],
@@ -231,13 +233,19 @@ export function configuration(env=process.env,{platform=process.platform,entryPo
   audioWorkspaceEnabled:released.audioFullLengthEnabled,audioSeparationEnabled:released.audioSeparationEnabled,poseSelectionV2Enabled:released.poseSelectionV2Enabled,npcBasicPortraitEnabled:released.npcBasicPortraitEnabled,npcScopedPortraitEnabled:false,brandMarkPath:env.NGS_BRAND_MARK_PATH,localPuzzleMediaRoot:env.NGS_LOCAL_PUZZLE_MEDIA_ROOT??macPuzzleDefault(platform,entryPoint)};
 }
 
-export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot}){
+export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,readBackgroundLayerCapabilities,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot}){
  const projects=approvedProjectReads();
  const object=objectReplica?localObjectReplicaViews(objectReplica):null;
  if(!object)prepareFreshParent(root);
  const projectCatalog=object?.catalog??createLocalProjectFolders({root});
  const openProject=object?.openProject??(id=>openLocalWorkspaceProject(root,id));
  const backgroundRead=stableBackgroundReplicaRead(objectReplica);
+ const layerCapabilities=async()=>{
+  if(!queue||typeof readBackgroundLayerCapabilities!=='function')return {createEnabled:false,updateEnabled:false};
+  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true};}
+  catch{return {createEnabled:false,updateEnabled:false};}
+ };
+
  const readWorkspace=(pathname,query,authorize,mediaCache)=>dispatchWorkspaceRead({pathname,query,openProject,authorize,mediaCache,backgroundRead});
  // Preserve the established browser paths, but only the separate receiver
  // may mutate content. Discovery, list, icon and workspace use local files.
@@ -406,7 +414,22 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(command.requestType===titleType&&!validTitleGenerate(command.payload))throw failure('NGS_TITLE_GENERATE_PAYLOAD_INVALID',400);
     if(command.requestType===titleType&&!await fileUpdateReady())throw failure('TITLE_WORKFLOW_UNAVAILABLE',404);
     if(command.requestType.startsWith('ui.asset.')&&(!Object.hasOwn(uiSchemas,command.requestType)||!validUiRequest(command.requestType,command.payload)))throw failure('NGS_UI_PAYLOAD_INVALID',400);
-    if(command.requestType.startsWith('background.')&&!Object.hasOwn(cinematicReads,command.requestType))
+    if(backgroundLayerTypes.includes(command.requestType)){
+     const creating=command.requestType===backgroundLayerCreateType;
+     if(command.payload.schemaVersion!==(creating?backgroundLayerCreateSchema:backgroundLayerUpdateSchema)||!validLayerRequest(command.payload))
+      throw failure('NGS_BACKGROUND_LAYER_PAYLOAD_INVALID',400);
+     const caps=await layerCapabilities();
+     if(!caps[creating?'createEnabled':'updateEnabled'])throw failure('BACKGROUND_LAYER_WORKFLOW_UNAVAILABLE',404);
+     if(!creating){
+      const current=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:command.payload.projectId}),
+       openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
+      const target=current.json.sets.find(row=>row.id===command.payload.targetId);
+      if(!target)throw failure('BACKGROUND_LAYER_UPDATE_TARGET_NOT_FOUND',404);
+      if(target.revision!==command.payload.expectedRevision)throw failure('BACKGROUND_LAYER_REVISION_CONFLICT',409);
+     }
+     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+    }
+    if(command.requestType.startsWith('background.')&&!Object.hasOwn(cinematicReads,command.requestType)&&!backgroundLayerTypes.includes(command.requestType))
      throw failure('NGS_BACKGROUND_REQUEST_TYPE_INVALID',400);
     if(command.requestType===backgroundAnimationType&&Object.keys(command.payload.references??{}).length!==1)
      throw failure('NGS_CINEMATIC_PAYLOAD_INVALID',400);
@@ -666,7 +689,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const session=auth.read(req);
     if(!session)throw failure('LOCAL_SIGN_IN_REQUIRED',401);
     if(req.method!=='GET')throw failure('METHOD_NOT_ALLOWED',405);
-    const result=await backgroundLayerWorkspaceRead({query:url.searchParams,openProject,
+    const result=await backgroundLayerWorkspaceRead({query:url.searchParams,openProject,capabilities:layerCapabilities,
      authorize:projectId=>projectPermission(session.principal,projectId,undefined,false)});
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     res.setHeader('X-NPCGen-Frontend-Context',session.contextId);

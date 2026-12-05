@@ -1,3 +1,5 @@
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest} from './background-layer-request-contract.mjs';
+export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -5,32 +7,10 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
 const roles=['far','middle','near','occluder'];
 const roleLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
-const type='background.layer.workflow',schema='ngs.background-layer-workflow.v1';
-const editType='background.layer.update',editSchema='ngs.background-layer-update.v1';
 const make=(tag,text,css)=>{const x=document.createElement(tag);if(text)x.textContent=text;if(css)x.className=css;return x;};
 const field=(name,input)=>{const label=make('label',name,'prop-form-field');label.append(input);return label;};
 const action=(text,fn,signal)=>{const b=make('button',text,'prop-control');b.type='button';b.addEventListener('click',fn,{signal});return b;};
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
-const id=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v);
-const layerId=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,35}$/u.test(v)&&v!=='original';
-const text=(v,n)=>typeof v==='string'&&v===v.trim()&&v.isWellFormed()&&[...v].length>=1&&[...v].length<=n&&!/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(v);
-export function validLayerRequest(v){
- const creating=v?.schemaVersion===schema;
- const keys=creating?['schemaVersion','projectId','title','scene','layers']:
-  ['schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
- if(!v||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k))||v.projectId!=='binari'||
-   (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||
-   !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||v.layers.length<2||v.layers.length>6)return false;
- let prior=-1;
- const seen=new Set();
- for(const layer of v.layers){
-  if(!layer||!layerId(layer.id)||!text(layer.direction,650)||seen.has(layer.id))return false;
-  const index=roles.indexOf(layer.role);
-  if(index<0||index<prior)return false;
-  prior=index;seen.add(layer.id);
- }
- return true;
-}
 const indexUrl='/api/background-layers';
 const rowsOf=value=>Array.isArray(value?.sets)?value.sets.filter(row=>id(row?.id)&&text(row.title,105)).sort((a,b)=>
  Number(b.publishedAt||0)-Number(a.publishedAt||0)||a.id.localeCompare(b.id)):null;
@@ -109,7 +89,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
     rows=next;if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;ready=value.createEnabled===true;editReady=value.updateEnabled===true;
-    notice.textContent='';
+    notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성·수정 요청은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;
     ready=editReady=false;

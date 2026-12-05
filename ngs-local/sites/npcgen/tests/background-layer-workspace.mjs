@@ -39,3 +39,37 @@ test('catalog reads enforce project access and do not claim create/update readin
  await assert.rejects(backgroundLayerWorkspaceRead({...opts,authorize(){throw Error('permission denied')}}),/permission denied/);
  await assert.rejects(backgroundLayerWorkspaceRead({...opts,query:new URLSearchParams({projectId:'binari',assetSha256:'a'.repeat(64)})}),/ASSET_NOT_FOUND/);
 });
+
+test('Local real HTTP surface rejects before readiness, then queues one distinct valid generation',async t=>{
+ const {createLocalProjectPageServer}=await import('../build/local-project-page-server.mjs');
+ const {mkdtempSync,mkdirSync,writeFileSync,realpathSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-layer-route-'));
+ t.after(()=>rmSync(parent,{force:true,recursive:true}));
+ const root=join(parent,'projects');
+ mkdirSync(join(root,'binari'),{recursive:true,mode:0o700});
+ writeFileSync(join(root,'binari','project.json'),'{"name":"비나리"}',{mode:0o600});
+ let ready=false;const queued=[];
+ const server=createLocalProjectPageServer({root,requestQueue:{enqueue(cmd){queued.push(cmd);return {status:'queued'};}},
+  readBackgroundLayerCapabilities:async()=>({createEnabled:ready,updateEnabled:ready})});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const list=origin+'/api/background-layers?projectId=binari';
+ assert.equal((await fetch(list)).status,401);
+ const boot=await fetch(origin+'/__npcgen_session'),cookie=boot.headers.get('set-cookie').split(';')[0];
+ const {csrfToken,contextId}=await boot.json();
+ const post=(requestType,payload)=>fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
+   'x-npcgen-csrf':csrfToken,'x-npcgen-frontend-context':contextId},
+   body:JSON.stringify({requestType,payload,idempotencyKey:'layer-pilot-fixture'})});
+ assert.equal((await post('background.layer.workflow',original)).status,404);
+ assert.deepEqual(queued,[]);
+ ready=true;
+ assert.deepEqual(await (await fetch(list,{headers:{cookie}})).json(),{sets:[],createEnabled:true,updateEnabled:true});
+ assert.equal((await post('background.layer.unknown',original)).status,400);
+ assert.equal((await post('background.layer.update',original)).status,400);
+ assert.equal((await post('background.layer.update',{...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'1'.repeat(64),expectedRevision:1})).status,404);
+ assert.equal((await post('background.layer.workflow',original)).status,202);
+ assert.equal(queued.length,1);
+ assert.deepEqual(queued[0].payload,original);
+});
