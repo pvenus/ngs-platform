@@ -26,10 +26,24 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
  const p=await openProject(projectId);
  if(!p)throw replicaUnavailable();
  const catalog=await readReplicaObject(p,catalogPath,1024*1024);
- if(catalog!==null&&(catalog.schemaVersion!=='ngs.background-layer-catalog.v1'||!Array.isArray(catalog.sets)||
-  catalog.sets.length>512||!catalog.sets.every(validSet)||new Set(catalog.sets.map(s=>s.id)).size!==catalog.sets.length))
-  throw replicaUnavailable();
- const sets=catalog?.sets??[];
+ const sets=[];
+ if(catalog!==null){
+  const {schemaVersion,itemIds,entries}=catalog;
+  if(schemaVersion!=='ngs.background-layer-folder-catalog.v1'||!Array.isArray(itemIds)||itemIds.length>512||
+   new Set(itemIds).size!==itemIds.length||!entries||typeof entries!=='object'||Array.isArray(entries)||
+   Object.keys(entries).length!==itemIds.length||itemIds.some(id=>!setId(id)||!Object.hasOwn(entries,id)||!digest(entries[id]?.sha256)))
+   throw replicaUnavailable();
+  for(let i=0;i<itemIds.length;i+=8){
+   sets.push(...await Promise.all(itemIds.slice(i,i+8).map(async id=>{
+    const data=await p.readBytes(base+'/'+id+'/source.json',64*1024);
+    if(!(data instanceof Uint8Array)||data.length>64*1024||await hashReplicaBytes(data)!==entries[id].sha256)throw replicaUnavailable();
+    let set;
+    try{set=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{throw replicaUnavailable();}
+    if(!validSet(set)||set.id!==id)throw replicaUnavailable();
+    return set;
+   })));
+  }
+ }
  if(asset!==null){
   const owner=sets.find(s=>s.assets.some(a=>a.sha256===asset)),row=owner?.assets.find(a=>a.sha256===asset);
   if(!row)throw invalid('BACKGROUND_LAYER_ASSET_NOT_FOUND',404);

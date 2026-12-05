@@ -86,3 +86,38 @@ test('only exact PDS readiness opens the deployed Local layer actions',async()=>
  assert.deepEqual(await read({...good,createEnabled:'true',updateEnabled:1}),{createEnabled:false,updateEnabled:false});
  assert.deepEqual(await readLocalBackgroundLayerCapabilities(async()=>new Response(null,{status:404})),{createEnabled:false,updateEnabled:false});
 });
+
+test('folder roster reads stable per-set source, verifies its catalog pin, and serves only member images',async()=>{
+ const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
+ const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
+ const b='cinematics/background-layer-sets', id='background.layers.'+'f'.repeat(64), paths=new Map();
+ const json=v=>new TextEncoder().encode(JSON.stringify(v));
+ const raw=Buffer.alloc(80,3),sha256=await hashReplicaBytes(raw);
+ const source={id,title:original.title,scene:original.scene,revision:1,publishedAt:1,layers:original.layers,
+  assets:[{id:'original',role:'original',sha256,bytes:raw.length},...original.layers.map((l,i)=>({id:l.id,role:l.role,sha256:String(i+1).repeat(64),bytes:80}))]};
+ const save=async row=>{
+  const data=json(row);paths.set(b+'/'+id+'/source.json',data);
+  paths.set(b+'/meta/content.json',json({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[id],entries:{[id]:{sha256:await hashReplicaBytes(data)}}}));
+ };
+ await save(source);paths.set(b+'/'+id+'/'+sha256+'.png',raw);
+ const read=asset=>backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:'binari',...(asset?{assetSha256:asset}:{})}),
+  openProject:async()=>({readBytes:async path=>paths.get(path)??null}),authorize(){}});
+ assert.deepEqual((await read()).json.sets,[source]);
+ assert.deepEqual((await read(sha256)).bytes,raw);
+ const updated={...source,title:'같은 폴더 수정',revision:2};
+ paths.set(b+'/'+id+'/source.json',json(updated));
+ await assert.rejects(read(),/REPLICA_UNAVAILABLE/); // newer local child with stale catalog.
+ await save(updated);
+ assert.deepEqual((await read()).json.sets,[updated]);
+ await assert.rejects(read('e'.repeat(64)),/ASSET_NOT_FOUND/);
+});
+
+test('layer folder discovery uses common per-item scopes and syncs index after set folders',async()=>{
+ const {nestedCatalogScope,catalogSyncScopes,orderSyncScopes}=await import('../build/folder-mcp-client.mjs');
+ const root='cinematics/background-layer-sets',marker=root+'/meta',id=root+'/background.layers.'+'a'.repeat(64);
+ assert.equal(nestedCatalogScope(id),true);
+ assert.equal(nestedCatalogScope(marker),true);
+ assert.equal(nestedCatalogScope(root+'/arbitrary.txt'),false);
+ assert.deepEqual(orderSyncScopes(catalogSyncScopes([marker,id],[],{catalogScopes:3})),[id,marker]);
+ assert.deepEqual(catalogSyncScopes([marker,id],[],{catalogScopes:2}),[]);
+});
