@@ -49,7 +49,7 @@ function dialog(parent,heading,signal,afterClose){
  return modal;
 }
 
-export function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice,modalClass,afterClose}){
+export function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice,modalClass,afterClose,successText='정식 요청을 접수했어요. 게시 후 목록을 새로고침해 주세요.'}){
  const child=new AbortController();
  const modal=dialog(parent,caption,signal,()=>{child.abort();afterClose?.();}),form=make('form'),info=statusLine();
  if(modalClass)modal.classList.add(modalClass);
@@ -69,7 +69,7 @@ export function requestForm(parent,{caption,send,makePayload,isValid,signal,body
   posting=true;submit.disabled=true;
   try{
    await send(payload);
-   if(!signal.aborted){notice.textContent='정식 요청을 접수했어요. 게시 후 목록을 새로고침해 주세요.';if(modal.open)modal.close();}
+   if(!signal.aborted){notice.textContent=successText;if(modal.open)modal.close();}
   }catch{if(!child.signal.aborted)info.textContent='접수를 확인하지 못했어요. 다시 시도해 주세요.';}
   finally{posting=false;if(!child.signal.aborted)submit.disabled=!isValid(makePayload());}
  },{signal:child.signal});

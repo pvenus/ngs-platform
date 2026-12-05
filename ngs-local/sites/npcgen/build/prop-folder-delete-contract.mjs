@@ -150,6 +150,17 @@ export function validBackgroundLayerFolderDelete(p){
 export function backgroundLayerFolderDeletePayload({id,expected}){
  return publishedFolderDelete({id,expected},backgroundLayerDeleteRoot,validBackgroundLayerFolderDelete,'NGS_BACKGROUND_LAYER_DELETE_PAYLOAD_INVALID');
 }
+export const propAssemblyDeleteRoot='canonical-files/binari/cinematics/assembly-props';
+export function validPropAssemblyFolderDelete(p){
+ const t=p?.target,e=p?.expected;
+ return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
+  exact(t,['root','path','kind'])&&t.root===propAssemblyDeleteRoot&&t.kind==='directory'&&typeof t.path==='string'&&
+  /^prop[.]assembly[.][a-f0-9]{64}$/u.test(t.path)&&exact(e,['revision','officialRequestId'])&&
+  Number.isSafeInteger(e.revision)&&e.revision>=1&&officialId(e.officialRequestId);
+}
+export function propAssemblyFolderDeletePayload({id,expected}){
+ return publishedFolderDelete({id,expected},propAssemblyDeleteRoot,validPropAssemblyFolderDelete,'NGS_PROP_ASSEMBLY_DELETE_PAYLOAD_INVALID');
+}
 export const mapDeleteRoot='canonical-files/binari/cinematics/maps';
 export function validMapFolderDelete(p){
  const t=p?.target,e=p?.expected;
@@ -196,6 +207,7 @@ export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortrai
 // Use the same protected target and payload classification for each intake.
 // A transport may only advertise operations with a successfully wired provider.
 const deleteFamilies=new Map([
+ [propAssemblyDeleteRoot,{action:'propAssemblyDeleteEnabled',valid:validPropAssemblyFolderDelete,unavailable:'PROP_ASSEMBLY_DELETE_UNAVAILABLE',invalid:'NGS_PROP_ASSEMBLY_DELETE_PAYLOAD_INVALID'}],
  [backgroundLayerDeleteRoot,{action:'backgroundLayerDeleteEnabled',valid:validBackgroundLayerFolderDelete,unavailable:'BACKGROUND_LAYER_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_LAYER_DELETE_PAYLOAD_INVALID'}],
  [effectDeleteRoot,{action:'effectFolderDeleteEnabled',valid:validEffectFolderDelete,unavailable:'EFFECT_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_EFFECT_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [uiDeleteRoot,{action:'uiFolderDeleteEnabled',valid:validUiFolderDelete,unavailable:'UI_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID'}],

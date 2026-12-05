@@ -47,8 +47,9 @@ const uiItem=new RegExp('^ui/(?:assets|titles)/'+item+'$','u');
 const background=/^cinematics\/backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)$/u;
 const versionedCinematic=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const backgroundLayers=/^cinematics\/background-layer-sets\/(?:meta|background\.layers\.[a-f0-9]{64})$/u;
-const cineFolders=['actors','assemblies','stories','backgrounds','background-layer-sets','maps','meta','scene-index','sources','results','sequences'];
-export const nestedCatalogScope=v=>typeof v==='string'&&(immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||versionedCinematic.test(v)||
+const propAssembly=/^cinematics\/assembly-props\/(?:meta|prop\.assembly\.[a-f0-9]{64})$/u;
+const cineFolders=['actors','assemblies','assembly-props','stories','backgrounds','background-layer-sets','maps','meta','scene-index','sources','results','sequences'];
+export const nestedCatalogScope=v=>typeof v==='string'&&(immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||propAssembly.test(v)||versionedCinematic.test(v)||
  /^ui\/(?:assets|titles)$/u.test(v)||v===cinematicDirectScope||cineFolders.some(id=>v==='cinematics/'+id));
 export const directCatalogRoot=scope=>['concept','npcs',cinematicDirectScope,backgroundDirectScope].includes(scope);
 export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope===backgroundDirectScope?'cinematics/backgrounds':scope;
