@@ -123,7 +123,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
       (!local&&(row.requestType===npcSpriteType||row.requestType===npcSpriteRedrawType||row.requestType===fileUpdateType&&row.payload?.target?.root===spriteUpdateRoot))||
-      (backgroundLayerTypes.includes(row.requestType)&&(!local||!validLayerRequest(row.payload)||
+      (backgroundLayerTypes.includes(row.requestType)&&(!local||!validLayerRequest(row.payload)||row.payload.depthGroup&&!row.payload.aspectRatio||
        row.payload.schemaVersion!==(row.requestType===backgroundLayerCreateType?backgroundLayerCreateSchema:backgroundLayerUpdateSchema)))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
