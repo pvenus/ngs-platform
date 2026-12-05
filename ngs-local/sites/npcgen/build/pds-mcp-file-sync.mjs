@@ -99,7 +99,7 @@ const folderBase=base=>typeof base==='string'&&base!==''&&validFolderPath(base)&
 // Entry point shared by folder-targeted jobs and the periodic walk. Omit base to
 // sweep A-Z, or supply exactly one project-relative folder to limit the walk.
 export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pushProjectFiles,signal,sleep=pause,onError=()=>{},onProgress,
- coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,...options}){
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,backgroundLayerScopes=false,...options}){
  if(base!==undefined&&!folderBase(base)||!Array.isArray(dependencies)||dependencies.some(d=>!folderBase(d)))throw invalid();
  const attempt=(job,folder)=>retry?retryRemaining(job,{scope,folder,onError,sleep,signal}):job();
  let projectMeta='not-in-plan';
@@ -116,7 +116,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    try{return await ngs('ngs_file_sync_folders',{scope,motionPresetScopes:true});}
    catch{return ngs('ngs_file_sync_folders',{scope});}
   };
-  const [source,initial]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:3,actorScopes:true}),queryDestination()]);
+  const [source,initial]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:3,actorScopes:true,...(backgroundLayerScopes?{backgroundLayerScopes:true}:{})}),queryDestination()]);
   const sourceFolders=folderNames(source,scope);
   let destination=initial;
   if(sourceFolders.includes('projectMeta')){
@@ -204,7 +204,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
 export async function watchPdsMcpFileSync({
  projects,pdsUrl=DEFAULT_PROJECT_FOLDER_MCP_URL,ngsUrl,
  now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onProgress,onFileError,push=pushProjectFiles,folderMode=false,
- coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal}),
  upload=ngsUrl?createLoopbackFileUpload(ngsUrl,{signal}):undefined,
@@ -236,7 +236,7 @@ export async function watchPdsMcpFileSync({
     if(!discovered.has(scope))continue;
     const opts={scope,pds,ngs,upload,signal,fileSlot,parallelism,onFileError};
     try{
-     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,onProgress,coordinator,parallelFolders}):await push(opts);
+     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,onProgress,coordinator,parallelFolders,backgroundLayerScopes}):await push(opts);
      if(!signal?.aborted)onResult(scope,result);
     }
     catch(error){if(!signal?.aborted)onError(scope,error);}
@@ -286,6 +286,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  }
  try{
   await watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,ngsUrl:NGS_FILE_SYNC_MCP_URL,projects:NGS_FILE_SYNC_PROJECTS?.split(','),
-   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
+   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
  }finally{controller.abort();await space;health.stop();}
 }

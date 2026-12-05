@@ -424,3 +424,21 @@ test('scheduled folder progress is reported by domain without exposing item path
  assert.equal(events.at(-1).completedFolders,pushed.length);
  assert(!JSON.stringify(events).includes('item-alpha'));
 });
+
+test('published layer scopes are opt-in and their catalog transfers after all set assets',async()=>{
+ const base='cinematics/background-layer-sets';
+ const set=base+'/background.layers.'+'a'.repeat(64);
+ const pds=createFolderMcpClient({call:async (name,args)=>{
+  assert.equal(name,'npc_project_sync_folders');
+  return {scope,actorScopes:true,catalogScopes:3,folders:['cinematics','cinematics/meta',
+   ...(args.backgroundLayerScopes?[base,set,base+'/meta']:[])]};
+ }});
+ const ngs=async()=>({scope,actorScopes:true,catalogScopes:3,folders:['cinematics','cinematics/meta']});
+ const pushed=[];
+ const opts={scope,pds,ngs,push:async({folder})=>{pushed.push(folder);return {written:0,failed:0};}};
+ await syncFolderPass(opts);
+ assert(!pushed.some(x=>x.startsWith(base)));
+ pushed.length=0;
+ await syncFolderPass({...opts,backgroundLayerScopes:true});
+ assert.deepEqual(pushed.filter(x=>x.startsWith(base)),[set,base+'/meta']);
+});

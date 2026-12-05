@@ -17,7 +17,11 @@ function decodedBase64(encoded){
 
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
- const folders=async(scope,{motionPresetScopes=false,catalogScopes=false,actorScopes=false}={})=>{
+ const folders=async(scope,{motionPresetScopes=false,catalogScopes=false,actorScopes=false,backgroundLayerScopes=false}={})=>{
+  if(catalogScopes===3&&backgroundLayerScopes){
+   try{return await call('npc_project_sync_folders',{scope,catalogScopes:3,backgroundLayerScopes:true,...(actorScopes?{actorScopes:true}:{})});}
+   catch{/* The previous source did not advertise the layer catalog. */}
+  }
   if(catalogScopes===3&&actorScopes){
    try{return await call('npc_project_sync_folders',{scope,catalogScopes:3,actorScopes:true});}
    catch{/* A pre-Actor PDS supports only the original discovery. */}
