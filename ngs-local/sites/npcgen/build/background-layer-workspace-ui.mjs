@@ -1,5 +1,6 @@
 import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -58,20 +59,20 @@ function formFor(owner,{projectId,row,rows,submit,signal,notice}){
     field('이름',title),field('구성',group),sourceField,countField,ratioField,field('장면 요청 사항',scene),body);
   }});
 }
-export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal}){
+export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal,deleteItem}){
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
- let rows=[],selected=item,ready=false,editReady=false,refreshing;
+ let rows=[],selected=item,ready=false,editReady=false,deleteReady=false,refreshing;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const add=action('',()=>{if(ready&&submit)formFor(detail,{projectId,rows,submit,signal,notice});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
-  create:submit?()=>add:undefined,createLabel:'배경 레이어 생성 요청',hideUnavailableEdit:true,onChange:renderRows,refresh});
+  create:submit?()=>add:undefined,createLabel:'배경 레이어 생성 요청',hideUnavailableEdit:true,confirmDelete:true,deleteItem,canDelete:row=>{if(!deleteReady)return false;try{backgroundLayerFolderDeletePayload(row);return true;}catch{return false;}},onChange:renderRows,refresh});
  function renderRows(){
   const words=layout.query.trim().split(/\s+/u).filter(Boolean);
   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),rows);
-  layout.replace(layout.page(matches,selected).map(row=>layout.row({id:row.id,title:row.title,current:row.id===selected,href:navigate({item:row.id})}).entry)
+  layout.replace(layout.page(matches,selected).map(row=>layout.row({id:row.id,title:row.title,current:row.id===selected,expected:{revision:row.revision,officialRequestId:row.officialRequestId},href:navigate({item:row.id})}).entry)
    .concat(matches.length?[]:[make('li',words.length?'검색 결과가 없습니다.':'게시된 배경 레이어 세트가 없습니다.','meta')]));
  }
  function renderDetail(){
@@ -97,11 +98,11 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     const value=await request(listUrl),next=rowsOf(value);
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
-    rows=next;if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;ready=value.createEnabled===true;editReady=value.updateEnabled===true;
+    rows=next;if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;ready=value.createEnabled===true;editReady=value.updateEnabled===true;deleteReady=value.deleteEnabled===true;
     notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성·수정 요청은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;
-    ready=editReady=false;
+    ready=editReady=deleteReady=false;
     notice.textContent='배경 레이어 목록을 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.';
    }finally{
     if(!signal.aborted){add.disabled=!ready;renderRows();renderDetail();}

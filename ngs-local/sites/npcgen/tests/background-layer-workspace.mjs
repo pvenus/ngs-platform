@@ -20,7 +20,7 @@ test('all category bindings select the common roster and route to the background
  const workspace=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
  const host=readFileSync(new URL('../build/local-project-page-server.mjs',import.meta.url),'utf8');
  assert.match(page,/\['background-layers','배경 레이어',true\]/);
- assert.match(page,/tab==='background-layers'\)[\s\S]{0,200}await mountBackgroundLayerWorkspace/);
+ assert.match(page,/tab==='background-layers'\)[\s\S]{0,400}await mountBackgroundLayerWorkspace/);
  assert.match(host,/\['\/background-layer-workspace-ui.mjs'/);
  assert.match(workspace,/mountCatalogRosterLayout\(/);
  assert.match(workspace,/notice.textContent='배경 레이어 목록을 불러오지 못했어요/);
@@ -34,7 +34,7 @@ test('catalog reads enforce project access and do not claim create/update readin
  const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
  const q=new URLSearchParams({projectId:'binari'});
  const opts={query:q,authorize(id){assert.equal(id,'binari');},openProject:async()=>({head:async()=>null,readBytes:async()=>null})};
- assert.deepEqual(await backgroundLayerWorkspaceRead(opts),{json:{sets:[],createEnabled:false,updateEnabled:false}});
+ assert.deepEqual(await backgroundLayerWorkspaceRead(opts),{json:{sets:[],createEnabled:false,updateEnabled:false,deleteEnabled:false}});
  await assert.rejects(backgroundLayerWorkspaceRead({...opts,query:new URLSearchParams('projectId=binari&projectId=binari')}),/QUERY_INVALID/);
  await assert.rejects(backgroundLayerWorkspaceRead({...opts,authorize(){throw Error('permission denied')}}),/permission denied/);
  await assert.rejects(backgroundLayerWorkspaceRead({...opts,query:new URLSearchParams({projectId:'binari',assetSha256:'a'.repeat(64)})}),/ASSET_NOT_FOUND/);
@@ -52,7 +52,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  writeFileSync(join(root,'binari','project.json'),'{"name":"비나리"}',{mode:0o600});
  let ready=false;const queued=[];
  const server=createLocalProjectPageServer({root,requestQueue:{enqueue(cmd){queued.push(cmd);return {status:'queued'};}},
-  readBackgroundLayerCapabilities:async()=>({createEnabled:ready,updateEnabled:ready})});
+  readBackgroundLayerDeleteReady:async()=>ready,readBackgroundLayerCapabilities:async()=>({createEnabled:ready,updateEnabled:ready})});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const origin='http://127.0.0.1:'+server.address().port;
  const list=origin+'/api/background-layers?projectId=binari';
@@ -62,16 +62,23 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  const post=(requestType,payload)=>fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
    'x-npcgen-csrf':csrfToken,'x-npcgen-frontend-context':contextId},
    body:JSON.stringify({requestType,payload,idempotencyKey:'layer-pilot-fixture'})});
+ const {backgroundLayerFolderDeletePayload}=await import('../build/prop-folder-delete-contract.mjs');
+ const remove=backgroundLayerFolderDeletePayload({id:'background.layers.'+'a'.repeat(64),
+  expected:{revision:1,officialRequestId:'request.official.'+'b'.repeat(64)}});
+ assert.equal((await post('file.delete',remove)).status,404);
  assert.equal((await post('background.layer.workflow',original)).status,404);
  assert.deepEqual(queued,[]);
  ready=true;
- assert.deepEqual(await (await fetch(list,{headers:{cookie}})).json(),{sets:[],createEnabled:true,updateEnabled:true});
+ assert.deepEqual(await (await fetch(list,{headers:{cookie}})).json(),{sets:[],createEnabled:true,updateEnabled:true,deleteEnabled:true});
  assert.equal((await post('background.layer.unknown',original)).status,400);
  assert.equal((await post('background.layer.update',original)).status,400);
  assert.equal((await post('background.layer.update',{...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'1'.repeat(64),expectedRevision:1})).status,404);
  assert.equal((await post('background.layer.workflow',original)).status,202);
  assert.equal(queued.length,1);
  assert.deepEqual(queued[0].payload,original);
+ assert.equal((await post('file.delete',{...remove,target:{...remove.target,path:'meta'}})).status,400);
+ assert.equal((await post('file.delete',remove)).status,202);
+ assert.deepEqual(queued[1].payload,remove);
 });
 
 test('only exact PDS readiness opens the deployed Local layer actions',async()=>{

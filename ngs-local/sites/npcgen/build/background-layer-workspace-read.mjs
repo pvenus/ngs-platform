@@ -52,5 +52,5 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   return {mime:'image/png',bytes};
  }
  const caps=await capabilities();
- return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true}};
+ return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true}};
 }
