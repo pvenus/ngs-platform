@@ -155,7 +155,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   for(const asset of media){
    if(!hash(asset?.sha256))continue;
    const figure=make('figure',null,'prop-surface background-layer-preview'),picture=make('img');
-   picture.alt=backgroundLayerFigureLabel(row,asset);
+   picture.alt=backgroundLayerFigureLabel(row,asset)+(asset.placement?' · 원본 '+asset.width+'×'+asset.height:'');
    picture.loading='lazy';picture.src=listUrl+'&'+new URLSearchParams({assetSha256:asset.sha256});
    figure.append(make('figcaption',picture.alt),picture);detail.append(figure);
   }

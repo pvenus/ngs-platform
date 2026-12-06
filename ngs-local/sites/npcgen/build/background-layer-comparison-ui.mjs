@@ -1,5 +1,5 @@
 import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
-// Painted sets use full canvases. Old cropped-pixel results keep their own manifest.
+// Full QHD composition; native far plates carry their own source dimensions and layout.
 export function paintedLayerComparison(set){
  const width=2560,height=1440, split=set?.previewAssets?sharedFarLayers:splitSpec(set?.depthGroup);
  const roles=split??fixedLayerRoles.map(role=>({id:role,role}));
@@ -8,7 +8,28 @@ export function paintedLayerComparison(set){
     !hasOrderedLayerMembers(set.assets.slice(1),roles))return null;
  const depths={far:0,middle:.5,near:1};
  return {width,height,parts:roles.map(({id,role,label,source,band,depth},i)=>({id,band:band??source??role,...(label?{label:set.previewAssets?(finalLayerLabel(id)??label):label}:{}),
-  meaning:set.layers[i].direction,depth:depth??depths[source??role],x:0,y:0,width,height}))};
+  meaning:set.layers[i].direction,depth:depth??depths[source??role],x:0,y:0,width,height,
+  ...(set.assets[i+1].placement?{width:set.assets[i+1].width,height:set.assets[i+1].height,placement:set.assets[i+1].placement}:{})}))};
+}
+export function containedFarPlacement(part){
+ const p=part.placement, scale=Math.min(p.width/part.width,p.height/part.height);
+ const w=part.width*scale,h=part.height*scale;
+ return [p.x+(p.width-w)/2,p.y+(p.height-h)*({top:0,center:.5,bottom:1}[p.alignY]),w,h];
+}
+function drawNativeFar(ctx,canvas,image,part){
+ const [x,y,w,h]=containedFarPlacement(part);
+ if(part.id==='sky'){
+  // Continue the skybox edges only at display time. Never fill scenery's transparent pixels.
+  const right=canvas.width-x-w,bottom=canvas.height-y-h;
+  if(x>0)ctx.drawImage(image,0,0,1,part.height,0,y,x,h);
+  if(right>0)ctx.drawImage(image,part.width-1,0,1,part.height,x+w,y,right,h);
+  ctx.drawImage(image,x,y,w,h);
+  if(bottom>0){
+   if(x>0)ctx.drawImage(image,0,part.height-1,1,1,0,y+h,x,bottom);
+   ctx.drawImage(image,0,part.height-1,part.width,1,x,y+h,w,bottom);
+   if(right>0)ctx.drawImage(image,part.width-1,part.height-1,1,1,x+w,y+h,right,bottom);
+  }
+ }else ctx.drawImage(image,x,y,w,h);
 }
 const depthLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
 export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
@@ -62,6 +83,8 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
      const layer=shade.getContext('2d');layer.drawImage(image,0,0);
      layer.globalCompositeOperation='source-atop';layer.fillStyle='rgba(0,0,0,'+p.shade*.35+')';layer.fillRect(0,0,p.width,p.height);
      ctx.drawImage(shade,p.x,p.y);
+    }else if(p.placement){
+     drawNativeFar(ctx,canvas,image,p);
     }else{
      const offset=mode==='move'?(p.band==='near'?-36:p.band==='middle'?-12:0):0;
      ctx.drawImage(image,p.x+offset,p.y);

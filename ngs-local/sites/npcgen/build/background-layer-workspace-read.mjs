@@ -20,6 +20,18 @@ function validPreview(s){
   hasOrderedLayerMembers(s.layers,sharedFarLayers)&&hasOrderedLayerMembers(s.previewAssets,fixedLayerRoles.map(role=>({id:role,role})))&&
   s.previewAssets.every(a=>digest(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&a.width===2560&&a.height===1440);
 }
+const farPlacement=Object.freeze({sky:[0,'top'],'distant-scenery':[270,'center'],'near-backdrop':[480,'bottom']});
+function validPlacement(asset,set){
+ if(asset==null)return false;
+ if(!Object.hasOwn(asset,'placement'))return !Object.hasOwn(set,'previewAssets')||asset.width===2560&&asset.height===1440;
+ const p=asset.placement;
+ if(!Object.hasOwn(set,'previewAssets')||!Object.hasOwn(farPlacement,asset.id)||!p||
+    !Number.isSafeInteger(asset.width)||!Number.isSafeInteger(asset.height)||
+    asset.width<128||asset.width>4096||asset.height<64||asset.height>2160||
+    asset.width<asset.height||asset.width*asset.height>8388608)return false;
+ const [y,align]=farPlacement[asset.id];
+ return Object.keys(p).length===6&&p.x===0&&p.y===y&&p.width===2560&&p.height===960&&p.fit==='contain'&&p.alignY===align;
+}
 function validSet(s) {
  return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
@@ -32,7 +44,7 @@ function validSet(s) {
   s.layers.every(l=>key(l?.id)&&roles.has(l.role)&&l.role!=='original'&&typeof l.direction==='string')&&
   new Set(s.layers.map(l=>l.id)).size===s.layers.length&&
   Array.isArray(s.assets)&&s.assets.length===s.layers.length+1&&s.assets.every((a,i)=>
-   digest(a?.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&
+   validPlacement(a,s)&&digest(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&
    (i===0?a.id==='original'&&a.role==='original':a.id===s.layers[i-1].id&&a.role===s.layers[i-1].role));
 }
 export async function backgroundLayerWorkspaceRead({query,openProject,authorize,capabilities=()=>({})}){

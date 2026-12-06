@@ -465,3 +465,52 @@ test('fresh result has three tabs and only the corresponding planes are composit
  await pick(2);
  assert.deepEqual(draw,final.filter((_,i)=>i!==1).map(v=>v.sha256));
 });
+
+test('new native far assets retain provider geometry and only the sky gets display-time edge continuation',async t=>{
+ const {sharedFarLayers}=await import('../build/background-layer-request-contract.mjs');
+ const {appendBackgroundLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
+ const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
+ const id='background.layers.'+'f'.repeat(64),base='cinematics/background-layer-sets',paths=new Map();
+ const raw=Buffer.alloc(80,3),hash=await hashReplicaBytes(raw);
+ const native=(idUrl,i)=>({
+  id:idUrl,bytes:80,sha256:i===0?hash:String(i+1).repeat(64),
+  ...(i<3?{width:1536,height:1024,placement:{x:0,y:[0,270,480][i],width:2560,height:960,fit:'contain',alignY:['top','center','bottom'][i]}}:{width:2560,height:1440})
+ });
+ const fixture={id,title:original.title,scene:original.scene,revision:1,publishedAt:1,layers:sharedFarLayers.map(l=>({...l,direction:'분리'})),
+  assets:[{id:'original',role:'original',bytes:80,sha256:'a'.repeat(64),width:2560,height:1440},...sharedFarLayers.map((l,i)=>({...native(l.id,i),role:l.role}))],
+  previewAssets:['far','middle','near'].map((k,i)=>({id:k,role:k,width:2560,height:1440,bytes:80,sha256:(i+8).toString(16).repeat(64)}))};
+ const put=async f=>{
+  const data=Buffer.from(JSON.stringify(f));
+  paths.set(base+'/'+id+'/source.json',data);
+  paths.set(base+'/meta/content.json',Buffer.from(JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[id],entries:{[id]:{sha256:await hashReplicaBytes(data)}}})));
+ };
+ await put(fixture);
+ paths.set(base+'/'+id+'/'+hash+'.png',raw);
+ const read=asset=>backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:'binari',...(asset?{assetSha256:asset}:{})}),
+  openProject:async()=>({readBytes:async path=>paths.get(path)??null}),authorize(){}});
+ assert.deepEqual((await read()).json.sets,[fixture]);assert.deepEqual((await read(hash)).bytes,raw);
+ const draw=[];
+ class Element {
+  constructor(){this.children=[];this.events=new Map();this.style={};}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;}
+  setAttribute(){}
+  addEventListener(type,fn){this.events.set(type,fn);}
+  set src(v){this.url=v;const a=fixture.assets.find(a=>a.sha256===v);this.naturalWidth=a?.width;this.naturalHeight=a?.height;if(this.onload)queueMicrotask(this.onload);}
+  getContext(){return {clearRect(){draw.length=0;},drawImage(img,...args){draw.push([img.url,...args]);}};}
+ }
+ const prior=globalThis.document;globalThis.document={createElement:()=>new Element()};t.after(()=>{globalThis.document=prior;});
+ const owner=new Element();
+ appendBackgroundLayerComparison({owner,set:fixture,assetUrl:x=>x,signal:new AbortController().signal});
+ const [controls]=owner.children[0].children;
+ controls.children[2].events.get('click')();await new Promise(resolve=>setImmediate(resolve));
+ const calls=id=>draw.filter(([v])=>fixture.assets.find(a=>a.id===id).sha256===v).map(([, ...args])=>args);
+ assert.equal(calls('sky').length,6); // side and lower edge continuation are not resource mutations
+ assert.deepEqual(calls('sky')[2],[560,0,1440,960]);
+ assert.deepEqual(calls('distant-scenery'),[[560,270,1440,960]]);
+ assert.deepEqual(calls('near-backdrop'),[[560,480,1440,960]]);
+ assert.deepEqual(calls('middle-path'),[[0,0]]);
+ const bad=structuredClone(fixture);bad.assets[1].placement.fit='stretch';await put(bad);
+ await assert.rejects(read(),/REPLICA_UNAVAILABLE/);
+});
