@@ -1,3 +1,4 @@
+import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
 import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
@@ -79,8 +80,9 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   const row=rows.find(x=>x.id===item)??rows[0];
   detail.replaceChildren(make('h3',row?.title??'배경 레이어'),notice);
   if(!row){detail.append(make('p','메인 원본과 깊이별 레이어를 한 세트로 관리합니다.','meta'));return;}
-  if(editReady&&submit&&Number.isSafeInteger(row.revision)&&Array.isArray(row.layers))
+  if(!row.decomposition&&editReady&&submit&&Number.isSafeInteger(row.revision)&&Array.isArray(row.layers))
    detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,rows,submit,signal,notice}),signal));
+  if(row.decomposition)appendBackgroundLayerComparison({owner:detail,set:row,signal,assetUrl:sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha})});
   const media=Array.isArray(row.assets)?row.assets:[];
   for(const asset of media){
    if(!hash(asset?.sha256))continue;

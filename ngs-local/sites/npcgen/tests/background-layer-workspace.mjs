@@ -149,3 +149,36 @@ test('near and far group counts vary independently but require a published refer
  assert.equal(validLayerRequest({...one,layers:[]}),false);
  assert.equal(validLayerRequest({...one,aspectRatio:'16:9'}),false);
 });
+
+test('formal decomposition catalog accepts 14 semantic parts and rejects invalid order, geometry and pins',async()=>{
+ const {validBackgroundLayerComparison}=await import('../build/background-layer-comparison-contract.mjs');
+ const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
+ const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
+ const id='background.layers.'+'e'.repeat(64), assetSha='a'.repeat(64);
+ const encode=x=>Buffer.from(JSON.stringify(x)), base='cinematics/background-layer-sets';
+ const parts=Array.from({length:14},(_,i)=>({id:'part-'+i,order:i,x:i,y:i,width:20,height:20,
+  meaning:'폐가 요소 '+i,band:i<4?'far':i<10?'middle':'near',depth:i/13,softness:0,shade:i/13}));
+ const row={id,title:'비나리 · 산속 폐가 진입 · 배경 분리 검증',scene:'정식 원본 레이어 분리',revision:1,publishedAt:1,
+  reference:{bundleId:'background.layers.'+'d'.repeat(64),officialRequestId:'request.official.'+'c'.repeat(64),sha256:assetSha},
+  decomposition:{schemaVersion:'ngs.background-layer-decomposition.v1',width:2560,height:1440,sourceSha256:assetSha,parts},
+  layers:parts.map(p=>({id:p.id,role:p.band,direction:p.meaning})),
+  assets:[{id:'original',role:'original',sha256:assetSha,bytes:80},...parts.map(p=>({id:p.id,role:p.band,sha256:'b'.repeat(64),bytes:80}))]};
+ assert.equal(validBackgroundLayerComparison(row),true);
+ const mutated=fn=>{const v=structuredClone(row);fn(v);return v;};
+ for(const bad of [
+  mutated(v=>v.decomposition.parts[1].order=0),
+  mutated(v=>v.decomposition.parts[1].width=2560),
+  mutated(v=>v.decomposition.parts[1].depth=1.01),
+  mutated(v=>v.reference.sha256='b'.repeat(64)),
+  mutated(v=>v.decomposition.parts[1].band='near'),
+  mutated(v=>v.decomposition.parts[1].id=v.decomposition.parts[0].id),
+ ]) assert.equal(validBackgroundLayerComparison(bad),false);
+ const read=async value=>{
+  const bytes=encode(value);
+  const catalog=encode({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[id],entries:{[id]:{sha256:await hashReplicaBytes(bytes)}}});
+  return backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:'binari'}),authorize(){},openProject:async()=>({readBytes:async path=>
+   path===base+'/meta/content.json'?catalog:path===base+'/'+id+'/source.json'?bytes:null})});
+ };
+ assert.deepEqual((await read(row)).json.sets,[row]);
+ await assert.rejects(read(mutated(v=>v.decomposition.parts.reverse())),/REPLICA_UNAVAILABLE/);
+});
