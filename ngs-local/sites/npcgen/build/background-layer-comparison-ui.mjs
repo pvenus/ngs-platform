@@ -1,4 +1,4 @@
-import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers} from './background-layer-request-contract.mjs';
+import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
 // Painted sets use full canvases. Old cropped-pixel results keep their own manifest.
 export function paintedLayerComparison(set){
  const width=2560,height=1440, split=set?.previewAssets?sharedFarLayers:splitSpec(set?.depthGroup);
@@ -7,7 +7,7 @@ export function paintedLayerComparison(set){
     set.assets[0]?.role!=='original'||!hasOrderedLayerMembers(set.layers,roles)||
     !hasOrderedLayerMembers(set.assets.slice(1),roles))return null;
  const depths={far:0,middle:.5,near:1};
- return {width,height,parts:roles.map(({id,role,label,source,band,depth},i)=>({id,band:band??source??role,...(label?{label}:{}),
+ return {width,height,parts:roles.map(({id,role,label,source,band,depth},i)=>({id,band:band??source??role,...(label?{label:set.previewAssets?(finalLayerLabel(id)??label):label}:{}),
   meaning:set.layers[i].direction,depth:depth??depths[source??role],x:0,y:0,width,height}))};
 }
 const depthLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
@@ -23,20 +23,28 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
  canvas.width=manifest.width;canvas.height=manifest.height;
  stage.className='background-layer-comparison-stage';stage.style.aspectRatio=manifest.width+'/'+manifest.height;
  preview.alt='배경 원본';preview.src=assetUrl(set.assets[0].sha256);stage.append(preview,canvas);
- const three=set.previewAssets?.map(a=>({id:a.id,width:manifest.width,height:manifest.height,x:0,y:0}));
+ const three=hasOrderedLayerMembers(set.previewAssets,fixedLayerRoles.map(role=>({id:role,role})))?
+  set.previewAssets.map(({id})=>({id,label:depthLabel[id],width:manifest.width,height:manifest.height,x:0,y:0})):null;
  let active='original', epoch=0;const assets=new Map(),paired=Boolean(set.sourceLayerSha256);
- const buttons=[], visible=manifest.parts.map(()=>true);
+ const buttons=[], visible=manifest.parts.map(()=>true),previewVisible=three?.map(()=>true);
+ let showingPreviewToggles=false;
  toggles.className='background-layer-comparison-toggles';
- toggles.append(create('legend','표시할 레이어'));
+ const legend=create('legend','표시할 레이어');
  const switchMode=async mode=>{
   active=mode;const token=++epoch;
   for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(mode===id));
-  preview.hidden=mode!=='original';canvas.hidden=mode==='original';toggles.hidden=mode==='original'||mode==='preview';
+  const previewMode=mode==='preview';
+  preview.hidden=mode!=='original';canvas.hidden=mode==='original';toggles.hidden=mode==='original';
+  parts.hidden=previewMode;
+  if(three&&mode!=='original'&&previewMode!==showingPreviewToggles){
+   showingPreviewToggles=previewMode;
+   toggles.replaceChildren(legend,...(previewMode?previewRows:finalRows));
+  }
   if(mode==='original'){status.textContent=three?'첫 원본 · 분리용 참조, 합성 제외':'원본 · 동일 카메라와 배율';return;}
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
   status.textContent='레이어를 불러오는 중';
   try {
-   const layers=mode==='preview'?three:manifest.parts;
+   const layers=previewMode?three:manifest.parts,selection=previewMode?previewVisible:visible;
    const key=['ordinary','preview'].includes(mode)?mode:'stack';
    if(!assets.has(key))assets.set(key,Promise.all(layers.map((part,i)=>new Promise((resolve,reject)=>{
     const image=create('img');image.onload=()=>resolve(image);image.onerror=reject;
@@ -46,7 +54,7 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
    if(epoch!==token||signal.aborted)return;
    // Keep raw recomposition as a separate mode. Source pixels and blend masks remain unchanged.
    for(const [i,p] of layers.entries()){
-    if(mode!=='preview'&&!visible[i])continue;
+    if(!selection[i])continue;
     const image=images[i];
     if(image.naturalWidth!==p.width||image.naturalHeight!==p.height)throw Error('BACKGROUND_LAYER_DIMENSIONS_MISMATCH');
     if(active==='graded'&&p.shade){
@@ -60,19 +68,21 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
     }
    }
    status.textContent=active==='preview'?'3단 레이어 합성본 · 원경·중경·근경':active==='move'?'이동 검수 · 중경과 근경을 옆으로 움직여 가림 뒤를 확인합니다.':active==='graded'?'거리별 근경 음영 · 원경 붓결 효과는 아직 적용하지 않습니다.':paired?(active==='ordinary'?'비영안 재합성':'영안 재합성'):'재합성 · 원본 위치와 순서, 거리 효과 없음';
-   status.textContent+=' · '+(mode==='preview'?'3/3':visible.filter(Boolean).length+'/'+visible.length)+'장 표시';
+   status.textContent+=' · '+(selection.filter(Boolean).length+'/'+selection.length)+'장 표시';
   }catch{if(epoch===token&&!signal.aborted){ctx.clearRect(0,0,canvas.width,canvas.height);status.textContent='분리 레이어를 확인하지 못했습니다.';}}
  };
  for(const [mode,label] of (three?[['original','첫 원본'],['preview','3단 레이어 합성본'],['stack','최종 레이어 합성본']]:paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
   const b=create('button',label);b.type='button';b.className='prop-control';b.addEventListener('click',()=>void switchMode(mode),{signal});buttons.push([mode,b]);controls.append(b);
  }
- manifest.parts.forEach((p,i)=>{
+ const toggleRows=(layers,selection,previewOnly)=>layers.map((p,i)=>{
   const wrap=create('label'), input=create('input');
   input.type='checkbox';input.checked=true;
-  input.addEventListener('change',()=>{visible[i]=input.checked;void switchMode(active);},{signal});
+  input.addEventListener('change',()=>{selection[i]=input.checked;if((active==='preview')===previewOnly)void switchMode(active);},{signal});
   wrap.append(input,create('span',p.label??(depthLabel[p.band]??'레이어')+' '+(i+1)));
-  toggles.append(wrap);
+  return wrap;
  });
+ const finalRows=toggleRows(manifest.parts,visible,false),previewRows=three?toggleRows(three,previewVisible,true):[];
+ toggles.append(legend,...finalRows);
  const parts=create('details'), summary=create('summary','분리한 요소와 깊이');parts.append(summary);
  const list=create('ol');
  for(const p of manifest.parts)list.append(create('li',p.meaning+' · '+(p.label??depthLabel[p.band])+' · 깊이 '+p.depth.toFixed(2)));parts.append(list);

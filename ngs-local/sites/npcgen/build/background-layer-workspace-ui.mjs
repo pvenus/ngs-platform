@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,sharedFarLayers,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,sharedFarLayers,finalLayerLabel,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -27,7 +27,7 @@ export function backgroundLayerFigureLabel(row,asset){
   if(asset.role==='original')return '비교용 메인 원본';
   const slot=spec.find(x=>x.id===asset.id);
   if(!slot)return asset.id;
-  return (farSlots.has(asset.id)?'원경 · ':'')+slot.label;
+  return row.previewAssets?(finalLayerLabel(asset.id)??slot.label):(farSlots.has(asset.id)?'원경 · ':'')+slot.label;
  }
  if(row.depthGroup)return asset.role==='original'?'참고 원본':
   (row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))+(row.aspectRatio?' · '+row.aspectRatio:'');

@@ -402,7 +402,7 @@ test('formal popup sends distinct sky, distant scenery and close backdrop direct
  const {backgroundLayerFigureLabel:figureLabel}=await import('../build/background-layer-workspace-ui.mjs');
  const result={previewAssets:[]};
  assert.deepEqual(['sky','distant-scenery','near-backdrop','middle-path','middle-props','near-path','near-props'].map(id=>figureLabel(result,{id,role:'middle'})),
- ['원경 · 하늘','원경 · 먼 배경','원경 · 가까운 배경','중경 길','중경 프랍','근경 길','근경 프랍']);
+ ['원경-원경 · 하늘','원경-중경 · 먼 배경','원경-근경 · 가까운 배경','중경-길','중경-프랍','근경-길','근경-프랍']);
  assert.equal(Object.hasOwn(payload,'depthGroup'),false);
  const row={queueId,idempotencyKey:queueId,requestType,payload};
  const officialRequestId='request.official.'+createHash('sha256').update(JSON.stringify(
@@ -423,6 +423,7 @@ test('fresh result has three tabs and only the corresponding planes are composit
  class Element {
   constructor(){this.children=[];this.events=new Map();this.style={};this.naturalWidth=2560;this.naturalHeight=1440;}
   append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;}
   setAttribute(){}
   addEventListener(type,fn){this.events.set(type,fn);}
   set src(v){this.url=v;if(this.onload)queueMicrotask(this.onload);}
@@ -433,10 +434,34 @@ test('fresh result has three tabs and only the corresponding planes are composit
   set={layers:final,assets:[{id:'original',role:'original',sha256:'first'},...final],
    previewAssets:['far','middle','near'].map(id=>({id,role:id,sha256:'preview-'+id}))};
  appendBackgroundLayerComparison({owner,set,assetUrl:x=>x,signal:new AbortController().signal});
- const [controls,toggles,stage]=owner.children[0].children;
+ const [controls,toggles,stage,status,parts]=owner.children[0].children;
  assert.deepEqual(controls.children.map(b=>b.textContent),['첫 원본','3단 레이어 합성본','최종 레이어 합성본']);
  assert.equal(stage.children[0].url,'first');
  const pick=async i=>{controls.children[i].events.get('click')();await new Promise(resolve=>setImmediate(resolve));};
- await pick(1);assert.equal(toggles.hidden,true);assert.deepEqual(draw,['preview-far','preview-middle','preview-near']);
- await pick(2);assert.equal(toggles.hidden,false);assert.deepEqual(draw,final.map(v=>v.sha256));
+ const checkedRows=()=>toggles.children.slice(1);
+ const settled=()=>new Promise(resolve=>setImmediate(resolve));
+ const setChecked=async(row,value)=>{const box=row.children[0];box.checked=value;box.events.get('change')();await settled();};
+ assert.equal(toggles.hidden,true);
+ await pick(1);
+ assert.equal(toggles.hidden,false);assert.equal(parts.hidden,true);
+ const originals=checkedRows();
+ assert.deepEqual(originals.map(row=>row.children[1].textContent),['원경','중경','근경']);
+ assert.deepEqual(draw,['preview-far','preview-middle','preview-near']);
+ await setChecked(originals[0],false);
+ assert.deepEqual(draw,['preview-middle','preview-near']);
+ assert.match(status.textContent,/2\/3장 표시/);
+ await pick(2);
+ const derived=checkedRows();
+ assert.equal(parts.hidden,false);
+ assert.deepEqual(derived.map(row=>row.children[1].textContent),
+  ['원경-원경 · 하늘','원경-중경 · 먼 배경','원경-근경 · 가까운 배경','중경-길','중경-프랍','근경-길','근경-프랍']);
+ assert.deepEqual(draw,final.map(v=>v.sha256));
+ await setChecked(derived[1],false);
+ await pick(0);assert.equal(toggles.hidden,true);
+ await pick(1);
+ assert.deepEqual(draw,['preview-middle','preview-near']);
+ await setChecked(originals[1],false);await setChecked(originals[2],false);
+ assert.deepEqual(draw,[]);assert.match(status.textContent,/0\/3장 표시/);
+ await pick(2);
+ assert.deepEqual(draw,final.filter((_,i)=>i!==1).map(v=>v.sha256));
 });
