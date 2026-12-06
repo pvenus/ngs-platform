@@ -45,7 +45,10 @@ function validLocalBackgroundLayerRelay(local,requestType,payload){
  const group=payload.depthGroup;
  if(!group)return isStagedDepthRequest(payload)||payload.layers.length<=3||isFreshLayerPipeline(payload);
  // The new pinned actions are local creations and must never reach a revision route.
- if(group===regenerationGroup||group===detailDepthGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
+ if(group===detailDepthGroup)return create&&payload.layers.length===7&&
+  payload.layers[2]?.id==='middle-path'&&payload.layers[3]?.id==='middle-background'&&payload.layers[4]?.id==='middle-props'&&
+  !Object.hasOwn(payload,'aspectRatio');
+ if(group===regenerationGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
  if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
  return Boolean(splitSpec(group)||payload.aspectRatio);
 }
