@@ -2,15 +2,16 @@ export const backgroundLayerCreateType='background.layer.workflow', backgroundLa
 export const backgroundLayerUpdateType='background.layer.update', backgroundLayerUpdateSchema='ngs.background-layer-update.v1';
 export const backgroundLayerTypes=Object.freeze([backgroundLayerCreateType,backgroundLayerUpdateType]);
 export const layerAspectRatios=Object.freeze(['2:1','3:1','4:1']);
+export const stagedDepthRoles=Object.freeze(['far','near','middle']);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
 export const splitSixGroup='split-six',splitSevenGroup='split-seven',sharedFarGroup='split-seven-far';
 export const splitSixLayers=Object.freeze([
  Object.freeze({id:'sky',role:'far',label:'하늘',source:'far'}),
- Object.freeze({id:'distant-scenery',role:'middle',label:'먼 배경',source:'far'}),
+ Object.freeze({id:'distant-scenery',role:'middle',label:'하늘 외 원경',source:'far'}),
  Object.freeze({id:'middle-path',role:'middle',label:'중경 길',source:'middle'}),
- Object.freeze({id:'middle-props',role:'middle',label:'중경 프랍',source:'middle'}),
+ Object.freeze({id:'middle-props',role:'middle',label:'길 외 중경',source:'middle'}),
  Object.freeze({id:'near-path',role:'near',label:'근경 길',source:'near'}),
- Object.freeze({id:'near-props',role:'near',label:'근경 프랍',source:'near'}),
+ Object.freeze({id:'near-props',role:'near',label:'길 외 근경',source:'near'}),
 ]);
 export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object.freeze({id:'near-backdrop',role:'middle',label:'가까운 배경',source:'middle',band:'far',depth:.28}),...splitSixLayers.slice(2)]);
 export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
@@ -33,6 +34,8 @@ const finalLayerLabels=Object.freeze({
 });
 export const finalLayerLabel=id=>Object.hasOwn(finalLayerLabels,id)?finalLayerLabels[id]:null;
 export const isFreshLayerPipeline=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&([freshLayerSlots,propsFirstFreshLayerSlots,legacyFreshLayerSlots].some(spec=>hasOrderedLayerMembers(v.layers,spec))));
+export const isStagedDepthRequest=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&
+ hasOrderedLayerMembers(v.layers,stagedDepthRoles.map(role=>({id:role,role}))));
 export const visionSourceGroup=row=>row?.depthGroup===splitSixGroup?'vision-six':[splitSevenGroup,sharedFarGroup].includes(row?.depthGroup)?'vision-seven':null;
 export const ownLayerPin=row=>row?.assets?.[0]?.role==='original'?{bundleId:row.id,officialRequestId:row.officialRequestId,sha256:row.assets[0].sha256}:null;
 export function hasOrderedLayerMembers(rows,spec){
@@ -67,7 +70,7 @@ export function validLayerRequest(v){
    (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||
    !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!(['far','near'].includes(v.depthGroup)||split)||!validLayerPin(v.reference)||
    v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length&&!(creating&&isFreshLayerPipeline(v)))return false;
- if(creating&&isFreshLayerPipeline(v))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
+ if(creating&&(isFreshLayerPipeline(v)||isStagedDepthRequest(v)))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(split)return creating&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(grouped)return v.layers.every((l,i)=>l&&Object.keys(l).length===3&&
   l.id===v.depthGroup+'-0'+(i+1)&&l.role===groupedLayerRole(v.depthGroup,i)&&text(l.direction,650));

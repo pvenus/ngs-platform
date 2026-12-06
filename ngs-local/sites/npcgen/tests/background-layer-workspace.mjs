@@ -343,13 +343,13 @@ test('fresh creation exposes no legacy composition or reference selector',()=>{
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
  const form=ui.slice(ui.indexOf('function backgroundLayerRequestForm'),ui.indexOf('const splitBriefs='));
  assert.doesNotMatch(form,/field\('구성'|같은 구도 원본|picker/);
- assert.match(form,/기존 배경은 참조하지 않습니다/);
- assert.match(form,/freshFarInputs/);
+ assert.match(form,/세부 레이어는 게시된 세트에서 별도 요청/);
+ assert.match(form,/stagedDepthRoles/);
  assert.match(form,/legacyGroup=editing&&/);
  assert.match(form,/field\('장면 요청 사항',scene\)/);
 });
 
-test('formal popup sends distinct sky, distant scenery and close backdrop directions through Local relay',async t=>{
+test('formal popup sends only far, near and middle through Local relay',async t=>{
  const {createHash}=await import('node:crypto');
  const {backgroundLayerRequestForm}=await import('../build/background-layer-workspace-ui.mjs');
  const {createRSQueueConsumer}=await import('../build/rs-mcp.mjs');
@@ -376,30 +376,21 @@ test('formal popup sends distinct sky, distant scenery and close backdrop direct
  const labels=new Map(form.children.flatMap(n=>n.tag==='div'?n.children:[n])
   .filter(n=>n.tag==='label').map(n=>[n.textContent,n.children[0]]));
  const send=form.children.at(-1).children.at(-1);
- const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','하늘 요청 사항':'푸른 달빛과 구름',
-  '먼 풍경 요청 사항':'멀리 이어지는 산 능선','가까운 배경 요청 사항':'중경 뒤 소나무 수목대',
-  '중경 요청 사항':'기와 대문과 마당','근경 요청 사항':'바위 옆 흙길',
-  '중경 배경 요청 사항':'문 너머의 초가와 낮은 언덕','중경 프랍 요청 사항':'대문의 기둥만','중경 땅 요청 사항':'마당의 흙만','근경 길 요청 사항':'','근경 프랍 요청 사항':''};
+ const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','원경 요청 사항':'','근경 요청 사항':'','중경 요청 사항':'길을 넓게 잇기'};
  assert.deepEqual([...labels.keys()],Object.keys(values));
- for(const [key,value] of Object.entries(values))if(key!=='가까운 배경 요청 사항')labels.get(key).value=value;
+ labels.get('이름').value=values['이름'];
  form.events.get('input')();assert.equal(send.disabled,true);
- labels.get('가까운 배경 요청 사항').value=values['가까운 배경 요청 사항'];
+ for(const [key,value] of Object.entries(values))labels.get(key).value=value;
  form.events.get('input')();assert.equal(send.disabled,false);
  await form.events.get('submit')({preventDefault(){}});
  assert.equal(submitted.length,1);
  assert.match(notice.textContent,/정식 요청을 접수/);
  const {requestType,payload}=submitted[0];
- assert.deepEqual(payload.layers.map(l=>l.id),['far','middle','near','sky','distant-scenery',
-  'near-backdrop','middle-background','middle-props','middle-path','near-path','near-props']);
+ assert.deepEqual(payload.layers.map(l=>l.id),['far','near','middle']);
  const dirs=Object.fromEntries(payload.layers.map(({id,direction})=>[id,direction]));
- assert.equal(dirs.far,'하늘: 푸른 달빛과 구름 / 먼 풍경: 멀리 이어지는 산 능선 / 가까운 배경: 중경 뒤 소나무 수목대');
- assert.deepEqual([dirs.sky,dirs['distant-scenery'],dirs['near-backdrop']],Object.values(values).slice(2,5));
+ assert.match(dirs.far,/산과 하늘만/);
+ assert.match(dirs.near,/하단 20%/);
  assert.equal(dirs.middle,values['중경 요청 사항']);
- assert.equal(dirs['middle-background'],values['중경 배경 요청 사항']);
- assert.equal(dirs['middle-path'],values['중경 땅 요청 사항']);
- assert.equal(dirs['middle-props'],values['중경 프랍 요청 사항']);
- assert.match(dirs['near-path'],/프랍은 제외/);
- assert.match(dirs['near-props'],/모든 통행 지면/);
  const {backgroundLayerFigureLabel:figureLabel}=await import('../build/background-layer-workspace-ui.mjs');
  const result={previewAssets:[]};
  assert.deepEqual(['sky','distant-scenery','near-backdrop','middle-path','middle-props','near-path','near-props'].map(id=>figureLabel(result,{id,role:'middle'})),

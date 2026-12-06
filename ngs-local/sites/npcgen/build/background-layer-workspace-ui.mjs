@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,freshFinalLayers,finalLayerLabel,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,isSplitSixSource,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,freshFinalLayers,finalLayerLabel,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -8,18 +8,11 @@ import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
 const roleLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
-const freshFarInputs=Object.freeze([
- {id:'sky',label:'하늘',hint:'구름·광원·하늘색만 적어 주세요. 산·숲은 아래 입력란에 적어 주세요.',max:200},
- {id:'distant-scenery',label:'먼 풍경',hint:'지평선의 산 능선·먼 숲·먼 지형을 적어 주세요.',max:200},
- {id:'near-backdrop',label:'가까운 배경',hint:'중경 프랍 뒤에 오는 낮은 언덕·수목대를 적어 주세요.',max:200},
-].map(Object.freeze));
-const playableInputs=Object.freeze([
- {id:'middle-background',label:'중경 배경',hint:'중경 프랍 뒤에 보일 환경을 적어 주세요. 원경·프랍·플레이 지면은 따로 그립니다.',max:500},
- {id:'middle-props',label:'중경 프랍',hint:'이 장면에서 중경에 둘 물체를 적어 주세요. 비워 두면 원본에서 고릅니다.',max:500},
- {id:'middle-path',label:'중경 땅',hint:'프랍 제작 뒤 중경 원본에서 바닥과 길을 자연스럽게 잇습니다.',max:500},
- {id:'near-path',label:'근경 길',hint:'가까운 지면만. 나무·수풀·바위는 넣지 않습니다.',max:500},
- {id:'near-props',label:'근경 프랍',hint:'가까운 물체 실루엣만. 통행로와 물체 사이를 투명하게 둡니다.',max:500},
-].map(Object.freeze));
+const depthDefaults=Object.freeze({
+ far:'산과 하늘만 배치합니다. 보이지 않거나 없다면 원본의 시점과 화풍에 맞춰 채웁니다.',
+ near:'화면 하단 20%의 길과 그 주변 사물만 배치합니다. 길이 없으면 원본 분위기에 맞춰 만듭니다.',
+ middle:'원경과 근경을 제외한 장면입니다. 앞에 가려진 길까지 더 넓게 연결합니다.',
+});
 const farSlots=new Set(['sky','distant-scenery','near-backdrop']);
 export function backgroundLayerFigureLabel(row,asset){
  if(asset.referenceOnly)return '원경 원본 · 참조 전용 (합성 제외)';
@@ -52,9 +45,7 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
  const editing=Boolean(row);
  function freshDirections(){
   const notes=Object.fromEntries(controls.map(({id,direction})=>[id,direction.value.trim()]));
-  const far=freshFarInputs.every(({id,max})=>text(notes[id],max))?
-   freshFarInputs.map(({id,label})=>label+': '+notes[id]).join(' / '):'';
-  return freshLayerSlots.map(({id,role,source})=>({id,role,direction:id==='far'?far:playableInputs.some(x=>x.id===id)?(notes[id]||splitBriefs[id]):(notes[id]??notes[source]??'')}));
+  return stagedDepthRoles.map(role=>({id:role,role,direction:notes[role]||depthDefaults[role]}));
  }
  // The create popup always submits a fresh original. Retain the wire
  // contract only when revising an already published legacy group.
@@ -70,7 +61,7 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
    const option=(value,label)=>{const o=make('option',label);o.value=value;return o;};
    title=input('input',row?.title,105);scene=input('textarea',row?.scene,1400);scene.rows=4;
    form.append(make('p',legacyGroup?'기존 세트의 거리 그룹과 원본 연결은 유지됩니다.':
-    '첫 원본을 새로 만들고 3단 레이어를 거쳐 최종 8장으로 분리합니다. 기존 배경은 참조하지 않습니다. 첫 원본은 합성에 넣지 않습니다.','meta'),
+    '첫 원본을 새로 만들고 원경 → 근경 → 중경까지만 분리합니다. 세부 레이어는 게시된 세트에서 별도 요청합니다.','meta'),
     field('이름',title),field('장면 요청 사항',scene));
    if(legacyGroup){
     count=make('select');for(let i=1;i<=6;i++)count.append(option(String(i),i+'장'));count.value=String(row.layers.length);
@@ -82,13 +73,13 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
    const rebuild=()=>{
     for(const x of controls)old.set(x.id,x.direction.value);
     const spec=legacyGroup?Array.from({length:Number(count.value)},(_,i)=>({id:legacyGroup+'-0'+(i+1),role:groupedLayerRole(legacyGroup,i),label:roleLabel[legacyGroup]+' '+(i+1)})):
-     (editing?[]:freshFarInputs).concat(fixedLayerRoles.filter(role=>editing||role!=='far').map(role=>({id:role,role,label:roleLabel[role]})),editing?[]:playableInputs);
+     (editing?fixedLayerRoles:stagedDepthRoles).map(role=>({id:role,role,label:roleLabel[role],hint:depthDefaults[role]}));
     body.replaceChildren();
-    if(!editing)body.append(make('p','중간본은 깊이별 지시를 참고하고, 최종 분리본은 해당 장의 지시만 사용합니다. 중경은 배경 → 프랍 → 땅 순서로 제작하며, 빈 지시는 기본 분리 규칙을 적용합니다.','meta'));
+    if(!editing)body.append(make('p','깊이별 요청 사항은 선택입니다. 빈 항목은 기본 분리 규칙을 적용합니다.','meta'));
     controls=spec.map(x=>{
      const direction=input('textarea',old.get(x.id),x.max??650);direction.rows=2;
      if(x.hint)direction.placeholder=x.hint;
-     if(!editing&&playableInputs.some(p=>p.id===x.id))direction.required=false;
+     if(!editing)direction.required=false;
      body.append(field(x.label+' 요청 사항',direction));return {...x,direction};
     });
    };
@@ -106,6 +97,14 @@ const splitBriefs={
  'near-path':'카메라 가까운 길·지면을 근경 원본의 구도에 맞춰 다시 그린다. 수풀·바위에 가려진 바닥을 채우고 프랍은 제외한다.',
  'near-props':'가장자리를 감싸는 수풀·대숲·바위를 근경 원본의 큰 덩어리와 접지에 맞춰 다시 그린다. 중앙뿐 아니라 모든 통행 지면과 프랍 사이, 외곽은 투명 처리한다.',
 };
+const refinementBriefs=Object.freeze({
+ sky:splitBriefs.sky,
+ 'distant-scenery':'원경 원본에서 하늘을 제외한 산의 모든 층을 한 장으로 다시 그립니다.',
+ 'middle-path':'중경의 길을 그립니다. 물체에 가린 지면을 포함해 연결된 길을 넓게 이어 줍니다.',
+ 'middle-props':'중경에서 길을 제외한 나머지 장면 요소만 그립니다.',
+ 'near-path':'근경의 화면 하단 20%에 있는 길과 그 지면만 그립니다.',
+ 'near-props':'근경의 화면 하단 20%에서 길을 제외한 나머지 사물을 그립니다.',
+});
 function splitSixForm(owner,{projectId,source,submit,signal,notice,group=splitSixGroup}){
  const roles=splitSpec(group),count=roles.length,vision=visionGroup(group),sharedFar=group===sharedFarGroup;
  let title,scene,inputs=[];
@@ -116,12 +115,12 @@ function splitSixForm(owner,{projectId,source,submit,signal,notice,group=splitSi
   body(form){
    const input=(tag,value,max)=>{const x=make(tag);x.value=value;x.maxLength=max;x.required=true;return x;};
    title=input('input',[...source.title].slice(0,91).join('')+(vision?' · 영안':' · '+count+'장 재생성'),105);
-   scene=input('textarea',sharedFar?'원경 원본 한 장에서 하늘·먼 풍경·가까운 배경을 각각 직접 분리한다. 하늘과 먼 풍경의 주된 형태는 원경 상단에 두고, 하늘은 스카이박스로서 뒤를 채울 여유를 둔다. 먼 풍경과 가까운 배경은 서로 다른 거리의 띠로 분리한다. 가까운 배경은 중경 프랍 뒤에만 놓으며 플레이 프랍과 바닥을 넣지 않는다. 참조 원본은 합성하지 않는다.':vision?'해당 비영안 레이어의 구도와 투명 영역은 유지하고 영안 마스터 컨셉에 따라 먹빛·붓결·광원만 바꾼다.':group===splitSevenGroup?'원경은 하늘, 먼 풍경, 중경 뒤의 가까운 배경 세 장으로 나눈다. 가까운 배경은 중경과 이어지되 플레이 바닥이나 프랍을 포함하지 않는다. 중경과 근경은 각각 길과 프랍으로 다시 그린다. 구도와 화풍을 보존하며 가려진 부분은 새로 채운다.':'기존 원경·중경·근경을 각각 기준 원본으로 보존한다. 기준 이미지와 같은 구도와 화풍으로 깊이별 두 장씩 다시 그려 가렸던 부분까지 채운다. 조립에는 새 여섯 장만 쓰며, 원본 픽셀을 자르지 않는다.',1400);
+   scene=input('textarea',sharedFar?'원경 원본 한 장에서 하늘·먼 풍경·가까운 배경을 각각 직접 분리한다. 하늘과 먼 풍경의 주된 형태는 원경 상단에 두고, 하늘은 스카이박스로서 뒤를 채울 여유를 둔다. 먼 풍경과 가까운 배경은 서로 다른 거리의 띠로 분리한다. 가까운 배경은 중경 프랍 뒤에만 놓으며 플레이 프랍과 바닥을 넣지 않는다. 참조 원본은 합성하지 않는다.':vision?'해당 비영안 레이어의 구도와 투명 영역은 유지하고 영안 마스터 컨셉에 따라 먹빛·붓결·광원만 바꾼다.':group===splitSevenGroup?'원경은 하늘, 먼 풍경, 중경 뒤의 가까운 배경 세 장으로 나눈다. 가까운 배경은 중경과 이어지되 플레이 바닥이나 프랍을 포함하지 않는다. 중경과 근경은 각각 길과 프랍으로 다시 그린다. 구도와 화풍을 보존하며 가려진 부분은 새로 채운다.':'원경은 하늘 → 나머지, 중경과 근경은 각각 길 → 나머지로 다시 그립니다. 깊이별 원본의 화풍과 카메라를 유지하고 가려진 부분은 이어 그립니다.',1400);
    scene.rows=4;
    form.append(make('p','기준 세트: '+source.title,'meta'),
-    make('p',sharedFar?'원경 원본은 참조 전용으로 보관하며 합성에는 넣지 않습니다.':vision?'각 장은 동일 레이어의 비영안 PNG를 필수 참조합니다.':group===splitSevenGroup?'원경 → 하늘·먼 풍경·가까운 배경 / 중경·근경 → 길·프랍':'원경 → 하늘·먼 배경 / 중경 → 길·프랍 / 근경 → 길·프랍. 한 요청의 후속 단계에서 각각 제작합니다.','meta'),
+    make('p',sharedFar?'원경 원본은 참조 전용으로 보관하며 합성에는 넣지 않습니다.':vision?'각 장은 동일 레이어의 비영안 PNG를 필수 참조합니다.':group===splitSevenGroup?'원경 → 하늘·먼 풍경·가까운 배경 / 중경·근경 → 길·프랍':'원경은 하늘 → 그 외 전부 / 중경과 근경은 길 → 그 외 전부. 각 깊이의 원본을 참조합니다.','meta'),
     field('이름',title),field('장면 요청 사항',scene));
-   inputs=roles.map(({id,label})=>{const x=input('textarea',vision?'비영안의 '+label+' 레이어와 동일한 구도와 실루엣으로 영안 화풍만 적용한다.':(sharedFar?sharedFarBriefs[id]??splitBriefs[id]:splitBriefs[id]),650);x.rows=2;form.append(field(label+' 요청 사항',x));return x;});
+   inputs=roles.map(({id,label})=>{const x=input('textarea',vision?'비영안의 '+label+' 레이어와 동일한 구도와 실루엣으로 영안 화풍만 적용한다.':(group===splitSixGroup?refinementBriefs[id]:sharedFar?sharedFarBriefs[id]??splitBriefs[id]:splitBriefs[id]),650);x.rows=2;form.append(field(label+' 요청 사항',x));return x;});
   }});
 }
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal,deleteItem}){
@@ -149,6 +148,8 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   if(ready&&submit){
    detail.append(action('새 원본 분리 재생성',()=>backgroundLayerRequestForm(detail,{projectId,submit,signal,notice,regenerate:true}),signal));
   }
+  if(ready&&submit&&isSplitSixSource(row))
+   detail.append(action('3단 세부 레이어 분리',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice}),signal));
   const target=visionSourceGroup(row);
   if(ready&&visionReady&&submit&&target)
    detail.append(action('이 세트에서 영안 생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice,group:target}),signal));

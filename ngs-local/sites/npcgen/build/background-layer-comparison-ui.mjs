@@ -1,4 +1,4 @@
-import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,freshFinalLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
+import {isSplitSixSource,fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,freshFinalLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
 // Full QHD composition; native far plates carry their own source dimensions and layout.
 export function paintedLayerComparison(set){
  const width=2560,height=1440, split=set?.previewAssets?[freshFinalLayers,sharedFarLayers].find(spec=>hasOrderedLayerMembers(set.layers,spec)):splitSpec(set?.depthGroup);
@@ -47,6 +47,7 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
  const three=hasOrderedLayerMembers(set.previewAssets,fixedLayerRoles.map(role=>({id:role,role})))?
   set.previewAssets.map(({id})=>({id,label:depthLabel[id],width:manifest.width,height:manifest.height,x:0,y:0})):null;
  let active='original', epoch=0;const assets=new Map(),paired=Boolean(set.sourceLayerSha256);
+ const depthOnly=isSplitSixSource(set);
  const buttons=[], visible=manifest.parts.map(()=>true),previewVisible=three?.map(()=>true);
  let showingPreviewToggles=false;
  toggles.className='background-layer-comparison-toggles';
@@ -61,7 +62,7 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
    showingPreviewToggles=previewMode;
    toggles.replaceChildren(legend,...(previewMode?previewRows:finalRows));
   }
-  if(mode==='original'){status.textContent=three?'첫 원본 · 분리용 참조, 합성 제외':'원본 · 동일 카메라와 배율';return;}
+  if(mode==='original'){status.textContent=(three||depthOnly)?'첫 원본 · 분리용 참조, 합성 제외':'원본 · 동일 카메라와 배율';return;}
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
   status.textContent='레이어를 불러오는 중';
   try {
@@ -94,7 +95,7 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
    status.textContent+=' · '+(selection.filter(Boolean).length+'/'+selection.length)+'장 표시';
   }catch{if(epoch===token&&!signal.aborted){ctx.clearRect(0,0,canvas.width,canvas.height);status.textContent='분리 레이어를 확인하지 못했습니다.';}}
  };
- for(const [mode,label] of (three?[['original','첫 원본'],['preview','3단 레이어 합성본'],['stack','최종 레이어 합성본']]:paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
+ for(const [mode,label] of (three?[['original','첫 원본'],['preview','3단 레이어 합성본'],['stack','최종 레이어 합성본']]:depthOnly?[['original','첫 원본'],['stack','3단 레이어 합성본']]:paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
   const b=create('button',label);b.type='button';b.className='prop-control';b.addEventListener('click',()=>void switchMode(mode),{signal});buttons.push([mode,b]);controls.append(b);
  }
  const toggleRows=(layers,selection,previewOnly)=>layers.map((p,i)=>{
