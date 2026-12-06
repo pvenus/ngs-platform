@@ -169,11 +169,29 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
+ const deleteMessage='선택한 결과 세트의 폴더만 삭제합니다. 같은 계열의 기준·다른 결과는 삭제하지 않습니다.';
+ const deletePin=row=>({revision:row.revision,officialRequestId:row.officialRequestId});
+ function canDelete(candidate,mode,sourceId){
+  if(!deleteReady||!deleteItem)return false;
+  const target=rows.find(row=>row.id===candidate.id);
+  if(!target||target.id===sourceId||target.revision!==candidate.expected?.revision||
+    target.officialRequestId!==candidate.expected?.officialRequestId)return false;
+  const variation=target.depthGroup===regenerationGroup;
+  if(variation&&!target.reference)return false;
+  if(baseDepthAssets(target)&&!variation)return false;
+  if(rows.some(row=>row.id!==target.id&&row.reference?.bundleId===target.id))return false;
+  if(mode==='base'&&!variation)return false;
+  try{backgroundLayerFolderDeletePayload(candidate);return true;}catch{return false;}
+ }
+ const submitDelete=(mode,sourceId)=>async candidate=>{
+  if(!canDelete(candidate,mode,sourceId))throw Error('BACKGROUND_LAYER_DELETE_TARGET_CHANGED');
+  return deleteItem(candidate);
+ };
  const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,modalOwner:detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
-  create:submit&&panel==='image'?()=>add:undefined,createLabel:'배경 레이어 생성',confirmDelete:true,deleteItem:panel==='image'?deleteItem:undefined,canDelete:row=>{if(!deleteReady||baseDepthAssets(row))return false;try{backgroundLayerFolderDeletePayload(row);return true;}catch{return false;}},onChange:()=>{renderRows();remember();},refresh});
+  create:submit&&panel==='image'?()=>add:undefined,createLabel:'배경 레이어 생성',hideUnavailableEdit:panel!=='image',confirmDelete:true,deleteMessage,deleteItem:panel==='image'&&deleteItem?submitDelete('image'):undefined,canDelete:row=>canDelete(row,'image'),onChange:()=>{renderRows();remember();},refresh});
  const rowTop=entry=>entry.getBoundingClientRect().top-items.getBoundingClientRect().top+(Number(items.scrollTop)||0);
  function rosterState(){
   const top=Number(items.scrollTop)||0;
@@ -194,7 +212,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   visible.clear();
   const entries=page.map(row=>{
    const pair=layout.row({id:row.id,title:row.title,current:row.id===selected,
-    expected:{revision:row.revision,officialRequestId:row.officialRequestId},href:go(row.id)});
+    expected:deletePin(row),href:go(row.id)});
    pair.link.addEventListener('click',event=>{
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
@@ -255,7 +273,9 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   const allowCreate=submit&&isSplitSixSource(family.source)&&(base?regenerateReady:splitReady);
   const createLabel=base?'3단 레이어 생성':'상세 레이어 분리 생성';
   const media=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal:renderSignal,
-   searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,hideUnavailableEdit:true,
+   searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,
+   confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete(panel,family.source?.id):undefined,
+   canDelete:candidate=>canDelete(candidate,panel,family.source?.id),
    createLabel,create:allowCreate?()=>action('',()=>{
     const open=base?regenerateDepthForm:splitDetailForm;
     const depthFamily=base?family:backgroundLayerFamily(rows,family.source,'base');
@@ -266,7 +286,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),entries);
    const links=new Map();
    const page=media.page(matches,current).map(entry=>{
-    const pair=media.row({id:entry.id,title:entry.title,current:entry.id===current,href:go(row.id)});
+    const pair=media.row({id:entry.id,title:entry.title,current:entry.id===current,href:go(row.id),expected:deletePin(entry.set),deleteTitle:entry.set.title});
     pair.link.addEventListener('click',event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
      event.preventDefault();current=entry.id;mediaSelections.set(selectionKey,current);

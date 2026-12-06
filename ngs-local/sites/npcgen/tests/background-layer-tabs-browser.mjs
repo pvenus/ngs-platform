@@ -12,8 +12,9 @@ test('background tabs share the left roster and submit only their own formal wor
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
  <div id="view"></div><p id="result">running</p><script type="module">
  import {mountBackgroundLayerWorkspace} from '/background-layer-workspace-ui.mjs';
+ import {backgroundLayerFolderDeletePayload,fileDeleteType} from '/prop-folder-delete-contract.mjs';
  const $=q=>document.querySelector(q), all=(q,node=document)=>[...node.querySelectorAll(q)];
- const labels=['배경 이미지','3단 레이어','상세 레이어 분리'], sent=[], depth=['far','middle','near'];
+ const labels=['배경 이미지','3단 레이어','상세 레이어 분리'], sent=[], deleted=[], depth=['far','middle','near'];
  const sha=n=>String(n).padStart(64,'a'), assets=['original',...depth].map((id,i)=>({id,role:id,sha256:sha(i)}));
  const rows=[1,2].map(n=>({id:'background.layers.'+sha(n),title:'폐가 '+n,revision:1,publishedAt:n,
   assets,layers:depth.map(id=>({id,role:id,direction:'방향'})),officialRequestId:'request.official.'+sha(n)}));
@@ -29,6 +30,7 @@ test('background tabs share the left roster and submit only their own formal wor
   $('#view').innerHTML='<aside><div id="tools"></div><ul id="items"></ul></aside><main id="detail"></main>';
   await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,item:selectedId,
    signal:ac.signal,navigate:x=>'/?'+new URLSearchParams(x),
+   deleteItem:async row=>deleted.push({type:fileDeleteType,payload:backgroundLayerFolderDeletePayload(row)}),
    request:async()=>({sets:rows,createEnabled:true,regenerateEnabled:true,detailSplitEnabled:true,deleteEnabled:true}),
    submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
   ok(all('#detail [role=tablist] [role=tab]').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
@@ -72,6 +74,36 @@ test('background tabs share the left roster and submit only their own formal wor
    ok(request.payload.title==='깊이 테스트 새 버전','new record does not retain its name');
    ok(request.payload.layers.filter(l=>l.direction.includes('중경만 변경')).length===(panel==='base'?1:2),'depth note leaked');
   }
+  const detailed={...rows[1],id:'background.layers.'+sha(7),title:'별도 상세 분리',publishedAt:-1,
+   officialRequestId:'request.official.'+sha(7),depthGroup:'detail-three',assets:assets.slice(0,1),
+   reference:{bundleId:rows[1].id,officialRequestId:rows[1].officialRequestId,sha256:assets[0].sha256}};
+  rows.push(detailed);
+  for(const [panel,target,selector] of [
+   ['image',detailed,'#view aside'],['base',variant,'#detail .cinematic-animation-list'],
+   ['detail',detailed,'#detail .cinematic-animation-list'],
+  ]){
+   await mount(panel);
+   const container=$(selector),modify=container.querySelector('[aria-label="목록 편집"]');
+   ok(modify&&!modify.disabled,'shared Modify missing in '+panel);
+   modify.click();
+   const boxes=all('li input.catalog-roster-checkbox',container);
+   const baseline=boxes.find(x=>x.getAttribute('aria-label').includes(rows[1].title));
+   const selected=boxes.find(x=>x.getAttribute('aria-label')===target.title+' 선택');
+   ok(baseline?.disabled&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
+   selected.click();container.querySelector('button.prop-animation-delete').click();
+   const dialog=$('dialog[open]');
+   ok(all('li',dialog).map(x=>x.textContent).join()===target.title,'confirmation scopes the wrong folder in '+panel);
+   all('button',dialog).find(x=>x.textContent==='삭제 요청').click();await sleep();await sleep();
+   const order=deleted.at(-1);
+   ok(order?.type==='file.delete'&&order.payload.target.kind==='directory'&&
+      order.payload.target.path===target.id&&order.payload.expected.officialRequestId===target.officialRequestId,
+      'formal pinned folder target missing in '+panel);
+  }
+  detailed.reference={bundleId:variant.id,officialRequestId:variant.officialRequestId,sha256:assets[0].sha256};
+  await mount('base');
+  const list=$('#detail .cinematic-animation-list');
+  list.querySelector('[aria-label="목록 편집"]').click();
+  ok(all('li input.catalog-roster-checkbox',list).every(x=>x.disabled),'referenced variant must not offer delete');
   $('#result').textContent='PASS';
  }catch(e){$('#result').textContent=e.message;}
  </script>`;
