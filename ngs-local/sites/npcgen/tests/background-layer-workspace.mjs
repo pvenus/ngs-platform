@@ -185,3 +185,17 @@ test('formal decomposition catalog accepts 14 semantic parts and rejects invalid
  assert.deepEqual((await read(generated)).json.sets,[generated]);
  await assert.rejects(read(mutated(v=>v.decomposition.parts.reverse())),/REPLICA_UNAVAILABLE/);
 });
+
+test('regeneration uses the formal image workflow and checks full-canvas groups without claiming pixel equivalence',async()=>{
+ const {paintedLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ const painted={layers:original.layers,
+  assets:[{id:'original',role:'original'},...original.layers.map(({id,role})=>({id,role}))]};
+ assert.deepEqual(paintedLayerComparison(painted).parts.map(({band,width,height})=>[band,width,height]),
+  [['far',2560,1440],['middle',2560,1440],['near',2560,1440]]);
+ assert.equal(paintedLayerComparison({...painted,depthGroup:'near'}),null);
+ assert.equal(paintedLayerComparison({...painted,layers:painted.layers.toReversed()}),null);
+ const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
+ assert.match(ui,/새 원본 분리 재생성.*formFor/);
+ assert.match(ui,/send:queue\(submit,editing\?editType:type\)/);
+ assert.doesNotMatch(ui,/adaptiveLayerType/);
+});
