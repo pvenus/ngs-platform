@@ -95,8 +95,6 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,rows,submit,signal,notice}),signal));
   if(adaptiveReady&&submit){
    detail.append(action('새 원본 분리 요청',()=>adaptiveForm(detail,{projectId,submit,signal,notice}),signal));
-   const source=referencePin(row);
-   if(row&&!row.decomposition&&validLayerPin(source))detail.append(action('이 원본에서 레이어 분리',()=>adaptiveForm(detail,{projectId,submit,signal,notice,source}),signal));
   }
   if(row.decomposition)appendBackgroundLayerComparison({owner:detail,set:row,signal,assetUrl:sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha})});
   const media=Array.isArray(row.assets)?row.assets:[];
