@@ -525,10 +525,12 @@ test('three sections share the same roster, and split notes do not leak across d
  assert.deepEqual(backgroundLayerPanelRows([source,historical],'base'),[source]);
  assert.deepEqual(backgroundLayerPanelRows([source,historical],'detail'),[historical]);
  const notes={far:'푸른 하늘',middle:'넓은 길',near:'낮은 돌'};
- const split=splitDetailPayload('binari',source,{...notes,'middle-path':'넓은 길','middle-background':'대숲','middle-props':'산문'}),regen=regenerateDepthPayload('binari',source,notes);
+ const split=splitDetailPayload('binari',source,{...notes,'middle-path':'넓은 길','middle-background':'대숲','middle-props':'산문','near-props':'낮은 담장'}),regen=regenerateDepthPayload('binari',source,notes);
  assert.ok(validLayerRequest(split)&&validLayerRequest(regen));
  assert.deepEqual(split.reference,originalPin);
- assert.deepEqual(split.layers.map(x=>x.direction.split(' / ').at(-1)),['푸른 하늘','푸른 하늘','넓은 길','대숲','산문','낮은 돌','낮은 돌']);
+ assert.deepEqual(split.layers.map(x=>x.direction.split(' / ').at(-1)),['푸른 하늘','푸른 하늘','넓은 길','대숲','산문','낮은 돌','낮은 담장']);
+ const emptyArchitecture=splitDetailPayload('binari',source,notes).layers.filter(l=>l.id.endsWith('-props'));
+ assert.deepEqual(emptyArchitecture.map(l=>l.direction),Array(2).fill('원본에서 건축물만 분리해 주세요.'));
  assert.deepEqual(regen.layers.map(x=>x.direction),['푸른 하늘','넓은 길','낮은 돌']);
 });
 
@@ -572,4 +574,14 @@ test('background family separates baseline variants from detail runs pinned to e
  assert.deepEqual(backgroundLayerFamily(rows,a,'detail'),{source:a,rows:[detailA]});
  assert.deepEqual(backgroundLayerFamily(rows,detailA,'detail'),{source:a,rows:[detailA]});
  assert.deepEqual(backgroundLayerFamily(rows,source,'detail'),{source,rows:[detailOriginal]});
+});
+
+test('optional absent planes are taken out of the detail composite, not replaced by fake assets',async()=>{
+ const {paintedLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ const {splitSpec}=await import('../build/background-layer-request-contract.mjs');
+ const skippedLayers={'near-props':'no_architecture','near-background':'no_nature'};
+ const layers=splitSpec('detail-eight').filter(l=>!Object.hasOwn(skippedLayers,l.id)).map(({id,role})=>({id,role,direction:id}));
+ const set={depthGroup:'detail-eight',layers,assets:[{role:'original'},...layers],skippedLayers};
+ assert.deepEqual(paintedLayerComparison(set).parts.map(p=>p.id),layers.map(p=>p.id));
+ assert.equal(paintedLayerComparison({...set,skippedLayers:undefined}),null);
 });

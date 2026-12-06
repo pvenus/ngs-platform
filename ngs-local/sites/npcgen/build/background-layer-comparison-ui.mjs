@@ -2,7 +2,7 @@ import {detailDepthGroup,detailEightResultGroup,isSplitSixSource,fixedLayerRoles
 // Full QHD composition; native far plates carry their own source dimensions and layout.
 export function paintedLayerComparison(set){
  const width=2560,height=1440, split=set?.previewAssets?[freshFinalLayers,sharedFarLayers].find(spec=>hasOrderedLayerMembers(set.layers,spec)):splitSpec(set?.depthGroup);
- const roles=split??fixedLayerRoles.map(role=>({id:role,role}));
+ const roles=split?.filter(l=>!Object.hasOwn(set.skippedLayers??{},l.id))??fixedLayerRoles.map(role=>({id:role,role}));
  if(set?.decomposition||!split&&set?.depthGroup||set?.aspectRatio||set?.assets?.length!==roles.length+1||
     set.assets[0]?.role!=='original'||!hasOrderedLayerMembers(set.layers,roles)||
     !hasOrderedLayerMembers(set.assets.slice(1),roles))return null;
@@ -76,6 +76,10 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal,final
  const section=create('section'), controls=create('div'), toggles=create('fieldset'), stage=create('div'), status=create('p');
  const preview=create('img'), canvas=create('canvas');
  section.className='prop-surface background-layer-comparison';
+ for(const [id,label] of [['middle-props','중경 건축물'],['near-props','근경 건축물'],['middle-background','중경 자연 배경'],['near-background','근경 자연 배경']]){
+  const reason=set.skippedLayers?.[id];
+  if(reason) section.append(create('p',label+' · 정상 패스 (원본에 '+(reason==='no_architecture'?'건축물':'자연 요소')+' 없음)'));
+ }
  controls.className='background-layer-comparison-controls';
  status.setAttribute('role','status');
  canvas.width=manifest.width;canvas.height=manifest.height;

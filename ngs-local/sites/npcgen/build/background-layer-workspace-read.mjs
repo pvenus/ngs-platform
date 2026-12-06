@@ -32,13 +32,22 @@ function validPlacement(asset,set){
  const [y,align]=farPlacement[asset.id];
  return Object.keys(p).length===6&&p.x===0&&p.y===y&&p.width===2560&&p.height===960&&p.fit==='contain'&&p.alignY===align;
 }
+function matchingSplit(s){
+ const spec=splitSpec(s.depthGroup),skips=s.skippedLayers;
+ if(skips===undefined)return !spec||hasOrderedLayerMembers(s.layers,spec);
+ if(s.depthGroup!=='detail-eight'||!spec||!skips||typeof skips!=='object'||Array.isArray(skips))return false;
+ const ids=Object.keys(skips);
+ return ids.length>0&&ids.every(id=>['middle-props','near-props','middle-background','near-background'].includes(id)&&
+  skips[id]===(id.endsWith('-props')?'no_architecture':'no_nature'))&&
+  hasOrderedLayerMembers(s.layers,spec.filter(l=>!Object.hasOwn(skips,l.id)));
+}
 function validSet(s) {
  return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
   typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
   (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(splitSpec(s.depthGroup)?.length??(s.previewAssets?8:6)))&&
   (!splitSpec(s.depthGroup)||(!s.decomposition&&!Object.hasOwn(s,'aspectRatio')&&validLayerPin(s.reference)&&
-   s.reference.sha256===s.assets?.[0]?.sha256&&hasOrderedLayerMembers(s.layers,splitSpec(s.depthGroup))))&&
+   s.reference.sha256===s.assets?.[0]?.sha256))&&matchingSplit(s)&&
   (!visionGroup(s.depthGroup)||s.sourceLayerSha256&&Object.keys(s.sourceLayerSha256).length===s.layers.length&&
    s.layers.every(l=>digest(s.sourceLayerSha256[l.id])))&&
   s.layers.every(l=>key(l?.id)&&roles.has(l.role)&&l.role!=='original'&&typeof l.direction==='string')&&
