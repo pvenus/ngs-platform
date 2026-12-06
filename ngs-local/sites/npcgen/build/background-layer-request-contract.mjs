@@ -3,7 +3,7 @@ export const backgroundLayerUpdateType='background.layer.update', backgroundLaye
 export const backgroundLayerTypes=Object.freeze([backgroundLayerCreateType,backgroundLayerUpdateType]);
 export const layerAspectRatios=Object.freeze(['2:1','3:1','4:1']);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
-export const splitSixGroup='split-six';
+export const splitSixGroup='split-six',splitSevenGroup='split-seven';
 export const splitSixLayers=Object.freeze([
  Object.freeze({id:'sky',role:'far',label:'하늘',source:'far'}),
  Object.freeze({id:'distant-scenery',role:'middle',label:'먼 배경',source:'far'}),
@@ -12,6 +12,8 @@ export const splitSixLayers=Object.freeze([
  Object.freeze({id:'near-path',role:'near',label:'근경 길',source:'near'}),
  Object.freeze({id:'near-props',role:'near',label:'근경 프랍',source:'near'}),
 ]);
+export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object.freeze({id:'near-backdrop',role:'middle',label:'가까운 배경',source:'middle',band:'far',depth:.28}),...splitSixLayers.slice(2)]);
+export const splitSpec=group=>group===splitSixGroup?splitSixLayers:group===splitSevenGroup?splitSevenLayers:null;
 export function hasOrderedLayerMembers(rows,spec){
  return Array.isArray(rows)&&rows.length===spec.length&&spec.every((slot,i)=>rows[i]?.id===slot.id&&rows[i]?.role===slot.role);
 }
@@ -34,7 +36,7 @@ export const id=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.te
 export const text=(v,n)=>typeof v==='string'&&v===v.trim()&&v.isWellFormed()&&[...v].length>=1&&[...v].length<=n&&!/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(v);
 export function validLayerRequest(v){
  const creating=v?.schemaVersion===schema;
- const split=v?.depthGroup===splitSixGroup;
+ const split=splitSpec(v?.depthGroup);
  const grouped=Object.hasOwn(v??{},'depthGroup')||Object.hasOwn(v??{},'reference');
  const keys=creating?['schemaVersion','projectId','title','scene','layers']:[
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
@@ -42,9 +44,9 @@ export function validLayerRequest(v){
  if(Object.hasOwn(v??{},'aspectRatio')){if(split||!grouped||!layerAspectRatios.includes(v.aspectRatio))return false;keys.push('aspectRatio');}
  if(!v||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k))||v.projectId!=='binari'||
    (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||
-   !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!['far','near',splitSixGroup].includes(v.depthGroup)||!validLayerPin(v.reference)||
-   v.layers.length<1||v.layers.length>6)||!grouped&&v.layers.length!==fixedLayerRoles.length)return false;
- if(split)return creating&&hasOrderedLayerMembers(v.layers,splitSixLayers)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
+   !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!['far','near',splitSixGroup,splitSevenGroup].includes(v.depthGroup)||!validLayerPin(v.reference)||
+   v.layers.length<1||v.layers.length>(v.depthGroup===splitSevenGroup?7:6))||!grouped&&v.layers.length!==fixedLayerRoles.length)return false;
+ if(split)return creating&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(grouped)return v.layers.every((l,i)=>l&&Object.keys(l).length===3&&
   l.id===v.depthGroup+'-0'+(i+1)&&l.role===groupedLayerRole(v.depthGroup,i)&&text(l.direction,650));
  return fixedLayerRoles.every((role,i)=>{

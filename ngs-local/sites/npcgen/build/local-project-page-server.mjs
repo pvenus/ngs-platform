@@ -1,6 +1,6 @@
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin,isSplitSixSource,splitSixGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin,isSplitSixSource,splitSpec,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -508,7 +508,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
        const wanted=command.payload.reference;
        const source=current.json.sets.find(row=>row.id===wanted.bundleId);
        const known=referencePin(source);
-       if(command.payload.depthGroup===splitSixGroup&&!isSplitSixSource(source))
+       if(splitSpec(command.payload.depthGroup)&&!isSplitSixSource(source))
         throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
        if(!known||known.bundleId!==wanted.bundleId||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
         throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);

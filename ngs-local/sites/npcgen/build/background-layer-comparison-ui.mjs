@@ -1,14 +1,14 @@
-import {fixedLayerRoles,hasOrderedLayerMembers,splitSixGroup,splitSixLayers} from './background-layer-request-contract.mjs';
+import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec} from './background-layer-request-contract.mjs';
 // Painted sets use full canvases. Old cropped-pixel results keep their own manifest.
 export function paintedLayerComparison(set){
- const width=2560,height=1440, split=set?.depthGroup===splitSixGroup;
- const roles=split?splitSixLayers:fixedLayerRoles.map(role=>({id:role,role}));
+ const width=2560,height=1440, split=splitSpec(set?.depthGroup);
+ const roles=split??fixedLayerRoles.map(role=>({id:role,role}));
  if(set?.decomposition||!split&&set?.depthGroup||set?.aspectRatio||set?.assets?.length!==roles.length+1||
     set.assets[0]?.role!=='original'||!hasOrderedLayerMembers(set.layers,roles)||
     !hasOrderedLayerMembers(set.assets.slice(1),roles))return null;
  const depths={far:0,middle:.5,near:1};
- return {width,height,parts:roles.map(({id,role,label,source},i)=>({id,band:source??role,...(label?{label}:{}),
-  meaning:set.layers[i].direction,depth:depths[source??role],x:0,y:0,width,height}))};
+ return {width,height,parts:roles.map(({id,role,label,source,band,depth},i)=>({id,band:band??source??role,...(label?{label}:{}),
+  meaning:set.layers[i].direction,depth:depth??depths[source??role],x:0,y:0,width,height}))};
 }
 const depthLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
 export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){

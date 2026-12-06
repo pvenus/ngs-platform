@@ -272,3 +272,17 @@ test('six composited layer checkboxes are on by default and preserve individual 
  assert.equal(boxes[2].checked,false);
  assert.deepEqual(draw.map(([sha])=>sha[0]),['1','2','4','5','6']);
 });
+
+test('seven-layer option keeps the closer backdrop separate from sky and the original middle props',async()=>{
+ const {splitSevenLayers,splitSevenGroup}=await import('../build/background-layer-request-contract.mjs');
+ const {paintedLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ const packet={...splitSixFixture,depthGroup:splitSevenGroup,
+  layers:splitSevenLayers.map(({id,role})=>({id,role,direction:'해당 깊이만 새 이미지로 그립니다.'}))};
+ assert.ok(validLayerRequest(packet));
+ assert.equal(validLayerRequest({...packet,layers:packet.layers.slice(1)}),false);
+ assert.equal(validLayerRequest({...packet,aspectRatio:'3:1'}),false);
+ const parts=paintedLayerComparison(withAssets(packet)).parts;
+ assert.equal(parts.length,7);
+ assert.deepEqual(parts.slice(0,3).map(p=>[p.id,p.band]),[['sky','far'],['distant-scenery','far'],['near-backdrop','far']]);
+ assert.ok(parts[2].depth>parts[1].depth&&parts[2].depth<parts[3].depth);
+});
