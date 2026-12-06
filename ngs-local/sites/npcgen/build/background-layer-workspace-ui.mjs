@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,sharedFarLayers,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -13,6 +13,26 @@ const freshFarInputs=Object.freeze([
  {id:'distant-scenery',label:'먼 풍경',hint:'지평선의 산 능선·먼 숲·먼 지형을 적어 주세요.',max:200},
  {id:'near-backdrop',label:'가까운 배경',hint:'중경 프랍 뒤에 오는 낮은 언덕·수목대를 적어 주세요.',max:200},
 ].map(Object.freeze));
+const playableInputs=Object.freeze([
+ {id:'middle-path',label:'중경 길',hint:'중경의 바닥과 길만. 구조물에 가린 바닥은 이어 그립니다.',max:500},
+ {id:'middle-props',label:'중경 프랍',hint:'중경 물체만. 길·뒤쪽 숲·문 사이 빈 공간은 투명입니다.',max:500},
+ {id:'near-path',label:'근경 길',hint:'가까운 지면만. 나무·수풀·바위는 넣지 않습니다.',max:500},
+ {id:'near-props',label:'근경 프랍',hint:'가까운 물체 실루엣만. 통행로와 물체 사이를 투명하게 둡니다.',max:500},
+].map(Object.freeze));
+const farSlots=new Set(['sky','distant-scenery','near-backdrop']);
+export function backgroundLayerFigureLabel(row,asset){
+ if(asset.referenceOnly)return '원경 원본 · 참조 전용 (합성 제외)';
+ const spec=row.previewAssets?sharedFarLayers:splitSpec(row.depthGroup);
+ if(spec){
+  if(asset.role==='original')return '비교용 메인 원본';
+  const slot=spec.find(x=>x.id===asset.id);
+  if(!slot)return asset.id;
+  return (farSlots.has(asset.id)?'원경 · ':'')+slot.label;
+ }
+ if(row.depthGroup)return asset.role==='original'?'참고 원본':
+  (row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))+(row.aspectRatio?' · '+row.aspectRatio:'');
+ return roleLabel[asset.role]??'메인 원본';
+}
 const make=(tag,text,css)=>{const x=document.createElement(tag);if(text)x.textContent=text;if(css)x.className=css;return x;};
 const field=(name,input)=>{const label=make('label',name,'prop-form-field');label.append(input);return label;};
 const action=(text,fn,signal)=>{const b=make('button',text,'prop-control');b.type='button';b.addEventListener('click',fn,{signal});return b;};
@@ -33,7 +53,7 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
   const notes=Object.fromEntries(controls.map(({id,direction})=>[id,direction.value.trim()]));
   const far=freshFarInputs.every(({id,max})=>text(notes[id],max))?
    freshFarInputs.map(({id,label})=>label+': '+notes[id]).join(' / '):'';
-  return freshLayerSlots.map(({id,role,source})=>({id,role,direction:id==='far'?far:notes[id]??notes[source]??''}));
+  return freshLayerSlots.map(({id,role,source})=>({id,role,direction:id==='far'?far:playableInputs.some(x=>x.id===id)?(notes[id]||splitBriefs[id]):(notes[id]??notes[source]??'')}));
  }
  // The create popup always submits a fresh original. Retain the wire
  // contract only when revising an already published legacy group.
@@ -61,12 +81,13 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
    const rebuild=()=>{
     for(const x of controls)old.set(x.id,x.direction.value);
     const spec=legacyGroup?Array.from({length:Number(count.value)},(_,i)=>({id:legacyGroup+'-0'+(i+1),role:groupedLayerRole(legacyGroup,i),label:roleLabel[legacyGroup]+' '+(i+1)})):
-     (editing?[]:freshFarInputs).concat(fixedLayerRoles.filter(role=>editing||role!=='far').map(role=>({id:role,role,label:roleLabel[role]})));
+     (editing?[]:freshFarInputs).concat(fixedLayerRoles.filter(role=>editing||role!=='far').map(role=>({id:role,role,label:roleLabel[role]})),editing?[]:playableInputs);
     body.replaceChildren();
-    if(!editing)body.append(make('p','원경 중간본은 아래 세 지시를 함께 참고합니다. 분리 생성에서는 해당 레이어 지시만 사용합니다.','meta'));
+    if(!editing)body.append(make('p','중간본은 깊이별 지시를 참고하고, 최종 분리본은 해당 장의 지시만 사용합니다. 길·프랍 지시를 비워두면 기본 분리 규칙을 적용합니다.','meta'));
     controls=spec.map(x=>{
      const direction=input('textarea',old.get(x.id),x.max??650);direction.rows=2;
      if(x.hint)direction.placeholder=x.hint;
+     if(!editing&&playableInputs.some(p=>p.id===x.id))direction.required=false;
      body.append(field(x.label+' 요청 사항',direction));return {...x,direction};
     });
    };
@@ -79,9 +100,9 @@ const splitBriefs={
  'distant-scenery':'산줄기·먼 숲과 지형을 원경 원본 기준으로 다시 그린다. 지형에 가린 하늘은 알파로 비우고 다른 층에 가려진 지형은 이어 그린다.',
  'near-backdrop':'대문이나 담 바로 뒤에 이어지는 낮은 숲 또는 뒷마당 외곽 풍경. 중경 원본의 거리와 구도를 따르고, 하늘·먼 산·플레이 바닥·전면 프랍은 그리지 않는다.',
  'middle-path':'산길·마당·지면을 중경 원본 기준으로 새로 그린다. 프랍이 가리던 길과 바닥도 연결하며 프랍은 넣지 않는다.',
- 'middle-props':'대문·담·집 등 중경 구조물을 중경 원본의 위치와 접지에 맞춰 다시 그린다. 아래 길과 주변 하늘은 투명 처리한다.',
+ 'middle-props':'대문·담·집 등 중경 구조물을 중경 원본의 위치와 접지에 맞춰 다시 그린다. 길과 바닥, 뒤쪽 숲, 문 사이와 구조물의 빈 공간은 투명 처리한다.',
  'near-path':'카메라 가까운 길·지면을 근경 원본의 구도에 맞춰 다시 그린다. 수풀·바위에 가려진 바닥을 채우고 프랍은 제외한다.',
- 'near-props':'가장자리를 감싸는 수풀·대숲·바위를 근경 원본의 큰 덩어리와 접지에 맞춰 다시 그린다. 길 중앙과 실제 외곽 바깥은 투명 처리한다.',
+ 'near-props':'가장자리를 감싸는 수풀·대숲·바위를 근경 원본의 큰 덩어리와 접지에 맞춰 다시 그린다. 중앙뿐 아니라 모든 통행 지면과 프랍 사이, 외곽은 투명 처리한다.',
 };
 function splitSixForm(owner,{projectId,source,submit,signal,notice,group=splitSixGroup}){
  const roles=splitSpec(group),count=roles.length,vision=visionGroup(group),sharedFar=group===sharedFarGroup;
@@ -134,8 +155,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   for(const asset of media){
    if(!hash(asset?.sha256))continue;
    const figure=make('figure',null,'prop-surface background-layer-preview'),picture=make('img');
-   picture.alt=asset.referenceOnly?'원경 원본 · 참조 전용 (합성 제외)':splitSpec(row.depthGroup)?(asset.role==='original'?'비교용 메인 원본':splitSpec(row.depthGroup).find(x=>x.id===asset.id)?.label??asset.id):row.depthGroup?(asset.role==='original'?'참고 원본':(row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))+(row.aspectRatio?' · '+row.aspectRatio:'')):
-    (roleLabel[asset.role]??'메인 원본');
+   picture.alt=backgroundLayerFigureLabel(row,asset);
    picture.loading='lazy';picture.src=listUrl+'&'+new URLSearchParams({assetSha256:asset.sha256});
    figure.append(make('figcaption',picture.alt),picture);detail.append(figure);
   }
