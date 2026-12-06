@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios,isSplitSixSource,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,layerAspectRatios,isSplitSixSource,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -21,53 +21,43 @@ const queue=(submit,requestType)=>{let last,key;return async payload=>{
  const response=await submit({requestType,idempotencyKey:key,payload}),result=await response.json();
  if(!isQueuedRequest(response,result))throw Error('BACKGROUND_LAYER_QUEUE_UNCONFIRMED');
 };};
-function formFor(owner,{projectId,row,rows,submit,signal,notice,regenerate=false}){
- let title,scene,group,count,picker,aspectRatio,controls=[];
+function formFor(owner,{projectId,row,submit,signal,notice,regenerate=false}){
+ let title,scene,count,aspectRatio,controls=[];
  const editing=Boolean(row);
- const refs=rows.filter(r=>!r.depthGroup).map(row=>({row,pin:referencePin(row)})).filter(v=>validLayerPin(v.pin));
- const label={far:'원경 그룹',near:'근경 그룹'};
+ // The create popup always submits a fresh original. Retain the wire
+ // contract only when revising an already published legacy group.
+ const legacyGroup=editing&&['far','near'].includes(row.depthGroup)?row.depthGroup:null;
  return requestForm(owner,{caption:editing?'배경 레이어 수정 요청':regenerate?'새 원본 · 깊이 그룹 재생성':'배경 레이어 생성 요청',signal,notice,
   send:queue(submit,editing?editType:type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:editing?editSchema:schema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',
    layers:controls.map(({id,role,direction})=>({id,role,direction:direction.value.trim()})),
-   ...(group?.value?{depthGroup:group.value,reference:refs[Number(picker?.value)]?.pin??null,aspectRatio:aspectRatio.value}:{}),
+   ...(legacyGroup?{depthGroup:legacyGroup,reference:row.reference,aspectRatio:aspectRatio.value}:{}),
    ...(editing?{targetId:row.id,expectedRevision:row.revision}:{})}),
   body(form,changed,dialogSignal){
    const input=(tag,value,max)=>{const x=make(tag);x.maxLength=max;x.value=value??'';x.required=true;return x;};
    const option=(value,label)=>{const o=make('option',label);o.value=value;return o;};
    title=input('input',row?.title,105);scene=input('textarea',row?.scene,1400);scene.rows=4;
-   group=make('select');group.append(option('','구도 원본 포함'),option('far','원경 그룹'),option('near','근경 그룹'));
-   group.value=row?.depthGroup??'';group.disabled=editing||regenerate;
-   picker=make('select');refs.forEach((x,i)=>picker.append(option(String(i),x.row.title)));
-   if(row&&validLayerPin(row.reference)){const i=refs.findIndex(x=>JSON.stringify(x.pin)===JSON.stringify(row.reference));if(i>=0)picker.value=String(i);}
-   count=make('select');for(let i=1;i<=6;i++)count.append(option(String(i),i+'장'));count.value=String(row?.layers.length??3);
-   aspectRatio=make('select');for(const ratio of layerAspectRatios)aspectRatio.append(option(ratio,ratio));
-   aspectRatio.value=row?.aspectRatio??(group.value==='near'?'3:1':'2:1');
-   const sourceField=field('같은 구도 원본',picker),countField=field('레이어 장수',count),ratioField=field('가로세로비',aspectRatio);
+   form.append(make('p',legacyGroup?'기존 세트의 거리 그룹과 원본 연결은 유지됩니다.':
+    '장면 요청 사항으로 메인 원본을 새로 만들고, 이 원본에서 원경·중경·근경을 한 장씩 만듭니다. 기존 배경은 참조하지 않습니다.','meta'),
+    field('이름',title),field('장면 요청 사항',scene));
+   if(legacyGroup){
+    count=make('select');for(let i=1;i<=6;i++)count.append(option(String(i),i+'장'));count.value=String(row.layers.length);
+    aspectRatio=make('select');for(const ratio of layerAspectRatios)aspectRatio.append(option(ratio,ratio));
+    aspectRatio.value=row.aspectRatio??(legacyGroup==='near'?'3:1':'2:1');
+    form.append(field('레이어 장수',count),field('가로세로비',aspectRatio));
+   }
    const body=make('div',null,'prop-surface'),old=new Map(row?.layers.map(l=>[l.id,l.direction])??[]);
    const rebuild=()=>{
     for(const x of controls)old.set(x.id,x.direction.value);
-    sourceField.hidden=countField.hidden=ratioField.hidden=!group.value;
-    const spec=group.value?Array.from({length:Number(count.value)},(_,i)=>({id:group.value+'-0'+(i+1),role:groupedLayerRole(group.value,i),label:label[group.value]+' '+(i+1)})):
+    const spec=legacyGroup?Array.from({length:Number(count.value)},(_,i)=>({id:legacyGroup+'-0'+(i+1),role:groupedLayerRole(legacyGroup,i),label:roleLabel[legacyGroup]+' '+(i+1)})):
      fixedLayerRoles.map(role=>({id:role,role,label:roleLabel[role]}));
     body.replaceChildren();
     controls=spec.map(x=>{const direction=input('textarea',old.get(x.id),650);direction.rows=2;body.append(field(x.label+' 요청 사항',direction));return {...x,direction};});
    };
-   group.addEventListener('change',()=>{aspectRatio.value=group.value==='near'?'3:1':'2:1';rebuild();changed();},{signal:dialogSignal});
-   count.addEventListener('change',()=>{rebuild();changed();},{signal:dialogSignal});
-   rebuild();
-   form.append(make('p',regenerate?'새 원본을 기준으로 원경·중경·근경을 큰 덩어리로 각각 새로 그립니다. 앞 레이어에 가려진 뒤쪽도 채워 그립니다. 원본 픽셀을 자르지 않습니다.':
-    '원경과 근경을 따로 요청하고 같은 구도 원본을 참조할 수 있습니다. 새 배경 레이어는 요청한 장수만큼 순서대로 제작합니다.','meta'),
-    field('이름',title));
-   if(!regenerate)form.append(field('구성',group),sourceField,countField,ratioField);
-   form.append(field('장면 요청 사항',scene),body);
+   count?.addEventListener('change',()=>{rebuild();changed();},{signal:dialogSignal});
+   rebuild();form.append(body);
   }});
 }
-const sharedFarBriefs={
- sky:'원경 원본에서 직접 분리한다. 하늘·구름 형태는 넓은 상단에 두고 산 뒤까지 숨 쉴 여백을 남긴다. 아래는 조용한 색 그라데이션으로 이어 불투명 스카이박스가 빈틈없이 받쳐 주게 한다.',
- 'distant-scenery':'원경 원본에서 먼 산줄기·숲만 직접 분리한다. 기존 지평선 주변의 얕고 넓은 상단 띠에 집중시키고 아래는 투명하게 비운다. 가까운 배경 뒤에는 이음새를 가릴 낮은 겹침 여유만 남긴다.',
- 'near-backdrop':'원경 원본의 낮은 지형과 숲 경계만 분리한다. 생성한 먼 풍경이나 중경 원본을 다시 참조하지 않는다. 먼 산줄기 및 중경의 대문·담·집은 넣지 않는다.',
-};
 const splitBriefs={
  sky:'하늘·구름을 원경 원본의 톤으로 새로 그린 불투명한 바탕. 산 뒤로 숨겨진 하늘도 자연스럽게 이어 채우고 지형은 넣지 않는다.',
  'distant-scenery':'산줄기·먼 숲과 지형을 원경 원본 기준으로 다시 그린다. 지형에 가린 하늘은 알파로 비우고 다른 층에 가려진 지형은 이어 그린다.',
@@ -100,7 +90,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
  let rows=[],selected=item,ready=false,editReady=false,visionReady=false,deleteReady=false,refreshing;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
- const add=action('',()=>{if(ready&&submit)formFor(detail,{projectId,rows,submit,signal,notice});},signal);
+ const add=action('',()=>{if(ready&&submit)formFor(detail,{projectId,submit,signal,notice});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
@@ -114,11 +104,11 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  function renderDetail(){
   const row=rows.find(x=>x.id===item)??rows[0];
   detail.replaceChildren(make('h3',row?.title??'배경 레이어'),notice);
-  if(!row){if(ready&&submit)detail.append(action('새 원본 분리 재생성',()=>formFor(detail,{projectId,rows,submit,signal,notice,regenerate:true}),signal));detail.append(make('p','메인 원본과 깊이별 레이어를 한 세트로 관리합니다.','meta'));return;}
+  if(!row){if(ready&&submit)detail.append(action('새 원본 분리 재생성',()=>formFor(detail,{projectId,submit,signal,notice,regenerate:true}),signal));detail.append(make('p','메인 원본과 깊이별 레이어를 한 세트로 관리합니다.','meta'));return;}
   if(!row.decomposition&&!splitSpec(row.depthGroup)&&editReady&&submit&&Number.isSafeInteger(row.revision)&&Array.isArray(row.layers))
-   detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,rows,submit,signal,notice}),signal));
+   detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,submit,signal,notice}),signal));
   if(ready&&submit){
-   detail.append(action('새 원본 분리 재생성',()=>formFor(detail,{projectId,rows,submit,signal,notice,regenerate:true}),signal));
+   detail.append(action('새 원본 분리 재생성',()=>formFor(detail,{projectId,submit,signal,notice,regenerate:true}),signal));
   }
   if(ready&&submit&&isSplitSixSource(row))
    detail.append(action('이 세트에서 6장 후속 재생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice}),signal),

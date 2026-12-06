@@ -335,3 +335,13 @@ test('workspace serves the archived far original from the derived bundle even wi
    path===folder+'/source.json'?bytes:path===folder+'/'+sha256+'.png'?raw:null})});
  assert.deepEqual(result,{mime:'image/png',bytes:raw});
 });
+
+test('fresh creation exposes the four real stages and no legacy composition or reference selector',()=>{
+ const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
+ const form=ui.slice(ui.indexOf('function formFor'),ui.indexOf('const splitBriefs='));
+ assert.doesNotMatch(form,/field\('구성'|같은 구도 원본|picker/);
+ assert.match(form,/기존 배경은 참조하지 않습니다/);
+ assert.match(form,/fixedLayerRoles\.map/);
+ assert.match(form,/legacyGroup=editing&&/);
+ assert.match(form,/field\('장면 요청 사항',scene\)/);
+});
