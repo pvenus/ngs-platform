@@ -70,7 +70,7 @@ const detailedDirections={
 };
 export function splitDetailPayload(projectId,source,notes,name){
  return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 상세 레이어'),
-  scene:'기준 세트에서 원경과 근경을 분리하고, 중경은 길 → 자연 배경 → 건축물 순으로 각각 분리합니다.',
+  scene:'기준 세트의 원경·중경·근경을 분리합니다. 중경과 근경은 자연 배경, 건축물, 길을 각각 생성합니다.',
   depthGroup:detailDepthGroup,reference:ownLayerPin(source),
   layers:splitSpec(detailDepthGroup).map(({id,role,source:depth})=>{
    const base=detailedDirections[id],note=normalizedNote(notes[depth==='middle'?id:depth]).slice(0,650-base.length-3);
