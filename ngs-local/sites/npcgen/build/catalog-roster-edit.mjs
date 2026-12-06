@@ -121,6 +121,28 @@ export function mountCategoryRosterToolbar(tools){
  return {destructive,actions};
 }
 
+/** Standard catalog heading, accessible detail tabs and their content panel. */
+export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,label,signal}){
+ const doc=owner.ownerDocument,header=el(doc,'header','npc-detail-heading prop-detail-heading');
+ header.append(el(doc,'h3',null,title));
+ const tabs=el(doc,'nav','npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',label);
+ const content=el(doc,'section','npc-tab-panel prop-tab-panel');content.id=idPrefix+'-tab-panel';content.tabIndex=0;
+ content.setAttribute('role','tabpanel');content.setAttribute('aria-labelledby',idPrefix+'-tab-'+active);
+ const links=pages.map(([key,title],index)=>{
+  const link=el(doc,'a',null,title);link.href=href(key);link.id=idPrefix+'-tab-'+key;link.setAttribute('role','tab');
+  link.setAttribute('aria-controls',content.id);link.setAttribute('aria-selected',String(key===active));link.tabIndex=key===active?0:-1;
+  link.addEventListener('keydown',event=>{
+   const last=pages.length-1;
+   const target=event.key==='Home'?0:event.key==='End'?last:event.key==='ArrowLeft'?(index+last)%pages.length:
+     event.key==='ArrowRight'?(index+1)%pages.length:null;
+   if(target!==null){event.preventDefault();links[target].click();}
+  },{signal});
+  return link;
+ });
+ tabs.append(...links);owner.replaceChildren(header,tabs,content);
+ return content;
+}
+
 /** Shared media list/detail structure. Category code mounts controls and renders media. */
 export function mountCatalogMediaSplit(owner,{title,kind='cinematic-animation'}){
  const doc=owner.ownerDocument,split=el(doc,'section','cinematic-animation-split'),

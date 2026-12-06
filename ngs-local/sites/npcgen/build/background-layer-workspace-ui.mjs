@@ -2,7 +2,7 @@ import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAss
 import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
-import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {mountCatalogDetailTabs,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -118,79 +118,113 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  panel=layerPanels.some(([id])=>id===panel)?panel:'image';
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
+ const storageKey='ngs:background-layer-roster:v1:'+projectId, visible=new Map();
  let rows=[],selected=item,ready=false,splitReady=false,regenerateReady=false,deleteReady=false,refreshing,draw;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
  const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice});},signal);
  add.disabled=true;
- const layout=mountCatalogRosterLayout({items,detail,tools,signal,searchId:'background-layer-search',
+ const layout=mountCatalogRosterLayout({items,modalOwner:detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
-  create:submit&&panel==='image'?()=>add:undefined,createLabel:'배경 레이어 생성',hideUnavailableEdit:true,confirmDelete:true,deleteItem:panel==='image'?deleteItem:undefined,canDelete:row=>{if(!deleteReady||baseDepthAssets(row))return false;try{backgroundLayerFolderDeletePayload(row);return true;}catch{return false;}},onChange:renderRows,refresh});
- function renderRows(){
-  const words=layout.query.trim().split(/\s+/u).filter(Boolean);
-  const visible=backgroundLayerPanelRows(rows,panel);
-  if(!visible.some(row=>row.id===selected))selected=visible[0]?.id;
-  const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),visible);
-  layout.replace(layout.page(matches,selected).map(row=>layout.row({id:row.id,title:row.title,current:row.id===selected,expected:{revision:row.revision,officialRequestId:row.officialRequestId},href:go(row.id)}).entry)
-   .concat(matches.length?[]:[make('li',words.length?'검색 결과가 없습니다.':'표시할 배경 레이어 세트가 없습니다.','meta')]));
+  create:submit&&panel==='image'?()=>add:undefined,createLabel:'배경 레이어 생성',confirmDelete:true,deleteItem:panel==='image'?deleteItem:undefined,canDelete:row=>{if(!deleteReady||baseDepthAssets(row))return false;try{backgroundLayerFolderDeletePayload(row);return true;}catch{return false;}},onChange:()=>{renderRows();remember();},refresh});
+ const rowTop=entry=>entry.getBoundingClientRect().top-items.getBoundingClientRect().top+(Number(items.scrollTop)||0);
+ function rosterState(){
+  const top=Number(items.scrollTop)||0;
+  for(const [id,{entry}] of visible){
+   const y=rowTop(entry);
+   if(y+entry.getBoundingClientRect().height>top)return {anchor:id,offset:top-y,top};
+  }
+  return {top};
  }
- function figure(row,asset){
+ function remember(){try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(rosterState()));}catch{}}
+ function syncSelection(){for(const [id,{link}] of visible)setCatalogRosterCurrent(link,id===selected);}
+ function renderRows(restore){
+  const words=layout.query.trim().split(/\s+/u).filter(Boolean);
+  const available=backgroundLayerPanelRows(rows,panel);
+  if(!available.some(row=>row.id===selected))selected=available[0]?.id;
+  const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),available);
+  const page=layout.page(matches,selected);
+  visible.clear();
+  const entries=page.map(row=>{
+   const pair=layout.row({id:row.id,title:row.title,current:row.id===selected,
+    expected:{revision:row.revision,officialRequestId:row.officialRequestId},href:go(row.id)});
+   pair.link.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    if(selected!==row.id)globalThis.history?.pushState(null,'',go(row.id));
+    selected=row.id;syncSelection();renderDetail();remember();
+   },{signal});
+   visible.set(row.id,pair);return pair.entry;
+  });
+  layout.replace(entries.length?entries:[make('li',words.length?'검색 결과가 없습니다.':'표시할 배경 레이어 세트가 없습니다.','meta')]);
+  const anchor=visible.get(restore?.anchor)?.entry;
+  items.scrollTop=Math.max(0,anchor?rowTop(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0);
+ }
+ function figure(owner,row,asset){
   if(!hash(asset?.sha256))return;
   const node=make('figure',null,'prop-surface background-layer-preview'),picture=make('img');
   picture.alt=backgroundLayerFigureLabel(row,asset)+(asset.placement?' · 원본 '+asset.width+'×'+asset.height:'');
   picture.loading='lazy';picture.src=assetUrl(asset.sha256);
-  node.append(make('figcaption',picture.alt),picture);detail.append(node);
+  node.append(make('figcaption',picture.alt),picture);owner.append(node);
  }
  function renderDetail(){
   draw?.abort();draw=new AbortController();
   const renderSignal=AbortSignal.any([signal,draw.signal]);
   const row=rows.find(x=>x.id===selected);
-  const tabs=make('nav',null,'background-layer-comparison-controls');
-  tabs.setAttribute('aria-label','배경 레이어 보기');
-  for(const [mode,label] of layerPanels){
-   const link=make('a',label,'prop-control');link.href=go(row?.id,mode);
-   if(mode===panel)link.setAttribute('aria-current','page');
-   tabs.append(link);
-  }
-  detail.replaceChildren(tabs,make('h3',row?.title??'배경 레이어'),notice);
-  if(!row)return;
+  const section=mountCatalogDetailTabs(detail,{title:row?.title??'배경 레이어',pages:layerPanels,active:panel,
+   href:mode=>go(row?.id,mode),idPrefix:'background-layer',label:'배경 레이어 상세 영역',signal:renderSignal});
+  section.append(notice);
+  if(!row){section.append(make('p','왼쪽 목록에서 배경 레이어를 선택하세요.','meta'));return;}
   if(panel==='image'){
-   appendBackgroundImageReview({owner:detail,set:row,signal:renderSignal,assetUrl});
+   appendBackgroundImageReview({owner:section,set:row,signal:renderSignal,assetUrl});
    return;
   }
   const plates=baseDepthAssets(row);
   if(panel==='base'){
-   detail.append(make('p','원경·중경·근경 기준 레이어는 이 탭에서 삭제할 수 없습니다.','meta'));
-   if(regenerateReady&&submit&&isSplitSixSource(row))detail.append(action('3단 레이어 재생성',()=>regenerateDepthForm(detail,{projectId,source:row,submit,signal:renderSignal,notice}),renderSignal));
-   for(const asset of plates??[])figure({...row,previewAssets:null},asset);
+   section.append(make('p','원경·중경·근경 기준 레이어는 이 탭에서 삭제할 수 없습니다.','meta'));
+   if(regenerateReady&&submit&&isSplitSixSource(row))section.append(action('3단 레이어 재생성',()=>regenerateDepthForm(detail,{projectId,source:row,submit,signal:renderSignal,notice}),renderSignal));
+   for(const asset of plates??[])figure(section,{...row,previewAssets:null},asset);
    return;
   }
   if(plates){
-   if(splitReady&&submit&&isSplitSixSource(row))detail.append(action('상세 레이어 분리 생성',()=>splitDetailForm(detail,{projectId,source:row,submit,signal:renderSignal,notice}),renderSignal));
-   if(!row.previewAssets){for(const asset of plates)figure({...row,previewAssets:null},asset);return;}
+   if(splitReady&&submit&&isSplitSixSource(row))section.append(action('상세 레이어 분리 생성',()=>splitDetailForm(detail,{projectId,source:row,submit,signal:renderSignal,notice}),renderSignal));
+   if(!row.previewAssets){for(const asset of plates)figure(section,{...row,previewAssets:null},asset);return;}
   }
-  appendBackgroundLayerComparison({owner:detail,set:row,signal:renderSignal,assetUrl,finalOnly:true});
-  for(const asset of (row.assets??[]).slice(1))figure(row,asset);
+  appendBackgroundLayerComparison({owner:section,set:row,signal:renderSignal,assetUrl,finalOnly:true});
+  for(const asset of (row.assets??[]).slice(1))figure(section,row,asset);
  }
  async function refresh(){
   if(refreshing)return refreshing;
   refreshing=(async()=>{
+   const restore=visible.size?rosterState():saved;
    try{
     const value=await request(listUrl),next=rowsOf(value);
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
-    rows=next;selected=item;ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true;regenerateReady=value.regenerateEnabled===true;deleteReady=value.deleteEnabled===true;
+    rows=next;ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true;regenerateReady=value.regenerateEnabled===true;deleteReady=value.deleteEnabled===true;
     notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;
     ready=splitReady=regenerateReady=deleteReady=false;
     notice.textContent='배경 레이어 목록을 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.';
    }finally{
-    if(!signal.aborted){add.disabled=!ready;renderRows();renderDetail();}
+    if(!signal.aborted){add.disabled=!ready;renderRows(restore);renderDetail();remember();}
    }
   })();
   try{return await refreshing;}finally{refreshing=null;}
  }
+ let saved;
+ try{saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey));}catch{}
+ items.addEventListener('scroll',remember,{passive:true,signal});
+ globalThis.addEventListener?.('pagehide',remember,{signal});
+ globalThis.addEventListener?.('popstate',()=>{
+  const q=new URLSearchParams(globalThis.location.search);
+  if(q.get('projectId')!==projectId||q.get('catalogArea')!=='background-layers'||(q.get('layerTab')??'image')!==panel)return;
+  const next=q.get('item'), available=backgroundLayerPanelRows(rows,panel);
+  selected=available.find(row=>row.id===next)?.id??available[0]?.id;
+  syncSelection();renderDetail();
+ },{signal});
+ signal.addEventListener('abort',()=>{if(visible.size)remember();draw?.abort();},{once:true});
  renderRows();renderDetail();await refresh();
 }

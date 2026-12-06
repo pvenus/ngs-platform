@@ -27,7 +27,11 @@ test('background tabs share the left roster and submit only their own formal wor
    signal:ac.signal,navigate:x=>'/?'+new URLSearchParams(x),
    request:async()=>({sets:rows,createEnabled:true,regenerateEnabled:true,detailSplitEnabled:true,deleteEnabled:true}),
    submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
-  ok(all('#detail nav a').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
+  ok(all('#detail [role=tablist] [role=tab]').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
+  const heading=$('#detail > header.npc-detail-heading'),tabs=$('#detail > nav.npc-detail-tabs'),content=$('#detail > [role=tabpanel]');
+  ok(heading&&heading.nextElementSibling===tabs&&tabs.nextElementSibling===content,'not the background design tab layout');
+  const active=tabs.querySelector('[aria-selected="true"]');
+  ok(content.id===active.getAttribute('aria-controls')&&content.getAttribute('aria-labelledby')===active.id,'tabs are not linked to content');
   ok($('#items a')?.textContent.includes('폐가 2'),'common roster order wrong');
   ok($('#background-layer-search')&&$('[aria-label="목록 새로고침"]'),'roster controls missing');
  }
@@ -36,6 +40,10 @@ test('background tabs share the left roster and submit only their own formal wor
   ok(all('#detail fieldset input').length===3,'expected three toggles');
   ok($('#detail canvas')&&$('#detail figure img')&&!!($('#detail canvas').compareDocumentPosition($('#detail figure'))&Node.DOCUMENT_POSITION_FOLLOWING),'original should follow the composite');
   ok(!all('#detail button').length,'old request or switch buttons still shown');
+  const localSearch=$('#background-layer-search'),selected=all('#items a')[1];
+  selected.click();
+  ok($('#background-layer-search')===localSearch&&selected.getAttribute('aria-current')==='page','click should update selection without rebuilding roster');
+  ok($('#detail header h3').textContent==='폐가 1','existing detail should update in place');
   for(const [panel,caption,group] of [['base','3단 레이어 재생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-three']]){
    await mount(panel);
    const buttons=all('#detail button');ok(buttons.length===1&&buttons[0].textContent===caption,'wrong workflow action');

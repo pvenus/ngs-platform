@@ -1,6 +1,6 @@
 import {makeI2vTuning,makeI2vSeedInput,i2vGenerationInfo} from './npc-i2v-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
+import {mountCatalogMediaSplit,mountCatalogDetailTabs,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBackgroundAnimationUpscale,cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
@@ -693,24 +693,9 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  }
  const pages=[['source','배경 이미지'],['animations','애니메이션']];
  const active=pages.some(([key])=>panel===key)?panel:'source',go=key=>navigate({item:selected.sha256,cineTab:key});
- const header=make('header',null,'npc-detail-heading prop-detail-heading');
- header.append(make('h3',selected.displayTitle??selected.title));
- const tabs=make('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','배경 상세 영역');
- const tabLinks=pages.map(([key,title],index)=>{
-  const link=make('a',title);link.href=go(key);link.id='background-tab-'+key;link.setAttribute('role','tab');
-  link.setAttribute('aria-controls','background-tab-panel');
-  link.setAttribute('aria-selected',String(key===active));link.tabIndex=key===active?0:-1;
-  link.addEventListener('keydown',event=>{
-   const last=pages.length-1;
-   const target=event.key==='Home'?0:event.key==='End'?last:event.key==='ArrowLeft'?(index+last)%pages.length:
-     event.key==='ArrowRight'?(index+1)%pages.length:null;
-   if(target!==null){event.preventDefault();tabLinks[target].click();}
-  },{signal});return link;
- });
- tabs.append(...tabLinks);
- const section=make('section',null,'npc-tab-panel prop-tab-panel');section.id='background-tab-panel';section.tabIndex=0;
- section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(syncNotice,notice);
- detail.replaceChildren(header,tabs,section);
+ const section=mountCatalogDetailTabs(detail,{title:selected.displayTitle??selected.title,pages,active,href:go,
+  idPrefix:'background',label:'배경 상세 영역',signal});
+ section.append(syncNotice,notice);
  const labels={normal:'비영안 이미지',pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
  const sight=backgroundSightVariants(selected),variants={pixel:sight.normal,spiritual:sight.spirit};
  if(active==='source'){

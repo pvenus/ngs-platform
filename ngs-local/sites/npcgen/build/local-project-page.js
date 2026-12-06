@@ -1036,7 +1036,7 @@ async function loadWorkspace(search){
 }
 
 let activeWorkspaceRoute;
-const workspaceRouteKey=search=>JSON.stringify([search.get('projectId'),search.get('catalogArea')??'concept',search.get('audioKind')]);
+const workspaceRouteKey=search=>JSON.stringify([search.get('projectId'),search.get('catalogArea')??'concept',search.get('audioKind'),search.get('catalogArea')==='background-layers'?search.get('layerTab')??'image':null]);
 function route(){
  const search=new URLSearchParams(location.search);
  activeWorkspaceRoute=workspaceRouteKey(search);
