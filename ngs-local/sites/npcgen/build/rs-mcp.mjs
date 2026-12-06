@@ -36,6 +36,17 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
 const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+// Forward both canonical full-pipeline sequences unchanged. Existing queued
+// requests can be path-first; new requests submit middle-props first.
+function validLocalBackgroundLayerRelay(local,requestType,payload){
+ if(!local||!validLayerRequest(payload))return false;
+ const create=requestType===backgroundLayerCreateType;
+ if(payload.schemaVersion!==(create?backgroundLayerCreateSchema:backgroundLayerUpdateSchema))return false;
+ const group=payload.depthGroup;
+ if(!group)return payload.layers.length<=3||isFreshLayerPipeline(payload);
+ if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
+ return Boolean(splitSpec(group)||payload.aspectRatio);
+}
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -128,11 +139,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
       (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||
       (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||
-      (backgroundLayerTypes.includes(row.requestType)&&(!local||!validLayerRequest(row.payload)||((visionGroup(row.payload.depthGroup)||row.payload.depthGroup===sharedFarGroup)&&row.requestType!==backgroundLayerCreateType)||
-       // A new ungrouped pipeline must survive the Local queue unchanged, including all ten stage rows.
-       !row.payload.depthGroup&&row.payload.layers.length>3&&!isFreshLayerPipeline(row.payload)||
-       row.payload.depthGroup&&!splitSpec(row.payload.depthGroup)&&!row.payload.aspectRatio||
-       row.payload.schemaVersion!==(row.requestType===backgroundLayerCreateType?backgroundLayerCreateSchema:backgroundLayerUpdateSchema)))||
+      (backgroundLayerTypes.includes(row.requestType)&&!validLocalBackgroundLayerRelay(local,row.requestType,row.payload))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
       (row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload))||
