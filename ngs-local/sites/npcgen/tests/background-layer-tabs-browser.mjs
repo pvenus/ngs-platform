@@ -38,7 +38,8 @@ test('background tabs share the left roster and submit only their own formal wor
   ok(heading&&heading.nextElementSibling===tabs&&tabs.nextElementSibling===content,'not the background design tab layout');
   const active=tabs.querySelector('[aria-selected="true"]');
   ok(content.id===active.getAttribute('aria-controls')&&content.getAttribute('aria-labelledby')===active.id,'tabs are not linked to content');
-  ok($('#items a')?.textContent.includes('폐가 2'),'common roster order wrong');
+  if(panel!=='detail')ok($('#items a')?.textContent.includes('폐가 2'),'common roster order wrong');
+  else ok(!all('#items a').some(x=>x.textContent.includes('폐가 2')||x.textContent.includes('영안 변형')),'reference leaked into outer detail roster');
   ok($('#background-layer-search')&&$('[aria-label="목록 새로고침"]'),'roster controls missing');
  }
  try{
@@ -57,8 +58,13 @@ test('background tabs share the left roster and submit only their own formal wor
    const split=$('#detail .cinematic-animation-split'),left=split?.querySelector('.cinematic-animation-list'),right=split?.querySelector('.cinematic-animation-preview');
    ok(left&&right&&split.children[0]===left&&split.children[1]===right,'not the animation tab split');
    ok(left.getBoundingClientRect().right<right.getBoundingClientRect().left,'inner list not left of preview');
-   ok(all('li a',left).length===(panel==='base'?2:1)&&right.querySelector('canvas'),'wrong family list or missing preview');
-   ok(right.textContent.includes('삭제할 수 없습니다'),'baseline protection not shown');
+   if(panel==='base'){
+    ok(all('li a',left).length===2&&right.querySelector('canvas'),'base sources missing');
+    ok(right.textContent.includes('삭제할 수 없습니다'),'baseline protection not shown');
+   }else{
+    ok(all('li a',left).length===0&&!right.querySelector('canvas'),'source rendered as a detail result');
+    ok(right.textContent.includes('표시할 레이어가 없습니다.'),'empty detail result not shown');
+   }
    const button=left.querySelector('button[aria-label="'+caption+'"]');ok(button,'wrong workflow action');
    button.click();const fields=all('dialog[open] textarea');
    ok(fields.length===3,'depth input count');
@@ -89,7 +95,7 @@ test('background tabs share the left roster and submit only their own formal wor
    const boxes=all('li input.catalog-roster-checkbox',container);
    const baseline=boxes.find(x=>x.getAttribute('aria-label').includes(rows[1].title));
    const selected=boxes.find(x=>x.getAttribute('aria-label')===target.title+' 선택');
-   ok(baseline?.disabled&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
+   ok((panel==='detail'?!baseline:baseline?.disabled)&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
    selected.click();container.querySelector('button.prop-animation-delete').click();
    const dialog=$('dialog[open]');
    ok(all('li',dialog).map(x=>x.textContent).join()===target.title,'confirmation scopes the wrong folder in '+panel);

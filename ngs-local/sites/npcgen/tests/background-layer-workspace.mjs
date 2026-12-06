@@ -523,7 +523,7 @@ test('three sections share the same roster, and split notes do not leak across d
  const source={...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId};
  const historical={...withAssets(splitSixFixture),id:'historic'};
  assert.deepEqual(backgroundLayerPanelRows([source,historical],'base'),[source]);
- assert.deepEqual(backgroundLayerPanelRows([source,historical],'detail'),[source,historical]);
+ assert.deepEqual(backgroundLayerPanelRows([source,historical],'detail'),[historical]);
  const notes={far:'푸른 하늘',middle:'넓은 길',near:'낮은 돌'};
  const split=splitDetailPayload('binari',source,notes),regen=regenerateDepthPayload('binari',source,notes);
  assert.ok(validLayerRequest(split)&&validLayerRequest(regen));
@@ -569,7 +569,7 @@ test('background family separates baseline variants from detail runs pinned to e
  const stale={...detailA,id:'background.layers.'+'8'.repeat(64),reference:{...aPin,sha256:'9'.repeat(64)}};
  const rows=[stale,detailA,detailOriginal,b,a,source];
  assert.deepEqual(backgroundLayerFamily(rows,b,'base'),{source,rows:[source,b,a]});
- assert.deepEqual(backgroundLayerFamily(rows,a,'detail'),{source:a,rows:[a,detailA]});
- assert.deepEqual(backgroundLayerFamily(rows,detailA,'detail'),{source:a,rows:[a,detailA]});
- assert.deepEqual(backgroundLayerFamily(rows,source,'detail'),{source,rows:[source,detailOriginal]});
+ assert.deepEqual(backgroundLayerFamily(rows,a,'detail'),{source:a,rows:[detailA]});
+ assert.deepEqual(backgroundLayerFamily(rows,detailA,'detail'),{source:a,rows:[detailA]});
+ assert.deepEqual(backgroundLayerFamily(rows,source,'detail'),{source,rows:[detailOriginal]});
 });
