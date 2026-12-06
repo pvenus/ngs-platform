@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios,isSplitSixSource,splitSixGroup,splitSevenGroup,splitSpec} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios,isSplitSixSource,splitSixGroup,splitSevenGroup,splitSpec,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -73,27 +73,27 @@ const splitBriefs={
  'near-props':'가장자리를 감싸는 수풀·대숲·바위를 근경 원본의 큰 덩어리와 접지에 맞춰 다시 그린다. 길 중앙과 실제 외곽 바깥은 투명 처리한다.',
 };
 function splitSixForm(owner,{projectId,source,submit,signal,notice,group=splitSixGroup}){
- const roles=splitSpec(group),count=roles.length;
+ const roles=splitSpec(group),count=roles.length,vision=visionGroup(group);
  let title,scene,inputs=[];
- return requestForm(owner,{caption:'기존 원본 · '+count+'장 후속 재생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
+ return requestForm(owner,{caption:vision?'영안 레이어 '+count+'장 생성':'기존 원본 · '+count+'장 후속 재생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:schema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',
-   depthGroup:group,reference:referencePin(source),
+   depthGroup:group,reference:vision?ownLayerPin(source):referencePin(source),
    layers:roles.map(({id,role},i)=>({id,role,direction:inputs[i]?.value.trim()??''}))}),
   body(form){
    const input=(tag,value,max)=>{const x=make(tag);x.value=value;x.maxLength=max;x.required=true;return x;};
-   title=input('input',[...source.title].slice(0,91).join('')+' · '+count+'장 재생성',105);
-   scene=input('textarea',group===splitSevenGroup?'원경은 하늘, 먼 풍경, 중경 뒤의 가까운 배경 세 장으로 나눈다. 가까운 배경은 중경과 이어지되 플레이 바닥이나 프랍을 포함하지 않는다. 중경과 근경은 각각 길과 프랍으로 다시 그린다. 구도와 화풍을 보존하며 가려진 부분은 새로 채운다.':'기존 원경·중경·근경을 각각 기준 원본으로 보존한다. 기준 이미지와 같은 구도와 화풍으로 깊이별 두 장씩 다시 그려 가렸던 부분까지 채운다. 조립에는 새 여섯 장만 쓰며, 원본 픽셀을 자르지 않는다.',1400);
+   title=input('input',[...source.title].slice(0,91).join('')+(vision?' · 영안':' · '+count+'장 재생성'),105);
+   scene=input('textarea',vision?'해당 비영안 레이어의 구도와 투명 영역은 유지하고 영안 마스터 컨셉에 따라 먹빛·붓결·광원만 바꾼다.':group===splitSevenGroup?'원경은 하늘, 먼 풍경, 중경 뒤의 가까운 배경 세 장으로 나눈다. 가까운 배경은 중경과 이어지되 플레이 바닥이나 프랍을 포함하지 않는다. 중경과 근경은 각각 길과 프랍으로 다시 그린다. 구도와 화풍을 보존하며 가려진 부분은 새로 채운다.':'기존 원경·중경·근경을 각각 기준 원본으로 보존한다. 기준 이미지와 같은 구도와 화풍으로 깊이별 두 장씩 다시 그려 가렸던 부분까지 채운다. 조립에는 새 여섯 장만 쓰며, 원본 픽셀을 자르지 않는다.',1400);
    scene.rows=4;
    form.append(make('p','기준 세트: '+source.title,'meta'),
-    make('p',group===splitSevenGroup?'원경 → 하늘·먼 풍경·가까운 배경 / 중경·근경 → 길·프랍':'원경 → 하늘·먼 배경 / 중경 → 길·프랍 / 근경 → 길·프랍. 한 요청의 후속 단계에서 각각 제작합니다.','meta'),
+    make('p',vision?'각 장은 동일 레이어의 비영안 PNG를 필수 참조합니다.':group===splitSevenGroup?'원경 → 하늘·먼 풍경·가까운 배경 / 중경·근경 → 길·프랍':'원경 → 하늘·먼 배경 / 중경 → 길·프랍 / 근경 → 길·프랍. 한 요청의 후속 단계에서 각각 제작합니다.','meta'),
     field('이름',title),field('장면 요청 사항',scene));
-   inputs=roles.map(({id,label})=>{const x=input('textarea',splitBriefs[id],650);x.rows=2;form.append(field(label+' 요청 사항',x));return x;});
+   inputs=roles.map(({id,label})=>{const x=input('textarea',vision?'비영안의 '+label+' 레이어와 동일한 구도와 실루엣으로 영안 화풍만 적용한다.':splitBriefs[id],650);x.rows=2;form.append(field(label+' 요청 사항',x));return x;});
   }});
 }
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal,deleteItem}){
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
- let rows=[],selected=item,ready=false,editReady=false,deleteReady=false,refreshing;
+ let rows=[],selected=item,ready=false,editReady=false,visionReady=false,deleteReady=false,refreshing;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const add=action('',()=>{if(ready&&submit)formFor(detail,{projectId,rows,submit,signal,notice});},signal);
  add.disabled=true;
@@ -118,6 +118,9 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   if(ready&&submit&&isSplitSixSource(row))
    detail.append(action('이 세트에서 6장 후속 재생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice}),signal),
     action('원경 3장 · 총 7장 후속 재생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice,group:splitSevenGroup}),signal));
+  const target=visionSourceGroup(row);
+  if(ready&&visionReady&&submit&&target)
+   detail.append(action('이 세트에서 영안 생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice,group:target}),signal));
   appendBackgroundLayerComparison({owner:detail,set:row,signal,assetUrl:sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha})});
   const media=Array.isArray(row.assets)?row.assets:[];
   for(const asset of media){
@@ -136,7 +139,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     const value=await request(listUrl),next=rowsOf(value);
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
-    rows=next;if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;ready=value.createEnabled===true;editReady=value.updateEnabled===true;deleteReady=value.deleteEnabled===true;
+    rows=next;if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;ready=value.createEnabled===true;editReady=value.updateEnabled===true;visionReady=value.visionEnabled===true;deleteReady=value.deleteEnabled===true;
     notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성·수정 요청은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;

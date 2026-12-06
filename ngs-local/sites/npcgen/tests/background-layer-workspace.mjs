@@ -286,3 +286,20 @@ test('seven-layer option keeps the closer backdrop separate from sky and the ori
  assert.deepEqual(parts.slice(0,3).map(p=>[p.id,p.band]),[['sky','far'],['distant-scenery','far'],['near-backdrop','far']]);
  assert.ok(parts[2].depth>parts[1].depth&&parts[2].depth<parts[3].depth);
 });
+
+test('vision follow-up pins the published split itself, not its three-depth parent',async()=>{
+ const {splitSpec,visionSourceGroup,ownLayerPin,referencePin}=await import('../build/background-layer-request-contract.mjs');
+ const reference={bundleId:'background.layers.'+'c'.repeat(64),officialRequestId:'request.official.'+'d'.repeat(64),sha256:'e'.repeat(64)};
+ for(const n of ['six','seven']){
+  const group='vision-'+n,parent='split-'+n;
+  const source={id:'background.layers.'+'f'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),
+   depthGroup:parent,reference,assets:[{role:'original',sha256:reference.sha256}]};
+  const payload={...original,depthGroup:group,reference:ownLayerPin(source),layers:splitSpec(group).map(({id,role})=>({id,role,direction:'영안 먹빛'}))};
+  assert.equal(visionSourceGroup(source),group);
+  assert.equal(visionSourceGroup({...source,depthGroup:group}),null);
+  assert.notDeepEqual(payload.reference,referencePin(source));
+  assert.equal(validLayerRequest(payload),true);
+  assert.equal(validLayerRequest({...payload,layers:payload.layers.slice(1)}),false);
+  assert.equal(validLayerRequest({...payload,aspectRatio:'3:1'}),false);
+ }
+});

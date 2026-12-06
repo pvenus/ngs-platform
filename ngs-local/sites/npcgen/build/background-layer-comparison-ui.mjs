@@ -23,7 +23,7 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
  canvas.width=manifest.width;canvas.height=manifest.height;
  stage.className='background-layer-comparison-stage';stage.style.aspectRatio=manifest.width+'/'+manifest.height;
  preview.alt='배경 원본';preview.src=assetUrl(set.assets[0].sha256);stage.append(preview,canvas);
- let active='original', epoch=0, assets;
+ let active='original', epoch=0;const assets=new Map(),paired=Boolean(set.sourceLayerSha256);
  const buttons=[], visible=manifest.parts.map(()=>true);
  toggles.className='background-layer-comparison-toggles';
  toggles.append(create('legend','표시할 레이어'));
@@ -35,10 +35,12 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
   status.textContent='레이어를 불러오는 중';
   try {
-   assets??=Promise.all(manifest.parts.map((_,i)=>new Promise((resolve,reject)=>{
-    const image=create('img');image.onload=()=>resolve(image);image.onerror=reject;image.src=assetUrl(set.assets[i+1].sha256);
-   }))).catch(error=>{assets=null;throw error;});
-   const images=await assets;
+   const key=mode==='ordinary'?'ordinary':'stack';
+   if(!assets.has(key))assets.set(key,Promise.all(manifest.parts.map((part,i)=>new Promise((resolve,reject)=>{
+    const image=create('img');image.onload=()=>resolve(image);image.onerror=reject;
+    image.src=assetUrl(key==='ordinary'?set.sourceLayerSha256[part.id]:set.assets[i+1].sha256);
+   }))).catch(error=>{assets.delete(key);throw error;}));
+   const images=await assets.get(key);
    if(epoch!==token||signal.aborted)return;
    // Keep raw recomposition as a separate mode. Source pixels and blend masks remain unchanged.
    for(const [i,p] of manifest.parts.entries()){
@@ -55,11 +57,11 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
      ctx.drawImage(image,p.x+offset,p.y);
     }
    }
-   status.textContent=active==='move'?'이동 검수 · 중경과 근경을 옆으로 움직여 가림 뒤를 확인합니다.':active==='graded'?'거리별 근경 음영 · 원경 붓결 효과는 아직 적용하지 않습니다.':'재합성 · 원본 위치와 순서, 거리 효과 없음';
+   status.textContent=active==='move'?'이동 검수 · 중경과 근경을 옆으로 움직여 가림 뒤를 확인합니다.':active==='graded'?'거리별 근경 음영 · 원경 붓결 효과는 아직 적용하지 않습니다.':paired?(active==='ordinary'?'비영안 재합성':'영안 재합성'):'재합성 · 원본 위치와 순서, 거리 효과 없음';
    status.textContent+=' · '+visible.filter(Boolean).length+'/'+visible.length+'장 표시';
   }catch{if(epoch===token&&!signal.aborted){ctx.clearRect(0,0,canvas.width,canvas.height);status.textContent='분리 레이어를 확인하지 못했습니다.';}}
  };
- for(const [mode,label] of [['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']]){
+ for(const [mode,label] of (paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
   const b=create('button',label);b.type='button';b.className='prop-control';b.addEventListener('click',()=>void switchMode(mode),{signal});buttons.push([mode,b]);controls.append(b);
  }
  manifest.parts.forEach((p,i)=>{
@@ -72,5 +74,5 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
  const parts=create('details'), summary=create('summary','분리한 요소와 깊이');parts.append(summary);
  const list=create('ol');
  for(const p of manifest.parts)list.append(create('li',p.meaning+' · '+(p.label??depthLabel[p.band])+' · 깊이 '+p.depth.toFixed(2)));parts.append(list);
- section.append(controls,toggles,stage,status,parts);owner.append(section);void switchMode('original');
+ section.append(controls,toggles,stage,status,parts);owner.append(section);void switchMode(paired?'stack':'original');
 }

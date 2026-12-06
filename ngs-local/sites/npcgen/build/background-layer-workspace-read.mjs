@@ -1,4 +1,4 @@
-import {hasOrderedLayerMembers,splitSpec,validLayerPin} from './background-layer-request-contract.mjs';
+import {hasOrderedLayerMembers,splitSpec,visionGroup,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
 const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
@@ -14,9 +14,11 @@ function validSet(s) {
  return setId(s?.id)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
   typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
-  (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(s.depthGroup==='split-seven'?7:6))&&
+  (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(splitSpec(s.depthGroup)?.length??6))&&
   (!splitSpec(s.depthGroup)||(!s.decomposition&&!Object.hasOwn(s,'aspectRatio')&&validLayerPin(s.reference)&&
    s.reference.sha256===s.assets?.[0]?.sha256&&hasOrderedLayerMembers(s.layers,splitSpec(s.depthGroup))))&&
+  (!visionGroup(s.depthGroup)||s.sourceLayerSha256&&Object.keys(s.sourceLayerSha256).length===s.layers.length&&
+   s.layers.every(l=>digest(s.sourceLayerSha256[l.id])))&&
   s.layers.every(l=>key(l?.id)&&roles.has(l.role)&&l.role!=='original'&&typeof l.direction==='string')&&
   new Set(s.layers.map(l=>l.id)).size===s.layers.length&&
   Array.isArray(s.assets)&&s.assets.length===s.layers.length+1&&s.assets.every((a,i)=>
@@ -57,5 +59,5 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   return {mime:'image/png',bytes};
  }
  const caps=await capabilities();
- return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};
+ return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.visionEnabled===true?{visionEnabled:true}:{}),...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};
 }

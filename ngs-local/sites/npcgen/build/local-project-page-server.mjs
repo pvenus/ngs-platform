@@ -1,6 +1,6 @@
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin,isSplitSixSource,splitSpec,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin,isSplitSixSource,splitSpec,visionGroup,visionSourceGroup,ownLayerPin,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -183,6 +183,7 @@ export async function readLocalBackgroundLayerCapabilities(fetcher=fetch){
   const v=await r.json();
   if(v?.capability!=='workflow.background-layer-write.v1')return disabled;
   return {createEnabled:v.createEnabled===true,updateEnabled:v.updateEnabled===true,
+   ...(v.visionEnabled===true?{visionEnabled:true}:{}),
    ...(v.adaptiveEnabled===true&&v.adaptiveCapability==='workflow.background-layer-decompose.v1'?{adaptiveEnabled:true}:{})};
  }catch{return disabled;}
 }
@@ -282,7 +283,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const backgroundRead=stableBackgroundReplicaRead(objectReplica);
  const layerCapabilities=async()=>{
   if(!queue||typeof readBackgroundLayerCapabilities!=='function')return {createEnabled:false,updateEnabled:false};
-  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true,...(v?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})};}
+  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true,...(v?.visionEnabled===true?{visionEnabled:true}:{}),...(v?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})};}
   catch{return {createEnabled:false,updateEnabled:false};}
  };
 
@@ -507,8 +508,10 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
       if(command.payload.reference){
        const wanted=command.payload.reference;
        const source=current.json.sets.find(row=>row.id===wanted.bundleId);
-       const known=referencePin(source);
-       if(splitSpec(command.payload.depthGroup)&&!isSplitSixSource(source))
+       const group=command.payload.depthGroup, vision=visionGroup(group);
+       if(vision&&caps.visionEnabled!==true)throw failure('BACKGROUND_LAYER_VISION_UNAVAILABLE',404);
+       const known=vision?ownLayerPin(source):referencePin(source);
+       if(splitSpec(group)&&!(vision?visionSourceGroup(source)===group:isSplitSixSource(source)))
         throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
        if(!known||known.bundleId!==wanted.bundleId||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
         throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
