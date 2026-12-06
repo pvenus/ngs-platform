@@ -3,6 +3,7 @@ import json,sys
 from io import BytesIO
 from PIL import Image
 from compose import build
+from verify_bundle import verify_bundle
 d=Path(sys.argv[1])
 data=json.loads((d/'layer-depth-manifest.json').read_text())
 s=data['source']
@@ -20,3 +21,12 @@ print(f"{len(result['layers'])} layers, {s['width']}×{s['height']}, 0 changed p
 try: build((d/'original.png').read_bytes(),{**plan,'reference':{'sha256':'0'*64}},masks)
 except ValueError as e: assert str(e)=='source pin mismatch'
 else: raise AssertionError('accepted a mismatched source pin')
+
+assert verify_bundle(result, lambda sha: files[sha+'.png']) == dict(parts=14,comparedPixels=3686400,mismatchedPixels=0)
+moon=next(i for i in result['assets'] if i['id']=='moon')
+assert moon['role']=='far'
+assert Image.open(BytesIO(files[moon['sha256']+'.png'])).getchannel('A').getextrema()==(0,255)
+try: verify_bundle(result, lambda sha: files[sha+'.png']+b'changed')
+except ValueError as e: assert str(e)=='asset integrity mismatch'
+else: raise AssertionError('accepted corrupted asset')
+print('verified publish candidate: 14 parts, far layer alpha, digest and exact source pixel ownership')
