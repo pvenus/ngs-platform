@@ -62,13 +62,12 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  const post=(requestType,payload)=>fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
    'x-npcgen-csrf':csrfToken,'x-npcgen-frontend-context':contextId},
    body:JSON.stringify({requestType,payload,idempotencyKey:'layer-pilot-fixture'})});
- const {freshLayerSlots}=await import('../build/background-layer-request-contract.mjs');
- const fresh={...original,layers:freshLayerSlots.map(({id,role})=>({id,role,direction:'신규 원본을 분리'}))};
+ const staged={...original,layers:[original.layers[0],original.layers[2],original.layers[1]]};
  const {backgroundLayerFolderDeletePayload}=await import('../build/prop-folder-delete-contract.mjs');
  const remove=backgroundLayerFolderDeletePayload({id:'background.layers.'+'a'.repeat(64),
   expected:{revision:1,officialRequestId:'request.official.'+'b'.repeat(64)}});
  assert.equal((await post('file.delete',remove)).status,404);
- assert.equal((await post('background.layer.workflow',fresh)).status,404);
+ assert.equal((await post('background.layer.workflow',staged)).status,404);
  assert.deepEqual(queued,[]);
  ready=true;
  assert.deepEqual(await (await fetch(list,{headers:{cookie}})).json(),{sets:[],createEnabled:true,updateEnabled:true,deleteEnabled:true});
@@ -76,13 +75,13 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('background.layer.update',original)).status,400);
  assert.equal((await post('background.layer.update',{...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'1'.repeat(64),expectedRevision:1})).status,404);
  assert.equal((await post('background.layer.workflow',original)).status,400);
- assert.equal((await post('background.layer.workflow',fresh)).status,202);
+ assert.equal((await post('background.layer.workflow',staged)).status,202);
  assert.equal(queued.length,1);
- assert.deepEqual(queued[0].payload,fresh);
+ assert.deepEqual(queued[0].payload,staged);
  assert.equal((await post('file.delete',{...remove,target:{...remove.target,path:'meta'}})).status,400);
  assert.equal((await post('file.delete',remove)).status,202);
  assert.deepEqual(queued[1].payload,remove);
- assert.equal((await post('background.layer.workflow',splitSixFixture)).status,400);
+ assert.equal((await post('background.layer.workflow',splitSixFixture)).status,409);
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
  const canonicalRoot=join(root,'binari','cinematics','background-layer-sets');
  mkdirSync(join(canonicalRoot,'meta'),{recursive:true,mode:0o700});
@@ -91,11 +90,12 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  writeFileSync(join(canonicalRoot,originalPin.bundleId,'source.json'),source,{mode:0o600});
  writeFileSync(join(canonicalRoot,'meta','content.json'),JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[originalPin.bundleId],
   entries:{[originalPin.bundleId]:{sha256:await hashReplicaBytes(source)}}}),{mode:0o600});
- assert.equal((await post('background.layer.workflow',splitSixFixture)).status,400);
+ assert.equal((await post('background.layer.workflow',splitSixFixture)).status,202);
 
  const stale={...splitSixFixture,reference:{...originalPin,sha256:'e'.repeat(64)}};
- assert.equal((await post('background.layer.workflow',stale)).status,400);
- assert.equal(queued.length,2);
+ assert.equal((await post('background.layer.workflow',stale)).status,409);
+ assert.equal(queued.length,3);
+ assert.deepEqual(queued[2].payload,splitSixFixture);
 });
 
 test('only exact PDS readiness opens the deployed Local layer actions',async()=>{
