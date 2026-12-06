@@ -142,7 +142,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  function renderRows(restore){
   const words=layout.query.trim().split(/\s+/u).filter(Boolean);
   const available=backgroundLayerPanelRows(rows,panel);
-  if(!available.some(row=>row.id===selected))selected=available[0]?.id;
+  if(available.length&&!available.some(row=>row.id===selected))selected=available[0].id;
   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),available);
   const page=layout.page(matches,selected);
   visible.clear();

@@ -20,10 +20,10 @@ test('background tabs share the left roster and submit only their own formal wor
  const ok=(v,m)=>{if(!v)throw Error(m);};
  const sleep=()=>new Promise(r=>setTimeout(r,0));
  let ac;
- async function mount(panel){
+ async function mount(panel,selectedId){
   ac?.abort();ac=new AbortController();
   $('#view').innerHTML='<aside><div id="tools"></div><ul id="items"></ul></aside><main id="detail"></main>';
-  await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,
+  await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,item:selectedId,
    signal:ac.signal,navigate:x=>'/?'+new URLSearchParams(x),
    request:async()=>({sets:rows,createEnabled:true,regenerateEnabled:true,detailSplitEnabled:true,deleteEnabled:true}),
    submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
@@ -44,6 +44,8 @@ test('background tabs share the left roster and submit only their own formal wor
   selected.click();
   ok($('#background-layer-search')===localSearch&&selected.getAttribute('aria-current')==='page','click should update selection without rebuilding roster');
   ok($('#detail header h3').textContent==='폐가 1','existing detail should update in place');
+  await mount('image',rows[0].id);
+  ok($('#detail header h3').textContent==='폐가 1'&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
   for(const [panel,caption,group] of [['base','3단 레이어 재생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-three']]){
    await mount(panel);
    const buttons=all('#detail button');ok(buttons.length===1&&buttons[0].textContent===caption,'wrong workflow action');
