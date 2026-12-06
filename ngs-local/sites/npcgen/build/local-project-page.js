@@ -858,7 +858,7 @@ async function loadWorkspace(search){
    const {mountBackgroundLayerWorkspace}=await import('./background-layer-workspace-ui.mjs');
    if(signal.aborted)return;
    const deleteItem=submit?row=>submitFolderDelete(submit,backgroundLayerFolderDeletePayload(row)):undefined;
-   await mountBackgroundLayerWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem});
+   await mountBackgroundLayerWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,panel:search.get('layerTab'),navigate:next,signal,deleteItem});
    if(!signal.aborted)note('');
    return;
   }

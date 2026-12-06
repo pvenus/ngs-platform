@@ -32,7 +32,41 @@ function drawNativeFar(ctx,canvas,image,part){
  }else ctx.drawImage(image,x,y,w,h);
 }
 const depthLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
-export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
+// Compare the published reference and the depth plates on the same canvas, at once.
+export function baseDepthAssets(set){
+ const spec=fixedLayerRoles.map(role=>({id:role,role}));
+ return [set?.previewAssets,set?.assets?.slice(1)].find(assets=>hasOrderedLayerMembers(assets,spec))??null;
+}
+export function appendBackgroundImageReview({owner,set,assetUrl,signal}){
+ const original=set?.assets?.find(a=>a.id==='original');
+ if(!original)return;
+ const create=(type,label)=>{const el=document.createElement(type);if(label)el.textContent=label;return el;};
+ const section=create('section');section.className='prop-surface background-layer-comparison';
+ const plates=baseDepthAssets(set);
+ if(plates){
+  const toggles=create('fieldset'),stage=create('div'),canvas=create('canvas'),status=create('p');
+  toggles.className='background-layer-comparison-toggles';toggles.append(create('legend','표시할 레이어'));
+  stage.className='background-layer-comparison-stage';stage.style.aspectRatio='16 / 9';stage.append(canvas);
+  canvas.width=2560;canvas.height=1440;canvas.setAttribute('aria-label','3단 레이어 합성본');
+  status.className='meta';status.setAttribute('role','status');status.textContent='레이어를 불러오는 중';
+  const ctx=canvas.getContext('2d'),images=[];
+  const redraw=()=>{if(signal.aborted||!ctx)return;ctx.clearRect(0,0,canvas.width,canvas.height);
+   for(const [i,img] of images.entries())if(img&&checks[i].checked)ctx.drawImage(img,0,0);};
+  const checks=plates.map(({id})=>{const label=create('label'),input=create('input');
+   input.type='checkbox';input.checked=true;label.append(input,create('span',depthLabel[id]));toggles.append(label);
+   input.addEventListener('change',redraw,{signal});return input;});
+  section.append(create('h4','3단 레이어 합성본'),toggles,stage,status);
+  void Promise.all(plates.map((asset,i)=>new Promise((resolve,reject)=>{
+   const img=create('img');
+   img.onload=()=>{if(img.naturalWidth!==canvas.width||img.naturalHeight!==canvas.height)return reject(Error('BACKGROUND_LAYER_DIMENSIONS_MISMATCH'));images[i]=img;resolve();};
+   img.onerror=reject;img.src=assetUrl(asset.sha256);
+  }))).then(()=>{if(!signal.aborted){redraw();status.textContent='';}},()=>{if(!signal.aborted)status.textContent='3단 레이어를 불러오지 못했습니다.';});
+ }else section.append(create('p','게시된 기준 3단 레이어가 없습니다.'));
+ const figure=create('figure');figure.className='background-layer-preview';
+ const img=create('img');img.alt='첫 원본';img.src=assetUrl(original.sha256);
+ figure.append(create('figcaption','첫 원본'),img);section.append(figure);owner.append(section);
+}
+export function appendBackgroundLayerComparison({owner,set,assetUrl,signal,finalOnly=false}){
  const painted=paintedLayerComparison(set), manifest=set.decomposition??painted;
  if(!manifest)return;
  const create=(type,txt)=>{const e=document.createElement(type);if(txt)e.textContent=txt;return e;};
@@ -95,7 +129,7 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
    status.textContent+=' · '+(selection.filter(Boolean).length+'/'+selection.length)+'장 표시';
   }catch{if(epoch===token&&!signal.aborted){ctx.clearRect(0,0,canvas.width,canvas.height);status.textContent='분리 레이어를 확인하지 못했습니다.';}}
  };
- for(const [mode,label] of (three?[['original','첫 원본'],['preview','3단 레이어 합성본'],['stack','최종 레이어 합성본']]:depthOnly?[['original','첫 원본'],['stack','3단 레이어 합성본']]:paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
+ for(const [mode,label] of (finalOnly?[]:three?[['original','첫 원본'],['preview','3단 레이어 합성본'],['stack','최종 레이어 합성본']]:depthOnly?[['original','첫 원본'],['stack','3단 레이어 합성본']]:paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
   const b=create('button',label);b.type='button';b.className='prop-control';b.addEventListener('click',()=>void switchMode(mode),{signal});buttons.push([mode,b]);controls.append(b);
  }
  const toggleRows=(layers,selection,previewOnly)=>layers.map((p,i)=>{
@@ -110,5 +144,5 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
  const parts=create('details'), summary=create('summary','분리한 요소와 깊이');parts.append(summary);
  const list=create('ol');
  for(const p of manifest.parts)list.append(create('li',p.meaning+' · '+(p.label??depthLabel[p.band])+' · 깊이 '+p.depth.toFixed(2)));parts.append(list);
- section.append(controls,toggles,stage,status,parts);owner.append(section);void switchMode(paired?'stack':'original');
+ if(!finalOnly)section.append(controls);section.append(toggles,stage,status,parts);owner.append(section);void switchMode(finalOnly||paired?'stack':'original');
 }

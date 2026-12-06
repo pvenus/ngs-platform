@@ -4,6 +4,9 @@ export const backgroundLayerTypes=Object.freeze([backgroundLayerCreateType,backg
 export const layerAspectRatios=Object.freeze(['2:1','3:1','4:1']);
 export const stagedDepthRoles=Object.freeze(['far','near','middle']);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
+export const detailDepthGroup='detail-three';
+export const regenerationGroup='regenerate-three';
+const regenerationLayers=Object.freeze(fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role,label:({far:'원경',middle:'중경',near:'근경'})[role]})));
 export const splitSixGroup='split-six',splitSevenGroup='split-seven',sharedFarGroup='split-seven-far';
 export const splitSixLayers=Object.freeze([
  Object.freeze({id:'sky',role:'far',label:'하늘',source:'far'}),
@@ -16,7 +19,7 @@ export const splitSixLayers=Object.freeze([
 export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object.freeze({id:'near-backdrop',role:'middle',label:'가까운 배경',source:'middle',band:'far',depth:.28}),...splitSixLayers.slice(2)]);
 export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
-export const splitSpec=group=>[splitSixGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
+export const splitSpec=group=>group===regenerationGroup?regenerationLayers:[splitSixGroup,detailDepthGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
 const legacyFreshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
 const propsFirstFreshLayerSlots=Object.freeze([...legacyFreshLayerSlots.slice(0,6),legacyFreshLayerSlots[7],legacyFreshLayerSlots[6],...legacyFreshLayerSlots.slice(8)]);
 const middleBackground=Object.freeze({id:'middle-background',role:'middle',label:'중경 배경',source:'middle'});
@@ -43,11 +46,10 @@ export function hasOrderedLayerMembers(rows,spec){
 }
 export function isSplitSixSource(row){
  const spec=fixedLayerRoles.map(role=>({id:role,role}));
- return Boolean(row&&!row.depthGroup&&!row.decomposition&&!row.aspectRatio&&
-  hasOrderedLayerMembers(row.layers,spec)&&Array.isArray(row.assets)&&row.assets.length===4&&
-  row.assets[0]?.id==='original'&&row.assets[0]?.role==='original'&&
-  hasOrderedLayerMembers(row.assets.slice(1),spec)&&
-  row.assets.every(a=>typeof a.sha256==='string'&&/^[a-f0-9]{64}$/u.test(a.sha256))&&validLayerPin(referencePin(row)));
+ return Boolean(row&&(!row.depthGroup||row.depthGroup===regenerationGroup)&&!row.decomposition&&!row.aspectRatio&&
+  (hasOrderedLayerMembers(row.previewAssets,spec)||hasOrderedLayerMembers(row.layers,spec)&&hasOrderedLayerMembers(row.assets?.slice(1),spec))&&
+  row.assets?.[0]?.id==='original'&&validLayerPin(ownLayerPin(row))&&
+  (row.previewAssets??row.assets.slice(1)).every(a=>typeof a.sha256==='string'&&/^[a-f0-9]{64}$/u.test(a.sha256)));
 }
 export const groupedLayerRole=(group,i)=>group==='far'?(i===0?'far':'middle'):'near';
 export const referencePin=row=>row?.reference??(row?.assets?.[0]?.role==='original'?{

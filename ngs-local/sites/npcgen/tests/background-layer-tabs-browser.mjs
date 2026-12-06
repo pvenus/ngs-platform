@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+
+test('background tabs share the left roster and submit only their own formal workflow',{skip:!process.env.CHROME_BIN},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'ngs-bg-depth-ui-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
+ <div id="view"></div><p id="result">running</p><script type="module">
+ import {mountBackgroundLayerWorkspace} from '/background-layer-workspace-ui.mjs';
+ const $=q=>document.querySelector(q), all=(q,node=document)=>[...node.querySelectorAll(q)];
+ const labels=['배경 이미지','3단 레이어','상세 레이어 분리'], sent=[], depth=['far','middle','near'];
+ const sha=n=>String(n).padStart(64,'a'), assets=['original',...depth].map((id,i)=>({id,role:id,sha256:sha(i)}));
+ const rows=[1,2].map(n=>({id:'background.layers.'+sha(n),title:'폐가 '+n,revision:1,publishedAt:n,
+  assets,layers:depth.map(id=>({id,role:id,direction:'방향'})),officialRequestId:'request.official.'+sha(n)}));
+ const ok=(v,m)=>{if(!v)throw Error(m);};
+ const sleep=()=>new Promise(r=>setTimeout(r,0));
+ let ac;
+ async function mount(panel){
+  ac?.abort();ac=new AbortController();
+  $('#view').innerHTML='<aside><div id="tools"></div><ul id="items"></ul></aside><main id="detail"></main>';
+  await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,
+   signal:ac.signal,navigate:x=>'/?'+new URLSearchParams(x),
+   request:async()=>({sets:rows,createEnabled:true,regenerateEnabled:true,detailSplitEnabled:true,deleteEnabled:true}),
+   submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
+  ok(all('#detail nav a').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
+  ok($('#items a')?.textContent.includes('폐가 2'),'common roster order wrong');
+  ok($('#background-layer-search')&&$('[aria-label="목록 새로고침"]'),'roster controls missing');
+ }
+ try{
+  await mount('image');
+  ok(all('#detail fieldset input').length===3,'expected three toggles');
+  ok($('#detail canvas')&&$('#detail figure img')&&!!($('#detail canvas').compareDocumentPosition($('#detail figure'))&Node.DOCUMENT_POSITION_FOLLOWING),'original should follow the composite');
+  ok(!all('#detail button').length,'old request or switch buttons still shown');
+  for(const [panel,caption,group] of [['base','3단 레이어 재생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-three']]){
+   await mount(panel);
+   const buttons=all('#detail button');ok(buttons.length===1&&buttons[0].textContent===caption,'wrong workflow action');
+   buttons[0].click();const fields=all('dialog[open] textarea');
+   ok(fields.length===3,'depth input count');
+   fields[1].value='중경만 변경';fields[1].dispatchEvent(new Event('input',{bubbles:true}));
+   $('dialog[open] button[type=submit]').click();await sleep();await sleep();
+   const request=sent.at(-1);ok(request?.payload.depthGroup===group,'wrong formal request');
+   ok(request.payload.reference.bundleId===rows[1].id,'did not pin the selected set');
+   ok(request.payload.layers.filter(l=>l.direction.includes('중경만 변경')).length===(panel==='base'?1:2),'depth note leaked');
+  }
+  $('#result').textContent='PASS';
+ }catch(e){$('#result').textContent=e.message;}
+ </script>`;
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(html);return;}
+  if(!/^\/[a-z0-9.-]+\.(mjs|css)$/.test(path)){res.writeHead(404).end();return;}
+  try{
+   const bytes=await readFile(new URL('../build'+path,import.meta.url));
+   res.writeHead(200,{'content-type':path.endsWith('.css')?'text/css':'text/javascript'}).end(bytes);
+  }catch{res.writeHead(404).end();}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const {stdout}=await promisify(execFile)(process.env.CHROME_BIN,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
+  '--no-first-run','--user-data-dir='+profile,'--window-size=1100,800','--virtual-time-budget=4000','--dump-dom',
+  'http://127.0.0.1:'+server.address().port+'/'],{timeout:30000,maxBuffer:1024*1024});
+ assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+});

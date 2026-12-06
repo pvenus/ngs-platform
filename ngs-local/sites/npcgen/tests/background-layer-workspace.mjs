@@ -24,7 +24,7 @@ test('all category bindings select the common roster and route to the background
  assert.match(host,/\['\/background-layer-workspace-ui.mjs'/);
  assert.match(workspace,/mountCatalogRosterLayout\(/);
  assert.match(workspace,/notice.textContent='배경 레이어 목록을 불러오지 못했어요/);
- assert.match(workspace,/ready=value.createEnabled===true;editReady=value.updateEnabled===true/);
+ assert.match(workspace,/ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true/);
  const rows=Array.from({length:30},(_,i)=>({id:String(i),title:i===29?'우물 뒤뜰':'폐가 '+i}));
  assert.equal(paginateCatalogRoster(rows,2).rows.length,5);
  assert.equal(paginateCatalogRoster(searchCatalogRoster(rows,'우물',['title']),1).rows[0].id,'29');
@@ -50,9 +50,9 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  const root=join(parent,'projects');
  mkdirSync(join(root,'binari'),{recursive:true,mode:0o700});
  writeFileSync(join(root,'binari','project.json'),'{"name":"비나리"}',{mode:0o600});
- let ready=false;const queued=[];
+ let ready=false,newLayerModes=false;const queued=[];
  const server=createLocalProjectPageServer({root,requestQueue:{enqueue(cmd){queued.push(cmd);return {status:'queued'};}},
-  readBackgroundLayerDeleteReady:async()=>ready,readBackgroundLayerCapabilities:async()=>({createEnabled:ready,updateEnabled:ready})});
+  readBackgroundLayerDeleteReady:async()=>ready,readBackgroundLayerCapabilities:async()=>({createEnabled:ready,updateEnabled:ready,detailSplitEnabled:newLayerModes,regenerateEnabled:newLayerModes})});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const origin='http://127.0.0.1:'+server.address().port;
  const list=origin+'/api/background-layers?projectId=binari';
@@ -73,7 +73,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.deepEqual(await (await fetch(list,{headers:{cookie}})).json(),{sets:[],createEnabled:true,updateEnabled:true,deleteEnabled:true});
  assert.equal((await post('background.layer.unknown',original)).status,400);
  assert.equal((await post('background.layer.update',original)).status,400);
- assert.equal((await post('background.layer.update',{...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'1'.repeat(64),expectedRevision:1})).status,404);
+ assert.equal((await post('background.layer.update',{...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'1'.repeat(64),expectedRevision:1})).status,400);
  assert.equal((await post('background.layer.workflow',original)).status,400);
  assert.equal((await post('background.layer.workflow',staged)).status,202);
  assert.equal(queued.length,1);
@@ -81,7 +81,13 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('file.delete',{...remove,target:{...remove.target,path:'meta'}})).status,400);
  assert.equal((await post('file.delete',remove)).status,202);
  assert.deepEqual(queued[1].payload,remove);
- assert.equal((await post('background.layer.workflow',splitSixFixture)).status,409);
+ assert.equal((await post('background.layer.workflow',splitSixFixture)).status,400);
+ const split={...splitSixFixture,depthGroup:'detail-three'};
+ const regen={...original,reference:originalPin,depthGroup:'regenerate-three'};
+ assert.equal((await post('background.layer.workflow',split)).status,404);
+ assert.equal((await post('background.layer.workflow',regen)).status,404);
+ newLayerModes=true;
+ assert.equal((await post('background.layer.workflow',split)).status,409);
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
  const canonicalRoot=join(root,'binari','cinematics','background-layer-sets');
  mkdirSync(join(canonicalRoot,'meta'),{recursive:true,mode:0o700});
@@ -90,12 +96,14 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  writeFileSync(join(canonicalRoot,originalPin.bundleId,'source.json'),source,{mode:0o600});
  writeFileSync(join(canonicalRoot,'meta','content.json'),JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[originalPin.bundleId],
   entries:{[originalPin.bundleId]:{sha256:await hashReplicaBytes(source)}}}),{mode:0o600});
- assert.equal((await post('background.layer.workflow',splitSixFixture)).status,202);
+ assert.equal((await post('background.layer.workflow',split)).status,202);
+ assert.equal((await post('background.layer.workflow',regen)).status,202);
 
- const stale={...splitSixFixture,reference:{...originalPin,sha256:'e'.repeat(64)}};
+ const stale={...split,reference:{...originalPin,sha256:'e'.repeat(64)}};
  assert.equal((await post('background.layer.workflow',stale)).status,409);
- assert.equal(queued.length,3);
- assert.deepEqual(queued[2].payload,splitSixFixture);
+ assert.equal(queued.length,4);
+ assert.deepEqual(queued[2].payload,split);
+ assert.deepEqual(queued[3].payload,regen);
 });
 
 test('only exact PDS readiness opens the deployed Local layer actions',async()=>{
@@ -212,8 +220,9 @@ test('regeneration uses the formal image workflow and checks full-canvas groups 
  assert.equal(paintedLayerComparison({...painted,depthGroup:'near'}),null);
  assert.equal(paintedLayerComparison({...painted,layers:painted.layers.toReversed()}),null);
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- assert.match(ui,/새 원본 분리 재생성.*backgroundLayerRequestForm/);
- assert.match(ui,/send:queue\(submit,editing\?editType:type\)/);
+ assert.match(ui,/3단 레이어 재생성.*regenerateDepthForm/);
+ assert.doesNotMatch(ui,/새 원본 분리 재생성|수정 요청|기존 6장 분리 요청|3단 세부 레이어 분리/);
+ assert.match(ui,/send:queue\(submit,type\)/);
  assert.doesNotMatch(ui,/adaptiveLayerType/);
 });
 
@@ -341,11 +350,11 @@ test('workspace serves the archived far original from the derived bundle even wi
 
 test('fresh creation exposes no legacy composition or reference selector',()=>{
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- const form=ui.slice(ui.indexOf('function backgroundLayerRequestForm'),ui.indexOf('const splitBriefs='));
+ const form=ui.slice(ui.indexOf('function backgroundLayerRequestForm'),ui.indexOf('const detailedDirections='));
  assert.doesNotMatch(form,/field\('구성'|같은 구도 원본|picker/);
- assert.match(form,/세부 레이어는 게시된 세트에서 별도 요청/);
+ assert.match(form,/첫 원본 → 원경 → 근경 → 중경/);
  assert.match(form,/stagedDepthRoles/);
- assert.match(form,/legacyGroup=editing&&/);
+ assert.doesNotMatch(form,/legacyGroup|editType/);
  assert.match(form,/field\('장면 요청 사항',scene\)/);
 });
 
@@ -506,4 +515,44 @@ test('new native far assets retain provider geometry and only the sky gets displ
  assert.deepEqual(calls('middle-path'),[[0,0]]);
  const bad=structuredClone(fixture);bad.assets[1].placement.fit='stretch';await put(bad);
  await assert.rejects(read(),/REPLICA_UNAVAILABLE/);
+});
+
+test('three sections share the same roster, and split notes do not leak across depths',async()=>{
+ const {backgroundLayerPanelRows,splitDetailPayload,regenerateDepthPayload}=await import('../build/background-layer-workspace-ui.mjs');
+ const source={...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId};
+ const historical={...withAssets(splitSixFixture),id:'historic'};
+ assert.deepEqual(backgroundLayerPanelRows([source,historical],'base'),[source]);
+ assert.deepEqual(backgroundLayerPanelRows([source,historical],'detail'),[source,historical]);
+ const notes={far:'푸른 하늘',middle:'넓은 길',near:'낮은 돌'};
+ const split=splitDetailPayload('binari',source,notes),regen=regenerateDepthPayload('binari',source,notes);
+ assert.ok(validLayerRequest(split)&&validLayerRequest(regen));
+ assert.deepEqual(split.reference,originalPin);
+ assert.deepEqual(split.layers.map(x=>x.direction.split(' / ').at(-1)),['푸른 하늘','푸른 하늘','넓은 길','넓은 길','낮은 돌','낮은 돌']);
+ assert.deepEqual(regen.layers.map(x=>x.direction),['푸른 하늘','넓은 길','낮은 돌']);
+});
+
+test('image tab always displays three-layer composite above the original and has only three checkboxes',async t=>{
+ const {appendBackgroundImageReview}=await import('../build/background-layer-comparison-ui.mjs');
+ const drawn=[];
+ class El {
+  constructor(tag){this.tag=tag;this.children=[];this.events=new Map();this.style={};this.naturalWidth=2560;this.naturalHeight=1440;}
+  append(...nodes){this.children.push(...nodes);}
+  setAttribute(){}
+  addEventListener(type,fn){this.events.set(type,fn);}
+  set src(v){this.url=v;if(this.onload)queueMicrotask(this.onload);}
+  getContext(){return {clearRect(){drawn.length=0},drawImage(img){drawn.push(img.url)}};}
+ }
+ const prev=globalThis.document;globalThis.document={createElement:tag=>new El(tag)};t.after(()=>{globalThis.document=prev;});
+ const owner=new El('section');
+ appendBackgroundImageReview({owner,set:withAssets(original),assetUrl:x=>x,signal:new AbortController().signal});
+ await new Promise(resolve=>setImmediate(resolve));
+ const [heading,controls,canvasWrap,_,originalFigure]=owner.children[0].children;
+ assert.equal(heading.textContent,'3단 레이어 합성본');
+ assert.equal(canvasWrap.children[0].tag,'canvas');
+ assert.equal(originalFigure.children[1].url,originalPin.sha256);
+ const boxes=controls.children.slice(1).map(label=>label.children[0]);
+ assert.equal(boxes.length,3);assert.ok(boxes.every(x=>x.type==='checkbox'&&x.checked));
+ assert.deepEqual(drawn.map(x=>x[0]),['1','2','3']);
+ boxes[1].checked=false;boxes[1].events.get('change')();
+ assert.deepEqual(drawn.map(x=>x[0]),['1','3']);
 });
