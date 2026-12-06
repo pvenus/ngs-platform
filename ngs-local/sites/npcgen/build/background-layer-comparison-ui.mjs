@@ -1,7 +1,7 @@
-import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
+import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,freshFinalLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
 // Full QHD composition; native far plates carry their own source dimensions and layout.
 export function paintedLayerComparison(set){
- const width=2560,height=1440, split=set?.previewAssets?sharedFarLayers:splitSpec(set?.depthGroup);
+ const width=2560,height=1440, split=set?.previewAssets?[freshFinalLayers,sharedFarLayers].find(spec=>hasOrderedLayerMembers(set.layers,spec)):splitSpec(set?.depthGroup);
  const roles=split??fixedLayerRoles.map(role=>({id:role,role}));
  if(set?.decomposition||!split&&set?.depthGroup||set?.aspectRatio||set?.assets?.length!==roles.length+1||
     set.assets[0]?.role!=='original'||!hasOrderedLayerMembers(set.layers,roles)||

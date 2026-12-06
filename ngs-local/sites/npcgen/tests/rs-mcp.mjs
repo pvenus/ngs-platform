@@ -510,7 +510,7 @@ test('local RS relays one fixed-canvas split-six workflow and rejects a ratio ov
 });
 
 
-test('Local relay forwards the ten-stage fresh background request unchanged',async()=>{
+test('Local relay forwards the fresh middle-background request unchanged',async()=>{
  const {backgroundLayerCreateType,backgroundLayerCreateSchema,freshLayerSlots}=await import('../build/background-layer-request-contract.mjs');
  const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'새 원본',scene:'산문',
   layers:freshLayerSlots.map(({id,role})=>({id,role,direction:'같은 구도에서 다시 그린다'}))};

@@ -36,8 +36,8 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
 const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
-// Forward both canonical full-pipeline sequences unchanged. Existing queued
-// requests can be path-first; new requests submit middle-props first.
+// Forward supported canonical background sequences unchanged, including the
+// dedicated middle background before props and ground in the newest sequence.
 function validLocalBackgroundLayerRelay(local,requestType,payload){
  if(!local||!validLayerRequest(payload))return false;
  const create=requestType===backgroundLayerCreateType;

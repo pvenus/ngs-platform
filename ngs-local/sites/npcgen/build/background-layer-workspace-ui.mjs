@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,sharedFarLayers,finalLayerLabel,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,freshFinalLayers,finalLayerLabel,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -14,15 +14,16 @@ const freshFarInputs=Object.freeze([
  {id:'near-backdrop',label:'가까운 배경',hint:'중경 프랍 뒤에 오는 낮은 언덕·수목대를 적어 주세요.',max:200},
 ].map(Object.freeze));
 const playableInputs=Object.freeze([
- {id:'middle-props',label:'중경 프랍',hint:'중경 물체만. 길·뒤쪽 숲·문 사이 빈 공간은 투명입니다.',max:500},
- {id:'middle-path',label:'중경 길',hint:'프랍 제작 뒤 중경 원본을 기준으로 바닥과 길만 그립니다.',max:500},
+ {id:'middle-background',label:'중경 배경',hint:'대문 너머의 작은 건물, 뒤쪽 수목과 낮은 지형. 원경·전면 프랍·플레이 지면과 분리합니다.',max:500},
+ {id:'middle-props',label:'중경 프랍',hint:'대문·담장처럼 플레이하는 구조물. 접지부의 길 일부는 허용합니다.',max:500},
+ {id:'middle-path',label:'중경 땅',hint:'프랍 제작 뒤 중경 원본에서 바닥과 길을 자연스럽게 잇습니다.',max:500},
  {id:'near-path',label:'근경 길',hint:'가까운 지면만. 나무·수풀·바위는 넣지 않습니다.',max:500},
  {id:'near-props',label:'근경 프랍',hint:'가까운 물체 실루엣만. 통행로와 물체 사이를 투명하게 둡니다.',max:500},
 ].map(Object.freeze));
 const farSlots=new Set(['sky','distant-scenery','near-backdrop']);
 export function backgroundLayerFigureLabel(row,asset){
  if(asset.referenceOnly)return '원경 원본 · 참조 전용 (합성 제외)';
- const spec=row.previewAssets?sharedFarLayers:splitSpec(row.depthGroup);
+ const spec=row.previewAssets?freshFinalLayers:splitSpec(row.depthGroup);
  if(spec){
   if(asset.role==='original')return '비교용 메인 원본';
   const slot=spec.find(x=>x.id===asset.id);
@@ -69,7 +70,7 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
    const option=(value,label)=>{const o=make('option',label);o.value=value;return o;};
    title=input('input',row?.title,105);scene=input('textarea',row?.scene,1400);scene.rows=4;
    form.append(make('p',legacyGroup?'기존 세트의 거리 그룹과 원본 연결은 유지됩니다.':
-    '첫 원본을 새로 만들고 3단 레이어를 거쳐 최종 7장으로 분리합니다. 기존 배경은 참조하지 않습니다. 첫 원본은 합성에 넣지 않습니다.','meta'),
+    '첫 원본을 새로 만들고 3단 레이어를 거쳐 최종 8장으로 분리합니다. 기존 배경은 참조하지 않습니다. 첫 원본은 합성에 넣지 않습니다.','meta'),
     field('이름',title),field('장면 요청 사항',scene));
    if(legacyGroup){
     count=make('select');for(let i=1;i<=6;i++)count.append(option(String(i),i+'장'));count.value=String(row.layers.length);
@@ -83,7 +84,7 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
     const spec=legacyGroup?Array.from({length:Number(count.value)},(_,i)=>({id:legacyGroup+'-0'+(i+1),role:groupedLayerRole(legacyGroup,i),label:roleLabel[legacyGroup]+' '+(i+1)})):
      (editing?[]:freshFarInputs).concat(fixedLayerRoles.filter(role=>editing||role!=='far').map(role=>({id:role,role,label:roleLabel[role]})),editing?[]:playableInputs);
     body.replaceChildren();
-    if(!editing)body.append(make('p','중간본은 깊이별 지시를 참고하고, 최종 분리본은 해당 장의 지시만 사용합니다. 길·프랍 지시를 비워두면 기본 분리 규칙을 적용합니다.','meta'));
+    if(!editing)body.append(make('p','중간본은 깊이별 지시를 참고하고, 최종 분리본은 해당 장의 지시만 사용합니다. 중경은 배경 → 프랍 → 땅 순서로 제작하며, 빈 지시는 기본 분리 규칙을 적용합니다.','meta'));
     controls=spec.map(x=>{
      const direction=input('textarea',old.get(x.id),x.max??650);direction.rows=2;
      if(x.hint)direction.placeholder=x.hint;
@@ -98,9 +99,10 @@ export function backgroundLayerRequestForm(owner,{projectId,row,submit,signal,no
 const splitBriefs={
  sky:'하늘·구름을 원경 원본의 톤으로 새로 그린 불투명한 바탕. 산 뒤로 숨겨진 하늘도 자연스럽게 이어 채우고 지형은 넣지 않는다.',
  'distant-scenery':'산줄기·먼 숲과 지형을 원경 원본 기준으로 다시 그린다. 지형에 가린 하늘은 알파로 비우고 다른 층에 가려진 지형은 이어 그린다.',
- 'near-backdrop':'대문이나 담 바로 뒤에 이어지는 낮은 숲 또는 뒷마당 외곽 풍경. 중경 원본의 거리와 구도를 따르고, 하늘·먼 산·플레이 바닥·전면 프랍은 그리지 않는다.',
+ 'near-backdrop':'원경 원본의 낮은 수목대와 언덕. 중경의 문 너머 건물이나 플레이 지면을 휘감지 않게 한다.',
+ 'middle-background':'중경 원본에서 대문 뒤로 보이는 작은 건물·뒷숲·낮은 지형을 별도 배경으로 다시 그린다. 숲 아래와 문에 가린 부분을 자연스럽게 잇고, 하늘·먼 산·전면 구조물·플레이 길은 넣지 않는다.',
  'middle-path':'산길·마당·지면을 중경 원본 기준으로 새로 그린다. 프랍이 가리던 길과 바닥도 연결하며 프랍은 넣지 않는다.',
- 'middle-props':'대문·담·집 등 중경 구조물을 중경 원본의 위치와 접지에 맞춰 다시 그린다. 길과 바닥, 뒤쪽 숲, 문 사이와 구조물의 빈 공간은 투명 처리한다.',
+ 'middle-props':'대문·담 등 중경 프랍을 기존 위치에 유지한다. 접지에 필요한 일부 바닥은 허용하고, 중경 배경과 플레이 구역 전체는 복제하지 않는다. 투명은 필수가 아니다.',
  'near-path':'카메라 가까운 길·지면을 근경 원본의 구도에 맞춰 다시 그린다. 수풀·바위에 가려진 바닥을 채우고 프랍은 제외한다.',
  'near-props':'가장자리를 감싸는 수풀·대숲·바위를 근경 원본의 큰 덩어리와 접지에 맞춰 다시 그린다. 중앙뿐 아니라 모든 통행 지면과 프랍 사이, 외곽은 투명 처리한다.',
 };

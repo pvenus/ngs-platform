@@ -17,18 +17,22 @@ export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id===
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
 export const splitSpec=group=>[splitSixGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
 const legacyFreshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
-export const freshLayerSlots=Object.freeze([...legacyFreshLayerSlots.slice(0,6),legacyFreshLayerSlots[7],legacyFreshLayerSlots[6],...legacyFreshLayerSlots.slice(8)]);
+const propsFirstFreshLayerSlots=Object.freeze([...legacyFreshLayerSlots.slice(0,6),legacyFreshLayerSlots[7],legacyFreshLayerSlots[6],...legacyFreshLayerSlots.slice(8)]);
+const middleBackground=Object.freeze({id:'middle-background',role:'middle',label:'중경 배경',source:'middle'});
+export const freshLayerSlots=Object.freeze([...propsFirstFreshLayerSlots.slice(0,6),middleBackground,...propsFirstFreshLayerSlots.slice(6)]);
+export const freshFinalLayers=Object.freeze([...sharedFarLayers.slice(0,3),middleBackground,...sharedFarLayers.slice(3)]);
 const finalLayerLabels=Object.freeze({
  sky:'원경-원경 · 하늘',
  'distant-scenery':'원경-중경 · 먼 배경',
  'near-backdrop':'원경-근경 · 가까운 배경',
- 'middle-path':'중경-길',
+ 'middle-background':'중경-배경',
+ 'middle-path':'중경-땅',
  'middle-props':'중경-프랍',
  'near-path':'근경-길',
  'near-props':'근경-프랍',
 });
 export const finalLayerLabel=id=>Object.hasOwn(finalLayerLabels,id)?finalLayerLabels[id]:null;
-export const isFreshLayerPipeline=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&(hasOrderedLayerMembers(v.layers,freshLayerSlots)||hasOrderedLayerMembers(v.layers,legacyFreshLayerSlots)));
+export const isFreshLayerPipeline=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&([freshLayerSlots,propsFirstFreshLayerSlots,legacyFreshLayerSlots].some(spec=>hasOrderedLayerMembers(v.layers,spec))));
 export const visionSourceGroup=row=>row?.depthGroup===splitSixGroup?'vision-six':[splitSevenGroup,sharedFarGroup].includes(row?.depthGroup)?'vision-seven':null;
 export const ownLayerPin=row=>row?.assets?.[0]?.role==='original'?{bundleId:row.id,officialRequestId:row.officialRequestId,sha256:row.assets[0].sha256}:null;
 export function hasOrderedLayerMembers(rows,spec){

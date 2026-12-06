@@ -1,4 +1,4 @@
-import {hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
+import {hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
 const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
@@ -17,7 +17,7 @@ const validFarSource=s=>s.depthGroup!==sharedFarGroup?!Object.hasOwn(s,'farSourc
 function validPreview(s){
  if(!Object.hasOwn(s,'previewAssets'))return true;
  return !Object.hasOwn(s,'depthGroup')&&!Object.hasOwn(s,'reference')&&!s.decomposition&&!s.aspectRatio&&
-  hasOrderedLayerMembers(s.layers,sharedFarLayers)&&hasOrderedLayerMembers(s.previewAssets,fixedLayerRoles.map(role=>({id:role,role})))&&
+  [sharedFarLayers,freshFinalLayers].some(spec=>hasOrderedLayerMembers(s.layers,spec))&&hasOrderedLayerMembers(s.previewAssets,fixedLayerRoles.map(role=>({id:role,role})))&&
   s.previewAssets.every(a=>digest(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&a.width===2560&&a.height===1440);
 }
 const farPlacement=Object.freeze({sky:[0,'top'],'distant-scenery':[270,'center'],'near-backdrop':[480,'bottom']});
@@ -36,7 +36,7 @@ function validSet(s) {
  return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
   typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
-  (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(splitSpec(s.depthGroup)?.length??(s.previewAssets?7:6)))&&
+  (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(splitSpec(s.depthGroup)?.length??(s.previewAssets?8:6)))&&
   (!splitSpec(s.depthGroup)||(!s.decomposition&&!Object.hasOwn(s,'aspectRatio')&&validLayerPin(s.reference)&&
    s.reference.sha256===s.assets?.[0]?.sha256&&hasOrderedLayerMembers(s.layers,splitSpec(s.depthGroup))))&&
   (!visionGroup(s.depthGroup)||s.sourceLayerSha256&&Object.keys(s.sourceLayerSha256).length===s.layers.length&&

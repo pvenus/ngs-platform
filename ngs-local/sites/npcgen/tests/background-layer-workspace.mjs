@@ -379,7 +379,7 @@ test('formal popup sends distinct sky, distant scenery and close backdrop direct
  const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','하늘 요청 사항':'푸른 달빛과 구름',
   '먼 풍경 요청 사항':'멀리 이어지는 산 능선','가까운 배경 요청 사항':'중경 뒤 소나무 수목대',
   '중경 요청 사항':'기와 대문과 마당','근경 요청 사항':'바위 옆 흙길',
-  '중경 프랍 요청 사항':'대문의 기둥만','중경 길 요청 사항':'마당의 흙만','근경 길 요청 사항':'','근경 프랍 요청 사항':''};
+  '중경 배경 요청 사항':'문 너머의 초가와 낮은 언덕','중경 프랍 요청 사항':'대문의 기둥만','중경 땅 요청 사항':'마당의 흙만','근경 길 요청 사항':'','근경 프랍 요청 사항':''};
  assert.deepEqual([...labels.keys()],Object.keys(values));
  for(const [key,value] of Object.entries(values))if(key!=='가까운 배경 요청 사항')labels.get(key).value=value;
  form.events.get('input')();assert.equal(send.disabled,true);
@@ -390,19 +390,20 @@ test('formal popup sends distinct sky, distant scenery and close backdrop direct
  assert.match(notice.textContent,/정식 요청을 접수/);
  const {requestType,payload}=submitted[0];
  assert.deepEqual(payload.layers.map(l=>l.id),['far','middle','near','sky','distant-scenery',
-  'near-backdrop','middle-props','middle-path','near-path','near-props']);
+  'near-backdrop','middle-background','middle-props','middle-path','near-path','near-props']);
  const dirs=Object.fromEntries(payload.layers.map(({id,direction})=>[id,direction]));
  assert.equal(dirs.far,'하늘: 푸른 달빛과 구름 / 먼 풍경: 멀리 이어지는 산 능선 / 가까운 배경: 중경 뒤 소나무 수목대');
  assert.deepEqual([dirs.sky,dirs['distant-scenery'],dirs['near-backdrop']],Object.values(values).slice(2,5));
  assert.equal(dirs.middle,values['중경 요청 사항']);
- assert.equal(dirs['middle-path'],values['중경 길 요청 사항']);
+ assert.equal(dirs['middle-background'],values['중경 배경 요청 사항']);
+ assert.equal(dirs['middle-path'],values['중경 땅 요청 사항']);
  assert.equal(dirs['middle-props'],values['중경 프랍 요청 사항']);
  assert.match(dirs['near-path'],/프랍은 제외/);
  assert.match(dirs['near-props'],/모든 통행 지면/);
  const {backgroundLayerFigureLabel:figureLabel}=await import('../build/background-layer-workspace-ui.mjs');
  const result={previewAssets:[]};
  assert.deepEqual(['sky','distant-scenery','near-backdrop','middle-path','middle-props','near-path','near-props'].map(id=>figureLabel(result,{id,role:'middle'})),
- ['원경-원경 · 하늘','원경-중경 · 먼 배경','원경-근경 · 가까운 배경','중경-길','중경-프랍','근경-길','근경-프랍']);
+ ['원경-원경 · 하늘','원경-중경 · 먼 배경','원경-근경 · 가까운 배경','중경-땅','중경-프랍','근경-길','근경-프랍']);
  assert.equal(Object.hasOwn(payload,'depthGroup'),false);
  const row={queueId,idempotencyKey:queueId,requestType,payload};
  const officialRequestId='request.official.'+createHash('sha256').update(JSON.stringify(
@@ -454,7 +455,7 @@ test('fresh result has three tabs and only the corresponding planes are composit
  const derived=checkedRows();
  assert.equal(parts.hidden,false);
  assert.deepEqual(derived.map(row=>row.children[1].textContent),
-  ['원경-원경 · 하늘','원경-중경 · 먼 배경','원경-근경 · 가까운 배경','중경-길','중경-프랍','근경-길','근경-프랍']);
+  ['원경-원경 · 하늘','원경-중경 · 먼 배경','원경-근경 · 가까운 배경','중경-땅','중경-프랍','근경-길','근경-프랍']);
  assert.deepEqual(draw,final.map(v=>v.sha256));
  await setChecked(derived[1],false);
  await pick(0);assert.equal(toggles.hidden,true);
@@ -467,7 +468,7 @@ test('fresh result has three tabs and only the corresponding planes are composit
 });
 
 test('new native far assets retain provider geometry and only the sky gets display-time edge continuation',async t=>{
- const {sharedFarLayers}=await import('../build/background-layer-request-contract.mjs');
+ const {freshFinalLayers}=await import('../build/background-layer-request-contract.mjs');
  const {appendBackgroundLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
  const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
@@ -477,8 +478,8 @@ test('new native far assets retain provider geometry and only the sky gets displ
   id:idUrl,bytes:80,sha256:i===0?hash:String(i+1).repeat(64),
   ...(i<3?{width:1536,height:1024,placement:{x:0,y:[0,270,480][i],width:2560,height:960,fit:'contain',alignY:['top','center','bottom'][i]}}:{width:2560,height:1440})
  });
- const fixture={id,title:original.title,scene:original.scene,revision:1,publishedAt:1,layers:sharedFarLayers.map(l=>({...l,direction:'분리'})),
-  assets:[{id:'original',role:'original',bytes:80,sha256:'a'.repeat(64),width:2560,height:1440},...sharedFarLayers.map((l,i)=>({...native(l.id,i),role:l.role}))],
+ const fixture={id,title:original.title,scene:original.scene,revision:1,publishedAt:1,layers:freshFinalLayers.map(l=>({...l,direction:'분리'})),
+  assets:[{id:'original',role:'original',bytes:80,sha256:'a'.repeat(64),width:2560,height:1440},...freshFinalLayers.map((l,i)=>({...native(l.id,i),role:l.role}))],
   previewAssets:['far','middle','near'].map((k,i)=>({id:k,role:k,width:2560,height:1440,bytes:80,sha256:(i+8).toString(16).repeat(64)}))};
  const put=async f=>{
   const data=Buffer.from(JSON.stringify(f));
@@ -510,6 +511,7 @@ test('new native far assets retain provider geometry and only the sky gets displ
  assert.deepEqual(calls('sky')[2],[560,0,1440,960]);
  assert.deepEqual(calls('distant-scenery'),[[560,270,1440,960]]);
  assert.deepEqual(calls('near-backdrop'),[[560,480,1440,960]]);
+ assert.deepEqual(calls('middle-background'),[[0,0]]);
  assert.deepEqual(calls('middle-path'),[[0,0]]);
  const bad=structuredClone(fixture);bad.assets[1].placement.fit='stretch';await put(bad);
  await assert.rejects(read(),/REPLICA_UNAVAILABLE/);
