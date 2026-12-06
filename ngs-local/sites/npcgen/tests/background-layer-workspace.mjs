@@ -212,7 +212,7 @@ test('regeneration uses the formal image workflow and checks full-canvas groups 
  assert.equal(paintedLayerComparison({...painted,depthGroup:'near'}),null);
  assert.equal(paintedLayerComparison({...painted,layers:painted.layers.toReversed()}),null);
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- assert.match(ui,/새 원본 분리 재생성.*formFor/);
+ assert.match(ui,/새 원본 분리 재생성.*backgroundLayerRequestForm/);
  assert.match(ui,/send:queue\(submit,editing\?editType:type\)/);
  assert.doesNotMatch(ui,/adaptiveLayerType/);
 });
@@ -339,14 +339,73 @@ test('workspace serves the archived far original from the derived bundle even wi
  assert.deepEqual(result,{mime:'image/png',bytes:raw});
 });
 
-test('fresh creation exposes the four real stages and no legacy composition or reference selector',()=>{
+test('fresh creation exposes no legacy composition or reference selector',()=>{
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- const form=ui.slice(ui.indexOf('function formFor'),ui.indexOf('const splitBriefs='));
+ const form=ui.slice(ui.indexOf('function backgroundLayerRequestForm'),ui.indexOf('const splitBriefs='));
  assert.doesNotMatch(form,/field\('구성'|같은 구도 원본|picker/);
  assert.match(form,/기존 배경은 참조하지 않습니다/);
- assert.match(form,/fixedLayerRoles\.map/);
+ assert.match(form,/freshFarInputs/);
  assert.match(form,/legacyGroup=editing&&/);
  assert.match(form,/field\('장면 요청 사항',scene\)/);
+});
+
+test('formal popup sends distinct sky, distant scenery and close backdrop directions through Local relay',async t=>{
+ const {createHash}=await import('node:crypto');
+ const {backgroundLayerRequestForm}=await import('../build/background-layer-workspace-ui.mjs');
+ const {createRSQueueConsumer}=await import('../build/rs-mcp.mjs');
+ class Element {
+  constructor(tag){this.tag=tag;this.children=[];this.events=new Map();}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;}
+  setAttribute(){}
+  addEventListener(type,fn){this.events.set(type,fn);}
+  remove(){}
+  showModal(){this.open=true;}
+  close(){this.open=false;this.events.get('close')?.();}
+ }
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>new Element(tag)};
+ t.after(()=>{globalThis.document=previous;});
+ const notice=new Element('p'),owner=new Element('section'),submitted=[];
+ const queueId='ngs.local.00000000-0000-4000-8000-000000000001';
+ const modal=backgroundLayerRequestForm(owner,{projectId:'binari',notice,
+  signal:new AbortController().signal,submit:async packet=>{
+   submitted.push(packet);return new Response(JSON.stringify({queueId,status:'queued'}),{status:202});
+  }});
+ const form=modal.children.find(n=>n.tag==='form');
+ const labels=new Map(form.children.flatMap(n=>n.tag==='div'?n.children:[n])
+  .filter(n=>n.tag==='label').map(n=>[n.textContent,n.children[0]]));
+ const send=form.children.at(-1).children.at(-1);
+ const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','하늘 요청 사항':'푸른 달빛과 구름',
+  '먼 풍경 요청 사항':'멀리 이어지는 산 능선','가까운 배경 요청 사항':'중경 뒤 소나무 수목대',
+  '중경 요청 사항':'기와 대문과 마당','근경 요청 사항':'바위 옆 흙길'};
+ assert.deepEqual([...labels.keys()],Object.keys(values));
+ for(const [key,value] of Object.entries(values))if(key!=='가까운 배경 요청 사항')labels.get(key).value=value;
+ form.events.get('input')();assert.equal(send.disabled,true);
+ labels.get('가까운 배경 요청 사항').value=values['가까운 배경 요청 사항'];
+ form.events.get('input')();assert.equal(send.disabled,false);
+ await form.events.get('submit')({preventDefault(){}});
+ assert.equal(submitted.length,1);
+ assert.match(notice.textContent,/정식 요청을 접수/);
+ const {requestType,payload}=submitted[0];
+ assert.deepEqual(payload.layers.map(l=>l.id),['far','middle','near','sky','distant-scenery',
+  'near-backdrop','middle-path','middle-props','near-path','near-props']);
+ const dirs=Object.fromEntries(payload.layers.map(({id,direction})=>[id,direction]));
+ assert.equal(dirs.far,'하늘: 푸른 달빛과 구름 / 먼 풍경: 멀리 이어지는 산 능선 / 가까운 배경: 중경 뒤 소나무 수목대');
+ assert.deepEqual([dirs.sky,dirs['distant-scenery'],dirs['near-backdrop']],Object.values(values).slice(2,5));
+ assert.equal(dirs['middle-props'],values['중경 요청 사항']);
+ assert.equal(dirs['near-path'],values['근경 요청 사항']);
+ assert.equal(Object.hasOwn(payload,'depthGroup'),false);
+ const row={queueId,idempotencyKey:queueId,requestType,payload};
+ const officialRequestId='request.official.'+createHash('sha256').update(JSON.stringify(
+  ['request.official.v1','local','binari',queueId])).digest('hex');
+ const forwarded=[];
+ const relay=createRSQueueConsumer({callNGS:async(name,args)=>name==='ngs_request_queue_list'?{requests:[row]}:
+  {queueId:args.queueId,status:'acknowledged'},callRS:async(name,args)=>{
+   assert.equal(name,'request_submit');forwarded.push(args.payload);return {officialRequestId,status:'registered'};
+  }});
+ assert.equal((await relay.pollOnce()).acknowledged,1);
+ assert.deepEqual(forwarded,[payload]);
 });
 
 test('fresh result has three tabs and only the corresponding planes are composited',async t=>{
