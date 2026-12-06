@@ -379,7 +379,7 @@ test('formal popup sends distinct sky, distant scenery and close backdrop direct
  const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','하늘 요청 사항':'푸른 달빛과 구름',
   '먼 풍경 요청 사항':'멀리 이어지는 산 능선','가까운 배경 요청 사항':'중경 뒤 소나무 수목대',
   '중경 요청 사항':'기와 대문과 마당','근경 요청 사항':'바위 옆 흙길',
-  '중경 길 요청 사항':'마당의 흙만','중경 프랍 요청 사항':'대문의 기둥만','근경 길 요청 사항':'','근경 프랍 요청 사항':''};
+  '중경 프랍 요청 사항':'대문의 기둥만','중경 길 요청 사항':'마당의 흙만','근경 길 요청 사항':'','근경 프랍 요청 사항':''};
  assert.deepEqual([...labels.keys()],Object.keys(values));
  for(const [key,value] of Object.entries(values))if(key!=='가까운 배경 요청 사항')labels.get(key).value=value;
  form.events.get('input')();assert.equal(send.disabled,true);
@@ -390,7 +390,7 @@ test('formal popup sends distinct sky, distant scenery and close backdrop direct
  assert.match(notice.textContent,/정식 요청을 접수/);
  const {requestType,payload}=submitted[0];
  assert.deepEqual(payload.layers.map(l=>l.id),['far','middle','near','sky','distant-scenery',
-  'near-backdrop','middle-path','middle-props','near-path','near-props']);
+  'near-backdrop','middle-props','middle-path','near-path','near-props']);
  const dirs=Object.fromEntries(payload.layers.map(({id,direction})=>[id,direction]));
  assert.equal(dirs.far,'하늘: 푸른 달빛과 구름 / 먼 풍경: 멀리 이어지는 산 능선 / 가까운 배경: 중경 뒤 소나무 수목대');
  assert.deepEqual([dirs.sky,dirs['distant-scenery'],dirs['near-backdrop']],Object.values(values).slice(2,5));

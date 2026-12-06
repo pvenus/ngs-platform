@@ -16,7 +16,8 @@ export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object
 export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
 export const splitSpec=group=>[splitSixGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
-export const freshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
+const legacyFreshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
+export const freshLayerSlots=Object.freeze([...legacyFreshLayerSlots.slice(0,6),legacyFreshLayerSlots[7],legacyFreshLayerSlots[6],...legacyFreshLayerSlots.slice(8)]);
 const finalLayerLabels=Object.freeze({
  sky:'원경-원경 · 하늘',
  'distant-scenery':'원경-중경 · 먼 배경',
@@ -27,7 +28,7 @@ const finalLayerLabels=Object.freeze({
  'near-props':'근경-프랍',
 });
 export const finalLayerLabel=id=>Object.hasOwn(finalLayerLabels,id)?finalLayerLabels[id]:null;
-export const isFreshLayerPipeline=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&hasOrderedLayerMembers(v.layers,freshLayerSlots));
+export const isFreshLayerPipeline=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&(hasOrderedLayerMembers(v.layers,freshLayerSlots)||hasOrderedLayerMembers(v.layers,legacyFreshLayerSlots)));
 export const visionSourceGroup=row=>row?.depthGroup===splitSixGroup?'vision-six':[splitSevenGroup,sharedFarGroup].includes(row?.depthGroup)?'vision-seven':null;
 export const ownLayerPin=row=>row?.assets?.[0]?.role==='original'?{bundleId:row.id,officialRequestId:row.officialRequestId,sha256:row.assets[0].sha256}:null;
 export function hasOrderedLayerMembers(rows,spec){

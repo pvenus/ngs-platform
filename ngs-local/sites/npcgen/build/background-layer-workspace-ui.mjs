@@ -14,8 +14,8 @@ const freshFarInputs=Object.freeze([
  {id:'near-backdrop',label:'가까운 배경',hint:'중경 프랍 뒤에 오는 낮은 언덕·수목대를 적어 주세요.',max:200},
 ].map(Object.freeze));
 const playableInputs=Object.freeze([
- {id:'middle-path',label:'중경 길',hint:'중경의 바닥과 길만. 구조물에 가린 바닥은 이어 그립니다.',max:500},
  {id:'middle-props',label:'중경 프랍',hint:'중경 물체만. 길·뒤쪽 숲·문 사이 빈 공간은 투명입니다.',max:500},
+ {id:'middle-path',label:'중경 길',hint:'프랍 제작 뒤 중경 원본을 기준으로 바닥과 길만 그립니다.',max:500},
  {id:'near-path',label:'근경 길',hint:'가까운 지면만. 나무·수풀·바위는 넣지 않습니다.',max:500},
  {id:'near-props',label:'근경 프랍',hint:'가까운 물체 실루엣만. 통행로와 물체 사이를 투명하게 둡니다.',max:500},
 ].map(Object.freeze));
