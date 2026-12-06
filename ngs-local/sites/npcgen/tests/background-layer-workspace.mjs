@@ -303,3 +303,35 @@ test('vision follow-up pins the published split itself, not its three-depth pare
   assert.equal(validLayerRequest({...payload,aspectRatio:'3:1'}),false);
  }
 });
+
+test('shared far retains an addressable reference without putting it in the painted stack',async()=>{
+ const {sharedFarGroup,splitSpec,visionSourceGroup}=await import('../build/background-layer-request-contract.mjs');
+ const {paintedLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ const spec=splitSpec(sharedFarGroup);
+ const v={...original,depthGroup:sharedFarGroup,reference:originalPin,layers:spec.map(({id,role})=>({id,role,direction:'원본 재구성'}))};
+ const set={...v,assets:[{id:'original',role:'original'},...v.layers],farSourceAsset:{sha256:'a'.repeat(64),bytes:1024,width:2560,height:1440}};
+ assert.equal(validLayerRequest(v),true);
+ assert.equal(visionSourceGroup(set),'vision-seven');
+ const comparison=paintedLayerComparison(set);
+ assert.equal(comparison.parts.length,7);
+ assert.deepEqual(comparison.parts.slice(0,3).map(x=>x.id),['sky','distant-scenery','near-backdrop']);
+ assert.ok(!comparison.parts.some(x=>x.id==='original'||x.id==='far-source'));
+});
+
+test('workspace serves the archived far original from the derived bundle even with no upstream catalog entry',async()=>{
+ const {sharedFarGroup,splitSpec}=await import('../build/background-layer-request-contract.mjs');
+ const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
+ const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
+ const id='background.layers.'+'e'.repeat(64),raw=Buffer.alloc(80,13),sha256=await hashReplicaBytes(raw);
+ const base='cinematics/background-layer-sets',folder=base+'/'+id;
+ const row={...withAssets({...original,reference:originalPin,depthGroup:sharedFarGroup,
+  layers:splitSpec(sharedFarGroup).map(({id,role})=>({id,role,direction:'원경 원본에서 분리'}))}),
+  id,revision:1,publishedAt:1,sourceDepthSha256:{far:sha256},
+  farSourceAsset:{sha256,bytes:80,width:2560,height:1440}};
+ const bytes=Buffer.from(JSON.stringify(row));
+ const catalog=Buffer.from(JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[id],entries:{[id]:{sha256:await hashReplicaBytes(bytes)}}}));
+ const result=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:'binari',assetSha256:sha256}),
+  authorize(){},openProject:async()=>({readBytes:async path=>path===base+'/meta/content.json'?catalog:
+   path===folder+'/source.json'?bytes:path===folder+'/'+sha256+'.png'?raw:null})});
+ assert.deepEqual(result,{mime:'image/png',bytes:raw});
+});

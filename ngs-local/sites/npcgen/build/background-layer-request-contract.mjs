@@ -3,7 +3,7 @@ export const backgroundLayerUpdateType='background.layer.update', backgroundLaye
 export const backgroundLayerTypes=Object.freeze([backgroundLayerCreateType,backgroundLayerUpdateType]);
 export const layerAspectRatios=Object.freeze(['2:1','3:1','4:1']);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
-export const splitSixGroup='split-six',splitSevenGroup='split-seven';
+export const splitSixGroup='split-six',splitSevenGroup='split-seven',sharedFarGroup='split-seven-far';
 export const splitSixLayers=Object.freeze([
  Object.freeze({id:'sky',role:'far',label:'하늘',source:'far'}),
  Object.freeze({id:'distant-scenery',role:'middle',label:'먼 배경',source:'far'}),
@@ -13,9 +13,10 @@ export const splitSixLayers=Object.freeze([
  Object.freeze({id:'near-props',role:'near',label:'근경 프랍',source:'near'}),
 ]);
 export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object.freeze({id:'near-backdrop',role:'middle',label:'가까운 배경',source:'middle',band:'far',depth:.28}),...splitSixLayers.slice(2)]);
+const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
-export const splitSpec=group=>[splitSixGroup,'vision-six'].includes(group)?splitSixLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
-export const visionSourceGroup=row=>row?.depthGroup===splitSixGroup?'vision-six':row?.depthGroup===splitSevenGroup?'vision-seven':null;
+export const splitSpec=group=>[splitSixGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
+export const visionSourceGroup=row=>row?.depthGroup===splitSixGroup?'vision-six':[splitSevenGroup,sharedFarGroup].includes(row?.depthGroup)?'vision-seven':null;
 export const ownLayerPin=row=>row?.assets?.[0]?.role==='original'?{bundleId:row.id,officialRequestId:row.officialRequestId,sha256:row.assets[0].sha256}:null;
 export function hasOrderedLayerMembers(rows,spec){
  return Array.isArray(rows)&&rows.length===spec.length&&spec.every((slot,i)=>rows[i]?.id===slot.id&&rows[i]?.role===slot.role);

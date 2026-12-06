@@ -1,4 +1,4 @@
-import {hasOrderedLayerMembers,splitSpec,visionGroup,validLayerPin} from './background-layer-request-contract.mjs';
+import {hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
 const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
@@ -10,8 +10,12 @@ const invalid=(code,status)=>Object.assign(Error(code),{status});
 const paths=new Set(['projectId','assetSha256']);
 const roles=new Set(['original','far','middle','near','occluder']);
 
+const validFarSource=s=>s.depthGroup!==sharedFarGroup?!Object.hasOwn(s,'farSourceAsset'):
+ digest(s.farSourceAsset?.sha256)&&s.farSourceAsset.sha256===s.sourceDepthSha256?.far&&
+ Number.isSafeInteger(s.farSourceAsset.bytes)&&s.farSourceAsset.bytes>=57&&s.farSourceAsset.bytes<=16*1024*1024&&
+ s.farSourceAsset.width===2560&&s.farSourceAsset.height===1440;
 function validSet(s) {
- return setId(s?.id)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
+ return setId(s?.id)&&validFarSource(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
   typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
   (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(splitSpec(s.depthGroup)?.length??6))&&
@@ -52,7 +56,8 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   }
  }
  if(asset!==null){
-  const owner=sets.find(s=>s.assets.some(a=>a.sha256===asset)),row=owner?.assets.find(a=>a.sha256===asset);
+  const owner=sets.find(s=>s.assets.some(a=>a.sha256===asset)||s.farSourceAsset?.sha256===asset);
+  const row=owner?.assets.find(a=>a.sha256===asset)??owner?.farSourceAsset;
   if(!row)throw invalid('BACKGROUND_LAYER_ASSET_NOT_FOUND',404);
   const bytes=await p.readBytes(base+'/'+owner.id+'/'+asset+'.png',row.bytes);
   if(!(bytes instanceof Uint8Array)||bytes.length!==row.bytes||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
