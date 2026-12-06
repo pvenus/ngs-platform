@@ -180,5 +180,8 @@ test('formal decomposition catalog accepts 14 semantic parts and rejects invalid
    path===base+'/meta/content.json'?catalog:path===base+'/'+id+'/source.json'?bytes:null})});
  };
  assert.deepEqual((await read(row)).json.sets,[row]);
+ const generated=mutated(v=>delete v.reference);
+ assert.equal(validBackgroundLayerComparison(generated),true);
+ assert.deepEqual((await read(generated)).json.sets,[generated]);
  await assert.rejects(read(mutated(v=>v.decomposition.parts.reverse())),/REPLICA_UNAVAILABLE/);
 });
