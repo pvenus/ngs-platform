@@ -508,3 +508,19 @@ test('local RS relays one fixed-canvas split-six workflow and rejects a ratio ov
  assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
  assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
 });
+
+
+test('Local relay forwards the ten-stage fresh background request unchanged',async()=>{
+ const {backgroundLayerCreateType,backgroundLayerCreateSchema,freshLayerSlots}=await import('../build/background-layer-request-contract.mjs');
+ const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'새 원본',scene:'산문',
+  layers:freshLayerSlots.map(({id,role})=>({id,role,direction:'같은 구도에서 다시 그린다'}))};
+ const row={...makeQueue(),requestType:backgroundLayerCreateType,payload};
+ const bad={...makeQueue(),requestType:backgroundLayerCreateType,payload:{...payload,layers:payload.layers.slice(0,-1)}};
+ const forwarded=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);forwarded.push(args);return receipt(row);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
+});

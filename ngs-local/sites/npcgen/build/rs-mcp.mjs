@@ -1,6 +1,6 @@
 import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,splitSpec,sharedFarGroup,visionGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,isFreshLayerPipeline,splitSpec,sharedFarGroup,visionGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
@@ -129,6 +129,8 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||
       (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||
       (backgroundLayerTypes.includes(row.requestType)&&(!local||!validLayerRequest(row.payload)||((visionGroup(row.payload.depthGroup)||row.payload.depthGroup===sharedFarGroup)&&row.requestType!==backgroundLayerCreateType)||
+       // A new ungrouped pipeline must survive the Local queue unchanged, including all ten stage rows.
+       !row.payload.depthGroup&&row.payload.layers.length>3&&!isFreshLayerPipeline(row.payload)||
        row.payload.depthGroup&&!splitSpec(row.payload.depthGroup)&&!row.payload.aspectRatio||
        row.payload.schemaVersion!==(row.requestType===backgroundLayerCreateType?backgroundLayerCreateSchema:backgroundLayerUpdateSchema)))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
