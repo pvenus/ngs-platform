@@ -10,7 +10,7 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const roleLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
 const depthDefaults=Object.freeze({
  far:'산과 하늘만 배치합니다. 보이지 않거나 없다면 원본의 시점과 화풍에 맞춰 채웁니다.',
- near:'화면 하단 20%의 길과 그 주변 사물만 배치합니다. 길이 없으면 원본 분위기에 맞춰 만듭니다.',
+ near:'화면 하단 20%의 길과 그 주변에 발이 닿는 사물만 고릅니다. 사물 윗부분은 자르지 않습니다. 길이 없으면 원본 분위기에 맞춰 만듭니다.',
  middle:'원경과 근경을 제외한 장면입니다. 앞에 가려진 길까지 더 넓게 연결합니다.',
 });
 const farSlots=new Set(['sky','distant-scenery','near-backdrop']);
@@ -103,7 +103,7 @@ const refinementBriefs=Object.freeze({
  'middle-path':'중경의 길을 그립니다. 물체에 가린 지면을 포함해 연결된 길을 넓게 이어 줍니다.',
  'middle-props':'중경에서 길을 제외한 나머지 장면 요소만 그립니다.',
  'near-path':'근경의 화면 하단 20%에 있는 길과 그 지면만 그립니다.',
- 'near-props':'근경의 화면 하단 20%에서 길을 제외한 나머지 사물을 그립니다.',
+ 'near-props':'하단 20%에 접지해 근경에 들어간 사물은 윗부분까지 그립니다. 길은 제외합니다.',
 });
 function splitSixForm(owner,{projectId,source,submit,signal,notice,group=splitSixGroup}){
  const roles=splitSpec(group),count=roles.length,vision=visionGroup(group),sharedFar=group===sharedFarGroup;

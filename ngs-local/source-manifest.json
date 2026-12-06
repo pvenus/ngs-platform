@@ -53,7 +53,7 @@
     "sites/npcgen/build/background-layer-comparison-ui.mjs": "963cf64a97cdfd9a16ebb6406db148356344df90efd6a826c313d3158fd84a28",
     "sites/npcgen/build/background-layer-request-contract.mjs": "5eeb0c44a74022ca19bb6431b70a8954fa2ba09a728880917b324cb33950a1f6",
     "sites/npcgen/build/background-layer-workspace-read.mjs": "b12e17ac0e626e88fa165da3ff232bb9fb106b1488b43adc2df7c809736eb615",
-    "sites/npcgen/build/background-layer-workspace-ui.mjs": "eaec3e269056c42048512d5f9cdfc72e297abe1883ae7ffe4582bfcf6e66be2e",
+    "sites/npcgen/build/background-layer-workspace-ui.mjs": "9f1e170f49657a482a48fd10d0b6646f530d3cac6b7589c6fb8cf9b97ab5d652",
     "sites/npcgen/build/background-playback.mjs": "2e4c44577189dd231ef4d727bc9aaf83058afdd8803f2a29d3dfd31dbc9c80a1",
     "sites/npcgen/build/background-workspace.mjs": "c779bcc7d71439926aae2f144e38fc52b8dc9c04bf7e8180884b6364f05a1826",
     "sites/npcgen/build/browser-request-id.mjs": "78f4330b20409dd98d93146e4d17a147cb058a0f04232a7bec8586968f3f1133",
