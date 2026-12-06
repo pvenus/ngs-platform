@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,layerAspectRatios,isSplitSixSource,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,freshLayerSlots,groupedLayerRole,referencePin,layerAspectRatios,splitSixGroup,splitSevenGroup,sharedFarGroup,splitSpec,visionGroup,visionSourceGroup,ownLayerPin} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -30,7 +30,8 @@ function formFor(owner,{projectId,row,submit,signal,notice,regenerate=false}){
  return requestForm(owner,{caption:editing?'배경 레이어 수정 요청':regenerate?'새 원본 · 깊이 그룹 재생성':'배경 레이어 생성 요청',signal,notice,
   send:queue(submit,editing?editType:type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:editing?editSchema:schema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',
-   layers:controls.map(({id,role,direction})=>({id,role,direction:direction.value.trim()})),
+   layers:editing?controls.map(({id,role,direction})=>({id,role,direction:direction.value.trim()})):
+    freshLayerSlots.map(({id,role,source})=>({id,role,direction:controls.find(c=>c.id===source)?.direction.value.trim()??''})),
    ...(legacyGroup?{depthGroup:legacyGroup,reference:row.reference,aspectRatio:aspectRatio.value}:{}),
    ...(editing?{targetId:row.id,expectedRevision:row.revision}:{})}),
   body(form,changed,dialogSignal){
@@ -38,7 +39,7 @@ function formFor(owner,{projectId,row,submit,signal,notice,regenerate=false}){
    const option=(value,label)=>{const o=make('option',label);o.value=value;return o;};
    title=input('input',row?.title,105);scene=input('textarea',row?.scene,1400);scene.rows=4;
    form.append(make('p',legacyGroup?'기존 세트의 거리 그룹과 원본 연결은 유지됩니다.':
-    '장면 요청 사항으로 메인 원본을 새로 만들고, 이 원본에서 원경·중경·근경을 한 장씩 만듭니다. 기존 배경은 참조하지 않습니다.','meta'),
+    '첫 원본을 새로 만들고 3단 레이어를 거쳐 최종 7장으로 분리합니다. 기존 배경은 참조하지 않습니다. 첫 원본은 합성에 넣지 않습니다.','meta'),
     field('이름',title),field('장면 요청 사항',scene));
    if(legacyGroup){
     count=make('select');for(let i=1;i<=6;i++)count.append(option(String(i),i+'장'));count.value=String(row.layers.length);
@@ -110,9 +111,6 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   if(ready&&submit){
    detail.append(action('새 원본 분리 재생성',()=>formFor(detail,{projectId,submit,signal,notice,regenerate:true}),signal));
   }
-  if(ready&&submit&&isSplitSixSource(row))
-   detail.append(action('이 세트에서 6장 후속 재생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice}),signal),
-    action('원경 원본에서 직접 분리 · 총 7장',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice,group:sharedFarGroup}),signal));
   const target=visionSourceGroup(row);
   if(ready&&visionReady&&submit&&target)
    detail.append(action('이 세트에서 영안 생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice,group:target}),signal));

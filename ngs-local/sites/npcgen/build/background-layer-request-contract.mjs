@@ -13,9 +13,11 @@ export const splitSixLayers=Object.freeze([
  Object.freeze({id:'near-props',role:'near',label:'근경 프랍',source:'near'}),
 ]);
 export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object.freeze({id:'near-backdrop',role:'middle',label:'가까운 배경',source:'middle',band:'far',depth:.28}),...splitSixLayers.slice(2)]);
-const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
+export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
 export const splitSpec=group=>[splitSixGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
+export const freshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
+export const isFreshLayerPipeline=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&hasOrderedLayerMembers(v.layers,freshLayerSlots));
 export const visionSourceGroup=row=>row?.depthGroup===splitSixGroup?'vision-six':[splitSevenGroup,sharedFarGroup].includes(row?.depthGroup)?'vision-seven':null;
 export const ownLayerPin=row=>row?.assets?.[0]?.role==='original'?{bundleId:row.id,officialRequestId:row.officialRequestId,sha256:row.assets[0].sha256}:null;
 export function hasOrderedLayerMembers(rows,spec){
@@ -49,7 +51,8 @@ export function validLayerRequest(v){
  if(!v||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k))||v.projectId!=='binari'||
    (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||
    !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!(['far','near'].includes(v.depthGroup)||split)||!validLayerPin(v.reference)||
-   v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length)return false;
+   v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length&&!(creating&&isFreshLayerPipeline(v)))return false;
+ if(creating&&isFreshLayerPipeline(v))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(split)return creating&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(grouped)return v.layers.every((l,i)=>l&&Object.keys(l).length===3&&
   l.id===v.depthGroup+'-0'+(i+1)&&l.role===groupedLayerRole(v.depthGroup,i)&&text(l.direction,650));

@@ -1,6 +1,6 @@
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin,isSplitSixSource,splitSpec,visionGroup,visionSourceGroup,ownLayerPin,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin,isSplitSixSource,splitSpec,visionGroup,visionSourceGroup,ownLayerPin,isFreshLayerPipeline,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -498,7 +498,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     }
     if(backgroundLayerTypes.includes(command.requestType)){
      const creating=command.requestType===backgroundLayerCreateType;
-     if(command.payload.schemaVersion!==(creating?backgroundLayerCreateSchema:backgroundLayerUpdateSchema)||!validLayerRequest(command.payload))
+     if(command.payload.schemaVersion!==(creating?backgroundLayerCreateSchema:backgroundLayerUpdateSchema)||!validLayerRequest(command.payload)||
+       creating&&!visionGroup(command.payload.depthGroup)&&!isFreshLayerPipeline(command.payload))
       throw failure('NGS_BACKGROUND_LAYER_PAYLOAD_INVALID',400);
      const caps=await layerCapabilities();
      if(!caps[creating?'createEnabled':'updateEnabled'])throw failure('BACKGROUND_LAYER_WORKFLOW_UNAVAILABLE',404);

@@ -1,7 +1,7 @@
-import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec} from './background-layer-request-contract.mjs';
+import {fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers} from './background-layer-request-contract.mjs';
 // Painted sets use full canvases. Old cropped-pixel results keep their own manifest.
 export function paintedLayerComparison(set){
- const width=2560,height=1440, split=splitSpec(set?.depthGroup);
+ const width=2560,height=1440, split=set?.previewAssets?sharedFarLayers:splitSpec(set?.depthGroup);
  const roles=split??fixedLayerRoles.map(role=>({id:role,role}));
  if(set?.decomposition||!split&&set?.depthGroup||set?.aspectRatio||set?.assets?.length!==roles.length+1||
     set.assets[0]?.role!=='original'||!hasOrderedLayerMembers(set.layers,roles)||
@@ -23,6 +23,7 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
  canvas.width=manifest.width;canvas.height=manifest.height;
  stage.className='background-layer-comparison-stage';stage.style.aspectRatio=manifest.width+'/'+manifest.height;
  preview.alt='배경 원본';preview.src=assetUrl(set.assets[0].sha256);stage.append(preview,canvas);
+ const three=set.previewAssets?.map(a=>({id:a.id,width:manifest.width,height:manifest.height,x:0,y:0}));
  let active='original', epoch=0;const assets=new Map(),paired=Boolean(set.sourceLayerSha256);
  const buttons=[], visible=manifest.parts.map(()=>true);
  toggles.className='background-layer-comparison-toggles';
@@ -30,21 +31,22 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
  const switchMode=async mode=>{
   active=mode;const token=++epoch;
   for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(mode===id));
-  preview.hidden=mode!=='original';canvas.hidden=mode==='original';toggles.hidden=mode==='original';
-  if(mode==='original'){status.textContent='원본 · 동일 카메라와 배율';return;}
+  preview.hidden=mode!=='original';canvas.hidden=mode==='original';toggles.hidden=mode==='original'||mode==='preview';
+  if(mode==='original'){status.textContent=three?'첫 원본 · 분리용 참조, 합성 제외':'원본 · 동일 카메라와 배율';return;}
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
   status.textContent='레이어를 불러오는 중';
   try {
-   const key=mode==='ordinary'?'ordinary':'stack';
-   if(!assets.has(key))assets.set(key,Promise.all(manifest.parts.map((part,i)=>new Promise((resolve,reject)=>{
+   const layers=mode==='preview'?three:manifest.parts;
+   const key=['ordinary','preview'].includes(mode)?mode:'stack';
+   if(!assets.has(key))assets.set(key,Promise.all(layers.map((part,i)=>new Promise((resolve,reject)=>{
     const image=create('img');image.onload=()=>resolve(image);image.onerror=reject;
-    image.src=assetUrl(key==='ordinary'?set.sourceLayerSha256[part.id]:set.assets[i+1].sha256);
+    image.src=assetUrl(key==='preview'?set.previewAssets[i].sha256:key==='ordinary'?set.sourceLayerSha256[part.id]:set.assets[i+1].sha256);
    }))).catch(error=>{assets.delete(key);throw error;}));
    const images=await assets.get(key);
    if(epoch!==token||signal.aborted)return;
    // Keep raw recomposition as a separate mode. Source pixels and blend masks remain unchanged.
-   for(const [i,p] of manifest.parts.entries()){
-    if(!visible[i])continue;
+   for(const [i,p] of layers.entries()){
+    if(mode!=='preview'&&!visible[i])continue;
     const image=images[i];
     if(image.naturalWidth!==p.width||image.naturalHeight!==p.height)throw Error('BACKGROUND_LAYER_DIMENSIONS_MISMATCH');
     if(active==='graded'&&p.shade){
@@ -57,11 +59,11 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal}){
      ctx.drawImage(image,p.x+offset,p.y);
     }
    }
-   status.textContent=active==='move'?'이동 검수 · 중경과 근경을 옆으로 움직여 가림 뒤를 확인합니다.':active==='graded'?'거리별 근경 음영 · 원경 붓결 효과는 아직 적용하지 않습니다.':paired?(active==='ordinary'?'비영안 재합성':'영안 재합성'):'재합성 · 원본 위치와 순서, 거리 효과 없음';
-   status.textContent+=' · '+visible.filter(Boolean).length+'/'+visible.length+'장 표시';
+   status.textContent=active==='preview'?'3단 레이어 합성본 · 원경·중경·근경':active==='move'?'이동 검수 · 중경과 근경을 옆으로 움직여 가림 뒤를 확인합니다.':active==='graded'?'거리별 근경 음영 · 원경 붓결 효과는 아직 적용하지 않습니다.':paired?(active==='ordinary'?'비영안 재합성':'영안 재합성'):'재합성 · 원본 위치와 순서, 거리 효과 없음';
+   status.textContent+=' · '+(mode==='preview'?'3/3':visible.filter(Boolean).length+'/'+visible.length)+'장 표시';
   }catch{if(epoch===token&&!signal.aborted){ctx.clearRect(0,0,canvas.width,canvas.height);status.textContent='분리 레이어를 확인하지 못했습니다.';}}
  };
- for(const [mode,label] of (paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
+ for(const [mode,label] of (three?[['original','첫 원본'],['preview','3단 레이어 합성본'],['stack','최종 레이어 합성본']]:paired?[['original','비영안 메인 원본'],['ordinary','비영안 재합성'],['stack','영안 재합성']]:[['original','원본'],['stack','재합성'],painted?['move','이동 검수']:['graded','근경 음영']])){
   const b=create('button',label);b.type='button';b.className='prop-control';b.addEventListener('click',()=>void switchMode(mode),{signal});buttons.push([mode,b]);controls.append(b);
  }
  manifest.parts.forEach((p,i)=>{

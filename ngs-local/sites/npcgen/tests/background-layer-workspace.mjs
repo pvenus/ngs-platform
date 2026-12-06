@@ -62,24 +62,27 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  const post=(requestType,payload)=>fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
    'x-npcgen-csrf':csrfToken,'x-npcgen-frontend-context':contextId},
    body:JSON.stringify({requestType,payload,idempotencyKey:'layer-pilot-fixture'})});
+ const {freshLayerSlots}=await import('../build/background-layer-request-contract.mjs');
+ const fresh={...original,layers:freshLayerSlots.map(({id,role})=>({id,role,direction:'신규 원본을 분리'}))};
  const {backgroundLayerFolderDeletePayload}=await import('../build/prop-folder-delete-contract.mjs');
  const remove=backgroundLayerFolderDeletePayload({id:'background.layers.'+'a'.repeat(64),
   expected:{revision:1,officialRequestId:'request.official.'+'b'.repeat(64)}});
  assert.equal((await post('file.delete',remove)).status,404);
- assert.equal((await post('background.layer.workflow',original)).status,404);
+ assert.equal((await post('background.layer.workflow',fresh)).status,404);
  assert.deepEqual(queued,[]);
  ready=true;
  assert.deepEqual(await (await fetch(list,{headers:{cookie}})).json(),{sets:[],createEnabled:true,updateEnabled:true,deleteEnabled:true});
  assert.equal((await post('background.layer.unknown',original)).status,400);
  assert.equal((await post('background.layer.update',original)).status,400);
  assert.equal((await post('background.layer.update',{...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'1'.repeat(64),expectedRevision:1})).status,404);
- assert.equal((await post('background.layer.workflow',original)).status,202);
+ assert.equal((await post('background.layer.workflow',original)).status,400);
+ assert.equal((await post('background.layer.workflow',fresh)).status,202);
  assert.equal(queued.length,1);
- assert.deepEqual(queued[0].payload,original);
+ assert.deepEqual(queued[0].payload,fresh);
  assert.equal((await post('file.delete',{...remove,target:{...remove.target,path:'meta'}})).status,400);
  assert.equal((await post('file.delete',remove)).status,202);
  assert.deepEqual(queued[1].payload,remove);
- assert.equal((await post('background.layer.workflow',splitSixFixture)).status,409);
+ assert.equal((await post('background.layer.workflow',splitSixFixture)).status,400);
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
  const canonicalRoot=join(root,'binari','cinematics','background-layer-sets');
  mkdirSync(join(canonicalRoot,'meta'),{recursive:true,mode:0o700});
@@ -88,11 +91,11 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  writeFileSync(join(canonicalRoot,originalPin.bundleId,'source.json'),source,{mode:0o600});
  writeFileSync(join(canonicalRoot,'meta','content.json'),JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[originalPin.bundleId],
   entries:{[originalPin.bundleId]:{sha256:await hashReplicaBytes(source)}}}),{mode:0o600});
- assert.equal((await post('background.layer.workflow',splitSixFixture)).status,202);
- assert.deepEqual(queued[2].payload,splitSixFixture);
+ assert.equal((await post('background.layer.workflow',splitSixFixture)).status,400);
+
  const stale={...splitSixFixture,reference:{...originalPin,sha256:'e'.repeat(64)}};
- assert.equal((await post('background.layer.workflow',stale)).status,409);
- assert.equal(queued.length,3);
+ assert.equal((await post('background.layer.workflow',stale)).status,400);
+ assert.equal(queued.length,2);
 });
 
 test('only exact PDS readiness opens the deployed Local layer actions',async()=>{
@@ -344,4 +347,29 @@ test('fresh creation exposes the four real stages and no legacy composition or r
  assert.match(form,/fixedLayerRoles\.map/);
  assert.match(form,/legacyGroup=editing&&/);
  assert.match(form,/field\('장면 요청 사항',scene\)/);
+});
+
+test('fresh result has three tabs and only the corresponding planes are composited',async t=>{
+ const {sharedFarLayers}=await import('../build/background-layer-request-contract.mjs');
+ const {appendBackgroundLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ const draw=[];
+ class Element {
+  constructor(){this.children=[];this.events=new Map();this.style={};this.naturalWidth=2560;this.naturalHeight=1440;}
+  append(...nodes){this.children.push(...nodes);}
+  setAttribute(){}
+  addEventListener(type,fn){this.events.set(type,fn);}
+  set src(v){this.url=v;if(this.onload)queueMicrotask(this.onload);}
+  getContext(){return {clearRect(){draw.length=0;},drawImage(img){draw.push(img.url);}};}
+ }
+ const prior=globalThis.document;globalThis.document={createElement:()=>new Element()};t.after(()=>{globalThis.document=prior;});
+ const owner=new Element(),final=sharedFarLayers.map(v=>({...v,sha256:'final-'+v.id})),
+  set={layers:final,assets:[{id:'original',role:'original',sha256:'first'},...final],
+   previewAssets:['far','middle','near'].map(id=>({id,role:id,sha256:'preview-'+id}))};
+ appendBackgroundLayerComparison({owner,set,assetUrl:x=>x,signal:new AbortController().signal});
+ const [controls,toggles,stage]=owner.children[0].children;
+ assert.deepEqual(controls.children.map(b=>b.textContent),['첫 원본','3단 레이어 합성본','최종 레이어 합성본']);
+ assert.equal(stage.children[0].url,'first');
+ const pick=async i=>{controls.children[i].events.get('click')();await new Promise(resolve=>setImmediate(resolve));};
+ await pick(1);assert.equal(toggles.hidden,true);assert.deepEqual(draw,['preview-far','preview-middle','preview-near']);
+ await pick(2);assert.equal(toggles.hidden,false);assert.deepEqual(draw,final.map(v=>v.sha256));
 });
