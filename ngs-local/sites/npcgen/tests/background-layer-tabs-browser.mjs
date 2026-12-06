@@ -53,7 +53,7 @@ test('background tabs share the left roster and submit only their own formal wor
   ok($('#detail header h3').textContent==='폐가 1','existing detail should update in place');
   await mount('image',rows[0].id);
   ok($('#detail header h3').textContent==='폐가 1'&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
-  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-three']]){
+  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-middle-three']]){
    await mount(panel);
    const split=$('#detail .cinematic-animation-split'),left=split?.querySelector('.cinematic-animation-list'),right=split?.querySelector('.cinematic-animation-preview');
    ok(left&&right&&split.children[0]===left&&split.children[1]===right,'not the animation tab split');
@@ -67,7 +67,7 @@ test('background tabs share the left roster and submit only their own formal wor
    }
    const button=left.querySelector('button[aria-label="'+caption+'"]');ok(button,'wrong workflow action');
    button.click();const fields=all('dialog[open] textarea');
-   ok(fields.length===3,'depth input count');
+   ok(fields.length===(panel==='base'?3:5),'depth input count');
    const ref=$('dialog[open] select'),send=$('dialog[open] button[type=submit]');
    ok(ref.required&&ref.value===rows[1].id&&ref.options.length===3,'required 3-step reference not available');
    ref.value='';ref.dispatchEvent(new Event('change',{bubbles:true}));ok(send.disabled,'missing source accepted');
@@ -78,7 +78,7 @@ test('background tabs share the left roster and submit only their own formal wor
    const request=sent.at(-1);ok(request?.payload.depthGroup===group,'wrong formal request');
    ok(request.payload.reference.bundleId===variant.id&&request.payload.reference.officialRequestId===variant.officialRequestId,'did not pin the selected alternate set');
    ok(request.payload.title==='깊이 테스트 새 버전','new record does not retain its name');
-   ok(request.payload.layers.filter(l=>l.direction.includes('중경만 변경')).length===(panel==='base'?1:2),'depth note leaked');
+   ok(request.payload.layers.filter(l=>l.direction.includes('중경만 변경')).length===1,'depth note leaked');
   }
   const detailed={...rows[1],id:'background.layers.'+sha(7),title:'별도 상세 분리',publishedAt:-1,
    officialRequestId:'request.official.'+sha(7),depthGroup:'detail-three',assets:assets.slice(0,1),

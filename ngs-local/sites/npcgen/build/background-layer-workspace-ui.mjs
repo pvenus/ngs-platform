@@ -63,16 +63,17 @@ const detailedDirections={
  sky:'원경의 하늘. 산과 지형 뒤에 가려진 하늘도 자연스럽게 잇습니다.',
  'distant-scenery':'원경 지형과 산 능선을 중심으로.',
  'middle-path':'중경에서 이동하는 길과 이어지는 지면 위주.',
- 'middle-props':'중경의 충돌 가능한 사물과 꾸밈 요소 위주.',
+ 'middle-background':'나무, 대숲, 숲 가장자리 등 중경 자연 배경 위주. 길과 건축물은 다른 단계에서 처리합니다.',
+ 'middle-props':'대문, 담장, 건물 등 원본에 있는 중경 건축 요소 위주. 자연 배경은 다른 단계에서 처리합니다.',
  'near-path':'근경에서 이동하는 길과 이어지는 지면 위주.',
  'near-props':'근경의 충돌 가능한 사물과 꾸밈 요소 위주.',
 };
 export function splitDetailPayload(projectId,source,notes,name){
  return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 상세 레이어'),
-  scene:'기준 세트의 원경·중경·근경을 각각 한 번의 워크플로 작업으로 분리합니다.',
+  scene:'기준 세트에서 원경과 근경을 분리하고, 중경은 길 → 자연 배경 → 건축물 순으로 각각 분리합니다.',
   depthGroup:detailDepthGroup,reference:ownLayerPin(source),
   layers:splitSpec(detailDepthGroup).map(({id,role,source:depth})=>{
-   const base=detailedDirections[id],note=normalizedNote(notes[depth]).slice(0,650-base.length-3);
+   const base=detailedDirections[id],note=normalizedNote(notes[depth==='middle'?id:depth]).slice(0,650-base.length-3);
    return {id,role,direction:note?base+' / '+note:base};
   })};
 }
@@ -113,10 +114,12 @@ function depthRequestForm(owner,{projectId,source,choices,representative,submit,
    },{signal:dialogSignal});
    form.append(make('p','선택한 3단 세트를 참조합니다. 새 결과는 기존 세트를 덮어쓰지 않고 목록에 추가됩니다.','meta'),
     field('참조할 3단 세트',reference),field('이름',name));
-   for(const role of fixedLayerRoles){
+   const noteRoles=base?fixedLayerRoles.map(role=>[role,roleLabel[role]]):[
+    ['far','원경'],['middle-path','중경 길'],['middle-background','중경 자연 배경'],['middle-props','중경 건축물'],['near','근경']];
+   for(const [role,label] of noteRoles){
     const input=make('textarea');input.maxLength=base?650:550;input.rows=3;inputs[role]=input;
-    if(!base)input.placeholder=role==='far'?'하늘과 나머지 원경에 대한 요청':'길과 나머지 사물에 대한 요청';
-    form.append(field(roleLabel[role]+' 요청 사항',input));
+    if(!base)input.placeholder=detailedDirections[role]??(role==='far'?'하늘과 나머지 원경에 대한 요청':'길과 나머지 사물에 대한 요청');
+    form.append(field(label+' 요청 사항',input));
    }
   }});
 }

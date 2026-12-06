@@ -1,4 +1,4 @@
-import {isSplitSixSource,fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,freshFinalLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
+import {detailDepthGroup,isSplitSixSource,fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,freshFinalLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
 // Full QHD composition; native far plates carry their own source dimensions and layout.
 export function paintedLayerComparison(set){
  const width=2560,height=1440, split=set?.previewAssets?[freshFinalLayers,sharedFarLayers].find(spec=>hasOrderedLayerMembers(set.layers,spec)):splitSpec(set?.depthGroup);
@@ -112,7 +112,9 @@ export function appendBackgroundLayerComparison({owner,set,assetUrl,signal,final
    const images=await assets.get(key);
    if(epoch!==token||signal.aborted)return;
    // Keep raw recomposition as a separate mode. Source pixels and blend masks remain unchanged.
-   for(const [i,p] of layers.entries()){
+   const order=!previewMode&&set.depthGroup===detailDepthGroup?[0,1,3,2,4,5,6]:layers.map((_,i)=>i);
+   for(const i of order){
+    const p=layers[i];
     if(!selection[i])continue;
     const image=images[i];
     if(image.naturalWidth!==p.width||image.naturalHeight!==p.height)throw Error('BACKGROUND_LAYER_DIMENSIONS_MISMATCH');

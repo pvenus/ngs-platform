@@ -82,7 +82,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('file.delete',remove)).status,202);
  assert.deepEqual(queued[1].payload,remove);
  assert.equal((await post('background.layer.workflow',splitSixFixture)).status,400);
- const split={...splitSixFixture,depthGroup:'detail-three'};
+ const split={...splitSixFixture,depthGroup:'detail-middle-three',layers:[...splitSixFixture.layers.slice(0,3),{id:'middle-background',role:'middle',direction:'자연 배경'},...splitSixFixture.layers.slice(3)]};
  const regen={...original,reference:originalPin,depthGroup:'regenerate-three'};
  assert.equal((await post('background.layer.workflow',split)).status,404);
  assert.equal((await post('background.layer.workflow',regen)).status,404);
@@ -525,10 +525,10 @@ test('three sections share the same roster, and split notes do not leak across d
  assert.deepEqual(backgroundLayerPanelRows([source,historical],'base'),[source]);
  assert.deepEqual(backgroundLayerPanelRows([source,historical],'detail'),[historical]);
  const notes={far:'푸른 하늘',middle:'넓은 길',near:'낮은 돌'};
- const split=splitDetailPayload('binari',source,notes),regen=regenerateDepthPayload('binari',source,notes);
+ const split=splitDetailPayload('binari',source,{...notes,'middle-path':'넓은 길','middle-background':'대숲','middle-props':'산문'}),regen=regenerateDepthPayload('binari',source,notes);
  assert.ok(validLayerRequest(split)&&validLayerRequest(regen));
  assert.deepEqual(split.reference,originalPin);
- assert.deepEqual(split.layers.map(x=>x.direction.split(' / ').at(-1)),['푸른 하늘','푸른 하늘','넓은 길','넓은 길','낮은 돌','낮은 돌']);
+ assert.deepEqual(split.layers.map(x=>x.direction.split(' / ').at(-1)),['푸른 하늘','푸른 하늘','넓은 길','대숲','산문','낮은 돌','낮은 돌']);
  assert.deepEqual(regen.layers.map(x=>x.direction),['푸른 하늘','넓은 길','낮은 돌']);
 });
 
