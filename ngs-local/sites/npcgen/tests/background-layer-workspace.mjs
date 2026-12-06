@@ -79,6 +79,20 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('file.delete',{...remove,target:{...remove.target,path:'meta'}})).status,400);
  assert.equal((await post('file.delete',remove)).status,202);
  assert.deepEqual(queued[1].payload,remove);
+ assert.equal((await post('background.layer.workflow',splitSixFixture)).status,409);
+ const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
+ const canonicalRoot=join(root,'binari','cinematics','background-layer-sets');
+ mkdirSync(join(canonicalRoot,'meta'),{recursive:true,mode:0o700});
+ mkdirSync(join(canonicalRoot,originalPin.bundleId),{mode:0o700});
+ const source=Buffer.from(JSON.stringify({...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId,revision:1,publishedAt:1}));
+ writeFileSync(join(canonicalRoot,originalPin.bundleId,'source.json'),source,{mode:0o600});
+ writeFileSync(join(canonicalRoot,'meta','content.json'),JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[originalPin.bundleId],
+  entries:{[originalPin.bundleId]:{sha256:await hashReplicaBytes(source)}}}),{mode:0o600});
+ assert.equal((await post('background.layer.workflow',splitSixFixture)).status,202);
+ assert.deepEqual(queued[2].payload,splitSixFixture);
+ const stale={...splitSixFixture,reference:{...originalPin,sha256:'e'.repeat(64)}};
+ assert.equal((await post('background.layer.workflow',stale)).status,409);
+ assert.equal(queued.length,3);
 });
 
 test('only exact PDS readiness opens the deployed Local layer actions',async()=>{
@@ -198,4 +212,63 @@ test('regeneration uses the formal image workflow and checks full-canvas groups 
  assert.match(ui,/새 원본 분리 재생성.*formFor/);
  assert.match(ui,/send:queue\(submit,editing\?editType:type\)/);
  assert.doesNotMatch(ui,/adaptiveLayerType/);
+});
+
+const originalPin={bundleId:'background.layers.'+'b'.repeat(64),officialRequestId:'request.official.'+'c'.repeat(64),sha256:'a'.repeat(64)};
+const splitSixIds=[
+ ['sky','far'],['distant-scenery','middle'],['middle-path','middle'],
+ ['middle-props','middle'],['near-path','near'],['near-props','near'],
+];
+const splitSixFixture={...original,depthGroup:'split-six',reference:originalPin,
+ layers:splitSixIds.map(([id,role])=>({id,role,direction:'가림 뒤를 다시 그립니다.'}))};
+const withAssets=row=>({...row,assets:[{id:'original',role:'original',sha256:originalPin.sha256,bytes:80},
+ ...row.layers.map(({id,role},i)=>({id,role,sha256:String(i+1).repeat(64),bytes:80}))]});
+test('six-stage request requires a published three-depth source and fixed canvas and roles',async()=>{
+ const {isSplitSixSource}=await import('../build/background-layer-request-contract.mjs');
+ const {paintedLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ assert.equal(isSplitSixSource({...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId}),true);
+ assert.equal(isSplitSixSource({...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId,depthGroup:'far'}),false);
+ assert.ok(validLayerRequest(splitSixFixture));
+ assert.equal(validLayerRequest({...splitSixFixture,aspectRatio:'3:1'}),false);
+ assert.equal(validLayerRequest({...splitSixFixture,layers:splitSixFixture.layers.toReversed()}),false);
+ assert.equal(validLayerRequest({...splitSixFixture,layers:splitSixFixture.layers.slice(0,5)}),false);
+ assert.equal(validLayerRequest({...splitSixFixture,reference:null}),false);
+ assert.equal(validLayerRequest({...splitSixFixture,schemaVersion:'ngs.background-layer-update.v1',targetId:originalPin.bundleId,expectedRevision:1}),false);
+ const parts=paintedLayerComparison(withAssets(splitSixFixture)).parts;
+ assert.deepEqual(parts.map(({id,band})=>[id,band]),[
+  ['sky','far'],['distant-scenery','far'],['middle-path','middle'],['middle-props','middle'],['near-path','near'],['near-props','near']]);
+ assert.equal(paintedLayerComparison(withAssets({...splitSixFixture,layers:splitSixFixture.layers.toReversed()})),null);
+});
+test('six composited layer checkboxes are on by default and preserve individual choices across modes',async t=>{
+ const draw=[];
+ class Element {
+  constructor(type){this.typeName=type;this.children=[];this.events=new Map();this.style={};this.naturalWidth=2560;this.naturalHeight=1440;}
+  append(...nodes){this.children.push(...nodes);}
+  setAttribute(){}
+  addEventListener(type,fn){this.events.set(type,fn);}
+  set src(v){this.url=v;if(this.onload)queueMicrotask(this.onload);}
+  getContext(){return {clearRect(){draw.length=0;},drawImage(img,x,y){draw.push([img.url,x,y]);}};}
+ }
+ const prior=globalThis.document;globalThis.document={createElement:type=>new Element(type)};t.after(()=>{globalThis.document=prior;});
+ const {appendBackgroundLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
+ const owner=new Element('div');
+ appendBackgroundLayerComparison({owner,set:withAssets(splitSixFixture),signal:new AbortController().signal,assetUrl:sha=>sha});
+ const [controls,toggles]=owner.children[0].children;
+ const boxes=toggles.children.slice(1).map(x=>x.children[0]);
+ const settled=()=>new Promise(resolve=>setImmediate(resolve));
+ const click=async i=>{controls.children[i].events.get('click')();await settled();};
+ assert.equal(boxes.length,6);
+ assert.ok(boxes.every(x=>x.checked));
+ assert.ok(toggles.hidden);
+ await click(1);
+ assert.equal(toggles.hidden,false);
+ assert.deepEqual(draw.map(([sha])=>sha[0]),['1','2','3','4','5','6']);
+ boxes[2].checked=false;boxes[2].events.get('change')();await settled();
+ assert.deepEqual(draw.map(([sha])=>sha[0]),['1','2','4','5','6']);
+ await click(2);
+ assert.deepEqual(draw.map(([sha,x])=>[sha[0],x]),[['1',0],['2',0],['4',-12],['5',-36],['6',-36]]);
+ await click(0);
+ await click(1);
+ assert.equal(boxes[2].checked,false);
+ assert.deepEqual(draw.map(([sha])=>sha[0]),['1','2','4','5','6']);
 });

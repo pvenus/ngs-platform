@@ -492,3 +492,19 @@ test('Local relay forwards exact layer create/update but rejects spoofed worker 
  assert.deepEqual(await consumer.pollOnce(),{seen:4,acknowledged:2,unresolved:0,rejected:2,deferred:0});
  assert.deepEqual(posted,[create,update]);
 });
+
+test('local RS relays one fixed-canvas split-six workflow and rejects a ratio override',async()=>{
+ const {backgroundLayerCreateType,backgroundLayerCreateSchema,splitSixGroup,splitSixLayers}=await import('../build/background-layer-request-contract.mjs');
+ const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'6장 후속',scene:'가림 뒤 채움',
+  depthGroup:splitSixGroup,reference:{bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)},
+  layers:splitSixLayers.map(({id,role})=>({id,role,direction:'서로 떨어지는 새 이미지'}))};
+ const row={...makeQueue(),requestType:backgroundLayerCreateType,payload};
+ const bad={...makeQueue(),requestType:backgroundLayerCreateType,payload:{...payload,aspectRatio:'3:1'}};
+ const forwarded=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);forwarded.push(args);return receipt(row);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
+});

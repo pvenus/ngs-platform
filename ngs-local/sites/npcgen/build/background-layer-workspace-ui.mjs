@@ -1,5 +1,5 @@
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios,isSplitSixSource,splitSixGroup,splitSixLayers} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -63,6 +63,31 @@ function formFor(owner,{projectId,row,rows,submit,signal,notice,regenerate=false
    form.append(field('장면 요청 사항',scene),body);
   }});
 }
+const splitBriefs={
+ sky:'하늘·구름을 원경 원본의 톤으로 새로 그린 불투명한 바탕. 산 뒤로 숨겨진 하늘도 자연스럽게 이어 채우고 지형은 넣지 않는다.',
+ 'distant-scenery':'산줄기·먼 숲과 지형을 원경 원본 기준으로 다시 그린다. 지형에 가린 하늘은 알파로 비우고 다른 층에 가려진 지형은 이어 그린다.',
+ 'middle-path':'산길·마당·지면을 중경 원본 기준으로 새로 그린다. 프랍이 가리던 길과 바닥도 연결하며 프랍은 넣지 않는다.',
+ 'middle-props':'대문·담·집 등 중경 구조물을 중경 원본의 위치와 접지에 맞춰 다시 그린다. 아래 길과 주변 하늘은 투명 처리한다.',
+ 'near-path':'카메라 가까운 길·지면을 근경 원본의 구도에 맞춰 다시 그린다. 수풀·바위에 가려진 바닥을 채우고 프랍은 제외한다.',
+ 'near-props':'가장자리를 감싸는 수풀·대숲·바위를 근경 원본의 큰 덩어리와 접지에 맞춰 다시 그린다. 길 중앙과 실제 외곽 바깥은 투명 처리한다.',
+};
+function splitSixForm(owner,{projectId,source,submit,signal,notice}){
+ let title,scene,inputs=[];
+ return requestForm(owner,{caption:'기존 원본 · 6장 후속 재생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
+  makePayload:()=>({schemaVersion:schema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',
+   depthGroup:splitSixGroup,reference:referencePin(source),
+   layers:splitSixLayers.map(({id,role},i)=>({id,role,direction:inputs[i]?.value.trim()??''}))}),
+  body(form){
+   const input=(tag,value,max)=>{const x=make(tag);x.value=value;x.maxLength=max;x.required=true;return x;};
+   title=input('input',[...source.title].slice(0,91).join('')+' · 6장 재생성',105);
+   scene=input('textarea','기존 원경·중경·근경을 각각 기준 원본으로 보존한다. 기준 이미지와 같은 구도와 화풍으로 깊이별 두 장씩 다시 그려 가렸던 부분까지 채운다. 조립에는 새 여섯 장만 쓰며, 원본 픽셀을 자르지 않는다.',1400);
+   scene.rows=4;
+   form.append(make('p','기준 세트: '+source.title,'meta'),
+    make('p','원경 → 하늘·먼 배경 / 중경 → 길·프랍 / 근경 → 길·프랍. 한 요청의 후속 단계에서 각각 제작합니다.','meta'),
+    field('이름',title),field('장면 요청 사항',scene));
+   inputs=splitSixLayers.map(({id,label})=>{const x=input('textarea',splitBriefs[id],650);x.rows=2;form.append(field(label+' 요청 사항',x));return x;});
+  }});
+}
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal,deleteItem}){
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
@@ -83,17 +108,19 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   const row=rows.find(x=>x.id===item)??rows[0];
   detail.replaceChildren(make('h3',row?.title??'배경 레이어'),notice);
   if(!row){if(ready&&submit)detail.append(action('새 원본 분리 재생성',()=>formFor(detail,{projectId,rows,submit,signal,notice,regenerate:true}),signal));detail.append(make('p','메인 원본과 깊이별 레이어를 한 세트로 관리합니다.','meta'));return;}
-  if(!row.decomposition&&editReady&&submit&&Number.isSafeInteger(row.revision)&&Array.isArray(row.layers))
+  if(!row.decomposition&&row.depthGroup!==splitSixGroup&&editReady&&submit&&Number.isSafeInteger(row.revision)&&Array.isArray(row.layers))
    detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,rows,submit,signal,notice}),signal));
   if(ready&&submit){
    detail.append(action('새 원본 분리 재생성',()=>formFor(detail,{projectId,rows,submit,signal,notice,regenerate:true}),signal));
   }
+  if(ready&&submit&&isSplitSixSource(row))
+   detail.append(action('이 세트에서 6장 후속 재생성',()=>splitSixForm(detail,{projectId,source:row,submit,signal,notice}),signal));
   appendBackgroundLayerComparison({owner:detail,set:row,signal,assetUrl:sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha})});
   const media=Array.isArray(row.assets)?row.assets:[];
   for(const asset of media){
    if(!hash(asset?.sha256))continue;
    const figure=make('figure',null,'prop-surface background-layer-preview'),picture=make('img');
-   picture.alt=row.depthGroup?(asset.role==='original'?'참고 원본':(row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))+(row.aspectRatio?' · '+row.aspectRatio:'')):
+   picture.alt=row.depthGroup===splitSixGroup?(asset.role==='original'?'비교용 메인 원본':splitSixLayers.find(x=>x.id===asset.id)?.label??asset.id):row.depthGroup?(asset.role==='original'?'참고 원본':(row.depthGroup==='far'?'원경 ':'근경 ')+Number(asset.id.slice(-2))+(row.aspectRatio?' · '+row.aspectRatio:'')):
     (roleLabel[asset.role]??'메인 원본');
    picture.loading='lazy';picture.src=listUrl+'&'+new URLSearchParams({assetSha256:asset.sha256});
    figure.append(make('figcaption',picture.alt),picture);detail.append(figure);

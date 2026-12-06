@@ -1,3 +1,4 @@
+import {hasOrderedLayerMembers,splitSixGroup,splitSixLayers,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
 const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
@@ -14,6 +15,8 @@ function validSet(s) {
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
   typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
   (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=6)&&
+  (s.depthGroup!==splitSixGroup||(!s.decomposition&&!Object.hasOwn(s,'aspectRatio')&&validLayerPin(s.reference)&&
+   s.reference.sha256===s.assets?.[0]?.sha256&&hasOrderedLayerMembers(s.layers,splitSixLayers)))&&
   s.layers.every(l=>key(l?.id)&&roles.has(l.role)&&l.role!=='original'&&typeof l.direction==='string')&&
   new Set(s.layers.map(l=>l.id)).size===s.layers.length&&
   Array.isArray(s.assets)&&s.assets.length===s.layers.length+1&&s.assets.every((a,i)=>
