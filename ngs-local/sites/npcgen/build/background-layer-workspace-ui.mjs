@@ -76,35 +76,46 @@ export function splitDetailPayload(projectId,source,notes,name){
    return {id,role,direction:note?base+' / '+note:base};
   })};
 }
-function splitDetailForm(owner,{projectId,source,submit,signal,notice}){
- const inputs={};let name;
- return requestForm(owner,{caption:'상세 레이어 분리 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
-  makePayload:()=>splitDetailPayload(projectId,source,Object.fromEntries(Object.entries(inputs).map(([role,input])=>[role,input.value])),name?.value),
-  body(form){
-   name=make('input');name.maxLength=105;name.required=true;name.value=titleWithSuffix(source.title,' · 상세 레이어');
-   form.append(make('p','기준 3단 세트: '+source.title+' · 새 결과를 목록에 추가합니다.','meta'),field('이름',name));
-   for(const role of fixedLayerRoles){
-    const input=make('textarea');input.maxLength=550;input.rows=3;inputs[role]=input;
-    input.placeholder=role==='far'?'하늘과 나머지 원경에 대한 요청':'길과 나머지 사물에 대한 요청';
-    form.append(field(roleLabel[role]+' 요청 사항',input));
-   }
-  }});
-}
+const splitDetailForm=(owner,opts)=>depthRequestForm(owner,opts,false);
 export function regenerateDepthPayload(projectId,source,notes,name){
  return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 3단 생성'),
   scene:'기준 3단 레이어의 구도에 맞춰 깊이별 요청을 반영한 새 세트를 추가합니다.',
   depthGroup:regenerationGroup,reference:ownLayerPin(source),
   layers:fixedLayerRoles.map(role=>({id:role,role,direction:notes[role]?.trim().replace(/\s+/gu,' ')||'요청 사항이 없으므로 기준 레이어의 구도·화풍·배치를 유지합니다.'}))};
 }
-function regenerateDepthForm(owner,{projectId,source,submit,signal,notice}){
- const inputs={};let name;
- return requestForm(owner,{caption:'3단 레이어 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
-  makePayload:()=>regenerateDepthPayload(projectId,source,Object.fromEntries(Object.entries(inputs).map(([role,input])=>[role,input.value])),name?.value),
-  body(form){
-   name=make('input');name.maxLength=105;name.required=true;name.value=titleWithSuffix(source.title,' · 3단 생성');
-   form.append(make('p','기준 세트: '+source.title+' · 결과는 기존 세트를 덮어쓰지 않고 목록에 추가됩니다.','meta'),field('이름',name));
+const regenerateDepthForm=(owner,opts)=>depthRequestForm(owner,opts,true);
+function depthRequestForm(owner,{projectId,source,choices,representative,submit,signal,notice},base){
+ const inputs={},sources=new Map(choices.filter(isSplitSixSource).map(row=>[row.id,row]));
+ const suffix=base?' · 3단 생성':' · 상세 레이어';
+ let name,reference,lastDefault;
+ return requestForm(owner,{caption:base?'3단 레이어 생성':'상세 레이어 분리 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
+  makePayload:()=>{
+   const chosen=sources.get(reference?.value);
+   if(!chosen||!name?.value.trim())return null;
+   const compose=base?regenerateDepthPayload:splitDetailPayload;
+   return compose(projectId,chosen,Object.fromEntries(Object.entries(inputs).map(([role,input])=>[role,input.value])),name.value);
+  },
+  body(form,changed,dialogSignal){
+   reference=make('select');reference.required=true;
+   const placeholder=make('option','3단 세트 선택');placeholder.value='';reference.append(placeholder);
+   for(const row of sources.values()){
+    const option=make('option',(row.id===representative?.id?'대표 · ':'')+row.title);
+    option.value=row.id;reference.append(option);
+   }
+   reference.value=sources.has(source.id)?source.id:'';
+   name=make('input');name.maxLength=105;name.required=true;
+   const suggested=()=>sources.has(reference.value)?titleWithSuffix(sources.get(reference.value).title,suffix):'';
+   name.value=lastDefault=suggested();
+   reference.addEventListener('change',()=>{
+    const next=suggested();
+    if(!name.value||name.value===lastDefault)name.value=next;
+    lastDefault=next;changed();
+   },{signal:dialogSignal});
+   form.append(make('p','선택한 3단 세트를 참조합니다. 새 결과는 기존 세트를 덮어쓰지 않고 목록에 추가됩니다.','meta'),
+    field('참조할 3단 세트',reference),field('이름',name));
    for(const role of fixedLayerRoles){
-    const input=make('textarea');input.maxLength=650;input.rows=3;inputs[role]=input;
+    const input=make('textarea');input.maxLength=base?650:550;input.rows=3;inputs[role]=input;
+    if(!base)input.placeholder=role==='far'?'하늘과 나머지 원경에 대한 요청':'길과 나머지 사물에 대한 요청';
     form.append(field(roleLabel[role]+' 요청 사항',input));
    }
   }});
@@ -247,7 +258,8 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,hideUnavailableEdit:true,
    createLabel,create:allowCreate?()=>action('',()=>{
     const open=base?regenerateDepthForm:splitDetailForm;
-    open(detail,{projectId,source:family.source,submit,signal:renderSignal,notice});
+    const depthFamily=base?family:backgroundLayerFamily(rows,family.source,'base');
+    open(detail,{projectId,source:family.source,choices:depthFamily.rows,representative:depthFamily.source,submit,signal:renderSignal,notice});
    },renderSignal):undefined,onChange:renderMediaRows});
   function renderMediaRows(){
    const words=media.query.trim().split(/\s+/u).filter(Boolean);
