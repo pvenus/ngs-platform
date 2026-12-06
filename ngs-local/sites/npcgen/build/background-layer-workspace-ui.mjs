@@ -1,3 +1,4 @@
+import {adaptiveLayerType,adaptiveLayerSchema,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {appendBackgroundLayerComparison} from './background-layer-comparison-ui.mjs';
 import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType as editType,backgroundLayerUpdateSchema as editSchema,id,text,validLayerRequest,fixedLayerRoles,groupedLayerRole,referencePin,validLayerPin,layerAspectRatios} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
@@ -60,10 +61,20 @@ function formFor(owner,{projectId,row,rows,submit,signal,notice}){
     field('이름',title),field('구성',group),sourceField,countField,ratioField,field('장면 요청 사항',scene),body);
   }});
 }
+function adaptiveForm(owner,{projectId,submit,signal,notice,source=null}){
+ let title,scene;
+ return requestForm(owner,{caption:'원본 분리형 배경 레이어 제작',signal,notice,send:queue(submit,adaptiveLayerType),isValid:validAdaptiveLayerRequest,
+  makePayload:()=>({schemaVersion:adaptiveLayerSchema,projectId,title:title?.value.trim()??'',scene:scene?.value.trim()??'',source}),
+  body(form){title=make('input');title.required=true;title.maxLength=105;
+   scene=make('textarea');scene.required=true;scene.maxLength=1400;scene.rows=5;
+   form.append(make('p',source?'게시 원본의 픽셀을 기준으로 분리합니다.':'새 원본을 먼저 생성하고, 근경·중경·원경 각 3장을 기준으로 장면에 맞게 나눕니다.','meta'),field('이름',title),field('장면 요청 사항',scene));
+  }});
+}
+
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,navigate,signal,deleteItem}){
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
- let rows=[],selected=item,ready=false,editReady=false,deleteReady=false,refreshing;
+ let rows=[],selected=item,ready=false,editReady=false,deleteReady=false,adaptiveReady=false,refreshing;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const add=action('',()=>{if(ready&&submit)formFor(detail,{projectId,rows,submit,signal,notice});},signal);
  add.disabled=true;
@@ -79,9 +90,14 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  function renderDetail(){
   const row=rows.find(x=>x.id===item)??rows[0];
   detail.replaceChildren(make('h3',row?.title??'배경 레이어'),notice);
-  if(!row){detail.append(make('p','메인 원본과 깊이별 레이어를 한 세트로 관리합니다.','meta'));return;}
+  if(!row){if(adaptiveReady&&submit)detail.append(action('새 원본 분리 요청',()=>adaptiveForm(detail,{projectId,submit,signal,notice}),signal));detail.append(make('p','메인 원본과 깊이별 레이어를 한 세트로 관리합니다.','meta'));return;}
   if(!row.decomposition&&editReady&&submit&&Number.isSafeInteger(row.revision)&&Array.isArray(row.layers))
    detail.append(action('수정 요청',()=>formFor(detail,{projectId,row,rows,submit,signal,notice}),signal));
+  if(adaptiveReady&&submit){
+   detail.append(action('새 원본 분리 요청',()=>adaptiveForm(detail,{projectId,submit,signal,notice}),signal));
+   const source=referencePin(row);
+   if(row&&!row.decomposition&&validLayerPin(source))detail.append(action('이 원본에서 레이어 분리',()=>adaptiveForm(detail,{projectId,submit,signal,notice,source}),signal));
+  }
   if(row.decomposition)appendBackgroundLayerComparison({owner:detail,set:row,signal,assetUrl:sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha})});
   const media=Array.isArray(row.assets)?row.assets:[];
   for(const asset of media){
@@ -100,11 +116,11 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     const value=await request(listUrl),next=rowsOf(value);
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
-    rows=next;if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;ready=value.createEnabled===true;editReady=value.updateEnabled===true;deleteReady=value.deleteEnabled===true;
+    rows=next;if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;ready=value.createEnabled===true;editReady=value.updateEnabled===true;deleteReady=value.deleteEnabled===true;adaptiveReady=value.adaptiveEnabled===true;
     notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성·수정 요청은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;
-    ready=editReady=deleteReady=false;
+    ready=editReady=deleteReady=adaptiveReady=false;
     notice.textContent='배경 레이어 목록을 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.';
    }finally{
     if(!signal.aborted){add.disabled=!ready;renderRows();renderDetail();}

@@ -30,3 +30,8 @@ export function validLayerRequest(v){
   return layer&&Object.keys(layer).length===3&&layer.id===role&&layer.role===role&&text(layer.direction,650);
  });
 }
+
+export const adaptiveLayerType='background.layer.decompose', adaptiveLayerSchema='ngs.background-layer-decompose.v1';
+export const validAdaptiveLayerRequest=v=>Boolean(v&&Object.keys(v).length===5&&
+ v.schemaVersion===adaptiveLayerSchema&&v.projectId==='binari'&&text(v.title,105)&&text(v.scene,1400)&&
+ (v.source===null||Boolean(validLayerPin(v.source))));

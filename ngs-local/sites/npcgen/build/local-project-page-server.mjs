@@ -1,6 +1,6 @@
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,referencePin,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -182,7 +182,8 @@ export async function readLocalBackgroundLayerCapabilities(fetcher=fetch){
   if(!r.ok)return disabled;
   const v=await r.json();
   if(v?.capability!=='workflow.background-layer-write.v1')return disabled;
-  return {createEnabled:v.createEnabled===true,updateEnabled:v.updateEnabled===true};
+  return {createEnabled:v.createEnabled===true,updateEnabled:v.updateEnabled===true,
+   ...(v.adaptiveEnabled===true&&v.adaptiveCapability==='workflow.background-layer-decompose.v1'?{adaptiveEnabled:true}:{})};
  }catch{return disabled;}
 }
 export async function readLocalPropAssemblyCapabilities(fetcher=fetch){
@@ -272,7 +273,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const backgroundRead=stableBackgroundReplicaRead(objectReplica);
  const layerCapabilities=async()=>{
   if(!queue||typeof readBackgroundLayerCapabilities!=='function')return {createEnabled:false,updateEnabled:false};
-  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true};}
+  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true,...(v?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})};}
   catch{return {createEnabled:false,updateEnabled:false};}
  };
 
@@ -472,6 +473,19 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
+    if(command.requestType===adaptiveLayerType){
+     if(!validAdaptiveLayerRequest(command.payload))throw failure('NGS_BACKGROUND_ADAPTIVE_PAYLOAD_INVALID',400);
+     if((await layerCapabilities()).adaptiveEnabled!==true)throw failure('BACKGROUND_ADAPTIVE_WORKFLOW_UNAVAILABLE',404);
+     const pin=command.payload.source;
+     if(pin){
+      const rows=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:command.payload.projectId}),
+       openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
+      const known=referencePin(rows.json.sets.find(r=>r.id===pin.bundleId));
+      if(!known||known.officialRequestId!==pin.officialRequestId||known.sha256!==pin.sha256)
+       throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
+     }
+     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+    }
     if(backgroundLayerTypes.includes(command.requestType)){
      const creating=command.requestType===backgroundLayerCreateType;
      if(command.payload.schemaVersion!==(creating?backgroundLayerCreateSchema:backgroundLayerUpdateSchema)||!validLayerRequest(command.payload))
@@ -496,7 +510,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
-    if(command.requestType.startsWith('background.')&&!Object.hasOwn(cinematicReads,command.requestType)&&!backgroundLayerTypes.includes(command.requestType))
+    if(command.requestType.startsWith('background.')&&command.requestType!==adaptiveLayerType&&!Object.hasOwn(cinematicReads,command.requestType)&&!backgroundLayerTypes.includes(command.requestType))
      throw failure('NGS_BACKGROUND_REQUEST_TYPE_INVALID',400);
     if(command.requestType===backgroundAnimationType&&Object.keys(command.payload.references??{}).length!==1)
      throw failure('NGS_CINEMATIC_PAYLOAD_INVALID',400);
