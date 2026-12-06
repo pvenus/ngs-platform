@@ -220,7 +220,8 @@ test('regeneration uses the formal image workflow and checks full-canvas groups 
  assert.equal(paintedLayerComparison({...painted,depthGroup:'near'}),null);
  assert.equal(paintedLayerComparison({...painted,layers:painted.layers.toReversed()}),null);
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- assert.match(ui,/3단 레이어 재생성.*regenerateDepthForm/);
+ assert.match(ui,/3단 레이어 재생성/);
+ assert.match(ui,/const open=base\?regenerateDepthForm:splitDetailForm/);
  assert.doesNotMatch(ui,/새 원본 분리 재생성|수정 요청|기존 6장 분리 요청|3단 세부 레이어 분리/);
  assert.match(ui,/send:queue\(submit,type\)/);
  assert.doesNotMatch(ui,/adaptiveLayerType/);

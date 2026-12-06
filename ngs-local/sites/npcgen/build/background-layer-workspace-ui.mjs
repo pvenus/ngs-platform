@@ -2,7 +2,7 @@ import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAss
 import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
-import {mountCatalogDetailTabs,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
+import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -118,7 +118,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  panel=layerPanels.some(([id])=>id===panel)?panel:'image';
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
- const storageKey='ngs:background-layer-roster:v1:'+projectId, visible=new Map();
+ const storageKey='ngs:background-layer-roster:v1:'+projectId, visible=new Map(), mediaSelections=new Map();
  let rows=[],selected=item,ready=false,splitReady=false,regenerateReady=false,deleteReady=false,refreshing,draw;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
@@ -180,19 +180,51 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    appendBackgroundImageReview({owner:section,set:row,signal:renderSignal,assetUrl});
    return;
   }
-  const plates=baseDepthAssets(row);
-  if(panel==='base'){
-   section.append(make('p','원경·중경·근경 기준 레이어는 이 탭에서 삭제할 수 없습니다.','meta'));
-   if(regenerateReady&&submit&&isSplitSixSource(row))section.append(action('3단 레이어 재생성',()=>regenerateDepthForm(detail,{projectId,source:row,submit,signal:renderSignal,notice}),renderSignal));
-   for(const asset of plates??[])figure(section,{...row,previewAssets:null},asset);
-   return;
+  const plates=baseDepthAssets(row),base=panel==='base',isSource=Boolean(plates&&!row.previewAssets);
+  const label=base?'3단 레이어':'상세 레이어';
+  const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(section,{kind:'background-'+panel+'-layers'});
+  const compare=!base&&!isSource;
+  const available=(base||isSource?plates??[]:(row.assets??[]).slice(1)).filter(asset=>hash(asset?.sha256));
+  const entries=[
+   ...(compare?[{id:'composite',title:'최종 레이어 합성본'}]:[]),
+   ...available.map(asset=>({id:asset.id,title:backgroundLayerFigureLabel(base||isSource?{...row,previewAssets:null}:row,asset),asset})),
+  ];
+  let current=mediaSelections.get(panel+':'+row.id);
+  if(!entries.some(x=>x.id===current))current=entries[0]?.id;
+  let preview;
+  function renderPreview(){
+   preview?.abort();preview=new AbortController();
+   const childSignal=AbortSignal.any([renderSignal,preview.signal]),entry=entries.find(x=>x.id===current);
+   viewer.replaceChildren(make('h4',entry?.title??label,'npc-media-heading'));
+   if(!entry){viewer.append(make('p','표시할 레이어가 없습니다.','meta'));return;}
+   if(entry.id==='composite')appendBackgroundLayerComparison({owner:viewer,set:row,signal:childSignal,assetUrl,finalOnly:true});
+   else figure(viewer,base||isSource?{...row,previewAssets:null}:row,entry.asset);
   }
-  if(plates){
-   if(splitReady&&submit&&isSplitSixSource(row))section.append(action('상세 레이어 분리 생성',()=>splitDetailForm(detail,{projectId,source:row,submit,signal:renderSignal,notice}),renderSignal));
-   if(!row.previewAssets){for(const asset of plates)figure(section,{...row,previewAssets:null},asset);return;}
+  const allowCreate=submit&&isSplitSixSource(row)&&(base?regenerateReady:splitReady);
+  const createLabel=base?'3단 레이어 재생성':'상세 레이어 분리 생성';
+  const media=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal:renderSignal,
+   searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,hideUnavailableEdit:true,
+   createLabel,create:allowCreate?()=>action('',()=>{
+    const open=base?regenerateDepthForm:splitDetailForm;
+    open(detail,{projectId,source:row,submit,signal:renderSignal,notice});
+   },renderSignal):undefined,onChange:renderMediaRows});
+  function renderMediaRows(){
+   const words=media.query.trim().split(/\s+/u).filter(Boolean);
+   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),entries);
+   const links=new Map();
+   const page=media.page(matches,current).map(entry=>{
+    const pair=media.row({id:entry.id,title:entry.title,current:entry.id===current,href:go(row.id)});
+    pair.link.addEventListener('click',event=>{
+     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();current=entry.id;mediaSelections.set(panel+':'+row.id,current);
+     for(const [id,link] of links)setCatalogRosterCurrent(link,id===current);
+     renderPreview();
+    },{signal:renderSignal});
+    links.set(entry.id,pair.link);return pair.entry;
+   });
+   media.replace(page.length?page:[make('li',words.length?'검색 결과가 없습니다.':'표시할 레이어가 없습니다.','meta')]);
   }
-  appendBackgroundLayerComparison({owner:section,set:row,signal:renderSignal,assetUrl,finalOnly:true});
-  for(const asset of (row.assets??[]).slice(1))figure(section,row,asset);
+  renderMediaRows();renderPreview();
  }
  async function refresh(){
   if(refreshing)return refreshing;
