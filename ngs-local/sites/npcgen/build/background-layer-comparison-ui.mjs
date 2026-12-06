@@ -37,7 +37,7 @@ export function baseDepthAssets(set){
  const spec=fixedLayerRoles.map(role=>({id:role,role}));
  return [set?.previewAssets,set?.assets?.slice(1)].find(assets=>hasOrderedLayerMembers(assets,spec))??null;
 }
-export function appendBackgroundImageReview({owner,set,assetUrl,signal}){
+export function appendBackgroundImageReview({owner,set,assetUrl,signal,includeOriginal=true}){
  const original=set?.assets?.find(a=>a.id==='original');
  if(!original)return;
  const create=(type,label)=>{const el=document.createElement(type);if(label)el.textContent=label;return el;};
@@ -62,9 +62,12 @@ export function appendBackgroundImageReview({owner,set,assetUrl,signal}){
    img.onerror=reject;img.src=assetUrl(asset.sha256);
   }))).then(()=>{if(!signal.aborted){redraw();status.textContent='';}},()=>{if(!signal.aborted)status.textContent='3단 레이어를 불러오지 못했습니다.';});
  }else section.append(create('p','게시된 기준 3단 레이어가 없습니다.'));
- const figure=create('figure');figure.className='background-layer-preview';
- const img=create('img');img.alt='첫 원본';img.src=assetUrl(original.sha256);
- figure.append(create('figcaption','첫 원본'),img);section.append(figure);owner.append(section);
+ if(includeOriginal){
+  const figure=create('figure');figure.className='background-layer-preview';
+  const img=create('img');img.alt='첫 원본';img.src=assetUrl(original.sha256);
+  figure.append(create('figcaption','첫 원본'),img);section.append(figure);
+ }
+ owner.append(section);
 }
 export function appendBackgroundLayerComparison({owner,set,assetUrl,signal,finalOnly=false}){
  const painted=paintedLayerComparison(set), manifest=set.decomposition??painted;

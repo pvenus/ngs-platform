@@ -220,7 +220,7 @@ test('regeneration uses the formal image workflow and checks full-canvas groups 
  assert.equal(paintedLayerComparison({...painted,depthGroup:'near'}),null);
  assert.equal(paintedLayerComparison({...painted,layers:painted.layers.toReversed()}),null);
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- assert.match(ui,/3단 레이어 재생성/);
+ assert.match(ui,/3단 레이어 생성/);
  assert.match(ui,/const open=base\?regenerateDepthForm:splitDetailForm/);
  assert.doesNotMatch(ui,/새 원본 분리 재생성|수정 요청|기존 6장 분리 요청|3단 세부 레이어 분리/);
  assert.match(ui,/send:queue\(submit,type\)/);
@@ -556,4 +556,20 @@ test('image tab always displays three-layer composite above the original and has
  assert.deepEqual(drawn.map(x=>x[0]),['1','2','3']);
  boxes[1].checked=false;boxes[1].events.get('change')();
  assert.deepEqual(drawn.map(x=>x[0]),['1','3']);
+});
+
+test('background family separates baseline variants from detail runs pinned to each exact variant',async()=>{
+ const {backgroundLayerFamily}=await import('../build/background-layer-workspace-ui.mjs');
+ const source={...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId};
+ const a={...source,depthGroup:'regenerate-three',id:'background.layers.'+'1'.repeat(64),officialRequestId:'request.official.'+'2'.repeat(64),reference:originalPin};
+ const aPin={bundleId:a.id,officialRequestId:a.officialRequestId,sha256:a.assets[0].sha256};
+ const b={...a,id:'background.layers.'+'3'.repeat(64),officialRequestId:'request.official.'+'4'.repeat(64),reference:aPin};
+ const detailA={...withAssets(splitSixFixture),id:'background.layers.'+'5'.repeat(64),officialRequestId:'request.official.'+'6'.repeat(64),depthGroup:'detail-three',reference:aPin};
+ const detailOriginal={...detailA,id:'background.layers.'+'7'.repeat(64),reference:originalPin};
+ const stale={...detailA,id:'background.layers.'+'8'.repeat(64),reference:{...aPin,sha256:'9'.repeat(64)}};
+ const rows=[stale,detailA,detailOriginal,b,a,source];
+ assert.deepEqual(backgroundLayerFamily(rows,b,'base'),{source,rows:[source,b,a]});
+ assert.deepEqual(backgroundLayerFamily(rows,a,'detail'),{source:a,rows:[a,detailA]});
+ assert.deepEqual(backgroundLayerFamily(rows,detailA,'detail'),{source:a,rows:[a,detailA]});
+ assert.deepEqual(backgroundLayerFamily(rows,source,'detail'),{source,rows:[source,detailOriginal]});
 });

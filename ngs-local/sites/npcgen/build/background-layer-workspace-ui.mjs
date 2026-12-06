@@ -61,14 +61,14 @@ export function backgroundLayerRequestForm(owner,{projectId,submit,signal,notice
 }
 const detailedDirections={
  sky:'원경의 하늘. 산과 지형 뒤에 가려진 하늘도 자연스럽게 잇습니다.',
- 'distant-scenery':'원경에서 하늘을 제외한 지형만 유지합니다.',
- 'middle-path':'중경의 길과 지면. 사물에 가린 지면도 넓게 잇습니다.',
- 'middle-props':'중경에서 길을 제외한 사물. 접지에 필요한 일부 지면은 허용합니다.',
- 'near-path':'근경의 길과 지면만 이어 그립니다.',
- 'near-props':'근경에서 길을 제외한 사물은 원본 크기와 위치를 보존합니다.',
+ 'distant-scenery':'원경 지형과 산 능선을 중심으로.',
+ 'middle-path':'중경에서 이동하는 길과 이어지는 지면 위주.',
+ 'middle-props':'중경의 충돌 가능한 사물과 꾸밈 요소 위주.',
+ 'near-path':'근경에서 이동하는 길과 이어지는 지면 위주.',
+ 'near-props':'근경의 충돌 가능한 사물과 꾸밈 요소 위주.',
 };
-export function splitDetailPayload(projectId,source,notes){
- return {schemaVersion:schema,projectId,title:titleWithSuffix(source.title,' · 상세 레이어'),
+export function splitDetailPayload(projectId,source,notes,name){
+ return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 상세 레이어'),
   scene:'기준 세트의 원경·중경·근경을 각각 한 번의 워크플로 작업으로 분리합니다.',
   depthGroup:detailDepthGroup,reference:ownLayerPin(source),
   layers:splitSpec(detailDepthGroup).map(({id,role,source:depth})=>{
@@ -77,11 +77,12 @@ export function splitDetailPayload(projectId,source,notes){
   })};
 }
 function splitDetailForm(owner,{projectId,source,submit,signal,notice}){
- const inputs={};
+ const inputs={};let name;
  return requestForm(owner,{caption:'상세 레이어 분리 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
-  makePayload:()=>splitDetailPayload(projectId,source,Object.fromEntries(Object.entries(inputs).map(([role,input])=>[role,input.value]))),
+  makePayload:()=>splitDetailPayload(projectId,source,Object.fromEntries(Object.entries(inputs).map(([role,input])=>[role,input.value])),name?.value),
   body(form){
-   form.append(make('p','기준 세트: '+source.title+' · 원경, 중경, 근경 각각에서 여러 장을 분리합니다.','meta'));
+   name=make('input');name.maxLength=105;name.required=true;name.value=titleWithSuffix(source.title,' · 상세 레이어');
+   form.append(make('p','기준 3단 세트: '+source.title+' · 새 결과를 목록에 추가합니다.','meta'),field('이름',name));
    for(const role of fixedLayerRoles){
     const input=make('textarea');input.maxLength=550;input.rows=3;inputs[role]=input;
     input.placeholder=role==='far'?'하늘과 나머지 원경에 대한 요청':'길과 나머지 사물에 대한 요청';
@@ -89,19 +90,19 @@ function splitDetailForm(owner,{projectId,source,submit,signal,notice}){
    }
   }});
 }
-export function regenerateDepthPayload(projectId,source,notes){
- const suffix=' · 3단 재생성';
- return {schemaVersion:schema,projectId,title:[...source.title].slice(0,105-[...suffix].length).join('')+suffix,
-  scene:'기준 3단 레이어의 카메라와 구도를 강하게 유지하고 깊이별 요청 사항만 반영합니다.',
+export function regenerateDepthPayload(projectId,source,notes,name){
+ return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 3단 생성'),
+  scene:'기준 3단 레이어의 구도에 맞춰 깊이별 요청을 반영한 새 세트를 추가합니다.',
   depthGroup:regenerationGroup,reference:ownLayerPin(source),
   layers:fixedLayerRoles.map(role=>({id:role,role,direction:notes[role]?.trim().replace(/\s+/gu,' ')||'요청 사항이 없으므로 기준 레이어의 구도·화풍·배치를 유지합니다.'}))};
 }
 function regenerateDepthForm(owner,{projectId,source,submit,signal,notice}){
- const inputs={};
- return requestForm(owner,{caption:'3단 레이어 재생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
-  makePayload:()=>regenerateDepthPayload(projectId,source,Object.fromEntries(Object.entries(inputs).map(([role,input])=>[role,input.value]))),
+ const inputs={};let name;
+ return requestForm(owner,{caption:'3단 레이어 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
+  makePayload:()=>regenerateDepthPayload(projectId,source,Object.fromEntries(Object.entries(inputs).map(([role,input])=>[role,input.value])),name?.value),
   body(form){
-   form.append(make('p','기준 세트: '+source.title+' · 구도를 유지하고, 결과는 기존 기준 세트를 덮어쓰지 않습니다.','meta'));
+   name=make('input');name.maxLength=105;name.required=true;name.value=titleWithSuffix(source.title,' · 3단 생성');
+   form.append(make('p','기준 세트: '+source.title+' · 결과는 기존 세트를 덮어쓰지 않고 목록에 추가됩니다.','meta'),field('이름',name));
    for(const role of fixedLayerRoles){
     const input=make('textarea');input.maxLength=650;input.rows=3;inputs[role]=input;
     form.append(field(roleLabel[role]+' 요청 사항',input));
@@ -113,6 +114,40 @@ export function backgroundLayerPanelRows(rows,panel){
  if(panel==='base')return rows.filter(row=>baseDepthAssets(row));
  if(panel==='detail')return rows.filter(row=>isSplitSixSource(row)||row.decomposition||!baseDepthAssets(row)&&splitSpec(row.depthGroup));
  return rows;
+}
+export function backgroundLayerFamily(rows,row,panel){
+ const bound=(target,source)=>{
+  const a=target?.reference,b=ownLayerPin(source);
+  return a&&b&&a.bundleId===b.bundleId&&a.officialRequestId===b.officialRequestId&&a.sha256===b.sha256;
+ };
+ const byId=new Map(rows.map(candidate=>[candidate.id,candidate]));
+ const parent=target=>{const candidate=byId.get(target.reference?.bundleId);return isSplitSixSource(candidate)&&bound(target,candidate)?candidate:null;};
+ if(panel==='base'){
+  let root=row;
+  const seen=new Set([root.id]);
+  while(root.depthGroup===regenerationGroup){
+   const source=parent(root);
+   if(!source||seen.has(source.id))break;
+   seen.add(source.id);root=source;
+  }
+  // Follow each exact pin, so historical variations made from a variation
+  // still appear in the original's family without joining unrelated scenes.
+  const children=new Map();
+  for(const candidate of rows){
+   if(candidate.depthGroup!==regenerationGroup)continue;
+   const source=parent(candidate);
+   if(!source)continue;
+   if(!children.has(source.id))children.set(source.id,[]);
+   children.get(source.id).push(candidate.id);
+  }
+  const family=new Set([root.id]);
+  for(const member of family)for(const child of children.get(member)??[])family.add(child);
+  return {source:root,rows:[root,...rows.filter(candidate=>candidate.id!==root.id&&family.has(candidate.id))]};
+ }
+ const source=isSplitSixSource(row)?row:parent(row);
+ if(!source)return {source:null,rows:[row]};
+ return {source,rows:[source,...rows.filter(candidate=>candidate.id!==source.id&&bound(candidate,source)&&
+  (candidate.decomposition||splitSpec(candidate.depthGroup)&&candidate.depthGroup!==regenerationGroup))]};
 }
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,deleteItem}){
  panel=layerPanels.some(([id])=>id===panel)?panel:'image';
@@ -180,16 +215,12 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    appendBackgroundImageReview({owner:section,set:row,signal:renderSignal,assetUrl});
    return;
   }
-  const plates=baseDepthAssets(row),base=panel==='base',isSource=Boolean(plates&&!row.previewAssets);
-  const label=base?'3단 레이어':'상세 레이어';
+  const base=panel==='base',label=base?'3단 레이어':'상세 레이어';
+  const family=backgroundLayerFamily(rows,row,panel);
   const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(section,{kind:'background-'+panel+'-layers'});
-  const compare=!base&&!isSource;
-  const available=(base||isSource?plates??[]:(row.assets??[]).slice(1)).filter(asset=>hash(asset?.sha256));
-  const entries=[
-   ...(compare?[{id:'composite',title:'최종 레이어 합성본'}]:[]),
-   ...available.map(asset=>({id:asset.id,title:backgroundLayerFigureLabel(base||isSource?{...row,previewAssets:null}:row,asset),asset})),
-  ];
-  let current=mediaSelections.get(panel+':'+row.id);
+  const entries=family.rows.map(set=>({id:set.id,set,title:set.id===family.source?.id?'기준 '+label+' · '+set.title:set.title}));
+  const selectionKey=panel+':'+(family.source?.id??row.id);
+  let current=mediaSelections.get(selectionKey)??row.id;
   if(!entries.some(x=>x.id===current))current=entries[0]?.id;
   let preview;
   function renderPreview(){
@@ -197,16 +228,26 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    const childSignal=AbortSignal.any([renderSignal,preview.signal]),entry=entries.find(x=>x.id===current);
    viewer.replaceChildren(make('h4',entry?.title??label,'npc-media-heading'));
    if(!entry){viewer.append(make('p','표시할 레이어가 없습니다.','meta'));return;}
-   if(entry.id==='composite')appendBackgroundLayerComparison({owner:viewer,set:row,signal:childSignal,assetUrl,finalOnly:true});
-   else figure(viewer,base||isSource?{...row,previewAssets:null}:row,entry.asset);
+   if(entry.id===family.source?.id)viewer.append(make('p','생성 기준 · 삭제할 수 없습니다.','meta'));
+   if(base){
+    const next=detail.querySelector('#background-layer-tab-detail');
+    if(next)next.href=go(entry.id,'detail');
+   }
+   const plates=baseDepthAssets(entry.set);
+   if(plates&&(base||entry.id===family.source?.id)){
+    appendBackgroundImageReview({owner:viewer,set:entry.set,signal:childSignal,assetUrl,includeOriginal:false});
+   }else{
+    appendBackgroundLayerComparison({owner:viewer,set:entry.set,signal:childSignal,assetUrl,finalOnly:true});
+    for(const asset of (entry.set.assets??[]).slice(1))figure(viewer,entry.set,asset);
+   }
   }
-  const allowCreate=submit&&isSplitSixSource(row)&&(base?regenerateReady:splitReady);
-  const createLabel=base?'3단 레이어 재생성':'상세 레이어 분리 생성';
+  const allowCreate=submit&&isSplitSixSource(family.source)&&(base?regenerateReady:splitReady);
+  const createLabel=base?'3단 레이어 생성':'상세 레이어 분리 생성';
   const media=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal:renderSignal,
    searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,hideUnavailableEdit:true,
    createLabel,create:allowCreate?()=>action('',()=>{
     const open=base?regenerateDepthForm:splitDetailForm;
-    open(detail,{projectId,source:row,submit,signal:renderSignal,notice});
+    open(detail,{projectId,source:family.source,submit,signal:renderSignal,notice});
    },renderSignal):undefined,onChange:renderMediaRows});
   function renderMediaRows(){
    const words=media.query.trim().split(/\s+/u).filter(Boolean);
@@ -216,7 +257,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     const pair=media.row({id:entry.id,title:entry.title,current:entry.id===current,href:go(row.id)});
     pair.link.addEventListener('click',event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-     event.preventDefault();current=entry.id;mediaSelections.set(panel+':'+row.id,current);
+     event.preventDefault();current=entry.id;mediaSelections.set(selectionKey,current);
      for(const [id,link] of links)setCatalogRosterCurrent(link,id===current);
      renderPreview();
     },{signal:renderSignal});

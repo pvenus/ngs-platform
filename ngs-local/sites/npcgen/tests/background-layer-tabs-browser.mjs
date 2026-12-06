@@ -46,21 +46,22 @@ test('background tabs share the left roster and submit only their own formal wor
   ok($('#detail header h3').textContent==='폐가 1','existing detail should update in place');
   await mount('image',rows[0].id);
   ok($('#detail header h3').textContent==='폐가 1'&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
-  for(const [panel,caption,group] of [['base','3단 레이어 재생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-three']]){
+  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-three']]){
    await mount(panel);
    const split=$('#detail .cinematic-animation-split'),left=split?.querySelector('.cinematic-animation-list'),right=split?.querySelector('.cinematic-animation-preview');
    ok(left&&right&&split.children[0]===left&&split.children[1]===right,'not the animation tab split');
    ok(left.getBoundingClientRect().right<right.getBoundingClientRect().left,'inner list not left of preview');
-   ok(all('li a',left).length===3&&all('figure img',right).length===1,'expected three rows and a single active preview');
-   all('li a',left)[1].click();
-   ok(right.querySelector('figure img')?.alt==='중경'&&all('li a',left)[1].getAttribute('aria-current')==='page','wrong single-plate selection');
+   ok(all('li a',left).length===1&&right.querySelector('canvas'),'expected one baseline record with a composite preview');
+   ok(right.textContent.includes('삭제할 수 없습니다'),'baseline protection not shown');
    const button=left.querySelector('button[aria-label="'+caption+'"]');ok(button,'wrong workflow action');
    button.click();const fields=all('dialog[open] textarea');
    ok(fields.length===3,'depth input count');
+   const name=$('dialog[open] input');name.value='깊이 테스트 새 버전';name.dispatchEvent(new Event('input',{bubbles:true}));
    fields[1].value='중경만 변경';fields[1].dispatchEvent(new Event('input',{bubbles:true}));
    $('dialog[open] button[type=submit]').click();await sleep();await sleep();
    const request=sent.at(-1);ok(request?.payload.depthGroup===group,'wrong formal request');
    ok(request.payload.reference.bundleId===rows[1].id,'did not pin the selected set');
+   ok(request.payload.title==='깊이 테스트 새 버전','new record does not retain its name');
    ok(request.payload.layers.filter(l=>l.direction.includes('중경만 변경')).length===(panel==='base'?1:2),'depth note leaked');
   }
   $('#result').textContent='PASS';
