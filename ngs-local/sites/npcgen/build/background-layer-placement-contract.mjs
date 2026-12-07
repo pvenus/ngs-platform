@@ -119,11 +119,12 @@ export function backgroundPropDepth(row,width,height){
   back,
   front:backgroundPlacementRect(row,width,cut).clip,splitSourceY:cut,endSourceY:end};
 }
-function opaqueMaskOverlap(mask,left,top,right,bottom,accept){
+export const backgroundPropFadeMinAlpha=64;
+function opaqueMaskOverlap(mask,left,top,right,bottom,accept,minAlpha=1){
  if(left>=right||top>=bottom)return false;
  for(let y=Math.max(0,Math.floor(top));y<Math.min(mask.height,Math.ceil(bottom));y++)
   for(let x=Math.max(0,Math.floor(left));x<Math.min(mask.width,Math.ceil(right));x++)
-   if(mask.alpha[y*mask.width+x]>0&&accept(x,y))return true;
+   if(mask.alpha[y*mask.width+x]>=minAlpha&&accept(x,y))return true;
  return false;
 }
 function gameplayProp(row,mask){
@@ -145,7 +146,7 @@ export function backgroundPropFadesAtFoot(row,mask,foot){
  const y=(foot.y-row.y)/scale;
  if(y>=end)return false;
  return opaqueMaskOverlap(mask,(foot.x-foot.radius-row.x)/scale,y-foot.bodyHeight/scale,
-  (foot.x+foot.radius-row.x)/scale,Math.min(start,y),()=>true);
+  (foot.x+foot.radius-row.x)/scale,Math.min(start,y),()=>true,backgroundPropFadeMinAlpha);
 }
 export function stepBackgroundPlayer(foot,dx,dy,blocked){
  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/3)),r=foot.radius;
@@ -161,7 +162,7 @@ export function stepBackgroundPlayer(foot,dx,dy,blocked){
 
 // Collapse equal adjacent alpha runs into one rect. Coordinates are in original
 // PNG pixels; Unity receives geometry, not duplicated sprite-separation rules.
-export function backgroundPropOpaqueRects(mask,top,bottom,xStart=0,xEnd=mask?.width){
+export function backgroundPropOpaqueRects(mask,top,bottom,xStart=0,xEnd=mask?.width,minAlpha=1){
  if(!Number.isSafeInteger(mask?.width)||!Number.isSafeInteger(mask?.height)||mask.width<1||mask.height<1||
     mask.alpha?.length!==mask.width*mask.height||!Number.isSafeInteger(top)||!Number.isSafeInteger(bottom)||
     top<0||top>bottom||bottom>mask.height||!Number.isSafeInteger(xStart)||!Number.isSafeInteger(xEnd)||xStart<0||xStart>=xEnd||xEnd>mask.width)throw Error('BACKGROUND_PLACEMENT_ALPHA_MASK');
@@ -169,9 +170,9 @@ export function backgroundPropOpaqueRects(mask,top,bottom,xStart=0,xEnd=mask?.wi
  for(let y=top;y<bottom;y++){
   const next=new Map();
   for(let x=xStart;x<xEnd;){
-   while(x<xEnd&&!mask.alpha[y*mask.width+x])x++;
+   while(x<xEnd&&mask.alpha[y*mask.width+x]<minAlpha)x++;
    const left=x;
-   while(x<xEnd&&mask.alpha[y*mask.width+x])x++;
+   while(x<xEnd&&mask.alpha[y*mask.width+x]>=minAlpha)x++;
    if(left===x)break;
    const width=x-left,key=left+':'+width,prior=active.get(key);
    if(prior){prior.height++;next.set(key,prior);}
@@ -186,7 +187,7 @@ export function backgroundPropOpaqueRects(mask,top,bottom,xStart=0,xEnd=mask?.wi
 }
 export function backgroundPropDepthMasks(depth,mask){
  return {collisionRects:backgroundPropOpaqueRects(mask,depth.endSourceY,depth.splitSourceY,depth.collisionLeft,depth.collisionRight),
-  frontOpaqueRects:backgroundPropOpaqueRects(mask,0,depth.splitSourceY)};
+  frontOpaqueRects:backgroundPropOpaqueRects(mask,0,depth.splitSourceY,0,mask.width,backgroundPropFadeMinAlpha)};
 }
 
 export const backgroundPlacementMaxMaskRects=24000;

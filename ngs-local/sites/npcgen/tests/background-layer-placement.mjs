@@ -86,6 +86,20 @@ test('a prop front slice covers the actor only when its feet are strictly above 
  assert.equal(backgroundPropDrawsInFront(depth,799),true);
  assert.equal(backgroundPropDrawsInFront(depth,714),true);
 });
+test('faint pixels are excluded from fade geometry without changing foot collision geometry',()=>{
+ const row={id:'scene-props',visible:true,x:20,y:20,scale:100,heightBand:{start:5,end:10}};
+ const mask={width:20,height:20,alpha:new Uint8Array(400).fill(1)};
+ const depth=backgroundPropDepth(row,20,20);
+ const foot={x:30,y:28,radius:2,bodyHeight:7};
+ assert.equal(backgroundPropFadesAtFoot(row,mask,foot),false);
+ assert.equal(backgroundPropHitsFoot(row,mask,{...foot,y:33}),true);
+ assert.deepEqual(backgroundPropDepthMasks(depth,mask),{collisionRects:[{x:0,y:10,width:20,height:5}],frontOpaqueRects:[]});
+ mask.alpha[4*20+10]=63;
+ assert.equal(backgroundPropFadesAtFoot(row,mask,foot),false);
+ mask.alpha[4*20+10]=64;
+ assert.equal(backgroundPropFadesAtFoot(row,mask,foot),true);
+ assert.deepEqual(backgroundPropDepthMasks(depth,mask).frontOpaqueRects,[{x:10,y:4,width:1,height:1}]);
+});
 test('optional two-height settings split one PNG, constrain foot collision and fade only the front from above',()=>{
  const sprite={id:'scene-props',x:100,y:100,scale:150,visible:true,heightBand:{start:10,end:30}};
  const mask={width:40,height:40,alpha:new Uint8Array(40*40)};
