@@ -15,8 +15,40 @@ export function validBackgroundPropHeightBand(b,height=4096,width=4096){
 }
 const validAssetFields=a=>exact(a,assetFields)||
   exact(a,[...assetFields,'heightBand'])&&isBackgroundPlacementProp(a.id)&&validBackgroundPropHeightBand(a.heightBand);
+export const backgroundCollisionRegionLimit=16;
+export function validBackgroundCollisionOverrides(v){
+ return exact(v,['clearances','extra'])&&[v.clearances,v.extra].every(list=>Array.isArray(list)&&
+  list.length<=backgroundCollisionRegionLimit&&list.every(r=>exact(r,['x','y','width','height'])&&
+   Object.values(r).every(Number.isSafeInteger)&&r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&
+   r.x+r.width<=backgroundPlacementCanvas.width&&r.y+r.height<=backgroundPlacementCanvas.height));
+}
+export function subtractBackgroundCollision(rect,clearances=[]){
+ let out=[rect];
+ for(const c of clearances){
+  const next=[];
+  for(const r of out){
+   const x2=r.x+r.width,y2=r.y+r.height,left=Math.max(r.x,c.x),top=Math.max(r.y,c.y);
+   const right=Math.min(x2,c.x+c.width),bottom=Math.min(y2,c.y+c.height);
+   if(left>=right||top>=bottom){next.push(r);continue;}
+   if(r.y<top)next.push({x:r.x,y:r.y,width:r.width,height:top-r.y});
+   if(bottom<y2)next.push({x:r.x,y:bottom,width:r.width,height:y2-bottom});
+   if(r.x<left)next.push({x:r.x,y:top,width:left-r.x,height:bottom-top});
+   if(right<x2)next.push({x:right,y:top,width:x2-right,height:bottom-top});
+  }
+  out=next;
+ }
+ return out;
+}
+function backgroundFootOverlapsRect(foot,r){
+ const dx=Math.max(r.x-foot.x,0,foot.x-r.x-r.width),dy=Math.max(r.y-foot.y,0,foot.y-r.y-r.height);
+ return dx*dx+dy*dy<foot.radius*foot.radius;
+}
+export function backgroundMapExtraHitsFoot(overrides,foot){
+ return !!overrides?.extra?.some(r=>backgroundFootOverlapsRect(foot,r)&&
+  subtractBackgroundCollision(r,overrides.clearances).some(part=>backgroundFootOverlapsRect(foot,part)));
+}
 export function validateBackgroundPlacement(v){
- return exact(v,['canvas','assets'])&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
+ return (exact(v,['canvas','assets'])||exact(v,['canvas','assets','collisionOverrides'])&&validBackgroundCollisionOverrides(v.collisionOverrides))&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
   Array.isArray(v.assets)&&v.assets.length===backgroundPlacementIds.length&&
   v.assets.every((a,i)=>validAssetFields(a)&&a.id===backgroundPlacementIds[i]&&
    backgroundPlacementBundleId(a.sourceBundleId)&&pin(a.sha256)&&
@@ -95,6 +127,7 @@ export function backgroundPlacementRenderPlan(set,head){
  if(rows.some((a,i)=>a.sourceBundleId!==set.id||a.sha256!==files[i].sha256||a.heightBand&&!validBackgroundPropHeightBand(a.heightBand,files[i].height,files[i].width)))return null;
  return {schemaVersion:backgroundPlacementRenderSchema,bundleId:set.id,revision:head.revision,
   officialRequestId:head.officialRequestId,canvas:{...backgroundPlacementCanvas},
+  ...(head.content.collisionOverrides?{collisionOverrides:head.content.collisionOverrides}:{}),
   layers:rows.map((row,sortOrder)=>{
    const f=files[sortOrder],perspective=backgroundPropPerspective(row,f.width,f.height),parallax=backgroundFarParallax(row,f.width,f.height);
    return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
@@ -131,14 +164,16 @@ function gameplayProp(row,mask){
  return row?.visible&&mask?.alpha?.length===mask.width*mask.height&&
   isBackgroundPlacementProp(row.id)&&(!row.heightBand||validBackgroundPropHeightBand(row.heightBand,mask.height,mask.width))&&row.scale>0;
 }
-export function backgroundPropHitsFoot(row,mask,foot){
+export function backgroundPropHitsFoot(row,mask,foot,clearances=[]){
  if(!gameplayProp(row,mask))return false;
  const band=row.heightBand;
  const scale=row.scale/100,start=band?mask.height-band.start:mask.height,end=band?mask.height-band.end:0;
  const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
+ const holes=clearances.map(c=>({x:(c.x-row.x)/scale,y:(c.y-row.y)/scale,width:c.width/scale,height:c.height/scale}));
  return opaqueMaskOverlap(mask,Math.max(band?.left??0,x-r),Math.max(end,y-r),Math.min(band?.right??mask.width,x+r),Math.min(start,y+r),(ix,iy)=>{
-  const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(Math.max(end,iy)-y,0,y-Math.min(start,iy+1));
-  return dx*dx+dy*dy<r*r;
+  const l=Math.max(ix,band?.left??0),t=Math.max(iy,end),w=Math.min(ix+1,band?.right??mask.width)-l,h=Math.min(iy+1,start)-t;
+  return subtractBackgroundCollision({x:l,y:t,width:w,height:h},holes)
+   .some(part=>backgroundFootOverlapsRect({x,y,radius:r},part));
  });
 }
 export function backgroundPropFadesAtFoot(row,mask,foot){
@@ -201,7 +236,7 @@ export function createBackgroundPropInteraction(row,mask){
  const depth=backgroundPropDepth(prop,mask.width,mask.height);
  return Object.freeze({
   depth,
-  collidesWithActor:(foot,renderRow=prop)=>backgroundPropHitsFoot(renderRow,mask,foot),
+  collidesWithActor:(foot,renderRow=prop,clearances=[])=>backgroundPropHitsFoot(renderRow,mask,foot,clearances),
   frontOpacityForActor:(foot,renderRow=prop)=>backgroundPropFadesAtFoot(renderRow,mask,foot)?0.5:1,
  });
 }

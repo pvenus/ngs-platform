@@ -16,6 +16,10 @@ namespace Vinus.Binari.BackgroundPlacement
         public float left, top, width, height, sourceX, sourceY, sourceWidth, sourceHeight;
     }
     [Serializable] public sealed class PlacementPixelRect { public int x, y, width, height; }
+    [Serializable] public sealed class PlacementCollisionOverrides
+    {
+        public PlacementPixelRect[] clearances, extra;
+    }
     [Serializable] public sealed class PlacementDepth
     {
         public float startY, endY;
@@ -55,6 +59,7 @@ namespace Vinus.Binari.BackgroundPlacement
         public long revision;
         public PlacementCanvas canvas;
         public PlacementLayer[] layers;
+        [OptionalField] public PlacementCollisionOverrides collisionOverrides;
     }
 
     public static class BackgroundPlacement
@@ -79,6 +84,9 @@ namespace Vinus.Binari.BackgroundPlacement
                 plan.revision < 2 || plan.canvas == null || plan.canvas.width < 1 || plan.canvas.width > 4096 ||
                 plan.canvas.height < 1 || plan.canvas.height > 4096 || plan.layers == null || plan.layers.Length == 0 || plan.layers.Length > 64)
                 throw new InvalidDataException("Invalid or missing common NGS render plan.");
+            var overrides = plan.collisionOverrides;
+            if (overrides != null && (!ValidMapRegions(overrides.clearances, plan.canvas) || !ValidMapRegions(overrides.extra, plan.canvas)))
+                throw new InvalidDataException("Invalid map collision overrides.");
             var ids = new HashSet<string>();
             for (var i = 0; i < plan.layers.Length; i++)
             {
@@ -112,6 +120,7 @@ namespace Vinus.Binari.BackgroundPlacement
             }
             return plan;
         }
+        static bool ValidMapRegions(PlacementPixelRect[] r, PlacementCanvas c) => r != null && r.Length <= 16 && ValidRects(r, c.width, 0, c.height);
         static bool IsProp(string id) => id == "scene-props" || id == "left-foreground-props" || id == "right-foreground-props";
         static bool Finite(float n) => !float.IsInfinity(n) && !float.IsNaN(n);
         static bool ValidParallax(PlacementLayer layer)
@@ -206,6 +215,15 @@ namespace Vinus.Binari.BackgroundPlacement
             try
             {
                 root.transform.SetParent(parent, false);
+                var overrides = plan.collisionOverrides;
+                var clearances = MapRects(plan.canvas, overrides?.clearances, pixelsPerUnit);
+                var extra = MapRects(plan.canvas, overrides?.extra, pixelsPerUnit);
+                if (extra.Length > 0)
+                {
+                    var mapExtra = new GameObject("Map Collision Extra");
+                    mapExtra.transform.SetParent(root.transform, false);
+                    mapExtra.AddComponent<BackgroundPropDepth>().Configure(null, 0f, 0f, extra, Array.Empty<Rect>(), clearances);
+                }
                 foreach (var l in plan.layers)
                 {
                     if (!l.visible) continue;
@@ -231,7 +249,7 @@ namespace Vinus.Binari.BackgroundPlacement
                     if (l.depth == null)
                     {
                         Make(l, root.transform, baseSortOrder);
-                        if (l.fullCollision != null) InstallFullCollision(root.transform, plan.canvas, l, pixelsPerUnit);
+                        if (l.fullCollision != null) InstallFullCollision(root.transform, plan.canvas, l, pixelsPerUnit, clearances);
                         continue;
                     }
                     var prop = new GameObject(l.id);
@@ -251,7 +269,7 @@ namespace Vinus.Binari.BackgroundPlacement
                     var depth = prop.AddComponent<BackgroundPropDepth>();
                     depth.Configure(front, (plan.canvas.height * .5f - l.depth.startY) / pixelsPerUnit,
                         (plan.canvas.height * .5f - l.depth.endY) / pixelsPerUnit,
-                        LocalRects(plan.canvas, l, l.depth.collisionRects, pixelsPerUnit), LocalRects(plan.canvas, l, l.depth.frontOpaqueRects, pixelsPerUnit));
+                        LocalRects(plan.canvas, l, l.depth.collisionRects, pixelsPerUnit), LocalRects(plan.canvas, l, l.depth.frontOpaqueRects, pixelsPerUnit), clearances);
 
                 }
                 return root;
@@ -282,7 +300,7 @@ namespace Vinus.Binari.BackgroundPlacement
         }
         /// <summary>Install a collision-only silhouette in placement-root coordinates, without affecting its renderer.</summary>
         public static BackgroundPropDepth InstallFullCollision(Transform root, PlacementCanvas canvas, PlacementLayer layer,
-            float pixelsPerUnit = DefaultPixelsPerUnit)
+            float pixelsPerUnit = DefaultPixelsPerUnit, Rect[] mapClearances = null)
         {
             if (root == null || canvas == null || layer == null || !IsProp(layer.id) || layer.clip == null ||
                 !ValidRects(layer.fullCollision, layer.imageWidth, 0, layer.imageHeight) || !(pixelsPerUnit > 0f))
@@ -290,8 +308,21 @@ namespace Vinus.Binari.BackgroundPlacement
             var obj = new GameObject(layer.id + "-collision");
             obj.transform.SetParent(root, false);
             var component = obj.AddComponent<BackgroundPropDepth>();
-            component.Configure(null, 0f, 0f, LocalRects(canvas, layer, layer.fullCollision, pixelsPerUnit), Array.Empty<Rect>());
+            component.Configure(null, 0f, 0f, LocalRects(canvas, layer, layer.fullCollision, pixelsPerUnit), Array.Empty<Rect>(), mapClearances);
             return component;
+        }
+
+        static Rect[] MapRects(PlacementCanvas canvas, PlacementPixelRect[] source, float pixelsPerUnit)
+        {
+            if (source == null || source.Length == 0) return Array.Empty<Rect>();
+            var result = new Rect[source.Length];
+            for (var i = 0; i < source.Length; i++)
+            {
+                var r = source[i];
+                result[i] = new Rect((r.x - canvas.width*.5f)/pixelsPerUnit,
+                    (canvas.height*.5f-r.y-r.height)/pixelsPerUnit, r.width/pixelsPerUnit, r.height/pixelsPerUnit);
+            }
+            return result;
         }
 
         static Rect[] LocalRects(PlacementCanvas canvas, PlacementLayer layer, PlacementPixelRect[] source, float pixelsPerUnit)

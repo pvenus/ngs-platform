@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Vinus.Binari.BackgroundPlacement
@@ -12,6 +13,8 @@ namespace Vinus.Binari.BackgroundPlacement
         [SerializeField] Rect[] collisionRects, frontRects;
         [SerializeField] Transform actorFoot;
         [SerializeField] Collider2D actorBody;
+        [SerializeField] Rect[] mapClearances;
+        Vector3 clearancePosition, clearanceScale;
         CircleCollider2D actorFeet;
         SpriteRenderer actorSprite;
         SpriteRenderer back;
@@ -22,7 +25,7 @@ namespace Vinus.Binari.BackgroundPlacement
         public float StartHeight => startHeight;
         public float EndHeight => endHeight;
 
-        internal void Configure(SpriteRenderer upper, float start, float end, Rect[] collision, Rect[] upperRects)
+        internal void Configure(SpriteRenderer upper, float start, float end, Rect[] collision, Rect[] upperRects, Rect[] clearances = null)
         {
             front = upper;
             frontOpacity = upper == null ? 1f : upper.color.a;
@@ -30,6 +33,7 @@ namespace Vinus.Binari.BackgroundPlacement
             endHeight = end;
             collisionRects = collision;
             frontRects = upperRects;
+            mapClearances = clearances;
             ApplyCollider();
         }
 
@@ -78,11 +82,43 @@ namespace Vinus.Binari.BackgroundPlacement
                 return;
             }
 
-            var shapes = new PhysicsShapeGroup2D(collisionRects.Length, collisionRects.Length * 4);
-            foreach (var rect in collisionRects)
-                shapes.AddBox(rect.center, rect.size);
+            clearancePosition = transform.localPosition;
+            clearanceScale = transform.localScale;
+            var rects = new List<Rect>(collisionRects);
+            if (mapClearances != null && transform.parent != null)
+                foreach (var fixedArea in mapClearances)
+                {
+                    var a = transform.InverseTransformPoint(transform.parent.TransformPoint(fixedArea.min));
+                    var b = transform.InverseTransformPoint(transform.parent.TransformPoint(fixedArea.max));
+                    rects = Subtract(rects, Rect.MinMaxRect(Mathf.Min(a.x,b.x), Mathf.Min(a.y,b.y), Mathf.Max(a.x,b.x), Mathf.Max(a.y,b.y)));
+                    if (rects.Count == 0) break;
+                }
+            if (rects.Count == 0)
+            {
+                collider.ClearCustomShapes();
+                collider.enabled = false;
+                return;
+            }
+            var shapes = new PhysicsShapeGroup2D(rects.Count, rects.Count * 4);
+            foreach (var rect in rects) shapes.AddBox(rect.center, rect.size);
             collider.SetCustomShapes(shapes);
             collider.enabled = true;
+        }
+
+        static List<Rect> Subtract(List<Rect> source, Rect cut)
+        {
+            var result = new List<Rect>();
+            foreach (var r in source)
+            {
+                float xMin = Mathf.Max(r.xMin, cut.xMin), xMax = Mathf.Min(r.xMax, cut.xMax);
+                float yMin = Mathf.Max(r.yMin, cut.yMin), yMax = Mathf.Min(r.yMax, cut.yMax);
+                if (xMin >= xMax || yMin >= yMax) { result.Add(r); continue; }
+                if (r.yMin < yMin) result.Add(Rect.MinMaxRect(r.xMin, r.yMin, r.xMax, yMin));
+                if (yMax < r.yMax) result.Add(Rect.MinMaxRect(r.xMin, yMax, r.xMax, r.yMax));
+                if (r.xMin < xMin) result.Add(Rect.MinMaxRect(r.xMin, yMin, xMin, yMax));
+                if (xMax < r.xMax) result.Add(Rect.MinMaxRect(xMax, yMin, r.xMax, yMax));
+            }
+            return result;
         }
 
         /// <summary>Use the actor's foot pivot and its circle for occlusion; keep the body only for actor identification.</summary>
@@ -116,6 +152,9 @@ namespace Vinus.Binari.BackgroundPlacement
 
         void LateUpdate()
         {
+            if (mapClearances != null && mapClearances.Length != 0 &&
+                (transform.localPosition != clearancePosition || transform.localScale != clearanceScale))
+                ApplyCollider();
             var tracked = actorFoot != null && actorBody != null && actorBody.isActiveAndEnabled;
             var footHeight = tracked ? transform.InverseTransformPoint(actorFoot.position).y : float.NegativeInfinity;
             UpdateSort(tracked && footHeight <= startHeight);

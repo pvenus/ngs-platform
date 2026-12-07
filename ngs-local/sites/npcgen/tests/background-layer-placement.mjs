@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
-import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
+import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,backgroundMapExtraHitsFoot,validBackgroundCollisionOverrides,
  isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundPropPerspectiveScale,backgroundFarParallax,backgroundFarParallaxRect} from '../build/background-layer-placement-contract.mjs';
 import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
@@ -102,6 +102,25 @@ test('faint pixels are excluded from fade geometry without changing foot collisi
  assert.deepEqual(backgroundPropDepthMasks(depth,mask).frontOpaqueRects,[{x:10,y:2,width:1,height:1},{x:10,y:7,width:1,height:1}]);
  mask.alpha[7*20+10]=0;
  assert.equal(backgroundPropFadesAtFoot(row,mask,foot),false,'only the body would overlap');
+});
+test('map-wide Extra adds collision and Clearance cuts both Extra and prop silhouettes',()=>{
+ const extra={x:100,y:100,width:40,height:40},hole={x:115,y:115,width:20,height:20};
+ const overrides={extra:[extra],clearances:[hole]};
+ const inside={x:125,y:125,radius:2},outside={x:110,y:125,radius:2};
+ assert.equal(validBackgroundCollisionOverrides(overrides),true);
+ assert.equal(validBackgroundCollisionOverrides({...overrides,extra:[{...extra,x:2555}]}),false);
+ assert.equal(backgroundMapExtraHitsFoot(overrides,outside),true);
+ assert.equal(backgroundMapExtraHitsFoot(overrides,inside),false);
+ assert.equal(backgroundMapExtraHitsFoot(overrides,{...inside,x:115}),true);
+ const mask={width:40,height:40,alpha:new Uint8Array(1600).fill(255)};
+ const row={id:'scene-props',visible:true,x:100,y:100,scale:100};
+ assert.equal(backgroundPropHitsFoot(row,mask,inside),true);
+ assert.equal(backgroundPropHitsFoot(row,mask,inside,[hole]),false);
+ assert.equal(backgroundPropHitsFoot(row,mask,outside,[hole]),true);
+ assert.deepEqual(backgroundPlacementResult(placed,overrides).collisionOverrides,overrides);
+ const saved={...head,content:{...content,collisionOverrides:overrides}};
+ assert.deepEqual(backgroundPlacementRenderPlan(set,saved).collisionOverrides,overrides);
+ assert.equal(validFileUpdate({...payload,content:{...content,collisionOverrides:overrides}}),true);
 });
 test('optional two-height settings split one PNG, constrain foot collision and fade only the front from above',()=>{
  const sprite={id:'scene-props',x:100,y:100,scale:150,visible:true,heightBand:{start:10,end:30}};

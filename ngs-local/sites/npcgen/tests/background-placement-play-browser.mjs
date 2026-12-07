@@ -56,6 +56,17 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   check(lines.length===0,'separate guide line extends outside the rectangle');
   pick('왼쪽 돌·식생').click();
   check(!field('이 프랍에만 적용').checked,'first prop toggled a neighbor');
+  const board=document.querySelector('dialog canvas'), box=board.getBoundingClientRect();
+  board.setPointerCapture=()=>{};
+  function dragArea(kind,id,offset){
+   pick(kind+' 추가').click();
+   for(const [type,x,y] of [['pointerdown',.15,.15],['pointermove',.22,.22],['pointerup',.22,.22]])
+    board.dispatchEvent(new PointerEvent(type,{pointerId:id,button:0,clientX:box.left+(x+offset)*box.width,clientY:box.top+y*box.height,bubbles:true}));
+  }
+  dragArea('Extra',11,0);dragArea('Clearance',12,.1);
+  check(pick('Clearance 1 삭제')&&pick('Extra 1 삭제'),'added map areas are not visible');
+  pick('충돌 영역 표시').click();
+  check(pick('충돌 영역 표시').getAttribute('aria-pressed')==='false','map area toggle failed');
   pick('플레이 테스트').click();
   check(pick('플레이 종료')&&pick('배치 메타 저장').disabled,'play mode remains editable');
   document.querySelector('dialog canvas').dispatchEvent(new KeyboardEvent('keydown',{key:'d',bubbles:true}));
@@ -67,6 +78,7 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===80&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
   check(writes[0].assets[3].x===1232&&writes[0].assets[3].y===260&&writes[0].assets[3].scale===150,
     'centered transform not saved');
+  check(writes[0].collisionOverrides.extra.length===1&&writes[0].collisionOverrides.clearances.length===1,'map collision did not save');
   owners.abort();out.textContent='PASS';
  }catch(e){out.textContent=e.message;}
  </script>`;
