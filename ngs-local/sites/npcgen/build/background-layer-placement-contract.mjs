@@ -153,6 +153,7 @@ export function backgroundPropDepth(row,width,height){
   front:backgroundPlacementRect(row,width,cut).clip,splitSourceY:cut,endSourceY:end};
 }
 export const backgroundPropFadeMinAlpha=64;
+export const backgroundFullCollisionMinAlpha=64;
 function opaqueMaskOverlap(mask,left,top,right,bottom,accept,minAlpha=1){
  if(left>=right||top>=bottom)return false;
  for(let y=Math.max(0,Math.floor(top));y<Math.min(mask.height,Math.ceil(bottom));y++)
@@ -174,7 +175,7 @@ export function backgroundPropHitsFoot(row,mask,foot,clearances=[]){
   const l=Math.max(ix,band?.left??0),t=Math.max(iy,end),w=Math.min(ix+1,band?.right??mask.width)-l,h=Math.min(iy+1,start)-t;
   return subtractBackgroundCollision({x:l,y:t,width:w,height:h},holes)
    .some(part=>backgroundFootOverlapsRect({x,y,radius:r},part));
- });
+ },band?1:backgroundFullCollisionMinAlpha);
 }
 export function backgroundPropFadesAtFoot(row,mask,foot){
  if(!row?.heightBand||!gameplayProp(row,mask))return false;

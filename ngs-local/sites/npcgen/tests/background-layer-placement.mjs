@@ -184,6 +184,10 @@ test('adjacent prop components decide their collisions and fades independently',
  const bare={...row,heightBand:undefined};
  assert.equal(backgroundPropHitsFoot(bare,gap,{x:23.5,y:24.5,radius:.2}),true);
  assert.equal(backgroundPropHitsFoot(bare,gap,{x:29.5,y:24.5,radius:.2}),false);
+ gap.alpha[4*20+7]=63;
+ assert.equal(backgroundPropHitsFoot(bare,gap,{x:27.5,y:24.5,radius:.2}),false);
+ gap.alpha[4*20+7]=64;
+ assert.equal(backgroundPropHitsFoot(bare,gap,{x:27.5,y:24.5,radius:.2}),true);
  assert.deepEqual(backgroundPlacementRenderPlan(set,head).layers[3].fullCollision,[]);
  assert.equal(createBackgroundPropInteraction({...row,visible:false},mask),null);
 });
