@@ -31,7 +31,7 @@ import {propTypes} from './prop-workspace-contract.mjs';
 // Relay v3 map decoration candidates and authored spirit puzzle metadata unchanged.
 import {mapTypes} from './map-contract.mjs';
 import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admission.mjs';
-import {backgroundPlacementRoot} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementRoot,validBackgroundCollisionOverrides} from './background-layer-placement-contract.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
@@ -139,8 +139,10 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    // Keep this boundary explicit because the deployed relay is inspected separately.
    const incomingFlow=row.payload?.content?.storyFlow;
    const incomingOutro=row.payload?.content?.outro;
-   if(row.requestType===fileUpdateType&&row.payload?.target?.root===backgroundPlacementRoot&&
-      !validFileUpdate(row.payload)){result.rejected++;continue;}
+   if(row.requestType===fileUpdateType&&row.payload?.target?.root===backgroundPlacementRoot){
+    const overrides=row.payload?.content?.collisionOverrides;
+    if((overrides!==undefined&&!validBackgroundCollisionOverrides(overrides))||!validFileUpdate(row.payload)){result.rejected++;continue;}
+   }
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
       (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||
        incomingOutro!==undefined&&(!incomingFlow?.finishAfterTriggerId||!validAssemblyOutro(incomingOutro))||!validFileUpdate(row.payload)||
