@@ -1,3 +1,4 @@
+import {browserAssets} from '../build/browser-assets.generated.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -18,10 +19,9 @@ test('creative and revision dialogs emit distinct accepted shape and preserve se
 test('all category bindings select the common roster and route to the background-layer detail',()=>{
  const page=readFileSync(new URL('../build/local-project-page.js',import.meta.url),'utf8');
  const workspace=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- const host=readFileSync(new URL('../build/local-project-page-server.mjs',import.meta.url),'utf8');
  assert.match(page,/\['background-layers','배경 레이어',true\]/);
  assert.match(page,/tab==='background-layers'\)[\s\S]{0,400}await mountBackgroundLayerWorkspace/);
- assert.match(host,/\['\/background-layer-workspace-ui.mjs'/);
+ assert.ok(browserAssets.some(([path])=>path==='/background-layer-workspace-ui.mjs'));
  assert.match(workspace,/mountCatalogRosterLayout\(/);
  assert.match(workspace,/notice.textContent='배경 레이어 목록을 불러오지 못했어요/);
  assert.match(workspace,/ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true/);

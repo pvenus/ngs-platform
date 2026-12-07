@@ -60,7 +60,7 @@ New-Item -ItemType Directory -Path $runtime | Out-Null
 $bundle = Join-Path $runtime 'update-source.tar'
 $paused=$false; $stopIssued=$false; $changed=$false; $done=$false
 try {
-  $paths = @('ngs-viewer','ngs-local/sites/npcgen/build','ngs-local/dev','ngs-local/local-miniflare/package.json','ngs-local/local-miniflare/package-lock.json','space-hosting/overlay/build/shared-ngs-assets.ts','space-hosting/overlay/build/shared-ngs-response.mjs')
+  $paths = @('ngs-viewer','ngs-local/sites/npcgen/build','ngs-local/dev','ngs-local/local-miniflare/package.json','ngs-local/local-miniflare/package-lock.json','space-hosting/overlay/build/shared-ngs-response.mjs')
   & $git -C $repo archive --format=tar "--output=$bundle" $sha @paths
   if ($LASTEXITCODE -ne 0) { throw 'Cannot stage the tested version.' }
   & $tar -xf $bundle -C $runtime

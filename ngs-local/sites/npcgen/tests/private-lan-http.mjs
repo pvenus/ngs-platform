@@ -1,3 +1,4 @@
+import {browserAssets} from '../build/browser-assets.generated.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
@@ -60,9 +61,7 @@ test('assembly + opens and accepts a request in a real LAN HTTP browser',{skip:!
 });
 
 test('all shared browser modules use the LAN-safe helpers for UUIDs and hashes',async()=>{
- const source=await readFile(new URL('../build/local-project-page-server.mjs',import.meta.url),'utf8');
- const table=source.slice(source.indexOf('const assets=new Map(['),source.indexOf('const puzzleCode'));
- const modules=[...table.matchAll(/new URL\('\.\/([\w.-]+\.(?:mjs|js))'/gu)].map(m=>m[1]);
+ const modules=browserAssets.map(([,file])=>file).filter(file=>/\.m?js$/u.test(file));
  assert.ok(modules.includes('browser-request-id.mjs'));
  assert.ok(modules.includes('browser-sha256.mjs'));
  for(const name of modules){

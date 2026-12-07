@@ -25,6 +25,8 @@ jobs:
           node-version: 24.21.0
       # Full browser/Workerd regressions and the mock runner test are manual
       # checks; the packaging command still enforces source and manifest integrity.
+      - name: Check shared browser graph
+        run: node --experimental-vm-modules ngs-local/sites/npcgen/build/generate-browser-assets.mjs --check
       - name: Prepare the source-only candidate
         run: python3 tools/release/prepare-ngs-release.py "$RUNNER_TEMP/ngs-candidate"
       - name: Publish immutable candidate for OPS review

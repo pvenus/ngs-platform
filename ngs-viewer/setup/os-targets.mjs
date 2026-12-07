@@ -66,7 +66,7 @@ export function stageRuntime(base,windows){
  else makeOwned(destination);
  try{
   const runtimePaths=['ngs-viewer/viewer.mjs','ngs-viewer/lib','ngs-viewer/public',
-   'ngs-local/sites/npcgen/build','ngs-local/dev','ngs-local/local-miniflare/package.json','ngs-local/local-miniflare/package-lock.json','space-hosting/overlay/build/shared-ngs-assets.ts','space-hosting/overlay/build/shared-ngs-response.mjs'];
+   'ngs-local/sites/npcgen/build','ngs-local/dev','ngs-local/local-miniflare/package.json','ngs-local/local-miniflare/package-lock.json','space-hosting/overlay/build/shared-ngs-response.mjs'];
   for(const rel of runtimePaths){
    const target=join(destination,rel);
    mkdirSync(dirname(target),{recursive:true,mode:0o700});

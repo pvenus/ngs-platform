@@ -1,3 +1,4 @@
+import {browserAssets} from './browser-assets.generated.mjs';
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
 import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,validLayerRequest,isSplitSixSource,ownLayerPin,isStagedDepthRequest,regenerationGroup,detailDepthGroup} from './background-layer-request-contract.mjs';
@@ -58,55 +59,6 @@ import {motionPresetConvertType,validMotionPresetConvert} from './motion-preset-
 import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 const canonicalPolicy=new URL('../../../dev/catalog-read-policy.json',import.meta.url);
-const assets=new Map([
- ['/browser-sha256.mjs',['text/javascript; charset=utf-8',new URL('./browser-sha256.mjs',import.meta.url)]],
- ['/browser-request-id.mjs',['text/javascript; charset=utf-8',new URL('./browser-request-id.mjs',import.meta.url)]],
- ['/', ['text/html; charset=utf-8', new URL('./local-project-page.html',import.meta.url)]],
- ['/actor-workspace-ui.mjs', ['text/javascript; charset=utf-8', new URL('./actor-workspace-ui.mjs',import.meta.url)]],
- ['/npc-spritesheet-ui.mjs', ['text/javascript; charset=utf-8', new URL('./npc-spritesheet-ui.mjs',import.meta.url)]],
- ['/npc-spritesheet-contract.mjs', ['text/javascript; charset=utf-8', new URL('./npc-spritesheet-contract.mjs',import.meta.url)]],
- ['/npc-i2v-ui.mjs', ['text/javascript; charset=utf-8', new URL('./npc-i2v-ui.mjs',import.meta.url)]],
- ['/npc-i2v-contract.mjs', ['text/javascript; charset=utf-8', new URL('./npc-i2v-contract.mjs',import.meta.url)]],
- ['/assembly-scene-graph.css',['text/css; charset=utf-8',new URL('./assembly-scene-graph.css',import.meta.url)]],
- ['/local-project-page.css', ['text/css; charset=utf-8', new URL('./local-project-page.css',import.meta.url)]],
- ['/local-project-page.js', ['text/javascript; charset=utf-8', new URL('./local-project-page.js',import.meta.url)]],
- ['/prop-package-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-package-contract.mjs',import.meta.url)]],
- ['/cinematic-sequence-contract.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-sequence-contract.mjs',import.meta.url)]],
- ['/cinematic-timeline.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-timeline.mjs',import.meta.url)]],
- ...['ui-asset-contract.mjs','ui-workspace-ui.mjs','title-contract.mjs','title-package.mjs','title-workspace-ui.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
- ...['story-contract.mjs','story-workspace-ui.mjs','actor-contract.mjs','file-update-envelope.mjs','map-contract.mjs','map-workspace-ui.mjs','map-warp.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
- ...['assembly-scene-graph.mjs','assembly-scene-state.mjs','assembly-spirit-trail.mjs','assembly-spirit-lens.mjs','assembly-offering-bowl.mjs','puzzle-state-runtime.mjs','well-puzzle-demo.mjs','well-assembly-ui.mjs','assembly-contract.mjs','assembly-catalog-ui.mjs','assembly-story-play.mjs','assembly-outro.mjs','assembly-play-preload.mjs','assembly-sprite-layout.mjs','assembly-actor.mjs','assembly-actor-frames.mjs'].map(name=>['/'+name,['text/javascript; charset=utf-8',new URL('./'+name,import.meta.url)]]),
- ['/prop-assembly-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-assembly-contract.mjs',import.meta.url)]],
- ['/prop-assembly-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./prop-assembly-workspace-ui.mjs',import.meta.url)]],
- ['/background-layer-request-contract.mjs',['text/javascript; charset=utf-8',new URL('./background-layer-request-contract.mjs',import.meta.url)]],
- ['/background-layer-comparison-ui.mjs',['text/javascript; charset=utf-8',new URL('./background-layer-comparison-ui.mjs',import.meta.url)]],
- ['/background-layer-comparison-contract.mjs',['text/javascript; charset=utf-8',new URL('./background-layer-comparison-contract.mjs',import.meta.url)]],
- ['/background-layer-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./background-layer-workspace-ui.mjs',import.meta.url)]],
- ['/background-playback.mjs',['text/javascript; charset=utf-8',new URL('./background-playback.mjs',import.meta.url)]],
- ['/animation-frame-player.mjs',['text/javascript; charset=utf-8',new URL('./animation-frame-player.mjs',import.meta.url)]],
- ['/cinematic-player.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-player.mjs',import.meta.url)]],
- ['/cinematic-contract.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-contract.mjs',import.meta.url)]],
- ['/prop-folder-delete-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-folder-delete-contract.mjs',import.meta.url)]],
- ['/catalog-roster-edit.mjs',['text/javascript; charset=utf-8',new URL('./catalog-roster-edit.mjs',import.meta.url)]],
- ['/cinematic-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./cinematic-workspace-ui.mjs',import.meta.url)]],
- ['/prop-workspace-ui.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-ui.mjs',import.meta.url)]],
- ['/prop-apng-frames.mjs',['text/javascript; charset=utf-8',new URL('./prop-apng-frames.mjs',import.meta.url)]],
- ['/prop-workspace-contract.mjs',['text/javascript; charset=utf-8',new URL('./prop-workspace-contract.mjs',import.meta.url)]],
- ['/portrait-production-contract.mjs', ['text/javascript; charset=utf-8', new URL('./portrait-production-contract.mjs',import.meta.url)]],
- ['/portrait-eight-contract.mjs', ['text/javascript; charset=utf-8', new URL('./portrait-eight-contract.mjs',import.meta.url)]],
- ['/named-portrait-ui.mjs', ['text/javascript; charset=utf-8', new URL('./named-portrait-ui.mjs',import.meta.url)]],
- ['/named-portrait-contract.mjs', ['text/javascript; charset=utf-8', new URL('./named-portrait-contract.mjs',import.meta.url)]],
- ['/local-npc-workspace-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-npc-workspace-ui.mjs',import.meta.url)]],
- ['/npc-motion-selection.mjs', ['text/javascript; charset=utf-8', new URL('./npc-motion-selection.mjs',import.meta.url)]],
- ['/design-recommendation-ui.mjs', ['text/javascript; charset=utf-8', new URL('./design-recommendation-ui.mjs',import.meta.url)]],
- ['/local-npc-one-stop-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-npc-one-stop-ui.mjs',import.meta.url)]],
- ['/local-concept-category-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-concept-category-ui.mjs',import.meta.url)]],
- ['/local-concept-category-contract.mjs', ['text/javascript; charset=utf-8', new URL('./local-concept-category-contract.mjs',import.meta.url)]],
- ['/local-npc-planning-ui.mjs', ['text/javascript; charset=utf-8', new URL('./local-npc-planning-ui.mjs',import.meta.url)]],
- ['/local-audio-workspace.mjs', ['text/javascript; charset=utf-8', new URL('./local-audio-workspace.mjs',import.meta.url)]],
- ['/motion-preset-convert-2d.mjs', ['text/javascript; charset=utf-8', new URL('./motion-preset-convert-2d.mjs',import.meta.url)]],
- ['/local-request-queue-browser.mjs', ['text/javascript; charset=utf-8', new URL('./local-request-queue-browser.mjs',import.meta.url)]],
-]);
 const puzzleCode=new Map([
  ['', ['text/html; charset=utf-8','local-puzzle-empty-veranda.html']],
  ['play.css', ['text/css; charset=utf-8','local-puzzle-play.css']],
@@ -344,7 +296,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const propAssemblyDeleteReady=async()=>Boolean(queue&&typeof readPropAssemblyDeleteReady==='function'&&await readPropAssemblyDeleteReady());
  const deleteReadyByAction={propAssemblyDeleteEnabled:propAssemblyDeleteReady,backgroundLayerDeleteEnabled:layerDeleteReady,effectFolderDeleteEnabled:effectFolderDeleteReady,uiFolderDeleteEnabled:uiFolderDeleteReady,titleFolderDeleteEnabled:titleFolderDeleteReady,assemblyDeleteEnabled:assemblyDeleteReady,actorDeleteEnabled:actorDeleteReady,mapDeleteEnabled:mapDeleteReady,cinematicDeleteEnabled:cinematicDeleteReady,
   backgroundDeleteEnabled:backgroundDeleteReady,npcFolderDeleteEnabled:npcFolderDeleteReady,npcAnimationItemDeleteEnabled:npcAnimationItemDeleteReady,npcPortraitGroupDeleteEnabled:npcPortraitGroupDeleteReady,motionFolderDeleteEnabled:motionFolderDeleteReady,propFolderDeleteEnabled:propFolderDeleteReady};
- const sourceAssets=new Map([...assets].map(([url,[type,path]])=>[url,{type,body:readFileSync(path)}]));
+ const sourceAssets=new Map(browserAssets.map(([url,file,type])=>[url,{type,body:readFileSync(new URL(file,import.meta.url))}]));
  sourceAssets.set('/assets/vinus-mark.png',{type:'image/png',body:brandMark(brandMarkPath)});
  const puzzle=openPuzzleBundle(localPuzzleMediaRoot);
  const flags=[
