@@ -209,7 +209,7 @@ const farParallaxRates=Object.freeze({sky:.005,'distant-scenery':.025});
 export function backgroundFarParallax(row,width,height){
  const rate=Object.hasOwn(farParallaxRates,row?.id)?farParallaxRates[row.id]:null;
  if(rate===null||!size(width)||!size(height))return null;
- const r=backgroundPlacementRect(row,width,height),scale=1.2;
+ const r=backgroundPlacementRect(row,width,height),scale=row.id==='sky'?1.1:1.2;
  return {scale,pivotX:r.left+r.width/2,pivotY:r.top+r.height/2,
   referenceX:backgroundPlacementCanvas.width/2,rate,maxShift:(r.width*(scale-1))/2};
 }

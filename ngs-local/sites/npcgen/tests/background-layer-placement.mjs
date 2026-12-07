@@ -157,20 +157,20 @@ test('prop grows at most 1% only above a configured collider start, with a fixed
  assert.equal(backgroundPropPerspective(zero,717,342).top,1506);
 });
 
-test('both far slices are already 1.2× at edit time and shift by distinct opposite X rates in play without metadata',()=>{
+test('sky is 1.1× and distant scenery 1.2× at edit time and shift by distinct opposite X rates in play without metadata',()=>{
  const row={id:'sky',x:0,y:0,scale:100,visible:true};
  const base=backgroundPlacementRect(row,2560,1440);
  const sky=backgroundFarParallax(row,2560,1440),mountains=backgroundFarParallax({...row,id:'distant-scenery'},2560,1440);
  assert.equal(backgroundFarParallax({...row,id:'whole-ground'},2560,1440),null);
- assert.equal(backgroundFarParallaxRect(sky,base).width,3072);
+ assert.equal(backgroundFarParallaxRect(sky,base).width,2816);
  assert.equal(backgroundFarParallaxRect(mountains,base).height,1728);
  for(const [actor,skyShift,farShift] of [[1680,-2,-10],[880,2,10]]){
-  assert.equal(backgroundFarParallaxRect(sky,base,actor).left,-256+skyShift);
+  assert.ok(Math.abs(backgroundFarParallaxRect(sky,base,actor).left-(-128+skyShift))<1e-8);
   assert.equal(backgroundFarParallaxRect(mountains,base,actor).left,-256+farShift);
-  assert.equal(backgroundFarParallaxRect(sky,base,actor).top,-144);
+  assert.ok(Math.abs(backgroundFarParallaxRect(sky,base,actor).top+72)<1e-8);
  }
  assert.equal(row.scale,100);
- assert.equal(backgroundPlacementRenderPlan(set,head).layers[0].parallax.scale,1.2);
+ assert.equal(backgroundPlacementRenderPlan(set,head).layers[0].parallax.scale,1.1);
  assert.equal(head.content.assets[0].parallax,undefined);
 });
 

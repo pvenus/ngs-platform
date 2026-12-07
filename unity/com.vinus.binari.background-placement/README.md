@@ -77,7 +77,7 @@ sprite slices and the collision band scale together.
 ## Far-layer parallax
 
 The exported render plan defines the sky and distant-scenery parallax without
-modifying saved placement data. Both layers start enlarged to 120% about their
+modifying saved placement data. Sky starts at 110% and distant scenery at 120% about their
 shared-plan pivots, and use the registered foot's horizontal position to move
 opposite the actor at different rates. The common plan caps shifts to preserve
 its intended coverage. Unity creates these sprites from the full source rather
