@@ -109,19 +109,64 @@ namespace Vinus.Binari.BackgroundPlacement
                         }
                         pieces=next;
                     }
-                foreach (var poly in pieces)
-                {
-                    if(poly.Count<=Physics2D.MaxPolygonShapeVertices && HasArea(poly)) shapes.AddPolygon(poly);
-                    else for(int i=1;i<poly.Count-1;i++)
-                    {
-                        var triangle=new List<Vector2>{poly[0],poly[i],poly[i+1]};
-                        if(HasArea(triangle)) shapes.AddPolygon(triangle);
-                    }
-                }
+                foreach (var piece in pieces)
+                    AddClippedPolygon(shapes, piece);
             }
             if(shapes.shapeCount==0) collider.ClearCustomShapes();
             else collider.SetCustomShapes(shapes);
             collider.enabled=shapes.shapeCount>0;
+        }
+
+        // Unity's PhysicsShapeGroup2D rejects nearly coincident polygon vertices.
+        // A rotated clearance can cross directly beside a silhouette-band corner.
+        const float MinPhysicsVertexDistanceSquared = 6.25e-6f;
+
+        static void AddClippedPolygon(PhysicsShapeGroup2D shapes, List<Vector2> poly)
+        {
+            NormalizePhysicsPolygon(poly);
+            if (!HasArea(poly)) return;
+            if (poly.Count <= Physics2D.MaxPolygonShapeVertices)
+            {
+                shapes.AddPolygon(poly);
+                return;
+            }
+            for (int i = 1; i < poly.Count - 1; i++)
+            {
+                var triangle = new List<Vector2> { poly[0], poly[i], poly[i + 1] };
+                NormalizePhysicsPolygon(triangle);
+                if (HasArea(triangle)) shapes.AddPolygon(triangle);
+            }
+        }
+
+        static void NormalizePhysicsPolygon(List<Vector2> poly)
+        {
+            for (int i = poly.Count - 1; i >= 0; i--)
+            {
+                for (int j = 0; j < i; j++)
+                {
+                    if ((poly[i] - poly[j]).sqrMagnitude > MinPhysicsVertexDistanceSquared) continue;
+                    poly.RemoveAt(i);
+                    break;
+                }
+            }
+            for (bool changed = true; changed && poly.Count >= 3;)
+            {
+                changed = false;
+                for (int i = 0; i < poly.Count; i++)
+                {
+                    var a = poly[(i + poly.Count - 1) % poly.Count];
+                    var b = poly[i];
+                    var c = poly[(i + 1) % poly.Count];
+                    var segment = c - a;
+                    var projected = Vector2.Dot(b - a, segment);
+                    if (projected < 0f || projected > segment.sqrMagnitude) continue;
+                    var cross = Side(a, c, b);
+                    if (cross * cross > MinPhysicsVertexDistanceSquared * segment.sqrMagnitude) continue;
+                    poly.RemoveAt(i);
+                    changed = true;
+                    break;
+                }
+            }
         }
 
         List<Vector2> ToLocal(PlacementCollisionPolygon polygon)
