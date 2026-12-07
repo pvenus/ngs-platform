@@ -185,11 +185,25 @@ export function backgroundLayerPanelRows(rows,panel){
  if(panel==='detail')return rows.filter(row=>!baseDepthAssets(row)&&(row.decomposition||splitSpec(row.depthGroup)));
  return rows;
 }
+// The left roster is always the set of main backgrounds, not the rows of
+// whichever sub-list the user is currently inspecting.
+export const backgroundLayerMainRows=rows=>rows.filter(row=>!row.depthGroup&&!row.reference);
+const boundLayer=(target,source)=>{
+ const a=target?.reference,b=ownLayerPin(source);
+ return a&&b&&a.bundleId===b.bundleId&&a.officialRequestId===b.officialRequestId&&a.sha256===b.sha256;
+};
+export function backgroundLayerMainRow(rows,id){
+ const byId=new Map(rows.map(row=>[row.id,row])),seen=new Set();
+ let row=byId.get(id);
+ while(row&&row.reference&&!seen.has(row.id)){
+  seen.add(row.id);
+  const next=byId.get(row.reference.bundleId);
+  row=boundLayer(row,next)?next:null;
+ }
+ return row&&!row.depthGroup&&!row.reference?row:null;
+}
 export function backgroundLayerFamily(rows,row,panel){
- const bound=(target,source)=>{
-  const a=target?.reference,b=ownLayerPin(source);
-  return a&&b&&a.bundleId===b.bundleId&&a.officialRequestId===b.officialRequestId&&a.sha256===b.sha256;
- };
+ const bound=boundLayer;
  const byId=new Map(rows.map(candidate=>[candidate.id,candidate]));
  const parent=target=>{const candidate=byId.get(target.reference?.bundleId);return (panel==='base'?isSplitSixSource(candidate):detailSource(candidate))&&bound(target,candidate)?candidate:null;};
  if(panel==='base'){
@@ -215,8 +229,7 @@ export function backgroundLayerFamily(rows,row,panel){
   return {source:root,rows:[root,...rows.filter(candidate=>candidate.id!==root.id&&family.has(candidate.id))]};
  }
  const source=detailSource(row)?row:parent(row);
- if(!source)return {source:null,rows:[row]};
- return {source,rows:backgroundLayerPanelRows(rows,'detail').filter(candidate=>bound(candidate,source))};
+ return {source:source??null,rows:backgroundLayerPanelRows(rows,'detail')};
 }
 function appendPropSheetDownloads(owner,url,signal){
  const link=make('a','시트 PNG','prop-control');link.href=url;link.download='prop-sheet.png';owner.append(link);
@@ -247,7 +260,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
  const storageKey='ngs:background-layer-roster:v1:'+projectId, visible=new Map(), mediaSelections=new Map();
- let rows=[],selected=item,ready=false,splitReady=false,regenerateReady=false,deleteReady=false,refreshing,draw;
+ let rows=[],selected=item,preferred=item,ready=false,splitReady=false,regenerateReady=false,deleteReady=false,refreshing,draw;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
@@ -264,11 +277,11 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   if(!canDelete(candidate))throw Error('BACKGROUND_LAYER_DELETE_TARGET_CHANGED');
   return deleteItem(candidate);
  };
- const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice,sources:backgroundLayerPanelRows(rows)});},signal);
+ const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice,sources:backgroundLayerMainRows(rows)});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,modalOwner:detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
-  create:submit&&panel==='image'?()=>add:undefined,createLabel:'배경 레이어 생성',hideUnavailableEdit:panel!=='image',confirmDelete:true,deleteMessage,deleteItem:panel==='image'&&deleteItem?submitDelete:undefined,canDelete,onChange:()=>{renderRows();remember();},refresh});
+  create:submit?()=>add:undefined,createLabel:'배경 레이어 생성',confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete:undefined,canDelete,onChange:()=>{renderRows();remember();},refresh});
  const rowTop=entry=>entry.getBoundingClientRect().top-items.getBoundingClientRect().top+(Number(items.scrollTop)||0);
  function rosterState(){
   const top=Number(items.scrollTop)||0;
@@ -282,9 +295,10 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  function syncSelection(){for(const [id,{link}] of visible)setCatalogRosterCurrent(link,id===selected);}
  function renderRows(restore){
   const words=layout.query.trim().split(/\s+/u).filter(Boolean);
-  const available=backgroundLayerPanelRows(rows,panel);
-  if(rows.length&&!available.some(row=>row.id===selected)&&!(panel==='detail'&&rows.some(row=>row.id===selected&&detailSource(row))))
-   selected=available[0]?.id??(panel==='detail'?rows.find(detailSource)?.id:undefined);
+  const available=backgroundLayerMainRows(rows);
+  if(rows.length&&!available.some(row=>row.id===selected))
+   selected=(backgroundLayerMainRow(rows,selected)??available[0])?.id;
+  if(preferred&&!rows.some(row=>row.id===preferred))preferred=selected;
   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title']),available);
   const page=layout.page(matches,selected);
   visible.clear();
@@ -295,7 +309,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
     if(selected!==row.id)globalThis.history?.pushState(null,'',go(row.id));
-    selected=row.id;syncSelection();renderDetail();remember();
+    selected=row.id;preferred=row.id;syncSelection();renderDetail();remember();
    },{signal});
    visible.set(row.id,pair);return pair.entry;
   });
@@ -324,11 +338,13 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    return;
   }
   const base=panel==='base',label=base?'3단 레이어':'상세 레이어';
-  const family=backgroundLayerFamily(rows,row,panel);
+  const detailSeed=rows.find(candidate=>candidate.id===preferred&&backgroundLayerMainRow(rows,candidate.id)?.id===row.id&&detailSource(candidate));
+  const family=backgroundLayerFamily(rows,panel==='detail'&&detailSeed?detailSeed:row,panel);
   const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(section,{kind:'background-'+panel+'-layers'});
   const entries=family.rows.map(set=>({id:set.id,set,title:set.id===family.source?.id?'기준 '+label+' · '+set.title:set.title}));
-  const selectionKey=panel+':'+(family.source?.id??row.id);
-  let current=mediaSelections.get(selectionKey)??row.id;
+  const selectionKey=panel==='detail'?'detail':'base:'+row.id;
+  const last=()=>{try{return globalThis.sessionStorage.getItem(storageKey+':media:'+selectionKey);}catch{return null;}};
+  let current=entries.some(entry=>entry.id===preferred)&&preferred!==row.id?preferred:mediaSelections.get(selectionKey)??last()??row.id;
   if(!entries.some(x=>x.id===current))current=entries[0]?.id;
   let preview;
   function renderPreview(){
@@ -348,8 +364,9 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
      figure(viewer,entry.set,sheet);
      appendPropSheetDownloads(viewer,assetUrl(sheet.sha256),childSignal);
     }
-    const far=family.source?.assets?.find(x=>x.id==='far');
-    if(far)figure(viewer,family.source,far);
+    const reference=rows.find(candidate=>boundLayer(entry.set,candidate));
+    const far=reference?.assets?.find(x=>x.id==='far');
+    if(far)figure(viewer,reference,far);
    }else if(plates&&base){
     appendBackgroundImageReview({owner:viewer,set:entry.set,signal:childSignal,assetUrl,includeOriginal:false});
    }else{
@@ -377,6 +394,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     pair.link.addEventListener('click',event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
      event.preventDefault();current=entry.id;mediaSelections.set(selectionKey,current);
+     try{globalThis.sessionStorage.setItem(storageKey+':media:'+selectionKey,current);}catch{}
      for(const [id,link] of links)setCatalogRosterCurrent(link,id===current);
      renderPreview();
     },{signal:renderSignal});
@@ -413,8 +431,9 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  globalThis.addEventListener?.('popstate',()=>{
   const q=new URLSearchParams(globalThis.location.search);
   if(q.get('projectId')!==projectId||q.get('catalogArea')!=='background-layers'||(q.get('layerTab')??'image')!==panel)return;
-  const next=q.get('item'), available=backgroundLayerPanelRows(rows,panel);
-  selected=(available.find(row=>row.id===next)??(panel==='detail'?rows.find(row=>row.id===next&&detailSource(row)):null)??available[0]??(panel==='detail'?rows.find(detailSource):null))?.id;
+  const next=q.get('item');
+  preferred=next;
+  selected=(backgroundLayerMainRow(rows,next)??backgroundLayerMainRows(rows)[0])?.id;
   syncSelection();renderDetail();
  },{signal});
  signal.addEventListener('abort',()=>{if(visible.size)remember();draw?.abort();},{once:true});
