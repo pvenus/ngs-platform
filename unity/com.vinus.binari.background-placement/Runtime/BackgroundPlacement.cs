@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -18,8 +20,8 @@ namespace Vinus.Binari.BackgroundPlacement
     {
         public float startY, endY;
         public int splitSourceY, endSourceY;
-        public PlacementClip back, front;
-        public PlacementPixelRect[] collisionRects, frontOpaqueRects;
+        [OptionalField] public PlacementClip back, front;
+        [OptionalField] public PlacementPixelRect[] collisionRects, frontOpaqueRects;
     }
     [Serializable] public sealed class PlacementPerspective
     {
@@ -36,10 +38,10 @@ namespace Vinus.Binari.BackgroundPlacement
         public int imageWidth, imageHeight, bytes, sortOrder;
         public bool visible;
         public float left, top, width, height;
-        public PlacementClip clip;
-        public PlacementDepth depth;
-        public PlacementPerspective perspective;
-        public PlacementParallax parallax;
+        [OptionalField] public PlacementClip clip;
+        [OptionalField] public PlacementDepth depth;
+        [OptionalField] public PlacementPerspective perspective;
+        [OptionalField] public PlacementParallax parallax;
         public PlacementLayer Slice(string suffix, PlacementClip rectangle) => new PlacementLayer
         {
             id = id + suffix, sha256 = sha256, png = png, imageWidth = imageWidth, imageHeight = imageHeight,
@@ -64,7 +66,12 @@ namespace Vinus.Binari.BackgroundPlacement
             var path = Path.Combine(directory, PlanFile);
             var length = new FileInfo(path).Length;
             if (length < 1 || length > 16 * 1024 * 1024) throw new InvalidDataException("Invalid NGS render plan length.");
-            var plan = JsonUtility.FromJson<PlacementPlan>(File.ReadAllText(path));
+            // JsonUtility may materialize omitted nested classes as zero-valued objects.
+            // In the shared contract omission means no optional profile / slice, not an invalid profile.
+            PlacementPlan plan;
+            using (var input = File.OpenRead(path))
+                plan = (PlacementPlan)new DataContractJsonSerializer(typeof(PlacementPlan),
+                    new DataContractJsonSerializerSettings { MaxItemsInObjectGraph = 4 * 1024 * 1024 }).ReadObject(input);
             if (plan == null || plan.schemaVersion != "ngs.background-layer-render-plan.v1" ||
                 !Regex.IsMatch(plan.bundleId ?? "", @"\Abackground[.]layers[.][0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
                 !Regex.IsMatch(plan.officialRequestId ?? "", @"\Arequest[.]official[.][0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
