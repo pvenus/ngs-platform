@@ -222,14 +222,14 @@ namespace Vinus.Binari.BackgroundPlacement
                         continue;
                     }
                     if (l.clip == null) continue;
-                    if (l.depth == null && l.perspective == null) { Make(l, root.transform, baseSortOrder); continue; }
+                    if (l.depth == null) { Make(l, root.transform, baseSortOrder); continue; }
                     var prop = new GameObject(l.id);
                     prop.transform.SetParent(root.transform, false);
                     if (l.perspective != null)
                     {
                         var p = l.perspective;
                         prop.AddComponent<BackgroundPropPerspective>().Configure(
-                            (plan.canvas.height * .5f - p.top) / pixelsPerUnit,
+                            (plan.canvas.height * .5f - l.depth.startY) / pixelsPerUnit,
                             new Vector2((p.pivotX - plan.canvas.width * .5f) / pixelsPerUnit,
                                 (plan.canvas.height * .5f - p.pivotY) / pixelsPerUnit),
                             p.span / pixelsPerUnit, p.scales);

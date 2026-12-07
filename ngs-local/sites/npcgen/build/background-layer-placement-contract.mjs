@@ -180,11 +180,12 @@ export function createBackgroundPropInteraction(row,mask){
 // A fixed reference frame prevents feedback: enlarging a prop must never
 // move the threshold used to decide when its perspective effect begins.
 export function backgroundPropPerspective(row,width,height){
- if(!isBackgroundPlacementProp(row?.id)||!row.visible||!size(width)||!size(height))return null;
+ if(!isBackgroundPlacementProp(row?.id)||!row.visible||!size(width)||!size(height)||!validBackgroundPropHeightBand(row.heightBand,height))return null;
  const rect=backgroundPlacementRect(row,width,height),span=320;
  // A tall custom-sized prop must not expand upward faster than the actor can rise.
- const increase=Math.min(.12,span/(3*rect.height));
- return {top:rect.top,pivotX:rect.left+rect.width*.5,pivotY:rect.top+rect.height,span,
+ const increase=Math.min(.02,span/(3*rect.height));
+ const startY=rect.top+(height-row.heightBand.start)*row.scale/100;
+ return {top:startY,pivotX:rect.left+rect.width*.5,pivotY:rect.top+rect.height,span,
   scales:Array.from({length:17},(_,i)=>{const t=i/16;return 1+increase*t*t*(3-2*t);})};
 }
 export function backgroundPropPerspectiveScale(profile,footY){

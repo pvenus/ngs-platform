@@ -135,25 +135,26 @@ test('adjacent prop components decide their collisions and fades independently',
  assert.equal(createBackgroundPropInteraction({...row,visible:false},mask),null);
 });
 
-test('saved layout elevates the rocks without resizing the house or moving either rock base',()=>{
- const house={id:'scene-props',x:620,y:-141,scale:200,visible:true};
- const rocks=[{id:'left-foreground-props',x:100,y:822,scale:200,visible:true},
-  {id:'right-foreground-props',x:1200,y:800,scale:200,visible:true}];
- const hp=backgroundPropPerspective(house,1589,593);
- assert.equal(backgroundPropPerspectiveScale(hp,40),1);
- for(const [i,rock] of rocks.entries()){
-  const [w,h]=i?[795,334]:[717,342];
-  const rp=backgroundPropPerspective(rock,w,h);
-  assert.equal(backgroundPropPerspectiveScale(rp,rock.y),1);
-  assert.equal(backgroundPropPerspectiveScale(rp,rock.y+1),1);
-  assert.ok(backgroundPropPerspectiveScale(rp,rock.y-40)>1);
-  const grown=backgroundPropPerspectiveRow(rp,rock,500);
-  assert.ok(grown.scale>rock.scale&&grown.scale<=224.000001);
-  assert.ok(Math.abs(grown.y+h*grown.scale/100-rp.pivotY)<1e-8);
-  assert.ok(Math.abs(grown.x+w*grown.scale/200-rp.pivotX)<1e-8);
-  assert.equal(backgroundPropPerspectiveRow(rp,rock,950),rock);
- }
- assert.equal(backgroundPropPerspective({...house,id:'whole-ground'},1589,593),null);
+test('prop grows at most 2% only above a configured collider start, with a fixed base pivot',()=>{
+ const prop={id:'left-foreground-props',x:100,y:822,scale:200,visible:true};
+ assert.equal(backgroundPropPerspective(prop,717,342),null);
+ assert.equal(backgroundPropPerspectiveScale(null,100),1);
+ const rock={...prop,heightBand:{start:70,end:140}};
+ const rp=backgroundPropPerspective(rock,717,342);
+ const depth=backgroundPropDepth(rock,717,342);
+ assert.equal(rp.top,depth.startY);
+ assert.equal(backgroundPropPerspectiveScale(rp,depth.startY+1),1);
+ assert.equal(backgroundPropPerspectiveScale(rp,depth.startY),1);
+ assert.ok(backgroundPropPerspectiveScale(rp,depth.startY-1)>1);
+ assert.equal(backgroundPropPerspectiveScale(rp,depth.startY-1000),1.02);
+ const grown=backgroundPropPerspectiveRow(rp,rock,depth.startY-160);
+ assert.ok(grown.scale>200&&grown.scale<=204);
+ assert.ok(Math.abs(grown.y+342*grown.scale/100-rp.pivotY)<1e-8);
+ assert.ok(Math.abs(grown.x+717*grown.scale/200-rp.pivotX)<1e-8);
+ assert.equal(backgroundPropPerspectiveRow(rp,rock,depth.startY+20),rock);
+ assert.equal(backgroundPropPerspective({...rock,id:'whole-ground'},717,342),null);
+ const zero={...rock,heightBand:{start:0,end:342}};
+ assert.equal(backgroundPropPerspective(zero,717,342).top,1506);
 });
 
 test('both far slices are already 1.2× at edit time and shift by distinct opposite X rates in play without metadata',()=>{

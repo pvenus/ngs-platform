@@ -68,14 +68,11 @@ No global actor lookup or scene-specific rule code is required.
 
 ## Optional passed-prop perspective
 
-Some published layers include a perspective profile sampled by the common
-placement contract. The same actor registration supplies the foot; it can
-also be assigned directly to `BackgroundPropPerspective` when no depth band
-is needed. The prop stays at 100% until the foot crosses its original,
-unscaled top. Moving farther up enlarges the prop using the shared samples,
-while moving back restores the original size. The original bottom-center
-anchor remains fixed. Both sprite slices and any collision band follow the
-same parent transform. A perspective-only prop does not gain a collider.
+Only props with an opted-in height band receive a perspective profile.
+The foot must be strictly above the original Collider Start line, not above
+the sprite's top. The shared curve grows to at most 102%; walking back restores
+the original size. The original bottom-center anchor remains fixed. Both
+sprite slices and the collision band scale together.
 
 ## Far-layer parallax
 
