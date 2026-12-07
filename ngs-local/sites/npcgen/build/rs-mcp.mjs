@@ -1,6 +1,6 @@
 import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,isGroundPropRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
@@ -42,6 +42,7 @@ function validLocalBackgroundLayerRelay(local,requestType,payload){
  if(!local||!validLayerRequest(payload))return false;
  const create=requestType===backgroundLayerCreateType;
  if(payload.schemaVersion!==(create?backgroundLayerCreateSchema:backgroundLayerUpdateSchema))return false;
+ if(isGroundPropRequest(payload))return create;
  const group=payload.depthGroup;
  if(!group)return isStagedDepthRequest(payload)||payload.layers.length<=3||isFreshLayerPipeline(payload);
  // The new pinned actions are local creations and must never reach a revision route.

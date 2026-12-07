@@ -540,3 +540,20 @@ test('Local relay forwards the fresh middle-background request unchanged',async(
  assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
  assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
 });
+
+test('Local relay forwards the original-bound ground/prop request without changing its content',async()=>{
+ const {backgroundLayerCreateType,backgroundLayerCreateSchema,groundPropSlots}=await import('../build/background-layer-request-contract.mjs');
+ const layers=groundPropSlots.map(({id,role})=>({id,role,direction:'원본 분위기 유지'}));
+ const sceneReference={bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64),viewpoint:'입구 바깥에서 새 구도'};
+ const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'폐가 입구',scene:'어두운 밤',sceneReference,layers};
+ const row={...makeQueue(),requestType:backgroundLayerCreateType,payload};
+ const {sceneReference:_unused,...unpinned}=payload;
+ const bad={...makeQueue(),requestType:backgroundLayerCreateType,payload:unpinned};
+ const forwarded=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);forwarded.push(args);return receipt(row);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
+});
