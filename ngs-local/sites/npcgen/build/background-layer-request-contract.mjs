@@ -9,7 +9,7 @@ export const groundPropSlots=Object.freeze([
  {id:'whole-props',role:'near',label:'전체 프랍'},
 ].map(Object.freeze));
 export const isGroundPropRequest=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&hasOrderedLayerMembers(v.layers,groundPropSlots));
-export const groundPropPublishedSpec=v=>v?.depthGroup||v?.decomposition||v?.aspectRatio?null:
+export const groundPropPublishedSpec=v=>(v?.depthGroup&&v.depthGroup!==regenerationGroup)||v?.decomposition||v?.aspectRatio?null:
  (hasOrderedLayerMembers(v?.layers,groundPropSlots)&&!v.skippedLayers?groundPropSlots:
   v?.skippedLayers?.['whole-props']==='no_props'&&Object.keys(v.skippedLayers).length===1&&hasOrderedLayerMembers(v.layers,groundPropSlots.slice(0,2))?groundPropSlots.slice(0,2):null);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
@@ -21,13 +21,14 @@ export const detailPropSheetSlots=Object.freeze([
  propSheetSlot,
 ]);
 const publishedSheetOnly=Object.freeze([propSheetSlot]);
-export const backgroundPublishedSplitSpec=row=>row?.depthGroup===detailPropSheetGroup&&hasOrderedLayerMembers(row.layers,publishedSheetOnly)?publishedSheetOnly:splitSpec(row?.depthGroup);
+export const backgroundPublishedSplitSpec=row=>row?.depthGroup===detailPropSheetGroup&&hasOrderedLayerMembers(row.layers,publishedSheetOnly)?publishedSheetOnly:regenerationSpec(row)??splitSpec(row?.depthGroup);
 export const isPropSheetSource=row=>groundPropPublishedSpec(row)?.length===3&&validLayerPin(ownLayerPin(row));
 export const detailDepthGroup='detail-middle-three';
 const legacyDetailDepthGroup='detail-three';
 export const detailEightResultGroup='detail-eight';
 export const regenerationGroup='regenerate-three';
 const regenerationLayers=Object.freeze(fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role,label:({far:'원경',middle:'중경',near:'근경'})[role]})));
+const regenerationSpec=row=>row?.depthGroup===regenerationGroup&&hasOrderedLayerMembers(row.layers,groundPropSlots)?groundPropSlots:null;
 export const splitSixGroup='split-six',splitSevenGroup='split-seven',sharedFarGroup='split-seven-far';
 export const splitSixLayers=Object.freeze([
  Object.freeze({id:'sky',role:'far',label:'하늘',source:'far'}),
@@ -93,7 +94,7 @@ export function validSceneReference(v){
 export function validLayerRequest(v){
  if(v?.depthGroup===detailEightResultGroup)return false; // Published layout, not a client-selectable workflow.
  const creating=v?.schemaVersion===schema;
- const split=splitSpec(v?.depthGroup);
+ const split=regenerationSpec(v)??splitSpec(v?.depthGroup);
  const grouped=Object.hasOwn(v??{},'depthGroup')||Object.hasOwn(v??{},'reference');
  const keys=creating?['schemaVersion','projectId','title','scene','layers']:[
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];

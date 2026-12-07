@@ -38,8 +38,7 @@ test('background tabs share the left roster and submit only their own formal wor
   ok(heading&&heading.nextElementSibling===tabs&&tabs.nextElementSibling===content,'not the background design tab layout');
   const active=tabs.querySelector('[aria-selected="true"]');
   ok(content.id===active.getAttribute('aria-controls')&&content.getAttribute('aria-labelledby')===active.id,'tabs are not linked to content');
-  if(panel!=='detail')ok($('#items a')?.textContent.includes('폐가 2'),'common roster order wrong');
-  else ok(!all('#items a').some(x=>x.textContent.includes('폐가 2')||x.textContent.includes('영안 변형')),'reference leaked into outer detail roster');
+  ok($('#items a')?.textContent.includes('폐가 2')&&!all('#items a').some(x=>x.textContent.includes('영안 변형')),'common roster changed between tabs');
   ok($('#background-layer-search')&&$('[aria-label="목록 새로고침"]'),'roster controls missing');
  }
  try{
@@ -66,7 +65,7 @@ test('background tabs share the left roster and submit only their own formal wor
     ok(right.textContent.includes('표시할 레이어가 없습니다.'),'empty detail result not shown');
    }
    const button=left.querySelector('button[aria-label="'+caption+'"]');ok(button,'wrong workflow action');
-   button.click();const fields=all('dialog[open] textarea');
+   button.click();const fields=all('dialog[open] label:not([hidden]) textarea');
    ok(fields.length===(panel==='base'?3:6),'depth input count');
    const ref=$('dialog[open] select'),send=$('dialog[open] button[type=submit]');
    ok(ref.required&&ref.value===rows[1].id&&ref.options.length===3,'required 3-step reference not available');
@@ -85,7 +84,7 @@ test('background tabs share the left roster and submit only their own formal wor
    reference:{bundleId:rows[1].id,officialRequestId:rows[1].officialRequestId,sha256:assets[0].sha256}};
   rows.push(detailed);
   for(const [panel,target,selector] of [
-   ['image',detailed,'#view aside'],['base',rows[1],'#detail .cinematic-animation-list'],
+   ['image',rows[0],'#view aside'],['base',rows[1],'#detail .cinematic-animation-list'],
    ['detail',detailed,'#detail .cinematic-animation-list'],
   ]){
    await mount(panel);
@@ -110,6 +109,27 @@ test('background tabs share the left roster and submit only their own formal wor
   const list=$('#detail .cinematic-animation-list');
   list.querySelector('[aria-label="목록 편집"]').click();
   ok(all('li input.catalog-roster-checkbox',list).some(x=>x.getAttribute('aria-label')===variant.title+' 선택'&&!x.disabled),'completed reference still prevents deletion');
+  // A whole-ground set is still a 3-step source, and its variant is selectable only within that family's list.
+  const slots=[['far','far'],['whole-ground','middle'],['whole-props','near']];
+  const whole={...rows[1],id:'background.layers.'+sha(4),title:'통바닥 기준',publishedAt:-10,
+   officialRequestId:'request.official.'+sha(4),assets:[assets[0],...slots.map(([id,role],i)=>({id,role,sha256:sha(i+1)}))],
+   layers:slots.map(([id,role])=>({id,role,direction:'방향'}))};
+  const wholeVariant={...whole,id:'background.layers.'+sha(5),title:'통바닥 영안',publishedAt:-11,
+   officialRequestId:'request.official.'+sha(5),depthGroup:'regenerate-three',
+   reference:{bundleId:whole.id,officialRequestId:whole.officialRequestId,sha256:assets[0].sha256}};
+  rows.push(whole,wholeVariant);
+  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-prop-sheet']]){
+   await mount(panel,panel==='base'?whole.id:wholeVariant.id);
+   const button=$('#detail .cinematic-animation-list button[aria-label="'+caption+'"]');ok(button,'whole-ground action missing');
+   button.click();
+   const ref=$('dialog[open] select'),send=$('dialog[open] button[type=submit]');
+   ok(ref.value===(panel==='base'?whole.id:wholeVariant.id),'wrong default source');
+   ok(ref.options.length===3&&[...ref.options].some(o=>o.value===wholeVariant.id),'selector does not match 3-step family');
+   ref.value=wholeVariant.id;ref.dispatchEvent(new Event('change',{bubbles:true}));send.click();await sleep();await sleep();
+   const result=sent.at(-1)?.payload;
+   ok(result?.depthGroup===group&&result.reference.bundleId===wholeVariant.id,'did not submit chosen whole-ground variation');
+   ok(result.layers.map(x=>x.id).join()===(panel==='base'?'far,whole-ground,whole-props':'sky,distant-scenery,prop-sheet'),'wrong whole-ground input layout');
+  }
   $('#result').textContent='PASS';
  }catch(e){$('#result').textContent=e.message;}
  </script>`;

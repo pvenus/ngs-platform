@@ -49,9 +49,8 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   const {set,placement}=await read('/api/background-layers',query);
   const pin=backgroundPlacementPin({...set,placement});
   need(pin.revision===p.expected.revision&&pin.officialRequestId===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
-  const byId=new Map(set.assets.map(a=>[a.id,a.sha256]));
-  need(p.content.assets.every(a=>a.id==='whole-ground'?a.sourceBundleId===set.reference?.bundleId:
-    a.sourceBundleId===set.id&&a.sha256===byId.get(a.crop?'prop-sheet':a.id)),409,'BACKGROUND_PLACEMENT_ASSET_CHANGED');
+  const byId=new Map([...set.assets,...(set.placementAssets??[])].map(a=>[a.id,a.sha256]));
+  need(p.content.assets.every(a=>a.sourceBundleId===set.id&&a.sha256===byId.get(a.id)),409,'BACKGROUND_PLACEMENT_ASSET_CHANGED');
   return;
  }
  if(storyTypes.includes(type)){

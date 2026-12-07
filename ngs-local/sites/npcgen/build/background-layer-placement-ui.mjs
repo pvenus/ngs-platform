@@ -1,5 +1,3 @@
-import {cropPropPng} from './prop-package-contract.mjs';
-import {backgroundPropSheetCuts} from './background-prop-sheet-cuts.mjs';
 import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
@@ -10,22 +8,12 @@ const btn=(txt,fn,signal)=>{const e=make('button',txt,'prop-control');e.type='bu
 const asset=(bundle,id)=>bundle?.assets?.find(a=>a.id===id);
 const readAsset=async(url,signal)=>{const r=await fetch(url,{signal});if(!r.ok)throw Error('BACKGROUND_PLACEMENT_ASSET');return r.blob();};
 
-export async function loadBackgroundPlacementPieces(set,source,assetUrl,signal){
- const sheet=asset(set,'prop-sheet');
- if(!sheet||!source)throw Error('BACKGROUND_PLACEMENT_SOURCE');
- const parts=await cropPropPng(new Uint8Array(await (await readAsset(assetUrl(sheet.sha256),signal)).arrayBuffer()),backgroundPropSheetCuts);
- const crops=new Map(parts.map(p=>[p.id,p]));
+export async function loadBackgroundPlacementPieces(set,assetUrl,signal){
+ const files=new Map([...set.assets,...(set.placementAssets??[])].map(a=>[a.id,a]));
+ if(!backgroundPlacementIds.every(id=>files.has(id)))throw Error('BACKGROUND_PLACEMENT_SOURCE');
  const pieces=await Promise.all(backgroundPlacementIds.map(async id=>{
-  const prop=isBackgroundPlacementProp(id);
-  const legacySky=id==='sky'&&!asset(set,'sky');
-  const owner=id==='whole-ground'||legacySky?source:set;
-  const a=prop?sheet:asset(owner,legacySky?'far':id);
-  if(!a)return null;
-  const piece=prop?crops.get(id):null;
-  if(prop&&!piece)throw Error('BACKGROUND_PLACEMENT_ASSET');
-  const png=piece?.png??await readAsset(assetUrl(a.sha256),signal);
-  return {id,label:legacySky?'기준 원경 (분리 전)':labels[id],sourceBundleId:owner.id,sha256:a.sha256,
-   crop:piece?.rect??null,png,needsPlacement:prop,legacySky};
+  const a=files.get(id),png=await readAsset(assetUrl(a.sha256),signal);
+  return {id,label:labels[id],sourceBundleId:set.id,sha256:a.sha256,png,needsPlacement:isBackgroundPlacementProp(id)};
  }));
  signal?.throwIfAborted();
  return pieces.filter(Boolean);
@@ -33,8 +21,8 @@ export async function loadBackgroundPlacementPieces(set,source,assetUrl,signal){
 export function backgroundPlacementDraft(pieces,prior){
  const saved=new Map((validateBackgroundPlacement(prior)?prior.assets:[]).map(a=>[a.id,a]));
  return pieces.map(p=>{
-  const row=saved.get(p.id),a={id:p.id,sourceBundleId:p.sourceBundleId,sha256:p.sha256,crop:p.crop};
-  const same=row&&row.sourceBundleId===p.sourceBundleId&&row.sha256===p.sha256&&JSON.stringify(row.crop)===JSON.stringify(p.crop);
+  const row=saved.get(p.id),a={id:p.id,sourceBundleId:p.sourceBundleId,sha256:p.sha256};
+  const same=row&&row.sourceBundleId===p.sourceBundleId&&row.sha256===p.sha256;
   return {...a,x:same?row.x:0,y:same?row.y:0,scale:same?row.scale:100,visible:same?row.visible:true,placed:Boolean(same||!p.needsPlacement)};
  });
 }
@@ -44,9 +32,9 @@ export const backgroundPlacementResult=draft=>{
  return validateBackgroundPlacement(value)?value:null;
 };
 
-export async function drawSavedBackgroundPlacement({canvas,set,source,assetUrl,signal}){
+export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal}){
  if(!validateBackgroundPlacement(set?.placement?.content))return false;
- const pieces=await loadBackgroundPlacementPieces(set,source,assetUrl,signal);
+ const pieces=await loadBackgroundPlacementPieces(set,assetUrl,signal);
  const rows=backgroundPlacementDraft(pieces,set.placement.content),ctx=canvas.getContext('2d');
  if(!ctx||pieces.length!==backgroundPlacementIds.length||rows.some(r=>r.visible&&!r.placed))return false;
  const loaded=await Promise.allSettled(pieces.map(p=>createImageBitmap(p.png)));
@@ -63,7 +51,7 @@ export async function drawSavedBackgroundPlacement({canvas,set,source,assetUrl,s
   return true;
  }finally{for(const item of loaded)if(item.status==='fulfilled')item.value.close();}
 }
-export function openBackgroundPlacementDialog({set,source,assetUrl,signal,save}){
+export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  const dialog=make('dialog',null,'prop-workspace-dialog background-placement-dialog');
  const h=make('h3','배경 조립 및 배치'),panel=make('div',null,'background-placement-layout');
  const toolbox=make('div',null,'background-placement-palette'),stage=make('div',null,'background-placement-stage');
@@ -88,7 +76,7 @@ export function openBackgroundPlacementDialog({set,source,assetUrl,signal,save})
  };
  const [xLabel,xInput]=numeric('X',-16384,16384,1),[yLabel,yInput]=numeric('Y',-16384,16384,1),[scaleLabel,scaleInput]=numeric('크기 (%)',1,400,1);
  const nums=make('div',null,'background-placement-coordinates');nums.append(xLabel,yLabel,scaleLabel);
- const complete=()=>pieces.length===backgroundPlacementIds.length&&!pieces.some(p=>p.legacySky);
+ const complete=()=>pieces.length===backgroundPlacementIds.length;
  const clearNotice=()=>{status.textContent=complete()?'위치를 조정한 뒤 배치 메타를 저장하세요.':'이전 세트는 두 원경 레이어가 없어 미리보기만 가능합니다.';};
  function refresh(){
   const a=draft.find(s=>s.id===chosen);
@@ -153,7 +141,7 @@ export function openBackgroundPlacementDialog({set,source,assetUrl,signal,save})
  document.body.append(dialog);dialog.showModal();
  void (async()=>{
   try{
-   pieces=await loadBackgroundPlacementPieces(set,source,assetUrl,local);
+   pieces=await loadBackgroundPlacementPieces(set,assetUrl,local);
    const bitmaps=await Promise.allSettled(pieces.map(p=>createImageBitmap(p.png)));
    for(const [i,result] of bitmaps.entries())if(result.status==='fulfilled')images.set(pieces[i].id,result.value);
    if(local.aborted||bitmaps.some(result=>result.status!=='fulfilled')){

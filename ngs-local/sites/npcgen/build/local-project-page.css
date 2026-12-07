@@ -1020,3 +1020,7 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .background-placement-stage{background:#141414;aspect-ratio:16/9}
 .background-placement-stage canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
 @media(max-width:700px){.background-placement-layout{grid-template-columns:1fr}.background-placement-stage{grid-row:1}}
+
+.background-placement-files { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(11rem,1fr)); gap: .5rem; }
+.background-placement-files li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 4rem; padding: .25rem; }
+.background-placement-files img { width: 5rem; height: 3.25rem; object-fit: contain; background: #222; }

@@ -43,8 +43,16 @@ function matchingSplit(s){
   skips[id]===(id.endsWith('-props')?'no_architecture':'no_nature'))&&
   hasOrderedLayerMembers(s.layers,spec.filter(l=>!Object.hasOwn(skips,l.id)));
 }
+function validPlacementFiles(s){
+ const files=s.placementAssets;
+ if(files===undefined)return true;
+ const ids=['whole-ground','scene-props','left-foreground-props','right-foreground-props'];
+ return s.depthGroup==='detail-prop-sheet'&&Array.isArray(files)&&files.length===ids.length&&files.every((a,i)=>
+  a?.id===ids[i]&&digest(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&
+  Number.isInteger(a.width)&&a.width>=8&&a.width<=2560&&Number.isInteger(a.height)&&a.height>=8&&a.height<=1440);
+}
 function validSet(s) {
- return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
+ return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&validPlacementFiles(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
   typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
   (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(backgroundPublishedSplitSpec(s)?.length??(s.previewAssets?8:6)))&&
@@ -85,7 +93,7 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   }
  }
  if(asset!==null){
-  const refs=set=>[...set.assets,...(set.previewAssets??[]),...(set.farSourceAsset?[set.farSourceAsset]:[])];
+  const refs=set=>[...set.assets,...(set.previewAssets??[]),...(set.placementAssets??[]),...(set.farSourceAsset?[set.farSourceAsset]:[])];
   const owner=sets.find(s=>refs(s).some(a=>a.sha256===asset));
   const row=owner&&refs(owner).find(a=>a.sha256===asset);
   if(!row){

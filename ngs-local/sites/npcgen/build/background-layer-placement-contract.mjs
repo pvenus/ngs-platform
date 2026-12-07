@@ -6,12 +6,11 @@ const pin=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 export const isBackgroundPlacementProp=id=>backgroundPlacementIds.indexOf(id)>=3;
 const exact=(x,keys)=>Boolean(x)&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const coord=n=>Number.isInteger(n)&&Math.abs(n)<=16384;
-const crop=r=>exact(r,['x','y','width','height'])&&['x','y','width','height'].every(k=>Number.isInteger(r[k])&&r[k]>=0)&&r.width>0&&r.height>0&&r.x+r.width<=2560&&r.y+r.height<=1440;
 export function validateBackgroundPlacement(v){
  return exact(v,['canvas','assets'])&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
   Array.isArray(v.assets)&&v.assets.length===backgroundPlacementIds.length&&
-  v.assets.every((a,i)=>exact(a,['id','sourceBundleId','sha256','crop','x','y','scale','visible'])&&a.id===backgroundPlacementIds[i]&&
-   backgroundPlacementBundleId(a.sourceBundleId)&&pin(a.sha256)&&(isBackgroundPlacementProp(a.id)?crop(a.crop):a.crop===null)&&
+  v.assets.every((a,i)=>exact(a,['id','sourceBundleId','sha256','x','y','scale','visible'])&&a.id===backgroundPlacementIds[i]&&
+   backgroundPlacementBundleId(a.sourceBundleId)&&pin(a.sha256)&&
    coord(a.x)&&coord(a.y)&&Number.isInteger(a.scale)&&a.scale>=1&&a.scale<=400&&typeof a.visible==='boolean');
 }
 export function backgroundPlacementPoint(rect,clientX,clientY){

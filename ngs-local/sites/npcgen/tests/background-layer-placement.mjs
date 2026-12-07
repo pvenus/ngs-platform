@@ -11,12 +11,11 @@ const hash=x=>x.repeat(64);
 const bundle=x=>'background.layers.'+hash(x),request=x=>'request.official.'+hash(x);
 const assets=[{id:'original',role:'original',sha256:hash('a'),bytes:57},{id:'sky',role:'far',sha256:hash('b'),bytes:57},
  {id:'distant-scenery',role:'middle',sha256:hash('c'),bytes:57},{id:'prop-sheet',role:'near',sha256:hash('d'),bytes:57}];
+const placementAssets=backgroundPlacementIds.slice(2).map((id,i)=>({id,sha256:hash(String(i+4)),bytes:57,width:30,height:40}));
 const set={id:bundle('1'),title:'폐가 상세',scene:'폐가 앞',revision:1,publishedAt:1,officialRequestId:request('1'),depthGroup:'detail-prop-sheet',
  reference:{bundleId:bundle('2'),officialRequestId:request('2'),sha256:hash('a')},
- layers:assets.slice(1).map(({id,role})=>({id,role,direction:'분리'})),assets};
-const pieces=backgroundPlacementIds.map((id,i)=>({id,sourceBundleId:id==='whole-ground'?bundle('2'):set.id,
- sha256:i===2?hash('e'):i>2?hash('d'):assets[i+1].sha256,needsPlacement:isBackgroundPlacementProp(id),
- crop:i>2?{x:i*32,y:600,width:20,height:40}:null}));
+ layers:assets.slice(1).map(({id,role})=>({id,role,direction:'분리'})),assets,placementAssets};
+const pieces=[...assets.slice(1,3),...placementAssets].map(({id,sha256})=>({id,sha256,sourceBundleId:set.id,needsPlacement:isBackgroundPlacementProp(id)}));
 const placed=backgroundPlacementDraft(pieces).map((a,i)=>({...a,placed:true,x:i*11,y:i*7}));
 const content=backgroundPlacementResult(placed);
 const head={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:set.id,revision:2,officialRequestId:request('3'),updatedAt:2,content,
