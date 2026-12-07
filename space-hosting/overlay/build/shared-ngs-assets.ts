@@ -40,6 +40,7 @@ import cine2 from "../ngs-local/sites/npcgen/build/cinematic-player.mjs?raw";
 import catalogRosterEdit from "../ngs-local/sites/npcgen/build/catalog-roster-edit.mjs?raw";
 import cinematicWorkspace from "../ngs-local/sites/npcgen/build/cinematic-workspace-ui.mjs?raw";
 import cinematicContract from "../ngs-local/sites/npcgen/build/cinematic-contract.mjs?raw";
+import propApngFrames from "../ngs-local/sites/npcgen/build/prop-apng-frames.mjs?raw";
 import propWorkspace from "../ngs-local/sites/npcgen/build/prop-workspace-ui.mjs?raw";
 import propContract from "../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs?raw";
 import workspace from "../ngs-local/sites/npcgen/build/local-npc-workspace-ui.mjs?raw";
@@ -113,6 +114,7 @@ const staticAssets = new Map<string, {type: string; body: string | Uint8Array}>(
  ["/catalog-roster-edit.mjs",{type:javascript,body:catalogRosterEdit}],
  ["/cinematic-workspace-ui.mjs",{type:javascript,body:cinematicWorkspace}],
  ["/cinematic-contract.mjs",{type:javascript,body:cinematicContract}],
+ ["/prop-apng-frames.mjs", {type: javascript, body: propApngFrames}],
  ["/prop-workspace-ui.mjs",{type:javascript,body:propWorkspace}],
  ["/prop-workspace-contract.mjs",{type:javascript,body:propContract}],
  ["/local-npc-workspace-ui.mjs", {type: javascript, body: workspace}],
