@@ -157,21 +157,31 @@ test('prop grows at most 1% only above a configured collider start, with a fixed
  assert.equal(backgroundPropPerspective(zero,717,342).top,1506);
 });
 
-test('sky is 1.1× and distant scenery 1.2× at edit time and shift by distinct opposite X rates in play without metadata',()=>{
- const row={id:'sky',x:0,y:0,scale:100,visible:true};
- const base=backgroundPlacementRect(row,2560,1440);
- const sky=backgroundFarParallax(row,2560,1440),mountains=backgroundFarParallax({...row,id:'distant-scenery'},2560,1440);
- assert.equal(backgroundFarParallax({...row,id:'whole-ground'},2560,1440),null);
- assert.equal(backgroundFarParallaxRect(sky,base).width,2816);
- assert.equal(backgroundFarParallaxRect(mountains,base).height,1728);
+test('far layers save centered 110% and 120% defaults; both renderers use the saved dimensions without extra zoom',()=>{
+ const draft=backgroundPlacementDraft(pieces);
+ assert.deepEqual(draft.map(({x,y,scale})=>[x,y,scale]),[
+  [-128,-72,110],[-256,-144,120],[0,0,100],[0,0,100],[0,0,100],[0,0,100],
+ ]);
+ const saved=backgroundPlacementResult(draft.map(a=>({...a,visible:a.placed})));
+ const plan=backgroundPlacementRenderPlan(set,{...head,content:saved});
+ const [sky,mountains]=plan.layers;
+ assert.equal(sky.parallax.scale,1);assert.equal(mountains.parallax.scale,1);
+ assert.equal(backgroundFarParallaxRect(sky.parallax,sky).width,2816);
+ assert.equal(backgroundFarParallaxRect(mountains.parallax,mountains).height,1728);
+ assert.equal(backgroundFarParallax({...draft[0],id:'whole-ground'},2560,1440),null);
  for(const [actor,skyShift,farShift] of [[1680,-2,-10],[880,2,10]]){
-  assert.ok(Math.abs(backgroundFarParallaxRect(sky,base,actor).left-(-128+skyShift))<1e-8);
-  assert.equal(backgroundFarParallaxRect(mountains,base,actor).left,-256+farShift);
-  assert.ok(Math.abs(backgroundFarParallaxRect(sky,base,actor).top+72)<1e-8);
+  assert.equal(backgroundFarParallaxRect(sky.parallax,sky,actor).left,-128+skyShift);
+  assert.equal(backgroundFarParallaxRect(mountains.parallax,mountains,actor).left,-256+farShift);
+  assert.equal(backgroundFarParallaxRect(sky.parallax,sky,actor).top,-72);
  }
- assert.equal(row.scale,100);
- assert.equal(backgroundPlacementRenderPlan(set,head).layers[0].parallax.scale,1.1);
- assert.equal(head.content.assets[0].parallax,undefined);
+ assert.equal(backgroundFarParallaxRect(sky.parallax,sky,1e5).left,-256);
+ assert.equal(saved.assets[0].parallax,undefined);
+ Object.assign(saved.assets[0],{x:0,y:0,scale:100});
+ Object.assign(saved.assets[1],{x:-400,y:-128,scale:132});
+ const reopened=backgroundPlacementDraft(pieces,saved);
+ assert.deepEqual(reopened.slice(0,2).map(({x,y,scale})=>[x,y,scale]),[[0,0,100],[-400,-128,132]]);
+ assert.equal(backgroundPlacementRenderPlan(set,{...head,content:saved}).layers[0].width,2560);
+ assert.equal(backgroundFarParallax(reopened[0],2560,1440).maxShift,0);
 });
 
 test('left and right bounds intersect the PNG for collision only, not front opacity',()=>{

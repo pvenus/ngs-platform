@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -23,7 +23,7 @@ export async function loadBackgroundPlacementPieces(set,assetUrl,signal){
  if(!files)throw Error('BACKGROUND_PLACEMENT_SOURCE');
  const pieces=await Promise.all(files.map(async a=>{
   const id=a.id,png=await readAsset(assetUrl(a.sha256),signal);
-  return {id,label:labels[id],sourceBundleId:set.id,sha256:a.sha256,png,needsPlacement:isBackgroundPlacementProp(id)};
+  return {id,label:labels[id],sourceBundleId:set.id,sha256:a.sha256,width:a.width,height:a.height,png,needsPlacement:isBackgroundPlacementProp(id)};
  }));
  signal?.throwIfAborted();
  return pieces.filter(Boolean);
@@ -33,7 +33,8 @@ export function backgroundPlacementDraft(pieces,prior){
  return pieces.map(p=>{
   const row=saved.get(p.id),a={id:p.id,sourceBundleId:p.sourceBundleId,sha256:p.sha256};
   const same=row&&row.sourceBundleId===p.sourceBundleId&&row.sha256===p.sha256;
-  return {...a,x:same?row.x:0,y:same?row.y:0,scale:same?row.scale:100,visible:same?row.visible:true,placed:Boolean(same||!p.needsPlacement),...(same&&row.heightBand?{heightBand:{...row.heightBand}}:{})};
+  const transform=same?{x:row.x,y:row.y,scale:row.scale}:backgroundPlacementDefault(p.id,p.width,p.height);
+  return {...a,...transform,visible:same?row.visible:true,placed:Boolean(same||!p.needsPlacement),...(same&&row.heightBand?{heightBand:{...row.heightBand}}:{})};
  });
 }
 export const backgroundPlacementResult=draft=>{

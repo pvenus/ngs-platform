@@ -57,6 +57,12 @@ export function backgroundPlacementFiles(set){
  }
  return files.size===backgroundPlacementIds.length? backgroundPlacementIds.map(id=>files.get(id)):null;
 }
+const farPlacementScales=Object.freeze({sky:110,'distant-scenery':120});
+export function backgroundPlacementDefault(id,width=backgroundPlacementCanvas.width,height=backgroundPlacementCanvas.height){
+ const scale=Object.hasOwn(farPlacementScales,id)?farPlacementScales[id]:100;
+ if(scale===100)return {x:0,y:0,scale};
+ return {x:Math.round(width*(100-scale)/200),y:Math.round(height*(100-scale)/200),scale};
+}
 export function backgroundPlacementRect(row,width,height){
  const scale=row.scale/100,left=row.x,top=row.y,w=width*scale,h=height*scale;
  const x=Math.max(0,left),y=Math.max(0,top);
@@ -203,20 +209,18 @@ export function backgroundPropPerspectiveRow(profile,row,footY){
  return {...row,x:profile.pivotX+(row.x-profile.pivotX)*f,y:profile.pivotY+(row.y-profile.pivotY)*f,scale:row.scale*f};
 }
 
-// Parallax is a built-in visual default, not an editable placement field.
-// Fixed frame center as the reference keeps Edit, Play, and Unity aligned.
+// The saved placement already contains the scale. Only horizontal movement
+// is layered on top, capped by the smaller side of the canvas overhang.
 const farParallaxRates=Object.freeze({sky:.005,'distant-scenery':.025});
 export function backgroundFarParallax(row,width,height){
  const rate=Object.hasOwn(farParallaxRates,row?.id)?farParallaxRates[row.id]:null;
  if(rate===null||!size(width)||!size(height))return null;
- const r=backgroundPlacementRect(row,width,height),scale=row.id==='sky'?1.1:1.2;
- return {scale,pivotX:r.left+r.width/2,pivotY:r.top+r.height/2,
-  referenceX:backgroundPlacementCanvas.width/2,rate,maxShift:(r.width*(scale-1))/2};
+ const r=backgroundPlacementRect(row,width,height);
+ return {scale:1,pivotX:r.left+r.width/2,pivotY:r.top+r.height/2,
+  referenceX:backgroundPlacementCanvas.width/2,rate,maxShift:Math.max(0,Math.min(-r.left,r.left+r.width-backgroundPlacementCanvas.width))};
 }
 export function backgroundFarParallaxRect(profile,rect,actorX=profile?.referenceX){
  if(!profile)return rect;
  const shift=Math.min(profile.maxShift,Math.max(-profile.maxShift,-(actorX-profile.referenceX)*profile.rate));
- return {left:profile.pivotX+(rect.left-profile.pivotX)*profile.scale+shift,
-  top:profile.pivotY+(rect.top-profile.pivotY)*profile.scale,
-  width:rect.width*profile.scale,height:rect.height*profile.scale};
+ return {left:rect.left+shift,top:rect.top,width:rect.width,height:rect.height};
 }
