@@ -163,7 +163,7 @@ test('both far slices are already 1.2× at edit time and shift by distinct oppos
  assert.equal(backgroundFarParallax({...row,id:'whole-ground'},2560,1440),null);
  assert.equal(backgroundFarParallaxRect(sky,base).width,3072);
  assert.equal(backgroundFarParallaxRect(mountains,base).height,1728);
- for(const [actor,skyShift,farShift] of [[1680,-20,-48],[880,20,48]]){
+ for(const [actor,skyShift,farShift] of [[1680,-4,-10],[880,4,10]]){
   assert.equal(backgroundFarParallaxRect(sky,base,actor).left,-256+skyShift);
   assert.equal(backgroundFarParallaxRect(mountains,base,actor).left,-256+farShift);
   assert.equal(backgroundFarParallaxRect(sky,base,actor).top,-144);

@@ -201,7 +201,7 @@ export function backgroundPropPerspectiveRow(profile,row,footY){
 
 // Parallax is a built-in visual default, not an editable placement field.
 // Fixed frame center as the reference keeps Edit, Play, and Unity aligned.
-const farParallaxRates=Object.freeze({sky:.05,'distant-scenery':.12});
+const farParallaxRates=Object.freeze({sky:.01,'distant-scenery':.025});
 export function backgroundFarParallax(row,width,height){
  const rate=Object.hasOwn(farParallaxRates,row?.id)?farParallaxRates[row.id]:null;
  if(rate===null||!size(width)||!size(height))return null;
