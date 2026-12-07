@@ -133,3 +133,46 @@ export function stepBackgroundPlayer(foot,dx,dy,blocked){
  }
  return next;
 }
+
+// Collapse equal adjacent alpha runs into one rect. Coordinates are in original
+// PNG pixels; Unity receives geometry, not duplicated sprite-separation rules.
+export function backgroundPropOpaqueRects(mask,top,bottom){
+ if(!Number.isSafeInteger(mask?.width)||!Number.isSafeInteger(mask?.height)||mask.width<1||mask.height<1||
+    mask.alpha?.length!==mask.width*mask.height||!Number.isSafeInteger(top)||!Number.isSafeInteger(bottom)||
+    top<0||top>bottom||bottom>mask.height)throw Error('BACKGROUND_PLACEMENT_ALPHA_MASK');
+ const result=[];let active=new Map();
+ for(let y=top;y<bottom;y++){
+  const next=new Map();
+  for(let x=0;x<mask.width;){
+   while(x<mask.width&&!mask.alpha[y*mask.width+x])x++;
+   const left=x;
+   while(x<mask.width&&mask.alpha[y*mask.width+x])x++;
+   if(left===x)break;
+   const width=x-left,key=left+':'+width,prior=active.get(key);
+   if(prior){prior.height++;next.set(key,prior);}
+   else{
+    const rect={x:left,y,width,height:1};
+    result.push(rect);next.set(key,rect);
+   }
+  }
+  active=next;
+ }
+ return result;
+}
+export function backgroundPropDepthMasks(depth,mask){
+ return {collisionRects:backgroundPropOpaqueRects(mask,depth.endSourceY,depth.splitSourceY),
+  frontOpaqueRects:backgroundPropOpaqueRects(mask,0,depth.splitSourceY)};
+}
+
+export const backgroundPlacementMaxMaskRects=24000;
+export const backgroundPlacementMaxPlanBytes=16*1024*1024;
+export function createBackgroundPropInteraction(row,mask){
+ if(!gameplayProp(row,mask))return null;
+ const prop={...row,heightBand:{...row.heightBand}};
+ const depth=backgroundPropDepth(prop,mask.width,mask.height);
+ return Object.freeze({
+  depth,
+  collidesWithActor:foot=>backgroundPropHitsFoot(prop,mask,foot),
+  frontOpacityForActor:foot=>backgroundPropFadesAtFoot(prop,mask,foot)?0.5:1,
+ });
+}

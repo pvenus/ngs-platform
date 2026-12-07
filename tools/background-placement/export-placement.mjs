@@ -4,7 +4,8 @@ import {readFile,mkdir,mkdtemp,rename,rm,lstat,writeFile} from 'node:fs/promises
 import {createHash} from 'node:crypto';
 import {basename,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {backgroundPlacementRenderPlan,backgroundPlacementBundleId} from '../../ngs-local/sites/npcgen/build/background-layer-placement-contract.mjs';
+import {backgroundPlacementRenderPlan,backgroundPlacementBundleId,backgroundPropDepthMasks,backgroundPlacementMaxMaskRects,backgroundPlacementMaxPlanBytes} from '../../ngs-local/sites/npcgen/build/background-layer-placement-contract.mjs';
+import {decodeBackgroundPropMask} from '../../ngs-local/sites/npcgen/build/prop-package-contract.mjs';
 const digest=b=>createHash('sha256').update(b).digest('hex');
 async function bounded(path,limit){
  const s=await lstat(path);
@@ -26,15 +27,25 @@ export async function exportPlacement(source,out,revision){
  await mkdir(dirname(outDir),{recursive:true});
  const staging=await mkdtemp(join(dirname(outDir),'.ngs-render-'));
  try{
-  const seen=new Set();
+  const seen=new Set(),masks=new Map();
   for(const item of plan.layers){
-   if(seen.has(item.png))continue;
+   if(seen.has(item.png)&&(!item.depth||!item.visible||!item.clip))continue;
    const raw=await bounded(join(sourceDir,item.png),item.bytes);
    if(raw.length!==item.bytes||digest(raw)!==item.sha256||raw.length<24||
       raw.readUInt32BE(16)!==item.imageWidth||raw.readUInt32BE(20)!==item.imageHeight)throw Error('PNG failed source verification: '+item.id);
-   await writeFile(join(staging,item.png),raw,{flag:'wx'});seen.add(item.png);
+   if(!seen.has(item.png)){await writeFile(join(staging,item.png),raw,{flag:'wx'});seen.add(item.png);}
+   if(item.depth&&item.visible&&item.clip){
+    let mask=masks.get(item.png);
+    if(!mask){mask=await decodeBackgroundPropMask(raw,item.imageWidth,item.imageHeight);masks.set(item.png,mask);}
+    const geometry=backgroundPropDepthMasks(item.depth,mask);
+    if(geometry.collisionRects.length>backgroundPlacementMaxMaskRects||geometry.frontOpaqueRects.length>backgroundPlacementMaxMaskRects)
+     throw Error('The alpha geometry exceeds the supported complexity: '+item.id);
+    Object.assign(item.depth,geometry);
+   }
   }
-  await writeFile(join(staging,'placement-render-plan.json'),JSON.stringify(plan,null,2)+'\n',{flag:'wx'});
+  const output=JSON.stringify(plan)+'\n';
+  if(Buffer.byteLength(output)>backgroundPlacementMaxPlanBytes)throw Error('The render plan exceeds the supported size.');
+  await writeFile(join(staging,'placement-render-plan.json'),output,{flag:'wx'});
   await rename(staging,outDir);
  }finally{await rm(staging,{recursive:true,force:true});}
  return plan;

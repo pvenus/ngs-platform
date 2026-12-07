@@ -13,17 +13,20 @@ namespace Vinus.Binari.BackgroundPlacement
     {
         public float left, top, width, height, sourceX, sourceY, sourceWidth, sourceHeight;
     }
+    [Serializable] public sealed class PlacementPixelRect { public int x, y, width, height; }
     [Serializable] public sealed class PlacementDepth
     {
         public float startY, endY;
         public int splitSourceY, endSourceY;
         public PlacementClip back, front;
+        public PlacementPixelRect[] collisionRects, frontOpaqueRects;
     }
     [Serializable] public sealed class PlacementLayer
     {
         public string id, sha256, png;
         public int imageWidth, imageHeight, bytes, sortOrder;
         public bool visible;
+        public float left, top, width, height;
         public PlacementClip clip;
         public PlacementDepth depth;
         public PlacementLayer Slice(string suffix, PlacementClip rectangle) => new PlacementLayer
@@ -49,7 +52,7 @@ namespace Vinus.Binari.BackgroundPlacement
         {
             var path = Path.Combine(directory, PlanFile);
             var length = new FileInfo(path).Length;
-            if (length < 1 || length > 96 * 1024) throw new InvalidDataException("Invalid NGS render plan length.");
+            if (length < 1 || length > 16 * 1024 * 1024) throw new InvalidDataException("Invalid NGS render plan length.");
             var plan = JsonUtility.FromJson<PlacementPlan>(File.ReadAllText(path));
             if (plan == null || plan.schemaVersion != "ngs.background-layer-render-plan.v1" ||
                 !Regex.IsMatch(plan.bundleId ?? "", @"\Abackground[.]layers[.][0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
@@ -68,14 +71,30 @@ namespace Vinus.Binari.BackgroundPlacement
                     l.imageWidth < 1 || l.imageWidth > 4096 || l.imageHeight < 1 || l.imageHeight > 4096)
                     throw new InvalidDataException("Invalid NGS render layer.");
                 if (!ValidClip(l.clip, plan.canvas, l) ||
-                    l.depth != null && (!(l.depth.endY < l.depth.startY) || l.depth.endSourceY < 0 ||
+                    l.depth != null && (!Finite(l.depth.startY) || !Finite(l.depth.endY) || !(l.depth.endY < l.depth.startY) || l.depth.endSourceY < 0 ||
                       l.depth.endSourceY >= l.depth.splitSourceY || l.depth.splitSourceY > l.imageHeight ||
-                      !ValidClip(l.depth.front, plan.canvas, l) || !ValidClip(l.depth.back, plan.canvas, l)))
+                      !ValidClip(l.depth.front, plan.canvas, l) || !ValidClip(l.depth.back, plan.canvas, l) ||
+                      !Finite(l.left) || !Finite(l.top) || !Finite(l.width) || !Finite(l.height) ||
+                      !(l.width > 0) || !(l.height > 0) ||
+                      (l.visible && l.clip != null || l.depth.collisionRects != null) &&
+                      !ValidRects(l.depth.collisionRects, l.imageWidth, l.depth.endSourceY, l.depth.splitSourceY) ||
+                      (l.visible && l.clip != null || l.depth.frontOpaqueRects != null) &&
+                      !ValidRects(l.depth.frontOpaqueRects, l.imageWidth, 0, l.depth.splitSourceY)))
                     throw new InvalidDataException("NGS clip rectangle is outside the image or canvas.");
 
             }
             return plan;
         }
+        static bool Finite(float n) => !float.IsInfinity(n) && !float.IsNaN(n);
+        static bool ValidRects(PlacementPixelRect[] rects, int width, int top, int bottom)
+        {
+            if (rects == null || rects.Length > Math.Min(24000, (long)width * (bottom - top))) return false;
+            foreach (var r in rects)
+                if (r == null || r.x < 0 || r.y < top || r.width <= 0 || r.height <= 0 ||
+                    r.x > width - r.width || r.y > bottom - r.height) return false;
+            return true;
+        }
+
         static bool ValidClip(PlacementClip c, PlacementCanvas canvas, PlacementLayer layer) =>
             c == null || Bounds(c.left, c.width, canvas.width) && Bounds(c.top, c.height, canvas.height) &&
             Bounds(c.sourceX, c.sourceWidth, layer.imageWidth) && Bounds(c.sourceY, c.sourceHeight, layer.imageHeight);
@@ -110,6 +129,16 @@ namespace Vinus.Binari.BackgroundPlacement
             return sprite;
         }
 
+        /// <summary>Wire an actor to opted-in props under this specific instantiated placement.</summary>
+        public static void RegisterActor(GameObject placementRoot, Transform foot, Collider2D body)
+        {
+            if (placementRoot == null) throw new ArgumentNullException(nameof(placementRoot));
+            if ((foot == null) != (body == null))
+                throw new ArgumentException("Supply both actor foot and body, or clear both.");
+            foreach (var prop in placementRoot.GetComponentsInChildren<BackgroundPropDepth>(true))
+                prop.RegisterActor(foot, body);
+        }
+
         public static GameObject Build(PlacementPlan plan, Func<PlacementLayer, Sprite> spriteFor, Transform parent = null,
             float pixelsPerUnit = DefaultPixelsPerUnit, int baseSortOrder = -100, int sortingLayerId = 0, int frontSortOrder = 100)
         {
@@ -132,7 +161,8 @@ namespace Vinus.Binari.BackgroundPlacement
                     if (l.depth.front != null) front = Make(l.Slice("-front", l.depth.front), prop.transform, frontSortOrder);
                     var depth = prop.AddComponent<BackgroundPropDepth>();
                     depth.Configure(front, (plan.canvas.height * .5f - l.depth.startY) / pixelsPerUnit,
-                        (plan.canvas.height * .5f - l.depth.endY) / pixelsPerUnit);
+                        (plan.canvas.height * .5f - l.depth.endY) / pixelsPerUnit,
+                        LocalRects(l, l.depth.collisionRects), LocalRects(l, l.depth.frontOpaqueRects));
 
                 }
                 return root;
@@ -143,6 +173,26 @@ namespace Vinus.Binari.BackgroundPlacement
                 else UnityEngine.Object.DestroyImmediate(root);
                 throw;
             }
+            Rect[] LocalRects(PlacementLayer layer, PlacementPixelRect[] source)
+            {
+                var result = new List<Rect>(source.Length);
+                var scaleX = layer.width / layer.imageWidth;
+                var scaleY = layer.height / layer.imageHeight;
+                foreach (var r in source)
+                {
+                    var left = Mathf.Max(layer.clip.left, layer.left + r.x * scaleX);
+                    var right = Mathf.Min(layer.clip.left + layer.clip.width, layer.left + (r.x + r.width) * scaleX);
+                    var top = Mathf.Max(layer.clip.top, layer.top + r.y * scaleY);
+                    var bottom = Mathf.Min(layer.clip.top + layer.clip.height, layer.top + (r.y + r.height) * scaleY);
+                    if (right <= left || bottom <= top) continue;
+                    result.Add(Rect.MinMaxRect((left - plan.canvas.width * .5f) / pixelsPerUnit,
+                        (plan.canvas.height * .5f - bottom) / pixelsPerUnit,
+                        (right - plan.canvas.width * .5f) / pixelsPerUnit,
+                        (plan.canvas.height * .5f - top) / pixelsPerUnit));
+                }
+                return result.ToArray();
+            }
+
             SpriteRenderer Make(PlacementLayer layer, Transform owner, int sortBase)
             {
                 var sprite = spriteFor(layer);

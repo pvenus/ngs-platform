@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
- isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer} from '../build/background-layer-placement-contract.mjs';
+ isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction} from '../build/background-layer-placement-contract.mjs';
 import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {backgroundLayerWorkspaceRead} from '../build/background-layer-workspace-read.mjs';
@@ -87,6 +87,11 @@ test('optional two-height settings split one PNG, constrain foot collision and f
  assert.equal(depth.startY,145);assert.equal(depth.endY,115);
  assert.equal(depth.front.sourceHeight,30);assert.equal(depth.back.sourceY,30);
  assert.equal(depth.back.top,depth.startY);
+ assert.deepEqual(backgroundPropDepthMasks(depth,mask),{
+  collisionRects:[{x:0,y:10,width:17,height:20}],
+  frontOpaqueRects:[{x:0,y:0,width:17,height:30}],
+ });
+
  assert.equal(backgroundPropDepth({...sprite,heightBand:{start:0,end:40}},40,40).back,null);
  assert.equal(validBackgroundPropHeightBand({start:0,end:40},40),true);
  assert.equal(validBackgroundPropHeightBand({start:40,end:40},40),false);
@@ -113,4 +118,19 @@ test('height band is saved per prop and carried in the common export; non-props 
  assert.equal(backgroundPlacementRenderPlan(set,updated),null);
  updated.content.assets[0].heightBand={start:3,end:25};
  assert.equal(validFileUpdate({...payload,content:updated.content}),false);
+});
+
+test('adjacent prop components decide their collisions and fades independently',()=>{
+ const mask={width:20,height:20,alpha:new Uint8Array(400).fill(255)};
+ const row={id:'scene-props',x:20,y:20,scale:100,visible:true,heightBand:{start:5,end:10}};
+ const first=createBackgroundPropInteraction(row,mask);
+ const second=createBackgroundPropInteraction({...row,id:'left-foreground-props',x:80},mask);
+ const actor={x:23,y:33,radius:2,bodyHeight:8};
+ assert.equal(first.collidesWithActor(actor),true);
+ assert.equal(second.collidesWithActor(actor),false);
+ const actorAbove={...actor,y:28};
+ assert.equal(first.frontOpacityForActor(actorAbove),.5);
+ assert.equal(second.frontOpacityForActor(actorAbove),1);
+ assert.equal(createBackgroundPropInteraction({...row,heightBand:undefined},mask),null);
+ assert.equal(createBackgroundPropInteraction({...row,visible:false},mask),null);
 });

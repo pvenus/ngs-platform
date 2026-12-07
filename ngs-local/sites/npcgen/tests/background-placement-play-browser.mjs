@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+
+test('each prop defaults to 0 through PNG height and test play never writes the layout',
+ {skip:!process.env.CHROME_BIN},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'depth-band-test-'));t.after(()=>rm(profile,{force:true,recursive:true}));
+ const html=`<!doctype html><meta charset="utf-8"><p id="result">pending</p><script type="module">
+ import {openBackgroundPlacementDialog} from '/background-layer-placement-ui.mjs';
+ const canvas=document.createElement('canvas');canvas.width=64;canvas.height=80;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#36f';ctx.fillRect(2,3,60,70);
+ const image=canvas.toDataURL(),ref='background.layers.'+'a'.repeat(64);
+ const ids=['sky','distant-scenery','whole-ground','scene-props','left-foreground-props','right-foreground-props'];
+ const files=ids.map((id,i)=>({id,sha256:String(i+1).repeat(64),width:64,height:80,bytes:200}));
+ const content={canvas:{width:2560,height:1440},assets:files.map((a,i)=>({id:a.id,sha256:a.sha256,
+  sourceBundleId:ref,x:120+i*150,y:280,scale:100,visible:true}))};
+ const owners=new AbortController();
+ let writes=[];
+ const set={id:ref,depthGroup:'detail-prop-sheet',assets:files.slice(0,2),placementAssets:files.slice(2),placement:{content}};
+ const out=document.getElementById('result');
+ const pick=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text);
+ const field=s=>[...document.querySelectorAll('label')].find(x=>x.textContent.trim()===s)?.querySelector('input');
+ const check=(x,m)=>{if(!x)throw Error(m);};
+ try{
+  openBackgroundPlacementDialog({set,assetUrl:()=>image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
+  for(let n=0;n<100&&!pick('집·언덕 등 주요 프랍');n++)await new Promise(r=>setTimeout(r,10));
+  pick('집·언덕 등 주요 프랍').click();
+  check(!field('이 프랍에만 적용').checked,'a prop was enabled by default');
+  check(field('시작 높이').value==='0'&&field('끝 높이').value==='80','wrong default heights');
+  field('이 프랍에만 적용').click();
+  field('시작 높이').value='12';field('시작 높이').dispatchEvent(new Event('change',{bubbles:true}));
+  pick('왼쪽 돌·식생').click();
+  check(!field('이 프랍에만 적용').checked,'first prop toggled a neighbor');
+  pick('플레이 테스트').click();
+  check(pick('플레이 종료')&&pick('배치 메타 저장').disabled,'play mode remains editable');
+  document.querySelector('dialog canvas').dispatchEvent(new KeyboardEvent('keydown',{key:'d',bubbles:true}));
+  check(writes.length===0,'entered play and unexpectedly wrote the source');
+  document.querySelector('dialog').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  check(pick('플레이 테스트'),'cannot leave play');
+  pick('배치 메타 저장').click();
+  await new Promise(r=>setTimeout(r,0));
+  check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===80&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
+  owners.abort();out.textContent='PASS';
+ }catch(e){out.textContent=e.message;}
+ </script>`;
+ const server=createServer(async (req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(html);return;}
+  if(!/^\/[a-z0-9.-]+\.mjs$/.test(path)){res.writeHead(404).end();return;}
+  try{const b=await readFile(new URL('../build'+path,import.meta.url));res.writeHead(200,{'content-type':'text/javascript'}).end(b);}
+  catch{res.writeHead(404).end();}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const {stdout}=await promisify(execFile)(process.env.CHROME_BIN,['--headless','--no-sandbox','--disable-gpu',
+ '--disable-background-networking','--no-first-run','--user-data-dir='+profile,'--virtual-time-budget=5000','--dump-dom',
+ 'http://127.0.0.1:'+server.address().port+'/'],{timeout:30000,maxBuffer:1024*1024});
+ assert.equal(stdout.match(/<p id="result">([^<]*)<\/p>/)?.[1],'PASS');
+});
