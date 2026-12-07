@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,createBackgroundPropOpacityTransition,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,validateBackgroundActorPerspective,backgroundActorPerspectiveScale,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,createBackgroundPropOpacityTransition,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -37,10 +37,11 @@ export function backgroundPlacementDraft(pieces,prior){
   return {...a,...transform,visible:same?row.visible:true,placed:Boolean(same||!p.needsPlacement),...(same&&row.heightBand?{heightBand:{...row.heightBand}}:{})};
  });
 }
-export const backgroundPlacementResult=(draft,collisionOverrides)=>{
+export const backgroundPlacementResult=(draft,collisionOverrides,actorPerspective)=>{
  if(draft.some(p=>p.visible&&!p.placed))return null;
  const value={canvas:{width,height},assets:draft.map(({placed,...a})=>a),
-  ...(collisionOverrides?.clearances.length||collisionOverrides?.extra.length?{collisionOverrides:structuredClone(collisionOverrides)}:{})};
+  ...(collisionOverrides?.clearances.length||collisionOverrides?.extra.length?{collisionOverrides:structuredClone(collisionOverrides)}:{}),
+  ...(actorPerspective?{actorPerspective:structuredClone(actorPerspective)}:{})};
  return validateBackgroundPlacement(value)?value:null;
 };
 
@@ -112,6 +113,44 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  const areaToggle=btn('충돌 영역 표시',()=>{showMapAreas=!showMapAreas;refresh();},local);
  areaBox.append(make('legend','맵 전체 충돌 영역'),areaButtons.clearances,areaButtons.extra,areaToggle,areaList);
  toolbox.append(areaBox);
+ let actorPerspective=null;
+ const perspectiveBox=make('fieldset',null,'background-placement-coordinates');
+ perspectiveBox.append(make('legend','캐릭터 원근'));
+ const perspectiveEnabled=make('input');perspectiveEnabled.type='checkbox';
+ const perspectiveToggle=make('label');perspectiveToggle.append(perspectiveEnabled,make('span','높이에 따른 크기 사용'));
+ perspectiveBox.append(perspectiveToggle,make('p','높이는 화면 하단 기준 px. 100%는 기본 크기입니다.','meta'));
+ const perspectiveInputs={start:{},end:{}};
+ for(const [key,caption] of [['start','시작'],['end','끝']]){
+  for(const [field,suffix,min,max] of [['height','높이 (px)',0,height],['scale','배율 (%)',1,400]]){
+   const label=make('label'),input=make('input');input.type='number';input.min=String(min);input.max=String(max);
+   input.step='1';input.required=true;input.setAttribute('aria-label',caption+' '+suffix);
+   perspectiveInputs[key][field]=input;
+   label.append(make('span',caption+' '+suffix),input);perspectiveBox.append(label);
+   input.addEventListener('input',()=>{
+    if(!actorPerspective)return;
+    actorPerspective[key][field]=input.valueAsNumber;changed=true;refreshPerspective();draw();
+   },{signal:local});
+  }
+ }
+ const perspectiveStatus=make('small',null,'meta');perspectiveBox.append(perspectiveStatus);toolbox.append(perspectiveBox);
+ perspectiveEnabled.addEventListener('change',()=>{
+  actorPerspective=perspectiveEnabled.checked?{start:{height:0,scale:100},end:{height,scale:100}}:null;
+  changed=true;syncPerspective();refresh();
+ },{signal:local});
+ function syncPerspective(){
+  perspectiveEnabled.checked=!!actorPerspective;
+  for(const key of ['start','end'])for(const field of ['height','scale'])
+   perspectiveInputs[key][field].value=actorPerspective?String(actorPerspective[key][field]):'';
+ }
+ function refreshPerspective(){
+  const locked=busy||pending||!!foot||!draft.length;
+  for(const row of Object.values(perspectiveInputs))for(const n of Object.values(row))n.disabled=locked||!actorPerspective;
+  perspectiveEnabled.disabled=locked;
+  const valid=!actorPerspective||validateBackgroundActorPerspective(actorPerspective);
+  perspectiveStatus.textContent=valid?'':'시작과 끝 높이는 서로 달라야 하고, 배율은 1–400%입니다.';
+  saveBtn.disabled=!!foot||busy||pending||!changed||!save||!complete()||!valid||!backgroundPlacementResult(draft,mapAreas,actorPerspective);
+  return valid;
+ }
  function mapAreaCancel(){areaDrag=null;moveArea=null;}
  function moveMapArea(r,x,y){
   const nextX=Math.max(0,Math.min(width-r.width,Math.round(x))),nextY=Math.max(0,Math.min(height-r.height,Math.round(y)));
@@ -368,7 +407,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    c.row.classList.toggle('layer-hidden',!p.visible);
    c.place.textContent=[!p.visible?'숨김':'',!p.placed?'미배치':''].filter(Boolean).join(' · ');
   }
-  saveBtn.disabled=!!foot||busy||pending||!changed||!save||!complete()||!backgroundPlacementResult(draft,mapAreas);
+  refreshPerspective();
   draw();
  }
  function draw(dt=0){
@@ -397,9 +436,11 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   }
   if(foot){
    ctx.fillStyle='#e6ebf0';ctx.strokeStyle='#17232e';ctx.lineWidth=4;
-   ctx.fillRect(foot.x-foot.radius*.75,foot.y-foot.bodyHeight*.77,foot.radius*1.5,foot.bodyHeight*.77);
-   ctx.strokeRect(foot.x-foot.radius*.75,foot.y-foot.bodyHeight*.77,foot.radius*1.5,foot.bodyHeight*.77);
-   ctx.beginPath();ctx.arc(foot.x,foot.y-foot.bodyHeight*.83,foot.radius,0,Math.PI*2);ctx.fill();ctx.stroke();
+   const scale=backgroundActorPerspectiveScale(actorPerspective,height-foot.y);
+   const bodyHeight=foot.bodyHeight*scale,bodyRadius=foot.radius*scale;
+   ctx.fillRect(foot.x-bodyRadius*.75,foot.y-bodyHeight*.77,bodyRadius*1.5,bodyHeight*.77);
+   ctx.strokeRect(foot.x-bodyRadius*.75,foot.y-bodyHeight*.77,bodyRadius*1.5,bodyHeight*.77);
+   ctx.beginPath();ctx.arc(foot.x,foot.y-bodyHeight*.83,bodyRadius,0,Math.PI*2);ctx.fill();ctx.stroke();
    ctx.beginPath();ctx.arc(foot.x,foot.y,foot.radius,0,Math.PI*2);ctx.strokeStyle='#81e8ff';ctx.stroke();
    for(const {image,depth,opacity} of front)drawSlice(image,depth.front,opacity);
   }else{
@@ -487,7 +528,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   drag=null;if(areaDrag||moveArea){mapAreaCancel();refresh();}
  },{signal:local});
  async function persist(){
-  const result=backgroundPlacementResult(draft,mapAreas);
+  const result=backgroundPlacementResult(draft,mapAreas,actorPerspective);
   if(!result||!complete()||!save||busy)return;
   busy=true;status.textContent='배치 메타 저장 요청을 접수하는 중…';refresh();
   try{
@@ -515,6 +556,9 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
     local.throwIfAborted();throw Error('BACKGROUND_PLACEMENT_DECODE');
    }
    draft=backgroundPlacementDraft(pieces,set.placement?.content);
+   const savedPerspective=set.placement?.content?.actorPerspective;
+   if(validateBackgroundActorPerspective(savedPerspective))actorPerspective=structuredClone(savedPerspective);
+   syncPerspective();
    const savedAreas=set.placement?.content?.collisionOverrides;
    if(validBackgroundCollisionOverrides(savedAreas))mapAreas=structuredClone(savedAreas);
    chosen=draft.find(s=>!s.placed)?.id??draft[0]?.id;

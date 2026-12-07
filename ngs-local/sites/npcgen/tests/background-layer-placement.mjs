@@ -292,3 +292,22 @@ test('front prop smoothly fades and reverses from its current opacity without sn
  for(let i=0;i<6;i++)advance(1,.05);
  assert.deepEqual(advance(1),{value:1,active:false});
 });
+
+test('actor perspective saves two independent height/scale pairs and changes scale by height alone',async()=>{
+ const {validateBackgroundActorPerspective,backgroundActorPerspectiveScale}=await import('../build/background-layer-placement-contract.mjs');
+ const perspective={start:{height:100,scale:100},end:{height:900,scale:50}};
+ const draft=backgroundPlacementResult(placed,{clearances:[{x:0,y:0,width:1,height:1}],extra:[]},perspective);
+ assert.deepEqual(draft.actorPerspective,perspective);
+ assert.equal(validFileUpdate({...payload,content:draft}),true);
+ assert.equal(backgroundActorPerspectiveScale(perspective,0),1);
+ assert.equal(backgroundActorPerspectiveScale(perspective,500),.75);
+ assert.equal(backgroundActorPerspectiveScale(perspective,1440),.5);
+ assert.equal(backgroundActorPerspectiveScale({start:perspective.end,end:perspective.start},500),.75);
+ assert.equal(backgroundActorPerspectiveScale(undefined,500),1);
+ for(const bad of [{...perspective,end:{height:100,scale:50}},{...perspective,end:{height:900,scale:0}},
+  {...perspective,end:{height:1441,scale:50}},{...perspective,end:{height:900,scale:50,x:10}}]){
+  assert.equal(validateBackgroundActorPerspective(bad),false);
+  assert.equal(validFileUpdate({...payload,content:{...draft,actorPerspective:bad}}),false);
+ }
+ assert.ok(!Object.hasOwn(backgroundPlacementResult(placed),'actorPerspective'));
+});

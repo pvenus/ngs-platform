@@ -78,8 +78,20 @@ export function backgroundMapExtraHitsFoot(overrides,foot){
   return footOverlapsCollisionPoly(foot,poly)&&subtractCollisionPolygons(poly,holes).some(part=>footOverlapsCollisionPoly(foot,part));
  });
 }
+export function validateBackgroundActorPerspective(v){
+ return exact(v,['start','end'])&&['start','end'].every(k=>exact(v[k],['height','scale'])&&
+  Number.isInteger(v[k].height)&&v[k].height>=0&&v[k].height<=1440&&
+  Number.isInteger(v[k].scale)&&v[k].scale>=1&&v[k].scale<=400)&&v.start.height!==v.end.height;
+}
+export function backgroundActorPerspectiveScale(v,height){
+ if(!validateBackgroundActorPerspective(v)||!Number.isFinite(height))return 1;
+ const t=Math.min(1,Math.max(0,(height-v.start.height)/(v.end.height-v.start.height)));
+ return (v.start.scale+(v.end.scale-v.start.scale)*t)/100;
+}
 export function validateBackgroundPlacement(v){
- return (exact(v,['canvas','assets'])||exact(v,['canvas','assets','collisionOverrides'])&&validBackgroundCollisionOverrides(v.collisionOverrides))&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
+ const areas=v?.collisionOverrides!==undefined,perspective=v?.actorPerspective!==undefined;
+ return exact(v,['canvas','assets',...(areas?['collisionOverrides']:[]),...(perspective?['actorPerspective']:[])])&&
+  (!areas||validBackgroundCollisionOverrides(v.collisionOverrides))&&(!perspective||validateBackgroundActorPerspective(v.actorPerspective))&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
   Array.isArray(v.assets)&&v.assets.length===backgroundPlacementIds.length&&
   v.assets.every((a,i)=>validAssetFields(a)&&a.id===backgroundPlacementIds[i]&&
    backgroundPlacementBundleId(a.sourceBundleId)&&pin(a.sha256)&&
