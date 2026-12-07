@@ -1,4 +1,5 @@
-import {cropBackgroundPropSheetPng} from './prop-package-contract.mjs';
+import {cropPropPng} from './prop-package-contract.mjs';
+import {backgroundPropSheetCuts} from './background-prop-sheet-cuts.mjs';
 import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAssets} from './background-layer-comparison-ui.mjs';
 import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
@@ -240,7 +241,7 @@ function appendPropSheetDownloads(owner,url,signal){
   try{
    const response=await fetch(url,{signal});
    if(!response.ok)throw Error('BACKGROUND_PROP_SHEET_DOWNLOAD_FAILED');
-   const parts=await cropBackgroundPropSheetPng(new Uint8Array(await response.arrayBuffer()));
+   const parts=await cropPropPng(new Uint8Array(await response.arrayBuffer()),backgroundPropSheetCuts);
    signal.throwIfAborted();
    for(const [i,{id,png}] of parts.entries()){
     const href=URL.createObjectURL(png);

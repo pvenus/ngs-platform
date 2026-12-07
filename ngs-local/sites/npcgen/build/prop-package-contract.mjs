@@ -1,4 +1,3 @@
-import {backgroundPropSheetCuts} from './background-prop-sheet-cuts.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {validPropScalePercent} from './prop-workspace-contract.mjs';
 /** Browser/Node portable shared v1 contract. Storage and renderer are injected authority ports. */
@@ -289,7 +288,7 @@ function packedChunk(type,bytes){
  out.set(bytes,8);view.setUint32(out.length-4,crc(out,4,out.length-4));
  return out;
 }
-export async function cropBackgroundPropSheetPng(input){
+export async function cropPropPng(input,cut){
  insist(input instanceof Uint8Array&&input.length>=57&&input.length<=16*1024*1024,'BACKGROUND_PROP_SHEET_SHAPE_INVALID');
  const header=new DataView(input.buffer,input.byteOffset,input.byteLength);
  const width=header.getUint32(16),height=header.getUint32(20);
@@ -300,7 +299,7 @@ export async function cropBackgroundPropSheetPng(input){
   rgba.set(row,y*width*4);
   for(let x=0;x<width;x++)alpha[y*width+x]=row[x*4+3];
  });
- return Promise.all(backgroundPropSheetCuts(width,height,alpha).map(async part=>{
+ return Promise.all(cut(width,height,alpha).map(async part=>{
   const rowBytes=part.width*4,raw=new Uint8Array((rowBytes+1)*part.height);
   for(let y=0;y<part.height;y++){
    const start=((part.y+y)*width+part.x)*4;

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateSync,inflateSync,crc32} from 'node:zlib';
-import {cropBackgroundPropSheetPng} from '../build/prop-package-contract.mjs';
+import {cropPropPng} from '../build/prop-package-contract.mjs';
+import {backgroundPropSheetCuts} from '../build/background-prop-sheet-cuts.mjs';
 const sig=Buffer.from('89504e470d0a1a0a','hex');
 const chunk=(name,bytes)=>{
  const b=Buffer.alloc(bytes.length+12);b.writeUInt32BE(bytes.length);b.write(name,4);bytes.copy(b,8);
@@ -14,7 +15,7 @@ test('sprite downloads retain exact RGB even in pixels with low alpha and retain
  const header=Buffer.alloc(13);header.writeUInt32BE(w);header.writeUInt32BE(h,4);header.set([8,6],8);
  const srgb=chunk('sRGB',Buffer.of(1));
  const input=Buffer.concat([sig,chunk('IHDR',header),srgb,chunk('IDAT',deflateSync(wire)),chunk('IEND',Buffer.alloc(0))]);
- const parts=await cropBackgroundPropSheetPng(input);
+ const parts=await cropPropPng(input,backgroundPropSheetCuts);
  assert.deepEqual(parts.map(p=>p.id),['scene-props','left-foreground-props','right-foreground-props']);
  for(const [i,{png}] of parts.entries()){
   const b=Buffer.from(await png.arrayBuffer()),[x,y,sw,sh]=boxes[i];
