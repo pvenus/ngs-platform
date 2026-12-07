@@ -929,7 +929,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    else{
     const pane=card('구역별 원근','map-perspective-card'),current=region(active);
     const pick=setOptions(regionIds(),active);pick.onchange=()=>{active=pick.value;render();};
-    pane.append(label('편집할 구역',pick),el('p','이미지 위의 가까운 점과 먼 점을 직접 드래그하거나 아래 X/Y에 입력하세요. 실루엣은 카메라 줌을 제외한 배경 대비 크기입니다. 좌우에서 같은 크기를 원하면 두 점의 X를 같게 두세요.','meta'));
+    pane.append(label('편집할 구역',pick),el('p','이미지 위의 가까운 점과 먼 점을 직접 드래그하거나 아래 X/Y에 입력하세요. 배경 대비 모드의 실루엣은 카메라 줌을 제외한 크기입니다. 좌우에서 같은 크기를 원하면 두 점의 X를 같게 두세요.','meta'));
     if(current){
      const base=publishedRegion(current.id);
      const compatible=base&&sameRegionArt(base,current);
@@ -942,12 +942,18 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
      }));
      else{
       const box=preview(pane,current);
+      if(!profile.actorScalePercent)pane.append(button('프레임 1:1 기준 사용',()=>{
+       if(locked)return;
+       current.perspective={...current.perspective,actorScalePercent:{near:100,far:Math.max(1,Math.min(400,Math.round(100*profile.far.actorHeight/profile.near.actorHeight)))}};
+       changed();
+      }));
+      else pane.append(el('p','최종 프레임 1:1 크기가 100%입니다. 4배 시트의 확대·축소 없는 상태를 기준으로 합니다. 실제 캐릭터 크기는 조립 플레이에서 확인하세요.','meta'));
       for(const k of ['near','far']){
        const caption=k==='near'?'가까운 점':'먼 점', inputs={};
        const block=el('fieldset');block.append(el('legend',caption+' · 좌표 (0–1000)'));
        const readPoint=()=>current.perspective[k].point;
        const handle=box?button(caption,()=>{},'map-depth-anchor'):null;
-       const avatar=box?el('span',undefined,'map-depth-avatar'):null;
+       const avatar=box&&!profile.actorScalePercent?el('span',undefined,'map-depth-avatar'):null;
        const paintHeight=value=>{if(avatar)avatar.style.height=value/10+'%';};
        if(avatar){
         avatar.dataset.depthAnchor=k;avatar.setAttribute('aria-hidden','true');
@@ -983,7 +989,19 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
         inputs[key]=n;block.append(label(key.toUpperCase(),n));
        }
        paint(readPoint());
-       for(const [field,fieldCaption,lo,hi] of [['actorHeight','캐릭터 높이 (% / 이미지 높이)',10,650],['viewWidth','보이는 폭 (% / 이미지 너비)',200,1000]]){
+       if(profile.actorScalePercent){
+        const size=el('input');size.type='number';size.min='1';size.max='400';size.step='1';size.disabled=locked;size.value=String(profile.actorScalePercent[k]);
+        size.setAttribute('aria-label',caption+' 캐릭터 크기 (%)');
+        size.onchange=()=>{
+         if(locked)return;
+         const value=size.valueAsNumber,prior=current.perspective;
+         const candidate={...prior,actorScalePercent:{...prior.actorScalePercent,[k]:value}};
+         if(!validMapPerspective(candidate)){size.value=String(prior.actorScalePercent[k]);return;}
+         current.perspective=candidate;changed(false);
+        };
+        block.append(label('캐릭터 크기 (% / 최종 프레임)',size));
+       }
+       for(const [field,fieldCaption,lo,hi] of [['actorHeight',profile.actorScalePercent?'이동·카메라 깊이 (% / 이미지 높이)':'캐릭터 높이 (% / 이미지 높이)',10,650],['viewWidth','보이는 폭 (% / 이미지 너비)',200,1000]]){
         const n=el('input');n.type='number';n.min=String(lo/10);n.max=String(hi/10);n.step='0.1';n.disabled=locked;n.value=String(profile[k][field]/10);
         n.setAttribute('aria-label',caption+' '+fieldCaption);
         const valueOf=()=>Math.round(n.valueAsNumber*10);

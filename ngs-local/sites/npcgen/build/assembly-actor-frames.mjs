@@ -92,6 +92,7 @@ export function mountAssemblyActorFrames(marker,{player,signal,requestFrame,canc
    const size=assemblyFrameScale(painted?.naturalWidth,painted?.naturalHeight,player.displayScalePercent);
    if(size){
     marker.style.setProperty('--actor-canvas-height',size.height);
+    marker.style.setProperty('--actor-native-frame-height',assemblyFrameScale(painted.naturalWidth,painted.naturalHeight).height);
     marker.style.setProperty('--actor-canvas-aspect',size.aspect);
    }
    shown=url;marker.dataset.animationReady='true';
