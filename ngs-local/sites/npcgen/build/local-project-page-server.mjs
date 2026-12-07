@@ -469,7 +469,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
       actorTypes.includes(command.requestType)?[activeActor,'ACTOR_WORKFLOW_UNAVAILABLE']:[fileUpdateReady,'FILE_UPDATE_WORKFLOW_UNAVAILABLE'];
      if(!await family[0]())throw failure(family[1],404);
      await admitWorkspaceMapAssembly({command,puzzleProofReady:true,read:async(path,query)=>
-      (path===assemblyPath?await assemblyWorkspaceRead({query,openProject,authorize:()=>{}}):await readWorkspace(path,query,()=>{})).json});
+      (path===assemblyPath?await assemblyWorkspaceRead({query,openProject,authorize:()=>{}}):path==='/api/background-layers'?await backgroundLayerWorkspaceRead({query,openProject,authorize:()=>{}}):await readWorkspace(path,query,()=>{})).json});
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
     if(command.requestType===fileDeleteType){

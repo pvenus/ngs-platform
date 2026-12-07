@@ -14,7 +14,14 @@ export const groundPropPublishedSpec=v=>v?.depthGroup||v?.decomposition||v?.aspe
   v?.skippedLayers?.['whole-props']==='no_props'&&Object.keys(v.skippedLayers).length===1&&hasOrderedLayerMembers(v.layers,groundPropSlots.slice(0,2))?groundPropSlots.slice(0,2):null);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
 export const detailPropSheetGroup='detail-prop-sheet';
-const propSheetSlots=Object.freeze([Object.freeze({id:'prop-sheet',role:'near',label:'프랍 스프라이트 시트'})]);
+const propSheetSlot=Object.freeze({id:'prop-sheet',role:'near',label:'프랍 스프라이트 시트'});
+export const detailPropSheetSlots=Object.freeze([
+ Object.freeze({id:'sky',role:'far',label:'하늘'}),
+ Object.freeze({id:'distant-scenery',role:'middle',label:'하늘 외 원경'}),
+ propSheetSlot,
+]);
+const publishedSheetOnly=Object.freeze([propSheetSlot]);
+export const backgroundPublishedSplitSpec=row=>row?.depthGroup===detailPropSheetGroup&&hasOrderedLayerMembers(row.layers,publishedSheetOnly)?publishedSheetOnly:splitSpec(row?.depthGroup);
 export const isPropSheetSource=row=>groundPropPublishedSpec(row)?.length===3&&validLayerPin(ownLayerPin(row));
 export const detailDepthGroup='detail-middle-three';
 const legacyDetailDepthGroup='detail-three';
@@ -33,7 +40,7 @@ export const splitSixLayers=Object.freeze([
 export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object.freeze({id:'near-backdrop',role:'middle',label:'가까운 배경',source:'middle',band:'far',depth:.28}),...splitSixLayers.slice(2)]);
 export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
-export const splitSpec=group=>group===detailPropSheetGroup?propSheetSlots:group===regenerationGroup?regenerationLayers:group===detailDepthGroup?detailMiddleLayers:group===detailEightResultGroup?detailEightLayers:[splitSixGroup,legacyDetailDepthGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
+export const splitSpec=group=>group===detailPropSheetGroup?detailPropSheetSlots:group===regenerationGroup?regenerationLayers:group===detailDepthGroup?detailMiddleLayers:group===detailEightResultGroup?detailEightLayers:[splitSixGroup,legacyDetailDepthGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
 const legacyFreshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
 const propsFirstFreshLayerSlots=Object.freeze([...legacyFreshLayerSlots.slice(0,6),legacyFreshLayerSlots[7],legacyFreshLayerSlots[6],...legacyFreshLayerSlots.slice(8)]);
 const middleBackground=Object.freeze({id:'middle-background',role:'middle',label:'중경 자연 배경',source:'middle'});

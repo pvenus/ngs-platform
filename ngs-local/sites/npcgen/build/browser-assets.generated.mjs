@@ -96,6 +96,16 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/background-layer-placement-contract.mjs",
+  "background-layer-placement-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/background-layer-placement-ui.mjs",
+  "background-layer-placement-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/background-layer-request-contract.mjs",
   "background-layer-request-contract.mjs",
   "text/javascript; charset=utf-8"

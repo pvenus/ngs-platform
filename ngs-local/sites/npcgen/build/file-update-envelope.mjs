@@ -1,3 +1,4 @@
+import {backgroundPlacementRoot,backgroundPlacementBundleId,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {validCinematicTransitions} from "./assembly-contract.mjs";
 import {titleUpdateRoot,officialTitleId,validTitleMeta} from './title-contract.mjs';
 import {puzzleList,validStoryFlow,validAssemblyBgm,validAssemblyOutro,validAssemblyTrailLinks,validAssemblySceneStateLinks} from './assembly-contract.mjs';
@@ -24,6 +25,10 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 
 // Adapters own content validation. Never accept arbitrary filesystem paths or partial patches.
 const targets=Object.freeze({
+ [backgroundPlacementRoot]:{
+  id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
+  ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placements/'+revision+'.json',
+ },
  [spriteUpdateRoot]:{id:id=>spriteTargetId(id)||spriteSequenceTargetId(id),content:(content,id)=>spriteSequenceTargetId(id)?spriteSequenceContent(content):spriteUpdateContent(content),ref:id=>'binari/npcs/'+id},
  [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/ui/titles/'+id+'/revisions/'+revision+'.json'},
  [assemblyUpdateRoot]:{

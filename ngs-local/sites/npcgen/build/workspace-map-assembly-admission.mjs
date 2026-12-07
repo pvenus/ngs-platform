@@ -1,3 +1,4 @@
+import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
 import {titleType,titleUpdateRoot,validTitleGenerate} from './title-contract.mjs';
@@ -43,6 +44,16 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  // using the hosted replica as authority would reject a valid retry after sync.
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
+ if(type===fileUpdateType&&p.target.root===backgroundPlacementRoot){
+  query.set('placementBundleId',p.target.path);
+  const {set,placement}=await read('/api/background-layers',query);
+  const pin=backgroundPlacementPin({...set,placement});
+  need(pin.revision===p.expected.revision&&pin.officialRequestId===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+  const byId=new Map(set.assets.map(a=>[a.id,a.sha256]));
+  need(p.content.assets.every(a=>a.id==='whole-ground'?a.sourceBundleId===set.reference?.bundleId:
+    a.sourceBundleId===set.id&&a.sha256===byId.get(a.crop?'prop-sheet':a.id)),409,'BACKGROUND_PLACEMENT_ASSET_CHANGED');
+  return;
+ }
  if(storyTypes.includes(type)){
   if(type!==storyTypes[0]){
    query.set('item',p.storyId);

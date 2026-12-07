@@ -1,7 +1,11 @@
+import {drawSavedBackgroundPlacement,openBackgroundPlacementDialog} from './background-layer-placement-ui.mjs';
+import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
+import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
+import {mapCanonical} from './map-contract.mjs';
 import {cropPropPng} from './prop-package-contract.mjs';
 import {backgroundPropSheetCuts} from './background-prop-sheet-cuts.mjs';
 import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
@@ -24,7 +28,7 @@ export function backgroundLayerFigureLabel(row,asset){
  const whole=groundPropPublishedSpec(row)?.find(x=>x.id===asset.id);if(whole)return whole.label;
  if(['far','middle','near'].includes(asset.id)&&asset.role===asset.id)return roleLabel[asset.role];
  if(asset.referenceOnly)return '원경 원본 · 참조 전용 (합성 제외)';
- const spec=row.previewAssets?freshFinalLayers:splitSpec(row.depthGroup);
+ const spec=row.previewAssets?freshFinalLayers:backgroundPublishedSplitSpec(row);
  if(spec){
   if(asset.role==='original')return '비교용 메인 원본';
   const slot=spec.find(x=>x.id===asset.id);
@@ -109,10 +113,13 @@ const detailSource=row=>isSplitSixSource(row)||isPropSheetSource(row);
 export function splitDetailPayload(projectId,source,notes,name){
  if(isPropSheetSource(source))return {schemaVersion:schema,projectId,
   title:name?.trim()||titleWithSuffix(source.title,' · 프랍 시트'),
-  scene:'통프랍을 위치별 스프라이트 시트로 분리합니다. 원경은 기존 결과를 사용하고 땅은 처리하지 않습니다.',
+  scene:'원경은 하늘과 하늘 외 풍경 2장, 통프랍은 위치별 스프라이트 시트 1장으로 분리합니다. 땅은 기존 결과를 사용합니다.',
   depthGroup:detailPropSheetGroup,reference:ownLayerPin(source),
-  layers:[{id:'prop-sheet',role:'near',direction:'원본에서 같은 위치에 속하는 통 덩어리로 분리합니다. 예: 집·담장과 좌측 언덕 / 좌우 돌과 주변 식생. 원본 채도·색상·명암 유지.'+
-   (normalizedNote(notes['prop-sheet'])?' / '+normalizedNote(notes['prop-sheet']).slice(0,500):'')}]};
+  layers:detailPropSheetSlots.map(({id,role})=>({id,role,direction:({
+    sky:'원경에서 하늘만 분리합니다. 산과 원경 지형에 가려지는 뒤까지 하늘의 색과 빛을 자연스럽게 잇습니다.',
+    'distant-scenery':'하늘을 뺀 원경 전체를 분리합니다. 산과 능선 등 원본의 원경 구도와 채도, 명암을 그대로 유지하고 하늘은 투명하게 둡니다.',
+    'prop-sheet':'원본에서 같은 위치에 속하는 통 덩어리로 분리합니다. 예: 집·담장과 좌측 언덕 / 좌우 돌과 주변 식생. 원본 채도·색상·명암 유지.',
+   })[id]+(id==='prop-sheet'&&normalizedNote(notes[id])?' / '+normalizedNote(notes[id]).slice(0,500):'')}))};
  return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 상세 레이어'),
   scene:'기준 세트의 원경·중경·근경을 분리합니다. 중경과 근경은 자연 배경, 건축물, 길을 각각 생성합니다.',
   depthGroup:detailDepthGroup,reference:ownLayerPin(source),
@@ -168,7 +175,7 @@ function depthRequestForm(owner,{projectId,source,choices,representative,submit,
    if(!base){
     const input=make('textarea');input.maxLength=500;input.rows=3;inputs['prop-sheet']=input;
     const propField=field('프랍 시트 요청 사항',input);
-    const desc=make('p','원경은 기존 산·하늘 그대로 사용합니다. 땅은 작업하지 않습니다. 시트 생성 뒤 개별 PNG를 내려받을 수 있습니다.','meta');
+    const desc=make('p','원경은 하늘·나머지 원경 2장으로 분리합니다. 땅은 원래 파일을 쓰며, 시트는 개별 PNG로 내려받을 수 있습니다.','meta');
     form.append(desc,propField);
     const changeMode=()=>{
      const sheet=isPropSheetSource(sources.get(reference.value));
@@ -360,14 +367,70 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    }
    const plates=baseDepthAssets(entry.set);
    if(entry.set.depthGroup===detailPropSheetGroup){
-    const sheet=entry.set.assets.find(x=>x.id==='prop-sheet');
-    if(sheet){
-     figure(viewer,entry.set,sheet);
-     appendPropSheetDownloads(viewer,assetUrl(sheet.sha256),childSignal);
-    }
     const reference=rows.find(candidate=>boundLayer(entry.set,candidate));
-    const far=reference?.assets?.find(x=>x.id==='far');
-    if(far)figure(viewer,reference,far);
+    const sheet=entry.set.assets.find(x=>x.id==='prop-sheet');
+    const files=make('details');files.append(make('summary','분리된 원본과 개별 PNG 다운로드'));
+    if(sheet){
+     figure(files,entry.set,sheet);
+     appendPropSheetDownloads(files,assetUrl(sheet.sha256),childSignal);
+    }
+    for(const id of ['sky','distant-scenery']){
+     const layer=entry.set.assets.find(x=>x.id===id);
+     if(layer)figure(files,entry.set,layer);
+    }
+    const ground=reference?.assets?.find(x=>x.id==='whole-ground');
+    if(ground)figure(files,reference,ground);
+    if(!entry.set.assets.some(x=>x.id==='sky')){
+     const far=reference?.assets?.find(x=>x.id==='far');if(far)figure(files,reference,far);
+    }
+    if(sheet&&reference){
+     const placementUrl=listUrl+'&'+new URLSearchParams({placementBundleId:entry.set.id});
+     const status=make('p','저장된 배치 메타 확인 중…','meta');status.setAttribute('role','status');
+     const stage=make('div',null,'background-placement-stage'),canvas=make('canvas');
+     canvas.setAttribute('aria-label','저장된 최종 배경 배치');stage.append(canvas);stage.hidden=true;
+     const paint=async result=>{
+      if(childSignal.aborted)return;
+      if(!result?.placement){stage.hidden=true;status.textContent='저장된 배치가 없습니다. 조립·배치 편집에서 첫 배치를 만들 수 있습니다.';return;}
+      try{
+       const ready=await drawSavedBackgroundPlacement({canvas,set:{...result.set,placement:result.placement},source:reference,assetUrl,signal:childSignal});
+       if(childSignal.aborted)return;
+       stage.hidden=!ready;
+       status.textContent=ready?'저장된 배치 · 리비전 '+result.placement.revision:'저장된 배치는 있지만 원본 이미지를 열 수 없습니다.';
+      }catch{if(!childSignal.aborted)status.textContent='저장된 배치의 원본 이미지를 열 수 없습니다.';}
+     };
+     const open=action('조립 · 배치 편집',async()=>{
+      open.disabled=true;
+      try{
+       const saved=await request(placementUrl,{signal:childSignal});
+       childSignal.throwIfAborted();
+       if(saved?.set?.id!==entry.set.id)throw Error('BACKGROUND_PLACEMENT_NOT_CURRENT');
+       let current=backgroundPlacementPin({...saved.set,placement:saved.placement});
+       const enqueue=submit?queue(submit,fileUpdateType):null;
+       openBackgroundPlacementDialog({set:{...saved.set,placement:saved.placement},source:reference,assetUrl,signal:childSignal,
+        save:enqueue?async(content,modalSignal)=>{
+         const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:backgroundPlacementRoot,path:saved.set.id,kind:'metadata'},expected:current,content};
+         if(!validFileUpdate(payload))throw Error('BACKGROUND_PLACEMENT_INVALID');
+         await enqueue(payload);
+         return {confirmed:false,waitForPublication:async()=>{
+          for(let i=0;i<16&&!modalSignal.aborted;i++){
+           const back=await request(placementUrl,{signal:modalSignal});
+           if(back.placement?.revision>current.revision){
+            if(mapCanonical(back.placement.content)!==mapCanonical(content))throw Error('BACKGROUND_PLACEMENT_REVISION_CONFLICT');
+            current=backgroundPlacementPin({...back.set,placement:back.placement});
+            void paint(back);return true;
+           }
+           await new Promise(resolve=>setTimeout(resolve,1000));
+          }
+          return false;
+         }};
+        }:undefined});
+      }catch{if(!childSignal.aborted)status.textContent='배치 메타를 불러오지 못했습니다.';}
+      finally{if(!childSignal.aborted)open.disabled=false;}
+     },childSignal);
+     viewer.append(open,status,stage);
+     void request(placementUrl,{signal:childSignal}).then(paint,()=>{if(!childSignal.aborted)status.textContent='저장된 배치 메타를 확인하지 못했습니다.';});
+    }
+    viewer.append(files);
    }else if(plates&&base){
     appendBackgroundImageReview({owner:viewer,set:entry.set,signal:childSignal,assetUrl,includeOriginal:false});
    }else{

@@ -308,7 +308,7 @@ export async function cropPropPng(input,cut){
   const h=Uint8Array.of(0,0,0,0,0,0,0,0,8,6,0,0,0),view=new DataView(h.buffer);
   view.setUint32(0,part.width);view.setUint32(4,part.height);
   const compressed=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-  return {id:part.id,png:new Blob([Uint8Array.from(signature),packedChunk('IHDR',h),...color,
+  return {id:part.id,rect:{x:part.x,y:part.y,width:part.width,height:part.height},png:new Blob([Uint8Array.from(signature),packedChunk('IHDR',h),...color,
    packedChunk('IDAT',compressed),packedChunk('IEND',new Uint8Array())],{type:'image/png'})};
  }));
 }

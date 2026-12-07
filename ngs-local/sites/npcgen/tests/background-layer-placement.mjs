@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createHash} from 'node:crypto';
+import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
+ isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead} from '../build/background-layer-placement-contract.mjs';
+import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
+import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
+import {backgroundLayerWorkspaceRead} from '../build/background-layer-workspace-read.mjs';
+import {fileUpdateRef,validFileUpdate} from '../build/file-update-envelope.mjs';
+const hash=x=>x.repeat(64);
+const bundle=x=>'background.layers.'+hash(x),request=x=>'request.official.'+hash(x);
+const assets=[{id:'original',role:'original',sha256:hash('a'),bytes:57},{id:'sky',role:'far',sha256:hash('b'),bytes:57},
+ {id:'distant-scenery',role:'middle',sha256:hash('c'),bytes:57},{id:'prop-sheet',role:'near',sha256:hash('d'),bytes:57}];
+const set={id:bundle('1'),title:'폐가 상세',scene:'폐가 앞',revision:1,publishedAt:1,officialRequestId:request('1'),depthGroup:'detail-prop-sheet',
+ reference:{bundleId:bundle('2'),officialRequestId:request('2'),sha256:hash('a')},
+ layers:assets.slice(1).map(({id,role})=>({id,role,direction:'분리'})),assets};
+const pieces=backgroundPlacementIds.map((id,i)=>({id,sourceBundleId:id==='whole-ground'?bundle('2'):set.id,
+ sha256:i===2?hash('e'):i>2?hash('d'):assets[i+1].sha256,needsPlacement:isBackgroundPlacementProp(id),
+ crop:i>2?{x:i*32,y:600,width:20,height:40}:null}));
+const placed=backgroundPlacementDraft(pieces).map((a,i)=>({...a,placed:true,x:i*11,y:i*7}));
+const content=backgroundPlacementResult(placed);
+const head={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:set.id,revision:2,officialRequestId:request('3'),updatedAt:2,content,
+ source:{bundleId:set.id,revision:1,officialRequestId:set.officialRequestId,sha256:createHash('sha256').update(JSON.stringify(set)).digest('hex')}};
+const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:backgroundPlacementRoot,path:set.id,kind:'metadata'},
+ expected:backgroundPlacementPin(set),content};
+test('the editor does not auto-place props and saved placement reconstructs addresses and transforms',()=>{
+ const d=backgroundPlacementDraft(pieces);
+ assert.deepEqual(d.map(p=>p.placed),[true,true,true,false,false,false]);
+ assert.equal(backgroundPlacementResult(d),null);
+ assert.equal(backgroundPlacementResult(d.map(p=>({...p,visible:p.placed}))).assets.length,6);
+ assert.deepEqual(content.canvas,backgroundPlacementCanvas);
+ assert.deepEqual(backgroundPlacementResult(backgroundPlacementDraft(pieces,content)),content);
+ assert.equal(backgroundPlacementDraft(pieces.map(p=>p.id===pieces[3].id?{...p,sha256:hash('f')}:p),content)[3].placed,false);
+ assert.deepEqual(backgroundPlacementPoint({left:100,top:50,width:640,height:360},260,140),{x:640,y:360});
+ assert.equal(validateBackgroundPlacement({...content,assets:content.assets.toReversed()}),false);
+ assert.equal(validateBackgroundPlacement({...content,assets:content.assets.map((p,i)=>i===3?{...p,crop:{...p.crop,width:3000}}:p)}),false);
+});
+test('official file.update targets the immutable placement revision and rejects stale or foreign sources',async()=>{
+ assert.equal(validFileUpdate(payload),true);
+ const command={requestType:'file.update',payload};
+ const read=async(path,query)=>{
+  assert.equal(path,'/api/background-layers');assert.equal(query.get('placementBundleId'),set.id);return {set,placement:null};
+ };
+ assert.equal(fileUpdateRef(payload),'binari/cinematics/background-layer-sets/'+set.id+'/placements/2.json');
+ await admitWorkspaceMapAssembly({command,read});
+ await assert.rejects(admitWorkspaceMapAssembly({command,read:async()=>({set,placement:head})}),/REVISION_CONFLICT/);
+ const other=structuredClone(command);other.payload.content.assets[3].sha256=hash('f');
+ await assert.rejects(admitWorkspaceMapAssembly({command:other,read}),/ASSET_CHANGED/);
+});
+test('placement HEAD is read only for its authorized detail result, verifying the published source hash',async()=>{
+ const projectBytes=new Map();
+ const put=(path,data)=>projectBytes.set(path,Buffer.from(JSON.stringify(data)));
+ const prefix='cinematics/background-layer-sets';
+ put(prefix+'/meta/content.json',{schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[set.id],entries:{[set.id]:{sha256:head.source.sha256}}});
+ put(prefix+'/'+set.id+'/source.json',set);
+ put(prefix+'/'+set.id+'/placement.json',head);
+ const call=(query)=>backgroundLayerWorkspaceRead({query:new URLSearchParams(query),openProject:async()=>({readBytes:async p=>projectBytes.get(p)??null}),authorize:id=>assert.equal(id,'binari')});
+ const value=await call({projectId:'binari',placementBundleId:set.id});
+ assert.equal(validBackgroundPlacementHead(value.json.placement,set),true);
+ assert.deepEqual(value.json.placement.content,content);
+ assert.deepEqual((await call({projectId:'binari'})).json.sets,[set]);
+ put(prefix+'/'+set.id+'/placement.json',{...head,source:{...head.source,sha256:hash('f')}});
+ await assert.rejects(call({projectId:'binari',placementBundleId:set.id}),/REPLICA_UNAVAILABLE/);
+});
