@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
- isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundPropPerspectiveScale,backgroundFarParallax,backgroundFarParallaxRect} from '../build/background-layer-placement-contract.mjs';
+ isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundPropPerspectiveScale,backgroundFarParallax,backgroundFarParallaxRect} from '../build/background-layer-placement-contract.mjs';
 import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {backgroundLayerWorkspaceRead} from '../build/background-layer-workspace-read.mjs';
@@ -79,6 +79,13 @@ test('web and Unity use one draw plan, including QHD crop, order, visibility and
  assert.equal(backgroundPlacementRenderPlan(set,edited),null);
 });
 
+test('a prop front slice covers the actor only when its feet are strictly above the start line',()=>{
+ const depth={startY:800,endY:715};
+ assert.equal(backgroundPropDrawsInFront(depth,810),false);
+ assert.equal(backgroundPropDrawsInFront(depth,800),false);
+ assert.equal(backgroundPropDrawsInFront(depth,799),true);
+ assert.equal(backgroundPropDrawsInFront(depth,714),true);
+});
 test('optional two-height settings split one PNG, constrain foot collision and fade only the front from above',()=>{
  const sprite={id:'scene-props',x:100,y:100,scale:150,visible:true,heightBand:{start:10,end:30}};
  const mask={width:40,height:40,alpha:new Uint8Array(40*40)};

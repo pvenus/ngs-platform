@@ -12,7 +12,10 @@ namespace Vinus.Binari.BackgroundPlacement
         [SerializeField] Rect[] collisionRects, frontRects;
         [SerializeField] Transform actorFoot;
         [SerializeField] Collider2D actorBody;
-        bool faded;
+        SpriteRenderer actorSprite;
+        SpriteRenderer back;
+        int frontOrder, frontLayer;
+        bool faded, sortCaptured;
         public event Action<Collision2D> ActorCollisionEntered;
         public CustomCollider2D CollisionShape => GetComponent<CustomCollider2D>();
         public float StartHeight => startHeight;
@@ -29,7 +32,40 @@ namespace Vinus.Binari.BackgroundPlacement
             ApplyCollider();
         }
 
-        void Awake() => ApplyCollider();
+        void Awake()
+        {
+            CaptureSort();
+            ApplyCollider();
+        }
+
+        void CaptureSort()
+        {
+            if (front == null || sortCaptured) return;
+            frontOrder = front.sortingOrder;
+            frontLayer = front.sortingLayerID;
+            foreach (var renderer in GetComponentsInChildren<SpriteRenderer>(true))
+                if (renderer != front && renderer.gameObject.name.EndsWith("-back", StringComparison.Ordinal))
+                {
+                    back = renderer;
+                    break;
+                }
+            sortCaptured = true;
+        }
+
+        void UpdateSort(bool actorInFront)
+        {
+            if (front == null || !sortCaptured) return;
+            if (actorInFront && actorSprite != null)
+            {
+                front.sortingLayerID = actorSprite.sortingLayerID;
+                var beforeActor = Mathf.Max(short.MinValue, actorSprite.sortingOrder - 1);
+                front.sortingOrder = back != null && back.sortingLayerID == actorSprite.sortingLayerID
+                    ? Mathf.Min(back.sortingOrder, beforeActor) : beforeActor;
+                return;
+            }
+            front.sortingLayerID = frontLayer;
+            front.sortingOrder = frontOrder;
+        }
 
         void ApplyCollider()
         {
@@ -55,6 +91,10 @@ namespace Vinus.Binari.BackgroundPlacement
                 throw new ArgumentException("Supply both actor foot and body, or clear both.");
             actorFoot = foot;
             actorBody = body;
+            actorSprite = body != null ? body.GetComponent<SpriteRenderer>() : null;
+            if (actorSprite == null && foot != null) actorSprite = foot.GetComponentInChildren<SpriteRenderer>();
+            CaptureSort();
+            UpdateSort(foot != null && transform.InverseTransformPoint(foot.position).y <= startHeight);
             SetFaded(false);
         }
 
@@ -66,12 +106,18 @@ namespace Vinus.Binari.BackgroundPlacement
                 ActorCollisionEntered?.Invoke(contact);
         }
 
-        void OnDisable() => SetFaded(false);
+        void OnDisable()
+        {
+            UpdateSort(false);
+            SetFaded(false);
+        }
 
         void LateUpdate()
         {
-            if (front == null || frontRects == null || actorFoot == null || actorBody == null ||
-                !actorBody.isActiveAndEnabled || transform.InverseTransformPoint(actorFoot.position).y <= endHeight)
+            var tracked = actorFoot != null && actorBody != null && actorBody.isActiveAndEnabled;
+            var footHeight = tracked ? transform.InverseTransformPoint(actorFoot.position).y : float.NegativeInfinity;
+            UpdateSort(tracked && footHeight <= startHeight);
+            if (front == null || frontRects == null || !tracked || footHeight <= endHeight)
             {
                 SetFaded(false);
                 return;

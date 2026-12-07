@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -239,7 +239,9 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    const component=foot&&interactions.get(p.id),row=foot?visualRow(p,foot):p;
    if(component){
     const depth=row===p?component.depth:backgroundPropDepth(row,image.width,image.height);
-    drawSlice(image,depth.back);front.push({image,component,depth,row});
+    drawSlice(image,depth.back);
+    if(backgroundPropDrawsInFront(depth,foot.y))front.push({image,component,depth,row});
+    else drawSlice(image,depth.front);
    }else{
     const original=backgroundPlacementRect(row,image.width,image.height),far=backgroundFarParallax(row,image.width,image.height);
     const r=backgroundFarParallaxRect(far,original,foot?.x);

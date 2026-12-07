@@ -105,6 +105,9 @@ export function backgroundPlacementRenderPlan(set,head){
 
 // Heights are source PNG pixels measured upward from the sprite bottom.
 // Convert once to the web/Unity shared top-left layout coordinate system.
+export function backgroundPropDrawsInFront(depth,footY){
+ return !!depth&&Number.isFinite(footY)&&footY<depth.startY;
+}
 export function backgroundPropDepth(row,width,height){
  if(!validBackgroundPropHeightBand(row?.heightBand,height,width))return null;
  const scale=row.scale/100,cut=height-row.heightBand.start,end=height-row.heightBand.end;
