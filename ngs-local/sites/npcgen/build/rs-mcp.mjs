@@ -1,6 +1,6 @@
 import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,isGroundPropRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,isGroundPropRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,detailPropSheetGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
@@ -49,6 +49,7 @@ function validLocalBackgroundLayerRelay(local,requestType,payload){
  if(group===detailDepthGroup)return create&&payload.layers.length===7&&
   payload.layers[2]?.id==='middle-path'&&payload.layers[3]?.id==='middle-background'&&payload.layers[4]?.id==='middle-props'&&
   !Object.hasOwn(payload,'aspectRatio');
+ if(group===detailPropSheetGroup)return create;
  if(group===regenerationGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
  if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
  return Boolean(splitSpec(group)||payload.aspectRatio);

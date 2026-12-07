@@ -115,6 +115,20 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('background.layer.workflow',missingReference)).status,400);
  assert.equal((await post('background.layer.workflow',whole)).status,202);
  assert.deepEqual(queued[5].payload,whole);
+ const {splitDetailPayload}=await import('../build/background-layer-workspace-ui.mjs');
+ const wrongMode={...split,depthGroup:'detail-prop-sheet',layers:[{id:'prop-sheet',role:'near',direction:'프랍'}]};
+ assert.equal((await post('background.layer.workflow',wrongMode)).status,409);
+ const plateSet={...JSON.parse(source),layers:whole.layers,
+  assets:[JSON.parse(source).assets[0],...whole.layers.map(({id,role},i)=>({id,role,sha256:String(i+1).repeat(64),bytes:256}))]};
+ const bytes=Buffer.from(JSON.stringify(plateSet));
+ writeFileSync(join(canonicalRoot,originalPin.bundleId,'source.json'),bytes,{mode:0o600});
+ writeFileSync(join(canonicalRoot,'meta','content.json'),JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[originalPin.bundleId],
+  entries:{[originalPin.bundleId]:{sha256:await hashReplicaBytes(bytes)}}}),{mode:0o600});
+ const sheet=splitDetailPayload('binari',plateSet,{},'프랍 시트');
+ assert.equal(sheet.depthGroup,'detail-prop-sheet');
+ assert.deepEqual(sheet.layers.map(x=>x.id),['prop-sheet']);
+ assert.equal((await post('background.layer.workflow',sheet)).status,202);
+ assert.deepEqual(queued[6].payload,sheet);
 
 });
 

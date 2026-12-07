@@ -111,6 +111,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/background-prop-sheet-cuts.mjs",
+  "background-prop-sheet-cuts.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/browser-request-id.mjs",
   "browser-request-id.mjs",
   "text/javascript; charset=utf-8"

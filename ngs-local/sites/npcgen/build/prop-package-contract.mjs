@@ -1,3 +1,4 @@
+import {backgroundPropSheetCuts} from './background-prop-sheet-cuts.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {validPropScalePercent} from './prop-workspace-contract.mjs';
 /** Browser/Node portable shared v1 contract. Storage and renderer are injected authority ports. */
@@ -200,7 +201,7 @@ function crc(b,start,end){
  let c=0xffffffff;for(let i=start;i<end;i++)c=crcs[(c^b[i])&255]^(c>>>8);
  return (c^0xffffffff)>>>0;
 }
-function pngFrames(bytes,media){
+function pngFrames(bytes,media,colorChunks=null){
  const get=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const w=media.width,h=media.height,times=media.frameDurationsMs;
  const u32=i=>get.getUint32(i),u16=i=>get.getUint16(i);
@@ -239,7 +240,11 @@ function pngFrames(bytes,media){
    ended=true;
   }else{
    // Canonical worker outputs omit text/EXIF/old palette and model/sensitive metadata.
-   insist(!seenIdat&&['sRGB','gAMA','cHRM','pHYs'].includes(name),'PROP_PACKAGE_PNG_CHUNK');
+   const color=['sRGB','gAMA','cHRM','iCCP','cICP','sBIT'].includes(name);
+   if(colorChunks!==null){
+    insist(!['PLTE','tRNS'].includes(name)&&(name.charCodeAt(0)&32)!==0,'PROP_PACKAGE_PNG_CHUNK');
+    if(color&&!seenIdat)colorChunks.push(bytes.subarray(n,end));
+   }else insist(!seenIdat&&['sRGB','gAMA','cHRM','pHYs'].includes(name),'PROP_PACKAGE_PNG_CHUNK');
   }
   n=end;
  }
@@ -250,7 +255,7 @@ function paeth(a,b,c){
  const p=a+b-c,da=Math.abs(p-a),db=Math.abs(p-b),dc=Math.abs(p-c);
  return da<=db&&da<=dc?a:db<=dc?b:c;
 }
-async function verifyDecodedAlpha(parts,width,height,variant=false){
+async function verifyDecodedAlpha(parts,width,height,variant=false,readRow=null){
  const len=height*(1+width*4),data=new Uint8Array(len);
  const stream=new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'));
  const reader=stream.getReader();let total=0;
@@ -272,9 +277,41 @@ async function verifyDecodedAlpha(parts,width,height,variant=false){
    b[x]=(data[offset++]+d)&255;
    if((x&3)===3){if(b[x]>0)on++;else off++;}
   }
+  readRow?.(y,b);
   const swap=a;a=b;b=swap;
  }
  insist(on>0&&(variant||off>0),'PROP_PACKAGE_ALPHA_CONTENT');
+}
+function packedChunk(type,bytes){
+ const out=new Uint8Array(bytes.length+12),view=new DataView(out.buffer);
+ view.setUint32(0,bytes.length);
+ for(let i=0;i<4;i++)out[i+4]=type.charCodeAt(i);
+ out.set(bytes,8);view.setUint32(out.length-4,crc(out,4,out.length-4));
+ return out;
+}
+export async function cropBackgroundPropSheetPng(input){
+ insist(input instanceof Uint8Array&&input.length>=57&&input.length<=16*1024*1024,'BACKGROUND_PROP_SHEET_SHAPE_INVALID');
+ const header=new DataView(input.buffer,input.byteOffset,input.byteLength);
+ const width=header.getUint32(16),height=header.getUint32(20);
+ insist(width>=24&&height>=24&&width<=4096&&height<=4096&&width*height<=8388608,'BACKGROUND_PROP_SHEET_SHAPE_INVALID');
+ const color=[],[parts]=pngFrames(input,{width,height,bytes:input.length,frameDurationsMs:[]},color);
+ const alpha=new Uint8Array(width*height),rgba=new Uint8Array(width*height*4);
+ await verifyDecodedAlpha(parts,width,height,false,(y,row)=>{
+  rgba.set(row,y*width*4);
+  for(let x=0;x<width;x++)alpha[y*width+x]=row[x*4+3];
+ });
+ return Promise.all(backgroundPropSheetCuts(width,height,alpha).map(async part=>{
+  const rowBytes=part.width*4,raw=new Uint8Array((rowBytes+1)*part.height);
+  for(let y=0;y<part.height;y++){
+   const start=((part.y+y)*width+part.x)*4;
+   raw.set(rgba.subarray(start,start+rowBytes),y*(rowBytes+1)+1);
+  }
+  const h=Uint8Array.of(0,0,0,0,0,0,0,0,8,6,0,0,0),view=new DataView(h.buffer);
+  view.setUint32(0,part.width);view.setUint32(4,part.height);
+  const compressed=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  return {id:part.id,png:new Blob([Uint8Array.from(signature),packedChunk('IHDR',h),...color,
+   packedChunk('IDAT',compressed),packedChunk('IEND',new Uint8Array())],{type:'image/png'})};
+ }));
 }
 export async function verifyPropMedia(input,descriptor,{variant=false}={}){
  const media=parseMedia(descriptor,variant?'variant':'detail',descriptor?.mediaType==='image/apng'?'subtle':'still');

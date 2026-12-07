@@ -557,3 +557,19 @@ test('Local relay forwards the original-bound ground/prop request without changi
  assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
  assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
 });
+
+test('Local relay preserves the pinned prop sheet request and rejects an added ground task',async()=>{
+ const {detailPropSheetGroup,backgroundLayerCreateType,backgroundLayerCreateSchema}=await import('../build/background-layer-request-contract.mjs');
+ const reference={bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)};
+ const layers=[{id:'prop-sheet',role:'near',direction:'채도 유지'}];
+ const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'프랍 시트',scene:'위치별 통프랍',depthGroup:detailPropSheetGroup,reference,layers};
+ const entry={...makeQueue(),requestType:backgroundLayerCreateType,payload};
+ const invalid={...makeQueue(),requestType:backgroundLayerCreateType,payload:{...payload,layers:[...layers,{id:'whole-ground',role:'middle',direction:'땅'}]}};
+ const sent=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[entry,invalid]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);sent.push(args.payload);return receipt(entry);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(sent,[payload]);
+});

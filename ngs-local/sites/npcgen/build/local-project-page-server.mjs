@@ -1,7 +1,7 @@
 import {browserAssets} from './browser-assets.generated.mjs';
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,validLayerRequest,isSplitSixSource,ownLayerPin,isStagedDepthRequest,isGroundPropRequest,groundPropPublishedSpec,regenerationGroup,detailDepthGroup} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,validLayerRequest,isSplitSixSource,ownLayerPin,isStagedDepthRequest,isGroundPropRequest,groundPropPublishedSpec,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -438,17 +438,17 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(backgroundLayerTypes.includes(command.requestType)){
      const {payload}=command,group=payload.depthGroup;
      if(command.requestType!==backgroundLayerCreateType||payload.schemaVersion!==backgroundLayerCreateSchema||!validLayerRequest(payload)||
-       ![regenerationGroup,detailDepthGroup].includes(group)&&!isStagedDepthRequest(payload)&&!isGroundPropRequest(payload))
+       ![regenerationGroup,detailDepthGroup,detailPropSheetGroup].includes(group)&&!isStagedDepthRequest(payload)&&!isGroundPropRequest(payload))
       throw failure('NGS_BACKGROUND_LAYER_PAYLOAD_INVALID',400);
      const caps=await layerCapabilities();
      if(!caps.createEnabled)throw failure('BACKGROUND_LAYER_WORKFLOW_UNAVAILABLE',404);
-     if(group===detailDepthGroup&&caps.detailSplitEnabled!==true)throw failure('BACKGROUND_LAYER_DETAIL_SPLIT_UNAVAILABLE',404);
+     if([detailDepthGroup,detailPropSheetGroup].includes(group)&&caps.detailSplitEnabled!==true)throw failure('BACKGROUND_LAYER_DETAIL_SPLIT_UNAVAILABLE',404);
      if(group===regenerationGroup&&caps.regenerateEnabled!==true)throw failure('BACKGROUND_LAYER_REGENERATION_UNAVAILABLE',404);
      if(payload.reference||payload.sceneReference){
       const current=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:payload.projectId}),
        openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
       const wanted=payload.sceneReference??payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId),known=ownLayerPin(source);
-      if(!(isSplitSixSource(source)||payload.sceneReference&&groundPropPublishedSpec(source))||!known||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
+      if(!(group===detailPropSheetGroup?isPropSheetSource(source):isSplitSixSource(source)||payload.sceneReference&&groundPropPublishedSpec(source))||!known||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
        throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
