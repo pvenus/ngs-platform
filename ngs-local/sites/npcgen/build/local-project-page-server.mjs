@@ -135,7 +135,7 @@ export async function readLocalBackgroundLayerCapabilities(fetcher=fetch){
   const v=await r.json();
   if(v?.capability!=='workflow.background-layer-write.v1')return disabled;
   return {createEnabled:v.createEnabled===true,updateEnabled:v.updateEnabled===true,
-   ...(v.visionEnabled===true?{visionEnabled:true}:{}),...(v.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v.regenerateEnabled===true?{regenerateEnabled:true}:{}),
+   ...(v.visionEnabled===true?{visionEnabled:true}:{}),...(v.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v.replaceEnabled===true?{replaceEnabled:true}:{}),...(v.regenerateEnabled===true?{regenerateEnabled:true}:{}),
    ...(v.adaptiveEnabled===true&&v.adaptiveCapability==='workflow.background-layer-decompose.v1'?{adaptiveEnabled:true}:{})};
  }catch{return disabled;}
 }
@@ -235,7 +235,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const backgroundRead=stableBackgroundReplicaRead(objectReplica);
  const layerCapabilities=async()=>{
   if(!queue||typeof readBackgroundLayerCapabilities!=='function')return {createEnabled:false,updateEnabled:false};
-  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true,...(v?.visionEnabled===true?{visionEnabled:true}:{}),...(v?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(v?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})};}
+  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true,...(v?.visionEnabled===true?{visionEnabled:true}:{}),...(v?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v?.replaceEnabled===true?{replaceEnabled:true}:{}),...(v?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(v?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})};}
   catch{return {createEnabled:false,updateEnabled:false};}
  };
 
@@ -443,6 +443,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
       throw failure('NGS_BACKGROUND_LAYER_PAYLOAD_INVALID',400);
      const caps=await layerCapabilities();
      if(!caps.createEnabled)throw failure('BACKGROUND_LAYER_WORKFLOW_UNAVAILABLE',404);
+     if(replacing&&caps.replaceEnabled!==true)throw failure('BACKGROUND_LAYER_REPLACEMENT_UNAVAILABLE',409);
      if([detailDepthGroup,detailPropSheetGroup].includes(group)&&caps.detailSplitEnabled!==true)throw failure('BACKGROUND_LAYER_DETAIL_SPLIT_UNAVAILABLE',404);
      if(group===regenerationGroup&&caps.regenerateEnabled!==true)throw failure('BACKGROUND_LAYER_REGENERATION_UNAVAILABLE',404);
      if(payload.reference||payload.sceneReference){

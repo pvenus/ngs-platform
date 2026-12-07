@@ -31,7 +31,7 @@ test('background tabs share the left roster and submit only their own formal wor
   await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,item:selectedId,
    signal:ac.signal,navigate:x=>'/?'+new URLSearchParams(x),
    deleteItem:async row=>deleted.push({type:fileDeleteType,payload:backgroundLayerFolderDeletePayload(row)}),
-   request:async()=>({sets:rows,createEnabled:true,regenerateEnabled:true,detailSplitEnabled:true,deleteEnabled:true}),
+   request:async()=>({sets:rows,createEnabled:true,regenerateEnabled:true,detailSplitEnabled:true,replaceEnabled:true,deleteEnabled:true}),
    submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
   ok(all('#detail [role=tablist] [role=tab]').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
   const heading=$('#detail > header.npc-detail-heading'),tabs=$('#detail > nav.npc-detail-tabs'),content=$('#detail > [role=tabpanel]');

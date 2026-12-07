@@ -23,13 +23,20 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
  let writes=[];
  const set={id:ref,depthGroup:'detail-prop-sheet',assets:files.slice(0,2),placementAssets:files.slice(2),placement:{content}};
  const out=document.getElementById('result');
- const pick=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text);
+ const pick=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text||b.getAttribute('aria-label')===text);
  const field=s=>[...document.querySelectorAll('label')].find(x=>x.textContent.trim()===s)?.querySelector('input');
  const check=(x,m)=>{if(!x)throw Error(m);};
  try{
   openBackgroundPlacementDialog({set,assetUrl:()=>image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
   for(let n=0;n<100&&!pick('집·언덕 등 주요 프랍');n++)await new Promise(r=>setTimeout(r,10));
+  check(document.querySelectorAll('.background-placement-layer-list li img').length===6,'preview list missing');
+  check(pick('닫기').closest('header')&&pick('배치 메타 저장').closest('header'),'header icons are missing');
+  check(!pick('합성 PNG 다운로드')&&!document.querySelector('dialog').textContent.includes('드래그하세요'),'obsolete assembly UI remains');
   pick('집·언덕 등 주요 프랍').click();
+  const eye=pick('레이어 표시');check(eye.closest('.background-placement-fixed')&&eye.querySelector('svg'),'fixed eye is missing');
+  check(eye.getAttribute('aria-pressed')==='true','selected layer is not visible');eye.click();
+  check(eye.getAttribute('aria-pressed')==='false','eye did not hide the selected layer');eye.click();
+
   check(!field('이 프랍에만 적용').checked,'a prop was enabled by default');
   check(field('시작 높이').value==='0'&&field('끝 높이').value==='80','wrong default heights');
   field('이 프랍에만 적용').click();

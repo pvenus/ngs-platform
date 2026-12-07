@@ -277,7 +277,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
  const storageKey='ngs:background-layer-roster:v1:'+projectId, visible=new Map(), mediaSelections=new Map();
- let rows=[],selected=item,preferred=item,ready=false,splitReady=false,regenerateReady=false,deleteReady=false,refreshing,draw;
+ let rows=[],selected=item,preferred=item,ready=false,splitReady=false,replaceReady=false,regenerateReady=false,deleteReady=false,refreshing,draw;
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
@@ -383,7 +383,10 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
      const header=make('header',null,'background-detail-layer-heading');
      header.append(make('h5',group.title));
      if(submit&&group.id!=='ground'&&entry.set.placementAssets&&replaceBackgroundDetailPayload(projectId,entry.set,group.id))
-      header.append(action(group.title+' 교체',()=>openDetailReplace(detail,{projectId,set:entry.set,group,submit,signal:childSignal,notice}),childSignal));
+      {
+      const replace=action(group.title+' 교체',()=>openDetailReplace(detail,{projectId,set:entry.set,group,submit,signal:childSignal,notice}),childSignal);
+      replace.disabled=!replaceReady;if(!replaceReady)replace.title='교체 서비스가 준비되면 사용할 수 있습니다.';header.append(replace);
+     }
      block.append(header);
      const grid=make('div',null,'background-detail-layer-grid');
      for(const asset of group.assets){
@@ -488,7 +491,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     const value=await request(listUrl),next=rowsOf(value);
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
-    rows=next;ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true;regenerateReady=value.regenerateEnabled===true;deleteReady=value.deleteEnabled===true;
+    rows=next;ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true;replaceReady=value.replaceEnabled===true;regenerateReady=value.regenerateEnabled===true;deleteReady=value.deleteEnabled===true;
     notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;

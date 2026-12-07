@@ -5,6 +5,17 @@ const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','
 const {width,height}=backgroundPlacementCanvas;
 const make=(tag,txt,css)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(css)e.className=css;return e;};
 const btn=(txt,fn,signal)=>{const e=make('button',txt,'prop-control');e.type='button';e.addEventListener('click',fn,{signal});return e;};
+const glyphs=Object.freeze({
+ save:'M4 3h13l3 3v15H4z M7 3v6h9V3 M7 21v-8h10v8',
+ close:'M6 6l12 12 M18 6L6 18',
+ eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0z',
+ hidden:'M3 3l18 18 M10 6c.7-.1 1.3-.2 2-.2 6.4 0 10 6.2 10 6.2s-1.1 2-3.3 3.7 M6.3 7.5C3.5 9.3 2 12 2 12s3.6 6 10 6c1.5 0 2.9-.3 4.1-.8',
+});
+function icon(button,name,label){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ path.setAttribute('d',glyphs[name]);svg.append(path);button.replaceChildren(svg);button.title=label;button.setAttribute('aria-label',label);
+}
 const readAsset=async(url,signal)=>{const r=await fetch(url,{signal});if(!r.ok)throw Error('BACKGROUND_PLACEMENT_ASSET');return r.blob();};
 
 export async function loadBackgroundPlacementPieces(set,assetUrl,signal){
@@ -60,17 +71,23 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  canvas.tabIndex=0;
  const controller=new AbortController(),local=AbortSignal.any([signal,controller.signal]);
  const ctx=canvas.getContext('2d');
- const buttonRow=make('div',null,'background-layer-comparison-controls');
- const close=btn('닫기',()=>dialog.close(),local);
- const saveBtn=btn('배치 메타 저장',()=>void persist(),local);saveBtn.disabled=true;
- const pngBtn=btn('합성 PNG 다운로드',()=>{
-  canvas.toBlob(blob=>{if(!blob||local.aborted)return;const url=URL.createObjectURL(blob),link=make('a');
-   link.href=url;link.download='background-composition.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  },'image/png');
- },local);pngBtn.disabled=true;
+ const header=make('header',null,'background-placement-header'),headerActions=make('div',null,'background-placement-header-actions');
+ const close=btn('',()=>dialog.close(),local);
+ const saveBtn=btn('',()=>void persist(),local);saveBtn.disabled=true;
  const playBtn=btn('플레이 테스트',togglePlay,local);playBtn.disabled=true;
- buttonRow.append(saveBtn,pngBtn,playBtn,close);stage.append(canvas);panel.append(toolbox,stage);
- dialog.append(h,make('p','레이어를 선택해 캔버스에서 놓거나 드래그하세요. X·Y 좌표와 크기도 직접 바꿀 수 있습니다.','meta'),panel,status,buttonRow);
+ const fixed=make('div',null,'background-placement-fixed'),selectedHeader=make('div',null,'background-placement-selected');
+ const selectedName=make('strong','레이어'),layerList=make('ul',null,'background-placement-layer-list');
+ const eye=btn('',()=>{
+  const a=draft.find(row=>row.id===chosen);if(!a||busy||foot)return;
+  a.visible=!a.visible;changed=true;refresh();
+ },local);
+ for(const b of [saveBtn,close,eye])b.classList.add('background-placement-icon');
+ icon(saveBtn,'save','배치 메타 저장');icon(close,'close','닫기');icon(eye,'eye','레이어 표시');
+ eye.setAttribute('aria-pressed','true');
+ selectedHeader.append(selectedName,eye);fixed.append(selectedHeader);
+ headerActions.append(playBtn,saveBtn,close);header.append(h,headerActions);
+ toolbox.append(fixed,layerList);stage.append(canvas);panel.append(toolbox,stage);
+ dialog.append(header,panel,status);
  const controls=new Map(),images=new Map();
  let pieces=[],draft=[],chosen=null,drag=null,busy=false,changed=false,pending=false;
  const masks=new Map(),interactions=new Map(),views=new Map(),keys=new Set();
@@ -187,11 +204,18 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   playBtn.disabled=!complete()||busy;
 
   if(a){xInput.value=String(a.x);yInput.value=String(a.y);scaleInput.value=String(a.scale);}
+  selectedName.textContent=a?labels[a.id]:'레이어';
+  eye.disabled=!a||busy||!!foot;
+  eye.setAttribute('aria-pressed',String(a?.visible===true));
+  const eyeGlyph=a?.visible===false?'hidden':'eye';
+  if(eye.dataset.glyph!==eyeGlyph){icon(eye,eyeGlyph,'레이어 표시');eye.dataset.glyph=eyeGlyph;}
   for(const [id,c] of controls){
-   const p=draft.find(s=>s.id===id);c.pick.setAttribute('aria-pressed',String(chosen===id));c.flag.checked=p.visible;c.flag.disabled=!!foot;c.pick.disabled=!!foot;c.place.textContent=p.placed?'':' · 미배치';
+   const p=draft.find(s=>s.id===id);c.pick.setAttribute('aria-pressed',String(chosen===id));
+   c.pick.disabled=!!foot||busy;
+   c.row.classList.toggle('layer-hidden',!p.visible);
+   c.place.textContent=[!p.visible?'숨김':'',!p.placed?'미배치':''].filter(Boolean).join(' · ');
   }
   saveBtn.disabled=!!foot||busy||pending||!changed||!save||!complete()||!backgroundPlacementResult(draft);
-  pngBtn.disabled=!!foot||!draft.length||busy;
   draw();
  }
  function draw(){
@@ -294,12 +318,12 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    draft=backgroundPlacementDraft(pieces,set.placement?.content);
    chosen=draft.find(s=>!s.placed)?.id??draft[0]?.id;
    for(const p of pieces){
-    const row=make('div',null,'background-placement-item'),pick=btn(p.label,()=>{chosen=p.id;markStart=false;refresh();},local);
-    const check=make('label',' 표시'),flag=make('input'),place=make('span',null,'meta');flag.type='checkbox';
-    flag.addEventListener('change',()=>{const a=draft.find(s=>s.id===p.id);a.visible=flag.checked;changed=true;refresh();},{signal:local});
-    check.prepend(flag);row.append(pick,check,place);toolbox.append(row);controls.set(p.id,{pick,flag,place});
+    const row=make('li',null,'background-placement-item'),pick=btn('',()=>{chosen=p.id;markStart=false;refresh();},local);
+    const thumb=make('img'),place=make('span',null,'meta');thumb.alt='';
+    const url=URL.createObjectURL(p.png);thumb.src=url;local.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true});
+    pick.append(thumb,make('span',p.label),place);row.append(pick);layerList.append(row);controls.set(p.id,{row,pick,place});
    }
-   toolbox.append(nums,bandBox);clearNotice();refresh();
+   fixed.append(nums,bandBox);clearNotice();refresh();
   }catch{if(!local.aborted)status.textContent='조립에 필요한 이미지를 읽지 못했습니다.';}
  })();
 }
