@@ -784,6 +784,7 @@ test('authorized team request admission matches current Local portrait, I2V and 
   portraitName:'standard-idle',variants:['quarter'],motionPrompt:'천천히 걷기'}},
  {requestType:'npc.animation.spritesheet.frame.redraw',payload:{projectId:base.projectId,schemaVersion:'ngs.npc-spritesheet-frame-redraw.v1',target,expected,content:{sha256:hash,previousSha256:null,motionPrompt:'윤곽 유지'}}},
  {requestType:'file.update',payload:{projectId:base.projectId,schemaVersion:'ngs.file-update.v1',target,expected,content:{sha256:hash,x:2,y:1}}},
+  {requestType:'npc.portrait.add',payload:{...base,schemaVersion:'ngs.npc-portrait-add.v4',name:'기본',requirements:'기본 표정'}},
  ];
  for(const [i,row] of valid.entries()){
   const reply=await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-'+i});
@@ -792,7 +793,8 @@ test('authorized team request admission matches current Local portrait, I2V and 
   const saved=await (await machine('tools/call',{name:'space_requests_get',arguments:{queueId:q.queueId}})).json();
   assert.deepEqual(saved.result.structuredContent.payload,row.payload);
  }
- const bad=[{...valid[1],payload:{...valid[1].payload,schemaVersion:'ngs.npc-portrait-eight-way.v1'}},
+ const bad=[{...valid.at(-1),payload:{...valid.at(-1).payload,key:'caller-key'}},
+  {...valid[1],payload:{...valid[1].payload,schemaVersion:'ngs.npc-portrait-eight-way.v1'}},
   {...valid[2],payload:{...valid[2].payload,target:{direction:'e',sha256:hash}}},
   {...valid[3],payload:{...valid[3].payload,portrait:{...valid[3].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
  for(const [i,row] of bad.entries())
