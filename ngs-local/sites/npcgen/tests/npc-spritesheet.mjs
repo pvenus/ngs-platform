@@ -216,12 +216,13 @@ test('V2V SpriteSheet requires one named 8-direction group and a center portrait
 test('V2V result validates original center reference and 4x native frame geometry',()=>{
  const {schemaVersion,...fields}=v2vPayload;
  const frame={sha256:sha(png),bytes:png.length},height=992,width=1024;
- const sheet={width,height,sourceWidth:4096,sourceHeight:3968,rows:4,columns:4,frameCount:16,upscaleFactor:4,frames:Array(16).fill(frame)};
+ const sheet={width,height,sourceWidth:1024,sourceHeight:992,rows:4,columns:4,frameCount:16,upscaleFactor:4,frames:Array(16).fill(frame)};
  const row={...fields,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:'n',fps:16,variants:['quarter'],publishedAt:'2026-12-07T00:00:00Z',
   reference:{referencePath:'npcs/'+npcId+'/assets/portraits/representative/image.png',direction:'center',stage:'original',sha256:frame.sha256},artifacts:{quarter:sheet}};
  const opts={npc:npcId,key,direction:'n',mediaLimit:5*1024*1024};
  assert.equal(validNpcSpriteResult(row,opts),true);
  assert.equal(validNpcSpriteResult({...row,reference:{...row.reference,direction:'n'}},opts),false);
  assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,upscaleFactor:1}}},opts),false);
+ assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,sourceWidth:4096}}},opts),false);
  assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,width:1028,sourceWidth:4112}}},opts),false);
 });

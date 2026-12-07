@@ -40,7 +40,8 @@ export function validNpcSpriteFrameGeometry(value){
  if(edited&&(!validEdit(value.sequenceEdit)||!Number.isSafeInteger(value.frameCount)||value.frameCount<1||value.frameCount>count))return false;
  if(value.upscaleFactor===4)
   return count===16&&value.columns===4&&value.rows===4&&[value.width,value.height].every(n=>Number.isSafeInteger(n)&&n>=4&&n<=npcSpriteMaxEdge&&n%4===0)&&
-   value.width*value.height<=8388608&&value.sourceWidth===4*value.width&&value.sourceHeight===4*value.height;
+   value.width*value.height<=8388608&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
+   value.width*value.columns===value.sourceWidth*value.upscaleFactor&&value.height*value.rows===value.sourceHeight*value.upscaleFactor;
  return (value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&count===9)||(value.height===448&&value.columns===4&&count===12)))||
   (count===npcSpriteNativeFrameCount&&value.columns===4&&value.rows===4&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
    value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4));
