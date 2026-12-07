@@ -94,11 +94,14 @@ test('faint pixels are excluded from fade geometry without changing foot collisi
  assert.equal(backgroundPropFadesAtFoot(row,mask,foot),false);
  assert.equal(backgroundPropHitsFoot(row,mask,{...foot,y:33}),true);
  assert.deepEqual(backgroundPropDepthMasks(depth,mask),{collisionRects:[{x:0,y:10,width:20,height:5}],frontOpaqueRects:[]});
- mask.alpha[4*20+10]=63;
+ mask.alpha[7*20+10]=63;
  assert.equal(backgroundPropFadesAtFoot(row,mask,foot),false);
- mask.alpha[4*20+10]=64;
+ mask.alpha[7*20+10]=64;
  assert.equal(backgroundPropFadesAtFoot(row,mask,foot),true);
- assert.deepEqual(backgroundPropDepthMasks(depth,mask).frontOpaqueRects,[{x:10,y:4,width:1,height:1}]);
+ mask.alpha[2*20+10]=255;
+ assert.deepEqual(backgroundPropDepthMasks(depth,mask).frontOpaqueRects,[{x:10,y:2,width:1,height:1},{x:10,y:7,width:1,height:1}]);
+ mask.alpha[7*20+10]=0;
+ assert.equal(backgroundPropFadesAtFoot(row,mask,foot),false,'only the body would overlap');
 });
 test('optional two-height settings split one PNG, constrain foot collision and fade only the front from above',()=>{
  const sprite={id:'scene-props',x:100,y:100,scale:150,visible:true,heightBand:{start:10,end:30}};

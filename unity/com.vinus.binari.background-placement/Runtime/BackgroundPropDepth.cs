@@ -12,6 +12,7 @@ namespace Vinus.Binari.BackgroundPlacement
         [SerializeField] Rect[] collisionRects, frontRects;
         [SerializeField] Transform actorFoot;
         [SerializeField] Collider2D actorBody;
+        CircleCollider2D actorFeet;
         SpriteRenderer actorSprite;
         SpriteRenderer back;
         int frontOrder, frontLayer;
@@ -84,13 +85,14 @@ namespace Vinus.Binari.BackgroundPlacement
             collider.enabled = true;
         }
 
-        /// <summary>Use the moving actor's foot pivot and the body collider used to measure occlusion.</summary>
+        /// <summary>Use the actor's foot pivot and its circle for occlusion; keep the body only for actor identification.</summary>
         public void RegisterActor(Transform foot, Collider2D body)
         {
             if ((foot == null) != (body == null))
                 throw new ArgumentException("Supply both actor foot and body, or clear both.");
             actorFoot = foot;
             actorBody = body;
+            actorFeet = foot != null ? foot.GetComponent<CircleCollider2D>() : null;
             actorSprite = body != null ? body.GetComponent<SpriteRenderer>() : null;
             if (actorSprite == null && foot != null) actorSprite = foot.GetComponentInChildren<SpriteRenderer>();
             CaptureSort();
@@ -117,35 +119,28 @@ namespace Vinus.Binari.BackgroundPlacement
             var tracked = actorFoot != null && actorBody != null && actorBody.isActiveAndEnabled;
             var footHeight = tracked ? transform.InverseTransformPoint(actorFoot.position).y : float.NegativeInfinity;
             UpdateSort(tracked && footHeight <= startHeight);
-            if (front == null || frontRects == null || !tracked || footHeight <= endHeight)
+            if (front == null || frontRects == null || !tracked || actorFeet == null || !actorFeet.isActiveAndEnabled || footHeight <= endHeight)
             {
                 SetFaded(false);
                 return;
             }
 
-            // Unity occlusion uses the registered body's screen-plane bounds, independently of
-            // the actor's movement collider. Opaque rectangles exclude transparent holes.
-            var body = actorBody.bounds;
-            var sprite = front.bounds;
-            if (body.min.x >= sprite.max.x || body.max.x <= sprite.min.x ||
-                body.min.y >= sprite.max.y || body.max.y <= sprite.min.y)
+            // Fade tests use the same foot circle as movement, not the body bounds.
+            // The front rectangles already exclude low-alpha source pixels.
+            var center = transform.InverseTransformPoint(actorFeet.transform.TransformPoint(actorFeet.offset));
+            var worldRadius = actorFeet.radius * Mathf.Max(Mathf.Abs(actorFeet.transform.lossyScale.x), Mathf.Abs(actorFeet.transform.lossyScale.y));
+            var rx = transform.InverseTransformVector(Vector3.right * worldRadius).magnitude;
+            var ry = transform.InverseTransformVector(Vector3.up * worldRadius).magnitude;
+            if (!(rx > 0f && ry > 0f))
             {
                 SetFaded(false);
                 return;
             }
-
-            var origin = body.center;
-            var a = transform.InverseTransformPoint(new Vector3(body.min.x, body.min.y, origin.z));
-            var b = transform.InverseTransformPoint(new Vector3(body.max.x, body.min.y, origin.z));
-            var c = transform.InverseTransformPoint(new Vector3(body.min.x, body.max.y, origin.z));
-            var d = transform.InverseTransformPoint(new Vector3(body.max.x, body.max.y, origin.z));
-            var probe = Rect.MinMaxRect(Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)),
-                Mathf.Min(Mathf.Min(a.y, b.y), Mathf.Min(c.y, d.y)),
-                Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x)),
-                Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y)));
             foreach (var rect in frontRects)
             {
-                if (!rect.Overlaps(probe)) continue;
+                var dx = (center.x - Mathf.Clamp(center.x, rect.xMin, rect.xMax)) / rx;
+                var dy = (center.y - Mathf.Clamp(center.y, rect.yMin, rect.yMax)) / ry;
+                if (dx * dx + dy * dy >= 1f) continue;
                 SetFaded(true);
                 return;
             }

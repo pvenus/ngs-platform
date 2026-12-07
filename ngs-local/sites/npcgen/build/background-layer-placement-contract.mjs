@@ -143,10 +143,12 @@ export function backgroundPropHitsFoot(row,mask,foot){
 export function backgroundPropFadesAtFoot(row,mask,foot){
  if(!gameplayProp(row,mask))return false;
  const scale=row.scale/100,start=mask.height-row.heightBand.start,end=mask.height-row.heightBand.end;
- const y=(foot.y-row.y)/scale;
- if(y>=end)return false;
- return opaqueMaskOverlap(mask,(foot.x-foot.radius-row.x)/scale,y-foot.bodyHeight/scale,
-  (foot.x+foot.radius-row.x)/scale,Math.min(start,y),()=>true,backgroundPropFadeMinAlpha);
+ const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
+ if(y>=end||!(r>0))return false;
+ return opaqueMaskOverlap(mask,x-r,y-r,x+r,Math.min(start,y+r),(ix,iy)=>{
+  const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(iy-y,0,y-iy-1);
+  return dx*dx+dy*dy<r*r;
+ },backgroundPropFadeMinAlpha);
 }
 export function stepBackgroundPlayer(foot,dx,dy,blocked){
  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/3)),r=foot.radius;
