@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
- isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction} from '../build/background-layer-placement-contract.mjs';
+ isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundPropPerspectiveScale,backgroundFarParallax,backgroundFarParallaxRect} from '../build/background-layer-placement-contract.mjs';
 import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {backgroundLayerWorkspaceRead} from '../build/background-layer-workspace-read.mjs';
@@ -133,4 +133,42 @@ test('adjacent prop components decide their collisions and fades independently',
  assert.equal(second.frontOpacityForActor(actorAbove),1);
  assert.equal(createBackgroundPropInteraction({...row,heightBand:undefined},mask),null);
  assert.equal(createBackgroundPropInteraction({...row,visible:false},mask),null);
+});
+
+test('saved layout elevates the rocks without resizing the house or moving either rock base',()=>{
+ const house={id:'scene-props',x:620,y:-141,scale:200,visible:true};
+ const rocks=[{id:'left-foreground-props',x:100,y:822,scale:200,visible:true},
+  {id:'right-foreground-props',x:1200,y:800,scale:200,visible:true}];
+ const hp=backgroundPropPerspective(house,1589,593);
+ assert.equal(backgroundPropPerspectiveScale(hp,40),1);
+ for(const [i,rock] of rocks.entries()){
+  const [w,h]=i?[795,334]:[717,342];
+  const rp=backgroundPropPerspective(rock,w,h);
+  assert.equal(backgroundPropPerspectiveScale(rp,rock.y),1);
+  assert.equal(backgroundPropPerspectiveScale(rp,rock.y+1),1);
+  assert.ok(backgroundPropPerspectiveScale(rp,rock.y-40)>1);
+  const grown=backgroundPropPerspectiveRow(rp,rock,500);
+  assert.ok(grown.scale>rock.scale&&grown.scale<=224.000001);
+  assert.ok(Math.abs(grown.y+h*grown.scale/100-rp.pivotY)<1e-8);
+  assert.ok(Math.abs(grown.x+w*grown.scale/200-rp.pivotX)<1e-8);
+  assert.equal(backgroundPropPerspectiveRow(rp,rock,950),rock);
+ }
+ assert.equal(backgroundPropPerspective({...house,id:'whole-ground'},1589,593),null);
+});
+
+test('both far slices are already 1.2× at edit time and shift by distinct opposite X rates in play without metadata',()=>{
+ const row={id:'sky',x:0,y:0,scale:100,visible:true};
+ const base=backgroundPlacementRect(row,2560,1440);
+ const sky=backgroundFarParallax(row,2560,1440),mountains=backgroundFarParallax({...row,id:'distant-scenery'},2560,1440);
+ assert.equal(backgroundFarParallax({...row,id:'whole-ground'},2560,1440),null);
+ assert.equal(backgroundFarParallaxRect(sky,base).width,3072);
+ assert.equal(backgroundFarParallaxRect(mountains,base).height,1728);
+ for(const [actor,skyShift,farShift] of [[1680,-20,-48],[880,20,48]]){
+  assert.equal(backgroundFarParallaxRect(sky,base,actor).left,-256+skyShift);
+  assert.equal(backgroundFarParallaxRect(mountains,base,actor).left,-256+farShift);
+  assert.equal(backgroundFarParallaxRect(sky,base,actor).top,-144);
+ }
+ assert.equal(row.scale,100);
+ assert.equal(backgroundPlacementRenderPlan(set,head).layers[0].parallax.scale,1.2);
+ assert.equal(head.content.assets[0].parallax,undefined);
 });

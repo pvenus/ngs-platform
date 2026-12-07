@@ -21,6 +21,15 @@ namespace Vinus.Binari.BackgroundPlacement
         public PlacementClip back, front;
         public PlacementPixelRect[] collisionRects, frontOpaqueRects;
     }
+    [Serializable] public sealed class PlacementPerspective
+    {
+        public float top, pivotX, pivotY, span;
+        public float[] scales;
+    }
+    [Serializable] public sealed class PlacementParallax
+    {
+        public float scale, pivotX, pivotY, referenceX, rate, maxShift;
+    }
     [Serializable] public sealed class PlacementLayer
     {
         public string id, sha256, png;
@@ -29,6 +38,8 @@ namespace Vinus.Binari.BackgroundPlacement
         public float left, top, width, height;
         public PlacementClip clip;
         public PlacementDepth depth;
+        public PlacementPerspective perspective;
+        public PlacementParallax parallax;
         public PlacementLayer Slice(string suffix, PlacementClip rectangle) => new PlacementLayer
         {
             id = id + suffix, sha256 = sha256, png = png, imageWidth = imageWidth, imageHeight = imageHeight,
@@ -70,6 +81,10 @@ namespace Vinus.Binari.BackgroundPlacement
                     l.bytes < 57 || l.bytes > 16 * 1024 * 1024 ||
                     l.imageWidth < 1 || l.imageWidth > 4096 || l.imageHeight < 1 || l.imageHeight > 4096)
                     throw new InvalidDataException("Invalid NGS render layer.");
+                if (!ValidParallax(l))
+                    throw new InvalidDataException("Invalid NGS far-layer parallax profile.");
+                if (!ValidPerspective(l.perspective))
+                    throw new InvalidDataException("Invalid NGS prop perspective profile.");
                 if (!ValidClip(l.clip, plan.canvas, l) ||
                     l.depth != null && (!Finite(l.depth.startY) || !Finite(l.depth.endY) || !(l.depth.endY < l.depth.startY) || l.depth.endSourceY < 0 ||
                       l.depth.endSourceY >= l.depth.splitSourceY || l.depth.splitSourceY > l.imageHeight ||
@@ -86,6 +101,30 @@ namespace Vinus.Binari.BackgroundPlacement
             return plan;
         }
         static bool Finite(float n) => !float.IsInfinity(n) && !float.IsNaN(n);
+        static bool ValidParallax(PlacementLayer layer)
+        {
+            var p = layer.parallax;
+            return p == null || ((layer.id == "sky" || layer.id == "distant-scenery") &&
+                layer.depth == null && layer.perspective == null &&
+                Finite(layer.left) && Finite(layer.top) && Finite(layer.width) && Finite(layer.height) &&
+                layer.width > 0f && layer.height > 0f &&
+                Finite(p.scale) && p.scale >= 1f && p.scale <= 2f &&
+                Finite(p.pivotX) && Finite(p.pivotY) && Finite(p.referenceX) &&
+                Finite(p.rate) && p.rate >= 0f && p.rate <= 1f &&
+                Finite(p.maxShift) && p.maxShift >= 0f);
+        }
+
+        static bool ValidPerspective(PlacementPerspective p)
+        {
+            if (p == null) return true;
+            if (!Finite(p.top) || !Finite(p.pivotX) || !Finite(p.pivotY) || !Finite(p.span) || !(p.span > 0) ||
+                p.pivotY <= p.top || p.scales == null || p.scales.Length != 17 ||
+                p.scales[0] != 1f) return false;
+            for (var i = 1; i < p.scales.Length; i++)
+                if (!Finite(p.scales[i]) || p.scales[i] < p.scales[i - 1] || p.scales[i] > 1.12f) return false;
+            return true;
+        }
+
         static bool ValidRects(PlacementPixelRect[] rects, int width, int top, int bottom)
         {
             if (rects == null || rects.Length > Math.Min(24000, (long)width * (bottom - top))) return false;
@@ -137,6 +176,10 @@ namespace Vinus.Binari.BackgroundPlacement
                 throw new ArgumentException("Supply both actor foot and body, or clear both.");
             foreach (var prop in placementRoot.GetComponentsInChildren<BackgroundPropDepth>(true))
                 prop.RegisterActor(foot, body);
+            foreach (var prop in placementRoot.GetComponentsInChildren<BackgroundPropPerspective>(true))
+                prop.RegisterActor(foot);
+            foreach (var layer in placementRoot.GetComponentsInChildren<BackgroundFarParallax>(true))
+                layer.RegisterActor(foot);
         }
 
         public static GameObject Build(PlacementPlan plan, Func<PlacementLayer, Sprite> spriteFor, Transform parent = null,
@@ -152,10 +195,39 @@ namespace Vinus.Binari.BackgroundPlacement
                 root.transform.SetParent(parent, false);
                 foreach (var l in plan.layers)
                 {
-                    if (!l.visible || l.clip == null) continue;
-                    if (l.depth == null) { Make(l, root.transform, baseSortOrder); continue; }
+                    if (!l.visible) continue;
+                    if (l.parallax != null)
+                    {
+                        var p = l.parallax;
+                        var far = new GameObject(l.id + "-parallax");
+                        far.transform.SetParent(root.transform, false);
+                        // A moving far layer must retain the off-camera part of its source.
+                        var full = l.Slice("", new PlacementClip
+                        {
+                            left = l.left, top = l.top, width = l.width, height = l.height,
+                            sourceWidth = l.imageWidth, sourceHeight = l.imageHeight
+                        });
+                        Make(full, far.transform, baseSortOrder);
+                        far.AddComponent<BackgroundFarParallax>().Configure(p.scale,
+                            new Vector2((p.pivotX - plan.canvas.width * .5f) / pixelsPerUnit,
+                                (plan.canvas.height * .5f - p.pivotY) / pixelsPerUnit),
+                            (p.referenceX - plan.canvas.width * .5f) / pixelsPerUnit, p.rate, p.maxShift / pixelsPerUnit);
+                        continue;
+                    }
+                    if (l.clip == null) continue;
+                    if (l.depth == null && l.perspective == null) { Make(l, root.transform, baseSortOrder); continue; }
                     var prop = new GameObject(l.id);
                     prop.transform.SetParent(root.transform, false);
+                    if (l.perspective != null)
+                    {
+                        var p = l.perspective;
+                        prop.AddComponent<BackgroundPropPerspective>().Configure(
+                            (plan.canvas.height * .5f - p.top) / pixelsPerUnit,
+                            new Vector2((p.pivotX - plan.canvas.width * .5f) / pixelsPerUnit,
+                                (plan.canvas.height * .5f - p.pivotY) / pixelsPerUnit),
+                            p.span / pixelsPerUnit, p.scales);
+                    }
+                    if (l.depth == null) { Make(l, prop.transform, baseSortOrder); continue; }
                     if (l.depth.back != null) Make(l.Slice("-back", l.depth.back), prop.transform, baseSortOrder);
                     SpriteRenderer front = null;
                     if (l.depth.front != null) front = Make(l.Slice("-front", l.depth.front), prop.transform, frontSortOrder);

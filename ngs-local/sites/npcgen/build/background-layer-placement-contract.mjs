@@ -75,10 +75,10 @@ export function backgroundPlacementRenderPlan(set,head){
  return {schemaVersion:backgroundPlacementRenderSchema,bundleId:set.id,revision:head.revision,
   officialRequestId:head.officialRequestId,canvas:{...backgroundPlacementCanvas},
   layers:rows.map((row,sortOrder)=>{
-   const f=files[sortOrder];
+   const f=files[sortOrder],perspective=backgroundPropPerspective(row,f.width,f.height),parallax=backgroundFarParallax(row,f.width,f.height);
    return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
     bytes:f.bytes,sortOrder,visible:row.visible,...backgroundPlacementRect(row,f.width,f.height),
-    ...(row.heightBand?{depth:backgroundPropDepth(row,f.width,f.height)}:{})};
+    ...(perspective?{perspective}:{}),...(parallax?{parallax}:{}),...(row.heightBand?{depth:backgroundPropDepth(row,f.width,f.height)}:{})};
   })};
 }
 
@@ -172,7 +172,47 @@ export function createBackgroundPropInteraction(row,mask){
  const depth=backgroundPropDepth(prop,mask.width,mask.height);
  return Object.freeze({
   depth,
-  collidesWithActor:foot=>backgroundPropHitsFoot(prop,mask,foot),
-  frontOpacityForActor:foot=>backgroundPropFadesAtFoot(prop,mask,foot)?0.5:1,
+  collidesWithActor:(foot,renderRow=prop)=>backgroundPropHitsFoot(renderRow,mask,foot),
+  frontOpacityForActor:(foot,renderRow=prop)=>backgroundPropFadesAtFoot(renderRow,mask,foot)?0.5:1,
  });
+}
+
+// A fixed reference frame prevents feedback: enlarging a prop must never
+// move the threshold used to decide when its perspective effect begins.
+export function backgroundPropPerspective(row,width,height){
+ if(!isBackgroundPlacementProp(row?.id)||!row.visible||!size(width)||!size(height))return null;
+ const rect=backgroundPlacementRect(row,width,height),span=320;
+ // A tall custom-sized prop must not expand upward faster than the actor can rise.
+ const increase=Math.min(.12,span/(3*rect.height));
+ return {top:rect.top,pivotX:rect.left+rect.width*.5,pivotY:rect.top+rect.height,span,
+  scales:Array.from({length:17},(_,i)=>{const t=i/16;return 1+increase*t*t*(3-2*t);})};
+}
+export function backgroundPropPerspectiveScale(profile,footY){
+ if(!profile||!Number.isFinite(footY)||footY>=profile.top)return 1;
+ const n=profile.scales.length-1,index=Math.min(1,(profile.top-footY)/profile.span)*n;
+ const a=Math.floor(index),b=Math.min(a+1,n);
+ return profile.scales[a]+(profile.scales[b]-profile.scales[a])*(index-a);
+}
+export function backgroundPropPerspectiveRow(profile,row,footY){
+ const f=backgroundPropPerspectiveScale(profile,footY);
+ if(f===1)return row;
+ return {...row,x:profile.pivotX+(row.x-profile.pivotX)*f,y:profile.pivotY+(row.y-profile.pivotY)*f,scale:row.scale*f};
+}
+
+// Parallax is a built-in visual default, not an editable placement field.
+// Fixed frame center as the reference keeps Edit, Play, and Unity aligned.
+const farParallaxRates=Object.freeze({sky:.05,'distant-scenery':.12});
+export function backgroundFarParallax(row,width,height){
+ const rate=Object.hasOwn(farParallaxRates,row?.id)?farParallaxRates[row.id]:null;
+ if(rate===null||!size(width)||!size(height))return null;
+ const r=backgroundPlacementRect(row,width,height),scale=1.2;
+ return {scale,pivotX:r.left+r.width/2,pivotY:r.top+r.height/2,
+  referenceX:backgroundPlacementCanvas.width/2,rate,maxShift:(r.width*(scale-1))/2};
+}
+export function backgroundFarParallaxRect(profile,rect,actorX=profile?.referenceX){
+ if(!profile)return rect;
+ const shift=Math.min(profile.maxShift,Math.max(-profile.maxShift,-(actorX-profile.referenceX)*profile.rate));
+ return {left:profile.pivotX+(rect.left-profile.pivotX)*profile.scale+shift,
+  top:profile.pivotY+(rect.top-profile.pivotY)*profile.scale,
+  width:rect.width*profile.scale,height:rect.height*profile.scale};
 }

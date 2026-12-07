@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,createBackgroundPropInteraction,stepBackgroundPlayer} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -43,9 +43,10 @@ export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal})
   const images=new Map(pieces.map((p,i)=>[p.id,loaded[i].value]));
   canvas.width=width;canvas.height=height;
   for(const row of plan.layers){
-   if(!row.visible||!row.clip)continue;
-   const image=images.get(row.id);
-   if(image)ctx.drawImage(image,row.left,row.top,row.width,row.height);
+
+   if(!row.visible||!row.clip&&!row.parallax)continue;
+   const image=images.get(row.id),r=backgroundFarParallaxRect(row.parallax,row);
+   if(image)ctx.drawImage(image,r.left,r.top,r.width,r.height);
   }
   return true;
  }finally{for(const item of loaded)if(item.status==='fulfilled')item.value.close();}
@@ -72,7 +73,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  dialog.append(h,make('p','레이어를 선택해 캔버스에서 놓거나 드래그하세요. X·Y 좌표와 크기도 직접 바꿀 수 있습니다.','meta'),panel,status,buttonRow);
  const controls=new Map(),images=new Map();
  let pieces=[],draft=[],chosen=null,drag=null,busy=false,changed=false,pending=false;
- const masks=new Map(),interactions=new Map(),keys=new Set();
+ const masks=new Map(),interactions=new Map(),views=new Map(),keys=new Set();
  let foot=null,frame=0,lastTime=0,markStart=false;
  const motionKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s']);
  function drawSlice(img,c,opacity=1){
@@ -81,7 +82,11 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   ctx.drawImage(img,c.sourceX,c.sourceY,c.sourceWidth,c.sourceHeight,c.left,c.top,c.width,c.height);
   ctx.globalAlpha=1;
  }
- const blocked=p=>[...interactions.values()].some(component=>component.collidesWithActor(p));
+ const visualRow=(row,actor)=>backgroundPropPerspectiveRow(views.get(row.id),row,actor.y);
+ const blocked=actor=>draft.some(row=>{
+  const component=interactions.get(row.id);
+  return component?.collidesWithActor(actor,visualRow(row,actor));
+ });
  function getMask(img){
   const temp=make('canvas');temp.width=img.width;temp.height=img.height;
   const read=temp.getContext('2d',{willReadFrequently:true}); if(!read)throw Error('BACKGROUND_PLACEMENT_ALPHA');
@@ -90,7 +95,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   return {width:img.width,height:img.height,alpha};
  }
  function stopPlay(){
-  cancelAnimationFrame(frame);frame=0;lastTime=0;keys.clear();interactions.clear();foot=null;
+  cancelAnimationFrame(frame);frame=0;lastTime=0;keys.clear();interactions.clear();views.clear();foot=null;
   playBtn.textContent='플레이 테스트';clearNotice();refresh();
  }
  function tick(t){
@@ -106,9 +111,13 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  function togglePlay(){
   if(foot){stopPlay();return;}
   try{
-   interactions.clear();
+   interactions.clear();views.clear();
    for(const p of draft){
-    if(!p.placed||!p.heightBand||!p.visible)continue;
+    if(!p.placed||!p.visible)continue;
+    const img=images.get(p.id);
+    const perspective=backgroundPropPerspective(p,img.width,img.height);
+    if(perspective)views.set(p.id,perspective);
+    if(!p.heightBand)continue;
     if(!masks.has(p.id))masks.set(p.id,getMask(images.get(p.id)));
     const component=createBackgroundPropInteraction(p,masks.get(p.id));
     if(component)interactions.set(p.id,component);
@@ -187,11 +196,14 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   for(const p of draft){
    const image=images.get(p.id);
    if(!image||!p.visible||!p.placed)continue;
-   const component=foot&&interactions.get(p.id);
-   if(component){drawSlice(image,component.depth.back);front.push({image,component});}
-   else{
-    const r=backgroundPlacementRect(p,image.width,image.height);
-    if(r.clip)ctx.drawImage(image,r.left,r.top,r.width,r.height);
+   const component=foot&&interactions.get(p.id),row=foot?visualRow(p,foot):p;
+   if(component){
+    const depth=row===p?component.depth:backgroundPropDepth(row,image.width,image.height);
+    drawSlice(image,depth.back);front.push({image,component,depth,row});
+   }else{
+    const original=backgroundPlacementRect(row,image.width,image.height),far=backgroundFarParallax(row,image.width,image.height);
+    const r=backgroundFarParallaxRect(far,original,foot?.x);
+    if(original.clip||far)ctx.drawImage(image,r.left,r.top,r.width,r.height);
    }
   }
   if(foot){
@@ -200,7 +212,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    ctx.strokeRect(foot.x-foot.radius*.75,foot.y-foot.bodyHeight*.77,foot.radius*1.5,foot.bodyHeight*.77);
    ctx.beginPath();ctx.arc(foot.x,foot.y-foot.bodyHeight*.83,foot.radius,0,Math.PI*2);ctx.fill();ctx.stroke();
    ctx.beginPath();ctx.arc(foot.x,foot.y,foot.radius,0,Math.PI*2);ctx.strokeStyle='#81e8ff';ctx.stroke();
-   for(const {image,component} of front)drawSlice(image,component.depth.front,component.frontOpacityForActor(foot));
+   for(const {image,component,depth,row} of front)drawSlice(image,depth.front,component.frontOpacityForActor(foot,row));
   }else{
    const p=draft.find(row=>row.id===chosen&&row.placed),image=p&&images.get(p.id);
    const depth=image&&p.heightBand&&backgroundPropDepth(p,image.width,image.height);
@@ -235,8 +247,8 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    const start=Math.max(0,Math.min(a.heightBand.end-1,Math.round(img.height-(pt.y-a.y)*100/a.scale)));
    markStart=false;setBand(a,{start,end:a.heightBand.end});refresh();return;
   }
-  const {width:w,height:h}=backgroundPlacementRect(a,img.width,img.height);
-  if(!a.placed||pt.x<a.x||pt.x>a.x+w||pt.y<a.y||pt.y>a.y+h)edit(a,pt.x,pt.y);
+  const r=backgroundFarParallaxRect(backgroundFarParallax(a,img.width,img.height),backgroundPlacementRect(a,img.width,img.height));
+  if(!a.placed||pt.x<r.left||pt.x>r.left+r.width||pt.y<r.top||pt.y>r.top+r.height)edit(a,pt.x,pt.y);
   drag={id:e.pointerId,a,dx:pt.x-a.x,dy:pt.y-a.y};canvas.setPointerCapture(e.pointerId);
  },{signal:local});
  canvas.addEventListener('pointermove',e=>{
@@ -260,7 +272,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   }catch{if(!local.aborted)status.textContent='저장하지 못했습니다. 최신 배치 메타를 확인한 뒤 다시 시도하세요.';}
   finally{if(!local.aborted){busy=false;refresh();}}
  }
- local.addEventListener('abort',()=>{cancelAnimationFrame(frame);for(const image of images.values())image.close();images.clear();masks.clear();interactions.clear();dialog.remove();},{once:true});
+ local.addEventListener('abort',()=>{cancelAnimationFrame(frame);for(const image of images.values())image.close();images.clear();masks.clear();interactions.clear();views.clear();dialog.remove();},{once:true});
  dialog.addEventListener('close',()=>controller.abort(),{once:true});
  document.body.append(dialog);dialog.showModal();
  void (async()=>{

@@ -65,3 +65,26 @@ A prop fades only its front slice to 50% when the foot is strictly above the
 band's end and the body's screen-plane bounds overlap the upper slice's opaque
 pixels. Its back slice is unaffected and walking away restores normal opacity.
 No global actor lookup or scene-specific rule code is required.
+
+## Optional passed-prop perspective
+
+Some published layers include a perspective profile sampled by the common
+placement contract. The same actor registration supplies the foot; it can
+also be assigned directly to `BackgroundPropPerspective` when no depth band
+is needed. The prop stays at 100% until the foot crosses its original,
+unscaled top. Moving farther up enlarges the prop using the shared samples,
+while moving back restores the original size. The original bottom-center
+anchor remains fixed. Both sprite slices and any collision band follow the
+same parent transform. A perspective-only prop does not gain a collider.
+
+## Far-layer parallax
+
+The exported render plan defines the sky and distant-scenery parallax without
+modifying saved placement data. Both layers start enlarged to 120% about their
+shared-plan pivots, and use the registered foot's horizontal position to move
+opposite the actor at different rates. The common plan caps shifts to preserve
+its intended coverage. Unity creates these sprites from the full source rather
+than a pre-cropped viewport rectangle, so previously off-camera pixels remain
+available; frame the placement canvas with the game camera. Only horizontal
+motion is applied on top of the static zoom. Without an actor reference the
+layers keep the enlarged baseline.
