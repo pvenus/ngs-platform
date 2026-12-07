@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
- isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead} from '../build/background-layer-placement-contract.mjs';
+ isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect} from '../build/background-layer-placement-contract.mjs';
 import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {backgroundLayerWorkspaceRead} from '../build/background-layer-workspace-read.mjs';
 import {fileUpdateRef,validFileUpdate} from '../build/file-update-envelope.mjs';
 const hash=x=>x.repeat(64);
 const bundle=x=>'background.layers.'+hash(x),request=x=>'request.official.'+hash(x);
-const assets=[{id:'original',role:'original',sha256:hash('a'),bytes:57},{id:'sky',role:'far',sha256:hash('b'),bytes:57},
- {id:'distant-scenery',role:'middle',sha256:hash('c'),bytes:57},{id:'prop-sheet',role:'near',sha256:hash('d'),bytes:57}];
+const assets=[{id:'original',role:'original',sha256:hash('a'),bytes:57},{id:'sky',role:'far',sha256:hash('b'),bytes:57,width:2560,height:1440},
+ {id:'distant-scenery',role:'middle',sha256:hash('c'),bytes:57,width:2560,height:1440},{id:'prop-sheet',role:'near',sha256:hash('d'),bytes:57}];
 const placementAssets=backgroundPlacementIds.slice(2).map((id,i)=>({id,sha256:hash(String(i+4)),bytes:57,width:30,height:40}));
 const set={id:bundle('1'),title:'폐가 상세',scene:'폐가 앞',revision:1,publishedAt:1,officialRequestId:request('1'),depthGroup:'detail-prop-sheet',
  reference:{bundleId:bundle('2'),officialRequestId:request('2'),sha256:hash('a')},
@@ -60,4 +60,21 @@ test('placement HEAD is read only for its authorized detail result, verifying th
  assert.deepEqual((await call({projectId:'binari'})).json.sets,[set]);
  put(prefix+'/'+set.id+'/placement.json',{...head,source:{...head.source,sha256:hash('f')}});
  await assert.rejects(call({projectId:'binari',placementBundleId:set.id}),/REPLICA_UNAVAILABLE/);
+});
+
+test('web and Unity use one draw plan, including QHD crop, order, visibility and hash pins',()=>{
+ const edited=structuredClone(head);
+ Object.assign(edited.content.assets[3],{x:-9,y:1425,scale:125});
+ edited.content.assets[4].visible=false;
+ Object.assign(edited.content.assets[5],{x:2700,y:120});
+ const plan=backgroundPlacementRenderPlan(set,edited);
+ assert.ok(plan);
+ assert.deepEqual(plan.layers.map(x=>x.sortOrder),[0,1,2,3,4,5]);
+ assert.deepEqual(plan.layers[3].clip,{left:0,top:1425,width:28.5,height:15,sourceX:7.2,sourceY:0,sourceWidth:22.8,sourceHeight:12});
+ assert.equal(plan.layers[4].visible,false);
+ assert.equal(plan.layers[5].clip,null);
+ assert.deepEqual(backgroundPlacementRect(edited.content.assets[3],30,40).clip,plan.layers[3].clip);
+ assert.equal(backgroundPlacementRenderPlan(set,{...edited,bundleId:bundle('2')}),null);
+ edited.content.assets[3].sha256=hash('f');
+ assert.equal(backgroundPlacementRenderPlan(set,edited),null);
 });

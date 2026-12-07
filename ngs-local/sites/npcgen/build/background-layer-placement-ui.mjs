@@ -1,18 +1,17 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
 const {width,height}=backgroundPlacementCanvas;
 const make=(tag,txt,css)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(css)e.className=css;return e;};
 const btn=(txt,fn,signal)=>{const e=make('button',txt,'prop-control');e.type='button';e.addEventListener('click',fn,{signal});return e;};
-const asset=(bundle,id)=>bundle?.assets?.find(a=>a.id===id);
 const readAsset=async(url,signal)=>{const r=await fetch(url,{signal});if(!r.ok)throw Error('BACKGROUND_PLACEMENT_ASSET');return r.blob();};
 
 export async function loadBackgroundPlacementPieces(set,assetUrl,signal){
- const files=new Map([...set.assets,...(set.placementAssets??[])].map(a=>[a.id,a]));
- if(!backgroundPlacementIds.every(id=>files.has(id)))throw Error('BACKGROUND_PLACEMENT_SOURCE');
- const pieces=await Promise.all(backgroundPlacementIds.map(async id=>{
-  const a=files.get(id),png=await readAsset(assetUrl(a.sha256),signal);
+ const files=backgroundPlacementFiles(set);
+ if(!files)throw Error('BACKGROUND_PLACEMENT_SOURCE');
+ const pieces=await Promise.all(files.map(async a=>{
+  const id=a.id,png=await readAsset(assetUrl(a.sha256),signal);
   return {id,label:labels[id],sourceBundleId:set.id,sha256:a.sha256,png,needsPlacement:isBackgroundPlacementProp(id)};
  }));
  signal?.throwIfAborted();
@@ -33,20 +32,20 @@ export const backgroundPlacementResult=draft=>{
 };
 
 export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal}){
- if(!validateBackgroundPlacement(set?.placement?.content))return false;
- const pieces=await loadBackgroundPlacementPieces(set,assetUrl,signal);
- const rows=backgroundPlacementDraft(pieces,set.placement.content),ctx=canvas.getContext('2d');
- if(!ctx||pieces.length!==backgroundPlacementIds.length||rows.some(r=>r.visible&&!r.placed))return false;
+ const plan=backgroundPlacementRenderPlan(set,set?.placement);
+ if(!plan)return false;
+ const pieces=await loadBackgroundPlacementPieces(set,assetUrl,signal),ctx=canvas.getContext('2d');
+ if(!ctx)return false;
  const loaded=await Promise.allSettled(pieces.map(p=>createImageBitmap(p.png)));
  try{
   signal.throwIfAborted();
   if(loaded.some(item=>item.status!=='fulfilled'))return false;
   const images=new Map(pieces.map((p,i)=>[p.id,loaded[i].value]));
   canvas.width=width;canvas.height=height;
-  for(const row of rows){
-   if(!row.visible)continue;
+  for(const row of plan.layers){
+   if(!row.visible||!row.clip)continue;
    const image=images.get(row.id);
-   if(image)ctx.drawImage(image,row.x,row.y,image.width*row.scale/100,image.height*row.scale/100);
+   if(image)ctx.drawImage(image,row.left,row.top,row.width,row.height);
   }
   return true;
  }finally{for(const item of loaded)if(item.status==='fulfilled')item.value.close();}
@@ -94,7 +93,10 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   ctx.clearRect(0,0,width,height);
   for(const p of draft){
    const image=images.get(p.id);
-   if(image&&p.visible&&p.placed)ctx.drawImage(image,p.x,p.y,image.width*p.scale/100,image.height*p.scale/100);
+   if(image&&p.visible&&p.placed){
+    const r=backgroundPlacementRect(p,image.width,image.height);
+    if(r.clip)ctx.drawImage(image,r.left,r.top,r.width,r.height);
+   }
   }
  }
  function edit(a,x,y,scale=a.scale){
@@ -111,7 +113,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   const a=draft.find(p=>p.id===chosen),pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
   const img=a&&images.get(a.id);
   if(!a||!img||!pt)return;
-  const w=img.width*a.scale/100,h=img.height*a.scale/100;
+  const {width:w,height:h}=backgroundPlacementRect(a,img.width,img.height);
   if(!a.placed||pt.x<a.x||pt.x>a.x+w||pt.y<a.y||pt.y>a.y+h)edit(a,pt.x,pt.y);
   drag={id:e.pointerId,a,dx:pt.x-a.x,dy:pt.y-a.y};canvas.setPointerCapture(e.pointerId);
  },{signal:local});

@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using UnityEngine;
+
+namespace Vinus.Binari.BackgroundPlacement
+{
+    [Serializable] public sealed class PlacementCanvas { public int width, height; }
+    [Serializable] public sealed class PlacementClip
+    {
+        public float left, top, width, height, sourceX, sourceY, sourceWidth, sourceHeight;
+    }
+    [Serializable] public sealed class PlacementLayer
+    {
+        public string id, sha256, png;
+        public int imageWidth, imageHeight, bytes, sortOrder;
+        public bool visible;
+        public PlacementClip clip;
+    }
+    [Serializable] public sealed class PlacementPlan
+    {
+        public string schemaVersion, bundleId, officialRequestId;
+        public long revision;
+        public PlacementCanvas canvas;
+        public PlacementLayer[] layers;
+    }
+
+    public static class BackgroundPlacement
+    {
+        public const string PlanFile = "placement-render-plan.json";
+        public const float DefaultPixelsPerUnit = 160f; // QHD width is 16 Unity units.
+
+        public static PlacementPlan ReadPlan(string directory)
+        {
+            var path = Path.Combine(directory, PlanFile);
+            var length = new FileInfo(path).Length;
+            if (length < 1 || length > 96 * 1024) throw new InvalidDataException("Invalid NGS render plan length.");
+            var plan = JsonUtility.FromJson<PlacementPlan>(File.ReadAllText(path));
+            if (plan == null || plan.schemaVersion != "ngs.background-layer-render-plan.v1" ||
+                !Regex.IsMatch(plan.bundleId ?? "", @"\Abackground[.]layers[.][0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
+                !Regex.IsMatch(plan.officialRequestId ?? "", @"\Arequest[.]official[.][0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
+                plan.revision < 2 || plan.canvas == null || plan.canvas.width < 1 || plan.canvas.width > 4096 ||
+                plan.canvas.height < 1 || plan.canvas.height > 4096 || plan.layers == null || plan.layers.Length == 0 || plan.layers.Length > 64)
+                throw new InvalidDataException("Invalid or missing common NGS render plan.");
+            var ids = new HashSet<string>();
+            for (var i = 0; i < plan.layers.Length; i++)
+            {
+                var l = plan.layers[i];
+                if (l == null || !Regex.IsMatch(l.id ?? "", @"\A[a-z0-9-]{1,64}\z", RegexOptions.CultureInvariant) ||
+                    !Regex.IsMatch(l.sha256 ?? "", @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
+                    !ids.Add(l.id) || l.sortOrder != i || l.png != l.sha256 + ".png" ||
+                    l.bytes < 57 || l.bytes > 16 * 1024 * 1024 ||
+                    l.imageWidth < 1 || l.imageWidth > 4096 || l.imageHeight < 1 || l.imageHeight > 4096)
+                    throw new InvalidDataException("Invalid NGS render layer.");
+                if (l.clip != null &&
+                    (!Bounds(l.clip.left, l.clip.width, plan.canvas.width) || !Bounds(l.clip.top, l.clip.height, plan.canvas.height) ||
+                     !Bounds(l.clip.sourceX, l.clip.sourceWidth, l.imageWidth) || !Bounds(l.clip.sourceY, l.clip.sourceHeight,l.imageHeight)))
+                    throw new InvalidDataException("NGS clip rectangle is outside the image or canvas.");
+            }
+            return plan;
+        }
+        static bool Bounds(float x, float width, int limit) =>
+            x >= 0 && width > 0 && x + width <= limit + .005f;
+
+        public static byte[] ReadPng(string directory, PlacementLayer layer)
+        {
+            // ReadPlan restricts this file name to the verified, published SHA.
+            if (layer == null || !Regex.IsMatch(layer.sha256 ?? "", @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
+                layer.png != layer.sha256 + ".png" || layer.bytes < 57 || layer.bytes > 16 * 1024 * 1024)
+                throw new InvalidDataException("Invalid NGS asset locator.");
+            var path = Path.Combine(directory, layer.png);
+            if (new FileInfo(path).Length != layer.bytes) throw new InvalidDataException("Invalid NGS asset length: " + layer.id);
+            var data = File.ReadAllBytes(path);
+            if (data.Length != layer.bytes) throw new InvalidDataException("NGS asset changed: " + layer.id);
+            using var sha = SHA256.Create();
+            var hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+            if (hash != layer.sha256) throw new InvalidDataException("Invalid NGS asset SHA: " + layer.id);
+            return data;
+        }
+
+        public static Sprite CreateSprite(Texture2D texture, PlacementLayer layer, float pixelsPerUnit)
+        {
+            if (texture == null || texture.width != layer.imageWidth || texture.height != layer.imageHeight)
+                throw new InvalidDataException("Imported PNG size changed: " + layer.id);
+            var c = layer.clip;
+            // Read-only plan uses top-left coordinates; Unity texture rectangles start at bottom-left.
+            var rect = new Rect(c.sourceX, Mathf.Max(0, texture.height - c.sourceY - c.sourceHeight), c.sourceWidth, c.sourceHeight);
+            var sprite = Sprite.Create(texture, rect, new Vector2(0, 1), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            sprite.name = layer.id;
+            return sprite;
+        }
+
+        public static GameObject Build(PlacementPlan plan, Func<PlacementLayer, Sprite> spriteFor, Transform parent = null,
+            float pixelsPerUnit = DefaultPixelsPerUnit, int baseSortOrder = -100, int sortingLayerId = 0)
+        {
+            if (plan == null || spriteFor == null || float.IsInfinity(pixelsPerUnit) || !(pixelsPerUnit > 0) ||
+                baseSortOrder < short.MinValue || baseSortOrder > short.MaxValue - plan.layers.Length)
+                throw new ArgumentException("Invalid Unity placement options.");
+            var root = new GameObject("NGS Background r" + plan.revision.ToString(CultureInfo.InvariantCulture));
+            try
+            {
+                root.transform.SetParent(parent, false);
+                foreach (var l in plan.layers)
+                {
+                    if (!l.visible || l.clip == null) continue;
+                    var sprite = spriteFor(l);
+                    if (sprite == null) throw new InvalidDataException("Missing Sprite: " + l.id);
+                    var c = l.clip;
+                    var obj = new GameObject(l.id);
+                    obj.transform.SetParent(root.transform, false);
+                    obj.transform.localPosition = new Vector3((c.left - plan.canvas.width * .5f) / pixelsPerUnit,
+                        (plan.canvas.height * .5f - c.top) / pixelsPerUnit, 0);
+                    obj.transform.localScale = new Vector3(c.width / c.sourceWidth, c.height / c.sourceHeight, 1);
+                    var renderer = obj.AddComponent<SpriteRenderer>();
+                    renderer.sprite = sprite;
+                    renderer.sortingLayerID = sortingLayerId;
+                    renderer.sortingOrder = baseSortOrder + l.sortOrder;
+                }
+                return root;
+            }
+            catch
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(root);
+                else UnityEngine.Object.DestroyImmediate(root);
+                throw;
+            }
+        }
+    }
+}

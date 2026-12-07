@@ -31,3 +31,45 @@ export function validBackgroundPlacementHead(head,set){
   current.bundleId===set.id&&current.revision===set.revision&&current.officialRequestId===set.officialRequestId&&
   pin(current.sha256)&&validateBackgroundPlacement(head.content);
 }
+
+// No browser or Unity dependency. The saved source is QHD pixels with a
+// top-left origin; both renderers consume the same asset order and rectangles.
+export const backgroundPlacementRenderSchema='ngs.background-layer-render-plan.v1';
+const size=n=>Number.isSafeInteger(n)&&n>0&&n<=4096;
+export function backgroundPlacementFiles(set){
+ if(!backgroundPlacementBundleId(set?.id)||set.depthGroup!=='detail-prop-sheet'||
+    !Array.isArray(set.assets)||!Array.isArray(set.placementAssets))return null;
+ const files=new Map();
+ for(const part of [...set.assets,...set.placementAssets]){
+  if(!backgroundPlacementIds.includes(part?.id))continue;
+  if(files.has(part.id)||!pin(part.sha256)||!size(part.width)||!size(part.height)||
+     !Number.isSafeInteger(part.bytes)||part.bytes<57||part.bytes>16*1024*1024)return null;
+  files.set(part.id,part);
+ }
+ return files.size===backgroundPlacementIds.length? backgroundPlacementIds.map(id=>files.get(id)):null;
+}
+export function backgroundPlacementRect(row,width,height){
+ const scale=row.scale/100,left=row.x,top=row.y,w=width*scale,h=height*scale;
+ const x=Math.max(0,left),y=Math.max(0,top);
+ const right=Math.min(backgroundPlacementCanvas.width,left+w),bottom=Math.min(backgroundPlacementCanvas.height,top+h);
+ const clippedWidth=Math.max(0,right-x),clippedHeight=Math.max(0,bottom-y);
+ const clip=clippedWidth>0&&clippedHeight>0?{
+  left:x,top:y,width:clippedWidth,height:clippedHeight,
+  sourceX:Math.max(0,(x-left)/scale),sourceY:Math.max(0,(y-top)/scale),
+  sourceWidth:Math.min(width,clippedWidth/scale),sourceHeight:Math.min(height,clippedHeight/scale),
+ }:null;
+ return {left,top,width:w,height:h,clip};
+}
+export function backgroundPlacementRenderPlan(set,head){
+ const files=backgroundPlacementFiles(set);
+ if(!files||!validBackgroundPlacementHead(head,set))return null;
+ const rows=head.content.assets;
+ if(rows.some((a,i)=>a.sourceBundleId!==set.id||a.sha256!==files[i].sha256))return null;
+ return {schemaVersion:backgroundPlacementRenderSchema,bundleId:set.id,revision:head.revision,
+  officialRequestId:head.officialRequestId,canvas:{...backgroundPlacementCanvas},
+  layers:rows.map((row,sortOrder)=>{
+   const f=files[sortOrder];
+   return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
+    bytes:f.bytes,sortOrder,visible:row.visible,...backgroundPlacementRect(row,f.width,f.height)};
+  })};
+}

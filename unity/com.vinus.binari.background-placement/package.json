@@ -1,0 +1,7 @@
+{
+  "name": "com.vinus.binari.background-placement",
+  "version": "1.0.0",
+  "displayName": "Binari Background Placement",
+  "description": "Places immutable NGS background render plans using Unity sprites.",
+  "unity": "6000.0"
+}
