@@ -266,11 +266,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/portrait-production-contract.mjs",
-  "portrait-production-contract.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
   "/prop-apng-frames.mjs",
   "prop-apng-frames.mjs",
   "text/javascript; charset=utf-8"

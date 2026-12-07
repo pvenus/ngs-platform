@@ -774,7 +774,6 @@ test('authorized team request admission matches current Local portrait, I2V and 
  const target={root:'canonical-files/binari/npcs',kind:'spritesheet',path:base.npcId+'/spritesheets/request.official.'+hash+'/ne/quarter/frames/raw-0.png'};
  const expected={revision:1,officialRequestId:'request.official.'+hash};
  const valid=[
-  {requestType:'npc.portrait.add',payload:{...base,schemaVersion:'ngs.npc-portrait-add.v3',key:'idle',name:'기본',requirements:'기본 표정'}},
   {requestType:'npc.portrait.eight-way',payload:{...base,schemaVersion:'ngs.npc-portrait-six-way.v1',portraits:[{id:'standard-idle',sha256:hash}]}},
   {requestType:'npc.portrait.regenerate-direction',payload:{...base,schemaVersion:'ngs.npc-portrait-regenerate-direction.v1',
    portrait:{sourceId:'standard-idle',sourceSha256:hash,officialRequestId:'request.official.'+hash},target:{direction:'ne',sha256:hash},reference:{direction:'sw',sha256:hash},requirements:'윤곽 유지'}},
@@ -784,7 +783,7 @@ test('authorized team request admission matches current Local portrait, I2V and 
   portraitName:'standard-idle',variants:['quarter'],motionPrompt:'천천히 걷기'}},
  {requestType:'npc.animation.spritesheet.frame.redraw',payload:{projectId:base.projectId,schemaVersion:'ngs.npc-spritesheet-frame-redraw.v1',target,expected,content:{sha256:hash,previousSha256:null,motionPrompt:'윤곽 유지'}}},
  {requestType:'file.update',payload:{projectId:base.projectId,schemaVersion:'ngs.file-update.v1',target,expected,content:{sha256:hash,x:2,y:1}}},
-  {requestType:'npc.portrait.add',payload:{...base,schemaVersion:'ngs.npc-portrait-add.v4',name:'기본',requirements:'기본 표정'}},
+  {requestType:'npc.portrait.add',payload:{...base,schemaVersion:'ngs.npc-portrait-add',name:'기본',requirements:'기본 표정'}},
  ];
  for(const [i,row] of valid.entries()){
   const reply=await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-'+i});
@@ -794,9 +793,9 @@ test('authorized team request admission matches current Local portrait, I2V and 
   assert.deepEqual(saved.result.structuredContent.payload,row.payload);
  }
  const bad=[{...valid.at(-1),payload:{...valid.at(-1).payload,key:'caller-key'}},
-  {...valid[1],payload:{...valid[1].payload,schemaVersion:'ngs.npc-portrait-eight-way.v1'}},
-  {...valid[2],payload:{...valid[2].payload,target:{direction:'e',sha256:hash}}},
-  {...valid[3],payload:{...valid[3].payload,portrait:{...valid[3].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
+  {...valid[0],payload:{...valid[0].payload,schemaVersion:'ngs.npc-portrait-eight-way.v1'}},
+  {...valid[1],payload:{...valid[1].payload,target:{direction:'e',sha256:hash}}},
+  {...valid[2],payload:{...valid[2].payload,portrait:{...valid[2].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
  for(const [i,row] of bad.entries())
   assert.equal((await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-bad-'+i})).status,400);
 });

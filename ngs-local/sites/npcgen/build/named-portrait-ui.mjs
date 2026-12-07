@@ -1,5 +1,5 @@
 import {sixExpansionSchema,eightType,validateEight,directionRepairType,directionRepairSchema,validateDirectionRepair} from './portrait-eight-contract.mjs';
-import {namedPortraitAutoSchema,namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
+import {namedPortraitAddSchema,namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 
 export function namedPortraitAction(data,owner,submit,intakes){
@@ -42,7 +42,7 @@ export function namedPortraitAction(data,owner,submit,intakes){
   modal.append(title,form);owner.append(modal);modal.showModal();controls();
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(pending||intake.accepted)return;
-   const payload={projectId:'binari',schemaVersion:namedPortraitAutoSchema,npcId,name:name.value.trim(),requirements:requirements.value.trim()};
+   const payload={projectId:'binari',schemaVersion:namedPortraitAddSchema,npcId,name:name.value.trim(),requirements:requirements.value.trim()};
    if(!intake.waitingConfirmation){
     try{validateNamedPortrait(payload);}
     catch{notice.textContent='이름과 요청 사항을 입력해 주세요.';return;}

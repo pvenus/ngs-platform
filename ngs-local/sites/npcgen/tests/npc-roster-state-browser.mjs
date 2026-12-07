@@ -240,7 +240,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   portraitName.value='차분';form.querySelector('textarea').value='차분하게 바라보는 얼굴';
   form.requestSubmit();
   await until(()=>requests.length===1&&form.querySelector('[role="status"]').textContent.includes('접수'));
-  check(requests[0].requestType==='npc.portrait.add'&&requests[0].payload.schemaVersion==='ngs.npc-portrait-add.v4'&&!Object.hasOwn(requests[0].payload,'key'),'plus must submit v4 without a storage key');
+  check(requests[0].requestType==='npc.portrait.add'&&requests[0].payload.schemaVersion==='ngs.npc-portrait-add'&&!Object.hasOwn(requests[0].payload,'key'),'plus must submit v4 without a storage key');
   form.querySelector('button[type="button"]').click();
   viewer.querySelector('[aria-label="6방향 포트레이트 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
