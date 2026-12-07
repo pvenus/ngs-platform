@@ -671,3 +671,24 @@ test('optional absent planes are taken out of the detail composite, not replaced
  assert.deepEqual(paintedLayerComparison(set).parts.map(p=>p.id),layers.map(p=>p.id));
  assert.equal(paintedLayerComparison({...set,skippedLayers:undefined}),null);
 });
+
+test('detail preview groups expose individual files, and only far or props can be replaced in place',async()=>{
+ const {backgroundDetailPreviewGroups,replaceBackgroundDetailPayload}=await import('../build/background-layer-workspace-ui.mjs');
+ const ids=['sky','distant-scenery','prop-sheet'];
+ const row={id:'background.layers.'+'f'.repeat(64),revision:3,depthGroup:'detail-prop-sheet',title:'폐가 상세',scene:'원본을 분리합니다.',
+  reference:{bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)},
+  layers:ids.map((id,i)=>({id,role:['far','middle','near'][i],direction:'기존 요청'})),assets:ids.map(id=>({id})),
+  placementAssets:['whole-ground','scene-props','left-foreground-props','right-foreground-props'].map(id=>({id}))};
+ assert.deepEqual(backgroundDetailPreviewGroups(row).map(g=>[g.title,g.assets.map(a=>a.id)]),[
+  ['원경',['sky','distant-scenery']],['프랍',['scene-props','left-foreground-props','right-foreground-props']],['땅',['whole-ground']]]);
+ const far=replaceBackgroundDetailPayload('binari',row,'far','톤 유지');
+ assert.equal(far.targetId,row.id);
+ assert.equal(far.expectedRevision,3);
+ assert.equal(far.replaceSection,'far');
+ assert.equal(far.layers[2].direction,'기존 요청');
+ assert.match(far.layers[0].direction,/능선을 전부 지우고/);
+ assert.equal(replaceBackgroundDetailPayload('binari',row,'props').replaceSection,'props');
+ assert.equal(replaceBackgroundDetailPayload('binari',row,'ground'),null);
+ assert.equal(validLayerRequest({...far,targetId:'invalid'}),false);
+ assert.equal(validLayerRequest({...far,replaceSection:'ground'}),false);
+});

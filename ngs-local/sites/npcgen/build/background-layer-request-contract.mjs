@@ -91,6 +91,8 @@ export function validSceneReference(v){
  return v&&Object.keys(v).length===4&&text(v.viewpoint,650)&&
   validLayerPin({bundleId:v.bundleId,officialRequestId:v.officialRequestId,sha256:v.sha256});
 }
+export const isDetailSectionReplacement=v=>v?.schemaVersion===editSchema&&v.depthGroup===detailPropSheetGroup&&
+ (v.replaceSection==='far'||v.replaceSection==='props');
 export function validLayerRequest(v){
  if(v?.depthGroup===detailEightResultGroup)return false; // Published layout, not a client-selectable workflow.
  const creating=v?.schemaVersion===schema;
@@ -99,6 +101,7 @@ export function validLayerRequest(v){
  const keys=creating?['schemaVersion','projectId','title','scene','layers']:[
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
  if(grouped)keys.push('depthGroup','reference');
+ if(isDetailSectionReplacement(v))keys.push('replaceSection');
  if(isGroundPropRequest(v)&&!Object.hasOwn(v,'sceneReference'))return false;
  if(Object.hasOwn(v??{},'sceneReference')){
   if(!creating||grouped||!(isStagedDepthRequest(v)||isGroundPropRequest(v))||!validSceneReference(v.sceneReference))return false;
@@ -110,7 +113,7 @@ export function validLayerRequest(v){
    !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!(['far','near'].includes(v.depthGroup)||split)||!validLayerPin(v.reference)||
    v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length&&!(creating&&isFreshLayerPipeline(v)))return false;
  if(creating&&(isFreshLayerPipeline(v)||isStagedDepthRequest(v)||isGroundPropRequest(v)))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
- if(split)return creating&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
+ if(split)return (creating||isDetailSectionReplacement(v))&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(grouped)return v.layers.every((l,i)=>l&&Object.keys(l).length===3&&
   l.id===v.depthGroup+'-0'+(i+1)&&l.role===groupedLayerRole(v.depthGroup,i)&&text(l.direction,650));
  return fixedLayerRoles.every((role,i)=>{

@@ -1,6 +1,6 @@
 import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,isGroundPropRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,detailPropSheetGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,isDetailSectionReplacement,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,isGroundPropRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,detailPropSheetGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
@@ -40,7 +40,9 @@ const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerT
 // Forward supported canonical background sequences unchanged, including the
 // dedicated middle background before props and ground in the newest sequence.
 function validLocalBackgroundLayerRelay(local,requestType,payload){
- if(!local||!validLayerRequest(payload))return false;
+ if(!validLayerRequest(payload))return false;
+ if(isDetailSectionReplacement(payload))return requestType==='background.layer.update';
+ if(!local)return false;
  const create=requestType===backgroundLayerCreateType;
  if(payload.schemaVersion!==(create?backgroundLayerCreateSchema:backgroundLayerUpdateSchema))return false;
  if(isGroundPropRequest(payload))return create;

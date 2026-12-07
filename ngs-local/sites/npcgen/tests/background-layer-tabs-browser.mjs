@@ -130,6 +130,23 @@ test('background tabs share the left roster and submit only their own formal wor
    ok(result?.depthGroup===group&&result.reference.bundleId===wholeVariant.id,'did not submit chosen whole-ground variation');
    ok(result.layers.map(x=>x.id).join()===(panel==='base'?'far,whole-ground,whole-props':'sky,distant-scenery,prop-sheet'),'wrong whole-ground input layout');
   }
+  const displayIds=['sky','distant-scenery','prop-sheet'],placementIds=['whole-ground','scene-props','left-foreground-props','right-foreground-props'];
+  const detailSet={...detailed,id:'background.layers.'+sha(8),title:'교체 상세',scene:'상세 분리 출력',depthGroup:'detail-prop-sheet',
+   officialRequestId:'request.official.'+sha(8),revision:3,
+   reference:{bundleId:whole.id,officialRequestId:whole.officialRequestId,sha256:assets[0].sha256},
+   layers:displayIds.map((id,i)=>({id,role:depth[i],direction:'방향'})),
+   assets:[assets[0],...displayIds.map((id,i)=>({id,role:depth[i],sha256:sha(i+31)}))],
+   placementAssets:placementIds.map((id,i)=>({id,sha256:sha(i+41),width:1920,height:1080}))};
+  rows.push(detailSet); await mount('detail',detailSet.id);
+  const groupEls=all('.background-detail-layer-group');
+  ok(groupEls.map(g=>g.querySelector('h5').textContent).join()==='원경,프랍,땅','detail grouping');
+  ok(groupEls.map(g=>all('img',g).length).join()==='2,3,1','individual previews missing');
+  ok(!$('#detail a[download]')&&!$('#detail').textContent.includes('보관된 프랍 시트 원본'),'download UI or atlas remained');
+  ok(all('.background-detail-layer-heading button').map(x=>x.textContent).join()==='원경 교체,프랍 교체','wrong replace affordances');
+  groupEls[0].querySelector('button').click(); $('dialog[open] button[type=submit]').click();await sleep();await sleep();
+  const replacing=sent.at(-1);
+  ok(replacing.requestType==='background.layer.update'&&replacing.payload.replaceSection==='far'&&
+   replacing.payload.targetId===detailSet.id&&replacing.payload.expectedRevision===3,'replace did not pin its exact set and section');
   $('#result').textContent='PASS';
  }catch(e){$('#result').textContent=e.message;}
  </script>`;

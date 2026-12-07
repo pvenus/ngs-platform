@@ -1024,3 +1024,11 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .background-placement-files { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(11rem,1fr)); gap: .5rem; }
 .background-placement-files li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 4rem; padding: .25rem; }
 .background-placement-files img { width: 5rem; height: 3.25rem; object-fit: contain; background: #222; }
+
+.background-detail-layer-groups{display:grid;gap:18px;margin:14px 0 22px}
+.background-detail-layer-group{min-width:0;border:1px solid var(--border,#536271);border-radius:10px;padding:12px}
+.background-detail-layer-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.background-detail-layer-heading h5{font-size:1rem;margin:0}
+.background-detail-layer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.background-detail-layer-card{display:grid;gap:6px;margin:0;min-width:0}
+.background-detail-layer-card img{display:block;width:100%;height:clamp(132px,24vw,300px);object-fit:contain;background-color:rgba(100,112,124,.12);border-radius:6px}

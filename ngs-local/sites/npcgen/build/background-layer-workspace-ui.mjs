@@ -2,10 +2,8 @@ import {drawSavedBackgroundPlacement,openBackgroundPlacementDialog} from './back
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
 import {mapCanonical} from './map-contract.mjs';
-import {cropPropPng} from './prop-package-contract.mjs';
-import {backgroundPropSheetCuts} from './background-prop-sheet-cuts.mjs';
 import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
@@ -116,7 +114,7 @@ export function splitDetailPayload(projectId,source,notes,name){
   scene:'원경은 하늘과 하늘 외 풍경 2장, 통프랍은 위치별 스프라이트 시트 1장으로 분리합니다. 땅은 기존 결과를 사용합니다.',
   depthGroup:detailPropSheetGroup,reference:ownLayerPin(source),
   layers:detailPropSheetSlots.map(({id,role})=>({id,role,direction:({
-    sky:'원경에서 하늘만 분리합니다. 산과 원경 지형에 가려지는 뒤까지 하늘의 색과 빛을 자연스럽게 잇습니다.',
+    sky:'원경을 편집해 산·능선과 모든 지형을 완전히 지우고, 빈 자리 전체를 주변 하늘색과 구름으로 채웁니다. 하늘·달·구름만 원래 색과 위치를 유지합니다.',
     'distant-scenery':'하늘을 뺀 원경 전체를 분리합니다. 산과 능선 등 원본의 원경 구도와 채도, 명암을 그대로 유지하고 하늘은 투명하게 둡니다.',
     'prop-sheet':'원본에서 같은 위치에 속하는 통 덩어리로 분리합니다. 예: 집·담장과 좌측 언덕 / 좌우 돌과 주변 식생. 원본 채도·색상·명암 유지.',
    })[id]+(id==='prop-sheet'&&normalizedNote(notes[id])?' / '+normalizedNote(notes[id]).slice(0,500):'')}))};
@@ -239,29 +237,40 @@ export function backgroundLayerFamily(rows,row,panel){
  const source=detailSource(row)?row:parent(row);
  return {source:source??null,rows:backgroundLayerPanelRows(rows,'detail')};
 }
-function appendPropSheetDownloads(owner,url,signal){
- const link=make('a','시트 PNG','prop-control');link.href=url;link.download='prop-sheet.png';owner.append(link);
- const status=make('p',null,'meta');
- const crops=make('div');
- const button=action('개별 PNG 준비',async()=>{
-  button.disabled=true;status.textContent='투명 여백으로 프랍 경계를 확인하는 중…';
-  try{
-   const response=await fetch(url,{signal});
-   if(!response.ok)throw Error('BACKGROUND_PROP_SHEET_DOWNLOAD_FAILED');
-   const parts=await cropPropPng(new Uint8Array(await response.arrayBuffer()),backgroundPropSheetCuts);
-   signal.throwIfAborted();
-   for(const [i,{id,png}] of parts.entries()){
-    const href=URL.createObjectURL(png);
-    signal.addEventListener('abort',()=>URL.revokeObjectURL(href),{once:true});
-    const a=make('a',['주요 프랍 PNG','왼쪽 전경 PNG','오른쪽 전경 PNG'][i],'prop-control');
-    a.download=id+'.png';a.href=href;crops.append(a);
-   }
-   status.textContent='시트를 3개의 투명 PNG로 잘랐습니다. 배치는 포함되지 않습니다.';
-  }catch(error){
-   if(!signal.aborted){status.textContent='시트에서 세 덩어리의 투명 경계를 확인할 수 없습니다.';button.disabled=false;}
-  }
- },signal);
- owner.append(button,status,crops);
+const sectionMap=Object.freeze([
+ {id:'far',title:'원경',items:['sky','distant-scenery']},
+ {id:'props',title:'프랍',items:['scene-props','left-foreground-props','right-foreground-props']},
+ {id:'ground',title:'땅',items:['whole-ground']},
+]);
+const previewLabels={sky:'하늘','distant-scenery':'산·원경 지형','whole-ground':'땅','scene-props':'주요 프랍','left-foreground-props':'왼쪽 프랍','right-foreground-props':'오른쪽 프랍'};
+export function backgroundDetailPreviewGroups(set){
+ const files=new Map([...(set.assets??[]),...(set.placementAssets??[])].map(a=>[a.id,a]));
+ return sectionMap.map(({id,title,items})=>({id,title,assets:items.map(k=>files.get(k)).filter(Boolean)}));
+}
+export function replaceBackgroundDetailPayload(projectId,set,scope,notes=''){
+ if(!set||set.depthGroup!==detailPropSheetGroup||!set.placementAssets||!['far','props'].includes(scope))return null;
+ const requested=new Set(scope==='far'?['sky','distant-scenery']:['prop-sheet']);
+ const layers=detailPropSheetSlots.map(({id,role})=>{
+  let direction=set.layers?.find(l=>l.id===id)?.direction;
+  if(id==='sky'&&scope==='far')direction='산과 능선을 전부 지우고 가려졌던 자리까지 하늘과 구름으로 메웁니다. 하늘·달·구름만 원래 색과 위치를 유지합니다.';
+  direction=direction??'해당 레이어의 원래 구도와 채도를 유지합니다.';
+  if(requested.has(id)&&normalizedNote(notes))direction+=[...(' / '+normalizedNote(notes))].slice(0,650-[...direction].length).join('');
+  return {id,role,direction};
+ });
+ const payload={schemaVersion:backgroundLayerUpdateSchema,projectId,title:set.title,scene:set.scene,
+  targetId:set.id,expectedRevision:set.revision,depthGroup:detailPropSheetGroup,reference:set.reference,replaceSection:scope,layers};
+ return validLayerRequest(payload)?payload:null;
+}
+function openDetailReplace(owner,{projectId,set,group,submit,signal,notice}){
+ let input;
+ return requestForm(owner,{caption:group.title+' 교체',signal,notice,send:queue(submit,backgroundLayerUpdateType),
+  makePayload:()=>replaceBackgroundDetailPayload(projectId,set,group.id,input?.value),
+  isValid:validLayerRequest,
+  successText:group.title+' 교체 요청을 접수했어요. 새 결과 게시 전에는 기존 배치가 유지됩니다.',
+  body(form){input=make('textarea');input.rows=3;input.maxLength=400;
+   form.append(make('p',group.title+'만 새로 생성합니다. 교체가 확정되면 이전 '+group.title+' 파일을 정리하고 나머지 레이어는 그대로 유지합니다.','meta'),
+    field('추가 요청 사항 (선택)',input));}
+ });
 }
 export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,deleteItem}){
  panel=layerPanels.some(([id])=>id===panel)?panel:'image';
@@ -368,23 +377,24 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    const plates=baseDepthAssets(entry.set);
    if(entry.set.depthGroup===detailPropSheetGroup){
     const sheet=entry.set.assets.find(x=>x.id==='prop-sheet');
-    const files=make('details');files.append(make('summary','분리된 원본과 개별 PNG 다운로드'));
-    if(sheet){
-     const atlas=make('details');atlas.append(make('summary','보관된 프랍 시트 원본'));figure(atlas,entry.set,sheet);files.append(atlas);
-    }
-    if(entry.set.placementAssets){
-     const list=make('ul',null,'background-placement-files');
-     for(const item of [...entry.set.assets.filter(a=>['sky','distant-scenery'].includes(a.id)),...entry.set.placementAssets]){
-      const row=make('li'),name=({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'주요 프랍','left-foreground-props':'왼쪽 프랍','right-foreground-props':'오른쪽 프랍'})[item.id];
-      const link=make('a',name+' · PNG 다운로드','prop-control');link.href=assetUrl(item.sha256);link.download=item.id+'.png';
-      const thumbnail=make('img');thumbnail.src=link.href;thumbnail.alt=name;thumbnail.loading='lazy';thumbnail.width=96;
-      row.append(thumbnail,link);list.append(row);
+    const groups=make('div',null,'background-detail-layer-groups');
+    for(const group of backgroundDetailPreviewGroups(entry.set)){
+     const block=make('section',null,'background-detail-layer-group');
+     const header=make('header',null,'background-detail-layer-heading');
+     header.append(make('h5',group.title));
+     if(submit&&group.id!=='ground'&&entry.set.placementAssets&&replaceBackgroundDetailPayload(projectId,entry.set,group.id))
+      header.append(action(group.title+' 교체',()=>openDetailReplace(detail,{projectId,set:entry.set,group,submit,signal:childSignal,notice}),childSignal));
+     block.append(header);
+     const grid=make('div',null,'background-detail-layer-grid');
+     for(const asset of group.assets){
+      const preview=make('figure',null,'background-detail-layer-card');
+      const image=make('img');image.src=assetUrl(asset.sha256);image.alt=previewLabels[asset.id];image.loading='lazy';
+      preview.append(make('figcaption',image.alt),image);grid.append(preview);
      }
-     viewer.append(list);
-    }else if(sheet){
-     appendPropSheetDownloads(files,assetUrl(sheet.sha256),childSignal);
-     viewer.append(make('p','이전 결과입니다. 개별 파일 저장 및 조립은 새 상세 분리 결과에서 사용할 수 있습니다.','meta'));
+     if(!group.assets.length)grid.append(make('p','표시할 개별 레이어가 없습니다.','meta'));
+     block.append(grid);groups.append(block);
     }
+    viewer.append(groups);
     if(sheet&&entry.set.placementAssets){
      const placementUrl=listUrl+'&'+new URLSearchParams({placementBundleId:entry.set.id});
      const status=make('p','저장된 배치 메타 확인 중…','meta');status.setAttribute('role','status');
@@ -432,7 +442,6 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
      viewer.append(open,status,stage);
      void request(placementUrl,{signal:childSignal}).then(paint,()=>{if(!childSignal.aborted)status.textContent='저장된 배치 메타를 확인하지 못했습니다.';});
     }
-    viewer.append(files);
    }else if(plates&&base){
     appendBackgroundImageReview({owner:viewer,set:entry.set,signal:childSignal,assetUrl,includeOriginal:false});
    }else{
