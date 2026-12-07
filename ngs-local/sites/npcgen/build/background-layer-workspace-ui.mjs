@@ -198,8 +198,8 @@ const boundLayer=(target,source)=>{
  const a=target?.reference,b=ownLayerPin(source);
  return a&&b&&a.bundleId===b.bundleId&&a.officialRequestId===b.officialRequestId&&a.sha256===b.sha256;
 };
-export function backgroundLayerMainRow(rows,id){
- const byId=new Map(rows.map(row=>[row.id,row])),seen=new Set();
+function backgroundLayerRoot(byId,id){
+ const seen=new Set();
  let row=byId.get(id);
  while(row&&row.reference&&!seen.has(row.id)){
   seen.add(row.id);
@@ -207,6 +207,9 @@ export function backgroundLayerMainRow(rows,id){
   row=boundLayer(row,next)?next:null;
  }
  return row&&!row.depthGroup&&!row.reference?row:null;
+}
+export function backgroundLayerMainRow(rows,id){
+ return backgroundLayerRoot(new Map(rows.map(row=>[row.id,row])),id);
 }
 export function backgroundLayerFamily(rows,row,panel){
  const bound=boundLayer;
@@ -235,7 +238,9 @@ export function backgroundLayerFamily(rows,row,panel){
   return {source:root,rows:[root,...rows.filter(candidate=>candidate.id!==root.id&&family.has(candidate.id))]};
  }
  const source=detailSource(row)?row:parent(row);
- return {source:source??null,rows:backgroundLayerPanelRows(rows,'detail')};
+ const root=backgroundLayerRoot(byId,row.id);
+ const results=root?backgroundLayerPanelRows(rows,'detail').filter(candidate=>backgroundLayerRoot(byId,candidate.id)?.id===root.id):[];
+ return {source:source??null,rows:results};
 }
 const sectionMap=Object.freeze([
  {id:'far',title:'원경',items:['sky','distant-scenery']},
@@ -359,7 +364,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   const family=backgroundLayerFamily(rows,panel==='detail'&&detailSeed?detailSeed:row,panel);
   const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(section,{kind:'background-'+panel+'-layers'});
   const entries=family.rows.map(set=>({id:set.id,set,title:set.id===family.source?.id?'기준 '+label+' · '+set.title:set.title}));
-  const selectionKey=panel==='detail'?'detail':'base:'+row.id;
+  const selectionKey=panel+':'+row.id;
   const last=()=>{try{return globalThis.sessionStorage.getItem(storageKey+':media:'+selectionKey);}catch{return null;}};
   let current=entries.some(entry=>entry.id===preferred)&&preferred!==row.id?preferred:mediaSelections.get(selectionKey)??last()??row.id;
   if(!entries.some(x=>x.id===current))current=entries[0]?.id;
