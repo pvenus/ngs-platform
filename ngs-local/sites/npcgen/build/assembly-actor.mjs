@@ -228,6 +228,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   },
   interactionDistance,
   isNear(regionId,xPerc,yPerc){return interactionDistance(regionId,xPerc,yPerc)<=ASSEMBLY_INTERACTION_RADIUS_QHD;},
+  playInteraction(){return oneShot('interaction');},
   playSight(active,{animate=true}={}){
    sight=Boolean(active);
    if(animate&&oneShot(active?'spirit_vision_on':'spirit_vision_off'))return true;

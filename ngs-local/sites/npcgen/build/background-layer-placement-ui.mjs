@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,createBackgroundPropOpacityTransition,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -185,6 +185,8 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   target.globalCompositeOperation='source-over';
   ctx.save();ctx.globalAlpha=.28;ctx.drawImage(collisionOverlay,0,0);ctx.restore();
  }
+ const opacityTransitions=new Map();
+ let opacityAnimating=false;
  const motionKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s']);
  function drawSlice(img,c,opacity=1){
   if(!c)return;
@@ -205,7 +207,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   return {width:img.width,height:img.height,alpha};
  }
  function stopPlay(){
-  cancelAnimationFrame(frame);frame=0;lastTime=0;keys.clear();interactions.clear();views.clear();foot=null;
+  cancelAnimationFrame(frame);frame=0;lastTime=0;keys.clear();interactions.clear();views.clear();opacityTransitions.clear();opacityAnimating=false;foot=null;
   playBtn.textContent='플레이 테스트';clearNotice();refresh();
  }
  function tick(t){
@@ -214,7 +216,8 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    const dt=Math.min(32,t-lastTime)/1000;
    const x=Number(keys.has('ArrowRight')||keys.has('d'))-Number(keys.has('ArrowLeft')||keys.has('a'));
    const y=Number(keys.has('ArrowDown')||keys.has('s'))-Number(keys.has('ArrowUp')||keys.has('w'));
-   if(x||y){const d=240*dt/Math.hypot(x,y);foot=stepBackgroundPlayer(foot,x*d,y*d,blocked);draw();}
+   if(x||y){const d=240*dt/Math.hypot(x,y);foot=stepBackgroundPlayer(foot,x*d,y*d,blocked);}
+   if(x||y||opacityAnimating)draw(dt);
   }
   lastTime=t;frame=requestAnimationFrame(tick);
  }
@@ -368,8 +371,9 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   saveBtn.disabled=!!foot||busy||pending||!changed||!save||!complete()||!backgroundPlacementResult(draft,mapAreas);
   draw();
  }
- function draw(){
+ function draw(dt=0){
   if(!ctx||local.aborted)return;
+  opacityAnimating=false;
   ctx.clearRect(0,0,width,height);
   const front=[];
   for(const p of draft){
@@ -379,8 +383,12 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    if(component?.depth){
     const depth=row===p?component.depth:backgroundPropDepth(row,image.width,image.height);
     drawSlice(image,depth.back);
-    if(backgroundPropDrawsInFront(depth,foot.y))front.push({image,component,depth,row});
-    else drawSlice(image,depth.front);
+    const inFront=backgroundPropDrawsInFront(depth,foot.y);
+    if(!opacityTransitions.has(p.id))opacityTransitions.set(p.id,createBackgroundPropOpacityTransition());
+    const transition=opacityTransitions.get(p.id)(inFront?component.frontOpacityForActor(foot,row):1,dt);
+    opacityAnimating ||= transition.active;
+    if(inFront)front.push({image,depth,opacity:transition.value});
+    else drawSlice(image,depth.front,transition.value);
    }else{
     const original=backgroundPlacementRect(row,image.width,image.height),far=backgroundFarParallax(row,image.width,image.height);
     const r=backgroundFarParallaxRect(far,original,foot?.x);
@@ -393,7 +401,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    ctx.strokeRect(foot.x-foot.radius*.75,foot.y-foot.bodyHeight*.77,foot.radius*1.5,foot.bodyHeight*.77);
    ctx.beginPath();ctx.arc(foot.x,foot.y-foot.bodyHeight*.83,foot.radius,0,Math.PI*2);ctx.fill();ctx.stroke();
    ctx.beginPath();ctx.arc(foot.x,foot.y,foot.radius,0,Math.PI*2);ctx.strokeStyle='#81e8ff';ctx.stroke();
-   for(const {image,component,depth,row} of front)drawSlice(image,depth.front,component.frontOpacityForActor(foot,row));
+   for(const {image,depth,opacity} of front)drawSlice(image,depth.front,opacity);
   }else{
    const p=draft.find(row=>row.id===chosen&&row.placed),image=p&&images.get(p.id);
    const depth=image&&p.heightBand&&backgroundPropDepth(p,image.width,image.height);

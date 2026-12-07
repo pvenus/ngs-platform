@@ -19,7 +19,9 @@ namespace Vinus.Binari.BackgroundPlacement
         SpriteRenderer actorSprite;
         SpriteRenderer back;
         int frontOrder, frontLayer;
-        bool faded, sortCaptured;
+        const float FadeOutSeconds = .18f, FadeInSeconds = .24f;
+        float fadeFrom = 1f, fadeTo = 1f, fadeLevel = 1f, fadeElapsed;
+        bool sortCaptured;
         public event Action<Collision2D> ActorCollisionEntered;
         public CustomCollider2D CollisionShape => GetComponent<CustomCollider2D>();
         public float StartHeight => startHeight;
@@ -222,7 +224,9 @@ namespace Vinus.Binari.BackgroundPlacement
         void OnDisable()
         {
             UpdateSort(false);
-            SetFaded(false);
+            fadeFrom = fadeTo = fadeLevel = 1f;
+            fadeElapsed = 0f;
+            ApplyOpacity();
         }
 
         void LateUpdate()
@@ -263,10 +267,27 @@ namespace Vinus.Binari.BackgroundPlacement
 
         void SetFaded(bool value)
         {
-            if (front == null || faded == value) return;
-            faded = value;
+            if (front == null) return;
+            var target = value ? .5f : 1f;
+            if (target != fadeTo)
+            {
+                fadeFrom = fadeLevel;
+                fadeTo = target;
+                fadeElapsed = 0f;
+            }
+            if (fadeLevel == fadeTo) return;
+            var duration = value ? FadeOutSeconds : FadeInSeconds;
+            fadeElapsed = Mathf.Min(duration, fadeElapsed + Mathf.Min(.05f, Time.unscaledDeltaTime));
+            var t = fadeElapsed / duration;
+            fadeLevel = t >= 1f ? fadeTo : Mathf.Lerp(fadeFrom, fadeTo, t * t * (3f - 2f * t));
+            ApplyOpacity();
+        }
+
+        void ApplyOpacity()
+        {
+            if (front == null) return;
             var tint = front.color;
-            tint.a = value ? frontOpacity * .5f : frontOpacity;
+            tint.a = frontOpacity * fadeLevel;
             front.color = tint;
         }
     }

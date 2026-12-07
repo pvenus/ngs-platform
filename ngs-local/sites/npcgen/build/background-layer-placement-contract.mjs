@@ -263,6 +263,21 @@ export function backgroundPropDepthMasks(depth,mask){
 
 export const backgroundPlacementMaxMaskRects=24000;
 export const backgroundPlacementMaxPlanBytes=16*1024*1024;
+// This transient visual state never changes the placement, collision or alpha mask.
+export function createBackgroundPropOpacityTransition(){
+ let from=1,to=1,value=1,elapsed=0;
+ return (target,dt=0)=>{
+  if(target!==to){from=value;to=target;elapsed=0;}
+  if(value!==to){
+   const duration=to<from ? .18 : .24;
+   elapsed=Math.min(duration,elapsed+Math.max(0,Math.min(.05,dt)));
+   const t=elapsed/duration;
+   value=t>=1?to:from+(to-from)*t*t*(3-2*t);
+  }
+  return {value,active:value!==to};
+ };
+}
+
 export function createBackgroundPropInteraction(row,mask){
  if(!gameplayProp(row,mask))return null;
  const prop={...row,...(row.heightBand?{heightBand:{...row.heightBand}}:{})};

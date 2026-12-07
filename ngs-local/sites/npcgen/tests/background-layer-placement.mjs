@@ -271,3 +271,24 @@ test('left and right bounds intersect the PNG for collision only, not front opac
  assert.deepEqual(next.collisionRects,[{x:8,y:10,width:4,height:5}]);
  assert.deepEqual(next.frontOpaqueRects,original.frontOpaqueRects);
 });
+
+test('front prop smoothly fades and reverses from its current opacity without snapping',async()=>{
+ const {createBackgroundPropOpacityTransition}=await import('../build/background-layer-placement-contract.mjs');
+ const advance=createBackgroundPropOpacityTransition();
+ assert.deepEqual(advance(.5,0),{value:1,active:true});
+ let prev=1;
+ for(let i=0;i<10;i++){
+  const next=advance(.5,.02);
+  assert.ok(next.value<=prev&&next.value>=.5);
+  if(i===0)assert.ok(next.value<1&&next.value>.5);
+  prev=next.value;
+ }
+ assert.equal(prev,.5);
+ const partlyRestored=advance(1,.05).value;
+ assert.ok(partlyRestored>.5&&partlyRestored<1);
+ assert.equal(advance(.5,0).value,partlyRestored);
+ for(let i=0;i<5;i++)advance(.5,.05);
+ assert.deepEqual(advance(.5),{value:.5,active:false});
+ for(let i=0;i<6;i++)advance(1,.05);
+ assert.deepEqual(advance(1),{value:1,active:false});
+});
