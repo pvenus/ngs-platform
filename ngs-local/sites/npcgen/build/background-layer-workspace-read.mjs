@@ -1,0 +1,110 @@
+import {hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
+import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
+import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
+const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
+const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
+const setId=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v);
+const key=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,35}$/u.test(v);
+const projectId='binari';
+const invalid=(code,status)=>Object.assign(Error(code),{status});
+const paths=new Set(['projectId','assetSha256']);
+const roles=new Set(['original','far','middle','near','occluder']);
+
+const validFarSource=s=>s.depthGroup!==sharedFarGroup?!Object.hasOwn(s,'farSourceAsset'):
+ digest(s.farSourceAsset?.sha256)&&s.farSourceAsset.sha256===s.sourceDepthSha256?.far&&
+ Number.isSafeInteger(s.farSourceAsset.bytes)&&s.farSourceAsset.bytes>=57&&s.farSourceAsset.bytes<=16*1024*1024&&
+ s.farSourceAsset.width===2560&&s.farSourceAsset.height===1440;
+function validPreview(s){
+ if(!Object.hasOwn(s,'previewAssets'))return true;
+ return !Object.hasOwn(s,'depthGroup')&&!Object.hasOwn(s,'reference')&&!s.decomposition&&!s.aspectRatio&&
+  [sharedFarLayers,freshFinalLayers].some(spec=>hasOrderedLayerMembers(s.layers,spec))&&hasOrderedLayerMembers(s.previewAssets,fixedLayerRoles.map(role=>({id:role,role})))&&
+  s.previewAssets.every(a=>digest(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&a.width===2560&&a.height===1440);
+}
+const farPlacement=Object.freeze({sky:[0,'top'],'distant-scenery':[270,'center'],'near-backdrop':[480,'bottom']});
+function validPlacement(asset,set){
+ if(asset==null)return false;
+ if(!Object.hasOwn(asset,'placement'))return !Object.hasOwn(set,'previewAssets')||asset.width===2560&&asset.height===1440;
+ const p=asset.placement;
+ if(!Object.hasOwn(set,'previewAssets')||!Object.hasOwn(farPlacement,asset.id)||!p||
+    !Number.isSafeInteger(asset.width)||!Number.isSafeInteger(asset.height)||
+    asset.width<128||asset.width>4096||asset.height<64||asset.height>2160||
+    asset.width<asset.height||asset.width*asset.height>8388608)return false;
+ const [y,align]=farPlacement[asset.id];
+ return Object.keys(p).length===6&&p.x===0&&p.y===y&&p.width===2560&&p.height===960&&p.fit==='contain'&&p.alignY===align;
+}
+function matchingSplit(s){
+ const spec=splitSpec(s.depthGroup),skips=s.skippedLayers;
+ if(skips===undefined)return !spec||hasOrderedLayerMembers(s.layers,spec);
+ if(s.depthGroup!=='detail-eight'||!spec||!skips||typeof skips!=='object'||Array.isArray(skips))return false;
+ const ids=Object.keys(skips);
+ return ids.length>0&&ids.every(id=>['middle-props','near-props','middle-background','near-background'].includes(id)&&
+  skips[id]===(id.endsWith('-props')?'no_architecture':'no_nature'))&&
+  hasOrderedLayerMembers(s.layers,spec.filter(l=>!Object.hasOwn(skips,l.id)));
+}
+function validSet(s) {
+ return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
+  Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
+  typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
+  (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(splitSpec(s.depthGroup)?.length??(s.previewAssets?8:6)))&&
+  (!splitSpec(s.depthGroup)||(!s.decomposition&&!Object.hasOwn(s,'aspectRatio')&&validLayerPin(s.reference)&&
+   s.reference.sha256===s.assets?.[0]?.sha256))&&matchingSplit(s)&&
+  (!visionGroup(s.depthGroup)||s.sourceLayerSha256&&Object.keys(s.sourceLayerSha256).length===s.layers.length&&
+   s.layers.every(l=>digest(s.sourceLayerSha256[l.id])))&&
+  s.layers.every(l=>key(l?.id)&&roles.has(l.role)&&l.role!=='original'&&typeof l.direction==='string')&&
+  new Set(s.layers.map(l=>l.id)).size===s.layers.length&&
+  Array.isArray(s.assets)&&s.assets.length===s.layers.length+1&&s.assets.every((a,i)=>
+   validPlacement(a,s)&&digest(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&
+   (i===0?a.id==='original'&&a.role==='original':a.id===s.layers[i-1].id&&a.role===s.layers[i-1].role));
+}
+export async function backgroundLayerWorkspaceRead({query,openProject,authorize,capabilities=()=>({})}){
+ const fields=[...query.keys()],asset=query.get('assetSha256');
+ if(new Set(fields).size!==fields.length||fields.some(x=>!paths.has(x))||query.get('projectId')!==projectId||
+  asset!==null&&!digest(asset))throw invalid('BACKGROUND_LAYER_QUERY_INVALID',400);
+ await authorize(projectId);
+ const p=await openProject(projectId);
+ if(!p)throw replicaUnavailable();
+ const catalog=await readReplicaObject(p,catalogPath,1024*1024);
+ const sets=[];
+ if(catalog!==null){
+  const {schemaVersion,itemIds,entries}=catalog;
+  if(schemaVersion!=='ngs.background-layer-folder-catalog.v1'||!Array.isArray(itemIds)||itemIds.length>512||
+   new Set(itemIds).size!==itemIds.length||!entries||typeof entries!=='object'||Array.isArray(entries)||
+   Object.keys(entries).length!==itemIds.length||itemIds.some(id=>!setId(id)||!Object.hasOwn(entries,id)||!digest(entries[id]?.sha256)))
+   throw replicaUnavailable();
+  for(let i=0;i<itemIds.length;i+=8){
+   sets.push(...await Promise.all(itemIds.slice(i,i+8).map(async id=>{
+    const data=await p.readBytes(base+'/'+id+'/source.json',64*1024);
+    if(!(data instanceof Uint8Array)||data.length>64*1024||await hashReplicaBytes(data)!==entries[id].sha256)throw replicaUnavailable();
+    let set;
+    try{set=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{throw replicaUnavailable();}
+    if(!validSet(set)||set.id!==id)throw replicaUnavailable();
+    return set;
+   })));
+  }
+ }
+ if(asset!==null){
+  const refs=set=>[...set.assets,...(set.previewAssets??[]),...(set.farSourceAsset?[set.farSourceAsset]:[])];
+  const owner=sets.find(s=>refs(s).some(a=>a.sha256===asset));
+  const row=owner&&refs(owner).find(a=>a.sha256===asset);
+  if(!row){
+   // The normal half of a vision comparison can be retained by the published
+   // vision set even after the original directory leaves the catalogue.
+   const limit=16*1024*1024;
+   for(const set of sets){
+    if(!visionGroup(set.depthGroup)||!Object.values(set.sourceLayerSha256).includes(asset))continue;
+    let bytes;
+    try{bytes=await p.readBytes(base+'/'+set.id+'/'+asset+'.png',limit);}
+    catch(error){if(error?.code==='ENOENT'||error?.status===404)continue;throw error;}
+    if(bytes==null)continue;
+    if(!(bytes instanceof Uint8Array)||bytes.length>limit||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
+    return {mime:'image/png',bytes};
+   }
+   throw invalid('BACKGROUND_LAYER_ASSET_NOT_FOUND',404);
+  }
+  const bytes=await p.readBytes(base+'/'+owner.id+'/'+asset+'.png',row.bytes);
+  if(!(bytes instanceof Uint8Array)||bytes.length!==row.bytes||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
+  return {mime:'image/png',bytes};
+ }
+ const caps=await capabilities();
+ return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.visionEnabled===true?{visionEnabled:true}:{}),...(caps?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(caps?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};
+}

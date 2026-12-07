@@ -31,3 +31,22 @@ active Binari team membership. Workspace actions are identical for owner,
 editor and viewer team members. Non-members and revoked members remain denied.
 Product capabilities ship with the NGS release; no per-host feature flag or
 additional email grant is used. Site administration is outside workspace actions.
+
+## One shared browser build
+
+`ngs-local/sites/npcgen/build/local-project-page.html` is the single screen
+entry. Its static and literal dynamic imports are followed by the browser
+asset generator. Local and Viewer read the generated public route manifest.
+`apply.sh` materializes Space's static imports from the **same** manifest
+because the hosted Worker has no filesystem. Authentication, media/storage
+and the Viewer connection panel remain host adapters. Do not add surface
+specific asset lists. This also keeps unrelated server modules out of browser
+bundles.
+
+After changing browser imports, run:
+
+```sh
+node --experimental-vm-modules ngs-local/sites/npcgen/build/generate-browser-assets.mjs --write
+```
+
+CI and the Space staging command reject a stale generated manifest.

@@ -342,8 +342,11 @@ const spritePortraitStages=['sprite-quarter','sprite-pixel'];
 const i2vPortraitVariants={...productionVariants,...Object.fromEntries(spritePortraitStages.map(stage=>[stage,stage]))};
 function spritePortraitBinding(item,officialRequestId,parents,path){
  if(item?.officialRequestId!==officialRequestId||!mediaAsset(item?.assetId,'.png')||
-    item.width!==448||item.height!==352||
+    ![item.width,item.height].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=1024)||
     !parents.some(parent=>parent?.asset.slice(0,64)===item.sourceSha256))return null;
+ const original=parents[0];
+ if(!(item.width===448&&item.height===352)&&(!original||original.asset.slice(0,64)!==item.sourceSha256||
+    item.width!==Math.floor((original.width+2)/4)||item.height!==Math.floor((original.height+2)/4)))return null;
  return {asset:item.assetId,path,ext:'.png',width:item.width,height:item.height};
 }
 function productionPicture(npc,key,d,stage){

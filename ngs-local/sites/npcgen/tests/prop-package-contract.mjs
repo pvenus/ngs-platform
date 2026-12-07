@@ -165,13 +165,12 @@ test('canonical folder listing reads small exact pointers only and derives safe 
  assert.deepEqual(contacts,['canonical-files/binari/props/candle.small/metadata.json','canonical-files/binari/props/draft-only/metadata.json']);
  assert.deepEqual(pointers.map(x=>x.propId),['candle.small']);
 });
-test('Local and Space wire the identical portable browser source, not two runtime implementations',()=>{
- const root=new URL('../../../..',import.meta.url);
- const local=readFileSync(new URL('ngs-local/sites/npcgen/build/local-project-page-server.mjs',root),'utf8');
- const space=readFileSync(new URL('space-hosting/overlay/build/shared-ngs-assets.ts',root),'utf8');
- assert.match(local,/\/prop-package-contract\.mjs[^\n]*new URL\('\.\/prop-package-contract\.mjs'/u);
- assert.match(space,/import propPackageContract from "\.\.\/ngs-local\/sites\/npcgen\/build\/prop-package-contract\.mjs\?raw"/u);
- assert.match(space,/\/prop-package-contract\.mjs", \{type: javascript, body: propPackageContract\}/u);
+test('Local and Space wire the identical portable browser source',async()=>{
+ const {browserAssets}=await import('../build/browser-assets.generated.mjs');
+ const {spaceAssetModule}=await import('../build/generate-browser-assets.mjs');
+ assert.deepEqual(browserAssets.find(([url])=>url==='/prop-package-contract.mjs'),
+  ['/prop-package-contract.mjs','prop-package-contract.mjs','text/javascript; charset=utf-8']);
+ assert.match(spaceAssetModule(browserAssets),/prop-package-contract[.]mjs\?raw/u);
 });
 
 test('v2 placement uses only registered scales while v1 and independent animation canvas remain readable',async()=>{

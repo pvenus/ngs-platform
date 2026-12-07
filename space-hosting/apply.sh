@@ -26,6 +26,10 @@ tar -C "$src/ngs-local" --exclude './node_modules' -cf - . | tar -C "$target/ngs
 test ! -e "$target/ngs-local/node_modules" && test ! -L "$target/ngs-local/node_modules"
 test ! -L "$target/build/ngs-release-provenance.mjs"
 cp -R "$src/space-hosting/overlay/." "$target/"
+# All surfaces consume one public dependency graph derived from the shared screen.
+test ! -L "$target/build/shared-frontend.generated.mjs"
+node --experimental-vm-modules "$src/ngs-local/sites/npcgen/build/generate-browser-assets.mjs"   --emit-space "$target/build/shared-frontend.generated.mjs"
+
 if [ -n "$commit_sha" ]; then
   test -f "$target/build/ngs-release-provenance.mjs"
   printf "export const ngsCommitSha='%s';\n" "$commit_sha" > "$target/build/ngs-release-provenance.mjs"

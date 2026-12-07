@@ -525,7 +525,7 @@ test('category rail switches menus in place and deep links select the matching g
  const selected=()=>rail.children.find(x=>x.attrs['aria-pressed']==='true').attrs['aria-label'];
  await show('concept');
  assert.equal(selected(),'리소스');
- const resources=['마스터 컨셉','스토리 설계','NPC 설계','모션 프리셋','퍼즐 설계','시네마틱 영상','UI 제작','배경 설계','프랍 설계','BGM','효과음','TTS'];
+ const resources=['마스터 컨셉','스토리 설계','NPC 설계','모션 프리셋','퍼즐 설계','시네마틱 영상','UI 제작','배경 설계','배경 레이어','프랍 설계','BGM','효과음','TTS'];
  assert.deepEqual(labels(),resources);
  const n=app.calls.length;
  rail.children[0].fire('click');

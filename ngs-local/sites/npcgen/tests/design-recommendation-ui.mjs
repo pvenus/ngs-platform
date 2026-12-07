@@ -24,7 +24,10 @@ test('candidate display data never becomes submitted values, locked fields use l
 
 test('filter combines different dimensions, accepts any selected strategy within strategy',()=>{
  assert.equal(matchesRecommendation(display,new Set(['tag:저채도','filter:strategy:stable','filter:strategy:explore','filter:context:달빛'])),true);
- assert.equal(matchesRecommendation(display,new Set(['tag:저채도','tag:비단'])),false);
+ assert.equal(matchesRecommendation(display,new Set(['tag:저채도','tag:비단'])),true);
+ assert.equal(matchesRecommendation(display,new Set(['tag:무광','tag:비단'])),false);
+ assert.equal(matchesRecommendation(display,new Set(['tag:저채도','tag:비단','filter:context:낮'])),false);
+ assert.equal(matchesRecommendation(display,new Set()),true);
  assert.equal(matchesRecommendation(display,new Set(['filter:strategy:explore'])),false);
 });
 
@@ -58,7 +61,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   }
   if(hold)return new Promise((_,reject)=>{rejectHeld=reject;});
   const candidates=Array.from({length:body.count},(_,i)=>({...seed.candidates[0],id:'c'+i,display:{...seed.candidates[0].display,
-    title:'안 '+i,tags:i===0?['저채도','단정']:['비단','단정'],filters:{purpose:'수호자의 단정한 실루엣'}},values:{name:'시안 '+i}}));
+    title:'안 '+i,...(i===0?{summaryKeywords:['직선 옷깃','중년 여성','먹청색']}:{}),tags:i===0?['저채도','단정']:['비단','단정'],filters:{purpose:'수호자의 단정한 실루엣'}},values:{name:'시안 '+i}}));
   const response={...seed,batchId:'b'+(++batch),candidates};
   if(batch===1){queued=response;return {jobId:'browser-fixture',progress:{phase:'plan',completed:0,total:body.count}};}
   return response;
@@ -74,7 +77,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   check(plus.previousElementSibling===ui.button,'recommend icon placement');
   ui.button.click();
   const dlg=document.querySelector('dialog');check(dlg?.open,'popup not open');
-  check(dlg.querySelector('form div').hidden,'new mode should hide reference');
+  check(dlg.querySelector('.design-recommendation-reference').hidden,'new mode should hide reference');
   const sourceForm=dlg.querySelector('form'),originalNotes=sourceForm.querySelector('textarea');
   originalNotes.value='원래 요청';
   check(button('추천 홈').hidden&&!sourceForm.hidden,'home screen starts in the wrong state');
@@ -94,6 +97,8 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   all().click();check(dlg.querySelectorAll('tbody input:checked').length===3,'header select all');
   dlg.querySelector('tbody input').click();check(all().indeterminate,'partial selection state');
   all().click();all().click();check(dlg.querySelectorAll('tbody input:checked').length===0,'header clear');
+  check(dlg.querySelector('tr[data-recommendation-id="c0"] td:nth-child(3) p').textContent==='직선 옷깃 · 중년 여성 · 먹청색','keyword summary order');
+  check(dlg.querySelector('tr[data-recommendation-id="c1"] td:nth-child(3) p').textContent==='옷깃을 겹칩니다.','legacy summary fallback');
   const chips=[...dlg.querySelectorAll('tr[data-recommendation-id="c0"] .design-recommendation-hashtag')];
   check(chips.length===2&&chips[0].textContent==='#저채도'&&chips[0].dataset.tagRank==='2'&&
    chips[1].textContent==='#단정'&&!chips[1].dataset.tagRank,'hashtag rank markers mismatch');
@@ -101,6 +106,7 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   button('상세보기').click();
   const popup=()=>document.querySelector('dialog[aria-label="개별 요청 검토"]');
   check(popup()?.open&&sent.length===0,'detail not a popup or review silently submitted');
+  check(popup().textContent.includes('직선 옷깃 · 중년 여성 · 먹청색'),'detail summary is missing');
   button('검토 닫기').click();check(!popup()&&sent.length===0,'closing review sent a request');
   button('상세보기').click();
   const review=button('정식 요청 보내기').form;review.querySelector('textarea').value='편집 이름';
@@ -111,7 +117,10 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   const checkbox=()=>[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].find(node=>node.textContent.includes('저채도')).querySelector('input');checkbox().click();
   check(dlg.querySelectorAll('tr[data-recommendation-id]').length===1,'filter did not constrain display');
   const other=dlg.querySelector('[aria-label="기타 태그"] input');other.click();
-  check(dlg.querySelectorAll('tr[data-recommendation-id]').length===1,'recommended and other filters did not intersect');other.click();
+  check(dlg.querySelectorAll('tr[data-recommendation-id]').length===3,'recommended and other tags did not form a union without duplicates');
+  other.click();
+  const silk=[...dlg.querySelectorAll('[aria-label="추천 태그"] label')].find(node=>node.textContent.includes('비단')).querySelector('input');
+  silk.click();check(dlg.querySelectorAll('tr[data-recommendation-id]').length===3,'two recommended tags did not form a union');silk.click();
   check(all().disabled,'accepted checklist should be disabled');
   checkbox().click();
   dlg.querySelector('[data-recommendation-id="c1"] input').click();
@@ -168,7 +177,13 @@ test('shared popup submits explicit individual edits or whole batch; filters do 
   await until(()=>dlg.textContent.includes('새 추천 실패'));
   hold=false;button('추천 홈').click();
   const [mode,ref]=dlg.querySelectorAll('select');mode.value='reference';mode.dispatchEvent(new Event('change'));
-  await until(()=>ref.options.length===2);check(refs===0,'selected reference sent before confirmation');
+  await until(()=>ref.options.length===2);
+  const refGroup=dlg.querySelector('.design-recommendation-reference');
+  check(!refGroup.hidden&&refGroup.previousElementSibling?.contains(mode)&&refGroup.contains(ref),
+   'reference selector should sit immediately beneath design mode');
+  mode.value='new';mode.dispatchEvent(new Event('change'));check(refGroup.hidden&&!ref.required,'new mode retained the reference row');
+  mode.value='reference';mode.dispatchEvent(new Event('change'));
+  check(refs===0,'selected reference sent before confirmation');
   ref.value='g';button('추천받기').click();await until(()=>calls.filter(r=>r.url.endsWith('/recommend')).length===5);
   check(refs===1&&calls.at(-1).body.reference.name==='결','reference missing');
   result.textContent='PASS';

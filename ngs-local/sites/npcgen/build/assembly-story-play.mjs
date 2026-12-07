@@ -429,10 +429,10 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
  const option=(v,title)=>{const o=el('option',title);o.value=v;return o;};
  const values=(s,rows,wanted)=>{s.replaceChildren(...rows.map(([v,n])=>option(v,n)));if(rows.some(([v])=>v===wanted))s.value=wanted;};
  const storyPicker=el('select'),grid=el('div',null,'assembly-story-trigger-grid'),status=el('p','연결할 맵과 스토리를 읽고 있어요.','meta'),
-  add=button('트리거 추가'),save=button('연결 적용'),bgm=el('select'),bgmStatus=el('p',null,'meta'),graphHost=el('section',null,'assembly-scene-graph-host');
+  add=button('트리거 추가'),save=button('연결 적용'),bgm=el('select'),bgmStatus=el('p',null,'meta'),graphHost=el('section',null,'assembly-scene-graph-host'),transitionHost=el('section');
  status.setAttribute('role','status');save.disabled=add.disabled=storyPicker.disabled=true;
  parent.append(el('h3','스토리·연출 연결'),el('p','게시본 플레이는 이 순서대로 트리거를 기다립니다. 대사와 시네마틱은 플레이 화면에서 이어져요. 결의 대사를 트리거에 연결하면 이동 중 왼쪽 말풍선으로 재생되고 자동으로 닫혀요.','meta'),
-  field('상시 BGM',bgm),bgmStatus,field('스토리 조립본',storyPicker),graphHost,grid,add,save,status);
+  field('상시 BGM',bgm),bgmStatus,field('스토리 조립본',storyPicker),graphHost,grid,add,transitionHost,save,status);
  bgm.disabled=true;bgmStatus.setAttribute('role','status');bgmStatus.textContent='게시된 BGM을 불러오는 중…';
  let draftScene=structuredClone(assembly.storyFlow?.sceneState??null),mapGraph=null,graphMount,stories=[],regions=[],rows=structuredClone(assembly.storyFlow?.triggers??[]),sequence=0,dirty=false,bgmDirty=false,tracks=new Map(),pending=null,saving=false;
  const req=(p,other={})=>request(q(p,projectId,other));
@@ -451,12 +451,54 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
    onSelectTrigger:i=>{const target=grid.children[i];target?.scrollIntoView({block:'nearest'});target?.querySelector('select')?.focus();}
   });
  }
+ const transitionKey=r=>JSON.stringify([r.scopeId,r.fromSequenceId,r.toSequenceId]);
+ const authoredTransitions=new Map((assembly.cinematicTransitions??[]).map(r=>[transitionKey(r),r]));
+ let transitionsDirty=false;
+ function transitionEdges(story){
+  const result=[],all=story?.script.beats??[],byBeat=new Map((story?.bindings.cinematics??[]).map(row=>[row.beatId,row.cinematicId]));
+  const add=(scopeId,fromSequenceId,toSequenceId,label)=>{
+   if(fromSequenceId&&toSequenceId)result.push({scopeId,fromSequenceId,toSequenceId,label});
+  };
+  for(const row of rows){
+   const start=all.findIndex(b=>b.id===row.fromBeatId),end=all.findIndex(b=>b.id===row.toBeatId);
+   if(start<0||end<start)continue;
+   for(let i=start;i<end;i++)if(all[i].kind==='cinematic'&&all[i+1].kind==='cinematic')
+    add(row.id,byBeat.get(all[i].id),byBeat.get(all[i+1].id),(nameFor(all[i])||all[i].id)+' → '+(nameFor(all[i+1])||all[i+1].id));
+  }
+  const clips=assembly.outro?.clips??[];
+  for(let i=1;i<clips.length;i++)add('outro',clips[i-1].sequenceId,clips[i].sequenceId,'아웃트로 '+i+' → '+(i+1));
+  return [...new Map(result.map(row=>[transitionKey(row),row])).values()];
+ }
+ function renderTransitions(story){
+  transitionHost.replaceChildren();
+  const edges=transitionEdges(story);
+  if(!edges.length)return;
+  transitionHost.append(el('h4','시네마틱 컷 사이 전환'));
+  for(const {label,...edge} of edges){
+   const key=transitionKey(edge),prior=authoredTransitions.get(key),mode=el('select'),ms=el('input');
+   values(mode,[['','기존 방식 유지'],['fade','페이드 인/아웃'],['burnDissolve','불타듯 사라짐'],['paperTurn','종이 넘김']],prior?.mode??'');
+   ms.type='number';ms.min='100';ms.max='1800';ms.step='1';ms.value=prior?.durationMs>0?String(prior.durationMs):'480';
+   const disabled=!submit||saving||Boolean(pending);
+   mode.disabled=disabled;ms.disabled=disabled||!mode.value||mode.value==='fade';
+   const set=()=>{
+    if(!mode.value)authoredTransitions.delete(key);
+    else if(mode.value==='fade'||ms.checkValidity()&&Number.isInteger(ms.valueAsNumber))
+     authoredTransitions.set(key,{...edge,mode:mode.value,durationMs:mode.value==='fade'?0:ms.valueAsNumber});
+    else{ms.value=String(authoredTransitions.get(key)?.durationMs||480);return;}
+    transitionsDirty=true;pending=null;save.disabled=!submit;
+   };
+   mode.addEventListener('change',()=>{ms.disabled=!mode.value||mode.value==='fade';if(mode.value==='burnDissolve')ms.value='700';if(mode.value==='paperTurn')ms.value='480';set();},{signal});
+   ms.addEventListener('change',set,{signal});
+   const group=el('section',null,'story-beat');group.append(el('p',label),field('전환 효과',mode),field('겹침 시간 (ms)',ms));transitionHost.append(group);
+  }
+ }
  const redraw=()=>{
   if(signal.aborted)return;
   grid.replaceChildren();
   const story=selected();
+  renderTransitions(story);
   add.disabled=!submit||!story||rows.length>=32||saving||Boolean(pending);
-  save.disabled=!submit||(!dirty&&!bgmDirty)||saving||(dirty&&storyPicker.value!==''&&(!story||!rows.length));
+  save.disabled=!submit||(!dirty&&!bgmDirty&&!transitionsDirty)||saving||(dirty&&storyPicker.value!==''&&(!story||!rows.length));
   if(!story){graphHost.replaceChildren();return;}
   renderGraph(story);
   const beats=story.script.beats.map(b=>[b.id,nameFor(b).slice(0,68)||b.id]);
@@ -564,7 +606,7 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
   const finishId=assembly.storyFlow?.finishAfterTriggerId;
   const flow=story?{storyId:story.storyId,storyRevision:story.revision,storyOfficialId:story.officialRequestId,triggers:structuredClone(rows),...(draftScene?{sceneState:structuredClone(draftScene)}:{}),
    ...(finishId&&rows.at(-1)?.id===finishId?{finishAfterTriggerId:finishId}:{})}:null;
-  const {validStoryFlow,validAssemblySceneStateLinks}=await import('./assembly-contract.mjs');
+  const {validStoryFlow,validAssemblySceneStateLinks,validCinematicTransitions}=await import('./assembly-contract.mjs');
   if(signal.aborted||saving||!submit)return;
   if(dirty&&assembly.outro&&flow?.finishAfterTriggerId!==finishId){
    status.textContent='프롤로그 시네마틱과 연결된 마지막 트리거는 지우거나 이동할 수 없어요.';return;
@@ -576,16 +618,20 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
   }
   const {browserRequestId}=await import('./browser-request-id.mjs');
   const {isQueuedRequest}=await import('./local-request-queue-browser.mjs');
+  const transitionPayload=(transitionsDirty||dirty&&assembly.cinematicTransitions)?transitionEdges(story)
+   .map(edge=>authoredTransitions.get(transitionKey(edge))).filter(Boolean):null;
+  if(transitionPayload&&!validCinematicTransitions(transitionPayload,flow,assembly.outro)){status.textContent='컷 전환의 연결 또는 시간을 확인하세요.';return;}
   const payload={schemaVersion:'ngs.file-update.v1',projectId,
    target:{root:'canonical-files/binari/cinematics/assemblies',path:assembly.assemblyId,kind:'metadata'},
    expected:{revision:assembly.revision,officialRequestId:assembly.officialRequestId},
-   content:{title:assembly.title,mapId:assembly.map.mapId,puzzles:assembly.puzzles,...(dirty?{storyFlow:flow}:{}),
+   content:{title:assembly.title,mapId:assembly.map.mapId,puzzles:assembly.puzzles,...(dirty||transitionPayload?{storyFlow:flow}:{}),
+    ...(transitionPayload?{cinematicTransitions:transitionPayload,...(assembly.outro?{outro:assembly.outro}:{})}:{}),
     ...(bgmDirty?{bgm:bgm.value?{id:tracks.get(bgm.value).id,sha256:tracks.get(bgm.value).sha256}:null}:{})}};
   pending??={requestType:'file.update',idempotencyKey:browserRequestId(),payload};saving=true;bgm.disabled=true;redraw();
   try{
    const r=await submit(pending),body=await r.json();
    if(!isQueuedRequest(r,body)){if(r.status>=400&&r.status<500)pending=null;throw Error(body.error??'요청 오류');}
-   storyPicker.disabled=true;dirty=false;bgmDirty=false;status.textContent='정식 연결 수정 요청을 접수했어요. 적용 후 퍼즐 배치의 조립 플레이에서 확인하세요.';
+   storyPicker.disabled=true;dirty=false;bgmDirty=false;transitionsDirty=false;status.textContent='정식 연결 수정 요청을 접수했어요. 적용 후 퍼즐 배치의 조립 플레이에서 확인하세요.';
   }catch(e){if(!signal.aborted)status.textContent='저장하지 못했어요. '+(e.message??'같은 요청으로 다시 확인해 주세요.');}
   finally{saving=false;if(submit&&bgm.options.length)bgm.disabled=false;redraw();}
  },{signal});

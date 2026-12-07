@@ -348,6 +348,20 @@ test('pinned expansion overrides legacy directions, preserves original center an
   const item=groupUi.references.find(x=>x.type===stage).cells.get('n');
   assert.deepEqual((await load(new URLSearchParams(item.url.split('?')[1]))).bytes,data.get(spritePath(stage)));
  }
+ // Old generated assets remain readable; new assets must match the exact
+ // quarter dimensions of their pinned directional original.
+ const row=group.directions.n['sprite-quarter'];
+ const oldSize={width:row.width,height:row.height};
+ Object.assign(row,{width:Math.floor((originalDirection.width+2)/4),
+  height:Math.floor((originalDirection.height+2)/4)});
+ value=await read();
+ let current=groupNpcPortraits(value.portraits).find(x=>x.pose===sourceId);
+ assert.ok(current.references.find(x=>x.type==='sprite-quarter').cells.get('n'));
+ row.width+=1;
+ value=await read();
+ current=groupNpcPortraits(value.portraits).find(x=>x.pose===sourceId);
+ assert.equal(current.references.find(x=>x.type==='sprite-quarter')?.cells.get('n'),undefined);
+ Object.assign(row,oldSize);
  const spriteCenter=Buffer.concat([png,Buffer.from('center-sprite')]);
  group.directions.center['sprite-quarter']={assetId:sha(spriteCenter)+'.png',sourceSha256:group.directions.center.quarter.assetId.slice(0,-4),officialRequestId,width:448,height:352};
  data.set(prefix+'assets/portraits/expansions/'+sourceId+'/center/sprite-quarter.png',spriteCenter);

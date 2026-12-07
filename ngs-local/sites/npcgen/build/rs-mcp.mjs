@@ -1,3 +1,6 @@
+import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
+import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
@@ -20,7 +23,7 @@ import {createSpaceMachineMcp,spaceMachineConfiguration} from './space-machine-m
 const rsTool='request_submit',spaceRsTool='request_submit_space';
 const projectId='binari',limit=16;
 const storedStatuses=new Set(['registered','planned','completed','failed','cancelled']);
-import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicNewTypes,cinematicUpscaleType,validCinematicUpscale,backgroundSourceType,backgroundPixelType,backgroundAnimationType,backgroundAnimationSchema,priorBackgroundAnimationSchema,validBackgroundAnimation,validBackgroundPixelRequest,validBackgroundRequest,cinematicSourceGenerateType,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
+import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicNewTypes,cinematicUpscaleType,validCinematicUpscale,backgroundVisionType,backgroundAnimationType,backgroundAnimationSchema,splitBackgroundAnimationSchema,priorBackgroundAnimationSchema,validBackgroundAnimation,validBackgroundVisionRequest,cinematicSourceGenerateType,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
 import {cinematicType} from './cinematic-contract.mjs';
 import {propTypes} from './prop-workspace-contract.mjs';
 // Release together with map-contract.mjs: the relay checks map.generate v2 stage
@@ -32,7 +35,23 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
-const kinds=new Set([npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+// Forward supported canonical background sequences unchanged, including the
+// dedicated middle background before props and ground in the newest sequence.
+function validLocalBackgroundLayerRelay(local,requestType,payload){
+ if(!local||!validLayerRequest(payload))return false;
+ const create=requestType===backgroundLayerCreateType;
+ if(payload.schemaVersion!==(create?backgroundLayerCreateSchema:backgroundLayerUpdateSchema))return false;
+ const group=payload.depthGroup;
+ if(!group)return isStagedDepthRequest(payload)||payload.layers.length<=3||isFreshLayerPipeline(payload);
+ // The new pinned actions are local creations and must never reach a revision route.
+ if(group===detailDepthGroup)return create&&payload.layers.length===7&&
+  payload.layers[2]?.id==='middle-path'&&payload.layers[3]?.id==='middle-background'&&payload.layers[4]?.id==='middle-props'&&
+  !Object.hasOwn(payload,'aspectRatio');
+ if(group===regenerationGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
+ if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
+ return Boolean(splitSpec(group)||payload.aspectRatio);
+}
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -121,16 +140,19 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
+      (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
+      (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||
+      (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||
+      (backgroundLayerTypes.includes(row.requestType)&&!validLocalBackgroundLayerRelay(local,row.requestType,row.payload))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
       (row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
       (row.requestType===backgroundAnimationUpscaleType&&!validBackgroundAnimationUpscale(row.payload))||
-      (row.requestType===backgroundSourceType&&!validBackgroundRequest(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
        row.payload.playback.durationFrames===84&&![backgroundAnimationSchema,priorBackgroundAnimationSchema].includes(row.payload.schemaVersion)||
-       row.payload.playback.durationFrames===17&&row.payload.schemaVersion!==backgroundAnimationSchema))||
-      (row.requestType===backgroundPixelType&&!validBackgroundPixelRequest(row.payload))||
+       row.payload.playback.durationFrames===17&&![backgroundAnimationSchema,splitBackgroundAnimationSchema].includes(row.payload.schemaVersion)))||
+      (row.requestType===backgroundVisionType&&!validBackgroundVisionRequest(row.payload))||
       (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion timing, display scale, and movement.
       (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
       (workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}

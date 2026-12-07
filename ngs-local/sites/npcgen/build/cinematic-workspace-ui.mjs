@@ -1,10 +1,10 @@
 import {makeI2vTuning,makeI2vSeedInput,i2vGenerationInfo} from './npc-i2v-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
+import {mountCatalogMediaSplit,mountCatalogDetailTabs,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {cinematicPath,cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {backgroundAnimationUpscaleType,backgroundAnimationUpscaleSchema,validBackgroundAnimationUpscale,cinematicUpscaleType,cinematicUpscaleSchema,validCinematicUpscale,cinematicSequenceType,cinematicSequenceNamedSchema,
  cinematicCropType,cinematicCropSchema,cinematicCropPresets,validCinematicCrop,cinematicSourceGenerateType,cinematicSourceGenerateSchema,cinematicSequencesRemoveType,cinematicSequencesRemoveSchema,
- isBackgroundQhd,backgroundPath,backgroundFields,backgroundPixelType,backgroundPixelSchema,validBackgroundPixelRequest,backgroundAnimationType,backgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
+ isBackgroundQhd,backgroundResultSchema,backgroundPath,backgroundFields,backgroundVisionType,backgroundVisionSchema,validBackgroundVisionRequest,backgroundAnimationType,backgroundAnimationSchema,splitBackgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation,
  maxSelection,validCinematicSequencePayload,validCinematicSequenceResult,
  cinematicReferenceCharacterLimit,cinematicReferenceBeatLimit,validCinematicSourceGenerate,validCinematicSequencesRemove} from './cinematic-sequence-contract.mjs';
 import {validCinematicPlayback,backgroundLoopPlayback,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
@@ -49,7 +49,7 @@ function dialog(parent,heading,signal,afterClose){
  return modal;
 }
 
-function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice,modalClass,afterClose}){
+export function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice,modalClass,afterClose,successText='정식 요청을 접수했어요. 게시 후 목록을 새로고침해 주세요.'}){
  const child=new AbortController();
  const modal=dialog(parent,caption,signal,()=>{child.abort();afterClose?.();}),form=make('form'),info=statusLine();
  if(modalClass)modal.classList.add(modalClass);
@@ -69,7 +69,7 @@ function requestForm(parent,{caption,send,makePayload,isValid,signal,body,notice
   posting=true;submit.disabled=true;
   try{
    await send(payload);
-   if(!signal.aborted){notice.textContent='정식 요청을 접수했어요. 게시 후 목록을 새로고침해 주세요.';if(modal.open)modal.close();}
+   if(!signal.aborted){notice.textContent=successText;if(modal.open)modal.close();}
   }catch{if(!child.signal.aborted)info.textContent='접수를 확인하지 못했어요. 다시 시도해 주세요.';}
   finally{posting=false;if(!child.signal.aborted)submit.disabled=!isValid(makePayload());}
  },{signal:child.signal});
@@ -151,7 +151,7 @@ function cinematicReferencePicker({request,projectId}){
     const title=row.displayTitle??row.title;
     if(typeof title!=='string')continue;
     if(row.variants){
-     add(row.variants.pixel?.sha256,title+' · 픽셀');add(row.variants.spiritual?.sha256,title+' · 영안');
+     add((row.variants.normal??row.variants.pixel)?.sha256,title+' · 비영안');add(row.variants.spiritual?.sha256,title+' · 영안');
     }else{
      add(row.sha256,title);add(row.cinematic?.sha256,title+' · 시네마틱 원본');
     }
@@ -536,24 +536,44 @@ export async function mountCinematicWorkspace({items,detail,tools,request,submit
  }
 }
 
-export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,enabled,pixelEnabled,animationEnabled,animationUpscaleEnabled,deleteItem}){
+export async function mountBackgroundWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,visionEnabled,animationEnabled,animationUpscaleEnabled,deleteItem}){
  const url=values=>backgroundPath+'?'+new URLSearchParams({projectId,...values});
  const routeSignal=signal,storageKey='ngs:background-roster:v1:'+projectId,searchKey=storageKey+':query';
  const plainClick=event=>!(event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey);
- const notice=statusLine(),visible=new Map(),animationSelections=new Map();
- let saved,detailAbort,pending,selectedItem=item;
+ const notice=statusLine(),syncNotice=statusLine(),visible=new Map(),animationSelections=new Map();
+ let saved,detailAbort,pending,retryTimer,selectedItem=item;
+ const retryable=error=>error?.status===503||error?.status===409;
+ function syncStatus(waiting){
+  syncNotice.textContent=waiting?'배경 동기화 중 · 마지막으로 확인한 목록을 표시합니다.':'';
+  clearTimeout(retryTimer);
+  if(waiting&&!routeSignal.aborted)retryTimer=setTimeout(()=>void refresh(true),3000);
+ }
  try{
   saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
   const query=saved.query??globalThis.sessionStorage.getItem('ngs.background.search:'+projectId);
   if(typeof query==='string'&&globalThis.sessionStorage.getItem(searchKey)==null)globalThis.sessionStorage.setItem(searchKey,query);
  }catch{}
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
- async function readRows(){
-  const payload=await request(url({}));
+ async function readRows(trackStatus=true){
+  const payload=await request(url({}),{trackStatus});
   if(!Array.isArray(payload.backgrounds))throw Error('BACKGROUND_WORKSPACE_INVALID');
-  return payload.backgrounds;
+  return payload;
  }
- let rows=await readRows();
+ async function initial(){
+  for(const delay of [0,400,800,1600,3200]){
+   if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+   if(routeSignal.aborted)return null;
+   try{return await readRows();}
+   catch(error){
+    if(!retryable(error)||delay===3200)throw error;
+    syncNotice.textContent='배경 파일을 확인하는 중입니다…';
+   }
+  }
+ }
+ detail.replaceChildren(make('h3','배경 설계'),syncNotice);
+ const first=await initial();
+ if(!first||routeSignal.aborted)return;
+ let rows=first.backgrounds;
  if(routeSignal.aborted)return;
  const find=id=>rows.find(x=>x.sha256===id||x.original?.sha256===id||x.cinematic?.sha256===id||x.spiritual?.sha256===id||x.variants?.spiritual?.sha256===id||x.draftAlias===id);
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
@@ -563,19 +583,19 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   createLabel:caption,onChange:()=>{renderRows();remember();},refresh,confirmDelete:true,
   canDelete:row=>Boolean(row.expected?.sourceRequestId),
   deleteItem,
-  create:pixelEnabled&&submit?()=>action(null,()=>{
+  create:visionEnabled&&submit?()=>action(null,()=>{
    const inputs={},reference=make('select'),examples={title:'예: 의식 전의 한옥 안채',timeOfDay:'예: 해가 진 직후',season:'예: 늦가을',
     mood:'예: 고요하지만 불길한 기운',color:'예: 먹색, 바랜 목재색, 옅은 등불색',
     location:'예: 한옥 안채에서 마당을 바라보는 구도',requirements:'예: 마루와 문턱이 분명하고 가운데에 이동 공간 확보',
     additionalNotes:'예: 바닥에 비친 부드러운 그림자'};
    const generationFields=backgroundFields.flatMap(field=>field[0]==='requirements'?[['requirements','일반 배경 필수 요청 사항',900],['spiritualRequirements','영적 시야 필수 요청 사항',900]]:[field]);
    examples.spiritualRequirements='예: 문틈에 붉은 안개, 일반 배경과 동일한 구도';
-   requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,backgroundPixelType),
-    makePayload:()=>({schemaVersion:backgroundPixelSchema,projectId,...Object.fromEntries(
+   requestForm(detail,{caption,signal:detailAbort?.signal??routeSignal,notice,send:queueAction(submit,backgroundVisionType),
+    makePayload:()=>({schemaVersion:backgroundVisionSchema,projectId,...Object.fromEntries(
      generationFields.map(([field])=>[field,inputs[field]?.value.trim()??''])),
-     ...(reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:validBackgroundPixelRequest,
+     ...(reference.value?{sourceSceneSha256:reference.value}:{})}),isValid:validBackgroundVisionRequest,
     body(form){
-     form.append(make('p','새 배경은 2560 × 1440 (16:9)로 만들고, 일반 픽셀과 영적 시야 이미지만 화면에 표시해요. 기존 이미지는 바뀌지 않아요.','meta'));
+     form.append(make('p','새 배경은 2560 × 1440 (16:9)로 만들고, 비영안 원본을 먼저 그린 뒤, 그 이미지로 같은 구도의 영안을 만들어요. 기존 이미지는 바뀌지 않아요.','meta'));
      {
       const blank=make('option','참조 없이 생성');blank.value='';reference.append(blank);
       const sources=new Set();
@@ -631,15 +651,22 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   items.scrollTop=Math.max(0,anchor&&typeof items.getBoundingClientRect==='function'?
    rowTop(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0);
  }
- async function refresh(){
+ async function refresh(automatic=false){
   if(pending)return pending;
   pending=(async()=>{
    try{
-    const next=await readRows();
+    const next=await readRows(!automatic);
     if(routeSignal.aborted)return;
-    const scroll=state();rows=next;renderRows(scroll);await renderDetail();remember();
-   }catch{if(!routeSignal.aborted)notice.textContent='현재 배경 목록을 갱신하지 못했어요.';}
-   finally{pending=null;}
+    const changed=JSON.stringify(next.backgrounds)!==JSON.stringify(rows);
+    if(changed||!automatic&&!next.syncPending){
+     const scroll=state();rows=next.backgrounds;renderRows(scroll);await renderDetail();remember();
+    }
+    syncStatus(next.syncPending===true);
+   }catch(error){
+    if(routeSignal.aborted)return;
+    if(retryable(error))syncStatus(true);
+    else{syncStatus(false);notice.textContent='현재 배경 목록을 갱신하지 못했어요.';}
+   }finally{pending=null;}
   })();
   return pending;
  }
@@ -650,8 +677,9 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   if(query.get('projectId')!==projectId||query.get('catalogArea')!=='resources')return;
   selectedItem=query.get('item');syncSelection();void renderDetail().catch(showError);
  },{signal:routeSignal});
- routeSignal.addEventListener('abort',()=>{detailAbort?.abort();remember();},{once:true});
+ routeSignal.addEventListener('abort',()=>{clearTimeout(retryTimer);detailAbort?.abort();remember();},{once:true});
  renderRows(saved);
+ syncStatus(first.syncPending===true);
  await renderDetail();
  function showError(){if(!routeSignal.aborted)notice.textContent='선택한 배경을 읽지 못했습니다.';}
  async function renderDetail(){
@@ -660,32 +688,16 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const signal=(detailAbort=new AbortController()).signal;
  notice.textContent='';
  if(!selected){
-  detail.replaceChildren(make('h3','배경 설계'),notice,make('p',(enabled||pixelEnabled)?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
+  detail.replaceChildren(make('h3','배경 설계'),syncNotice,notice,make('p',visionEnabled?'배경을 고르거나 +로 새 배경을 요청하세요.':'배경을 고르세요. 생성 기능이 아직 연결되지 않았습니다.','meta'));
   return;
  }
  const pages=[['source','배경 이미지'],['animations','애니메이션']];
  const active=pages.some(([key])=>panel===key)?panel:'source',go=key=>navigate({item:selected.sha256,cineTab:key});
- const header=make('header',null,'npc-detail-heading prop-detail-heading');
- header.append(make('h3',selected.displayTitle??selected.title));
- const tabs=make('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','배경 상세 영역');
- const tabLinks=pages.map(([key,title],index)=>{
-  const link=make('a',title);link.href=go(key);link.id='background-tab-'+key;link.setAttribute('role','tab');
-  link.setAttribute('aria-controls','background-tab-panel');
-  link.setAttribute('aria-selected',String(key===active));link.tabIndex=key===active?0:-1;
-  link.addEventListener('keydown',event=>{
-   const last=pages.length-1;
-   const target=event.key==='Home'?0:event.key==='End'?last:event.key==='ArrowLeft'?(index+last)%pages.length:
-     event.key==='ArrowRight'?(index+1)%pages.length:null;
-   if(target!==null){event.preventDefault();tabLinks[target].click();}
-  },{signal});return link;
- });
- tabs.append(...tabLinks);
- const section=make('section',null,'npc-tab-panel prop-tab-panel');section.id='background-tab-panel';section.tabIndex=0;
- section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','background-tab-'+active);section.append(notice);
- detail.replaceChildren(header,tabs,section);
- const labels={pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지'};
+ const section=mountCatalogDetailTabs(detail,{title:selected.displayTitle??selected.title,pages,active,href:go,
+  idPrefix:'background',label:'배경 상세 영역',signal});
+ section.append(syncNotice,notice);
+ const labels={normal:'비영안 이미지',pixel:'일반 픽셀 이미지',spiritual:'영적 시야 이미지',original:'구도안 원본'};
  const sight=backgroundSightVariants(selected),variants={pixel:sight.normal,spiritual:sight.spirit};
- const available=Object.entries(variants).filter(([,v])=>v);
  if(active==='source'){
   if(variants.pixel&&variants.spiritual){
    const title=selected.displayTitle??selected.title;
@@ -694,18 +706,25 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
     onEnlarge:enabled=>openStill(enabled?'spiritual':'pixel',enabled?variants.spiritual:variants.pixel)});
    return;
   }
-  const grid=backgroundComparison();section.append(grid);
-  for(const [variant,source] of Object.entries(variants)){
-   const card=make('section',null,'prop-surface');card.append(make('h4',labels[variant],'npc-media-heading'));
-   if(source){
-    const img=make('img',null,'cinematic-source-image');img.src=url({image:source.sha256});img.alt=labels[variant]+': '+(selected.displayTitle??selected.title);
-    const enlarge=action('',()=>openStill(variant,source),signal,'npc-media-enlarge-trigger background-still-enlarge');
-    enlarge.setAttribute('aria-label',labels[variant]+' 확대');enlarge.setAttribute('aria-haspopup','dialog');
-    enlarge.append(img);card.append(enlarge,make('p',source.width+' × '+source.height+' · PNG','meta'));
-   }else card.append(make('p','게시된 이미지가 없습니다.','meta'));
-   grid.append(card);
+  // Standalone published sources are concepts, not gameplay variants.
+  // Keep the preview here: no fallback in runtime, maps, or animation admission.
+  if(!available.length&&selected.schemaVersion===backgroundResultSchema){
+   section.append(stillCard('original',selected));
+   return;
   }
+  const grid=backgroundComparison();section.append(grid);
+  for(const [variant,source] of Object.entries(variants))grid.append(stillCard(variant,source));
   return;
+ }
+ function stillCard(variant,source){
+  const card=make('section',null,'prop-surface');card.append(make('h4',labels[variant],'npc-media-heading'));
+  if(source){
+   const img=make('img',null,'cinematic-source-image');img.src=url({image:source.sha256});img.alt=labels[variant]+': '+(selected.displayTitle??selected.title);
+   const enlarge=action('',()=>openStill(variant,source),signal,'npc-media-enlarge-trigger background-still-enlarge');
+   enlarge.setAttribute('aria-label',labels[variant]+' 확대');enlarge.setAttribute('aria-haspopup','dialog');
+   enlarge.append(img);card.append(enlarge,make('p',source.width+' × '+source.height+' · PNG','meta'));
+  }else card.append(make('p','게시된 이미지가 없습니다.','meta'));
+  return card;
  }
  function openStill(variant,source){
   const title=labels[variant]+': '+(selected.displayTitle??selected.title);
@@ -728,6 +747,10 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
  const playerTitle=make('h4',null,'npc-media-heading');
  const playerHeader=make('div',null,'prop-panel-heading');playerHeader.append(playerTitle,playerTools);viewer.append(playerHeader,player);
  let animations=[],running,current;
+ const normalSource=selected.variants?.normal;
+ const nativePair=normalSource?.sha256===selected.sha256&&isBackgroundQhd(normalSource.width,normalSource.height);
+ const sources=nativePair?{normal:normalSource,spiritual:variants.spiritual}:variants;
+ const available=Object.entries(sources).filter(([,source])=>source);
  const links=new Map(),animationLayout=mountCatalogRosterLayout({
   items:animationRows,tools:animationTools,modalOwner:detail,signal,refresh,
   searchId:'background-animation-search',searchKey:'ngs:background-animation-search:'+projectId+':'+selected.sha256,
@@ -741,21 +764,19 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
     const placeholder=make('option','이미지 선택');placeholder.value='';placeholder.disabled=true;placeholder.selected=true;sourceSelect.append(placeholder);
    }
    for(const [variant] of available){
-    const option=make('option',variant==='pixel'?'픽셀 이미지':'영안 이미지');option.value=variant;
-    sourceSelect.append(option);
+    const option=make('option',labels[variant]);option.value=variant;sourceSelect.append(option);
    }
    requestForm(detail,{caption:'배경 애니메이션 생성',signal,notice,send:queueAction(submit,backgroundAnimationType),
     makePayload:()=>{
      const variant=sourceSelect.value,source=opts.get(variant);
-     return {schemaVersion:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
+     return {schemaVersion:nativePair?splitBackgroundAnimationSchema:backgroundAnimationSchema,projectId,backgroundSha256:selected.sha256,
       references:source?{[variant]:source.sha256}:{},
       motionPrompt:motion.value.trim()?backgroundLoopPrompt(motion.value):'',
       playback:backgroundLoopPlayback(source&&isBackgroundQhd(selected.width,selected.height)&&isBackgroundQhd(source.width,source.height)?17:8)};
     },isValid:validBackgroundAnimation,
     body(form,changed,formSignal){
      sourceSelect.addEventListener('change',changed,{signal:formSignal});
-     form.append(labeled('애니메이션에 사용할 이미지',sourceSelect),
-      labeled('요청 사항',motion));
+     form.append(labeled('애니메이션에 사용할 이미지',sourceSelect),labeled('요청 사항',motion));
     }});
    (opts.size>1?sourceSelect:motion).focus();
   },signal,'npc-one-stop-trigger'):undefined,
@@ -766,11 +787,11 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   animations=(Array.isArray(response.groups)?response.groups:[]).flatMap(group=>{
    if(!cinematicId(group?.requestId))return [];
    const title=group.name??group.title??(group.upscaled?'업스케일링 2× ':'애니메이션 ')+short(group.requestId);
-   return ['pixel','spiritual'].flatMap(variant=>{
+   return ['normal','pixel','spiritual'].flatMap(variant=>{
     const result=group.variants?.[variant];
-    return cinematicId(result?.id)&&variants[variant]?.sha256===result.sourceSha256?
+    return cinematicId(result?.id)&&(variant==='normal'?normalSource:variants[variant])?.sha256===result.sourceSha256?
      [{id:result.id,sourceSha256:result.sourceSha256,variant,requestId:group.requestId,
-      title:title+' · '+(variant==='pixel'?'일반 픽셀':'영적 시야')}]:[];
+      title:title+' · '+({normal:'비영안',pixel:'일반 픽셀',spiritual:'영적 시야'}[variant])}]:[];
    });
   });
  }catch{

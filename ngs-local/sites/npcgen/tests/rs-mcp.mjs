@@ -112,16 +112,16 @@ test('formal cinematic upscale keeps the exact source revision through the Local
  }});
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
-test('structured background intake relays the exact payload and rejects missing required inputs',async()=>{
- const valid={...makeQueue(),requestType:'background.source.generate',payload:{schemaVersion:'ngs.background-source-generate.v1',projectId:'binari',
-  title:'굿 준비방',timeOfDay:'초저녁',season:'늦가을',mood:'고요함',color:'남청',location:'한옥',requirements:'빈 마루',additionalNotes:''}};
- const bad={...makeQueue(),requestType:valid.requestType,payload:{...valid.payload,season:''}};
+test('retired standalone background cannot be relayed, while paired workflow remains supported',async()=>{
+ const payload={schemaVersion:'ngs.background-pixel-workflow.v2',projectId:'binari',
+  title:'굿 준비방',timeOfDay:'초저녁',season:'늦가을',mood:'고요함',color:'남청',location:'한옥',requirements:'빈 마루',additionalNotes:''};
+ const valid={...makeQueue(),requestType:'background.pixel.workflow',payload};
+ const retired={...makeQueue(),requestType:'background.source.generate',payload:{...payload,schemaVersion:'ngs.background-source-generate.v1'}};
  const pump=createRSQueueConsumer({callNGS:async(name,args)=>{
-  if(name===list)return {requests:[valid,bad]};
+  if(name===list)return {requests:[valid,retired]};
   assert.equal(args.queueId,valid.queueId);return {queueId:valid.queueId,status:'acknowledged'};
  },callRS:async(name,args)=>{
-  assert.equal(name,submit);assert.equal(args.idempotencyKey,valid.queueId);assert.deepEqual(args.payload,valid.payload);
-  return receipt(valid);
+  assert.equal(name,submit);assert.equal(args.requestType,valid.requestType);assert.deepEqual(args.payload,payload);return receipt(valid);
  }});
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
@@ -470,4 +470,73 @@ test('formal cinematic still relay passes exact catalog pins while rejecting arb
   assert.equal(args.queueId,valid.queueId);return {queueId:args.queueId,status:'acknowledged'};
  },callRS:async(name,args)=>{assert.equal(name,submit);assert.equal(args.requestType,requestType);assert.deepEqual(args.payload,payload);return receipt(valid);}});
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+});
+
+test('Local relay forwards exact layer create/update but rejects spoofed worker children',async()=>{
+ const scene={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'폐가 진입',scene:'화풍',
+  layers:[{id:'far',role:'far',direction:'원경'},{id:'middle',role:'middle',direction:'중경'},{id:'near',role:'near',direction:'근경'}]};
+ const entry=(requestType,payload)=>({...makeQueue(),requestType,payload});
+ const create=entry('background.layer.workflow',scene),
+  update=entry('background.layer.update',{...scene,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'b'.repeat(64),expectedRevision:1}),
+  bad=entry('background.layer.image',scene),wrong=entry('background.layer.update',scene);
+ const byKey=new Map([create,update].map(x=>[x.idempotencyKey,x]));
+ const posted=[];
+ const consumer=createRSQueueConsumer({
+  callRS:async(name,args)=>{
+   assert.equal(name,submit);assert.equal(args.sourceId,'local');const row=byKey.get(args.idempotencyKey);
+   assert.equal(row.requestType,args.requestType);assert.deepEqual(row.payload,args.payload);posted.push(row);
+   return receipt(row);
+  },
+  callNGS:async(name,args)=>name===list?{requests:[create,update,bad,wrong]}:{queueId:args.queueId,status:'acknowledged'},
+ });
+ assert.deepEqual(await consumer.pollOnce(),{seen:4,acknowledged:2,unresolved:0,rejected:2,deferred:0});
+ assert.deepEqual(posted,[create,update]);
+});
+
+test('local RS relays one fixed-canvas split-six workflow and rejects a ratio override',async()=>{
+ const {backgroundLayerCreateType,backgroundLayerCreateSchema,splitSixGroup,splitSixLayers}=await import('../build/background-layer-request-contract.mjs');
+ const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'6장 후속',scene:'가림 뒤 채움',
+  depthGroup:splitSixGroup,reference:{bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)},
+  layers:splitSixLayers.map(({id,role})=>({id,role,direction:'서로 떨어지는 새 이미지'}))};
+ const row={...makeQueue(),requestType:backgroundLayerCreateType,payload};
+ const bad={...makeQueue(),requestType:backgroundLayerCreateType,payload:{...payload,aspectRatio:'3:1'}};
+ const forwarded=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);forwarded.push(args);return receipt(row);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
+});
+
+
+test('Local relay forwards the seven-plate detail request with separate ordered middle steps',async()=>{
+ const {backgroundLayerCreateType,backgroundLayerCreateSchema,detailDepthGroup,splitSpec}=await import('../build/background-layer-request-contract.mjs');
+ const layers=splitSpec(detailDepthGroup).map(({id,role})=>({id,role,direction:'각 레이어를 따로 생성'}));
+ const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'중경 3단 분리',scene:'기존 구도',
+  depthGroup:detailDepthGroup,reference:{bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)},layers};
+ const row={...makeQueue(),requestType:backgroundLayerCreateType,payload};
+ const wrong={...makeQueue(),requestType:backgroundLayerCreateType,payload:{...payload,layers:layers.filter(x=>x.id!=='middle-background')}};
+ const forwarded=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,wrong]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);forwarded.push(args);return receipt(row);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
+});
+
+test('Local relay forwards the fresh middle-background request unchanged',async()=>{
+ const {backgroundLayerCreateType,backgroundLayerCreateSchema,freshLayerSlots}=await import('../build/background-layer-request-contract.mjs');
+ const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'새 원본',scene:'산문',
+  layers:freshLayerSlots.map(({id,role})=>({id,role,direction:'같은 구도에서 다시 그린다'}))};
+ const row={...makeQueue(),requestType:backgroundLayerCreateType,payload};
+ const bad={...makeQueue(),requestType:backgroundLayerCreateType,payload:{...payload,layers:payload.layers.slice(0,-1)}};
+ const forwarded=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);forwarded.push(args);return receipt(row);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(forwarded.map(x=>x.payload),[payload]);
 });

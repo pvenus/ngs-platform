@@ -1,3 +1,4 @@
+import {validCinematicTransitions} from "./assembly-contract.mjs";
 import {titleUpdateRoot,officialTitleId,validTitleMeta} from './title-contract.mjs';
 import {puzzleList,validStoryFlow,validAssemblyBgm,validAssemblyOutro,validAssemblyTrailLinks,validAssemblySceneStateLinks} from './assembly-contract.mjs';
 import {mapFields, mapCanonical, mapText, officialId, validMapGraph} from './map-contract.mjs';
@@ -27,7 +28,7 @@ const targets=Object.freeze({
  [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/ui/titles/'+id+'/revisions/'+revision+'.json'},
  [assemblyUpdateRoot]:{
   id:officialId,
-  content:v=>mapFields(v,['title','mapId','puzzles',...(Object.hasOwn(v??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(v??{},'bgm')?['bgm']:[]),...(Object.hasOwn(v??{},'outro')?['outro']:[])])&&(!Object.hasOwn(v??{},'outro')||Boolean(v.storyFlow?.finishAfterTriggerId)&&validAssemblyOutro(v.outro))&&(!Object.hasOwn(v??{},'bgm')||validAssemblyBgm(v.bgm))&&(!Object.hasOwn(v??{},'storyFlow')||validStoryFlow(v.storyFlow))&&mapText(v.title,100)&&officialId(v.mapId)&&puzzleList(v.puzzles)&&(!Object.hasOwn(v,'storyFlow')||validAssemblyTrailLinks(v.puzzles,v.storyFlow)&&validAssemblySceneStateLinks(v.puzzles,v.storyFlow)),
+  content:v=>mapFields(v,['title','mapId','puzzles',...(Object.hasOwn(v??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(v??{},'bgm')?['bgm']:[]),...(Object.hasOwn(v??{},'outro')?['outro']:[]),...(Object.hasOwn(v??{},'cinematicTransitions')?['cinematicTransitions']:[])])&&(!Object.hasOwn(v??{},'cinematicTransitions')||validCinematicTransitions(v.cinematicTransitions,v.storyFlow,v.outro))&&(!Object.hasOwn(v??{},'outro')||Boolean(v.storyFlow?.finishAfterTriggerId)&&validAssemblyOutro(v.outro))&&(!Object.hasOwn(v??{},'bgm')||validAssemblyBgm(v.bgm))&&(!Object.hasOwn(v??{},'storyFlow')||validStoryFlow(v.storyFlow))&&mapText(v.title,100)&&officialId(v.mapId)&&puzzleList(v.puzzles)&&(!Object.hasOwn(v,'storyFlow')||validAssemblyTrailLinks(v.puzzles,v.storyFlow)&&validAssemblySceneStateLinks(v.puzzles,v.storyFlow)),
   ref:(id,revision)=>'binari/cinematics/assemblies/'+id+'/'+revision+'.json',
  },
  [mapUpdateRoot]:{

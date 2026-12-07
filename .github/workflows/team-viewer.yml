@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2022]
+        os: [macos-26, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -32,6 +32,8 @@ jobs:
           node-version: 24.21.0
       - name: Install locked local replica runtime
         run: npm ci --prefix ngs-local/local-miniflare --ignore-scripts --no-audit --no-fund
+      - name: Check shared browser graph
+        run: node --experimental-vm-modules ngs-local/sites/npcgen/build/generate-browser-assets.mjs --check
       - name: Validate the Viewer and Space contract
         shell: bash
         run: |

@@ -13,7 +13,7 @@ const repo=fileURLToPath(new URL('../',import.meta.url));
 const run=(bin,args,options={})=>execFileSync(bin,args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],...options}).trim();
 const git=(...args)=>run('git',['-C',repo,...args]);
 const layout=['ngs-viewer','ngs-local/sites/npcgen/build','ngs-local/dev','ngs-local/local-miniflare/package.json',
- 'ngs-local/local-miniflare/package-lock.json','space-hosting/overlay/build/shared-ngs-assets.ts','space-hosting/overlay/build/shared-ngs-response.mjs'];
+ 'ngs-local/local-miniflare/package-lock.json','space-hosting/overlay/build/shared-ngs-response.mjs'];
 function privatePath(path,isDirectory){
  const s=lstatSync(path);
  return realpathSync(path)===path&&s.uid===process.getuid()&&(s.mode&0o022)===0&&

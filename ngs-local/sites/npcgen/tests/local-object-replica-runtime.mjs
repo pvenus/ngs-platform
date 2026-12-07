@@ -26,7 +26,7 @@ test('object local composition explicit and fail-closed; web index read-only and
   objectReplicaSyncTools:[{name:'fixture'}],
  };
  const web=await openLocalObjectReplicaFromEnv(env,{load:async()=>ports});
- assert.deepEqual(Object.keys(web.replica).sort(),['audioIndex','get','head','list','npcCache','progress']);
+ assert.deepEqual(Object.keys(web.replica).sort(),['atVersion','audioIndex','backgroundCatalogVersions','checkpoint','get','head','list','npcCache','progress']);
  web.close();
  const write=await openLocalObjectReplicaFromEnv(env,{writer:true,load:async()=>ports});
  assert.equal(typeof write.replica.call,'function');

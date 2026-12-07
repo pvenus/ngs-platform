@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {browserAssets} from '../build/browser-assets.generated.mjs';
 import {assemblyFrameScale,assemblyFacing,assemblyPlayerClips,readAssemblyPlayer} from '../build/assembly-actor-frames.mjs';
 import {actorDirections} from '../build/actor-contract.mjs';
 const npc='npc.seojin',id='request.official.'+'b'.repeat(64),other='request.official.'+'c'.repeat(64);
@@ -41,9 +41,9 @@ test('assembly resolves the pinned Seojin Actor rather than the first matching N
  assert.equal(result.name,'서진');assert.equal(result.missing.includes('walk:se'),false);assert.equal(result.missing.includes('run:se'),true);
 });
 
-test('assembly Actor frame module is served by the Local asset registry',async()=>{
- const server=await readFile(new URL('../build/local-project-page-server.mjs',import.meta.url),'utf8');
- assert.match(server,/'assembly-actor[.]mjs','assembly-actor-frames[.]mjs'/);
+test('assembly Actor frame modules are present in the shared public graph',()=>{
+ assert.ok(browserAssets.some(([route])=>route==='/assembly-actor.mjs'));
+ assert.ok(browserAssets.some(([route])=>route==='/assembly-actor-frames.mjs'));
 });
 
 test('published frame footprint is native pixels on a QHD map and preserves aspect ratio',()=>{

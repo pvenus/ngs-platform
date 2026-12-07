@@ -44,27 +44,19 @@ test('explicit disconnected seam grants no local session and never falls back to
  }
 });
 
-test('hosted bundling uses the single authored Local source tree, with no parallel assets',()=>{
- const imports=readFileSync(new URL('../build/shared-ngs-assets.ts',import.meta.url),'utf8');
- const paths=[...imports.matchAll(/from "\.\.\/ngs-local\/sites\/npcgen\/(.+?)\?(?:raw|inline)";/g)].map(m=>m[1]);
- assert.deepEqual(paths.toSorted(),[
-  'build/browser-request-id.mjs','build/browser-sha256.mjs',
-  'build/assembly-scene-graph.css','build/assembly-scene-graph.mjs','build/assembly-scene-state.mjs','build/assembly-spirit-trail.mjs','build/assembly-spirit-lens.mjs','build/assembly-offering-bowl.mjs',
-  'build/map-warp.mjs','build/map-contract.mjs','build/file-update-envelope.mjs','build/map-workspace-ui.mjs',
-  'build/title-contract.mjs','build/title-package.mjs','build/title-workspace-ui.mjs','build/ui-asset-contract.mjs','build/ui-workspace-ui.mjs','build/assembly-catalog-ui.mjs','build/assembly-story-play.mjs','build/assembly-outro.mjs','build/assembly-play-preload.mjs','build/assembly-contract.mjs','build/well-assembly-ui.mjs','build/well-puzzle-demo.mjs',
-  'build/puzzle-state-runtime.mjs','build/assembly-sprite-layout.mjs','build/assembly-actor.mjs','build/assembly-actor-frames.mjs','build/actor-workspace-ui.mjs','build/actor-contract.mjs','build/story-workspace-ui.mjs','build/story-contract.mjs',
-  'build/local-project-page.html','build/local-project-page.css','build/local-project-page.js','build/prop-package-contract.mjs','build/cinematic-sequence-contract.mjs','build/cinematic-timeline.mjs','build/cinematic-player.mjs','build/animation-frame-player.mjs','build/background-playback.mjs','build/cinematic-workspace-ui.mjs','build/catalog-roster-edit.mjs','build/prop-folder-delete-contract.mjs','build/cinematic-contract.mjs','build/prop-workspace-ui.mjs','build/prop-workspace-contract.mjs','build/local-npc-workspace-ui.mjs','build/npc-i2v-ui.mjs','build/npc-i2v-contract.mjs','build/npc-spritesheet-ui.mjs','build/npc-spritesheet-contract.mjs',
-  'build/local-npc-one-stop-ui.mjs','build/portrait-production-contract.mjs','build/portrait-eight-contract.mjs','build/named-portrait-contract.mjs','build/named-portrait-ui.mjs','build/npc-motion-selection.mjs','build/local-concept-category-ui.mjs','build/local-concept-category-contract.mjs',
-  'build/local-npc-planning-ui.mjs','build/local-audio-workspace.mjs','build/local-request-queue-browser.mjs',
-  'build/motion-preset-convert-2d.mjs',
- ].sort());
- const exactAssets=new Set(paths);
- for(const path of paths.filter(path=>/\.m?js$/.test(path))){
-  const source=readFileSync(new URL('../ngs-local/sites/npcgen/'+path,import.meta.url),'utf8');
-  for(const [,importName] of source.matchAll(/^import[^\n]+from ['"]\.\/([^'"]+)['"]/gm))
-   assert(exactAssets.has('build/'+importName),path+' references unserved '+importName);
+test('hosted build consumes the same generated browser assets, not a separate asset list',async()=>{
+ const source=readFileSync(new URL('../build/shared-ngs-assets.ts',import.meta.url),'utf8');
+ assert.match(source,/from "\.\/shared-frontend\.generated\.mjs"/u);
+ assert.doesNotMatch(source,/from "\.\.\/ngs-local\/sites\/npcgen\/build\/[^"]+\?raw"/u);
+ const {browserAssets}=await import('../ngs-local/sites/npcgen/build/browser-assets.generated.mjs');
+ const {spaceAssetModule}=await import('../ngs-local/sites/npcgen/build/generate-browser-assets.mjs');
+ const generated=spaceAssetModule(browserAssets);
+ assert.equal((generated.match(/\?raw";/gu)??[]).length,browserAssets.length);
+ for(const [route,file,mime] of browserAssets){
+  assert.ok(generated.includes(JSON.stringify(route)+', {type:'+JSON.stringify(mime)));
+  assert.ok(generated.includes('/'+file+'?raw";'));
  }
- assert(!/shared-ngs-frontend|catalog\/bgm-workspace/.test(imports));
+ assert.ok(generated.includes('/prop-apng-frames.mjs'));
 });
 
 test('Space serves the same authenticated release-versioned WASM runtime as Local and Viewer',async()=>{

@@ -659,10 +659,45 @@ test('background loop tab previews the bound PNGs and submits only one scoped ma
  await new Promise(resolve=>setImmediate(resolve));
  tick(1000);tick(1050);assert.match(img().src,/frame=0$/);
  tick(1200);assert.match(img().src,/frame=3$/);
- await by('배경 애니메이션 적용').onclick();
+ await by('배경 적용').onclick();
  assert.equal(sent.length,1);assert.equal(sent[0].requestType,'file.update');
  assert.deepEqual(sent[0].payload.content.regions[0].backgroundPlayback,{...backgroundPlayback,framePercent:30});
  assert.deepEqual(sent[0].payload.content.connections,graph.connections);
  assert(order.length>=1);
  signal.abort();assert.equal(frames.size,0);
+});
+
+test('published background replacement is preview-first and keeps portal, actor depth, colliders and props intact',async t=>{
+ const {mountMapWorkspace}=await import('../build/map-workspace-ui.mjs');
+ const {Element}=fakeDom(t),detail=new Element('div'),items=new Element('div'),tools=new Element('div');
+ const mapId='request.official.'+'7'.repeat(64);
+ const perspective={near:{point:{x:486,y:645},actorHeight:376,viewWidth:872},far:{point:{x:308,y:366},actorHeight:87,viewWidth:543}};
+ const backgroundPlayback={framePercent:100,pixel:'request.official.'+'6'.repeat(64),spiritual:null};
+ const prior={...graph,startPoint:{x:120,y:840},regions:[{...regions[0],perspective,backgroundPlayback},...regions.slice(1)],
+  colliders:[{id:'c-wall',regionId:regions[0].id,rect:{x:12,y:20,width:25,height:26},shape:'rect',rotation:0}],
+  decorations:[{id:'well',regionId:regions[0].id,prop:{propId:'stone-well',revision:1,sha256:'c'.repeat(64)},anchor:{x:600,y:650},scale:100,visibility:'both'}]};
+ const state={schemaVersion:'ngs.map-metadata.v1',projectId:'binari',mapId,revision:7,updatedAt:1,officialRequestId:mapId,graph:prior};
+ const backgrounds=regions.map(r=>({backgroundId:r.backgroundId,sha256:r.imageSha256,title:r.name,width:2560,height:1440}));
+ const bg={backgroundId:'background.'+'d'.repeat(64),sha256:'a'.repeat(64),title:'새 뒤뜰',width:2560,height:1440};backgrounds.push(bg);
+ const sent=[],signal=new AbortController();
+ await mountMapWorkspace({items,detail,tools,projectId:'binari',item:mapId,enabled:true,signal:signal.signal,navigate:()=>'/map',
+  storage:{getItem:()=>null,setItem(){}},
+  request:async path=>path.includes('groups=')?{groups:[]}:path.includes('background')?{backgrounds}:path.includes('item=')?{map:state}:{maps:[]},
+  submit:async packet=>{sent.push(packet);return Response.json({status:'queued',queueId:'ngs.local.15d60410-3f24-480d-9072-cd51f3d2a006'},{status:202});}});
+ const by=t=>detail.descendants().find(n=>n.textContent===t),change=()=>by('게시된 배경 교체').children[0];
+ detail.descendants().find(n=>n.id==='map-tab-background').onclick();
+ const sel=change();sel.value=bg.backgroundId;sel.onchange();
+ assert.equal(sent.length,0);
+ const art=detail.descendants().find(n=>n.tag==='img'&&n.src?.includes('image='+bg.sha256));
+ assert.ok(art,'draft preview should display the newly picked exact hash');
+ by('게시된 배경으로 되돌리기').onclick();
+ assert.equal(change().value,regions[0].backgroundId);
+ change().value=bg.backgroundId;change().onchange();
+ await by('배경 적용').onclick();
+ assert.equal(sent.length,1);
+ const {requestType,payload}=sent[0], changed={...regions[0],perspective,backgroundId:bg.backgroundId,imageSha256:bg.sha256};
+ assert.equal(requestType,'file.update');
+ assert.deepEqual(payload.expected,{revision:7,officialRequestId:mapId});
+ assert.deepEqual(payload.content,{...prior,regions:[changed,...regions.slice(1)]});
+ signal.abort();
 });

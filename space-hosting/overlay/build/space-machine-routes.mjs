@@ -11,7 +11,7 @@ export const machineTokenConfigured=validMachineToken;
 // Only call with the server-resolved participant, never browser-supplied roles.
 export const spaceQueueParticipant=grant=>grant?.projectId==='binari'&&
  ['owner','editor','viewer'].includes(grant.role);
-import {backgroundAnimationUpscaleType,cinematicCropType,cinematicUpscaleType,cinematicSequenceType,cinematicPlaybackUpdateType,cinematicSourceGenerateType,backgroundSourceType,backgroundPixelType,backgroundAnimationType,cinematicSequencesRemoveType} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
+import {backgroundAnimationUpscaleType,cinematicCropType,cinematicUpscaleType,cinematicSequenceType,cinematicPlaybackUpdateType,cinematicSourceGenerateType,backgroundVisionType,backgroundAnimationType,cinematicSequencesRemoveType} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
 import {cinematicType} from '../ngs-local/sites/npcgen/build/cinematic-contract.mjs';
 import {propAction,propTypes,validPropActions} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
 const queue='/api/requests',session='/__npcgen_session',machinePath='/api/space-machine-mcp';
@@ -125,7 +125,7 @@ export async function machineResponse(request,{db,secret,fileReplica,fileTools=[
   }
  }catch(error){return responseError(error);}
 }
-export async function browserQueueResponse(request,{db,secret,authorize,authorizeWrite,replicaReads=false,workspaceReady=false,releaseCapabilities,puzzleCoreVersion,npcBasicPortraitEnabled=false,poseSelectionV2Enabled=false,hasAudioSeparationSource,ttsVoiceAvailable,propActions,admitProp,cinematicEnabled=false,cinematicSequenceEnabled=false,cinematicPlaybackEnabled=false,cinematicSourceEnabled=false,backgroundSourceEnabled=false,cinematicRemoveEnabled=false,cinematicSceneDeleteEnabled=false,propAnimationRemoveEnabled=false,admitPropAnimationRemove,admitCinematic,mapAssemblyGrant,admitMapAssembly}={}){
+export async function browserQueueResponse(request,{db,secret,authorize,authorizeWrite,replicaReads=false,workspaceReady=false,releaseCapabilities,puzzleCoreVersion,npcBasicPortraitEnabled=false,poseSelectionV2Enabled=false,hasAudioSeparationSource,ttsVoiceAvailable,propActions,admitProp,cinematicEnabled=false,cinematicSequenceEnabled=false,cinematicPlaybackEnabled=false,cinematicSourceEnabled=false,backgroundGenerationEnabled=false,cinematicRemoveEnabled=false,cinematicSceneDeleteEnabled=false,propAnimationRemoveEnabled=false,admitPropAnimationRemove,admitCinematic,mapAssemblyGrant,admitMapAssembly}={}){
  const url=new URL(request.url);
  if(![queue,session].includes(url.pathname))return null;
  // Keep the exact existing session shape when the machine relay is disabled.
@@ -142,7 +142,7 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
   const activeSequence=nativeReady&&cinematicSequenceEnabled===true;
   const activePlayback=nativeReady&&cinematicPlaybackEnabled===true;
   const activeSource=nativeReady&&cinematicSourceEnabled===true;
-  const activeBackground=nativeReady&&backgroundSourceEnabled===true;
+  const activeBackground=nativeReady&&backgroundGenerationEnabled===true;
   const activeRemove=nativeReady&&cinematicRemoveEnabled===true;
   const activePropRemove=replicaReads&&workspaceReady&&propAnimationRemoveEnabled===true&&typeof admitPropAnimationRemove==='function';
   const participant={userId:id,email};
@@ -156,7 +156,7 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
    await service.ready();
    const requestWritable=typeof authorizeWrite==='function'&&await authorizeWrite({userId:id,email})===true;
    const {storyEnabled:storyRequiresProjectGrant,actorEnabled:actorRequiresProjectGrant,motionFolderDeleteEnabled:motionRequiresProjectGrant,uiFolderDeleteEnabled:uiDeleteRequiresProjectGrant,titleFolderDeleteEnabled:titleDeleteRequiresProjectGrant,...releasedSession}=releaseCapabilities??{};
-   return json({state:'authenticated',backend:'space',readOnly:!replicaReads,queueEnabled:true,requestWritable,...(requestWritable&&replicaReads&&workspaceReady?{audioFullLengthEnabled:true}:{}),...(requestWritable&&activeCinematic?{cinematicEnabled:true}:{}),...(requestWritable&&activeSequence?{cinematicSequenceEnabled:true}:{}),...(requestWritable&&activePlayback?{cinematicPlaybackEnabled:true}:{}),...(requestWritable&&activeSource?{cinematicSourceEnabled:true}:{}),...(requestWritable&&activeBackground?{backgroundSourceEnabled:true,backgroundPixelEnabled:true,backgroundAnimationEnabled:true}:{}),...(requestWritable&&activeRemove?{cinematicRemoveEnabled:true}:{}),...(requestWritable&&activePropRemove?{propAnimationRemoveEnabled:true}:{}),...(requestWritable&&activeProps.length?{propActions:activeProps}:{}),...(replicaReads&&workspaceReady?{workspaceReady:true}:{}),...(requestWritable&&activeNpcBasic?{npcBasicPortraitEnabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&poseSelectionV2Enabled===true?{poseSelectionV2Enabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&typeof hasAudioSeparationSource==='function'?{audioSeparationEnabled:true}:{}),...await workspaceCapabilities(requestWritable),...(requestWritable&&await ttsReady()?{ttsVoiceEnabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&releaseCapabilities?releasedSession:{}),...(requestWritable&&replicaReads&&workspaceReady&&puzzleCoreVersion?{puzzleCoreVersion}:{}),...tokens});
+   return json({state:'authenticated',backend:'space',readOnly:!replicaReads,queueEnabled:true,requestWritable,...(requestWritable&&replicaReads&&workspaceReady?{audioFullLengthEnabled:true}:{}),...(requestWritable&&activeCinematic?{cinematicEnabled:true}:{}),...(requestWritable&&activeSequence?{cinematicSequenceEnabled:true}:{}),...(requestWritable&&activePlayback?{cinematicPlaybackEnabled:true}:{}),...(requestWritable&&activeSource?{cinematicSourceEnabled:true}:{}),...(requestWritable&&activeBackground?{backgroundVisionEnabled:true,backgroundAnimationEnabled:true}:{}),...(requestWritable&&activeRemove?{cinematicRemoveEnabled:true}:{}),...(requestWritable&&activePropRemove?{propAnimationRemoveEnabled:true}:{}),...(requestWritable&&activeProps.length?{propActions:activeProps}:{}),...(replicaReads&&workspaceReady?{workspaceReady:true}:{}),...(requestWritable&&activeNpcBasic?{npcBasicPortraitEnabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&poseSelectionV2Enabled===true?{poseSelectionV2Enabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&typeof hasAudioSeparationSource==='function'?{audioSeparationEnabled:true}:{}),...await workspaceCapabilities(requestWritable),...(requestWritable&&await ttsReady()?{ttsVoiceEnabled:true}:{}),...(requestWritable&&replicaReads&&workspaceReady&&releaseCapabilities?releasedSession:{}),...(requestWritable&&replicaReads&&workspaceReady&&puzzleCoreVersion?{puzzleCoreVersion}:{}),...tokens});
   }
   if(request.method==='GET'){
    if(!url.search)return json(await service.browserSummary(actor));
@@ -186,7 +186,7 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
    need(activeNpcBasic,404,'NPC_BASIC_PORTRAIT_UNAVAILABLE');
   if((value?.requestType==='npc.workflow'||value?.requestType==='npc.animation.regenerate')&&isPoseSelectionV2(value.payload?.schemaVersion))
    need(replicaReads&&workspaceReady&&poseSelectionV2Enabled===true,404,'NPC_POSE_SELECTION_V2_UNAVAILABLE');
-  const cinematicCapabilities={[cinematicType]:activeCinematic,[cinematicSequenceType]:activeSequence,[cinematicCropType]:nativeReady&&releaseCapabilities?.cinematicCropEnabled===true,[cinematicUpscaleType]:nativeReady&&releaseCapabilities?.cinematicUpscaleEnabled===true,[backgroundAnimationUpscaleType]:activeBackground&&releaseCapabilities?.backgroundAnimationUpscaleEnabled===true,[cinematicPlaybackUpdateType]:activePlayback,[cinematicSourceGenerateType]:activeSource,[backgroundSourceType]:activeBackground,[backgroundPixelType]:activeBackground,[backgroundAnimationType]:activeBackground,[cinematicSequencesRemoveType]:activeRemove};
+  const cinematicCapabilities={[cinematicType]:activeCinematic,[cinematicSequenceType]:activeSequence,[cinematicCropType]:nativeReady&&releaseCapabilities?.cinematicCropEnabled===true,[cinematicUpscaleType]:nativeReady&&releaseCapabilities?.cinematicUpscaleEnabled===true,[backgroundAnimationUpscaleType]:activeBackground&&releaseCapabilities?.backgroundAnimationUpscaleEnabled===true,[cinematicPlaybackUpdateType]:activePlayback,[cinematicSourceGenerateType]:activeSource,[backgroundVisionType]:activeBackground,[backgroundAnimationType]:activeBackground,[cinematicSequencesRemoveType]:activeRemove};
   if(Object.hasOwn(cinematicCapabilities,value?.requestType)){
    need(cinematicCapabilities[value.requestType],404,'CINEMATIC_GENERATION_UNAVAILABLE');
    await admitCinematic({userId:id,email},value);

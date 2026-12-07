@@ -21,6 +21,11 @@ STARTUP = (ENTRY, ENTRY.with_name("local-miniflare-runtime.mjs"),
            Path("local-miniflare/package-lock.json"), Path("local-miniflare/package.json"))
 AUDIO_SQL = STARTUP[6]
 AUDIO_CORE = ENTRY.with_name("audio-result-index.mjs")
+# Exact read-only background history bridge. No schema or dependency change.
+BACKGROUND_HISTORY_CHANGED = {
+    ENTRY.with_name("local-miniflare-runtime.mjs"): ('95e18083073c40b52090b969034b4a018dfba0959afcbd29b42e92ab2bcab944', 'b4e2e8a3a2a2edd1d459f024a50ff090519fa1758abf9d86a9c149f272245c75'),
+    ENTRY.with_name("local-miniflare-worker.mjs"): ('be0a551b301320d33e33557e349078a04a06ae4e401eacefa6b59a0abb862bb5', '7eb63a56eeae277f2709706059012a9ca2bf2907f880179dd48d5c6f9c934aae'),
+}
 AUDIO_CHANGED = {
     STARTUP[1]: ("ee6ecfd6d0b8686e8bb84d5173af7bf0c1ae6b7ae02c5bd5b08c66fc2a0b51e5",
                        "95e18083073c40b52090b969034b4a018dfba0959afcbd29b42e92ab2bcab944"),
@@ -207,7 +212,7 @@ def check_deps(tree, packages):
 
 
 def startup_compatible(old, files):
-    """One exact additive 0016 migration, paired with the fixed native runner."""
+    """Only unchanged startup or an exact supported transition."""
     def previous(path):
         source = old / path
         if not os.path.lexists(source):
@@ -224,6 +229,10 @@ def startup_compatible(old, files):
     changes = {path: pair for path, pair in pairs.items() if pair[0] != pair[1]}
     if not changes:
         return True
+    if changes == BACKGROUND_HISTORY_CHANGED:
+        return (pairs[AUDIO_SQL][0] == "6894df8c2f93faad885dee1d4155b2268fd318fd1a412b07e43cfc8efaa23ef3"
+                and previous(AUDIO_CORE) == incoming(AUDIO_CORE)
+                == "9d3e7ed28465aab5945dbaee049072d9acb02962c433ea75d91144e2b01800ac")
     changes[AUDIO_CORE] = (previous(AUDIO_CORE), incoming(AUDIO_CORE))
     return (changes == AUDIO_CHANGED
             and pairs[STARTUP[4]][0] == "ece870d0e6aae03efb748bc8823ace35b6465b1b7ed47907a9dfdb3473fe4117"

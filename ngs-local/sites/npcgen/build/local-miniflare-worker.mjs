@@ -3,7 +3,8 @@ import {createObjectReplica} from './object-replica.mjs';
 import {parseWholeFileHeaders,wholeFileError} from './replica-whole-file-wire.mjs';
 
 const json=(value,status=200)=>Response.json(value,{status});
-const api=new Set(['call','list','head','get','progress','audioIndex','cache-version','cache-read','cache-store','verified-png']);
+const versioned=new Set(['background-list','background-head','background-get']);
+const api=new Set([...versioned,'checkpoint','backgroundCatalogVersions','call','list','head','get','progress','audioIndex','cache-version','cache-read','cache-store','verified-png']);
 const info=o=>({size:o.size,etag:o.etag,customMetadata:o.customMetadata??{}});
 function permitted(r,env){
  const cap=r.headers.get('x-ngs-internal');
@@ -30,18 +31,24 @@ export default {async fetch(r,env){
    return bytes===undefined?new Response(null,{status:204}):bytes===null?new Response(null,{status:404}):
     new Response(bytes,{headers:{'Content-Type':'image/png','Content-Length':String(bytes.byteLength)}});
   }
-  if(op==='get'){
-   const o=await replica.get(...args);
+  let reader=replica,action=op;
+  if(versioned.has(op)){
+   const version=args.shift();
+   if(!Number.isSafeInteger(version)||version<0)return json({error:'NGS_MINIFLARE_INVALID'},400);
+   reader=replica.atVersion(version);action=op.slice('background-'.length);
+  }
+  if(action==='get'){
+   const o=await reader.get(...args);
    return o?new Response(o.body,{headers:{'x-ngs-storage-meta':JSON.stringify(info(o))}}):new Response(null,{status:404});
   }
-  if(op==='head'){
-   const o=await replica.head(...args);return json({value:o?info(o):null});
+  if(action==='head'){
+   const o=await reader.head(...args);return json({value:o?info(o):null});
   }
   if(op.startsWith('cache-')){
    const member={version:'version',read:'read',store:'store'}[op.slice(6)];
    return json({value:(await replica.npcCache[member](...args))??null});
   }
-  return json({value:(await replica[op](...args))??null});
+  return json({value:(await reader[action](...args))??null});
  }catch(e){
   const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<500?e.status:503;
   return json({error:status<500&&/^[A-Z0-9_]+$/.test(e.message)?e.message:'NGS_MINIFLARE_UNAVAILABLE'},status);

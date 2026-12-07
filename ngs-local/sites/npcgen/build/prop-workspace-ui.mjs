@@ -1,12 +1,15 @@
 import {browserRequestId} from './browser-request-id.mjs';
-import {mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent,styleCategoryEdit} from './catalog-roster-edit.mjs';
+import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent,styleCategoryEdit} from './catalog-roster-edit.mjs';
 import {propPayload,propTypes,propSpiritProfile,propWorkspacePath,propSlug,propScalePercents,validPropGenerateReference,validPropPayload} from './prop-workspace-contract.mjs';
+import {mountCinematicPlayer} from './cinematic-player.mjs';
+import {decodePropFrames} from './prop-apng-frames.mjs';
 import {propPackageMediaLimit} from './prop-package-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(className)n.className=className;return n;};
 const api=fields=>propWorkspacePath+'?'+new URLSearchParams({projectId:'binari',...fields});
 const actionsLabel={generate:'프랍 종합 생성 요청',animation:'애니메이션 생성 요청',scale:'배율 추가 생성 요청'};
 const errors={
+ PROP_WORKSPACE_BACKGROUND_STALE:'선택한 배경이 게시 목록에 없어요. 다른 배경을 선택해 주세요.',
  PROP_WORKSPACE_REFERENCE_STALE:'레퍼런스 프랍이 변경되었거나 삭제됐어요. 페이지를 새로 열어 다시 선택해 주세요.',
  PROP_WORKSPACE_REFERENCE_UNAVAILABLE:'이 프랍의 디테일 이미지는 레퍼런스로 사용할 수 없어요. 다른 프랍을 선택해 주세요.',
  PROP_WORKSPACE_SOURCE_STALE:'게시 버전이 바뀌었습니다. 목록에서 프랍을 다시 열어 주세요.',
@@ -60,44 +63,8 @@ export function loopingPropPreview(bytes,frameCount){
  }
  throw Error('PROP_PREVIEW_INVALID');
 }
-function animationPreview(clip,lane,signal){
- const frame=node('div',null,'prop-animation-preview'),m=clip.media?.[lane],src=verifiedURL(m);
- if(!src||m.mediaType!=='image/apng')return frame;
- const label=lane==='detail'?'디테일':'픽셀',button=node('button',label+' 재생','prop-control');
- button.type='button';button.setAttribute('aria-pressed','false');
- const image=node('span');frame.append(button,image);
- let played=null;
- function stop(){
-  const prev=played;played=null;
-  signal?.removeEventListener('abort',stop);
-  prev?.controller.abort();
-  image.replaceChildren();
-  if(prev?.url)URL.revokeObjectURL(prev.url);
-  button.textContent=label+' 재생';button.setAttribute('aria-pressed','false');
- }
- function fail(run){
-  if(played!==run)return;
-  stop();image.append(node('span','미리보기를 읽지 못했습니다.','meta'));
- }
- button.addEventListener('click',async()=>{
-  if(played){stop();return;}
-  if(signal?.aborted)return;
-  const run={controller:new AbortController(),url:null};played=run;
-  signal?.addEventListener('abort',stop,{once:true});
-  image.replaceChildren();
-  button.textContent=label+' 정지';button.setAttribute('aria-pressed','true');
-  try{
-   const res=await fetch(src,{signal:run.controller.signal,credentials:'same-origin',redirect:'error'});
-   if(!res.ok||Number(res.headers.get('content-length'))>propPackageMediaLimit)throw Error('PROP_PREVIEW_READ');
-   const bytes=new Uint8Array(await res.arrayBuffer());
-   if(played!==run)return;
-   run.url=URL.createObjectURL(loopingPropPreview(bytes,m.frameDurationsMs?.length));
-   const img=node('img');img.alt=clip.title+' '+label;img.decoding='async';
-   img.addEventListener('error',()=>fail(run),{once:true});
-   img.src=run.url;image.replaceChildren(img);
-  }catch{fail(run);}
- });
- return frame;
+export function propAnimationVariant(clip,vision){
+ return vision?(clip?.media?.spirit??clip?.media?.detail):clip?.media?.pixel;
 }
 
 export async function mountPropWorkspace({items,detail,tools,item,propTab,propAnimation,navigate,request,submit,removeAnimations,actions=[],signal,deleteItem}){
@@ -347,14 +314,62 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    panel.append(empty);return;
   }
   const active=clips.find(row=>row.id===propAnimation)??clips[0];
-  const list=node('ul',null,'prop-animation-list'),controls=node('div',null,'prop-animation-selection');
+  const {rows:list,tools:listTools,viewer}=mountCatalogMediaSplit(panel,{kind:'prop-animations'}),
+   controls=node('div',null,'prop-animation-selection'),player=node('div',null,'background-animation-player'),
+   playerHeader=node('div',null,'prop-panel-heading'),playerTools=node('div',null,'prop-actions');
+  playerHeader.append(node('h4',active.title,'npc-media-heading'),playerTools);viewer.append(playerHeader,player);
+  const sight=node('button','영안 켜기','prop-control'),zoom=node('button','확대','prop-control');
+  sight.type=zoom.type='button';sight.setAttribute('aria-pressed','false');zoom.setAttribute('aria-haspopup','dialog');
+  playerTools.append(sight,zoom);
+  let vision=false,running;
+  async function mountPlayback(host,media,scope,inspect=false){
+   const durations=media.frameDurationsMs;
+   if(!Array.isArray(durations)||durations.length<2||!durations.every(n=>Number.isSafeInteger(n)&&n>=10&&n<=1000))throw Error('PROP_PREVIEW_INVALID');
+   const width=media.width,height=media.height,frameCount=durations.length;
+   const manifest={width,height,frameCount,masterFps:1000*frameCount/durations.reduce((a,b)=>a+b,0),
+    playback:{durationFrames:frameCount,speedCurve:[{frame:0,rate:1}],cameraCurve:[{frame:0,zoom:1,x:.5,y:.5}]}};
+   const url=verifiedURL(media);if(!url)throw Error('PROP_PREVIEW_INVALID');
+   await mountCinematicPlayer(host,{manifest,signal:scope,edit:false,autoplay:true,loop:true,inspectFrames:inspect,transparent:true,
+    artLabel:'프랍 애니메이션 화면',frameDurationsMs:durations,readFrames:async()=>{
+     const res=await fetch(url,{signal:scope,credentials:'same-origin',redirect:'error'});
+     if(!res.ok||Number(res.headers.get('content-length'))>propPackageMediaLimit)throw Error('PROP_PREVIEW_READ');
+     const bytes=new Uint8Array(await res.arrayBuffer());
+     if(bytes.length>propPackageMediaLimit)throw Error('PROP_PREVIEW_READ');
+     return decodePropFrames(bytes,{width,height,frameCount},{signal:scope,document:host.ownerDocument});
+    }});
+  }
+  function play(){
+   running?.abort();running=new AbortController();
+   const scope=AbortSignal.any([signal,running.signal]),media=propAnimationVariant(active,vision);
+   sight.textContent=vision?'영안 끄기':'영안 켜기';sight.setAttribute('aria-pressed',String(vision));
+   player.replaceChildren();
+   return mountPlayback(player,media,scope).catch(()=>{if(!scope.aborted)player.replaceChildren(node('p','애니메이션을 재생할 수 없어요.','meta error'));});
+  }
+  sight.addEventListener('click',()=>{vision=!vision;return play();},{signal});
+  zoom.addEventListener('click',()=>{
+   const parent=AbortSignal.any([signal,running.signal]),stop=new AbortController();
+   const scope=AbortSignal.any([parent,stop.signal]);
+   const popup=node('dialog',null,'prop-workspace-dialog background-media-dialog'),header=node('div',null,'prop-panel-heading');
+   const close=node('button','닫기','prop-control'),stage=node('div',null,'npc-media-enlarge-stage');
+   close.type='button';const title=node('h3',active.title+(vision?' · 영안':' · 일반'));
+   title.id='prop-animation-enlarge-title';popup.setAttribute('aria-labelledby',title.id);
+   header.append(title,close);popup.append(header,stage);
+   close.addEventListener('click',()=>popup.close(),{signal:scope});
+   parent.addEventListener('abort',()=>popup.close(),{once:true,signal:stop.signal});
+   popup.addEventListener('close',()=>{stop.abort();popup.remove();if(!parent.aborted)zoom.focus();},{once:true});
+   detail.append(popup);popup.showModal();close.focus();
+   void mountPlayback(stage,propAnimationVariant(active,vision),scope,true).catch(()=>{
+    if(!scope.aborted)stage.replaceChildren(node('p','애니메이션을 재생할 수 없어요.','meta error'));
+   });
+  },{signal});
+  signal.addEventListener('abort',()=>running?.abort(),{once:true});
   list.setAttribute('aria-label','프랍 애니메이션 목록');
   const all=node('button','전체 선택','prop-control'),remove=node('button','선택 삭제 요청','prop-control prop-animation-delete');
   const count=node('span',null,'meta');count.setAttribute('role','status');
   const editable=styleCategoryEdit(node('button',null,'prop-control'));
   all.type=remove.type=editable.type='button';
   all.classList.add('category-roster-button');remove.classList.add('category-roster-button');
-  controls.append(editable,remove,all,count);panel.append(controls,list);
+  controls.append(editable,remove,all,count);
   const checked=new Set(),queued=new Set(),rows=new Map();
   const removable=typeof removeAnimations==='function';
   let deleting=false,editing=false;
@@ -378,23 +393,28 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    editing=!editing;if(!editing)checked.clear();
    update();
   });
-  for(const clip of clips){
-   const row=node('li',null,'prop-animation-row'),check=node('input'),link=node('a',null,'prop-animation-row-title');
-   check.type='checkbox';check.setAttribute('aria-label',clip.title+' 선택');
-   check.addEventListener('change',()=>{
-    if(!editing||deleting||queued.has(clip.id)||signal?.aborted)return;
-    if(check.checked)checked.add(clip.id);else checked.delete(clip.id);
-    update();
+  const layout=mountCatalogRosterLayout({items:list,tools:listTools,modalOwner:detail,signal,hideUnavailableEdit:true,
+   searchId:'prop-animation-search',searchKey:'ngs:prop-animation-search:'+prop.propId,
+   searchLabel:'애니메이션 검색',onChange:draw});
+  listTools.append(controls);
+  function draw(){
+   rows.clear();
+   const matches=layout.page(searchCatalogRoster(clips,layout.query,['title','id']),active.id);
+   const entries=matches.map(clip=>{
+    const {entry:row,link}=layout.row({id:clip.id,title:clip.title,current:clip.id===active.id,href:sectionUrl(item,'animation',clip.id)});
+    row.classList.add('cinematic-version');link.classList.add('cinematic-animation-select');
+    const check=node('input',null,'catalog-roster-checkbox');check.type='checkbox';check.setAttribute('aria-label',clip.title+' 선택');
+    check.addEventListener('change',()=>{
+     if(!editing||deleting||queued.has(clip.id)||signal?.aborted)return;
+     if(check.checked)checked.add(clip.id);else checked.delete(clip.id);
+     update();
+    },{signal});
+    const badge=node('span','삭제 요청됨','meta');badge.hidden=true;link.append(badge);
+    row.prepend(check);rows.set(clip.id,{check,badge});return row;
    });
-   link.href=sectionUrl(item,'animation',clip.id);
-   link.append(node('strong',clip.title),node('span',clip.id,'meta'));
-   if(clip.id===active.id){row.className+=' prop-animation-row-current';link.setAttribute('aria-current','page');}
-   const badge=node('span','삭제 요청됨','meta');
-   badge.hidden=true;link.append(badge);
-   const pair=node('div',null,'prop-preview-pair prop-animation-row-preview');
-   pair.append(animationPreview(clip,'detail',signal),animationPreview(clip,'pixel',signal));
-   row.append(check,link,pair);list.append(row);rows.set(clip.id,{check,badge});
+   layout.replace(entries.length?entries:[node('li','검색 결과가 없습니다.','meta')]);update();
   }
+  draw();void play();
   all.addEventListener('click',()=>{
    if(!editing||signal?.aborted||all.disabled)return;
    const active=clips.filter(x=>!queued.has(x.id)),clear=active.every(x=>checked.has(x.id));
@@ -452,12 +472,14 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const id=action==='generate'?input('예: paper-collar-candle',80):null;
   const motionId=action==='animation'?input('예: candle-flicker',80):null;
   const intent=action==='scale'?null:textarea(action==='animation'?'어떻게 움직이는지 적어 주세요.':'용도, 형태, 상태를 적어 주세요.',action==='animation'?2000:4000);
-  let referenceSelect,referenceOptions;
+  let referenceSelect,referenceOptions,environmentSelect,environmentOptions;
   if(id){
    form.append(field('프랍 폴더 이름',id));
    referenceSelect=node('select');
    const noReference=node('option','레퍼런스 없음');noReference.value='';referenceSelect.append(noReference);
    referenceOptions=new Map();
+   environmentOptions=new Map();environmentSelect=node('select');
+   const noEnvironment=node('option','배경 없음');noEnvironment.value='';environmentSelect.append(noEnvironment);
    for(const row of rows){
     if(!row)continue;
     const {propId,revision,sha256}=row,pin={propId,revision,sha256};
@@ -466,8 +488,28 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     const option=node('option',row.title+' · '+propId+' · v'+revision);option.value=propId;
     referenceSelect.append(option);
    }
-   form.append(field('레퍼런스 프랍 (선택)',referenceSelect));
-   if(referenceOptions.size)form.append(node('p','선택한 프랍의 디테일 이미지를 기준으로 새 프랍을 만들어요. 유지할 부분과 바꿀 부분을 요청에 적어 주세요.','meta'));
+   const note=node('p','두 레퍼런스를 함께 선택할 수 있어요. 배경은 시점과 빛, 프랍은 형태와 맞물릴 부분의 기준입니다.','meta');
+   form.append(field('레퍼런스 프랍 (선택)',referenceSelect),field('레퍼런스 배경 (선택)',environmentSelect),note);
+   const bgLoad=new AbortController();
+   modal.addEventListener('close',()=>bgLoad.abort(),{once:true});
+   const projectQuery=new URLSearchParams({projectId:'binari'});
+   void Promise.resolve().then(()=>request('/api/background-workspace?'+projectQuery,{signal:bgLoad.signal})).then(({backgrounds})=>{
+    if(bgLoad.signal.aborted||!Array.isArray(backgrounds))return;
+    const add=(sha,title)=>{
+     const pin={backgroundSha256:sha},key='background:'+sha;
+     if(!validPropGenerateReference(pin)||environmentOptions.has(key))return;
+     environmentOptions.set(key,pin);const option=node('option',title);option.value=key;environmentSelect.append(option);
+    };
+    for(const row of backgrounds){
+     const title=row?.displayTitle??row?.title;
+     if(typeof title!=='string')continue;
+     if(row.variants){
+      add(row.variants.original?.sha256,title+' · 원본');
+      add((row.variants.normal??row.variants.pixel)?.sha256,title+' · 비영안');
+      add(row.variants.spiritual?.sha256,title+' · 영안');
+     }else{add(row.cinematic?.sha256,title+' · 원본');add(row.sha256,title);}
+    }
+   }).catch(()=>{if(!bgLoad.signal.aborted)note.textContent+=' 배경 목록을 불러오지 못했어요.';});
   }
   const useScales=action==='scale'||action==='generate'&&can('scale');
   const scaleBoxes=[];
@@ -491,7 +533,11 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    }else form.append(node('p','큰 원본은 그대로 저장하고, 선택한 배율별로 픽셀·시네마틱 배치 이미지를 만듭니다.','meta'));
   }
   if(action==='generate'&&!useScales)form.append(node('p','시네마틱 원본과 1/5 시네마틱·픽셀 배치 이미지가 함께 생성됩니다.','meta'));
-  if(motionId)form.append(field('애니메이션 이름',motionId));
+  const shortLoop=motionId?node('input'):null;
+  if(motionId){
+   shortLoop.type='checkbox';
+   form.append(field('애니메이션 이름',motionId),field('짧은 루프 (16fps · 17프레임)',shortLoop));
+  }
   if(intent)form.append(field(action==='animation'?'움직임 프롬프트':'요청 내용',intent));
   const info=node('p',null,'meta');info.setAttribute('role','status');
   const footer=node('div',null,'prop-actions'),cancel=node('button','닫기','prop-control'),send=node('button','요청 보내기','prop-control prop-primary-control');
@@ -509,17 +555,17 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     const propId=id?id.value.trim():original.propId;
     const type=propTypes[action],body={propId};
     if(action!=='generate')body.source=original.source;
-    else if(referenceSelect.value){
-     const chosen=referenceOptions.get(referenceSelect.value);
-     if(!chosen)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
-     if(chosen.propId===propId){info.textContent='레퍼런스와 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
-     body.reference=chosen;
+    else {
+     const chosen=referenceOptions.get(referenceSelect.value),environment=environmentOptions.get(environmentSelect.value);
+     if(referenceSelect.value&&!chosen||environmentSelect.value&&!environment)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
+     if(chosen?.propId===propId){info.textContent='레퍼런스와 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
+     if(chosen||environment)body.reference=chosen&&environment?{...environment,prop:chosen}:chosen??environment;
     }
     if(useScales){
      body.scalePercents=scaleBoxes.filter(x=>x.checked).map(x=>Number(x.value));
      if(!body.scalePercents.length){info.textContent='생성할 배율을 하나 이상 선택해 주세요.';return;}
     }
-    if(action==='animation')Object.assign(body,{motionId:motionId.value.trim(),prompt:intent.value.trim()});
+    if(action==='animation')Object.assign(body,{motionId:motionId.value.trim(),prompt:intent.value.trim(),...(shortLoop.checked?{renderProfile:'prop-loop-17-v1'}:{})});
     else if(action!=='scale'){
      body.intent=intent.value.trim();
      body.motion='still';
