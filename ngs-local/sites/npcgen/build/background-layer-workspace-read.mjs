@@ -86,7 +86,21 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   const refs=set=>[...set.assets,...(set.previewAssets??[]),...(set.farSourceAsset?[set.farSourceAsset]:[])];
   const owner=sets.find(s=>refs(s).some(a=>a.sha256===asset));
   const row=owner&&refs(owner).find(a=>a.sha256===asset);
-  if(!row)throw invalid('BACKGROUND_LAYER_ASSET_NOT_FOUND',404);
+  if(!row){
+   // The normal half of a vision comparison can be retained by the published
+   // vision set even after the original directory leaves the catalogue.
+   const limit=16*1024*1024;
+   for(const set of sets){
+    if(!visionGroup(set.depthGroup)||!Object.values(set.sourceLayerSha256).includes(asset))continue;
+    let bytes;
+    try{bytes=await p.readBytes(base+'/'+set.id+'/'+asset+'.png',limit);}
+    catch(error){if(error?.code==='ENOENT'||error?.status===404)continue;throw error;}
+    if(bytes==null)continue;
+    if(!(bytes instanceof Uint8Array)||bytes.length>limit||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
+    return {mime:'image/png',bytes};
+   }
+   throw invalid('BACKGROUND_LAYER_ASSET_NOT_FOUND',404);
+  }
   const bytes=await p.readBytes(base+'/'+owner.id+'/'+asset+'.png',row.bytes);
   if(!(bytes instanceof Uint8Array)||bytes.length!==row.bytes||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
   return {mime:'image/png',bytes};

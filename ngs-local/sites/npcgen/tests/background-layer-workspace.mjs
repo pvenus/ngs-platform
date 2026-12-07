@@ -349,6 +349,23 @@ test('workspace serves the archived far original from the derived bundle even wi
  assert.deepEqual(result,{mime:'image/png',bytes:raw});
 });
 
+test('workspace serves verified normal comparison pixels retained by a vision set after source deletion',async()=>{
+ const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
+ const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
+ const id='background.layers.'+'e'.repeat(64),raw=Buffer.alloc(80,19),sha256=await hashReplicaBytes(raw);
+ const base='cinematics/background-layer-sets',folder=base+'/'+id;
+ const {splitSpec}=await import('../build/background-layer-request-contract.mjs');
+ const layers=splitSpec('vision-six').map(({id,role})=>({id,role,direction:'영안 변환'}));
+ const row={...withAssets({...original,layers,depthGroup:'vision-six',reference:originalPin}),
+  id,revision:1,publishedAt:1,sourceLayerSha256:Object.fromEntries(layers.map(l=>[l.id,sha256]))};
+ const metadata=Buffer.from(JSON.stringify(row));
+ const catalog=Buffer.from(JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[id],entries:{[id]:{sha256:await hashReplicaBytes(metadata)}}}));
+ const read=value=>backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:'binari',assetSha256:sha256}),
+  authorize(){},openProject:async()=>({readBytes:async path=>path===base+'/meta/content.json'?catalog:
+   path===folder+'/source.json'?metadata:path===folder+'/'+sha256+'.png'?value:null})});
+ assert.deepEqual(await read(raw),{mime:'image/png',bytes:raw});
+ await assert.rejects(read(Buffer.alloc(80,21)));
+});
 test('fresh creation exposes no legacy composition or reference selector',()=>{
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
  const form=ui.slice(ui.indexOf('function backgroundLayerRequestForm'),ui.indexOf('const detailedDirections='));

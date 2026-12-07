@@ -171,29 +171,24 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
- const deleteMessage='선택한 결과 세트의 폴더만 삭제합니다. 같은 계열의 기준·다른 결과는 삭제하지 않습니다.';
+ const deleteMessage='선택한 세트의 폴더만 삭제합니다. 이미 생성된 다른 결과는 그대로 남습니다.';
  const deletePin=row=>({revision:row.revision,officialRequestId:row.officialRequestId});
- function canDelete(candidate,mode,sourceId){
+ function canDelete(candidate){
   if(!deleteReady||!deleteItem)return false;
   const target=rows.find(row=>row.id===candidate.id);
-  if(!target||target.id===sourceId||target.revision!==candidate.expected?.revision||
+  if(!target||target.revision!==candidate.expected?.revision||
     target.officialRequestId!==candidate.expected?.officialRequestId)return false;
-  const variation=target.depthGroup===regenerationGroup;
-  if(variation&&!target.reference)return false;
-  if(baseDepthAssets(target)&&!variation)return false;
-  if(rows.some(row=>row.id!==target.id&&row.reference?.bundleId===target.id))return false;
-  if(mode==='base'&&!variation)return false;
   try{backgroundLayerFolderDeletePayload(candidate);return true;}catch{return false;}
  }
- const submitDelete=(mode,sourceId)=>async candidate=>{
-  if(!canDelete(candidate,mode,sourceId))throw Error('BACKGROUND_LAYER_DELETE_TARGET_CHANGED');
+ const submitDelete=async candidate=>{
+  if(!canDelete(candidate))throw Error('BACKGROUND_LAYER_DELETE_TARGET_CHANGED');
   return deleteItem(candidate);
  };
  const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,modalOwner:detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
-  create:submit&&panel==='image'?()=>add:undefined,createLabel:'배경 레이어 생성',hideUnavailableEdit:panel!=='image',confirmDelete:true,deleteMessage,deleteItem:panel==='image'&&deleteItem?submitDelete('image'):undefined,canDelete:row=>canDelete(row,'image'),onChange:()=>{renderRows();remember();},refresh});
+  create:submit&&panel==='image'?()=>add:undefined,createLabel:'배경 레이어 생성',hideUnavailableEdit:panel!=='image',confirmDelete:true,deleteMessage,deleteItem:panel==='image'&&deleteItem?submitDelete:undefined,canDelete,onChange:()=>{renderRows();remember();},refresh});
  const rowTop=entry=>entry.getBoundingClientRect().top-items.getBoundingClientRect().top+(Number(items.scrollTop)||0);
  function rosterState(){
   const top=Number(items.scrollTop)||0;
@@ -261,7 +256,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    const childSignal=AbortSignal.any([renderSignal,preview.signal]),entry=entries.find(x=>x.id===current);
    viewer.replaceChildren(make('h4',entry?.title??label,'npc-media-heading'));
    if(!entry){viewer.append(make('p','표시할 레이어가 없습니다.','meta'));return;}
-   if(base&&entry.id===family.source?.id)viewer.append(make('p','생성 기준 · 삭제할 수 없습니다.','meta'));
+   if(base&&entry.id===family.source?.id)viewer.append(make('p','생성 기준','meta'));
    if(base){
     const next=detail.querySelector('#background-layer-tab-detail');
     if(next)next.href=go(entry.id,'detail');
@@ -278,8 +273,8 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   const createLabel=base?'3단 레이어 생성':'상세 레이어 분리 생성';
   const media=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal:renderSignal,
    searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,
-   confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete(panel,family.source?.id):undefined,
-   canDelete:candidate=>canDelete(candidate,panel,family.source?.id),
+   confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete:undefined,
+   canDelete,
    createLabel,create:allowCreate?()=>action('',()=>{
     const open=base?regenerateDepthForm:splitDetailForm;
     const depthFamily=base?family:backgroundLayerFamily(rows,family.source,'base');

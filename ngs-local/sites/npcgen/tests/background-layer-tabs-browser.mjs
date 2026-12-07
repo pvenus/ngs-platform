@@ -60,14 +60,14 @@ test('background tabs share the left roster and submit only their own formal wor
    ok(left.getBoundingClientRect().right<right.getBoundingClientRect().left,'inner list not left of preview');
    if(panel==='base'){
     ok(all('li a',left).length===2&&right.querySelector('canvas'),'base sources missing');
-    ok(right.textContent.includes('삭제할 수 없습니다'),'baseline protection not shown');
+    ok(right.textContent.includes('생성 기준')&&!right.textContent.includes('삭제할 수 없습니다'),'baseline label incorrectly implies a lock');
    }else{
     ok(all('li a',left).length===0&&!right.querySelector('canvas'),'source rendered as a detail result');
     ok(right.textContent.includes('표시할 레이어가 없습니다.'),'empty detail result not shown');
    }
    const button=left.querySelector('button[aria-label="'+caption+'"]');ok(button,'wrong workflow action');
    button.click();const fields=all('dialog[open] textarea');
-   ok(fields.length===(panel==='base'?3:5),'depth input count');
+   ok(fields.length===(panel==='base'?3:6),'depth input count');
    const ref=$('dialog[open] select'),send=$('dialog[open] button[type=submit]');
    ok(ref.required&&ref.value===rows[1].id&&ref.options.length===3,'required 3-step reference not available');
    ref.value='';ref.dispatchEvent(new Event('change',{bubbles:true}));ok(send.disabled,'missing source accepted');
@@ -85,7 +85,7 @@ test('background tabs share the left roster and submit only their own formal wor
    reference:{bundleId:rows[1].id,officialRequestId:rows[1].officialRequestId,sha256:assets[0].sha256}};
   rows.push(detailed);
   for(const [panel,target,selector] of [
-   ['image',detailed,'#view aside'],['base',variant,'#detail .cinematic-animation-list'],
+   ['image',detailed,'#view aside'],['base',rows[1],'#detail .cinematic-animation-list'],
    ['detail',detailed,'#detail .cinematic-animation-list'],
   ]){
    await mount(panel);
@@ -95,7 +95,7 @@ test('background tabs share the left roster and submit only their own formal wor
    const boxes=all('li input.catalog-roster-checkbox',container);
    const baseline=boxes.find(x=>x.getAttribute('aria-label').includes(rows[1].title));
    const selected=boxes.find(x=>x.getAttribute('aria-label')===target.title+' 선택');
-   ok((panel==='detail'?!baseline:baseline?.disabled)&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
+   ok((panel==='detail'?!baseline:baseline&&!baseline.disabled)&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
    selected.click();container.querySelector('button.prop-animation-delete').click();
    const dialog=$('dialog[open]');
    ok(all('li',dialog).map(x=>x.textContent).join()===target.title,'confirmation scopes the wrong folder in '+panel);
@@ -109,7 +109,7 @@ test('background tabs share the left roster and submit only their own formal wor
   await mount('base');
   const list=$('#detail .cinematic-animation-list');
   list.querySelector('[aria-label="목록 편집"]').click();
-  ok(all('li input.catalog-roster-checkbox',list).every(x=>x.disabled),'referenced variant must not offer delete');
+  ok(all('li input.catalog-roster-checkbox',list).some(x=>x.getAttribute('aria-label')===variant.title+' 선택'&&!x.disabled),'completed reference still prevents deletion');
   $('#result').textContent='PASS';
  }catch(e){$('#result').textContent=e.message;}
  </script>`;
