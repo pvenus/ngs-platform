@@ -36,7 +36,7 @@ remains a single sprite with no depth collision.
 
 Each opted-in prop has its own `BackgroundPropDepth` and one
 `CustomCollider2D` containing all opaque portions of the collision band.
-Transparent holes and pixels outside the band do not block movement.
+Transparent holes and pixels outside the collider height band or optional left/right bounds do not block movement. The importer consumes the already clipped geometry; horizontal bounds do not restrict occlusion.
 Place the actor on a layer that collides with the prop layer and move it
 through Unity 2D physics (for example, a Dynamic Rigidbody2D with zero gravity
 and a non-trigger movement collider). Moving a Transform directly does not
@@ -70,7 +70,7 @@ No global actor lookup or scene-specific rule code is required.
 
 Only props with an opted-in height band receive a perspective profile.
 The foot must be strictly above the original Collider Start line, not above
-the sprite's top. The shared curve grows to at most 102%; walking back restores
+the sprite's top. The shared curve grows to at most 101%; walking back restores
 the original size. The original bottom-center anchor remains fixed. Both
 sprite slices and the collision band scale together.
 

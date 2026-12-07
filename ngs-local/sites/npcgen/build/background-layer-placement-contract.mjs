@@ -7,8 +7,10 @@ export const isBackgroundPlacementProp=id=>backgroundPlacementIds.indexOf(id)>=3
 const exact=(x,keys)=>Boolean(x)&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const coord=n=>Number.isInteger(n)&&Math.abs(n)<=16384;
 const assetFields=['id','sourceBundleId','sha256','x','y','scale','visible'];
-export function validBackgroundPropHeightBand(b,height=4096){
- return exact(b,['start','end'])&&Number.isSafeInteger(b.start)&&Number.isSafeInteger(b.end)&&
+export function validBackgroundPropHeightBand(b,height=4096,width=4096){
+ const fullWidth=exact(b,['start','end']);
+ const bounded=exact(b,['start','end','left','right'])&&Number.isSafeInteger(b.left)&&Number.isSafeInteger(b.right)&&0<=b.left&&b.left<b.right&&b.right<=width;
+ return (fullWidth||bounded)&&Number.isSafeInteger(b.start)&&Number.isSafeInteger(b.end)&&
   b.start>=0&&b.start<b.end&&b.end<=height;
 }
 const validAssetFields=a=>exact(a,assetFields)||
@@ -71,7 +73,7 @@ export function backgroundPlacementRenderPlan(set,head){
  const files=backgroundPlacementFiles(set);
  if(!files||!validBackgroundPlacementHead(head,set))return null;
  const rows=head.content.assets;
- if(rows.some((a,i)=>a.sourceBundleId!==set.id||a.sha256!==files[i].sha256||a.heightBand&&!validBackgroundPropHeightBand(a.heightBand,files[i].height)))return null;
+ if(rows.some((a,i)=>a.sourceBundleId!==set.id||a.sha256!==files[i].sha256||a.heightBand&&!validBackgroundPropHeightBand(a.heightBand,files[i].height,files[i].width)))return null;
  return {schemaVersion:backgroundPlacementRenderSchema,bundleId:set.id,revision:head.revision,
   officialRequestId:head.officialRequestId,canvas:{...backgroundPlacementCanvas},
   layers:rows.map((row,sortOrder)=>{
@@ -85,12 +87,13 @@ export function backgroundPlacementRenderPlan(set,head){
 // Heights are source PNG pixels measured upward from the sprite bottom.
 // Convert once to the web/Unity shared top-left layout coordinate system.
 export function backgroundPropDepth(row,width,height){
- if(!validBackgroundPropHeightBand(row?.heightBand,height))return null;
+ if(!validBackgroundPropHeightBand(row?.heightBand,height,width))return null;
  const scale=row.scale/100,cut=height-row.heightBand.start,end=height-row.heightBand.end;
  const below=height-cut;
  const back=below?backgroundPlacementRect({...row,y:row.y+cut*scale},width,below).clip:null;
  if(back)back.sourceY+=cut;
- return {startY:row.y+cut*scale,endY:row.y+end*scale,
+ const collisionLeft=row.heightBand.left??0,collisionRight=row.heightBand.right??width;
+ return {startY:row.y+cut*scale,endY:row.y+end*scale,collisionLeft,collisionRight,
   back,
   front:backgroundPlacementRect(row,width,cut).clip,splitSourceY:cut,endSourceY:end};
 }
@@ -103,13 +106,13 @@ function opaqueMaskOverlap(mask,left,top,right,bottom,accept){
 }
 function gameplayProp(row,mask){
  return row?.visible&&mask?.alpha?.length===mask.width*mask.height&&
-  validBackgroundPropHeightBand(row.heightBand,mask.height)&&row.scale>0;
+  validBackgroundPropHeightBand(row.heightBand,mask.height,mask.width)&&row.scale>0;
 }
 export function backgroundPropHitsFoot(row,mask,foot){
  if(!gameplayProp(row,mask))return false;
  const scale=row.scale/100, start=mask.height-row.heightBand.start,end=mask.height-row.heightBand.end;
  const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
- return opaqueMaskOverlap(mask,x-r,Math.max(end,y-r),x+r,Math.min(start,y+r),(ix,iy)=>{
+ return opaqueMaskOverlap(mask,Math.max(row.heightBand.left??0,x-r),Math.max(end,y-r),Math.min(row.heightBand.right??mask.width,x+r),Math.min(start,y+r),(ix,iy)=>{
   const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(Math.max(end,iy)-y,0,y-Math.min(start,iy+1));
   return dx*dx+dy*dy<r*r;
  });
@@ -136,17 +139,17 @@ export function stepBackgroundPlayer(foot,dx,dy,blocked){
 
 // Collapse equal adjacent alpha runs into one rect. Coordinates are in original
 // PNG pixels; Unity receives geometry, not duplicated sprite-separation rules.
-export function backgroundPropOpaqueRects(mask,top,bottom){
+export function backgroundPropOpaqueRects(mask,top,bottom,xStart=0,xEnd=mask?.width){
  if(!Number.isSafeInteger(mask?.width)||!Number.isSafeInteger(mask?.height)||mask.width<1||mask.height<1||
     mask.alpha?.length!==mask.width*mask.height||!Number.isSafeInteger(top)||!Number.isSafeInteger(bottom)||
-    top<0||top>bottom||bottom>mask.height)throw Error('BACKGROUND_PLACEMENT_ALPHA_MASK');
+    top<0||top>bottom||bottom>mask.height||!Number.isSafeInteger(xStart)||!Number.isSafeInteger(xEnd)||xStart<0||xStart>=xEnd||xEnd>mask.width)throw Error('BACKGROUND_PLACEMENT_ALPHA_MASK');
  const result=[];let active=new Map();
  for(let y=top;y<bottom;y++){
   const next=new Map();
-  for(let x=0;x<mask.width;){
-   while(x<mask.width&&!mask.alpha[y*mask.width+x])x++;
+  for(let x=xStart;x<xEnd;){
+   while(x<xEnd&&!mask.alpha[y*mask.width+x])x++;
    const left=x;
-   while(x<mask.width&&mask.alpha[y*mask.width+x])x++;
+   while(x<xEnd&&mask.alpha[y*mask.width+x])x++;
    if(left===x)break;
    const width=x-left,key=left+':'+width,prior=active.get(key);
    if(prior){prior.height++;next.set(key,prior);}
@@ -160,7 +163,7 @@ export function backgroundPropOpaqueRects(mask,top,bottom){
  return result;
 }
 export function backgroundPropDepthMasks(depth,mask){
- return {collisionRects:backgroundPropOpaqueRects(mask,depth.endSourceY,depth.splitSourceY),
+ return {collisionRects:backgroundPropOpaqueRects(mask,depth.endSourceY,depth.splitSourceY,depth.collisionLeft,depth.collisionRight),
   frontOpaqueRects:backgroundPropOpaqueRects(mask,0,depth.splitSourceY)};
 }
 
@@ -180,10 +183,10 @@ export function createBackgroundPropInteraction(row,mask){
 // A fixed reference frame prevents feedback: enlarging a prop must never
 // move the threshold used to decide when its perspective effect begins.
 export function backgroundPropPerspective(row,width,height){
- if(!isBackgroundPlacementProp(row?.id)||!row.visible||!size(width)||!size(height)||!validBackgroundPropHeightBand(row.heightBand,height))return null;
+ if(!isBackgroundPlacementProp(row?.id)||!row.visible||!size(width)||!size(height)||!validBackgroundPropHeightBand(row.heightBand,height,width))return null;
  const rect=backgroundPlacementRect(row,width,height),span=320;
  // A tall custom-sized prop must not expand upward faster than the actor can rise.
- const increase=Math.min(.02,span/(3*rect.height));
+ const increase=Math.min(.01,span/(3*rect.height));
  const startY=rect.top+(height-row.heightBand.start)*row.scale/100;
  return {top:startY,pivotX:rect.left+rect.width*.5,pivotY:rect.top+rect.height,span,
   scales:Array.from({length:17},(_,i)=>{const t=i/16;return 1+increase*t*t*(3-2*t);})};
@@ -202,7 +205,7 @@ export function backgroundPropPerspectiveRow(profile,row,footY){
 
 // Parallax is a built-in visual default, not an editable placement field.
 // Fixed frame center as the reference keeps Edit, Play, and Unity aligned.
-const farParallaxRates=Object.freeze({sky:.01,'distant-scenery':.025});
+const farParallaxRates=Object.freeze({sky:.005,'distant-scenery':.025});
 export function backgroundFarParallax(row,width,height){
  const rate=Object.hasOwn(farParallaxRates,row?.id)?farParallaxRates[row.id]:null;
  if(rate===null||!size(width)||!size(height))return null;

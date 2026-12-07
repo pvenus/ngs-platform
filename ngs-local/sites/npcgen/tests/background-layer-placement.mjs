@@ -135,7 +135,7 @@ test('adjacent prop components decide their collisions and fades independently',
  assert.equal(createBackgroundPropInteraction({...row,visible:false},mask),null);
 });
 
-test('prop grows at most 2% only above a configured collider start, with a fixed base pivot',()=>{
+test('prop grows at most 1% only above a configured collider start, with a fixed base pivot',()=>{
  const prop={id:'left-foreground-props',x:100,y:822,scale:200,visible:true};
  assert.equal(backgroundPropPerspective(prop,717,342),null);
  assert.equal(backgroundPropPerspectiveScale(null,100),1);
@@ -146,9 +146,9 @@ test('prop grows at most 2% only above a configured collider start, with a fixed
  assert.equal(backgroundPropPerspectiveScale(rp,depth.startY+1),1);
  assert.equal(backgroundPropPerspectiveScale(rp,depth.startY),1);
  assert.ok(backgroundPropPerspectiveScale(rp,depth.startY-1)>1);
- assert.equal(backgroundPropPerspectiveScale(rp,depth.startY-1000),1.02);
+ assert.equal(backgroundPropPerspectiveScale(rp,depth.startY-1000),1.01);
  const grown=backgroundPropPerspectiveRow(rp,rock,depth.startY-160);
- assert.ok(grown.scale>200&&grown.scale<=204);
+ assert.ok(grown.scale>200&&grown.scale<=202);
  assert.ok(Math.abs(grown.y+342*grown.scale/100-rp.pivotY)<1e-8);
  assert.ok(Math.abs(grown.x+717*grown.scale/200-rp.pivotX)<1e-8);
  assert.equal(backgroundPropPerspectiveRow(rp,rock,depth.startY+20),rock);
@@ -164,7 +164,7 @@ test('both far slices are already 1.2× at edit time and shift by distinct oppos
  assert.equal(backgroundFarParallax({...row,id:'whole-ground'},2560,1440),null);
  assert.equal(backgroundFarParallaxRect(sky,base).width,3072);
  assert.equal(backgroundFarParallaxRect(mountains,base).height,1728);
- for(const [actor,skyShift,farShift] of [[1680,-4,-10],[880,4,10]]){
+ for(const [actor,skyShift,farShift] of [[1680,-2,-10],[880,2,10]]){
   assert.equal(backgroundFarParallaxRect(sky,base,actor).left,-256+skyShift);
   assert.equal(backgroundFarParallaxRect(mountains,base,actor).left,-256+farShift);
   assert.equal(backgroundFarParallaxRect(sky,base,actor).top,-144);
@@ -172,4 +172,21 @@ test('both far slices are already 1.2× at edit time and shift by distinct oppos
  assert.equal(row.scale,100);
  assert.equal(backgroundPlacementRenderPlan(set,head).layers[0].parallax.scale,1.2);
  assert.equal(head.content.assets[0].parallax,undefined);
+});
+
+test('left and right bounds intersect the PNG for collision only, not front opacity',()=>{
+ const mask={width:20,height:20,alpha:new Uint8Array(400).fill(255)};
+ const wide={id:'scene-props',x:20,y:20,scale:100,visible:true,heightBand:{start:5,end:10}};
+ const row={...wide,heightBand:{...wide.heightBand,left:8,right:12}};
+ const inside={x:30,y:33,radius:1,bodyHeight:8},outside={...inside,x:23};
+ assert.equal(validBackgroundPropHeightBand(row.heightBand,20,20),true);
+ assert.equal(validBackgroundPropHeightBand({...row.heightBand,right:21},20,20),false);
+ assert.equal(backgroundPropHitsFoot(wide,mask,outside),true);
+ assert.equal(backgroundPropHitsFoot(row,mask,outside),false);
+ assert.equal(backgroundPropHitsFoot(row,mask,inside),true);
+ assert.equal(backgroundPropFadesAtFoot(row,mask,{...outside,y:28}),true);
+ const original=backgroundPropDepthMasks(backgroundPropDepth(wide,20,20),mask);
+ const next=backgroundPropDepthMasks(backgroundPropDepth(row,20,20),mask);
+ assert.deepEqual(next.collisionRects,[{x:8,y:10,width:4,height:5}]);
+ assert.deepEqual(next.frontOpaqueRects,original.frontOpaqueRects);
 });
