@@ -762,3 +762,39 @@ test('formal TTS has one shared payload, is offered to authorized team users, an
   }
  }
 });
+
+test('authorized team request admission matches current Local portrait, I2V and SpriteSheet inputs',async t=>{
+ const {db,machine}=fixture(t),a=headers('a');
+ const browser=(...args)=>browserQueueResponse(request(...args),{db,secret:token,replicaReads:true,workspaceReady:true,
+  authorize:async()=>true,authorizeWrite:async u=>u.userId==='a',
+  mapAssemblyGrant:async()=>({role:'editor',projectId:'binari'}),admitMapAssembly:async()=>{}});
+ const s=await (await browser('/__npcgen_session','GET',a)).json();
+ const h={...a,Origin:origin,'X-NPCGen-Csrf':s.csrfToken,'X-NPCGen-Frontend-Context':s.contextId};
+ const hash='a'.repeat(64),base={projectId:'binari',npcId:'npc.team-fixture'};
+ const target={root:'canonical-files/binari/npcs',kind:'spritesheet',path:base.npcId+'/spritesheets/request.official.'+hash+'/ne/quarter/frames/raw-0.png'};
+ const expected={revision:1,officialRequestId:'request.official.'+hash};
+ const valid=[
+  {requestType:'npc.portrait.add',payload:{...base,schemaVersion:'ngs.npc-portrait-add.v3',key:'idle',name:'기본',requirements:'기본 표정'}},
+  {requestType:'npc.portrait.eight-way',payload:{...base,schemaVersion:'ngs.npc-portrait-six-way.v1',portraits:[{id:'standard-idle',sha256:hash}]}},
+  {requestType:'npc.portrait.regenerate-direction',payload:{...base,schemaVersion:'ngs.npc-portrait-regenerate-direction.v1',
+   portrait:{sourceId:'standard-idle',sourceSha256:hash,officialRequestId:'request.official.'+hash},target:{direction:'ne',sha256:hash},reference:{direction:'sw',sha256:hash},requirements:'윤곽 유지'}},
+  {requestType:'npc.animation.i2v',payload:{...base,schemaVersion:'ngs.npc-animation-i2v.v1',name:'걷기',
+   portrait:{referencePath:'npcs/npc.team-fixture/assets/portraits/expansions/standard-idle/ne/original.png',sha256:hash},motionPrompt:'천천히 걷기',seed:3,fps:16,steps:4,frameCount:17}},
+ {requestType:'npc.animation.spritesheet',payload:{...base,schemaVersion:'ngs.npc-animation-spritesheet.v1',name:'걷기',
+  portraitName:'standard-idle',variants:['quarter'],motionPrompt:'천천히 걷기'}},
+ {requestType:'npc.animation.spritesheet.frame.redraw',payload:{projectId:base.projectId,schemaVersion:'ngs.npc-spritesheet-frame-redraw.v1',target,expected,content:{sha256:hash,previousSha256:null,motionPrompt:'윤곽 유지'}}},
+ {requestType:'file.update',payload:{projectId:base.projectId,schemaVersion:'ngs.file-update.v1',target,expected,content:{sha256:hash,x:2,y:1}}},
+ ];
+ for(const [i,row] of valid.entries()){
+  const reply=await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-'+i});
+  assert.equal(reply.status,202,await reply.clone().text());
+  const q=await reply.json();
+  const saved=await (await machine('tools/call',{name:'space_requests_get',arguments:{queueId:q.queueId}})).json();
+  assert.deepEqual(saved.result.structuredContent.payload,row.payload);
+ }
+ const bad=[{...valid[1],payload:{...valid[1].payload,schemaVersion:'ngs.npc-portrait-eight-way.v1'}},
+  {...valid[2],payload:{...valid[2].payload,target:{direction:'e',sha256:hash}}},
+  {...valid[3],payload:{...valid[3].payload,portrait:{...valid[3].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
+ for(const [i,row] of bad.entries())
+  assert.equal((await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-bad-'+i})).status,400);
+});

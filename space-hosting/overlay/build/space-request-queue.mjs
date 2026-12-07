@@ -4,7 +4,10 @@ import {uiGenerate,validUiRequest} from '../ngs-local/sites/npcgen/build/ui-asse
 import {validConceptCategoryRequest} from '../ngs-local/sites/npcgen/build/local-concept-category-contract.mjs';
 import {validNpcPlanningAdd,validNpcPlanningUpdate} from '../ngs-local/sites/npcgen/build/local-npc-planning-ui.mjs';
 import {namedPortraitType,validateNamedPortrait} from '../ngs-local/sites/npcgen/build/named-portrait-contract.mjs';
-import {sixExpansionSchema,eightType,validateEight} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
+import {sixExpansionSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
+import {npcI2vType,validateNpcI2v} from '../ngs-local/sites/npcgen/build/npc-i2v-contract.mjs';
+import {npcSpriteType,validNpcSpriteRequest} from '../ngs-local/sites/npcgen/build/npc-spritesheet-contract.mjs';
+import {fileUpdateType,spriteUpdateRoot,spriteRedrawType,validFileUpdate,validSpriteRedraw} from '../ngs-local/sites/npcgen/build/file-update-envelope.mjs';
 import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
 import {motionPresetConvertType,validMotionPresetConvert} from '../ngs-local/sites/npcgen/build/motion-preset-convert-2d.mjs';
 import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
@@ -69,6 +72,12 @@ function commandOK(cmd){
  case 'npc.workflow':return validNpcWorkflowRequest(p);
  case namedPortraitType:try{return Boolean(validateNamedPortrait(p));}catch{return false;}
  case eightType:try{return p.schemaVersion===sixExpansionSchema&&Boolean(validateEight(p));}catch{return false;}
+ case directionRepairType:try{return ![p.target?.direction,p.reference?.direction].some(d=>d==='e'||d==='w')&&Boolean(validateDirectionRepair(p));}catch{return false;}
+ case npcI2vType:try{return Boolean(validateNpcI2v(p));}catch{return false;}
+ case npcSpriteType:return validNpcSpriteRequest(p);
+ case spriteRedrawType:return validSpriteRedraw(p);
+ case fileUpdateType:return p.target?.root===spriteUpdateRoot?validFileUpdate(p):validSpaceMapAssemblyCommand(cmd.requestType,p);
+
  case animationGenerateType:return p.schemaVersion===animationGenerateSchema&&validNpcAnimationGenerate(p);
  case animationRegenerateType:return validNpcAnimationRegenerate(p);
  default:return validSpaceMapAssemblyCommand(cmd.requestType,p)||!!propAction(cmd.requestType)&&validPropPayload(cmd.requestType,p);
