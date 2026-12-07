@@ -16,9 +16,15 @@ namespace Vinus.Binari.BackgroundPlacement
         public float left, top, width, height, sourceX, sourceY, sourceWidth, sourceHeight;
     }
     [Serializable] public sealed class PlacementPixelRect { public int x, y, width, height; }
+    [Serializable] public sealed class PlacementMapRegion
+    {
+        public int x, y, width, height;
+        [OptionalField] public int angle;
+    }
+    [Serializable] public sealed class PlacementCollisionPolygon { public Vector2[] vertices; }
     [Serializable] public sealed class PlacementCollisionOverrides
     {
-        public PlacementPixelRect[] clearances, extra;
+        public PlacementMapRegion[] clearances, extra;
     }
     [Serializable] public sealed class PlacementDepth
     {
@@ -120,7 +126,14 @@ namespace Vinus.Binari.BackgroundPlacement
             }
             return plan;
         }
-        static bool ValidMapRegions(PlacementPixelRect[] r, PlacementCanvas c) => r != null && r.Length <= 16 && ValidRects(r, c.width, 0, c.height);
+        static bool ValidMapRegions(PlacementMapRegion[] regions, PlacementCanvas c)
+        {
+            if (regions == null || regions.Length > 16) return false;
+            foreach (var r in regions)
+                if (r == null || r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 ||
+                    r.x > c.width-r.width || r.y > c.height-r.height || r.angle < -180 || r.angle > 180) return false;
+            return true;
+        }
         static bool IsProp(string id) => id == "scene-props" || id == "left-foreground-props" || id == "right-foreground-props";
         static bool Finite(float n) => !float.IsInfinity(n) && !float.IsNaN(n);
         static bool ValidParallax(PlacementLayer layer)
@@ -216,13 +229,13 @@ namespace Vinus.Binari.BackgroundPlacement
             {
                 root.transform.SetParent(parent, false);
                 var overrides = plan.collisionOverrides;
-                var clearances = MapRects(plan.canvas, overrides?.clearances, pixelsPerUnit);
-                var extra = MapRects(plan.canvas, overrides?.extra, pixelsPerUnit);
+                var clearances = MapPolygons(plan.canvas, overrides?.clearances, pixelsPerUnit);
+                var extra = MapPolygons(plan.canvas, overrides?.extra, pixelsPerUnit);
                 if (extra.Length > 0)
                 {
                     var mapExtra = new GameObject("Map Collision Extra");
                     mapExtra.transform.SetParent(root.transform, false);
-                    mapExtra.AddComponent<BackgroundPropDepth>().Configure(null, 0f, 0f, extra, Array.Empty<Rect>(), clearances);
+                    mapExtra.AddComponent<BackgroundPropDepth>().Configure(null, 0f, 0f, Array.Empty<Rect>(), Array.Empty<Rect>(), clearances, extra);
                 }
                 foreach (var l in plan.layers)
                 {
@@ -300,7 +313,7 @@ namespace Vinus.Binari.BackgroundPlacement
         }
         /// <summary>Install a collision-only silhouette in placement-root coordinates, without affecting its renderer.</summary>
         public static BackgroundPropDepth InstallFullCollision(Transform root, PlacementCanvas canvas, PlacementLayer layer,
-            float pixelsPerUnit = DefaultPixelsPerUnit, Rect[] mapClearances = null)
+            float pixelsPerUnit = DefaultPixelsPerUnit, PlacementCollisionPolygon[] mapClearances = null)
         {
             if (root == null || canvas == null || layer == null || !IsProp(layer.id) || layer.clip == null ||
                 !ValidRects(layer.fullCollision, layer.imageWidth, 0, layer.imageHeight) || !(pixelsPerUnit > 0f))
@@ -312,15 +325,18 @@ namespace Vinus.Binari.BackgroundPlacement
             return component;
         }
 
-        static Rect[] MapRects(PlacementCanvas canvas, PlacementPixelRect[] source, float pixelsPerUnit)
+        static PlacementCollisionPolygon[] MapPolygons(PlacementCanvas canvas, PlacementMapRegion[] source, float pixelsPerUnit)
         {
-            if (source == null || source.Length == 0) return Array.Empty<Rect>();
-            var result = new Rect[source.Length];
+            if (source == null || source.Length == 0) return Array.Empty<PlacementCollisionPolygon>();
+            var result = new PlacementCollisionPolygon[source.Length];
             for (var i = 0; i < source.Length; i++)
             {
                 var r = source[i];
-                result[i] = new Rect((r.x - canvas.width*.5f)/pixelsPerUnit,
-                    (canvas.height*.5f-r.y-r.height)/pixelsPerUnit, r.width/pixelsPerUnit, r.height/pixelsPerUnit);
+                float a=-r.angle*Mathf.Deg2Rad,c=Mathf.Cos(a),s=Mathf.Sin(a),w=r.width/(2*pixelsPerUnit),h=r.height/(2*pixelsPerUnit);
+                var center=new Vector2((r.x+r.width*.5f-canvas.width*.5f)/pixelsPerUnit,
+                    (canvas.height*.5f-r.y-r.height*.5f)/pixelsPerUnit);
+                Vector2 Rotate(float x,float y) => center+new Vector2(c*x-s*y,s*x+c*y);
+                result[i]=new PlacementCollisionPolygon { vertices=new[]{Rotate(-w,-h),Rotate(w,-h),Rotate(w,h),Rotate(-w,h)} };
             }
             return result;
         }

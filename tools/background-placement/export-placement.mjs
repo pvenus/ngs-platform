@@ -19,8 +19,9 @@ export async function exportPlacement(source,out,revision){
  try{await lstat(outDir);throw Error('Output folder already exists.');}catch(e){if(e.code!=='ENOENT')throw e;}
  const bytes=await bounded(join(sourceDir,'source.json'),65536),set=JSON.parse(bytes);
  if(!backgroundPlacementBundleId(set.id)||basename(sourceDir)!==set.id)throw Error('Wrong published detail folder.');
- const meta=revision===undefined?join(sourceDir,'placement.json'):join(sourceDir,'placements',revision+'.json');
- const head=JSON.parse(await bounded(meta,65536));
+ let head=JSON.parse(await bounded(join(sourceDir,'placement.json'),65536));
+ if(revision!==undefined&&head.revision!==revision)
+  head=JSON.parse(await bounded(join(sourceDir,'placements',revision+'.json'),65536));
  if(head.source?.sha256!==digest(bytes)||revision!==undefined&&head.revision!==revision)throw Error('Placement is not pinned to the selected detail result.');
  const plan=backgroundPlacementRenderPlan(set,head);
  if(!plan)throw Error('Invalid or unlinked published placement.');

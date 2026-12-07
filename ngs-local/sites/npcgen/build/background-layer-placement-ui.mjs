@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,validBackgroundCollisionOverrides,backgroundMapExtraHitsFoot,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -73,6 +73,9 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  canvas.tabIndex=0;
  const controller=new AbortController(),local=AbortSignal.any([signal,controller.signal]);
  const ctx=canvas.getContext('2d');
+ const collisionOverlay=make('canvas');collisionOverlay.width=width;collisionOverlay.height=height;
+ const overlayCtx=collisionOverlay.getContext('2d');
+ const collisionMasks=new Map();
  const header=make('header',null,'background-placement-header'),headerActions=make('div',null,'background-placement-header-actions');
  const close=btn('',()=>dialog.close(),local);
  const saveBtn=btn('',()=>void persist(),local);saveBtn.disabled=true;
@@ -94,14 +97,14 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  let pieces=[],draft=[],chosen=null,drag=null,busy=false,changed=false,pending=false;
  const masks=new Map(),interactions=new Map(),views=new Map(),keys=new Set();
  let foot=null,frame=0,lastTime=0,markStart=false;
- let mapAreas={clearances:[],extra:[]},drawKind=null,areaDrag=null,showMapAreas=true;
+ let mapAreas={clearances:[],extra:[]},drawKind=null,areaDrag=null,moveArea=null,selection=null,showMapAreas=true;
  const regionStyle={clearances:{label:'Clearance',stroke:'#80eeae',fill:'#80eeae32'},extra:{label:'Extra',stroke:'#ff9076',fill:'#ff907638'}};
  const areaBox=make('fieldset',null,'background-placement-coordinates');
  const areaList=make('ul',null,'background-placement-layer-list');
  const areaButtons={};
  for(const kind of Object.keys(regionStyle)){
   areaButtons[kind]=btn(regionStyle[kind].label+' 추가',()=>{
-   drawKind=drawKind===kind?null:kind;markStart=false;
+   drawKind=drawKind===kind?null:kind;mapAreaCancel();selection=null;markStart=false;
    status.textContent=drawKind?'캔버스에서 사각형을 드래그하세요.':'';
    refresh();
   },local);
@@ -109,15 +112,78 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  const areaToggle=btn('충돌 영역 표시',()=>{showMapAreas=!showMapAreas;refresh();},local);
  areaBox.append(make('legend','맵 전체 충돌 영역'),areaButtons.clearances,areaButtons.extra,areaToggle,areaList);
  toolbox.append(areaBox);
+ function mapAreaCancel(){areaDrag=null;moveArea=null;}
+ function moveMapArea(r,x,y){
+  const nextX=Math.max(0,Math.min(width-r.width,Math.round(x))),nextY=Math.max(0,Math.min(height-r.height,Math.round(y)));
+  if(nextX===r.x&&nextY===r.y)return;
+  r.x=nextX;r.y=nextY;changed=true;
+ }
+ function inMapArea(r,pt){
+  const corners=backgroundCollisionRegionCorners(r);
+  return corners.every((a,i)=>{
+   const b=corners[(i+1)%corners.length];
+   return (b.x-a.x)*(pt.y-a.y)>=(b.y-a.y)*(pt.x-a.x);
+  });
+ }
  function areaRect(a,b){
   const x=Math.max(0,Math.min(width,a.x,b.x)),y=Math.max(0,Math.min(height,a.y,b.y));
   return {x,y,width:Math.min(width,Math.max(a.x,b.x))-x,height:Math.min(height,Math.max(a.y,b.y))-y};
  }
+ function regionPath(target,r){
+  const [first,...rest]=backgroundCollisionRegionCorners(r);
+  target.beginPath();target.moveTo(first.x,first.y);for(const p of rest)target.lineTo(p.x,p.y);
+  target.closePath();
+ }
  function paintArea(kind,r){
   const style=regionStyle[kind];
-  ctx.save();ctx.fillStyle=style.fill;ctx.strokeStyle=style.stroke;ctx.lineWidth=4;
-  ctx.fillRect(r.x,r.y,r.width,r.height);ctx.strokeRect(r.x,r.y,r.width,r.height);
+  ctx.save();ctx.strokeStyle=style.stroke;ctx.lineWidth=r===selection?8:4;
+  if(!r.angle)ctx.strokeRect(r.x,r.y,r.width,r.height);
+  else{regionPath(ctx,r);ctx.stroke();}
   ctx.restore();
+ }
+ function collisionMaskFor(row,img){
+  const alphaMin=row.heightBand?1:backgroundFullCollisionMinAlpha;
+  const key=row.id+':'+alphaMin;
+  if(collisionMasks.has(key))return collisionMasks.get(key);
+  if(!masks.has(row.id))masks.set(row.id,getMask(img));
+  const source=masks.get(row.id),bitmap=make('canvas');
+  bitmap.width=source.width;bitmap.height=source.height;
+  const target=bitmap.getContext('2d'),pixels=target.createImageData(source.width,source.height);
+  for(let i=0;i<source.alpha.length;i++){
+   if(source.alpha[i]<alphaMin)continue;
+   const k=i*4;pixels.data[k]=255;pixels.data[k+1]=212;pixels.data[k+2]=85;pixels.data[k+3]=255;
+  }
+  target.putImageData(pixels,0,0);collisionMasks.set(key,bitmap);
+  return bitmap;
+ }
+ function drawActualCollision(){
+  if(!overlayCtx)return;
+  const target=overlayCtx;
+  target.clearRect(0,0,width,height);target.imageSmoothingEnabled=false;
+  target.fillStyle='#ffd455';target.globalCompositeOperation='source-over';
+  for(const p of draft){
+   if(!p.visible||!p.placed||!isBackgroundPlacementProp(p.id))continue;
+   const image=images.get(p.id);if(!image)continue;
+   const row=foot?visualRow(p,foot):p;
+   const rect=backgroundPlacementRect(row,image.width,image.height);
+   if(!rect.clip)continue;
+   let mask;
+   try{mask=collisionMaskFor(row,image);}catch{continue;}
+   target.save();
+   const d=row.heightBand&&backgroundPropDepth(row,image.width,image.height);
+   if(d){
+    const unit=row.scale/100;
+    target.beginPath();target.rect(rect.left+d.collisionLeft*unit,d.endY,(d.collisionRight-d.collisionLeft)*unit,d.startY-d.endY);
+    target.clip();
+   }
+   target.drawImage(mask,rect.left,rect.top,rect.width,rect.height);
+   target.restore();
+  }
+  for(const region of mapAreas.extra){regionPath(target,region);target.fill();}
+  target.globalCompositeOperation='destination-out';
+  for(const region of mapAreas.clearances){regionPath(target,region);target.fill();}
+  target.globalCompositeOperation='source-over';
+  ctx.save();ctx.globalAlpha=.28;ctx.drawImage(collisionOverlay,0,0);ctx.restore();
  }
  const motionKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s']);
  function drawSlice(img,c,opacity=1){
@@ -176,7 +242,10 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   refresh();canvas.focus();frame=requestAnimationFrame(tick);
  }
  dialog.addEventListener('keydown',e=>{
-  if(!foot)return;
+  if(!foot){
+   if(e.key==='Escape'&&(selection||drawKind)){e.preventDefault();selection=null;drawKind=null;mapAreaCancel();refresh();}
+   return;
+  }
   const k=e.key.length===1?e.key.toLowerCase():e.key;
   if(k==='Escape'){e.preventDefault();stopPlay();return;}
   if(!motionKeys.has(k))return;
@@ -197,7 +266,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  enable.type='checkbox';opt.prepend(enable);
  const [startLabel,startInput]=numeric('시작 높이',0,4095,1),[endLabel,endInput]=numeric('끝 높이',1,4096,1);
  const [leftLabel,leftInput]=numeric('충돌 왼쪽(px)',0,4095,1),[rightLabel,rightInput]=numeric('충돌 오른쪽(px)',1,4096,1);
- const marker=btn('캔버스에서 시작선 찍기',()=>{markStart=!markStart;drawKind=null;marker.setAttribute('aria-pressed',String(markStart));},local);
+ const marker=btn('캔버스에서 시작선 찍기',()=>{markStart=!markStart;drawKind=null;selection=null;marker.setAttribute('aria-pressed',String(markStart));},local);
  bandBox.append(legend,opt,startLabel,endLabel,leftLabel,rightLabel,marker);
  function setBand(a,b){
   const img=images.get(a.id);
@@ -249,11 +318,40 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   areaList.replaceChildren();
   for(const [kind,list] of Object.entries(mapAreas))for(const [i,r] of list.entries()){
    const row=make('li');
-   const remove=btn(regionStyle[kind].label+' '+(i+1)+' 삭제',()=>{
+   const label=regionStyle[kind].label+' '+(i+1);
+   const pick=btn(label,()=>{selection=selection===r?null:r;drawKind=null;markStart=false;refresh();},local);
+   pick.setAttribute('aria-pressed',String(selection===r));pick.disabled=busy||!!foot;
+   const remove=btn(label+' 삭제',()=>{
+    if(selection===r)selection=null;
     list.splice(i,1);changed=true;refresh();
    },local);
    remove.disabled=busy||!!foot;
-   row.append(make('span',regionStyle[kind].label+' '+(i+1)+' · '+r.width+'×'+r.height),remove);
+   row.append(pick,remove);
+   if(selection===r){
+    const values=make('div',null,'background-placement-coordinates');
+    for(const [key,caption,min,max,value] of [
+     ['x','중심 X',-width/2,width/2,r.x+r.width/2-width/2],
+     ['y','중심 Y',-height/2,height/2,r.y+r.height/2-height/2],
+     ['width','가로',1,width,r.width],['height','세로',1,height,r.height],
+     ['angle','각도 °',-180,180,r.angle??0],
+    ]){
+     const [wrap,input]=numeric(caption,min,max,key==='x'||key==='y'?'any':1);
+     input.setAttribute('aria-label',label+' '+caption);input.disabled=busy||!!foot;input.value=String(value);
+     input.addEventListener('change',()=>{
+      if(input.value===''||!input.checkValidity()){refresh();return;}
+      const n=Number(input.value);
+      if(key==='x'||key==='y')moveMapArea(r,key==='x'?n+width/2-r.width/2:r.x,key==='y'?n+height/2-r.height/2:r.y);
+      else if(key==='angle'){if(n)r.angle=n;else delete r.angle;changed=true;}
+      else{
+       const cx=r.x+r.width/2,cy=r.y+r.height/2;
+       r[key]=n;moveMapArea(r,cx-r.width/2,cy-r.height/2);changed=true;
+      }
+      refresh();
+     },{signal:local});
+     values.append(wrap);
+    }
+    row.append(values);
+   }
    areaList.append(row);
   }
   selectedName.textContent=a?labels[a.id]:'레이어';
@@ -306,7 +404,10 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
     ctx.strokeStyle='#ffcd54';ctx.lineWidth=3;ctx.strokeRect(left,depth.endY,right-left,depth.startY-depth.endY);
    }
   }
-  if(showMapAreas)for(const [kind,list] of Object.entries(mapAreas))for(const area of list)paintArea(kind,area);
+  if(showMapAreas){
+   drawActualCollision();
+   for(const [kind,list] of Object.entries(mapAreas))for(const area of list)paintArea(kind,area);
+  }
   if(areaDrag)paintArea(areaDrag.kind,areaRect(areaDrag.from,areaDrag.to));
  }
  function edit(a,x,y,scale=a.scale){
@@ -339,6 +440,10 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    areaDrag={id:e.pointerId,kind:drawKind,from:pt,to:pt};
    canvas.setPointerCapture(e.pointerId);draw();return;
   }
+  if(selection&&pt&&inMapArea(selection,pt)){
+   moveArea={id:e.pointerId,r:selection,dx:pt.x-selection.x,dy:pt.y-selection.y};
+   canvas.setPointerCapture(e.pointerId);return;
+  }
   const img=a&&images.get(a.id);
   if(!a||!img||!pt)return;
   if(markStart){
@@ -350,6 +455,10 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   drag={id:e.pointerId,a,dx:pt.x-a.x,dy:pt.y-a.y};canvas.setPointerCapture(e.pointerId);
  },{signal:local});
  canvas.addEventListener('pointermove',e=>{
+  if(moveArea?.id===e.pointerId){
+   const pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
+   if(pt){moveMapArea(moveArea.r,pt.x-moveArea.dx,pt.y-moveArea.dy);draw();}return;
+  }
   if(areaDrag?.id===e.pointerId){
    const pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
    if(pt){areaDrag.to=pt;draw();}return;
@@ -358,15 +467,16 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   const pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);if(pt)edit(drag.a,pt.x-drag.dx,pt.y-drag.dy);
  },{signal:local});
  canvas.addEventListener('pointerup',e=>{
+  if(moveArea?.id===e.pointerId){moveArea=null;refresh();return;}
   if(areaDrag?.id!==e.pointerId){drag=null;return;}
   const pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
   const r=areaRect(areaDrag.from,pt??areaDrag.to),kind=areaDrag.kind;
   areaDrag=null;
-  if(r.width>0&&r.height>0){mapAreas[kind].push(r);changed=true;showMapAreas=true;drawKind=null;}
+  if(r.width>0&&r.height>0){mapAreas[kind].push(r);selection=r;changed=true;showMapAreas=true;drawKind=null;}
   refresh();
  },{signal:local});
  for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{
-  drag=null;if(areaDrag){areaDrag=null;draw();}
+  drag=null;if(areaDrag||moveArea){mapAreaCancel();refresh();}
  },{signal:local});
  async function persist(){
   const result=backgroundPlacementResult(draft,mapAreas);
@@ -384,7 +494,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   }catch{if(!local.aborted)status.textContent='저장하지 못했습니다. 최신 배치 메타를 확인한 뒤 다시 시도하세요.';}
   finally{if(!local.aborted){busy=false;refresh();}}
  }
- local.addEventListener('abort',()=>{cancelAnimationFrame(frame);for(const image of images.values())image.close();images.clear();masks.clear();interactions.clear();views.clear();dialog.remove();},{once:true});
+ local.addEventListener('abort',()=>{cancelAnimationFrame(frame);for(const image of images.values())image.close();images.clear();masks.clear();collisionMasks.clear();interactions.clear();views.clear();dialog.remove();},{once:true});
  dialog.addEventListener('close',()=>controller.abort(),{once:true});
  document.body.append(dialog);dialog.showModal();
  void (async()=>{

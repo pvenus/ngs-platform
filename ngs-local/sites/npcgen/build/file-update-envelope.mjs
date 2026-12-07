@@ -27,7 +27,7 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 const targets=Object.freeze({
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
-  ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placements/'+revision+'.json',
+  ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placement.json',
  },
  [spriteUpdateRoot]:{id:id=>spriteTargetId(id)||spriteSequenceTargetId(id),content:(content,id)=>spriteSequenceTargetId(id)?spriteSequenceContent(content):spriteUpdateContent(content),ref:id=>'binari/npcs/'+id},
  [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/ui/titles/'+id+'/revisions/'+revision+'.json'},

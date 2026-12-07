@@ -141,7 +141,11 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    const incomingOutro=row.payload?.content?.outro;
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===backgroundPlacementRoot){
     const overrides=row.payload?.content?.collisionOverrides;
-    if((overrides!==undefined&&!validBackgroundCollisionOverrides(overrides))||!validFileUpdate(row.payload)){result.rejected++;continue;}
+    if(!validFileUpdate(row.payload)||
+       (overrides!==undefined&&!validBackgroundCollisionOverrides(overrides))){
+     // Reject the invalid placement or rotated region before submitting the queue row.
+     result.rejected++;continue;
+    }
    }
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
       (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||

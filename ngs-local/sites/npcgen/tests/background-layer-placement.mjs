@@ -40,7 +40,7 @@ test('official file.update targets the immutable placement revision and rejects 
  const read=async(path,query)=>{
   assert.equal(path,'/api/background-layers');assert.equal(query.get('placementBundleId'),set.id);return {set,placement:null};
  };
- assert.equal(fileUpdateRef(payload),'binari/cinematics/background-layer-sets/'+set.id+'/placements/2.json');
+ assert.equal(fileUpdateRef(payload),'binari/cinematics/background-layer-sets/'+set.id+'/placement.json');
  await admitWorkspaceMapAssembly({command,read});
  await assert.rejects(admitWorkspaceMapAssembly({command,read:async()=>({set,placement:head})}),/REVISION_CONFLICT/);
  const other=structuredClone(command);other.payload.content.assets[3].sha256=hash('f');
@@ -112,6 +112,12 @@ test('map-wide Extra adds collision and Clearance cuts both Extra and prop silho
  assert.equal(backgroundMapExtraHitsFoot(overrides,outside),true);
  assert.equal(backgroundMapExtraHitsFoot(overrides,inside),false);
  assert.equal(backgroundMapExtraHitsFoot(overrides,{...inside,x:115}),true);
+ const turned={extra:[{x:100,y:104,width:40,height:12,angle:90}],clearances:[]};
+ assert.equal(backgroundMapExtraHitsFoot(turned,{x:120,y:127,radius:1}),true);
+ assert.equal(backgroundMapExtraHitsFoot(turned,{x:105,y:110,radius:1}),false);
+ assert.equal(backgroundMapExtraHitsFoot({...turned,clearances:[{x:116,y:106,width:8,height:8,angle:45}]},
+   {x:120,y:110,radius:1}),false);
+ assert.equal(validBackgroundCollisionOverrides({...turned,extra:[{...turned.extra[0],angle:181}]}),false);
  const mask={width:40,height:40,alpha:new Uint8Array(1600).fill(255)};
  const row={id:'scene-props',visible:true,x:100,y:100,scale:100};
  assert.equal(backgroundPropHitsFoot(row,mask,inside),true);

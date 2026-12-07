@@ -65,8 +65,26 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   }
   dragArea('Extra',11,0);dragArea('Clearance',12,.1);
   check(pick('Clearance 1 삭제')&&pick('Extra 1 삭제'),'added map areas are not visible');
+  pick('Extra 1').click();
+  const areaField=name=>document.querySelector('input[aria-label="Extra 1 '+name+'"]');
+  const adjust=(name,value)=>{const input=areaField(name);input.value=String(value);input.dispatchEvent(new Event('change',{bubbles:true}));};
+  adjust('각도 °',35);adjust('가로',330);adjust('중심 X',-600);
+  check(areaField('각도 °').value==='35'&&areaField('가로').value==='330'&&Math.abs(Number(areaField('중심 X').value)+600)<1,
+    'map area rotate/resize/move controls are not retained');
+  const mouse=(type,x,y)=>{
+   const bounds=board.getBoundingClientRect();
+   board.dispatchEvent(new PointerEvent(type,{pointerId:19,button:0,
+    clientX:bounds.left+x/2560*bounds.width,clientY:bounds.top+y/1440*bounds.height,bubbles:true}));
+  };
+  const cy=Number(areaField('중심 Y').value)+720;
+  mouse('pointerdown',680,cy);mouse('pointermove',742,cy);mouse('pointerup',742,cy);
+  check(Math.abs(Number(areaField('중심 X').value)+538)<=2,'drag did not move the selected region');
+  const sample=(x,y)=>[...board.getContext('2d').getImageData(x,y,1,1).data].join(',');
+  const inHole=sample(742,Math.round(cy)),inExtra=sample(635,Math.round(cy-75));
   pick('충돌 영역 표시').click();
   check(pick('충돌 영역 표시').getAttribute('aria-pressed')==='false','map area toggle failed');
+  check(sample(742,Math.round(cy))===inHole&&sample(635,Math.round(cy-75))!==inExtra,
+    'effective collision overlay did not subtract the clearance');
   pick('플레이 테스트').click();
   check(pick('플레이 종료')&&pick('배치 메타 저장').disabled,'play mode remains editable');
   document.querySelector('dialog canvas').dispatchEvent(new KeyboardEvent('keydown',{key:'d',bubbles:true}));
@@ -78,7 +96,7 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===80&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
   check(writes[0].assets[3].x===1232&&writes[0].assets[3].y===260&&writes[0].assets[3].scale===150,
     'centered transform not saved');
-  check(writes[0].collisionOverrides.extra.length===1&&writes[0].collisionOverrides.clearances.length===1,'map collision did not save');
+  check(writes[0].collisionOverrides.extra.length===1&&writes[0].collisionOverrides.extra[0].angle===35&&writes[0].collisionOverrides.extra[0].width===330&&writes[0].collisionOverrides.clearances.length===1,'map collision did not save');
   owners.abort();out.textContent='PASS';
  }catch(e){out.textContent=e.message;}
  </script>`;

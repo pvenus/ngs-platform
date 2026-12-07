@@ -13,7 +13,7 @@ namespace Vinus.Binari.BackgroundPlacement
         [SerializeField] Rect[] collisionRects, frontRects;
         [SerializeField] Transform actorFoot;
         [SerializeField] Collider2D actorBody;
-        [SerializeField] Rect[] mapClearances;
+        [SerializeField] PlacementCollisionPolygon[] mapClearances, mapExtra;
         Vector3 clearancePosition, clearanceScale;
         CircleCollider2D actorFeet;
         SpriteRenderer actorSprite;
@@ -25,7 +25,7 @@ namespace Vinus.Binari.BackgroundPlacement
         public float StartHeight => startHeight;
         public float EndHeight => endHeight;
 
-        internal void Configure(SpriteRenderer upper, float start, float end, Rect[] collision, Rect[] upperRects, Rect[] clearances = null)
+        internal void Configure(SpriteRenderer upper, float start, float end, Rect[] collision, Rect[] upperRects, PlacementCollisionPolygon[] clearances = null, PlacementCollisionPolygon[] extra = null)
         {
             front = upper;
             frontOpacity = upper == null ? 1f : upper.color.a;
@@ -34,6 +34,7 @@ namespace Vinus.Binari.BackgroundPlacement
             collisionRects = collision;
             frontRects = upperRects;
             mapClearances = clearances;
+            mapExtra = extra;
             ApplyCollider();
         }
 
@@ -75,50 +76,79 @@ namespace Vinus.Binari.BackgroundPlacement
         void ApplyCollider()
         {
             var collider = CollisionShape;
-            if (collisionRects == null || collisionRects.Length == 0)
-            {
-                collider.ClearCustomShapes();
-                collider.enabled = false;
-                return;
-            }
-
             clearancePosition = transform.localPosition;
             clearanceScale = transform.localScale;
-            var rects = new List<Rect>(collisionRects);
-            if (mapClearances != null && transform.parent != null)
-                foreach (var fixedArea in mapClearances)
-                {
-                    var a = transform.InverseTransformPoint(transform.parent.TransformPoint(fixedArea.min));
-                    var b = transform.InverseTransformPoint(transform.parent.TransformPoint(fixedArea.max));
-                    rects = Subtract(rects, Rect.MinMaxRect(Mathf.Min(a.x,b.x), Mathf.Min(a.y,b.y), Mathf.Max(a.x,b.x), Mathf.Max(a.y,b.y)));
-                    if (rects.Count == 0) break;
-                }
-            if (rects.Count == 0)
+            var rects = collisionRects ?? Array.Empty<Rect>();
+            var shapes = new PhysicsShapeGroup2D(1, 4);
+            if ((mapClearances == null || mapClearances.Length == 0) && (mapExtra == null || mapExtra.Length == 0))
             {
-                collider.ClearCustomShapes();
-                collider.enabled = false;
-                return;
+                foreach (var r in rects) shapes.AddBox(r.center,r.size);
             }
-            var shapes = new PhysicsShapeGroup2D(rects.Count, rects.Count * 4);
-            foreach (var rect in rects) shapes.AddBox(rect.center, rect.size);
-            collider.SetCustomShapes(shapes);
-            collider.enabled = true;
+            else
+            {
+                var pieces = new List<List<Vector2>>();
+                foreach (var r in rects) pieces.Add(new List<Vector2>{
+                    r.min, new(r.xMax,r.yMin), r.max, new(r.xMin,r.yMax)
+                });
+                if (mapExtra != null)
+                    foreach (var region in mapExtra) pieces.Add(ToLocal(region));
+                if (mapClearances != null)
+                    foreach (var region in mapClearances)
+                    {
+                        var hole = ToLocal(region); var next = new List<List<Vector2>>();
+                        foreach (var piece in pieces)
+                        {
+                            var rest=piece;
+                            for (int i=0; i<hole.Count && HasArea(rest); i++)
+                            {
+                                var a=hole[i];var b=hole[(i+1)%hole.Count];
+                                var outside=Clip(rest,a,b,-1);
+                                if(HasArea(outside)) next.Add(outside);
+                                rest=Clip(rest,a,b,1);
+                            }
+                        }
+                        pieces=next;
+                    }
+                foreach (var poly in pieces)
+                {
+                    if(poly.Count<=Physics2D.MaxPolygonShapeVertices && HasArea(poly)) shapes.AddPolygon(poly);
+                    else for(int i=1;i<poly.Count-1;i++)
+                    {
+                        var triangle=new List<Vector2>{poly[0],poly[i],poly[i+1]};
+                        if(HasArea(triangle)) shapes.AddPolygon(triangle);
+                    }
+                }
+            }
+            if(shapes.shapeCount==0) collider.ClearCustomShapes();
+            else collider.SetCustomShapes(shapes);
+            collider.enabled=shapes.shapeCount>0;
         }
 
-        static List<Rect> Subtract(List<Rect> source, Rect cut)
+        List<Vector2> ToLocal(PlacementCollisionPolygon polygon)
         {
-            var result = new List<Rect>();
-            foreach (var r in source)
+            var result=new List<Vector2>(polygon.vertices.Length);
+            foreach(var v in polygon.vertices)
+                result.Add(transform.parent==null? v:(Vector2)transform.InverseTransformPoint(transform.parent.TransformPoint(v)));
+            return result;
+        }
+        static float Side(Vector2 a,Vector2 b,Vector2 p) => (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
+        static List<Vector2> Clip(List<Vector2> poly,Vector2 a,Vector2 b,int sign)
+        {
+            var result=new List<Vector2>();
+            for(int i=0;i<poly.Count;i++)
             {
-                float xMin = Mathf.Max(r.xMin, cut.xMin), xMax = Mathf.Min(r.xMax, cut.xMax);
-                float yMin = Mathf.Max(r.yMin, cut.yMin), yMax = Mathf.Min(r.yMax, cut.yMax);
-                if (xMin >= xMax || yMin >= yMax) { result.Add(r); continue; }
-                if (r.yMin < yMin) result.Add(Rect.MinMaxRect(r.xMin, r.yMin, r.xMax, yMin));
-                if (yMax < r.yMax) result.Add(Rect.MinMaxRect(r.xMin, yMax, r.xMax, r.yMax));
-                if (r.xMin < xMin) result.Add(Rect.MinMaxRect(r.xMin, yMin, xMin, yMax));
-                if (xMax < r.xMax) result.Add(Rect.MinMaxRect(xMax, yMin, r.xMax, yMax));
+                var p=poly[i];var q=poly[(i+1)%poly.Count];
+                var d=sign*Side(a,b,p);var e=sign*Side(a,b,q);
+                if(d>=0) result.Add(p);
+                if(d*e<0) result.Add(Vector2.LerpUnclamped(p,q,d/(d-e)));
             }
             return result;
+        }
+        static bool HasArea(List<Vector2> poly)
+        {
+            if(poly.Count<3)return false;
+            float twice=0;for(int i=1;i<poly.Count-1;i++)twice+=Side(poly[0],poly[i],poly[i+1]);
+            return Mathf.Abs(twice)>1e-9f;
         }
 
         /// <summary>Use the actor's foot pivot and its circle for occlusion; keep the body only for actor identification.</summary>

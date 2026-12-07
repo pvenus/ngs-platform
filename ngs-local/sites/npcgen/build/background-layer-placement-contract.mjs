@@ -18,22 +18,40 @@ const validAssetFields=a=>exact(a,assetFields)||
 export const backgroundCollisionRegionLimit=16;
 export function validBackgroundCollisionOverrides(v){
  return exact(v,['clearances','extra'])&&[v.clearances,v.extra].every(list=>Array.isArray(list)&&
-  list.length<=backgroundCollisionRegionLimit&&list.every(r=>exact(r,['x','y','width','height'])&&
+  list.length<=backgroundCollisionRegionLimit&&list.every(r=>(exact(r,['x','y','width','height'])||
+   exact(r,['x','y','width','height','angle'])&&r.angle>=-180&&r.angle<=180)&&
    Object.values(r).every(Number.isSafeInteger)&&r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&
    r.x+r.width<=backgroundPlacementCanvas.width&&r.y+r.height<=backgroundPlacementCanvas.height));
 }
-export function subtractBackgroundCollision(rect,clearances=[]){
- let out=[rect];
- for(const c of clearances){
+export function backgroundCollisionRegionCorners(r){
+ const a=(r.angle??0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),cx=r.x+r.width/2,cy=r.y+r.height/2;
+ return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{
+  const x=i*r.width/2,y=j*r.height/2;return {x:cx+c*x-s*y,y:cy+s*x+c*y};
+ });
+}
+function side(a,b,p){return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);}
+function clipCollisionPoly(poly,a,b,sign){
+ const out=[];
+ for(let i=0;i<poly.length;i++){
+  const p=poly[i],q=poly[(i+1)%poly.length],d=sign*side(a,b,p),e=sign*side(a,b,q);
+  if(d>=0)out.push(p);
+  if(d*e<0){const t=d/(d-e);out.push({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});}
+ }
+ return out;
+}
+function usableCollisionPoly(p){
+ return p.length>=3&&Math.abs(p.reduce((area,a,i)=>area+a.x*p[(i+1)%p.length].y-a.y*p[(i+1)%p.length].x,0))>1e-8;
+}
+function subtractCollisionPolygons(poly,holes){
+ let out=[poly];
+ for(const h of holes){
   const next=[];
-  for(const r of out){
-   const x2=r.x+r.width,y2=r.y+r.height,left=Math.max(r.x,c.x),top=Math.max(r.y,c.y);
-   const right=Math.min(x2,c.x+c.width),bottom=Math.min(y2,c.y+c.height);
-   if(left>=right||top>=bottom){next.push(r);continue;}
-   if(r.y<top)next.push({x:r.x,y:r.y,width:r.width,height:top-r.y});
-   if(bottom<y2)next.push({x:r.x,y:bottom,width:r.width,height:y2-bottom});
-   if(r.x<left)next.push({x:r.x,y:top,width:left-r.x,height:bottom-top});
-   if(right<x2)next.push({x:right,y:top,width:x2-right,height:bottom-top});
+  for(let rest of out){
+   for(let i=0;i<h.length&&usableCollisionPoly(rest);i++){
+    const a=h[i],b=h[(i+1)%h.length],outside=clipCollisionPoly(rest,a,b,-1);
+    if(usableCollisionPoly(outside))next.push(outside);
+    rest=clipCollisionPoly(rest,a,b,1);
+   }
   }
   out=next;
  }
@@ -43,9 +61,22 @@ function backgroundFootOverlapsRect(foot,r){
  const dx=Math.max(r.x-foot.x,0,foot.x-r.x-r.width),dy=Math.max(r.y-foot.y,0,foot.y-r.y-r.height);
  return dx*dx+dy*dy<foot.radius*foot.radius;
 }
+function footOverlapsCollisionPoly(foot,poly){
+ if(poly.every((a,i)=>side(a,poly[(i+1)%poly.length],foot)>=0))return true;
+ return poly.some((a,i)=>{
+  const b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;
+  if(d<=1e-14)return false;
+  const t=Math.max(0,Math.min(1,((foot.x-a.x)*dx+(foot.y-a.y)*dy)/d));
+  return (foot.x-a.x-t*dx)**2+(foot.y-a.y-t*dy)**2<foot.radius**2;
+ });
+}
 export function backgroundMapExtraHitsFoot(overrides,foot){
- return !!overrides?.extra?.some(r=>backgroundFootOverlapsRect(foot,r)&&
-  subtractBackgroundCollision(r,overrides.clearances).some(part=>backgroundFootOverlapsRect(foot,part)));
+ if(!overrides)return false;
+ const holes=overrides.clearances.map(backgroundCollisionRegionCorners);
+ return overrides.extra.some(r=>{
+  const poly=backgroundCollisionRegionCorners(r);
+  return footOverlapsCollisionPoly(foot,poly)&&subtractCollisionPolygons(poly,holes).some(part=>footOverlapsCollisionPoly(foot,part));
+ });
 }
 export function validateBackgroundPlacement(v){
  return (exact(v,['canvas','assets'])||exact(v,['canvas','assets','collisionOverrides'])&&validBackgroundCollisionOverrides(v.collisionOverrides))&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
@@ -170,11 +201,12 @@ export function backgroundPropHitsFoot(row,mask,foot,clearances=[]){
  const band=row.heightBand;
  const scale=row.scale/100,start=band?mask.height-band.start:mask.height,end=band?mask.height-band.end:0;
  const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
- const holes=clearances.map(c=>({x:(c.x-row.x)/scale,y:(c.y-row.y)/scale,width:c.width/scale,height:c.height/scale}));
+ const holes=clearances.map(c=>backgroundCollisionRegionCorners(c).map(p=>({x:(p.x-row.x)/scale,y:(p.y-row.y)/scale})));
  return opaqueMaskOverlap(mask,Math.max(band?.left??0,x-r),Math.max(end,y-r),Math.min(band?.right??mask.width,x+r),Math.min(start,y+r),(ix,iy)=>{
   const l=Math.max(ix,band?.left??0),t=Math.max(iy,end),w=Math.min(ix+1,band?.right??mask.width)-l,h=Math.min(iy+1,start)-t;
-  return subtractBackgroundCollision({x:l,y:t,width:w,height:h},holes)
-   .some(part=>backgroundFootOverlapsRect({x,y,radius:r},part));
+  const pixel={x:l,y:t,width:w,height:h},f={x,y,radius:r};
+  return backgroundFootOverlapsRect(f,pixel)&&
+   (!holes.length||subtractCollisionPolygons(backgroundCollisionRegionCorners(pixel),holes).some(part=>footOverlapsCollisionPoly(f,part)));
  },band?1:backgroundFullCollisionMinAlpha);
 }
 export function backgroundPropFadesAtFoot(row,mask,foot){
