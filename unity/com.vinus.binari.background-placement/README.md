@@ -21,3 +21,12 @@ PNG textures. Import refuses to replace an existing prefab for the same revision
 Defaults: QHD center at local origin, 160 pixels per unit (16 world units wide),
 and sort order -100 plus layer index. No terrain, collision, shader customization,
 NGS writes or runtime Node dependency are included.
+
+## Optional per-prop depth band
+
+An opted-in prop stores just `start` and `end` heights in original PNG
+pixels counting from its bottom. The shared plan splits the single PNG at
+start: the back slice sorts below the actor and the front slice above.
+Without the option the prop remains one sprite. The Unity component exposes
+the shared band bounds and can receive the game's existing upper-sprite
+overlap result; NGS itself includes the pixel-alpha collision playtest.

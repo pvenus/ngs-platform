@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -22,7 +22,7 @@ export function backgroundPlacementDraft(pieces,prior){
  return pieces.map(p=>{
   const row=saved.get(p.id),a={id:p.id,sourceBundleId:p.sourceBundleId,sha256:p.sha256};
   const same=row&&row.sourceBundleId===p.sourceBundleId&&row.sha256===p.sha256;
-  return {...a,x:same?row.x:0,y:same?row.y:0,scale:same?row.scale:100,visible:same?row.visible:true,placed:Boolean(same||!p.needsPlacement)};
+  return {...a,x:same?row.x:0,y:same?row.y:0,scale:same?row.scale:100,visible:same?row.visible:true,placed:Boolean(same||!p.needsPlacement),...(same&&row.heightBand?{heightBand:{...row.heightBand}}:{})};
  });
 }
 export const backgroundPlacementResult=draft=>{
@@ -56,6 +56,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  const toolbox=make('div',null,'background-placement-palette'),stage=make('div',null,'background-placement-stage');
  const canvas=make('canvas');canvas.width=width;canvas.height=height;canvas.setAttribute('aria-label','배경 합성 미리보기');
  const status=make('p','이미지를 불러오는 중…','meta');status.setAttribute('role','status');
+ canvas.tabIndex=0;
  const controller=new AbortController(),local=AbortSignal.any([signal,controller.signal]);
  const ctx=canvas.getContext('2d');
  const buttonRow=make('div',null,'background-layer-comparison-controls');
@@ -66,36 +67,142 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    link.href=url;link.download='background-composition.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   },'image/png');
  },local);pngBtn.disabled=true;
- buttonRow.append(saveBtn,pngBtn,close);stage.append(canvas);panel.append(toolbox,stage);
+ const playBtn=btn('플레이 테스트',togglePlay,local);playBtn.disabled=true;
+ buttonRow.append(saveBtn,pngBtn,playBtn,close);stage.append(canvas);panel.append(toolbox,stage);
  dialog.append(h,make('p','레이어를 선택해 캔버스에서 놓거나 드래그하세요. X·Y 좌표와 크기도 직접 바꿀 수 있습니다.','meta'),panel,status,buttonRow);
  const controls=new Map(),images=new Map();
  let pieces=[],draft=[],chosen=null,drag=null,busy=false,changed=false,pending=false;
+ const masks=new Map(),keys=new Set();
+ let foot=null,frame=0,lastTime=0,markStart=false;
+ const motionKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s']);
+ function drawSlice(img,c,opacity=1){
+  if(!c)return;
+  ctx.globalAlpha=opacity;
+  ctx.drawImage(img,c.sourceX,c.sourceY,c.sourceWidth,c.sourceHeight,c.left,c.top,c.width,c.height);
+  ctx.globalAlpha=1;
+ }
+ const blocked=p=>draft.some(row=>row.placed&&backgroundPropHitsFoot(row,masks.get(row.id),p));
+ function getMask(img){
+  const temp=make('canvas');temp.width=img.width;temp.height=img.height;
+  const read=temp.getContext('2d',{willReadFrequently:true}); if(!read)throw Error('BACKGROUND_PLACEMENT_ALPHA');
+  read.drawImage(img,0,0);const pixels=read.getImageData(0,0,img.width,img.height).data,alpha=new Uint8Array(img.width*img.height);
+  for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3];
+  return {width:img.width,height:img.height,alpha};
+ }
+ function stopPlay(){
+  cancelAnimationFrame(frame);frame=0;lastTime=0;keys.clear();foot=null;
+  playBtn.textContent='플레이 테스트';clearNotice();refresh();
+ }
+ function tick(t){
+  if(!foot||local.aborted)return;
+  if(lastTime){
+   const dt=Math.min(32,t-lastTime)/1000;
+   const x=Number(keys.has('ArrowRight')||keys.has('d'))-Number(keys.has('ArrowLeft')||keys.has('a'));
+   const y=Number(keys.has('ArrowDown')||keys.has('s'))-Number(keys.has('ArrowUp')||keys.has('w'));
+   if(x||y){const d=240*dt/Math.hypot(x,y);foot=stepBackgroundPlayer(foot,x*d,y*d,blocked);draw();}
+  }
+  lastTime=t;frame=requestAnimationFrame(tick);
+ }
+ function togglePlay(){
+  if(foot){stopPlay();return;}
+  try{
+   for(const p of draft)if(p.placed&&p.heightBand&&!masks.has(p.id))masks.set(p.id,getMask(images.get(p.id)));
+  }catch{status.textContent='플레이 테스트용 투명도 정보를 읽지 못했습니다.';return;}
+  for(const [x,y] of [[1280,1250],[300,1300],[2200,1300],[1280,800],[200,200],[1280,80]]){
+   const start={x,y,radius:18,bodyHeight:110};if(!blocked(start)){foot=start;break;}
+  }
+  if(!foot){status.textContent='시작 지점에 충돌이 있습니다. 프랍 배치를 확인해 주세요.';return;}
+  markStart=false;playBtn.textContent='플레이 종료';
+  status.textContent='방향키 또는 WASD로 이동 · 클릭으로 시작점 이동 · Esc로 테스트 종료';
+  refresh();canvas.focus();frame=requestAnimationFrame(tick);
+ }
+ dialog.addEventListener('keydown',e=>{
+  if(!foot)return;
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(k==='Escape'){e.preventDefault();stopPlay();return;}
+  if(!motionKeys.has(k))return;
+  e.preventDefault();keys.add(k);
+ },{signal:local});
+ dialog.addEventListener('keyup',e=>keys.delete(e.key.length===1?e.key.toLowerCase():e.key),{signal:local});
+ canvas.addEventListener('blur',()=>keys.clear(),{signal:local});
+
  const numeric=(label,min,max,step)=>{
   const wrap=make('label',label),field=make('input');field.type='number';field.min=String(min);field.max=String(max);field.step=String(step);wrap.append(field);return [wrap,field];
  };
  const [xLabel,xInput]=numeric('X',-16384,16384,1),[yLabel,yInput]=numeric('Y',-16384,16384,1),[scaleLabel,scaleInput]=numeric('크기 (%)',1,400,1);
  const nums=make('div',null,'background-placement-coordinates');nums.append(xLabel,yLabel,scaleLabel);
+ const bandBox=make('fieldset',null,'background-placement-coordinates');
+ const legend=make('legend','프랍 높이 (PNG 바닥에서 위로, px)'),enable=make('input'),opt=make('label',' 이 프랍에만 적용');
+ enable.type='checkbox';opt.prepend(enable);
+ const [startLabel,startInput]=numeric('시작 높이',0,4095,1),[endLabel,endInput]=numeric('끝 높이',1,4096,1);
+ const marker=btn('캔버스에서 시작선 찍기',()=>{markStart=!markStart;marker.setAttribute('aria-pressed',String(markStart));},local);
+ bandBox.append(legend,opt,startLabel,endLabel,marker);
+ function setBand(a,b){
+  const img=images.get(a.id);
+  if(b&&!validBackgroundPropHeightBand(b,img?.height)){status.textContent='시작 높이는 끝 높이보다 낮아야 하고, 두 값은 원본 프랍 안에 있어야 합니다.';return false;}
+  if(b)a.heightBand=b;else {delete a.heightBand;markStart=false;}
+  changed=true;clearNotice();refresh();return true;
+ }
+ enable.addEventListener('change',()=>{
+  const a=draft.find(p=>p.id===chosen),img=a&&images.get(a.id);
+  if(!img||foot)return;
+  setBand(a,enable.checked?{start:0,end:img.height}:null);
+ },{signal:local});
+ for(const f of [startInput,endInput])f.addEventListener('change',()=>{
+  const a=draft.find(p=>p.id===chosen);
+  if(!a?.heightBand||foot||startInput.value===''||endInput.value==='')return;
+  if(!setBand(a,{start:Number(startInput.value),end:Number(endInput.value)})){startInput.value=a.heightBand.start;endInput.value=a.heightBand.end;}
+ },{signal:local});
  const complete=()=>pieces.length===backgroundPlacementIds.length;
  const clearNotice=()=>{status.textContent=complete()?'위치를 조정한 뒤 배치 메타를 저장하세요.':'이전 세트는 두 원경 레이어가 없어 미리보기만 가능합니다.';};
  function refresh(){
   const a=draft.find(s=>s.id===chosen);
-  for(const f of [xInput,yInput,scaleInput])f.disabled=!a||busy;
+  for(const f of [xInput,yInput,scaleInput])f.disabled=!a||busy||!!foot;
+  const img=a&&images.get(a.id),canBand=!!img&&isBackgroundPlacementProp(a.id);
+  bandBox.hidden=!canBand;enable.disabled=!canBand||!!foot||busy;enable.checked=!!a?.heightBand;
+  startInput.disabled=endInput.disabled=marker.disabled=!a?.heightBand||!!foot||busy;
+  startInput.max=String(Math.max(0,(img?.height??1)-1));endInput.max=String(img?.height??1);
+  startInput.value=a?.heightBand?.start??(canBand?0:'');endInput.value=a?.heightBand?.end??(canBand?img.height:'');
+  marker.setAttribute('aria-pressed',String(markStart));
+  playBtn.disabled=!complete()||busy;
+
   if(a){xInput.value=String(a.x);yInput.value=String(a.y);scaleInput.value=String(a.scale);}
   for(const [id,c] of controls){
-   const p=draft.find(s=>s.id===id);c.pick.setAttribute('aria-pressed',String(chosen===id));c.flag.checked=p.visible;c.place.textContent=p.placed?'':' · 미배치';
+   const p=draft.find(s=>s.id===id);c.pick.setAttribute('aria-pressed',String(chosen===id));c.flag.checked=p.visible;c.flag.disabled=!!foot;c.pick.disabled=!!foot;c.place.textContent=p.placed?'':' · 미배치';
   }
-  saveBtn.disabled=busy||pending||!changed||!save||!complete()||!backgroundPlacementResult(draft);
-  pngBtn.disabled=!draft.length||busy;
+  saveBtn.disabled=!!foot||busy||pending||!changed||!save||!complete()||!backgroundPlacementResult(draft);
+  pngBtn.disabled=!!foot||!draft.length||busy;
   draw();
  }
  function draw(){
   if(!ctx||local.aborted)return;
   ctx.clearRect(0,0,width,height);
+  const front=[];
   for(const p of draft){
    const image=images.get(p.id);
-   if(image&&p.visible&&p.placed){
+   if(!image||!p.visible||!p.placed)continue;
+   const depth=p.heightBand&&backgroundPropDepth(p,image.width,image.height);
+   if(foot&&depth){drawSlice(image,depth.back);front.push({p,image,depth});}
+   else{
     const r=backgroundPlacementRect(p,image.width,image.height);
     if(r.clip)ctx.drawImage(image,r.left,r.top,r.width,r.height);
+   }
+  }
+  if(foot){
+   ctx.fillStyle='#e6ebf0';ctx.strokeStyle='#17232e';ctx.lineWidth=4;
+   ctx.fillRect(foot.x-foot.radius*.75,foot.y-foot.bodyHeight*.77,foot.radius*1.5,foot.bodyHeight*.77);
+   ctx.strokeRect(foot.x-foot.radius*.75,foot.y-foot.bodyHeight*.77,foot.radius*1.5,foot.bodyHeight*.77);
+   ctx.beginPath();ctx.arc(foot.x,foot.y-foot.bodyHeight*.83,foot.radius,0,Math.PI*2);ctx.fill();ctx.stroke();
+   ctx.beginPath();ctx.arc(foot.x,foot.y,foot.radius,0,Math.PI*2);ctx.strokeStyle='#81e8ff';ctx.stroke();
+   for(const {p,image,depth} of front)drawSlice(image,depth.front,backgroundPropFadesAtFoot(p,masks.get(p.id),foot) ? .5 : 1);
+  }else{
+   const p=draft.find(row=>row.id===chosen&&row.placed),image=p&&images.get(p.id);
+   const depth=image&&p.heightBand&&backgroundPropDepth(p,image.width,image.height);
+   if(depth){
+    const r=backgroundPlacementRect(p,image.width,image.height);
+    ctx.fillStyle='#ffcd5422';ctx.fillRect(r.left,depth.endY,r.width,depth.startY-depth.endY);
+    ctx.strokeStyle='#ffd46a';ctx.lineWidth=4;ctx.beginPath();
+    ctx.moveTo(r.left,depth.startY);ctx.lineTo(r.left+r.width,depth.startY);ctx.stroke();
    }
   }
  }
@@ -110,9 +217,18 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  },{signal:local});
  canvas.addEventListener('pointerdown',e=>{
   if(e.button!==0||busy)return;
+  if(foot){
+   const pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
+   if(pt){const next=stepBackgroundPlayer({...foot},pt.x-foot.x,pt.y-foot.y,()=>false);if(!blocked(next)){foot=next;draw();}}
+   return;
+  }
   const a=draft.find(p=>p.id===chosen),pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
   const img=a&&images.get(a.id);
   if(!a||!img||!pt)return;
+  if(markStart){
+   const start=Math.max(0,Math.min(a.heightBand.end-1,Math.round(img.height-(pt.y-a.y)*100/a.scale)));
+   markStart=false;setBand(a,{start,end:a.heightBand.end});refresh();return;
+  }
   const {width:w,height:h}=backgroundPlacementRect(a,img.width,img.height);
   if(!a.placed||pt.x<a.x||pt.x>a.x+w||pt.y<a.y||pt.y>a.y+h)edit(a,pt.x,pt.y);
   drag={id:e.pointerId,a,dx:pt.x-a.x,dy:pt.y-a.y};canvas.setPointerCapture(e.pointerId);
@@ -138,7 +254,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   }catch{if(!local.aborted)status.textContent='저장하지 못했습니다. 최신 배치 메타를 확인한 뒤 다시 시도하세요.';}
   finally{if(!local.aborted){busy=false;refresh();}}
  }
- local.addEventListener('abort',()=>{for(const image of images.values())image.close();images.clear();dialog.remove();},{once:true});
+ local.addEventListener('abort',()=>{cancelAnimationFrame(frame);for(const image of images.values())image.close();images.clear();masks.clear();dialog.remove();},{once:true});
  dialog.addEventListener('close',()=>controller.abort(),{once:true});
  document.body.append(dialog);dialog.showModal();
  void (async()=>{
@@ -153,12 +269,12 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    draft=backgroundPlacementDraft(pieces,set.placement?.content);
    chosen=draft.find(s=>!s.placed)?.id??draft[0]?.id;
    for(const p of pieces){
-    const row=make('div',null,'background-placement-item'),pick=btn(p.label,()=>{chosen=p.id;refresh();},local);
+    const row=make('div',null,'background-placement-item'),pick=btn(p.label,()=>{chosen=p.id;markStart=false;refresh();},local);
     const check=make('label',' 표시'),flag=make('input'),place=make('span',null,'meta');flag.type='checkbox';
     flag.addEventListener('change',()=>{const a=draft.find(s=>s.id===p.id);a.visible=flag.checked;changed=true;refresh();},{signal:local});
     check.prepend(flag);row.append(pick,check,place);toolbox.append(row);controls.set(p.id,{pick,flag,place});
    }
-   toolbox.append(nums);clearNotice();refresh();
+   toolbox.append(nums,bandBox);clearNotice();refresh();
   }catch{if(!local.aborted)status.textContent='조립에 필요한 이미지를 읽지 못했습니다.';}
  })();
 }

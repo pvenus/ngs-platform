@@ -13,12 +13,24 @@ namespace Vinus.Binari.BackgroundPlacement
     {
         public float left, top, width, height, sourceX, sourceY, sourceWidth, sourceHeight;
     }
+    [Serializable] public sealed class PlacementDepth
+    {
+        public float startY, endY;
+        public int splitSourceY, endSourceY;
+        public PlacementClip back, front;
+    }
     [Serializable] public sealed class PlacementLayer
     {
         public string id, sha256, png;
         public int imageWidth, imageHeight, bytes, sortOrder;
         public bool visible;
         public PlacementClip clip;
+        public PlacementDepth depth;
+        public PlacementLayer Slice(string suffix, PlacementClip rectangle) => new PlacementLayer
+        {
+            id = id + suffix, sha256 = sha256, png = png, imageWidth = imageWidth, imageHeight = imageHeight,
+            bytes = bytes, sortOrder = sortOrder, visible = visible, clip = rectangle
+        };
     }
     [Serializable] public sealed class PlacementPlan
     {
@@ -55,13 +67,18 @@ namespace Vinus.Binari.BackgroundPlacement
                     l.bytes < 57 || l.bytes > 16 * 1024 * 1024 ||
                     l.imageWidth < 1 || l.imageWidth > 4096 || l.imageHeight < 1 || l.imageHeight > 4096)
                     throw new InvalidDataException("Invalid NGS render layer.");
-                if (l.clip != null &&
-                    (!Bounds(l.clip.left, l.clip.width, plan.canvas.width) || !Bounds(l.clip.top, l.clip.height, plan.canvas.height) ||
-                     !Bounds(l.clip.sourceX, l.clip.sourceWidth, l.imageWidth) || !Bounds(l.clip.sourceY, l.clip.sourceHeight,l.imageHeight)))
+                if (!ValidClip(l.clip, plan.canvas, l) ||
+                    l.depth != null && (!(l.depth.endY < l.depth.startY) || l.depth.endSourceY < 0 ||
+                      l.depth.endSourceY >= l.depth.splitSourceY || l.depth.splitSourceY > l.imageHeight ||
+                      !ValidClip(l.depth.front, plan.canvas, l) || !ValidClip(l.depth.back, plan.canvas, l)))
                     throw new InvalidDataException("NGS clip rectangle is outside the image or canvas.");
+
             }
             return plan;
         }
+        static bool ValidClip(PlacementClip c, PlacementCanvas canvas, PlacementLayer layer) =>
+            c == null || Bounds(c.left, c.width, canvas.width) && Bounds(c.top, c.height, canvas.height) &&
+            Bounds(c.sourceX, c.sourceWidth, layer.imageWidth) && Bounds(c.sourceY, c.sourceHeight, layer.imageHeight);
         static bool Bounds(float x, float width, int limit) =>
             x >= 0 && width > 0 && x + width <= limit + .005f;
 
@@ -94,10 +111,11 @@ namespace Vinus.Binari.BackgroundPlacement
         }
 
         public static GameObject Build(PlacementPlan plan, Func<PlacementLayer, Sprite> spriteFor, Transform parent = null,
-            float pixelsPerUnit = DefaultPixelsPerUnit, int baseSortOrder = -100, int sortingLayerId = 0)
+            float pixelsPerUnit = DefaultPixelsPerUnit, int baseSortOrder = -100, int sortingLayerId = 0, int frontSortOrder = 100)
         {
             if (plan == null || spriteFor == null || float.IsInfinity(pixelsPerUnit) || !(pixelsPerUnit > 0) ||
-                baseSortOrder < short.MinValue || baseSortOrder > short.MaxValue - plan.layers.Length)
+                baseSortOrder < short.MinValue || baseSortOrder > short.MaxValue - plan.layers.Length ||
+                frontSortOrder <= baseSortOrder + plan.layers.Length || frontSortOrder > short.MaxValue - plan.layers.Length)
                 throw new ArgumentException("Invalid Unity placement options.");
             var root = new GameObject("NGS Background r" + plan.revision.ToString(CultureInfo.InvariantCulture));
             try
@@ -106,18 +124,16 @@ namespace Vinus.Binari.BackgroundPlacement
                 foreach (var l in plan.layers)
                 {
                     if (!l.visible || l.clip == null) continue;
-                    var sprite = spriteFor(l);
-                    if (sprite == null) throw new InvalidDataException("Missing Sprite: " + l.id);
-                    var c = l.clip;
-                    var obj = new GameObject(l.id);
-                    obj.transform.SetParent(root.transform, false);
-                    obj.transform.localPosition = new Vector3((c.left - plan.canvas.width * .5f) / pixelsPerUnit,
-                        (plan.canvas.height * .5f - c.top) / pixelsPerUnit, 0);
-                    obj.transform.localScale = new Vector3(c.width / c.sourceWidth, c.height / c.sourceHeight, 1);
-                    var renderer = obj.AddComponent<SpriteRenderer>();
-                    renderer.sprite = sprite;
-                    renderer.sortingLayerID = sortingLayerId;
-                    renderer.sortingOrder = baseSortOrder + l.sortOrder;
+                    if (l.depth == null) { Make(l, root.transform, baseSortOrder); continue; }
+                    var prop = new GameObject(l.id);
+                    prop.transform.SetParent(root.transform, false);
+                    if (l.depth.back != null) Make(l.Slice("-back", l.depth.back), prop.transform, baseSortOrder);
+                    SpriteRenderer front = null;
+                    if (l.depth.front != null) front = Make(l.Slice("-front", l.depth.front), prop.transform, frontSortOrder);
+                    var depth = prop.AddComponent<BackgroundPropDepth>();
+                    depth.Configure(front, (plan.canvas.height * .5f - l.depth.startY) / pixelsPerUnit,
+                        (plan.canvas.height * .5f - l.depth.endY) / pixelsPerUnit);
+
                 }
                 return root;
             }
@@ -127,6 +143,23 @@ namespace Vinus.Binari.BackgroundPlacement
                 else UnityEngine.Object.DestroyImmediate(root);
                 throw;
             }
+            SpriteRenderer Make(PlacementLayer layer, Transform owner, int sortBase)
+            {
+                var sprite = spriteFor(layer);
+                if (sprite == null) throw new InvalidDataException("Missing Sprite: " + layer.id);
+                var c = layer.clip;
+                var obj = new GameObject(layer.id);
+                obj.transform.SetParent(owner, false);
+                obj.transform.localPosition = new Vector3((c.left - plan.canvas.width * .5f) / pixelsPerUnit,
+                    (plan.canvas.height * .5f - c.top) / pixelsPerUnit, 0);
+                obj.transform.localScale = new Vector3(c.width / c.sourceWidth, c.height / c.sourceHeight, 1);
+                var renderer = obj.AddComponent<SpriteRenderer>();
+                renderer.sprite = sprite;
+                renderer.sortingLayerID = sortingLayerId;
+                renderer.sortingOrder = sortBase + layer.sortOrder;
+                return renderer;
+            }
+
         }
     }
 }

@@ -6,10 +6,17 @@ const pin=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 export const isBackgroundPlacementProp=id=>backgroundPlacementIds.indexOf(id)>=3;
 const exact=(x,keys)=>Boolean(x)&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const coord=n=>Number.isInteger(n)&&Math.abs(n)<=16384;
+const assetFields=['id','sourceBundleId','sha256','x','y','scale','visible'];
+export function validBackgroundPropHeightBand(b,height=4096){
+ return exact(b,['start','end'])&&Number.isSafeInteger(b.start)&&Number.isSafeInteger(b.end)&&
+  b.start>=0&&b.start<b.end&&b.end<=height;
+}
+const validAssetFields=a=>exact(a,assetFields)||
+  exact(a,[...assetFields,'heightBand'])&&isBackgroundPlacementProp(a.id)&&validBackgroundPropHeightBand(a.heightBand);
 export function validateBackgroundPlacement(v){
  return exact(v,['canvas','assets'])&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
   Array.isArray(v.assets)&&v.assets.length===backgroundPlacementIds.length&&
-  v.assets.every((a,i)=>exact(a,['id','sourceBundleId','sha256','x','y','scale','visible'])&&a.id===backgroundPlacementIds[i]&&
+  v.assets.every((a,i)=>validAssetFields(a)&&a.id===backgroundPlacementIds[i]&&
    backgroundPlacementBundleId(a.sourceBundleId)&&pin(a.sha256)&&
    coord(a.x)&&coord(a.y)&&Number.isInteger(a.scale)&&a.scale>=1&&a.scale<=400&&typeof a.visible==='boolean');
 }
@@ -64,12 +71,65 @@ export function backgroundPlacementRenderPlan(set,head){
  const files=backgroundPlacementFiles(set);
  if(!files||!validBackgroundPlacementHead(head,set))return null;
  const rows=head.content.assets;
- if(rows.some((a,i)=>a.sourceBundleId!==set.id||a.sha256!==files[i].sha256))return null;
+ if(rows.some((a,i)=>a.sourceBundleId!==set.id||a.sha256!==files[i].sha256||a.heightBand&&!validBackgroundPropHeightBand(a.heightBand,files[i].height)))return null;
  return {schemaVersion:backgroundPlacementRenderSchema,bundleId:set.id,revision:head.revision,
   officialRequestId:head.officialRequestId,canvas:{...backgroundPlacementCanvas},
   layers:rows.map((row,sortOrder)=>{
    const f=files[sortOrder];
    return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
-    bytes:f.bytes,sortOrder,visible:row.visible,...backgroundPlacementRect(row,f.width,f.height)};
+    bytes:f.bytes,sortOrder,visible:row.visible,...backgroundPlacementRect(row,f.width,f.height),
+    ...(row.heightBand?{depth:backgroundPropDepth(row,f.width,f.height)}:{})};
   })};
+}
+
+// Heights are source PNG pixels measured upward from the sprite bottom.
+// Convert once to the web/Unity shared top-left layout coordinate system.
+export function backgroundPropDepth(row,width,height){
+ if(!validBackgroundPropHeightBand(row?.heightBand,height))return null;
+ const scale=row.scale/100,cut=height-row.heightBand.start,end=height-row.heightBand.end;
+ const below=height-cut;
+ const back=below?backgroundPlacementRect({...row,y:row.y+cut*scale},width,below).clip:null;
+ if(back)back.sourceY+=cut;
+ return {startY:row.y+cut*scale,endY:row.y+end*scale,
+  back,
+  front:backgroundPlacementRect(row,width,cut).clip,splitSourceY:cut,endSourceY:end};
+}
+function opaqueMaskOverlap(mask,left,top,right,bottom,accept){
+ if(left>=right||top>=bottom)return false;
+ for(let y=Math.max(0,Math.floor(top));y<Math.min(mask.height,Math.ceil(bottom));y++)
+  for(let x=Math.max(0,Math.floor(left));x<Math.min(mask.width,Math.ceil(right));x++)
+   if(mask.alpha[y*mask.width+x]>0&&accept(x,y))return true;
+ return false;
+}
+function gameplayProp(row,mask){
+ return row?.visible&&mask?.alpha?.length===mask.width*mask.height&&
+  validBackgroundPropHeightBand(row.heightBand,mask.height)&&row.scale>0;
+}
+export function backgroundPropHitsFoot(row,mask,foot){
+ if(!gameplayProp(row,mask))return false;
+ const scale=row.scale/100, start=mask.height-row.heightBand.start,end=mask.height-row.heightBand.end;
+ const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
+ return opaqueMaskOverlap(mask,x-r,Math.max(end,y-r),x+r,Math.min(start,y+r),(ix,iy)=>{
+  const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(Math.max(end,iy)-y,0,y-Math.min(start,iy+1));
+  return dx*dx+dy*dy<r*r;
+ });
+}
+export function backgroundPropFadesAtFoot(row,mask,foot){
+ if(!gameplayProp(row,mask))return false;
+ const scale=row.scale/100,start=mask.height-row.heightBand.start,end=mask.height-row.heightBand.end;
+ const y=(foot.y-row.y)/scale;
+ if(y>=end)return false;
+ return opaqueMaskOverlap(mask,(foot.x-foot.radius-row.x)/scale,y-foot.bodyHeight/scale,
+  (foot.x+foot.radius-row.x)/scale,Math.min(start,y),()=>true);
+}
+export function stepBackgroundPlayer(foot,dx,dy,blocked){
+ const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/3)),r=foot.radius;
+ let next={...foot};
+ for(let i=0;i<steps;i++){
+  const x=Math.min(backgroundPlacementCanvas.width-r,Math.max(r,next.x+dx/steps));
+  if(!blocked({...next,x}))next.x=x;
+  const y=Math.min(backgroundPlacementCanvas.height-r,Math.max(r,next.y+dy/steps));
+  if(!blocked({...next,y}))next.y=y;
+ }
+ return next;
 }

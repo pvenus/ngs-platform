@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
- isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect} from '../build/background-layer-placement-contract.mjs';
+ isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer} from '../build/background-layer-placement-contract.mjs';
 import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {backgroundLayerWorkspaceRead} from '../build/background-layer-workspace-read.mjs';
@@ -77,4 +77,40 @@ test('web and Unity use one draw plan, including QHD crop, order, visibility and
  assert.equal(backgroundPlacementRenderPlan(set,{...edited,bundleId:bundle('2')}),null);
  edited.content.assets[3].sha256=hash('f');
  assert.equal(backgroundPlacementRenderPlan(set,edited),null);
+});
+
+test('optional two-height settings split one PNG, constrain foot collision and fade only the front from above',()=>{
+ const sprite={id:'scene-props',x:100,y:100,scale:150,visible:true,heightBand:{start:10,end:30}};
+ const mask={width:40,height:40,alpha:new Uint8Array(40*40)};
+ for(let y=0;y<40;y++)for(let x=0;x<17;x++)mask.alpha[y*40+x]=255;
+ const depth=backgroundPropDepth(sprite,40,40);
+ assert.equal(depth.startY,145);assert.equal(depth.endY,115);
+ assert.equal(depth.front.sourceHeight,30);assert.equal(depth.back.sourceY,30);
+ assert.equal(depth.back.top,depth.startY);
+ assert.equal(backgroundPropDepth({...sprite,heightBand:{start:0,end:40}},40,40).back,null);
+ assert.equal(validBackgroundPropHeightBand({start:0,end:40},40),true);
+ assert.equal(validBackgroundPropHeightBand({start:40,end:40},40),false);
+ const foot={x:110,y:130,radius:3,bodyHeight:20};
+ assert.equal(backgroundPropHitsFoot(sprite,mask,foot),true);
+ assert.equal(backgroundPropHitsFoot(sprite,mask,{...foot,x:145}),false);
+ assert.equal(backgroundPropHitsFoot(sprite,mask,{...foot,y:152}),false);
+ assert.equal(backgroundPropHitsFoot({...sprite,heightBand:undefined},mask,foot),false);
+ assert.equal(backgroundPropFadesAtFoot(sprite,mask,{...foot,y:111}),true);
+ assert.equal(backgroundPropFadesAtFoot(sprite,mask,{...foot,y:115}),false);
+ assert.equal(backgroundPropFadesAtFoot(sprite,mask,{...foot,y:152}),false);
+ assert.equal(backgroundPropFadesAtFoot(sprite,mask,{...foot,y:111,x:145}),false);
+ const next=stepBackgroundPlayer({...foot,y:160},0,-40,p=>backgroundPropHitsFoot(sprite,mask,p));
+ assert.ok(next.y>145);
+});
+test('height band is saved per prop and carried in the common export; non-props and out-of-source values are rejected',()=>{
+ const updated=structuredClone(head);updated.content.assets[3].heightBand={start:3,end:25};
+ assert.deepEqual(backgroundPlacementDraft(pieces,updated.content)[3].heightBand,{start:3,end:25});
+ const plan=backgroundPlacementRenderPlan(set,updated);
+ assert.equal(plan.layers[3].depth.splitSourceY,37);
+ assert.equal(plan.layers[3].depth.endSourceY,15);
+ assert.equal(validFileUpdate({...payload,content:updated.content}),true);
+ updated.content.assets[3].heightBand.end=41;
+ assert.equal(backgroundPlacementRenderPlan(set,updated),null);
+ updated.content.assets[0].heightBand={start:3,end:25};
+ assert.equal(validFileUpdate({...payload,content:updated.content}),false);
 });
