@@ -261,8 +261,6 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
     const scale=p.scale/100,left=r.left+depth.collisionLeft*scale,right=r.left+depth.collisionRight*scale;
     ctx.fillStyle='#ffcd5422';ctx.fillRect(left,depth.endY,right-left,depth.startY-depth.endY);
     ctx.strokeStyle='#ffcd54';ctx.lineWidth=3;ctx.strokeRect(left,depth.endY,right-left,depth.startY-depth.endY);
-    ctx.strokeStyle='#ffd46a';ctx.lineWidth=4;ctx.beginPath();
-    ctx.moveTo(r.left,depth.startY);ctx.lineTo(r.left+r.width,depth.startY);ctx.stroke();
    }
   }
  }

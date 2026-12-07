@@ -46,6 +46,14 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   check(field('시작 높이').value==='0'&&field('끝 높이').value==='80','wrong default heights');
   field('이 프랍에만 적용').click();
   field('시작 높이').value='12';field('시작 높이').dispatchEvent(new Event('change',{bubbles:true}));
+  const overlay=document.querySelector('dialog canvas').getContext('2d'), rectangles=[], lines=[];
+  const strokeRect=overlay.strokeRect.bind(overlay), lineTo=overlay.lineTo.bind(overlay);
+  overlay.strokeRect=(...args)=>{rectangles.push(args);return strokeRect(...args);};
+  overlay.lineTo=(...args)=>{lines.push(args);return lineTo(...args);};
+  field('충돌 왼쪽(px)').value='20';
+  field('충돌 왼쪽(px)').dispatchEvent(new Event('change',{bubbles:true}));
+  check(JSON.stringify(rectangles)===JSON.stringify([[1262,260,66,102]]),'guide does not match the selected collision rectangle');
+  check(lines.length===0,'separate guide line extends outside the rectangle');
   pick('왼쪽 돌·식생').click();
   check(!field('이 프랍에만 적용').checked,'first prop toggled a neighbor');
   pick('플레이 테스트').click();
