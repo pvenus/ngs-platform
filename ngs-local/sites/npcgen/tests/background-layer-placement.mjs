@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {backgroundPlacementCanvas,backgroundPlacementIds,backgroundPlacementPin,backgroundPlacementPoint,
- isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundPropPerspectiveScale,backgroundFarParallax,backgroundFarParallaxRect} from '../build/background-layer-placement-contract.mjs';
+ isBackgroundPlacementProp,backgroundPlacementRoot,validateBackgroundPlacement,validBackgroundPlacementHead,backgroundPlacementRenderPlan,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropHitsFoot,backgroundPropFadesAtFoot,stepBackgroundPlayer,backgroundPropDepthMasks,createBackgroundPropInteraction,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundPropPerspectiveScale,backgroundFarParallax,backgroundFarParallaxRect} from '../build/background-layer-placement-contract.mjs';
 import {backgroundPlacementDraft,backgroundPlacementResult} from '../build/background-layer-placement-ui.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {backgroundLayerWorkspaceRead} from '../build/background-layer-workspace-read.mjs';
@@ -184,6 +184,14 @@ test('far layers save centered 110% and 120% defaults; both renderers use the sa
  assert.equal(backgroundFarParallax(reopened[0],2560,1440).maxShift,0);
 });
 
+test('resize keeps the current image center and restores its position when reversing a whole-pixel change',()=>{
+ const row={x:27,y:79,scale:100},scaled=backgroundPlacementCenteredScale(row,640,480,125);
+ assert.deepEqual(scaled,{x:-53,y:19,scale:125});
+ assert.deepEqual(backgroundPlacementCenteredScale(scaled,640,480,100),row);
+ assert.deepEqual(backgroundPlacementCenter(row,640,480),backgroundPlacementCenter(scaled,640,480));
+ assert.deepEqual(backgroundPlacementAtCenter({x:0,y:0},2560,1440,110),{x:-128,y:-72});
+ assert.deepEqual(backgroundPlacementCenter({x:-256,y:-144,scale:120},2560,1440),{x:0,y:0});
+});
 test('left and right bounds intersect the PNG for collision only, not front opacity',()=>{
  const mask={width:20,height:20,alpha:new Uint8Array(400).fill(255)};
  const wide={id:'scene-props',x:20,y:20,scale:100,visible:true,heightBand:{start:5,end:10}};

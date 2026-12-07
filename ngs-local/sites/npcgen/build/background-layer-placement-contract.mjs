@@ -60,8 +60,21 @@ export function backgroundPlacementFiles(set){
 const farPlacementScales=Object.freeze({sky:110,'distant-scenery':120});
 export function backgroundPlacementDefault(id,width=backgroundPlacementCanvas.width,height=backgroundPlacementCanvas.height){
  const scale=Object.hasOwn(farPlacementScales,id)?farPlacementScales[id]:100;
- if(scale===100)return {x:0,y:0,scale};
- return {x:Math.round(width*(100-scale)/200),y:Math.round(height*(100-scale)/200),scale};
+ return backgroundPlacementCenteredScale({x:0,y:0,scale:100},width,height,scale);
+}
+export function backgroundPlacementCenteredScale(row,width,height,scale){
+ const offset=(row.scale-scale)/200;
+ return {x:Math.round(row.x+width*offset),y:Math.round(row.y+height*offset),scale};
+}
+// The editor exposes the image center relative to the canvas center. Storage
+// and rendering retain the existing integer top-left layout coordinates.
+export function backgroundPlacementCenter(row,width,height){
+ return {x:row.x+width*row.scale/200-backgroundPlacementCanvas.width/2,
+  y:row.y+height*row.scale/200-backgroundPlacementCanvas.height/2};
+}
+export function backgroundPlacementAtCenter({x,y},width,height,scale){
+ return {x:x+backgroundPlacementCanvas.width/2-width*scale/200,
+  y:y+backgroundPlacementCanvas.height/2-height*scale/200};
 }
 export function backgroundPlacementRect(row,width,height){
  const scale=row.scale/100,left=row.x,top=row.y,w=width*scale,h=height*scale;

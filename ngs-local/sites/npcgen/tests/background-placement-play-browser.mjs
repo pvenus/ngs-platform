@@ -36,6 +36,11 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   const eye=pick('레이어 표시');check(eye.closest('.background-placement-fixed')&&eye.querySelector('svg'),'fixed eye is missing');
   check(eye.getAttribute('aria-pressed')==='true','selected layer is not visible');eye.click();
   check(eye.getAttribute('aria-pressed')==='false','eye did not hide the selected layer');eye.click();
+  check(field('중심 X').value==='-678'&&field('중심 Y').value==='-400','image center is not relative to the canvas center');
+  field('크기 (%)').value='150';field('크기 (%)').dispatchEvent(new Event('change',{bubbles:true}));
+  check(field('중심 X').value==='-678'&&field('중심 Y').value==='-400','resize did not preserve the center');
+  field('중심 X').value='0';field('중심 X').dispatchEvent(new Event('change',{bubbles:true}));
+  check(field('중심 X').value==='0'&&field('중심 Y').value==='-400','zero X did not center the layer');
 
   check(!field('이 프랍에만 적용').checked,'a prop was enabled by default');
   check(field('시작 높이').value==='0'&&field('끝 높이').value==='80','wrong default heights');
@@ -52,6 +57,8 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   pick('배치 메타 저장').click();
   await new Promise(r=>setTimeout(r,0));
   check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===80&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
+  check(writes[0].assets[3].x===1232&&writes[0].assets[3].y===260&&writes[0].assets[3].scale===150,
+    'centered transform not saved');
   owners.abort();out.textContent='PASS';
  }catch(e){out.textContent=e.message;}
  </script>`;
