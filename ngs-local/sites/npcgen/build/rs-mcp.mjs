@@ -140,7 +140,6 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
-      (!local&&(row.requestType===npcSpriteType||row.requestType===npcSpriteRedrawType||row.requestType===fileUpdateType&&row.payload?.target?.root===spriteUpdateRoot))||
       (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
       (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||
       (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||
