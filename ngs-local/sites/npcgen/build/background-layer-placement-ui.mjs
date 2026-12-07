@@ -45,6 +45,31 @@ export const backgroundPlacementResult=(draft,collisionOverrides,actorPerspectiv
  return validateBackgroundPlacement(value)?value:null;
 };
 
+// The inputs and play preview both measure height upward from the canvas bottom.
+function drawPerspectiveGuides(ctx,perspective){
+ if(!perspective)return;
+ ctx.save();
+ ctx.lineWidth=4;
+ ctx.font='bold 29px sans-serif';
+ ctx.textBaseline='middle';
+ for(const [key,caption,color,dash] of [
+  ['start','원근 시작','#71e4ff',[20,10]],['end','원근 끝','#f3a6ff',[5,9]],
+ ]){
+  const {height:level,scale}=perspective[key];
+  if(!Number.isInteger(level)||level<0||level>height)continue;
+  const y=Math.max(2,Math.min(height-2,height-level));
+  ctx.strokeStyle=color;ctx.setLineDash(dash);
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(width,y);ctx.stroke();
+  const label=caption+' · '+level+' px'+(Number.isInteger(scale)&&scale>=1&&scale<=400?' · '+scale+'%':'');
+  const labelWidth=Math.ceil(ctx.measureText(label).width)+28,labelHeight=44;
+  const x=key==='start'?22:width-labelWidth-22;
+  const top=y>=54?y-labelHeight-8:y+8;
+  ctx.fillStyle='#12202a';ctx.fillRect(x,top,labelWidth,labelHeight);
+  ctx.fillStyle=color;ctx.fillText(label,x+14,top+labelHeight/2);
+ }
+ ctx.restore();
+}
+
 export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal}){
  const plan=backgroundPlacementRenderPlan(set,set?.placement);
  if(!plan)return false;
@@ -458,6 +483,8 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    for(const [kind,list] of Object.entries(mapAreas))for(const area of list)paintArea(kind,area);
   }
   if(areaDrag)paintArea(areaDrag.kind,areaRect(areaDrag.from,areaDrag.to));
+  if(!foot)drawPerspectiveGuides(ctx,actorPerspective);
+
  }
  function edit(a,x,y,scale=a.scale){
   if(busy||!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(scale))return;

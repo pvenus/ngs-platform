@@ -140,11 +140,13 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    // Keep this boundary explicit because the deployed relay is inspected separately.
    const incomingFlow=row.payload?.content?.storyFlow;
    const incomingOutro=row.payload?.content?.outro;
-   if(row.requestType===fileUpdateType&&row.payload?.target?.root===backgroundPlacementRoot){
+   const isPlacementSave=row.requestType===fileUpdateType&&row.payload?.target?.root===backgroundPlacementRoot;
+   if(isPlacementSave){
     const overrides=row.payload?.content?.collisionOverrides;
     if(!validFileUpdate(row.payload)||
        (overrides!==undefined&&!validBackgroundCollisionOverrides(overrides))){
-     // Reject the invalid placement or rotated region before submitting the queue row.
+     // Editable placement fields (including actorPerspective) use the shared
+     // file-update contract. A local queue row is not an official receipt.
      result.rejected++;continue;
     }
    }
@@ -172,7 +174,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (row.requestType===backgroundVisionType&&!validBackgroundVisionRequest(row.payload))||
       (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion timing, display scale, and movement.
       (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
-      (workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
+      (!isPlacementSave&&workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
    // Background media v2 has real scheduler stages; relay the contract unchanged,
    // just as for already-queued v1 compatibility rows.
    const stamp=fingerprint(row);

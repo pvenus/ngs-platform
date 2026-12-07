@@ -362,6 +362,28 @@ test('Local relay hands over the exact saved perspective graph in a formal file 
  assert.equal(forwarded,2);
 });
 
+test('Local relay forwards a placement save with current perspective and rejects invalid endpoints',async()=>{
+ const {backgroundPlacementRoot,backgroundPlacementIds}=await import('../build/background-layer-placement-contract.mjs');
+ const bundle='background.layers.'+'a'.repeat(64);
+ const row={...makeQueue(),requestType:'file.update',payload:{
+  schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:backgroundPlacementRoot,path:bundle,kind:'metadata'},
+  expected:{revision:9,officialRequestId:'request.official.'+'e'.repeat(64)},
+  content:{canvas:{width:2560,height:1440},
+   assets:backgroundPlacementIds.map((id,i)=>({id,sourceBundleId:bundle,sha256:String(i+1).repeat(64),x:0,y:0,scale:100,visible:true})),
+   actorPerspective:{start:{height:0,scale:100},end:{height:700,scale:50}}},
+ }};
+ const invalid={...structuredClone(row),queueId:makeQueue().queueId};
+ invalid.idempotencyKey=invalid.queueId;
+ invalid.payload.content.actorPerspective.end.height=0;
+ const submits=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[invalid,row]}:
+  {queueId:args.queueId,status:'acknowledged'},callRS:async(name,args)=>{
+  assert.equal(name,submit);submits.push(args.payload);return receipt(row);
+ }});
+ assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(submits,[row.payload]);
+});
+
 test('Space relay forwards both background workflows as verified tickets',async()=>{
  const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,priorBackgroundAnimationSchema,backgroundLoopPrompt}=
   await import('../build/cinematic-sequence-contract.mjs');
