@@ -123,7 +123,7 @@ test('optional two-height settings split one PNG, constrain foot collision and f
  assert.equal(backgroundPropHitsFoot(sprite,mask,foot),true);
  assert.equal(backgroundPropHitsFoot(sprite,mask,{...foot,x:145}),false);
  assert.equal(backgroundPropHitsFoot(sprite,mask,{...foot,y:152}),false);
- assert.equal(backgroundPropHitsFoot({...sprite,heightBand:undefined},mask,foot),false);
+ assert.equal(backgroundPropHitsFoot({...sprite,heightBand:undefined},mask,foot),true);
  assert.equal(backgroundPropFadesAtFoot(sprite,mask,{...foot,y:111}),true);
  assert.equal(backgroundPropFadesAtFoot(sprite,mask,{...foot,y:115}),false);
  assert.equal(backgroundPropFadesAtFoot(sprite,mask,{...foot,y:152}),false);
@@ -155,7 +155,17 @@ test('adjacent prop components decide their collisions and fades independently',
  const actorAbove={...actor,y:28};
  assert.equal(first.frontOpacityForActor(actorAbove),.5);
  assert.equal(second.frontOpacityForActor(actorAbove),1);
- assert.equal(createBackgroundPropInteraction({...row,heightBand:undefined},mask),null);
+ const uncropped=createBackgroundPropInteraction({...row,heightBand:undefined},mask);
+ assert.equal(uncropped.depth,null);
+ assert.equal(uncropped.collidesWithActor({...actor,y:23}),true);
+ assert.equal(uncropped.frontOpacityForActor(actorAbove),1);
+ assert.equal(createBackgroundPropInteraction({...row,id:'whole-ground',heightBand:undefined},mask),null);
+ const gap={...mask,alpha:new Uint8Array(400)};
+ gap.alpha[4*20+3]=255;
+ const bare={...row,heightBand:undefined};
+ assert.equal(backgroundPropHitsFoot(bare,gap,{x:23.5,y:24.5,radius:.2}),true);
+ assert.equal(backgroundPropHitsFoot(bare,gap,{x:29.5,y:24.5,radius:.2}),false);
+ assert.deepEqual(backgroundPlacementRenderPlan(set,head).layers[3].fullCollision,[]);
  assert.equal(createBackgroundPropInteraction({...row,visible:false},mask),null);
 });
 
@@ -193,12 +203,12 @@ test('far layers save centered 110% and 120% defaults; both renderers use the sa
  assert.equal(backgroundFarParallaxRect(sky.parallax,sky).width,2816);
  assert.equal(backgroundFarParallaxRect(mountains.parallax,mountains).height,1728);
  assert.equal(backgroundFarParallax({...draft[0],id:'whole-ground'},2560,1440),null);
- for(const [actor,skyShift,farShift] of [[1680,-2,-10],[880,2,10]]){
+ for(const [actor,skyShift,farShift] of [[1680,-.4,-2],[880,.4,2]]){
   assert.equal(backgroundFarParallaxRect(sky.parallax,sky,actor).left,-128+skyShift);
   assert.equal(backgroundFarParallaxRect(mountains.parallax,mountains,actor).left,-256+farShift);
   assert.equal(backgroundFarParallaxRect(sky.parallax,sky,actor).top,-72);
  }
- assert.equal(backgroundFarParallaxRect(sky.parallax,sky,1e5).left,-256);
+ assert.ok(Math.abs(backgroundFarParallaxRect(sky.parallax,sky,1e5).left+153.6)<1e-8);
  assert.equal(saved.assets[0].parallax,undefined);
  Object.assign(saved.assets[0],{x:0,y:0,scale:100});
  Object.assign(saved.assets[1],{x:-400,y:-128,scale:132});

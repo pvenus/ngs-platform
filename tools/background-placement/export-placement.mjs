@@ -4,7 +4,7 @@ import {readFile,mkdir,mkdtemp,rename,rm,lstat,writeFile} from 'node:fs/promises
 import {createHash} from 'node:crypto';
 import {basename,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {backgroundPlacementRenderPlan,backgroundPlacementBundleId,backgroundPropDepthMasks,backgroundPlacementMaxMaskRects,backgroundPlacementMaxPlanBytes} from '../../ngs-local/sites/npcgen/build/background-layer-placement-contract.mjs';
+import {backgroundPlacementRenderPlan,backgroundPlacementBundleId,backgroundPropDepthMasks,backgroundPropOpaqueRects,backgroundPlacementMaxMaskRects,backgroundPlacementMaxPlanBytes} from '../../ngs-local/sites/npcgen/build/background-layer-placement-contract.mjs';
 import {decodeBackgroundPropMask} from '../../ngs-local/sites/npcgen/build/prop-package-contract.mjs';
 const digest=b=>createHash('sha256').update(b).digest('hex');
 async function bounded(path,limit){
@@ -29,18 +29,20 @@ export async function exportPlacement(source,out,revision){
  try{
   const seen=new Set(),masks=new Map();
   for(const item of plan.layers){
-   if(seen.has(item.png)&&(!item.depth||!item.visible||!item.clip))continue;
+   const needsMask=(item.depth||item.fullCollision)&&item.visible&&item.clip;
+   if(seen.has(item.png)&&!needsMask)continue;
    const raw=await bounded(join(sourceDir,item.png),item.bytes);
    if(raw.length!==item.bytes||digest(raw)!==item.sha256||raw.length<24||
       raw.readUInt32BE(16)!==item.imageWidth||raw.readUInt32BE(20)!==item.imageHeight)throw Error('PNG failed source verification: '+item.id);
    if(!seen.has(item.png)){await writeFile(join(staging,item.png),raw,{flag:'wx'});seen.add(item.png);}
-   if(item.depth&&item.visible&&item.clip){
+   if(needsMask){
     let mask=masks.get(item.png);
     if(!mask){mask=await decodeBackgroundPropMask(raw,item.imageWidth,item.imageHeight);masks.set(item.png,mask);}
-    const geometry=backgroundPropDepthMasks(item.depth,mask);
+    const geometry=item.depth?backgroundPropDepthMasks(item.depth,mask):{collisionRects:backgroundPropOpaqueRects(mask,0,mask.height),frontOpaqueRects:[]};
     if(geometry.collisionRects.length>backgroundPlacementMaxMaskRects||geometry.frontOpaqueRects.length>backgroundPlacementMaxMaskRects)
      throw Error('The alpha geometry exceeds the supported complexity: '+item.id);
-    Object.assign(item.depth,geometry);
+    if(item.depth)Object.assign(item.depth,geometry);
+    else item.fullCollision=geometry.collisionRects;
    }
   }
   const output=JSON.stringify(plan)+'\n';

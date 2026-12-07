@@ -135,7 +135,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
     const img=images.get(p.id);
     const perspective=backgroundPropPerspective(p,img.width,img.height);
     if(perspective)views.set(p.id,perspective);
-    if(!p.heightBand)continue;
+    if(!isBackgroundPlacementProp(p.id))continue;
     if(!masks.has(p.id))masks.set(p.id,getMask(images.get(p.id)));
     const component=createBackgroundPropInteraction(p,masks.get(p.id));
     if(component)interactions.set(p.id,component);
@@ -167,7 +167,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  yInput.title='캔버스 중앙이 0, 아래쪽이 +Y';
  const nums=make('div',null,'background-placement-coordinates');nums.append(xLabel,yLabel,scaleLabel);
  const bandBox=make('fieldset',null,'background-placement-coordinates');
- const legend=make('legend','프랍 높이 (PNG 바닥에서 위로, px)'),enable=make('input'),opt=make('label',' 이 프랍에만 적용');
+ const legend=make('legend','프랍 높이 (PNG 바닥에서 위로, px)'),enable=make('input'),opt=make('label',' 이 프랍에만 적용');opt.title='끄면 프랍 전체 실루엣을 충돌 영역으로 사용합니다.';
  enable.type='checkbox';opt.prepend(enable);
  const [startLabel,startInput]=numeric('시작 높이',0,4095,1),[endLabel,endInput]=numeric('끝 높이',1,4096,1);
  const [leftLabel,leftInput]=numeric('충돌 왼쪽(px)',0,4095,1),[rightLabel,rightInput]=numeric('충돌 오른쪽(px)',1,4096,1);
@@ -237,7 +237,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    const image=images.get(p.id);
    if(!image||!p.visible||!p.placed)continue;
    const component=foot&&interactions.get(p.id),row=foot?visualRow(p,foot):p;
-   if(component){
+   if(component?.depth){
     const depth=row===p?component.depth:backgroundPropDepth(row,image.width,image.height);
     drawSlice(image,depth.back);
     if(backgroundPropDrawsInFront(depth,foot.y))front.push({image,component,depth,row});

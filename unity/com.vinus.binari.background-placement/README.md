@@ -83,3 +83,7 @@ those dimensions directly, without any additional zoom. Sky and distant scenery
 move horizontally opposite the actor at different rates, capped by the available
 side overhang. Unity draws the full source so off-camera pixels remain available;
 without an actor reference, both layers keep their saved placement.
+
+A prop with no configured height band blocks movement across its full opaque
+silhouette. Its renderer does not split or fade. A configured band still
+limits physical collision and uses the separate foot-circle fade rule.

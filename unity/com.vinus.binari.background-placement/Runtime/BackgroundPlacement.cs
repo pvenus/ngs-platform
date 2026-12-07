@@ -40,6 +40,7 @@ namespace Vinus.Binari.BackgroundPlacement
         public float left, top, width, height;
         [OptionalField] public PlacementClip clip;
         [OptionalField] public PlacementDepth depth;
+        [OptionalField] public PlacementPixelRect[] fullCollision;
         [OptionalField] public PlacementPerspective perspective;
         [OptionalField] public PlacementParallax parallax;
         public PlacementLayer Slice(string suffix, PlacementClip rectangle) => new PlacementLayer
@@ -92,6 +93,10 @@ namespace Vinus.Binari.BackgroundPlacement
                     throw new InvalidDataException("Invalid NGS far-layer parallax profile.");
                 if (!ValidPerspective(l.perspective))
                     throw new InvalidDataException("Invalid NGS prop perspective profile.");
+                if (l.fullCollision != null && (!IsProp(l.id) || l.depth != null || l.perspective != null || l.parallax != null ||
+                    !Finite(l.left) || !Finite(l.top) || !Finite(l.width) || !Finite(l.height) ||
+                    !(l.width > 0f) || !(l.height > 0f) || !ValidRects(l.fullCollision, l.imageWidth, 0, l.imageHeight)))
+                    throw new InvalidDataException("Invalid whole-prop collision geometry.");
                 if (!ValidClip(l.clip, plan.canvas, l) ||
                     l.depth != null && (!Finite(l.depth.startY) || !Finite(l.depth.endY) || !(l.depth.endY < l.depth.startY) || l.depth.endSourceY < 0 ||
                       l.depth.endSourceY >= l.depth.splitSourceY || l.depth.splitSourceY > l.imageHeight ||
@@ -107,6 +112,7 @@ namespace Vinus.Binari.BackgroundPlacement
             }
             return plan;
         }
+        static bool IsProp(string id) => id == "scene-props" || id == "left-foreground-props" || id == "right-foreground-props";
         static bool Finite(float n) => !float.IsInfinity(n) && !float.IsNaN(n);
         static bool ValidParallax(PlacementLayer layer)
         {
@@ -222,7 +228,12 @@ namespace Vinus.Binari.BackgroundPlacement
                         continue;
                     }
                     if (l.clip == null) continue;
-                    if (l.depth == null) { Make(l, root.transform, baseSortOrder); continue; }
+                    if (l.depth == null)
+                    {
+                        Make(l, root.transform, baseSortOrder);
+                        if (l.fullCollision != null) InstallFullCollision(root.transform, plan.canvas, l, pixelsPerUnit);
+                        continue;
+                    }
                     var prop = new GameObject(l.id);
                     prop.transform.SetParent(root.transform, false);
                     if (l.perspective != null)
@@ -234,14 +245,13 @@ namespace Vinus.Binari.BackgroundPlacement
                                 (plan.canvas.height * .5f - p.pivotY) / pixelsPerUnit),
                             p.span / pixelsPerUnit, p.scales);
                     }
-                    if (l.depth == null) { Make(l, prop.transform, baseSortOrder); continue; }
                     if (l.depth.back != null) Make(l.Slice("-back", l.depth.back), prop.transform, baseSortOrder);
                     SpriteRenderer front = null;
                     if (l.depth.front != null) front = Make(l.Slice("-front", l.depth.front), prop.transform, frontSortOrder);
                     var depth = prop.AddComponent<BackgroundPropDepth>();
                     depth.Configure(front, (plan.canvas.height * .5f - l.depth.startY) / pixelsPerUnit,
                         (plan.canvas.height * .5f - l.depth.endY) / pixelsPerUnit,
-                        LocalRects(l, l.depth.collisionRects), LocalRects(l, l.depth.frontOpaqueRects));
+                        LocalRects(plan.canvas, l, l.depth.collisionRects, pixelsPerUnit), LocalRects(plan.canvas, l, l.depth.frontOpaqueRects, pixelsPerUnit));
 
                 }
                 return root;
@@ -252,26 +262,6 @@ namespace Vinus.Binari.BackgroundPlacement
                 else UnityEngine.Object.DestroyImmediate(root);
                 throw;
             }
-            Rect[] LocalRects(PlacementLayer layer, PlacementPixelRect[] source)
-            {
-                var result = new List<Rect>(source.Length);
-                var scaleX = layer.width / layer.imageWidth;
-                var scaleY = layer.height / layer.imageHeight;
-                foreach (var r in source)
-                {
-                    var left = Mathf.Max(layer.clip.left, layer.left + r.x * scaleX);
-                    var right = Mathf.Min(layer.clip.left + layer.clip.width, layer.left + (r.x + r.width) * scaleX);
-                    var top = Mathf.Max(layer.clip.top, layer.top + r.y * scaleY);
-                    var bottom = Mathf.Min(layer.clip.top + layer.clip.height, layer.top + (r.y + r.height) * scaleY);
-                    if (right <= left || bottom <= top) continue;
-                    result.Add(Rect.MinMaxRect((left - plan.canvas.width * .5f) / pixelsPerUnit,
-                        (plan.canvas.height * .5f - bottom) / pixelsPerUnit,
-                        (right - plan.canvas.width * .5f) / pixelsPerUnit,
-                        (plan.canvas.height * .5f - top) / pixelsPerUnit));
-                }
-                return result.ToArray();
-            }
-
             SpriteRenderer Make(PlacementLayer layer, Transform owner, int sortBase)
             {
                 var sprite = spriteFor(layer);
@@ -290,5 +280,39 @@ namespace Vinus.Binari.BackgroundPlacement
             }
 
         }
+        /// <summary>Install a collision-only silhouette in placement-root coordinates, without affecting its renderer.</summary>
+        public static BackgroundPropDepth InstallFullCollision(Transform root, PlacementCanvas canvas, PlacementLayer layer,
+            float pixelsPerUnit = DefaultPixelsPerUnit)
+        {
+            if (root == null || canvas == null || layer == null || !IsProp(layer.id) || layer.clip == null ||
+                !ValidRects(layer.fullCollision, layer.imageWidth, 0, layer.imageHeight) || !(pixelsPerUnit > 0f))
+                throw new ArgumentException("Invalid whole-prop collision layer.");
+            var obj = new GameObject(layer.id + "-collision");
+            obj.transform.SetParent(root, false);
+            var component = obj.AddComponent<BackgroundPropDepth>();
+            component.Configure(null, 0f, 0f, LocalRects(canvas, layer, layer.fullCollision, pixelsPerUnit), Array.Empty<Rect>());
+            return component;
+        }
+
+        static Rect[] LocalRects(PlacementCanvas canvas, PlacementLayer layer, PlacementPixelRect[] source, float pixelsPerUnit)
+        {
+            var result = new List<Rect>(source.Length);
+            var scaleX = layer.width / layer.imageWidth;
+            var scaleY = layer.height / layer.imageHeight;
+            foreach (var r in source)
+            {
+                var left = Mathf.Max(layer.clip.left, layer.left + r.x * scaleX);
+                var right = Mathf.Min(layer.clip.left + layer.clip.width, layer.left + (r.x + r.width) * scaleX);
+                var top = Mathf.Max(layer.clip.top, layer.top + r.y * scaleY);
+                var bottom = Mathf.Min(layer.clip.top + layer.clip.height, layer.top + (r.y + r.height) * scaleY);
+                if (right <= left || bottom <= top) continue;
+                result.Add(Rect.MinMaxRect((left - canvas.width * .5f) / pixelsPerUnit,
+                    (canvas.height * .5f - bottom) / pixelsPerUnit,
+                    (right - canvas.width * .5f) / pixelsPerUnit,
+                    (canvas.height * .5f - top) / pixelsPerUnit));
+            }
+            return result.ToArray();
+        }
+
     }
 }

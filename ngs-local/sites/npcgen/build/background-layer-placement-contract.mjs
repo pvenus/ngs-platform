@@ -99,7 +99,7 @@ export function backgroundPlacementRenderPlan(set,head){
    const f=files[sortOrder],perspective=backgroundPropPerspective(row,f.width,f.height),parallax=backgroundFarParallax(row,f.width,f.height);
    return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
     bytes:f.bytes,sortOrder,visible:row.visible,...backgroundPlacementRect(row,f.width,f.height),
-    ...(perspective?{perspective}:{}),...(parallax?{parallax}:{}),...(row.heightBand?{depth:backgroundPropDepth(row,f.width,f.height)}:{})};
+    ...(perspective?{perspective}:{}),...(parallax?{parallax}:{}),...(row.heightBand?{depth:backgroundPropDepth(row,f.width,f.height)}:isBackgroundPlacementProp(row.id)?{fullCollision:[]}:{} )};
   })};
 }
 
@@ -129,19 +129,20 @@ function opaqueMaskOverlap(mask,left,top,right,bottom,accept,minAlpha=1){
 }
 function gameplayProp(row,mask){
  return row?.visible&&mask?.alpha?.length===mask.width*mask.height&&
-  validBackgroundPropHeightBand(row.heightBand,mask.height,mask.width)&&row.scale>0;
+  isBackgroundPlacementProp(row.id)&&(!row.heightBand||validBackgroundPropHeightBand(row.heightBand,mask.height,mask.width))&&row.scale>0;
 }
 export function backgroundPropHitsFoot(row,mask,foot){
  if(!gameplayProp(row,mask))return false;
- const scale=row.scale/100, start=mask.height-row.heightBand.start,end=mask.height-row.heightBand.end;
+ const band=row.heightBand;
+ const scale=row.scale/100,start=band?mask.height-band.start:mask.height,end=band?mask.height-band.end:0;
  const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
- return opaqueMaskOverlap(mask,Math.max(row.heightBand.left??0,x-r),Math.max(end,y-r),Math.min(row.heightBand.right??mask.width,x+r),Math.min(start,y+r),(ix,iy)=>{
+ return opaqueMaskOverlap(mask,Math.max(band?.left??0,x-r),Math.max(end,y-r),Math.min(band?.right??mask.width,x+r),Math.min(start,y+r),(ix,iy)=>{
   const dx=Math.max(ix-x,0,x-ix-1),dy=Math.max(Math.max(end,iy)-y,0,y-Math.min(start,iy+1));
   return dx*dx+dy*dy<r*r;
  });
 }
 export function backgroundPropFadesAtFoot(row,mask,foot){
- if(!gameplayProp(row,mask))return false;
+ if(!row?.heightBand||!gameplayProp(row,mask))return false;
  const scale=row.scale/100,start=mask.height-row.heightBand.start,end=mask.height-row.heightBand.end;
  const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
  if(y>=end||!(r>0))return false;
@@ -196,7 +197,7 @@ export const backgroundPlacementMaxMaskRects=24000;
 export const backgroundPlacementMaxPlanBytes=16*1024*1024;
 export function createBackgroundPropInteraction(row,mask){
  if(!gameplayProp(row,mask))return null;
- const prop={...row,heightBand:{...row.heightBand}};
+ const prop={...row,...(row.heightBand?{heightBand:{...row.heightBand}}:{})};
  const depth=backgroundPropDepth(prop,mask.width,mask.height);
  return Object.freeze({
   depth,
@@ -230,13 +231,15 @@ export function backgroundPropPerspectiveRow(profile,row,footY){
 
 // The saved placement already contains the scale. Only horizontal movement
 // is layered on top, capped by the smaller side of the canvas overhang.
+const farMotionFactor=.2;
 const farParallaxRates=Object.freeze({sky:.005,'distant-scenery':.025});
 export function backgroundFarParallax(row,width,height){
  const rate=Object.hasOwn(farParallaxRates,row?.id)?farParallaxRates[row.id]:null;
  if(rate===null||!size(width)||!size(height))return null;
  const r=backgroundPlacementRect(row,width,height);
  return {scale:1,pivotX:r.left+r.width/2,pivotY:r.top+r.height/2,
-  referenceX:backgroundPlacementCanvas.width/2,rate,maxShift:Math.max(0,Math.min(-r.left,r.left+r.width-backgroundPlacementCanvas.width))};
+  referenceX:backgroundPlacementCanvas.width/2,rate:rate*farMotionFactor,
+  maxShift:farMotionFactor*Math.max(0,Math.min(-r.left,r.left+r.width-backgroundPlacementCanvas.width))};
 }
 export function backgroundFarParallaxRect(profile,rect,actorX=profile?.referenceX){
  if(!profile)return rect;
