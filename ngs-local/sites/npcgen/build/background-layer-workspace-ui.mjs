@@ -43,16 +43,31 @@ const queue=(submit,requestType)=>{let last,key;return async payload=>{
 };};
 const normalizedNote=value=>value?.trim().replace(/\s+/gu,' ')??'';
 const titleWithSuffix=(title,suffix)=>[...title].slice(0,105-[...suffix].length).join('')+suffix;
-export function backgroundLayerRequestForm(owner,{projectId,submit,signal,notice}){
- let title,scene;
+export function backgroundLayerRequestForm(owner,{projectId,submit,signal,notice,sources=[]}){
+ let title,scene,source,viewpoint;
+ const pins=new Map(sources.filter(isSplitSixSource).map(row=>[row.id,ownLayerPin(row)]));
  const inputs={};
  return requestForm(owner,{caption:'배경 레이어 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:schema,projectId,title:title?.value?.trim()??'',scene:normalizedNote(scene?.value),
-   layers:stagedDepthRoles.map(role=>({id:role,role,direction:normalizedNote(inputs[role]?.value)||depthDefaults[role]}))}),
-  body(form){
+   layers:stagedDepthRoles.map(role=>({id:role,role,direction:normalizedNote(inputs[role]?.value)||depthDefaults[role]})),
+   ...(source?.value?{sceneReference:{...pins.get(source.value),viewpoint:normalizedNote(viewpoint?.value)}}:{})}),
+  body(form,changed,modalSignal){
    title=make('input');title.maxLength=105;title.required=true;
    scene=make('textarea');scene.maxLength=1400;scene.rows=4;scene.required=true;
-   form.append(make('p','첫 원본 → 원경 → 근경 → 중경을 생성합니다.','meta'),field('이름',title),field('장면 요청 사항',scene));
+   source=make('select');
+   const empty=make('option','참조 없음 (동선의 첫 장면)');empty.value='';source.append(empty);
+   for(const row of sources){
+    if(!pins.has(row.id))continue;
+    const option=make('option',row.title);option.value=row.id;source.append(option);
+   }
+   viewpoint=make('textarea');viewpoint.rows=2;viewpoint.maxLength=650;
+   viewpoint.placeholder='예: 대문 안으로 들어서서, 대문 위치에서 폐가를 바라본다.';
+   const viewpointField=field('참조 지점과 바라보는 방향',viewpoint);
+   const toggle=()=>{viewpoint.required=Boolean(source.value);viewpoint.disabled=!source.value;viewpointField.hidden=!source.value;};
+   source.addEventListener('change',()=>{toggle();changed();},{signal:modalSignal});toggle();
+   scene.placeholder='이번 화면의 길 방향, 배치, 카메라 구도와 의도를 적어 주세요.';
+   form.append(make('p','새 장면을 먼저 만든 뒤 원경 → 근경 → 중경을 생성합니다.','meta'),field('이름',title),
+    field('이어지는 배경 레이어 (선택)',source),viewpointField,field('장면 요청 사항',scene));
    for(const role of stagedDepthRoles){
     const input=make('textarea');input.rows=2;input.maxLength=650;input.placeholder=depthDefaults[role];
     inputs[role]=input;form.append(field(roleLabel[role]+' 요청 사항',input));
@@ -184,7 +199,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   if(!canDelete(candidate))throw Error('BACKGROUND_LAYER_DELETE_TARGET_CHANGED');
   return deleteItem(candidate);
  };
- const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice});},signal);
+ const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice,sources:backgroundLayerPanelRows(rows)});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,modalOwner:detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',

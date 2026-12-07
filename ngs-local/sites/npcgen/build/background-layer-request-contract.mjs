@@ -67,6 +67,10 @@ export const validLayerPin=p=>p&&Object.keys(p).length===3&&id(p.bundleId)&&
 const schema=backgroundLayerCreateSchema,editSchema=backgroundLayerUpdateSchema;
 export const id=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v);
 export const text=(v,n)=>typeof v==='string'&&v===v.trim()&&v.isWellFormed()&&[...v].length>=1&&[...v].length<=n&&!/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(v);
+export function validSceneReference(v){
+ return v&&Object.keys(v).length===4&&text(v.viewpoint,650)&&
+  validLayerPin({bundleId:v.bundleId,officialRequestId:v.officialRequestId,sha256:v.sha256});
+}
 export function validLayerRequest(v){
  if(v?.depthGroup===detailEightResultGroup)return false; // Published layout, not a client-selectable workflow.
  const creating=v?.schemaVersion===schema;
@@ -75,6 +79,10 @@ export function validLayerRequest(v){
  const keys=creating?['schemaVersion','projectId','title','scene','layers']:[
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
  if(grouped)keys.push('depthGroup','reference');
+ if(Object.hasOwn(v??{},'sceneReference')){
+  if(!creating||grouped||!isStagedDepthRequest(v)||!validSceneReference(v.sceneReference))return false;
+  keys.push('sceneReference');
+ }
  if(Object.hasOwn(v??{},'aspectRatio')){if(split||!grouped||!layerAspectRatios.includes(v.aspectRatio))return false;keys.push('aspectRatio');}
  if(!v||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k))||v.projectId!=='binari'||
    (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||

@@ -104,6 +104,12 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal(queued.length,4);
  assert.deepEqual(queued[2].payload,split);
  assert.deepEqual(queued[3].payload,regen);
+ const continuation={...staged,scene:'뜰 중앙에 굿터를 두고 집을 화면 뒤에 배치',sceneReference:{...originalPin,viewpoint:'대문 안쪽에서 집을 바라봄'}};
+ assert.equal((await post('background.layer.workflow',{...continuation,sceneReference:{...continuation.sceneReference,viewpoint:''}})).status,400);
+ assert.equal((await post('background.layer.workflow',{...continuation,sceneReference:{...continuation.sceneReference,sha256:'f'.repeat(64)}})).status,409);
+ assert.equal((await post('background.layer.workflow',continuation)).status,202);
+ assert.deepEqual(queued[4].payload,continuation);
+
 });
 
 test('only exact PDS readiness opens the deployed Local layer actions',async()=>{
@@ -366,11 +372,11 @@ test('workspace serves verified normal comparison pixels retained by a vision se
  assert.deepEqual(await read(raw),{mime:'image/png',bytes:raw});
  await assert.rejects(read(Buffer.alloc(80,21)));
 });
-test('fresh creation exposes no legacy composition or reference selector',()=>{
+test('fresh creation exposes route reference without legacy depth options',()=>{
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
  const form=ui.slice(ui.indexOf('function backgroundLayerRequestForm'),ui.indexOf('const detailedDirections='));
  assert.doesNotMatch(form,/field\('구성'|같은 구도 원본|picker/);
- assert.match(form,/첫 원본 → 원경 → 근경 → 중경/);
+ assert.match(form,/새 장면을 먼저 만든 뒤 원경 → 근경 → 중경/);
  assert.match(form,/stagedDepthRoles/);
  assert.doesNotMatch(form,/legacyGroup|editType/);
  assert.match(form,/field\('장면 요청 사항',scene\)/);
@@ -395,16 +401,18 @@ test('formal popup sends only far, near and middle through Local relay',async t=
  t.after(()=>{globalThis.document=previous;});
  const notice=new Element('p'),owner=new Element('section'),submitted=[];
  const queueId='ngs.local.00000000-0000-4000-8000-000000000001';
- const modal=backgroundLayerRequestForm(owner,{projectId:'binari',notice,
+ const open=()=>backgroundLayerRequestForm(owner,{projectId:'binari',notice,
+  sources:[{...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId}],
   signal:new AbortController().signal,submit:async packet=>{
    submitted.push(packet);return new Response(JSON.stringify({queueId,status:'queued'}),{status:202});
   }});
- const form=modal.children.find(n=>n.tag==='form');
- const labels=new Map(form.children.flatMap(n=>n.tag==='div'?n.children:[n])
+ const form=open().children.find(n=>n.tag==='form');
+ const readLabels=form=>new Map(form.children.flatMap(n=>n.tag==='div'?n.children:[n])
   .filter(n=>n.tag==='label').map(n=>[n.textContent,n.children[0]]));
+ const labels=readLabels(form);
  const send=form.children.at(-1).children.at(-1);
  const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','원경 요청 사항':'','근경 요청 사항':'','중경 요청 사항':'길을 넓게 잇기'};
- assert.deepEqual([...labels.keys()],Object.keys(values));
+ assert.deepEqual([...labels.keys()],['이름','이어지는 배경 레이어 (선택)','참조 지점과 바라보는 방향','장면 요청 사항','원경 요청 사항','근경 요청 사항','중경 요청 사항']);
  labels.get('이름').value=values['이름'];
  form.events.get('input')();assert.equal(send.disabled,true);
  for(const [key,value] of Object.entries(values))labels.get(key).value=value;
@@ -433,6 +441,24 @@ test('formal popup sends only far, near and middle through Local relay',async t=
   }});
  assert.equal((await relay.pollOnce()).acknowledged,1);
  assert.deepEqual(forwarded,[payload]);
+ assert.equal(Object.hasOwn(payload,'sceneReference'),false);
+ const followForm=open().children.find(n=>n.tag==='form'),follow=readLabels(followForm);
+ const followSend=followForm.children.at(-1).children.at(-1);
+ for(const [key,value] of Object.entries(values))follow.get(key).value=value;
+ const selector=follow.get('이어지는 배경 레이어 (선택)'),view=follow.get('참조 지점과 바라보는 방향');
+ selector.value=originalPin.bundleId;
+ selector.events.get('change')();assert.equal(view.required,true);assert.equal(view.disabled,false);
+ followForm.events.get('input')();assert.equal(followSend.disabled,true);
+ view.value='대문 안에서 집을 바라봄';
+ followForm.events.get('input')();assert.equal(followSend.disabled,false);
+ await followForm.events.get('submit')({preventDefault(){}});
+ const continuation=submitted[1].payload;
+ assert.deepEqual(continuation.sceneReference,{...originalPin,viewpoint:view.value});
+ assert.equal(continuation.scene,values['장면 요청 사항']);
+ assert.equal(Object.hasOwn(continuation,'reference'),false);
+ row.payload=continuation;
+ assert.equal((await relay.pollOnce()).acknowledged,1);
+ assert.deepEqual(forwarded[1],continuation);
 });
 
 test('fresh result has three tabs and only the corresponding planes are composited',async t=>{

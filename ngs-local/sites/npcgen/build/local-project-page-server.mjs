@@ -492,10 +492,10 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      if(!caps.createEnabled)throw failure('BACKGROUND_LAYER_WORKFLOW_UNAVAILABLE',404);
      if(group===detailDepthGroup&&caps.detailSplitEnabled!==true)throw failure('BACKGROUND_LAYER_DETAIL_SPLIT_UNAVAILABLE',404);
      if(group===regenerationGroup&&caps.regenerateEnabled!==true)throw failure('BACKGROUND_LAYER_REGENERATION_UNAVAILABLE',404);
-     if(payload.reference){
+     if(payload.reference||payload.sceneReference){
       const current=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:payload.projectId}),
        openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
-      const wanted=payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId),known=ownLayerPin(source);
+      const wanted=payload.sceneReference??payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId),known=ownLayerPin(source);
       if(!isSplitSixSource(source)||!known||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
        throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
      }
