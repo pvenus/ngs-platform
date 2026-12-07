@@ -2,7 +2,7 @@ import {fileUpdateType,fileUpdateSchema,spriteUpdateRoot,validFileUpdate,spriteR
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest,validNpcSpriteFrameGeometry,validNpcSpriteSourceSize} from './npc-spritesheet-contract.mjs';
+import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteV2vPortrait,npcSpriteV2vItem,npcSpriteDirections,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest,validNpcSpriteFrameGeometry,validNpcSpriteSourceSize} from './npc-spritesheet-contract.mjs';
 
 const labels={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
 const grid=['nw','n','ne','w',null,'e','sw','s','se'];
@@ -28,12 +28,23 @@ export function spritePortraitChoices(data){
  return (data.eightWayReferences??[]).filter(row=>typeof row.id==='string'&&npcSpritePortrait.test(row.id)&&available.get(row.id)?.size===6);
 }
 
+export function spriteV2vChoices(data){
+ return (data?.animationCatalog??[]).filter(row=>typeof row?.id==='string'&&npcSpriteV2vItem.test(row.id)&&
+  typeof row.name==='string'&&row.name.trim().endsWith('· 축소')&&row.directionCount===npcSpriteDirections.length&&
+  row.frameSets?.some(set=>new Set(set.directions?.filter(d=>d.frames?.length>=16&&d.frames.every(f=>f.rawUrl)).map(d=>d.direction)).size===npcSpriteDirections.length&&
+   npcSpriteDirections.every(dir=>set.directions.some(d=>d.direction===dir&&d.frames?.length>=16&&d.frames.every(f=>f.rawUrl)))));
+}
+export function spriteV2vPortraitChoices(data){
+ return (data?.eightWayReferences??[]).filter(v=>typeof v?.id==='string'&&npcSpriteV2vPortrait.test(v.id))
+  .sort((a,b)=>Number(b.id==='standard-representative')-Number(a.id==='standard-representative'));
+}
+
 export function npcSpriteRosterRows(data){
  return (data?.spriteAnimations??[]).filter(row=>typeof row.id==='string'&&npcSpriteId.test(row.id)&&
   typeof row.name==='string'&&row.name.trim()&&Array.isArray(row.variants)&&Array.isArray(row.directions)).flatMap(row=>
    npcSpriteVariants.filter(variant=>row.variants.includes(variant)).map(variant=>{
     const directions=row.directions.filter(d=>d?.artifacts?.[variant]).map(d=>({direction:d.direction,sheet:d.artifacts[variant]}));
-    return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+variantLabels[variant],directions};
+    return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+(row.v2vItemId?'V2V · 4배':variantLabels[variant]),directions};
    }).filter(entry=>entry.directions.length));
 }
 
@@ -75,7 +86,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   heading.append(node('h4','npc-media-heading',row.title));
   const compass=node('div','npc-portrait-compass npc-spritesheet-compass');
   compass.setAttribute('role','group');compass.setAttribute('aria-label','8방향 SpriteSheet');
-  const notes=node('details','npc-i2v-metadata');notes.append(node('summary','','동작 요청 사항'),node('p','npc-i2v-prompt',row.motionPrompt));
+  const notes=node('details','npc-i2v-metadata');notes.append(node('summary','','동작 요청 사항'),node('p','npc-i2v-prompt',row.motionPrompt??(row.v2vItemId?'V2V 프레임과 기준 포트레이트로 생성':'요청 사항 없음')));
   owner.replaceChildren(heading,node('p','meta',row.portraitLabel+' · '+row.directions.length+'/8 방향 게시'),compass,notes);
   compass.replaceChildren(...grid.map(direction=>{
     if(!direction)return node('div','npc-spritesheet-compass-center');
@@ -328,22 +339,48 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
  }
  function openRequest(){
   if(dialog)return;
-  const sources=spritePortraitChoices(availableData);
+  const portraits=spritePortraitChoices(availableData),v2vPortraits=spriteV2vPortraitChoices(availableData),
+   animations=spriteV2vChoices(availableData);
   const modal=dialog=node('dialog','npc-one-stop-dialog');modal.setAttribute('aria-label','SpriteSheet 신규 생성');
   const form=node('form'),name=node('input'),portrait=node('select'),prompt=node('textarea');
+  const mode=node('select'),v2v=node('select');
+  for(const [value,label] of [['portrait','포트레이트 + 동작 요청'],['v2v','기존 V2V 선택']]){
+   const o=node('option','',label);o.value=value;mode.append(o);
+  }
+  if(!animations.length){const o=node('option','','완료된 8방향 축소 V2V가 없습니다.');o.value='';v2v.append(o);}
+  for(const item of animations){const o=node('option','',item.name);o.value=item.id;v2v.append(o);}
   const quarter=node('input'),pixel=node('input');for(const input of [quarter,pixel]){input.type='checkbox';input.checked=true;}
   name.required=true;name.maxLength=90;portrait.required=true;prompt.required=true;prompt.maxLength=1000;prompt.rows=6;
-  if(!sources.length){const empty=node('option','','완료된 방향 포트레이트가 없습니다.');empty.value='';portrait.append(empty);}
-  for(const row of sources){const o=node('option','',row.name);o.value=row.id;portrait.append(o);}
   const field=(label,control)=>{const el=node('label','npc-one-stop-field');el.append(node('span','',label),control);return el;};
   const results=node('fieldset');results.append(node('legend','','결과 형식'),field('축소',quarter),field('픽셀',pixel));
   const note=node('p','meta');note.setAttribute('role','status');
   const promptLimit=node('p','meta','동작 요청은 최대 2,000바이트까지 입력할 수 있어요.');
-  const cancel=button('','닫기'),send=node('button','','생성 요청');send.type='submit';send.disabled=!sources.length;
+  const portraitField=field('방향 포트레이트',portrait),promptField=field('동작 요청 사항',prompt),v2vField=field('V2V 애니메이션',v2v);
+  const info=node('p','meta');
+  const cancel=button('','닫기'),send=node('button','','생성 요청');send.type='submit';
   const intake=createNpcOneStopIntake(submit,{requestType:npcSpriteType});let sending=false;
   cancel.addEventListener('click',()=>modal.close());
   modal.addEventListener('cancel',event=>{if(sending)event.preventDefault();});
-  function sync(){send.disabled=sending||!sources.length||(!quarter.checked&&!pixel.checked);}
+  function sync(){
+   const fromV2v=mode.value==='v2v';
+   send.disabled=sending||!portrait.value||(fromV2v?!v2v.value:(!quarter.checked&&!pixel.checked));
+  }
+  function changeMode(){
+   const fromV2v=mode.value==='v2v',sources=fromV2v?v2vPortraits:portraits;
+   const options=sources.map(row=>{const o=node('option','',row.name);o.value=row.id;return o;});
+   if(!options.length){const o=node('option','',fromV2v?'게시된 기준 포트레이트가 없습니다.':'완료된 방향 포트레이트가 없습니다.');o.value='';options.push(o);}
+   portrait.replaceChildren(...options);
+   portraitField.firstElementChild.textContent=fromV2v?'기준 포트레이트 원본':'방향 포트레이트';
+   v2vField.hidden=!fromV2v;v2v.disabled=!fromV2v;v2v.required=fromV2v;
+   promptField.hidden=fromV2v;prompt.disabled=fromV2v;prompt.required=!fromV2v;
+   results.hidden=fromV2v;promptLimit.hidden=fromV2v;
+   info.textContent=fromV2v?'첫·마지막 포함 16프레임을 4×4로 구성합니다. 8방향별 시트 생성 후 기본 4배 업스케일합니다.':'방향당 16프레임 · 4열×4행 · 한 요청으로 8방향 생성';
+   if(fromV2v&&!name.value.trim())name.value=animations.find(x=>x.id===v2v.value)?.name.replace(/\s*·\s*축소$/u,'')??'';
+   sync();
+  }
+  mode.addEventListener('change',changeMode);
+  v2v.addEventListener('change',()=>{name.value=animations.find(x=>x.id===v2v.value)?.name.replace(/\s*·\s*축소$/u,'')??'';sync();});
+  portrait.addEventListener('change',sync);
   quarter.addEventListener('change',sync);pixel.addEventListener('change',sync);
   prompt.addEventListener('input',()=>{
    const n=new TextEncoder().encode(prompt.value.trim()).length;
@@ -352,23 +389,24 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   });
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(sending||send.disabled)return;
+   const fromV2v=mode.value==='v2v';
    const values={schemaVersion:npcSpriteSchema,projectId:data.projectId,npcId:data.npc.id,name:name.value.trim(),portraitName:portrait.value,
-    variants:npcSpriteVariants.filter((_,i)=>[quarter,pixel][i].checked),motionPrompt:prompt.value.trim()};
+    ...(fromV2v?{v2vItemId:v2v.value}:{variants:npcSpriteVariants.filter((_,i)=>[quarter,pixel][i].checked),motionPrompt:prompt.value.trim()})};
    if(!validNpcSpriteRequest(values)){note.textContent='이름, 포트레이트, 결과 형식 및 동작 요청 사항을 확인하세요.';return;}
    sending=true;send.disabled=true;cancel.disabled=true;
    try{
     const result=await intake.send(()=>values);
-    if(result){status.textContent='SpriteSheet 생성 요청을 접수했습니다. 8방향이 차례로 게시됩니다.';modal.close();return;}
+    if(result){status.textContent='SpriteSheet 생성 요청을 접수했습니다. 8방향 결과가 준비되는 대로 게시됩니다.';modal.close();return;}
    }catch(error){note.textContent=error.definitive?'요청 입력을 다시 확인하세요.':'접수 여부를 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.';}
    finally{
     sending=false;cancel.disabled=false;
-    for(const control of [name,portrait,prompt,quarter,pixel])control.disabled=intake.waitingConfirmation;
+    for(const control of [name,portrait,mode,v2v,prompt,quarter,pixel])control.disabled=intake.waitingConfirmation||(fromV2v&&control===prompt)||(!fromV2v&&control===v2v);
     sync();
    }
   });
   const actions=node('div','npc-one-stop-actions');actions.append(cancel,send);
-  form.append(field('이름',name),field('방향 포트레이트',portrait),results,field('동작 요청 사항',prompt),
-   promptLimit,node('p','meta','방향당 16프레임 · 4열×4행 · 생성된 프레임 크기 유지'),node('p','meta','원본 방향 포트레이트 6종이 확인된 전투·대기·사용자 포트레이트만 선택할 수 있어요. 한 번의 요청으로 8방향을 차례로 생성합니다.'),note,actions);
+  form.append(field('생성 방식',mode),v2vField,field('이름',name),portraitField,results,promptField,promptLimit,info,note,actions);
+  changeMode();
   modal.append(node('h3','','SpriteSheet 신규 생성'),form);panel.append(modal);
   modal.addEventListener('close',()=>{dialog=null;modal.remove();if(create?.isConnected)create.focus();},{once:true});
   modal.showModal();name.focus();

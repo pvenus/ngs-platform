@@ -1,3 +1,4 @@
+import {validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
 import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,backgroundLayerUpdateSchema,isDetailSectionReplacement,validLayerRequest,isFreshLayerPipeline,isStagedDepthRequest,isGroundPropRequest,splitSpec,sharedFarGroup,visionGroup,regenerationGroup,detailDepthGroup,detailPropSheetGroup,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
@@ -155,6 +156,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
+      (row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload))||
       (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
       (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||
       (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||

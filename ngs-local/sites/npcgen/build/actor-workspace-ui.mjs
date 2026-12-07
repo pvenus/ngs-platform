@@ -36,7 +36,7 @@ export function actorAnimationChoices(data){
   for(const d of set.directions??[])add(d,set.presetId+' · '+set.posePreset);
  for(const row of data?.spriteAnimations??[])
   for(const d of row.directions??[])for(const [variant,a] of Object.entries(d.artifacts??{}))
-   if(Array.isArray(a.frames)&&a.frames.length===a.frameCount&&validNpcSpriteFrameGeometry(a))add({...a,direction:d.direction,fps:d.fps??row.fps,frameFolders:a.frameFolders},row.name+' · '+(variant==='quarter'?'축소':'픽셀'),'spritesheet');
+   if(Array.isArray(a.frames)&&a.frames.length===a.frameCount&&validNpcSpriteFrameGeometry(a))add({...a,direction:d.direction,fps:d.fps??row.fps,frameFolders:a.frameFolders},row.name+' · '+(row.v2vItemId?'V2V · 4배':variant==='quarter'?'축소':'픽셀'),'spritesheet');
  for(const row of data?.i2vAnimations??[]){
   if(typeof row.name!=='string'||typeof row.url!=='string'||!row.url||!validId(row.id))continue;
   const key='i2v:'+row.id;
