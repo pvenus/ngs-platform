@@ -49,8 +49,10 @@ function validLocalBackgroundLayerRelay(local,requestType,payload){
  if(group===detailDepthGroup)return create&&payload.layers.length===7&&
   payload.layers[2]?.id==='middle-path'&&payload.layers[3]?.id==='middle-background'&&payload.layers[4]?.id==='middle-props'&&
   !Object.hasOwn(payload,'aspectRatio');
- if(group===detailPropSheetGroup)return create;
- if(group===regenerationGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
+ // These two create-only flows use the current shared request contract to
+ // validate the exact ordered IDs, including whole-ground variation slots
+ // and the independently rendered sky, scenery and atlas.
+ if(group===detailPropSheetGroup||group===regenerationGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
  if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
  return Boolean(splitSpec(group)||payload.aspectRatio);
 }
