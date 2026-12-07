@@ -1,4 +1,4 @@
-import {hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
+import {groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
 const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
@@ -34,6 +34,7 @@ function validPlacement(asset,set){
 }
 function matchingSplit(s){
  const spec=splitSpec(s.depthGroup),skips=s.skippedLayers;
+ if(skips!==undefined&&groundPropPublishedSpec(s)?.length===2)return true;
  if(skips===undefined)return !spec||hasOrderedLayerMembers(s.layers,spec);
  if(s.depthGroup!=='detail-eight'||!spec||!skips||typeof skips!=='object'||Array.isArray(skips))return false;
  const ids=Object.keys(skips);

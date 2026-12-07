@@ -109,6 +109,12 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('background.layer.workflow',{...continuation,sceneReference:{...continuation.sceneReference,sha256:'f'.repeat(64)}})).status,409);
  assert.equal((await post('background.layer.workflow',continuation)).status,202);
  assert.deepEqual(queued[4].payload,continuation);
+ const {groundPropSlots}=await import('../build/background-layer-request-contract.mjs');
+ const whole={...continuation,layers:groundPropSlots.map(({id,role})=>({id,role,direction:'원본 톤 유지'}))};
+ const {sceneReference,...missingReference}=whole;
+ assert.equal((await post('background.layer.workflow',missingReference)).status,400);
+ assert.equal((await post('background.layer.workflow',whole)).status,202);
+ assert.deepEqual(queued[5].payload,whole);
 
 });
 
@@ -412,7 +418,7 @@ test('formal popup sends only far, near and middle through Local relay',async t=
  const labels=readLabels(form);
  const send=form.children.at(-1).children.at(-1);
  const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','원경 요청 사항':'','근경 요청 사항':'','중경 요청 사항':'길을 넓게 잇기'};
- assert.deepEqual([...labels.keys()],['이름','이어지는 배경 레이어 (선택)','참조 지점과 바라보는 방향','장면 요청 사항','원경 요청 사항','근경 요청 사항','중경 요청 사항']);
+ assert.deepEqual([...labels.keys()],['이름','분리 방식','이어지는 배경 레이어 (선택)','참조 지점과 바라보는 방향','장면 요청 사항','원경 요청 사항','근경 요청 사항','중경 요청 사항','통바닥 요청 사항','전체 프랍 요청 사항']);
  labels.get('이름').value=values['이름'];
  form.events.get('input')();assert.equal(send.disabled,true);
  for(const [key,value] of Object.entries(values))labels.get(key).value=value;
@@ -459,6 +465,20 @@ test('formal popup sends only far, near and middle through Local relay',async t=
  row.payload=continuation;
  assert.equal((await relay.pollOnce()).acknowledged,1);
  assert.deepEqual(forwarded[1],continuation);
+ const wholeForm=open().children.find(n=>n.tag==='form'),whole=readLabels(wholeForm);
+ for(const [key,value] of Object.entries(values))whole.get(key).value=value;
+ const mode=whole.get('분리 방식'); mode.value='ground-props'; mode.events.get('change')();
+ const wholeSource=whole.get('이어지는 배경 레이어 (선택)');
+ assert.equal(wholeSource.required,true); assert.equal(whole.get('중경 요청 사항').disabled,true);
+ wholeSource.value=originalPin.bundleId;wholeSource.events.get('change')();
+ whole.get('참조 지점과 바라보는 방향').value=continuation.sceneReference.viewpoint;
+ whole.get('통바닥 요청 사항').value='좌우를 모두 잇는다';
+ wholeForm.events.get('input')();
+ await wholeForm.events.get('submit')({preventDefault(){}});
+ const plates=submitted[2].payload;
+ assert.deepEqual(plates.layers.map(x=>x.id),['far','whole-ground','whole-props']);
+ assert.equal(plates.layers[1].direction,'좌우를 모두 잇는다');
+ assert.deepEqual(plates.sceneReference,continuation.sceneReference);
 });
 
 test('fresh result has three tabs and only the corresponding planes are composited',async t=>{

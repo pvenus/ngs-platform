@@ -3,6 +3,15 @@ export const backgroundLayerUpdateType='background.layer.update', backgroundLaye
 export const backgroundLayerTypes=Object.freeze([backgroundLayerCreateType,backgroundLayerUpdateType]);
 export const layerAspectRatios=Object.freeze(['2:1','3:1','4:1']);
 export const stagedDepthRoles=Object.freeze(['far','near','middle']);
+export const groundPropSlots=Object.freeze([
+ {id:'far',role:'far',label:'원경'},
+ {id:'whole-ground',role:'middle',label:'통바닥'},
+ {id:'whole-props',role:'near',label:'전체 프랍'},
+].map(Object.freeze));
+export const isGroundPropRequest=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&hasOrderedLayerMembers(v.layers,groundPropSlots));
+export const groundPropPublishedSpec=v=>v?.depthGroup||v?.decomposition||v?.aspectRatio?null:
+ (hasOrderedLayerMembers(v?.layers,groundPropSlots)&&!v.skippedLayers?groundPropSlots:
+  v?.skippedLayers?.['whole-props']==='no_props'&&Object.keys(v.skippedLayers).length===1&&hasOrderedLayerMembers(v.layers,groundPropSlots.slice(0,2))?groundPropSlots.slice(0,2):null);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
 export const detailDepthGroup='detail-middle-three';
 const legacyDetailDepthGroup='detail-three';
@@ -79,8 +88,9 @@ export function validLayerRequest(v){
  const keys=creating?['schemaVersion','projectId','title','scene','layers']:[
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
  if(grouped)keys.push('depthGroup','reference');
+ if(isGroundPropRequest(v)&&!Object.hasOwn(v,'sceneReference'))return false;
  if(Object.hasOwn(v??{},'sceneReference')){
-  if(!creating||grouped||!isStagedDepthRequest(v)||!validSceneReference(v.sceneReference))return false;
+  if(!creating||grouped||!(isStagedDepthRequest(v)||isGroundPropRequest(v))||!validSceneReference(v.sceneReference))return false;
   keys.push('sceneReference');
  }
  if(Object.hasOwn(v??{},'aspectRatio')){if(split||!grouped||!layerAspectRatios.includes(v.aspectRatio))return false;keys.push('aspectRatio');}
@@ -88,7 +98,7 @@ export function validLayerRequest(v){
    (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||
    !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!(['far','near'].includes(v.depthGroup)||split)||!validLayerPin(v.reference)||
    v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length&&!(creating&&isFreshLayerPipeline(v)))return false;
- if(creating&&(isFreshLayerPipeline(v)||isStagedDepthRequest(v)))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
+ if(creating&&(isFreshLayerPipeline(v)||isStagedDepthRequest(v)||isGroundPropRequest(v)))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(split)return creating&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(grouped)return v.layers.every((l,i)=>l&&Object.keys(l).length===3&&
   l.id===v.depthGroup+'-0'+(i+1)&&l.role===groupedLayerRole(v.depthGroup,i)&&text(l.direction,650));

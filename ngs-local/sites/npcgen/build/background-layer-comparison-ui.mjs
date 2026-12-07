@@ -1,8 +1,8 @@
-import {detailDepthGroup,detailEightResultGroup,isSplitSixSource,fixedLayerRoles,hasOrderedLayerMembers,splitSpec,sharedFarLayers,freshFinalLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
+import {detailDepthGroup,detailEightResultGroup,isSplitSixSource,fixedLayerRoles,groundPropPublishedSpec,groundPropSlots,hasOrderedLayerMembers,splitSpec,sharedFarLayers,freshFinalLayers,finalLayerLabel} from './background-layer-request-contract.mjs';
 // Full QHD composition; native far plates carry their own source dimensions and layout.
 export function paintedLayerComparison(set){
  const width=2560,height=1440, split=set?.previewAssets?[freshFinalLayers,sharedFarLayers].find(spec=>hasOrderedLayerMembers(set.layers,spec)):splitSpec(set?.depthGroup);
- const roles=split?.filter(l=>!Object.hasOwn(set.skippedLayers??{},l.id))??fixedLayerRoles.map(role=>({id:role,role}));
+ const roles=groundPropPublishedSpec(set)??split?.filter(l=>!Object.hasOwn(set.skippedLayers??{},l.id))??fixedLayerRoles.map(role=>({id:role,role}));
  if(set?.decomposition||!split&&set?.depthGroup||set?.aspectRatio||set?.assets?.length!==roles.length+1||
     set.assets[0]?.role!=='original'||!hasOrderedLayerMembers(set.layers,roles)||
     !hasOrderedLayerMembers(set.assets.slice(1),roles))return null;
@@ -31,10 +31,10 @@ function drawNativeFar(ctx,canvas,image,part){
   }
  }else ctx.drawImage(image,x,y,w,h);
 }
-const depthLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
+const depthLabel={...Object.fromEntries(groundPropSlots.map(x=>[x.id,x.label])),far:'원경',middle:'중경',near:'근경',occluder:'가림'};
 // Compare the published reference and the depth plates on the same canvas, at once.
 export function baseDepthAssets(set){
- const spec=fixedLayerRoles.map(role=>({id:role,role}));
+ const spec=groundPropPublishedSpec(set)??fixedLayerRoles.map(role=>({id:role,role}));
  return [set?.previewAssets,set?.assets?.slice(1)].find(assets=>hasOrderedLayerMembers(assets,spec))??null;
 }
 export function appendBackgroundImageReview({owner,set,assetUrl,signal,includeOriginal=true}){
@@ -55,7 +55,8 @@ export function appendBackgroundImageReview({owner,set,assetUrl,signal,includeOr
   const checks=plates.map(({id})=>{const label=create('label'),input=create('input');
    input.type='checkbox';input.checked=true;label.append(input,create('span',depthLabel[id]));toggles.append(label);
    input.addEventListener('change',redraw,{signal});return input;});
-  section.append(create('h4','3단 레이어 합성본'),toggles,stage,status);
+  section.append(create('h4',groundPropPublishedSpec(set)?'원경·통바닥·프랍 합성본':'3단 레이어 합성본'),toggles,stage,status);
+  if(set.skippedLayers?.['whole-props']==='no_props')section.append(create('p','전체 프랍 · 정상 패스 (원본에 분리 대상 없음)'));
   void Promise.all(plates.map((asset,i)=>new Promise((resolve,reject)=>{
    const img=create('img');
    img.onload=()=>{if(img.naturalWidth!==canvas.width||img.naturalHeight!==canvas.height)return reject(Error('BACKGROUND_LAYER_DIMENSIONS_MISMATCH'));images[i]=img;resolve();};
