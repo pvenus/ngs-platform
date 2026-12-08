@@ -1,4 +1,4 @@
-import {mapStartPath,mapStartSchema,mapStartExpected,validMapStartContent} from './map-start-contract.mjs';
+import {mapStartPath,mapStartSchema,mapStartExpected,validMapStartContent,mapPortalSchema,validMapPortalContent} from './map-start-contract.mjs';
 import {projectMapLayerSnapshot} from './map-layer-source.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 
@@ -8,12 +8,18 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 
 export async function mapStartRead({query,openProject,authorize}){
- const keys=[...query.keys()],asset=query.get('image');
+ const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals');
  if(query.get('projectId')!=='binari'||new Set(keys).size!==keys.length||
-  keys.some(k=>!['projectId','image'].includes(k))||asset!==null&&!sha(asset))throw fail(400,'MAP_START_QUERY_INVALID');
+  keys.some(k=>!['projectId','image','portals'].includes(k))||asset!==null&&!sha(asset)||portals!==null&&(portals!=='1'||asset!==null))throw fail(400,'MAP_START_QUERY_INVALID');
  await authorize('binari');
  const project=await openProject('binari');
  if(!project)throw replicaUnavailable();
+ if(portals!==null){
+  const state=await readReplicaObject(project,base+'/portals.json',64*1024);
+  if(state!==null&&(state.schemaVersion!==mapPortalSchema||state.projectId!=='binari'||state.revision===0||
+   !mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||!validMapPortalContent(state.content)))throw replicaUnavailable();
+  return {json:{mapPortals:state}};
+ }
  const state=await readReplicaObject(project,base+'/placement.json',512*1024);
  if(state===null){
   if(asset!==null)throw fail(404,'MAP_START_IMAGE_NOT_FOUND');

@@ -1,4 +1,4 @@
-import {mapStartRoot,mapStartRef,mapStartTarget,mapStartExpected,validMapStartContent} from './map-start-contract.mjs';
+import {mapStartRoot,mapStartRef,mapStartTarget,mapStartExpected,validMapStartContent,mapPortalTarget,mapPortalRef,validMapPortalContent} from './map-start-contract.mjs';
 import {backgroundPlacementRoot,backgroundPlacementBundleId,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {validCinematicTransitions} from "./assembly-contract.mjs";
 import {titleUpdateRoot,officialTitleId,validTitleMeta} from './title-contract.mjs';
@@ -26,7 +26,7 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 
 // Adapters own content validation. Never accept arbitrary filesystem paths or partial patches.
 const targets=Object.freeze({
- [mapStartRoot]:{id:id=>id===mapStartTarget,content:validMapStartContent,ref:()=>mapStartRef},
+ [mapStartRoot]:{id:id=>id===mapStartTarget||id===mapPortalTarget,content:(v,id)=>id===mapPortalTarget?validMapPortalContent(v):validMapStartContent(v),ref:id=>id===mapPortalTarget?mapPortalRef:mapStartRef},
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
   ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placement.json',

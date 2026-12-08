@@ -411,6 +411,22 @@ test('Local relay forwards and acknowledges first start-map save without changin
  assert.deepEqual(acked,[{queueId:row.queueId,receipt:receipt(row)}]);
 });
 
+test('Local relay accepts one typed point-portal save and rejects an invalid radius',async()=>{
+ const {mapStartRoot,mapPortalTarget}=await import('../build/map-start-contract.mjs');
+ const from='background.layers.'+'a'.repeat(64),to='background.layers.'+'b'.repeat(64);
+ const row={...makeQueue(),requestType:'file.update',payload:{schemaVersion:'ngs.file-update.v1',projectId:'binari',
+  target:{root:mapStartRoot,path:mapPortalTarget,kind:'metadata'},expected:{revision:0,officialRequestId:null},
+  content:{startMap:{revision:4,officialRequestId:'request.official.'+'a'.repeat(64)},
+   portals:[{id:'portal-test',from,to,point:{x:940,y:710},arrival:{x:50,y:720},range:70}]}}};
+ const invalid={...structuredClone(row),queueId:makeQueue().queueId};
+ invalid.idempotencyKey=invalid.queueId;invalid.payload.content.portals[0].range=0;
+ const submits=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[invalid,row]}:
+  {queueId:args.queueId,status:'acknowledged'},callRS:async(name,args)=>{assert.equal(name,submit);submits.push(args.payload);return receipt(row);}});
+ assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(submits,[row.payload]);
+});
+
 test('Space relay forwards both background workflows as verified tickets',async()=>{
  const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,priorBackgroundAnimationSchema,backgroundLoopPrompt}=
   await import('../build/cinematic-sequence-contract.mjs');

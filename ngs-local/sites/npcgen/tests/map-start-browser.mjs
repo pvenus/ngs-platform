@@ -7,11 +7,12 @@ import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 
-test('replaced published start tab saves the shared start map and retains drafts while switching tabs',{skip:!process.env.CHROME_BIN},async t=>{
+test('start-map and point portals save separate metadata while retaining drafts across tabs',{skip:!process.env.CHROME_BIN},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'ngs-startmap-ui-'));
  t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><aside><div id="tools"></div><ul id="items"></ul></aside><main id="view"></main><p id="result">running</p>
  <script type="module">
+ import {mountMapPortals,mapPortalEntry} from '/map-portal-ui.mjs';
  import {mountStartMap} from '/map-start-ui.mjs';
  import {mountMapWorkspace} from '/map-workspace-ui.mjs';
  import {backgroundPlacementIds} from '/background-layer-placement-contract.mjs';
@@ -60,7 +61,7 @@ test('replaced published start tab saves the shared start map and retains drafts
   button('확인','dialog').click();
   check(button('저장','#view').disabled,'saved without a global point');
   const sharedPanel=\$('.map-start-tab-content');
-  \$('#map-tab-links').click();check(!\$('.map-start-tab-content'),'start editor leaked into links');
+  \$('#map-tab-links').click();check(!\$('.map-start-tab-content')&&!!\$('.map-portal-tab-content'),'wrong editor in movement links');
   \$('#map-tab-start').click();
   check(\$('.map-start-tab-content')===sharedPanel&&\$('#view').textContent.includes('폐가 상세'),'new start draft lost on tab switch');
   $('[aria-label="시작점 X"]').value='450';$('[aria-label="시작점 Y"]').value='820';
@@ -79,6 +80,34 @@ test('replaced published start tab saves the shared start map and retains drafts
   entryRow.click();
   check(entry.querySelectorAll('.map-start-preview img').length===6,'entry roster did not open map detail');
   entryTools.remove();entryItems.remove();entry.remove();
+  check(!$('#map-tab-colliders')&&!$('#map-tab-perspective')&&!$('#map-tab-decorations'),'removed tabs still exist');
+  const otherId='background.layers.'+'e'.repeat(64),otherBinding={bundleId:otherId,placementRevision:2,placementOfficialRequestId:oid('c')};
+  const otherSet={...set,id:otherId},otherPlacement={...placement,bundleId:otherId,source:{...placement.source,bundleId:otherId},
+   content:{...placement.content,assets:placement.content.assets.map(r=>({...r,sourceBundleId:otherId}))}};
+  const two={...head,content:{...head.content,layers:[...head.content.layers,otherBinding]},
+   snapshots:{...head.snapshots,[otherId]:{...captureMapLayerSnapshot({binding:otherBinding,set:otherSet,placement:otherPlacement}),title:'폐가 뒤'}}};
+  const portalPanel=document.createElement('section');portalPanel.id='portal-check';document.body.append(portalPanel);
+  let portals=null,portalSent;
+  await mountMapPortals({detail:portalPanel,projectId:'binari',signal:new AbortController().signal,
+   request:async p=>p.includes('portals=1')?{mapPortals:portals}:{startMap:two},
+   submit:async row=>{
+    check(validFileUpdate(row.payload),'portal payload is invalid');portalSent=row;
+    portals={schemaVersion:'ngs.map-point-portals',projectId:'binari',revision:1,officialRequestId:await hashBrowserMap('binari',qid),content:row.payload.content};
+    return Response.json({queueId:qid,status:'queued'},{status:202});
+   }});
+  button('포털 추가','#portal-check').click();
+  check(all('#portal-check .map-portal-boards .map-start-preview').length===2,'two saved maps missing');
+  check(all('#portal-check .map-portal-range').length===1,'portal radius not drawn');
+  const angle=[...all('#portal-check label')].find(x=>x.textContent==='진입 반경 (QHD px)').querySelector('input');
+  angle.value='60';angle.onchange();
+  button('연결 저장','#portal-check').click();await tick();await tick();
+  check(portalSent.payload.target.path==='portals'&&portalSent.payload.content.portals[0].range===60,'separate radius metadata not saved');
+  const edge=portalSent.payload.content.portals[0];
+  check(mapPortalEntry({x:450,y:650},{x:650,y:650},[edge],detailId)===edge,'fast move bypassed radius');
+  check(mapPortalEntry({x:550,y:650},{x:650,y:650},[edge],detailId)===null,'warp did not require entering from outside');
+  button('저장 반영 확인','#portal-check').click();await tick();
+  check($('#portal-check [role=status]').textContent==='포털 연결을 저장했어요.','portal receipt not confirmed');
+  portalPanel.remove();
   button('삭제','#view').click();button('취소','dialog').click();await tick();
   check($('#view').textContent.includes('폐가 상세'),'cancel removed the row');
   button('삭제','#view').click();button('삭제','dialog').click();button('저장','#view').click();await tick();await tick();

@@ -1,4 +1,4 @@
-import {mapStartRoot,mapStartPath} from './map-start-contract.mjs';
+import {mapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart} from './map-start-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
@@ -48,6 +48,12 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  const query=new URLSearchParams({projectId:p.projectId});
  if(type===fileUpdateType&&p.target.root===mapStartRoot){
   const {startMap}=await read(mapStartPath,query);
+  if(p.target.path===mapPortalTarget){
+   const {mapPortals}=await read(mapStartPath,new URLSearchParams({projectId:p.projectId,portals:'1'}));
+   need((mapPortals?.revision??0)===p.expected.revision&&(mapPortals?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+   need(mapPortalsMatchStart(p.content,startMap),409,'MAP_PORTAL_START_CHANGED');
+   return;
+  }
   const rev=startMap?.revision??0,id=startMap?.officialRequestId??null;
   need(rev===p.expected.revision&&id===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
   const previous=new Map(startMap?.content.layers.map(pin=>[pin.bundleId,pin])??[]);

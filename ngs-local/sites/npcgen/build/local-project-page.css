@@ -1051,3 +1051,11 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .map-start-split li button:first-child,.map-start-roster li button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
 .map-start-split li button[aria-pressed=true],.map-start-roster li button[aria-pressed=true]{outline:2px solid currentColor}
 @media(max-width:650px){.map-start-split{grid-template-columns:minmax(0,1fr)}}
+
+.map-portal-list{display:grid;gap:.35rem;padding:0;list-style:none}
+.map-portal-list li,.map-portal-boards{display:flex;flex-wrap:wrap;gap:.55rem}
+.map-portal-list button[aria-pressed=true]{outline:2px solid currentColor}
+.map-portal-boards>section{flex:1 1 min(18rem,100%);min-width:0}
+.map-portal-range,.map-portal-point{position:absolute;z-index:100;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%}
+.map-portal-range{aspect-ratio:1;border:2px solid #ffd166;background:#ffd16626}
+.map-portal-point{width:10px;height:10px;background:#fff;border:2px solid #664400}

@@ -226,6 +226,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/map-portal-ui.mjs",
+  "map-portal-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/map-start-contract.mjs",
   "map-start-contract.mjs",
   "text/javascript; charset=utf-8"

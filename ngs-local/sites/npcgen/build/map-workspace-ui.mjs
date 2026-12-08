@@ -1,3 +1,4 @@
+import {mountMapPortals} from './map-portal-ui.mjs';
 import {mountStartMap} from './map-start-ui.mjs';
 import {loadMapBackgroundTracks,mapBackgroundVariantsForGroups,mountMapBackgroundLoop} from './background-playback.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -13,6 +14,7 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefine
 const button=(text,fn,cls='prop-control')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
 const empty=()=>({title:'',regions:[],startRegionId:null,connections:[]});
 const mapTabs=[['start','시작 맵'],['links','이동 연결'],['colliders','충돌 영역'],['decorations','꾸미기'],['perspective','원근'],['background','배경']];
+const visibleMapTabs=mapTabs.filter(([key])=>['start','links','background'].includes(key));
 const tabFields={start:['startRegionId','startPoint'],links:['regions','connections'],colliders:['colliders'],decorations:['decorations']};
 const tabTitle=tab=>mapTabs.find(([key])=>key===tab)?.[1];
 const sameRegionArt=(x,y)=>x?.backgroundId===y?.backgroundId&&x?.imageSha256===y?.imageSha256;
@@ -249,7 +251,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  let startSelected=saved?.startSelected===true;
  let graph=structuredClone(draft.graph),intent=typeof saved?.intent==='string'?saved.intent:'',conflict=draft.conflict,pending=draft.done?null:saved?.pending??null,lastToken=draft.done?null:saved?.requestToken??null,lastBody=saved?.requestBody??null;
  if(published)graph.title=published.graph.title;
- let tab=tabTitle(saved?.tab)?saved.tab:'start',submission=draft.done?null:saved?.submission??null;
+ let tab=visibleMapTabs.some(([key])=>key===saved?.tab)?saved.tab:'start',submission=draft.done?null:saved?.submission??null;
  let collisionRegion=graph.startRegionId,collisionId=null,drawingCollider=false,newColliderShape='rect';
  let refreshAction=()=>{},renderScope=new AbortController(),backgroundMode='pixel';
  const catalogGroups=new Map(),tracksByPin=new Map();
@@ -265,7 +267,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  if(draft.done){try{storage.removeItem(key);}catch{}}
  const aspectOf=r=>{const a=r&&assets.get(r.backgroundId);return a?.width>0&&a?.height>0?a.width/a.height:1;};
  const region=id=>graph.regions.find(r=>r.id===id), regionIds=()=>graph.regions.map(r=>r.id), title=id=>region(id)?.name??'구역 미선택';
- const dirty=key=>published&&key!=='start'&&tabChanged(published.graph,graph,key);
+ const dirty=key=>published&&key!=='start'&&key!=='links'&&tabChanged(published.graph,graph,key);
  const sharedStartPanel=published?el('section',undefined,'map-start-tab-content'):null;
  let startEditor=null,startMounting=false;
  function openSharedStart(){
@@ -278,6 +280,18 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
     if(!signal?.aborted)sharedStartPanel.replaceChildren(el('p','시작 맵을 불러오지 못했어요.','meta'),
      button('다시 불러오기',openSharedStart));
    }).finally(()=>{startMounting=false;});
+ }
+ const portalPanel=published?el('section',undefined,'map-portal-tab-content'):null;
+ let portalEditor=null,portalMounting=false;
+ function openPortals(){
+  if(!portalPanel||portalMounting||signal?.aborted)return;
+  if(portalEditor){void portalEditor.refreshStart();return;}
+  portalMounting=true;
+  portalPanel.replaceChildren(el('p','이동 연결을 불러오는 중…','meta'));
+  void mountMapPortals({detail:portalPanel,projectId,request,submit:enabled?submit:undefined,signal})
+   .then(editor=>{portalEditor=editor;})
+   .catch(()=>{if(!signal?.aborted)portalPanel.replaceChildren(el('p','이동 연결을 불러오지 못했어요.','meta'),button('다시 불러오기',openPortals));})
+   .finally(()=>{portalMounting=false;});
  }
  const store=()=>{try{storage.setItem(key,JSON.stringify({base:conflict?saved?.base:published?.revision??0,
   baseline:conflict?saved?.baseline:published?.graph,graph,intent,routeText,tab,pending,submission,
@@ -350,7 +364,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   const play=button(mode==='edit'?'워프 플레이':'처음부터 다시',startWarp);
   play.disabled=!playable();
   if(!published)head.append(label('맵 이름',name));
-  if(published)head.append(play);
+  if(published&&mode==='play')head.append(play);
   if(mode==='play')head.append(button('플레이 닫기',closeWarp));
   const side=el('div',undefined,'map-panel');
   const sections=el('section',undefined,'npc-tab-panel map-tab-panel');
@@ -857,16 +871,16 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
     for(const link of detail.querySelectorAll?.('[role="tab"]')??[])
      if(link.id==='map-tab-'+next)link.focus({preventScroll:true});
    };
-   for(const [index,[key,caption]] of mapTabs.entries()){
+   for(const [index,[key,caption]] of visibleMapTabs.entries()){
     const link=el('a',caption+(dirty(key)?' •':''));link.href='#map-tab-panel';link.id='map-tab-'+key;
     link.setAttribute('role','tab');link.setAttribute('aria-label',caption+(dirty(key)?' (수정 중)':''));
     link.setAttribute('aria-controls','map-tab-panel');link.setAttribute('aria-selected',String(key===tab));
     link.tabIndex=key===tab?0:-1;
     link.onclick=ev=>{ev?.preventDefault();if(key!==tab)switchTab(key);};
     link.onkeydown=ev=>{
-     const next=ev.key==='Home'?0:ev.key==='End'?mapTabs.length-1:ev.key==='ArrowLeft'?
-      (index+mapTabs.length-1)%mapTabs.length:ev.key==='ArrowRight'?(index+1)%mapTabs.length:null;
-     if(next!==null){ev.preventDefault();switchTab(mapTabs[next][0]);}
+     const next=ev.key==='Home'?0:ev.key==='End'?visibleMapTabs.length-1:ev.key==='ArrowLeft'?
+      (index+visibleMapTabs.length-1)%visibleMapTabs.length:ev.key==='ArrowRight'?(index+1)%visibleMapTabs.length:null;
+     if(next!==null){ev.preventDefault();switchTab(visibleMapTabs[next][0]);}
     };
     tabs.append(link);
    }
@@ -875,7 +889,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    const regionDetails=el('details',undefined,'prop-surface map-region-details');regionDetails.open=setupExpanded;
    regionDetails.append(el('summary','구역 구성 · '+graph.regions.length+'개'),setup);
    regionDetails.ontoggle=()=>{setupExpanded=regionDetails.open;};
-   if(tab==='start'){sections.append(sharedStartPanel);openSharedStart();}else if(tab==='links')sections.append(movement,regionDetails);else if(tab==='colliders')sections.append(collision);else if(tab==='decorations'){renderDecorations();sections.append(decoration);}
+   if(tab==='start'){sections.append(sharedStartPanel);openSharedStart();}else if(tab==='links'){sections.append(portalPanel);openPortals();}
    else if(tab==='background'){
     if(!publishedRegion(active))active=published.graph.startRegionId;
     const pane=card('구역별 배경'),selected=region(active);
@@ -1270,11 +1284,11 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   }
   const foot=el('div',undefined,onClose?'prop-actions map-modal-footer':'map-row');
   if(onClose){const close=button('닫기',onClose);close.disabled=busy;foot.append(close);}
-  if(mode==='edit'&&(!published||tab!=='start')){
+  if(mode==='edit'&&(!published||!['start','links'].includes(tab))){
    const action=button(busy?'접수 중…':published?tabTitle(tab)+' 적용':'요청 보내기',apply,'prop-control prop-primary-control');
    refreshAction=()=>{
     action.disabled=!enabled||!submit||locked||conflict||decorAdding||Boolean(published&&!dirty(tab));
-    for(const [i,[key,caption]] of mapTabs.entries()){
+    for(const [i,[key,caption]] of visibleMapTabs.entries()){
      const link=tabs.children[i];if(!link)continue;
      const changed=dirty(key);link.textContent=caption+(changed?' •':'');
      link.setAttribute('aria-label',caption+(changed?' (수정 중)':''));
@@ -1297,11 +1311,11 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    const header=el('header',undefined,'npc-detail-heading prop-detail-heading');
    const identity=el('div',undefined,'prop-identity'),badge=el('div',undefined,'npc-character-badges');
    badge.append(el('span','버전 '+published.revision));identity.append(el('h3',published.graph.title),badge);header.append(identity,head);
-   if(mode==='edit'){if(tab!=='start'||conflict||pending)sections.append(bark,foot);detail.replaceChildren(header,tabs,main);}
+   if(mode==='edit'){if(!['start','links'].includes(tab)||conflict||pending)sections.append(bark,foot);detail.replaceChildren(header,tabs,main);}
    else detail.replaceChildren(header,main,bark,foot);
   }
   mountPlay?.();if(focusPlay)play.focus({preventScroll:true});
  }
  render();
- return {canRefresh:()=>!busy&&!startMounting&&startEditor?.canRefresh()!==false,refreshMap:()=>{if(!busy&&pending)render();}};
+ return {canRefresh:()=>!busy&&!startMounting&&!portalMounting&&startEditor?.canRefresh()!==false&&portalEditor?.canRefresh()!==false,refreshMap:()=>{if(!busy&&pending)render();}};
 }

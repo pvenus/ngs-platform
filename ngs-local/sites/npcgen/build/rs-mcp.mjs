@@ -7,7 +7,7 @@ import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
-import {mapStartRoot} from './map-start-contract.mjs';
+import {mapStartRoot,mapPortalTarget,validMapPortalContent} from './map-start-contract.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
 import {validAssemblyOutro,assemblyTypes,validAssemblyTrailLinks,validStoryFlow} from './assembly-contract.mjs';
@@ -145,7 +145,8 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    const isStartMapSave=row.requestType===fileUpdateType&&row.payload?.target?.root===mapStartRoot;
    // A first start-map save has no previous official request or revision.
    // Use the same typed file.update admission before handing it to RS.
-   if(isStartMapSave&&!validFileUpdate(row.payload)){result.rejected++;continue;}
+   if(isStartMapSave&&(!validFileUpdate(row.payload)||
+      row.payload.target.path===mapPortalTarget&&!validMapPortalContent(row.payload.content))){result.rejected++;continue;}
    // Check both envelope and authored placement at the independently installed relay.
    // This covers optional prop collision angles before the request can enter RS.
    if(isPlacementSave&&(!validateBackgroundPlacement(row.payload?.content)||!validFileUpdate(row.payload))){

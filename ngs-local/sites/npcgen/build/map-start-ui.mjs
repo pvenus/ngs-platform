@@ -16,7 +16,7 @@ const xy=n=>Math.max(0,Math.min(1000,Math.round(n)));
 const qstr=(projectId,params={})=>new URLSearchParams({projectId,...params});
 const pinEqual=(a,b)=>a?.bundleId===b?.bundleId&&a?.placementRevision===b?.placementRevision&&a?.placementOfficialRequestId===b?.placementOfficialRequestId;
 
-function preview(plan,url,point,onPoint){
+export function preview(plan,url,point,onPoint){
  const view=el('div',undefined,'map-start-preview');
  view.style.cssText='position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;overflow:hidden;background:#111';
  for(const layer of plan.layers.filter(x=>x.visible)){
