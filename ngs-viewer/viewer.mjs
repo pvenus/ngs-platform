@@ -25,6 +25,7 @@ export const viewerPort=5281;
 export const validViewerPort=port=>Number.isInteger(port)&&port>=1024&&port<=65535;
 export const binariSpace='https://vinus-npcgen.park-venus0518.chatgpt.site';
 const oneMiB=1024*1024;
+const backgroundRoute='/api/background-layers',backgroundManifest='cinematics/background-layer-sets/meta/content.json';
 const fault=(code,status)=>Object.assign(Error(code),{status});
 const sourceHeaders={'Cache-Control':'private, no-store','X-Frame-Options':'DENY',
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
@@ -69,13 +70,16 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  const receiver=storage??mirror??await openMirror(root);
  const replica=storage?.replica;
  const snapshots=storage?.snapshots;
- let snapshot=await snapshots?.read(origin)??null;
- const clearSnapshot=()=>{snapshot=null;snapshots?.clear();};
+ let snapshot=await snapshots?.read(origin)??null, backgroundLayers=null;
+ const backgroundSha=value=>value?.files.find(row=>row.path===backgroundManifest)?.sha256;
+ const backgroundStatus=()=>{const sha=backgroundSha(backgroundLayers??snapshot);return sha?{backgroundCatalogSha:sha}:{};};
+ const clearSnapshot=()=>{snapshot=null;backgroundLayers=null;snapshots?.clear();};
  const commitSnapshot=value=>{
   if(!value){clearSnapshot();return;}
   // A temporary save error should not discard the complete in-memory projection.
   try{snapshots?.save(origin,value);}catch{/* Cold start falls back to Space. */}
   snapshot=value;
+  if(!value.resources.includes('cinematics')||backgroundSha(value)===backgroundSha(backgroundLayers))backgroundLayers=null;
  };
  // A legacy store can already have a fully usable local project even though
  // the first launch of this Viewer has no origin/permission sidecar yet.
@@ -88,15 +92,31 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
    if(recovered&&!signal?.aborted&&!snapshot)commitSnapshot(recovered);
   }catch{/* The regular folder sync can still reconstruct the projection. */}
  };
- const onManifest=manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))clearSnapshot();};
+ const onManifest=manifest=>{
+  if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))clearSnapshot();
+  if(!manifest.resources.includes('cinematics'))backgroundLayers=null;
+ };
+ const onBackgroundLayers=async (candidate,signal)=>{
+  if(!snapshot||!candidate.resources.includes('cinematics')||!candidate.files.some(row=>row.path===backgroundManifest))return;
+  // Verify that every catalog pointer resolves to the source hash before
+  // replacing the previously served background projection.
+  try{
+   const url=new URL(backgroundRoute+'?projectId=binari','http://127.0.0.1');
+   await (await localProjection({root,snapshot:candidate,url,method:'GET',replica})).json();
+   if(!signal?.aborted&&snapshot)backgroundLayers=candidate;
+  }catch{
+   // Keep serving the old complete scope even if the unrelated full scan later finishes.
+   if(!signal?.aborted&&snapshot&&backgroundSha(snapshot))backgroundLayers??=snapshot;
+  }
+ };
  const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,onAuthorizedIndex:recoverGranted,categoryGapMs:browserCategoryGapMs,
-  onFinish:value=>commitSnapshot(replica?value.snapshot:receiver.snapshot()),onAccessLost:clearSnapshot,onManifest});
+  onFinish:value=>commitSnapshot(replica?value.snapshot:receiver.snapshot()),onAccessLost:clearSnapshot,onManifest,onBackgroundLayers});
  const browser=Boolean(sync&&replica);
  let state={state:'waiting'}, updating=false, submissions=0, lease=null, pauseId=null, pauseConfirmed=false;
  const releasePause=()=>{clearTimeout(lease);updating=false;pauseId=null;pauseConfirmed=false;(background??sync)?.resume();};
  const armPauseLease=()=>{clearTimeout(lease);lease=setTimeout(releasePause,120_000);lease.unref();};
  const background=codexClient&&backgroundViewerSync({mirror:receiver,replica,remote:codexViewerRemote({origin,client:codexClient}),
-  onSnapshot:commitSnapshot,onAuthorizedIndex:recoverGranted,onManifest,onState:v=>{state=v;}});
+  onSnapshot:commitSnapshot,onAuthorizedIndex:recoverGranted,onManifest,onBackgroundLayers,onState:v=>{state=v;}});
 
  const server=createServer(async(req,res)=>{
   for(const [k,v] of Object.entries(sourceHeaders))res.setHeader(k,v);
@@ -121,9 +141,9 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     return await send(res,asset,method);
    }
    if(path==='/__viewer/config'&&method==='GET'&&!url.search)
-    return json(200,{spaceOrigin:origin,guardKey,committed:snapshot!==null,port,...(replica?{storage:'miniflare-r2'}:{}),...(background?{backend:'codex'}:browser?{backend:'browser'}:{}),...(releaseCommit?{releaseCommit}:{})});
+    return json(200,{spaceOrigin:origin,guardKey,committed:snapshot!==null,...backgroundStatus(),port,...(replica?{storage:'miniflare-r2'}:{}),...(background?{backend:'codex'}:browser?{backend:'browser'}:{}),...(releaseCommit?{releaseCommit}:{})});
    if((background||browser)&&path==='/__viewer/status'&&method==='GET'&&!url.search)
-    return json(200,{...(background?state:sync.status()),committed:snapshot!==null});
+    return json(200,{...(background?state:sync.status()),committed:snapshot!==null,...backgroundStatus()});
    // Offline session describes the previously verified local projection only.
    // It is not sent to Space and cannot authorize any request or live read.
    if(browser&&path==='/__viewer/local-session'&&method==='GET'&&!url.search){
@@ -205,7 +225,7 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     if(path==='/__viewer/sync/poll'&&!url.search){
      const v=await jsonBody(req);
      if(!v||Object.keys(v).join(',')!=='id'||typeof v.id!=='string')throw fault('VIEWER_SYNC_INVALID',400);
-     return json(200,{...sync.poll(v.id),committed:snapshot!==null});
+     return json(200,{...sync.poll(v.id),committed:snapshot!==null,...backgroundStatus()});
     }
     if(path==='/__viewer/sync/reply'){
      const q=url.searchParams,status=Number(req.headers['x-ngs-viewer-upstream-status']);
@@ -222,7 +242,7 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
    if(viewerReadRoute(path)){
     if(!['GET','HEAD'].includes(method))throw fault('METHOD_NOT_ALLOWED',405);
     if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
-    return await send(res,await localProjection({root,snapshot,url,method,range:req.headers.range,openProject:receiver.openProject,replica}),method);
+    return await send(res,await localProjection({root,snapshot:path===backgroundRoute?(backgroundLayers??snapshot):snapshot,url,method,range:req.headers.range,openProject:receiver.openProject,replica}),method);
    }
    const asset=assets.get(path);
    if(!asset)throw fault('NOT_FOUND',404);

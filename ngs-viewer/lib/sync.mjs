@@ -8,6 +8,8 @@ import {replicaPathResource,validateMirrorManifest,mirrorChunkBytes} from './mir
 
 export const viewerFolderPaused=Symbol('viewerFolderPaused');
 const scope='binari', oneMiB=mirrorChunkBytes;
+const backgroundCatalog='cinematics/background-layer-sets';
+const backgroundFolder=folder=>folder.startsWith(backgroundCatalog+'/');
 const folderName=value=>typeof value==='string'&&(value==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
 const readable=(resources,folder)=>['projectMeta','info'].includes(folder)&&resources.includes('project')||(folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly')||
@@ -76,7 +78,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
 
 export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
- const {replica,remote,signal,onManifest=()=>{},onAuthorizedIndex=()=>{},onProgress=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
+ const {replica,remote,signal,onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},onProgress=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
  const boundary=()=>{signal?.throwIfAborted();if(shouldPause())throw viewerFolderPaused;};
  boundary();
  const endpoint='/api/viewer/manifest?layout=folder-list';
@@ -128,7 +130,11 @@ export async function pullSpaceToObject(options){
  }
  const headers=categories.get('projectMeta')??[];
  categories.delete('projectMeta');
- const folders=[...[...categories.values()].flat(),...headers,''];
+ const ordinary=[...[...categories.values()].flat(),...headers,''];
+ // A verified canonical background catalog is independent of the other
+ // cinematics and should not wait behind a project-wide mirror scan.
+ const priority=catalogScopes===3&&index.folders.includes(backgroundCatalog+'/meta')?ordinary.filter(backgroundFolder):[];
+ const folders=priority.length?[...priority,...ordinary.filter(folder=>!backgroundFolder(folder))]:ordinary;
  const files=[],canonicalHeaders=new Map();
  let changed=0,removed=0,previousCategory,completedFolders=0;
  for(const folder of folders){
@@ -164,6 +170,13 @@ export async function pullSpaceToObject(options){
     report('retrying',{retries:++retries,error:retryError});
     await sleep(5000,undefined,{signal});
    }
+  }
+  if(priority.length===completedFolders&&priority.length){
+   boundary();
+   // All candidates and metadata have settled under the same grants. Keep a
+   // separate pin; unrelated routes retain the full snapshot they came from.
+   await onBackgroundLayers({projectId:scope,resources,files:[...files],version:await replica.checkpoint()},signal);
+   boundary();
   }
  }
  onProgress({phase:'finalizing',completedFolders,totalFolders:folders.length});
@@ -270,7 +283,7 @@ export async function pullSpaceToP2({mirror,remote,signal,parallelism=viewerDown
 }
 
 const queueError=()=>Object.assign(Error('VIEWER_SYNC_SESSION_INVALID'),{status:409});
-export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},categoryGapMs=30_000}={}){
+export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},categoryGapMs=30_000}={}){
  let pass,paused=false,gap;
  const isRunning=()=>pass?.state==='running';
  const pauseQueue=({atFolderBoundary=false}={})=>{
@@ -321,7 +334,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
    finally{gap=null;}
   };
   const job=replica?pullSpaceToObject({replica,remote,signal,folderMode:true,requireFolderMode:true,
-   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onAuthorizedIndex,onProgress:progress=>{run.progress=progress;}}):
+   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onAuthorizedIndex,onBackgroundLayers,onProgress:progress=>{run.progress=progress;}}):
    pullSpaceToP2({mirror,remote,signal,parallelism:20,sourceParallelism:2});
   run.settled=job.then(value=>{
    onFinish(value);const {snapshot,...result}=value;

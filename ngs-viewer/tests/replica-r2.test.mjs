@@ -323,7 +323,7 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
  const actor={'oai-authenticated-user-id':'team-fixture','oai-authenticated-user-email':'team@example.test'};
  const {scopeContains}=await import('../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs');
  const uploaded=[];
- let granted=true,formalCount=0,seen=[];
+ let granted=true,formalCount=0,seen=[],backgroundFolders=[];
  const request=async(url,init)=>{
   assert.equal(url.origin,binariSpace);
   assert.equal(init.credentials,'same-origin');
@@ -335,15 +335,15 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
    return Response.json({queueId:'fixture',status:'queued'},{status:202});
   }
   return spaceViewerResponse(new Request(url,{headers,method:init.method}),{
-   authorizeParticipant:async()=>granted,authorizeResource:async(_,__,r)=>r==='npcs',
+   authorizeParticipant:async()=>granted,authorizeResource:async(_,__,r)=>r==='npcs'||r==='cinematics',
    replica:{head:async key=>file(key),get:async (key,{range:{offset,length}})=>({...file(key),body:new Response(source.get(key).subarray(offset,offset+length)).body}),
-    call:async()=>({scope:'binari',folders:['projectMeta','npcs','npcs/npc.a']}),
+    call:async()=>({scope:'binari',folders:['projectMeta','npcs','npcs/npc.a',...backgroundFolders]}),
     listWithSizes:async folder=>{
      assert.notEqual(folder,undefined,'whole-project manifest was unexpectedly used');
      return [...source].filter(([path])=>scopeContains(path,folder)).map(([path,b])=>({path,size:b.length,sha256:digest(b)}));
     }}});
  };
- const run=async({beforeFirstFolder}={})=>{
+ const run=async({beforeFirstFolder,beforeFolder}={})=>{
   const start=await p('sync/start',{});assert.equal(start.status,202);
   const {id}=await start.json();
   let checked=false;
@@ -355,6 +355,7 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
     if(beforeFirstFolder&&!checked&&new URL(job.path,binariSpace).searchParams.get('layout')==='folder'){
      checked=true;await beforeFirstFolder(result);
     }
+    await beforeFolder?.(new URL(job.path,binariSpace).searchParams.get('folder'),result);
     const spec=checkedRelay({path:job.path,method:'GET'},binariSpace);
     assert.ok(spec,job.path);
     const reply=await relayFetch(spec,request), raw=new Uint8Array(await reply.arrayBuffer());
@@ -409,6 +410,38 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
  assert.equal((await p('sync/detach',{})).status,200);
  assert.equal((await local('/api/project-folders')).status,200,'a closed browsing window must not hide verified reads');
  assert.equal(seen.length,trafficBeforeRestart,'cached project should open before any Space traffic');
+ // A new layer set becomes visible with the entire scoped catalog verified,
+ // while an unrelated folder is still waiting and the full snapshot is old.
+ const backgroundUrl='/api/background-layers?projectId=binari';
+ assert.deepEqual((await (await local(backgroundUrl)).json()).sets,[]);
+ const base='cinematics/background-layer-sets',bundleId='background.layers.'+'a'.repeat(64),bundle=base+'/'+bundleId;
+ backgroundFolders=['cinematics',base,bundle,base+'/meta'];
+ const art=Buffer.alloc(80,12),layers=[{id:'far',role:'far',direction:'원경'},{id:'whole-ground',role:'middle',direction:'지면'},{id:'whole-props',role:'near',direction:'프랍'}];
+ const set={id:bundleId,title:'Viewer 신규 숲길',scene:'검증용',revision:1,publishedAt:1,layers,assets:[
+  {id:'original',role:'original'},...layers.map(({id,role})=>({id,role}))
+ ].map(asset=>({...asset,bytes:art.length,sha256:digest(art)}))};
+ const data=Buffer.from(JSON.stringify(set)),catalog=Buffer.from(JSON.stringify({
+  schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[bundleId],entries:{[bundleId]:{sha256:digest(data)}}
+ }));
+ source.set(bundle+'/source.json',data);source.set(bundle+'/'+digest(art)+'.png',art);
+ source.set(base+'/meta/content.json',catalog);
+ source.set('projectMeta/project.json',Buffer.from('{"title":"전체 동기화 이후"}'));
+ const ordered=[];
+ const initialized=await run({beforeFolder:async (folder,step)=>{
+  if(folder===null||ordered.includes(folder))return;
+  ordered.push(folder);
+  if(folder==='npcs/npc.a'){
+   assert.equal(step.state,'running');
+   assert.equal(step.backgroundCatalogSha,digest(catalog));
+   assert.deepEqual((await (await local(backgroundUrl)).json()).sets,[set]);
+   const image=await local(backgroundUrl+'&assetSha256='+digest(art));
+   assert.deepEqual(Buffer.from(await image.arrayBuffer()),art);
+   assert.equal((await (await local('/api/project-folders')).json()).projects[0].name,'비나리');
+  }
+ }});
+ assert.equal(initialized.state,'completed');
+ assert.deepEqual(ordered.slice(0,2),[bundle,base+'/meta']);
+ assert.equal((await (await local('/api/project-folders')).json()).projects[0].name,'전체 동기화 이후');
  granted=false;
  const denied=await run();assert.equal(denied.error,'VIEWER_SPACE_ACCESS_LOST');
  assert.equal((await local('/api/project-folders')).status,503);
