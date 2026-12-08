@@ -41,3 +41,26 @@
 ### Background replica consistency
 
 Local and Space object-backed background readers validate one committed storage version at a time. Missing files or mismatched metadata never promote a partial list. A previous complete catalog version and its pinned media remain readable while the workspace refreshes automatically. A complete deletion stays deleted, and generation admission always validates the current data.
+
+### 상세 배치 플레이 테스트
+
+`조립 · 배치 편집`에서 프랍을 고르고 **이 프랍에만 적용**을 켠다.
+높이는 원본 프랍 PNG 바닥부터 센 픽셀이다. 기본 시작은 0, 끝은 PNG
+높이이며, 원하면 캔버스를 클릭해 시작선을 지정한다. 설정하지 않은 프랍은
+기존 한 장 그대로 표시된다.
+
+- 시작선 아래는 캐릭터 뒤, 위는 캐릭터 앞이다. 원본 PNG는 그대로 보관한다.
+- Collider Start/End와 좌우 지정 폭 안에서 실제 스프라이트에 알파가 있는 부분만 발 원과 충돌한다. 좌우는 원본 PNG 왼쪽부터의 픽셀 좌표이고, 기본은 전체 폭이다. 반투명 판정에는 좌우 제한을 적용하지 않는다.
+- 발이 끝 높이 위에 있고 앞쪽 그림과 겹칠 때만 앞쪽 그림을 반투명하게 표시한다.
+- **플레이 테스트**에서 방향키 또는 WASD로 이동하며 Esc로 편집으로 돌아온다.
+- 배치 메타 저장은 해당 상세 결과의 새 리비전을 만들며 시험 중 플레이어 위치는 저장하지 않는다.
+
+플레이 테스트에서 캐릭터 발이 프랍의 **Collider Start**보다 위로 가면
+프랍이 최대 101%로 커진다. 높이 구간을 지정하지 않은 프랍은 확대하지 않는다.
+기준 시작선과 바닥 중앙은 고정되며, 앞·뒤 이미지와 충돌 범위는 함께 확대된다.
+이 효과는 저장된 배치나 배율을 변경하지 않는다.
+
+**배치 미리보기부터** 하늘은 입력 배율의 1.1배, 하늘 외 원경은 1.2배를
+중앙 기준으로 적용한다. 플레이에서 캐릭터의 좌우 이동과 반대 방향으로
+하늘은 0.5%, 하늘 외 원경은 2.5% 이동한다(배율 상승으로 생긴 여유 내).
+입력한 배치 값은 그대로 저장되며, 이 확대·이동률은 메타 항목이 아니다.

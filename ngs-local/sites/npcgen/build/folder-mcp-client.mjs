@@ -1,5 +1,5 @@
 /** Transport-neutral folder tool contract for local NGS and approved hosted transport. */
-import {cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
+import {cinematicDirectScope,backgroundDirectScope,mapStartScope} from './replica-whole-file-wire.mjs';
 export {cinematicDirectScope,backgroundDirectScope,nestedCatalogScope,directCatalogRoot,scopeStoragePath,scopeContains} from './replica-whole-file-wire.mjs';
 const maxManifest=16*1024*1024,maxEntries=32768,maxChunk=1024*1024;
 const responseBytes=64*1024*1024; // metadata JSON can include both structured and textual MCP results
@@ -17,7 +17,12 @@ function decodedBase64(encoded){
 
 export function createFolderMcpClient({call}){
  const discover=()=>call('npc_project_folders_list',{});
- const folders=async(scope,{motionPresetScopes=false,catalogScopes=false,actorScopes=false,backgroundLayerScopes=false,propAssemblyScopes=false}={})=>{
+ const folders=async(scope,{motionPresetScopes=false,catalogScopes=false,actorScopes=false,backgroundLayerScopes=false,propAssemblyScopes=false,mapStartScopes=false}={})=>{
+  if(catalogScopes===3&&mapStartScopes){
+   try{return await call('npc_project_sync_folders',{scope,catalogScopes:3,mapStartScopes:true,
+    ...(propAssemblyScopes?{propAssemblyScopes:true}:{}),...(backgroundLayerScopes?{backgroundLayerScopes:true}:{}),...(actorScopes?{actorScopes:true}:{})});}
+   catch{/* Previous source does not expose start-map placement. */}
+  }
   if(catalogScopes===3&&propAssemblyScopes){
    try{return await call('npc_project_sync_folders',{scope,catalogScopes:3,propAssemblyScopes:true,
     ...(backgroundLayerScopes?{backgroundLayerScopes:true}:{}),...(actorScopes?{actorScopes:true}:{})});}
@@ -98,7 +103,7 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
   const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
   if(!canonical&&!wasCanonical){
    const independentlyGranted=Number(catalogScopes)>=3&&root==='cinematics'?
-    ['maps','assemblies','actors','stories','assembly-props','background-layer-sets'].filter(name=>[...source,...destination].includes('cinematics/'+name+(['actors','stories'].includes(name)?'':'/meta'))):[];
+    ['maps','assemblies','actors','stories','assembly-props','background-layer-sets','map-start'].filter(name=>[...source,...destination].includes('cinematics/'+name+(['actors','stories','map-start'].includes(name)?'':'/meta'))):[];
    combined=combined.filter(folder=>!under(folder,root)||folder===root&&!independentlyGranted.length||
     independentlyGranted.some(name=>under(folder,'cinematics/'+name)));
   }else if(!canonical||!(typeof level==='number'?Number(catalogScopes)>=level:catalogScopes||level==='motion'&&motionPresetScopes)){
@@ -108,6 +113,7 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
    for(const direct of rule.cleanup.filter(x=>x.endsWith('/@root')))if(!combined.includes(direct))combined.push(direct);
   }
  }
+ if(Number(catalogScopes)<3)remove(mapStartScope);
  const sourceUi=source.some(f=>f==='ui/assets/meta'||f==='ui/titles/meta');
  const destUi=destination.some(f=>f==='ui/assets/meta'||f==='ui/titles/meta');
  if(sourceUi||destUi){

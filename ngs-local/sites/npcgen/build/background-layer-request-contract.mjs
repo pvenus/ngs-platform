@@ -9,18 +9,26 @@ export const groundPropSlots=Object.freeze([
  {id:'whole-props',role:'near',label:'전체 프랍'},
 ].map(Object.freeze));
 export const isGroundPropRequest=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&hasOrderedLayerMembers(v.layers,groundPropSlots));
-export const groundPropPublishedSpec=v=>v?.depthGroup||v?.decomposition||v?.aspectRatio?null:
+export const groundPropPublishedSpec=v=>(v?.depthGroup&&v.depthGroup!==regenerationGroup)||v?.decomposition||v?.aspectRatio?null:
  (hasOrderedLayerMembers(v?.layers,groundPropSlots)&&!v.skippedLayers?groundPropSlots:
   v?.skippedLayers?.['whole-props']==='no_props'&&Object.keys(v.skippedLayers).length===1&&hasOrderedLayerMembers(v.layers,groundPropSlots.slice(0,2))?groundPropSlots.slice(0,2):null);
 export const fixedLayerRoles=Object.freeze(['far','middle','near']);
 export const detailPropSheetGroup='detail-prop-sheet';
-const propSheetSlots=Object.freeze([Object.freeze({id:'prop-sheet',role:'near',label:'프랍 스프라이트 시트'})]);
+const propSheetSlot=Object.freeze({id:'prop-sheet',role:'near',label:'프랍 스프라이트 시트'});
+export const detailPropSheetSlots=Object.freeze([
+ Object.freeze({id:'sky',role:'far',label:'하늘'}),
+ Object.freeze({id:'distant-scenery',role:'middle',label:'하늘 외 원경'}),
+ propSheetSlot,
+]);
+const publishedSheetOnly=Object.freeze([propSheetSlot]);
+export const backgroundPublishedSplitSpec=row=>row?.depthGroup===detailPropSheetGroup&&hasOrderedLayerMembers(row.layers,publishedSheetOnly)?publishedSheetOnly:regenerationSpec(row)??splitSpec(row?.depthGroup);
 export const isPropSheetSource=row=>groundPropPublishedSpec(row)?.length===3&&validLayerPin(ownLayerPin(row));
 export const detailDepthGroup='detail-middle-three';
 const legacyDetailDepthGroup='detail-three';
 export const detailEightResultGroup='detail-eight';
 export const regenerationGroup='regenerate-three';
 const regenerationLayers=Object.freeze(fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role,label:({far:'원경',middle:'중경',near:'근경'})[role]})));
+const regenerationSpec=row=>row?.depthGroup===regenerationGroup&&hasOrderedLayerMembers(row.layers,groundPropSlots)?groundPropSlots:null;
 export const splitSixGroup='split-six',splitSevenGroup='split-seven',sharedFarGroup='split-seven-far';
 export const splitSixLayers=Object.freeze([
  Object.freeze({id:'sky',role:'far',label:'하늘',source:'far'}),
@@ -33,7 +41,7 @@ export const splitSixLayers=Object.freeze([
 export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object.freeze({id:'near-backdrop',role:'middle',label:'가까운 배경',source:'middle',band:'far',depth:.28}),...splitSixLayers.slice(2)]);
 export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
-export const splitSpec=group=>group===detailPropSheetGroup?propSheetSlots:group===regenerationGroup?regenerationLayers:group===detailDepthGroup?detailMiddleLayers:group===detailEightResultGroup?detailEightLayers:[splitSixGroup,legacyDetailDepthGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
+export const splitSpec=group=>group===detailPropSheetGroup?detailPropSheetSlots:group===regenerationGroup?regenerationLayers:group===detailDepthGroup?detailMiddleLayers:group===detailEightResultGroup?detailEightLayers:[splitSixGroup,legacyDetailDepthGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
 const legacyFreshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
 const propsFirstFreshLayerSlots=Object.freeze([...legacyFreshLayerSlots.slice(0,6),legacyFreshLayerSlots[7],legacyFreshLayerSlots[6],...legacyFreshLayerSlots.slice(8)]);
 const middleBackground=Object.freeze({id:'middle-background',role:'middle',label:'중경 자연 배경',source:'middle'});
@@ -83,14 +91,17 @@ export function validSceneReference(v){
  return v&&Object.keys(v).length===4&&text(v.viewpoint,650)&&
   validLayerPin({bundleId:v.bundleId,officialRequestId:v.officialRequestId,sha256:v.sha256});
 }
+export const isDetailSectionReplacement=v=>v?.schemaVersion===editSchema&&v.depthGroup===detailPropSheetGroup&&
+ (v.replaceSection==='far'||v.replaceSection==='props');
 export function validLayerRequest(v){
  if(v?.depthGroup===detailEightResultGroup)return false; // Published layout, not a client-selectable workflow.
  const creating=v?.schemaVersion===schema;
- const split=splitSpec(v?.depthGroup);
+ const split=regenerationSpec(v)??splitSpec(v?.depthGroup);
  const grouped=Object.hasOwn(v??{},'depthGroup')||Object.hasOwn(v??{},'reference');
  const keys=creating?['schemaVersion','projectId','title','scene','layers']:[
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
  if(grouped)keys.push('depthGroup','reference');
+ if(isDetailSectionReplacement(v))keys.push('replaceSection');
  if(isGroundPropRequest(v)&&!Object.hasOwn(v,'sceneReference'))return false;
  if(Object.hasOwn(v??{},'sceneReference')){
   if(!creating||grouped||!(isStagedDepthRequest(v)||isGroundPropRequest(v))||!validSceneReference(v.sceneReference))return false;
@@ -102,7 +113,7 @@ export function validLayerRequest(v){
    !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!(['far','near'].includes(v.depthGroup)||split)||!validLayerPin(v.reference)||
    v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length&&!(creating&&isFreshLayerPipeline(v)))return false;
  if(creating&&(isFreshLayerPipeline(v)||isStagedDepthRequest(v)||isGroundPropRequest(v)))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
- if(split)return creating&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
+ if(split)return (creating||isDetailSectionReplacement(v))&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(grouped)return v.layers.every((l,i)=>l&&Object.keys(l).length===3&&
   l.id===v.depthGroup+'-0'+(i+1)&&l.role===groupedLayerRole(v.depthGroup,i)&&text(l.direction,650));
  return fixedLayerRoles.every((role,i)=>{
@@ -115,3 +126,25 @@ export const adaptiveLayerType='background.layer.decompose', adaptiveLayerSchema
 export const validAdaptiveLayerRequest=v=>Boolean(v&&Object.keys(v).length===5&&
  v.schemaVersion===adaptiveLayerSchema&&v.projectId==='binari'&&text(v.title,105)&&text(v.scene,1400)&&
  (v.source===null||Boolean(validLayerPin(v.source))));
+
+// One typed background request contract for Local, Space and Viewer.
+export function validBackgroundLayerCommand(requestType,payload){
+ if(!backgroundLayerTypes.includes(requestType))return false;
+ if(!validLayerRequest(payload))return false;
+ if(isDetailSectionReplacement(payload))return requestType===backgroundLayerUpdateType;
+ const create=requestType===backgroundLayerCreateType;
+ if(payload.schemaVersion!==(create?backgroundLayerCreateSchema:backgroundLayerUpdateSchema))return false;
+ if(isGroundPropRequest(payload))return create;
+ const group=payload.depthGroup;
+ if(!group)return isStagedDepthRequest(payload)||payload.layers.length<=3||isFreshLayerPipeline(payload);
+ // The new pinned actions are creations and must never reach a revision route.
+ if(group===detailDepthGroup)return create&&payload.layers.length===7&&
+  payload.layers[2]?.id==='middle-path'&&payload.layers[3]?.id==='middle-background'&&payload.layers[4]?.id==='middle-props'&&
+  !Object.hasOwn(payload,'aspectRatio');
+ // These two create-only flows use the current shared request contract to
+ // validate the exact ordered IDs, including whole-ground variation slots
+ // and the independently rendered sky, scenery and atlas.
+ if(group===detailPropSheetGroup||group===regenerationGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
+ if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
+ return Boolean(splitSpec(group)||payload.aspectRatio);
+}

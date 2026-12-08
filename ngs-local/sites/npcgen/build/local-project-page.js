@@ -824,8 +824,8 @@ async function loadWorkspace(search){
   if(session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
-   const filter=id=>id!=='background-layers'&&id!=='assembly-props'&&projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
-    (id!=='maps'||session.mapReadEnabled===true)&&(id!=='assembly'||session.assemblyReadEnabled===true)&&
+   const filter=id=>id!=='assembly-props'&&projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
+    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(id!=='assembly'||session.assemblyReadEnabled===true)&&
     (id!=='production'||session.requestWritable===true);
    renderNav(filter);
    if(!filter(tab)){
@@ -841,9 +841,26 @@ async function loadWorkspace(search){
   // transfer differs. Hosted receives already-published versions from Mac.
   void request('/api/project-folders').then(data=>showHeader(data.projects?.find(row=>row.projectId===projectId))).catch(()=>{});
   if(tab==='maps'){
+   if(item==='start'){
+    const {mountStartMap}=await import('./map-start-ui.mjs');
+    const tabLink=nodeOf('a','','시작 맵');tabLink.href=next({item:'start'});tabLink.setAttribute('aria-current','page');
+    const legacy=nodeOf('a','','게시된 기존 맵');legacy.href=next({});
+    const nav=nodeOf('nav','npc-detail-tabs');nav.setAttribute('aria-label','맵 제작');nav.append(tabLink,legacy);
+    const panel=nodeOf('section','npc-tab-panel');
+    itemsTitle.textContent='맵 목록';
+    listToolbar.hidden=true;items.replaceChildren(nodeOf('li','meta','맵 목록을 불러오는 중…'));
+    detail.replaceChildren(nav,panel);
+    await mountStartMap({detail:panel,roster:{items,tools:listToolbar},request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,signal});
+    if(!signal.aborted)note('');
+    return;
+   }
+   if(item==='published')item=null;
    const deleteItem=session.mapDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,mapFolderDeletePayload(row)):undefined;
    await mountMapWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem,enabled:session.mapEnabled===true,updateEnabled:session.fileUpdateEnabled===true});
-   if(!signal.aborted)note('');
+   if(!signal.aborted){
+    const link=nodeOf('a','','시작 맵 편집');link.href=next({item:'start'});detail.prepend(link);
+    note('');
+   }
    return;
   }
   if(tab==='assembly-props'){
@@ -857,8 +874,9 @@ async function loadWorkspace(search){
   if(tab==='background-layers'){
    const {mountBackgroundLayerWorkspace}=await import('./background-layer-workspace-ui.mjs');
    if(signal.aborted)return;
-   const deleteItem=submit?row=>submitFolderDelete(submit,backgroundLayerFolderDeletePayload(row)):undefined;
-   await mountBackgroundLayerWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,panel:search.get('layerTab'),navigate:next,signal,deleteItem});
+   const layerSubmit=!hosted||session.mapEnabled===true?submit:undefined;
+   const deleteItem=!hosted&&layerSubmit?row=>submitFolderDelete(layerSubmit,backgroundLayerFolderDeletePayload(row)):undefined;
+   await mountBackgroundLayerWorkspace({items,detail,tools:listToolbar,request,submit:layerSubmit,hostedGeneration:hosted&&session.mapEnabled===true,projectId,item,panel:search.get('layerTab'),navigate:next,signal,deleteItem});
    if(!signal.aborted)note('');
    return;
   }

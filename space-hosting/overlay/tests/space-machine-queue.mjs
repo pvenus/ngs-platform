@@ -528,9 +528,9 @@ test('map/assembly admission uses replica pins and keeps title, revision and rea
 });
 
 
-test('Space browser and Viewer MCP share background generation and animation admission',async t=>{
+test('Space browser and Viewer MCP share background vision and animation admission',async t=>{
  const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
- const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,priorBackgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation}=
+ const {backgroundVisionType,backgroundVisionSchema,backgroundAnimationType,splitBackgroundAnimationSchema,backgroundLoopPrompt,validBackgroundAnimation}=
   await import('../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs');
  const {backgroundLoopPlayback}=await import('../ngs-local/sites/npcgen/build/cinematic-timeline.mjs');
  const db=store(t),seen=[],a=headers('a');
@@ -544,8 +544,8 @@ test('Space browser and Viewer MCP share background generation and animation adm
  const call=(path,method,headers,body,changes={})=>browserQueueResponse(request(path,method,headers,body),{...opts,...changes});
  const on=await (await call('/__npcgen_session','GET',a)).json();
  const off=await (await call('/__npcgen_session','GET',a,undefined,{backgroundGenerationEnabled:false})).json();
- assert.equal(on.backgroundPixelEnabled,true);assert.equal(on.backgroundAnimationEnabled,true);
- assert.equal(off.backgroundPixelEnabled,undefined);
+ assert.equal(on.backgroundVisionEnabled,true);assert.equal(on.backgroundAnimationEnabled,true);
+ assert.equal(off.backgroundVisionEnabled,undefined);
  const macMcp=async(name,args,identity=a)=>spaceViewerMcpResponse(request('/mcp','POST',identity,
   {jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}),{
   authorizeParticipant:async u=>u.userId==='a',
@@ -556,9 +556,9 @@ test('Space browser and Viewer MCP share background generation and animation adm
  });
  const legacyBridge=await (await macMcp('ngs_viewer_request_session',{})).json();
  assert.equal(legacyBridge.result.structuredContent.data.backgroundSourceEnabled,undefined);
- assert.equal(legacyBridge.result.structuredContent.data.backgroundPixelEnabled,undefined);
+ assert.equal(legacyBridge.result.structuredContent.data.backgroundVisionEnabled,undefined);
  const bridge=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:2})).json();
- assert.equal(bridge.result.structuredContent.data.backgroundPixelEnabled,true);
+ assert.equal(bridge.result.structuredContent.data.backgroundVisionEnabled,true);
  assert.equal(bridge.result.structuredContent.data.backgroundAnimationEnabled,true);
  assert.equal(bridge.result.structuredContent.data.csrfToken,undefined);
  assert.equal(bridge.result.structuredContent.data.puzzleCoreVersion,undefined);
@@ -580,12 +580,12 @@ test('Space browser and Viewer MCP share background generation and animation adm
  const retired={requestType:'ui.asset.import',idempotencyKey:'retired-png-import',payload:{schemaVersion:'ngs.ui-asset-import.v1',
   projectId:'binari',kind:'logo',title:'Fixture PNG',sha256:'d'.repeat(64)}};
  assert.equal((await (await macMcp('ngs_viewer_request_submit',{command:retired})).json()).result.structuredContent.status,400);
- const projectId='binari', pixel='a'.repeat(64);
+ const projectId='binari', normal='a'.repeat(64);
  const inputs=[
-  {requestType:backgroundPixelType,idempotencyKey:'full-background',payload:{schemaVersion:backgroundPixelSchema,projectId,
-   title:'뜰',timeOfDay:'밤',season:'가을',mood:'스산함',color:'먹색',location:'대문',requirements:'마당 확보',additionalNotes:''}},
-  {requestType:backgroundAnimationType,idempotencyKey:'loop-background',payload:{schemaVersion:priorBackgroundAnimationSchema,projectId,
-   backgroundSha256:pixel,references:{pixel,cinematic:'b'.repeat(64)},motionPrompt:backgroundLoopPrompt('바람'),playback:backgroundLoopPlayback()}}
+  {requestType:backgroundVisionType,idempotencyKey:'background-vision',payload:{schemaVersion:backgroundVisionSchema,projectId,
+   title:'뜰',timeOfDay:'밤',season:'가을',mood:'스산함',color:'먹색',location:'대문',requirements:'마당 확보',additionalNotes:'',spiritualRequirements:'같은 구도를 영안으로 표현합니다.'}},
+  {requestType:backgroundAnimationType,idempotencyKey:'loop-background',payload:{schemaVersion:splitBackgroundAnimationSchema,projectId,
+   backgroundSha256:normal,references:{normal},motionPrompt:backgroundLoopPrompt('바람'),playback:backgroundLoopPlayback(17)}}
  ];
  const auth={...a,Origin:origin,'X-NPCGen-Csrf':on.csrfToken,'X-NPCGen-Frontend-Context':on.contextId};
  for(const cmd of inputs){
@@ -798,4 +798,22 @@ test('authorized team request admission matches current Local portrait, I2V and 
   {...valid[2],payload:{...valid[2].payload,portrait:{...valid[2].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
  for(const [i,row] of bad.entries())
   assert.equal((await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-bad-'+i})).status,400);
+});
+
+test('team background generation shares Space and Viewer admission without broadening access',async t=>{
+ const db=store(t);
+ const browser=(grant,req)=>browserQueueResponse(req,{db,secret:token,replicaReads:true,workspaceReady:true,
+  authorize:async()=>true,authorizeWrite:async()=>true,mapAssemblyGrant:async()=>grant,
+  admitMapAssembly:async (_user,c)=>assert.equal(c.payload.projectId,'binari')});
+ const payload={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'Team entrance',scene:'폐가 입구',
+  layers:[{id:'far',role:'far',direction:'하늘'},{id:'near',role:'near',direction:'바닥'},{id:'middle',role:'middle',direction:'대문'}]};
+ const team={projectId:'binari',role:'viewer'},none={projectId:'other',role:'owner'},auth=headers('a');
+ const session=await (await browser(team,request('/__npcgen_session','GET',auth))).json();
+ const write=(grant,requestType,p)=>browser(grant,request('/api/requests','POST',
+  {...auth,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,'X-NPCGen-Frontend-Context':session.contextId},
+  {requestType,idempotencyKey:'team-bg-a',payload:p}));
+ assert.equal((await write(none,'background.layer.workflow',payload)).status,403);
+ assert.equal((await write(team,'background.layer.workflow',{...payload,projectId:'other'})).status,400);
+ assert.equal((await write(team,'background.layer.image',payload)).status,400);
+ assert.equal((await write(team,'background.layer.workflow',payload)).status,202);
 });

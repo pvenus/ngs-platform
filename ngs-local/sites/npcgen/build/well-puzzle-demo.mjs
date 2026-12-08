@@ -300,7 +300,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
     ...(bowl.state==='carried-empty'&&lid.state==='open'&&!offered()?[row('fill','well','물 담기')]:[]),
     ...(bowl.state==='carried-filled'&&!offered()&&(postOffer||!sprinkleAction||sprinkleAction.isDone())?[row('place','table','물그릇 올리기')]:[]),
     ...(canSprinkle?[{id:sprinkle.id,point:groundPoint(sprinkle,region),label:'물 뿌리기',activate:()=>{
-     const done=sprinkleAction.activate();if(done)tell(sprinkle.requiresSpiritSight?'영혼 자국에 물을 부었어요.':'바닥의 프랍 둘레에 물을 뿌렸어요.');return false;
+     const done=sprinkleAction.activate();if(done){actor?.playInteraction?.();tell(sprinkle.requiresSpiritSight?'영혼 자국에 물을 부었어요.':'바닥의 프랍 둘레에 물을 뿌렸어요.');}return false;
     }}]:[]),
     ...(active?[{id:active.id,point:groundPoint(active,region),label:active.visual==='door-omen'?'문 앞 영혼 흔적 조사':'발자국 조사',activate:()=>{
      const result=trail.inspect(active.id,{regionId:currentRegion,spiritSight:spirit});
@@ -360,12 +360,12 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   if(pressing||storyPaused)return;
   const action=selectedAction();
   if(action?.id==='repick'&&postOffer.pickup()){
-   reportBowl('altar-filled','carried-filled');currentSave();
+   actor?.playInteraction?.();reportBowl('altar-filled','carried-filled');currentSave();
    tell(sprinkle?.requiresSpiritSight?'물그릇을 다시 들었어요. Ctrl로 영안을 켜고 바닥의 자국 가까이에서 F를 누르세요.':'물그릇을 다시 들었어요. 바닥의 프랍 가까이에서 F를 눌러 물을 뿌리세요.');
-  }else if(action?.id==='pickup')command({type:'pickup',target:ids.bowl});
+  }else if(action?.id==='pickup'){if(command({type:'pickup',target:ids.bowl}).ok)actor?.playInteraction?.();}
   else if(action?.id==='open'){progress=0;gauge.value=0;pressing=true;actor?.setEnabled(false);tell('스페이스를 연타하세요. 멈추면 게이지가 줄어요.');wake();}
   else if(action?.id==='fill'||action?.id==='place'){
-   if(command({type:'drop',target:action.id==='fill'?ids.well:ids.socket,item:ids.bowl}).ok)held=false;
+   if(command({type:'drop',target:action.id==='fill'?ids.well:ids.socket,item:ids.bowl}).ok){held=false;actor?.playInteraction?.();}
   }else if(action?.activate){if(action.activate())tell('영물이 모습을 드러냈어요.');}
   else tell(useActor?'상호작용할 수 있는 프랍 가까이에서 F를 누르세요.':'제상 위의 그릇이나 닫힌 우물을 선택한 뒤 F를 누르세요.');
   render();if(!storyPaused&&(pressing||useActor))scene.focus();
@@ -374,7 +374,8 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   if(!pressing)return;
   progress=advancePressMeter(progress,{presses:1},meter);gauge.value=progress;
   if(progress<meter.target)return;
-  command({type:'meter-success',target:ids.lid});pressing=false;actor?.setEnabled(true);render();scene.focus();
+  const result=command({type:'meter-success',target:ids.lid});pressing=false;actor?.setEnabled(true);
+  if(result.ok)actor?.playInteraction?.();render();scene.focus();
  }
  function drop(target){
   if(storyPaused)return;
@@ -383,7 +384,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   if(rehearsal&&(target===ids.socket?altar.hidden:well.hidden))return;
   if(useActor&&!stationNear(target===ids.socket?'table':'well')){tell('액터를 대상 가까이 이동한 뒤 그릇을 놓아 주세요.');scene.focus();return;}
   if(pressing){tell('뚜껑 열기를 먼저 끝내거나 취소하세요.');return;}
-  if(command({type:'drop',target,item:ids.bowl}).ok)held=false;
+  if(command({type:'drop',target,item:ids.bowl}).ok){held=false;actor?.playInteraction?.();}
   render();if(useActor)scene.focus();
  }
  for(const [node,id] of [[socket,ids.socket],[water,ids.well]]){

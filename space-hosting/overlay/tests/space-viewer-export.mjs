@@ -306,3 +306,21 @@ test('Actor and Story catalogs appear only on negotiated Viewer discovery and us
  assert.equal((await denied.json()).folders.includes('cinematics/actors'),false);
  assert.equal(checkedRelay({path:endpoint+'&actorScopes=1',method:'GET'},space)?.method,'GET');
 });
+
+test('authorized Viewer sync can discover and read pinned detailed background set folders',async()=>{
+ const root='cinematics/background-layer-sets',bundle=root+'/background.layers.'+'b'.repeat(64);
+ const files=[{path:root+'/meta/content.json',sha256,size:32},{path:bundle+'/placement.json',sha256,size:64}];
+ const options={authorizeResource:async (_user,_id,resource)=>resource==='cinematics',
+  replica:{call:async()=>({scope:'binari',folders:[root,root+'/meta',bundle]}),
+   listWithSizes:async folder=>files.filter(file=>file.path.startsWith(folder+'/'))}};
+ const response=await viewer('/api/viewer/manifest?layout=folder-list&catalogScopes=3&actorScopes=1',options);
+ assert.equal(response.status,200);
+ assert.deepEqual((await response.json()).folders,[root,root+'/meta',bundle]);
+ const url='/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder:bundle});
+ assert.ok(checkedRelay({path:url,method:'GET'},space));
+ assert.deepEqual((await (await viewer(url,options)).json()).files,[files[1]]);
+ assert.equal((await viewer(url,{...options,authorizeResource:async()=>false})).status,403);
+ const rejected='/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder:root+'/fake-set'});
+ assert.equal(checkedRelay({path:rejected,method:'GET'},space),null);
+ assert.equal((await viewer(rejected,options)).status,400);
+});

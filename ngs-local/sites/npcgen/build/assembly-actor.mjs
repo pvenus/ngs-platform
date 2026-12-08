@@ -228,6 +228,7 @@ export function mountAssemblyActor(scene,{graph,root=scene,signal,onMove,onRegio
   },
   interactionDistance,
   isNear(regionId,xPerc,yPerc){return interactionDistance(regionId,xPerc,yPerc)<=ASSEMBLY_INTERACTION_RADIUS_QHD;},
+  playInteraction(){return oneShot('interaction');},
   playSight(active,{animate=true}={}){
    sight=Boolean(active);
    if(animate&&oneShot(active?'spirit_vision_on':'spirit_vision_off'))return true;
@@ -248,7 +249,9 @@ export function assemblyPerspective(profile,position){
  const actorHeight=(a.actorHeight+(b.actorHeight-a.actorHeight)*depth)/1000;
  const zoom=1000/(a.viewWidth+(b.viewWidth-a.viewWidth)*t);
  const offset=v=>Math.max(-100*(zoom-1),Math.min(0,v));
- return {depth,actorHeight,zoom,x:offset(50-position.x/10*zoom),
+ const scale=profile.actorScalePercent;
+ const frameScale=scale?(scale.near+(scale.far-scale.near)*depth)/100:null;
+ return {depth,actorHeight,frameScale,zoom,x:offset(50-position.x/10*zoom),
   y:offset(50-(position.y/10-actorHeight*50)*zoom)};
 }
 
@@ -269,7 +272,9 @@ export function assemblyFollowFraming(position,depthScale=1,focusY=50){
 
 // Authored heights refer to the body; published Actor canvases include padding.
 export function assemblyActorPerspectiveHeight(value){
- return value ? (value.actorHeight/.72*100)+'%' : null;
+ if(!value)return null;
+ if(value.frameScale!=null)return 'calc(var(--actor-native-frame-height, 18.75%) * '+value.frameScale+')';
+ return (value.actorHeight/.72*100)+'%';
 }
 
 export function rearAvatar(doc){
@@ -336,7 +341,7 @@ export function mountAssemblyPerspective(scene,controls,graph,signal,overlay,{pl
   marker.hidden=Boolean(profile&&!visible);
   if(player){
    const height=assemblyActorPerspectiveHeight(value);
-   if(height)marker.style.setProperty('--actor-resolved-height','calc('+height+' * var(--actor-display-scale,1))');
+   if(height)marker.style.setProperty('--actor-resolved-height',value.frameScale!=null?height:'calc('+height+' * var(--actor-display-scale,1))');
    else marker.style.removeProperty('--actor-resolved-height');
    frame(state,marker,value,profile);return;
   }

@@ -288,6 +288,18 @@ function packedChunk(type,bytes){
  out.set(bytes,8);view.setUint32(out.length-4,crc(out,4,out.length-4));
  return out;
 }
+export async function decodeBackgroundPropMask(input,width,height){
+ insist(input instanceof Uint8Array&&input.length>=57&&input.length<=16*1024*1024&&
+  Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096&&
+  width*height<=8388608,'BACKGROUND_PLACEMENT_ALPHA_MASK');
+ const [parts]=pngFrames(input,{width,height,bytes:input.length,frameDurationsMs:[]});
+ const alpha=new Uint8Array(width*height);
+ // A tightly cropped rectangular prop may use its entire PNG, with no transparent border.
+ await verifyDecodedAlpha(parts,width,height,true,(y,row)=>{
+  for(let x=0;x<width;x++)alpha[y*width+x]=row[x*4+3];
+ });
+ return {width,height,alpha};
+}
 export async function cropPropPng(input,cut){
  insist(input instanceof Uint8Array&&input.length>=57&&input.length<=16*1024*1024,'BACKGROUND_PROP_SHEET_SHAPE_INVALID');
  const header=new DataView(input.buffer,input.byteOffset,input.byteLength);
@@ -308,7 +320,7 @@ export async function cropPropPng(input,cut){
   const h=Uint8Array.of(0,0,0,0,0,0,0,0,8,6,0,0,0),view=new DataView(h.buffer);
   view.setUint32(0,part.width);view.setUint32(4,part.height);
   const compressed=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-  return {id:part.id,png:new Blob([Uint8Array.from(signature),packedChunk('IHDR',h),...color,
+  return {id:part.id,rect:{x:part.x,y:part.y,width:part.width,height:part.height},png:new Blob([Uint8Array.from(signature),packedChunk('IHDR',h),...color,
    packedChunk('IDAT',compressed),packedChunk('IEND',new Uint8Array())],{type:'image/png'})};
  }));
 }

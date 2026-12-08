@@ -2,7 +2,7 @@ import {actorPath,validActorRecord,actorDefaultMovement} from './actor-contract.
 import {actorFrameTicks,publishedActorMotionChoices} from './actor-workspace-ui.mjs';
 import {createImageFramePresenter} from './animation-frame-player.mjs';
 
-const motionKeys=new Set(['idle','walk','run','attack','spirit_vision_on','spirit_vision_off']);
+const motionKeys=new Set(['idle','walk','run','attack','interaction','spirit_vision_on','spirit_vision_off']);
 const q=(path,projectId,extra={})=>path+'?'+new URLSearchParams({projectId,...extra});
 // Frame pixels are world pixels on the 1440 px reference map, not screen CSS pixels.
 export function assemblyFrameScale(width,height,percent=100){
@@ -92,6 +92,7 @@ export function mountAssemblyActorFrames(marker,{player,signal,requestFrame,canc
    const size=assemblyFrameScale(painted?.naturalWidth,painted?.naturalHeight,player.displayScalePercent);
    if(size){
     marker.style.setProperty('--actor-canvas-height',size.height);
+    marker.style.setProperty('--actor-native-frame-height',assemblyFrameScale(painted.naturalWidth,painted.naturalHeight).height);
     marker.style.setProperty('--actor-canvas-aspect',size.aspect);
    }
    shown=url;marker.dataset.animationReady='true';

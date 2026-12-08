@@ -1,3 +1,5 @@
+import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
+import {mapStartPath,mapStartRead} from './map-start-read.mjs';
 /** All file-backed workspace audiences receive identical route contracts. */
 import {storyPath} from './story-contract.mjs';
 import {storyWorkspaceRead} from './story-workspace.mjs';
@@ -26,6 +28,8 @@ export const workspaceReadRegistry=Object.freeze({
  [cinematicPath]:'cinematic',
  [backgroundPath]:'background',
  [mapPath]:'map',
+ [mapStartPath]:'map-start',
+ '/api/background-layers':'background-layers',
  [assemblyPath]:'assembly',
  [actorPath]:'actor',
  [storyPath]:'story',
@@ -40,7 +44,7 @@ export function workspaceReadRoute(pathname){
 export async function dispatchWorkspaceRead({pathname,query,openProject,authorize,backgroundRead=backgroundWorkspaceRead,npcRead=npcWorkspaceRead,mediaCache=false}){
  const route=workspaceReadRoute(pathname);
  if(!route)return null;
- const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundRead:route==='map'?mapWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
+ const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundRead:route==='map'?mapWorkspaceRead:route==='map-start'?mapStartRead:route==='background-layers'?backgroundLayerWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
  if(typeof handler!=='function')throw Object.assign(Error('PROJECT_WORKSPACE_REPLICA_UNAVAILABLE'),{status:503});
  return handler({query,openProject,authorize,...(route==='npc'?{mediaCache}:{})});
 }

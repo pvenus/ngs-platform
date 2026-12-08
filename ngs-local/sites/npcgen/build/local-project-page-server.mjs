@@ -1,7 +1,7 @@
 import {browserAssets} from './browser-assets.generated.mjs';
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,validLayerRequest,isSplitSixSource,ownLayerPin,isStagedDepthRequest,isGroundPropRequest,groundPropPublishedSpec,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,isDetailSectionReplacement,validLayerRequest,isSplitSixSource,ownLayerPin,isStagedDepthRequest,isGroundPropRequest,groundPropPublishedSpec,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -135,7 +135,7 @@ export async function readLocalBackgroundLayerCapabilities(fetcher=fetch){
   const v=await r.json();
   if(v?.capability!=='workflow.background-layer-write.v1')return disabled;
   return {createEnabled:v.createEnabled===true,updateEnabled:v.updateEnabled===true,
-   ...(v.visionEnabled===true?{visionEnabled:true}:{}),...(v.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v.regenerateEnabled===true?{regenerateEnabled:true}:{}),
+   ...(v.visionEnabled===true?{visionEnabled:true}:{}),...(v.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v.replaceEnabled===true?{replaceEnabled:true}:{}),...(v.regenerateEnabled===true?{regenerateEnabled:true}:{}),
    ...(v.adaptiveEnabled===true&&v.adaptiveCapability==='workflow.background-layer-decompose.v1'?{adaptiveEnabled:true}:{})};
  }catch{return disabled;}
 }
@@ -235,7 +235,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const backgroundRead=stableBackgroundReplicaRead(objectReplica);
  const layerCapabilities=async()=>{
   if(!queue||typeof readBackgroundLayerCapabilities!=='function')return {createEnabled:false,updateEnabled:false};
-  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true,...(v?.visionEnabled===true?{visionEnabled:true}:{}),...(v?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(v?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})};}
+  try{const v=await readBackgroundLayerCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true,...(v?.visionEnabled===true?{visionEnabled:true}:{}),...(v?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(v?.replaceEnabled===true?{replaceEnabled:true}:{}),...(v?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(v?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})};}
   catch{return {createEnabled:false,updateEnabled:false};}
  };
 
@@ -437,17 +437,25 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     }
     if(backgroundLayerTypes.includes(command.requestType)){
      const {payload}=command,group=payload.depthGroup;
-     if(command.requestType!==backgroundLayerCreateType||payload.schemaVersion!==backgroundLayerCreateSchema||!validLayerRequest(payload)||
+     const replacing=command.requestType==='background.layer.update'&&isDetailSectionReplacement(payload);
+     if(!validLayerRequest(payload)||!replacing&&(command.requestType!==backgroundLayerCreateType||payload.schemaVersion!==backgroundLayerCreateSchema)||
        ![regenerationGroup,detailDepthGroup,detailPropSheetGroup].includes(group)&&!isStagedDepthRequest(payload)&&!isGroundPropRequest(payload))
       throw failure('NGS_BACKGROUND_LAYER_PAYLOAD_INVALID',400);
      const caps=await layerCapabilities();
      if(!caps.createEnabled)throw failure('BACKGROUND_LAYER_WORKFLOW_UNAVAILABLE',404);
+     if(replacing&&caps.replaceEnabled!==true)throw failure('BACKGROUND_LAYER_REPLACEMENT_UNAVAILABLE',409);
      if([detailDepthGroup,detailPropSheetGroup].includes(group)&&caps.detailSplitEnabled!==true)throw failure('BACKGROUND_LAYER_DETAIL_SPLIT_UNAVAILABLE',404);
      if(group===regenerationGroup&&caps.regenerateEnabled!==true)throw failure('BACKGROUND_LAYER_REGENERATION_UNAVAILABLE',404);
      if(payload.reference||payload.sceneReference){
       const current=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:payload.projectId}),
        openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
       const wanted=payload.sceneReference??payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId),known=ownLayerPin(source);
+      if(replacing){
+       const target=current.json.sets.find(row=>row.id===payload.targetId);
+       if(!target||target.depthGroup!==detailPropSheetGroup||target.revision!==payload.expectedRevision||
+          !target.placementAssets||!target.reference||['bundleId','officialRequestId','sha256'].some(k=>target.reference[k]!==payload.reference[k]))
+        throw failure('BACKGROUND_LAYER_REVISION_CONFLICT',409);
+      }
       if(!(group===detailPropSheetGroup?isPropSheetSource(source):isSplitSixSource(source)||payload.sceneReference&&groundPropPublishedSpec(source))||!known||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
        throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
      }
@@ -469,7 +477,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
       actorTypes.includes(command.requestType)?[activeActor,'ACTOR_WORKFLOW_UNAVAILABLE']:[fileUpdateReady,'FILE_UPDATE_WORKFLOW_UNAVAILABLE'];
      if(!await family[0]())throw failure(family[1],404);
      await admitWorkspaceMapAssembly({command,puzzleProofReady:true,read:async(path,query)=>
-      (path===assemblyPath?await assemblyWorkspaceRead({query,openProject,authorize:()=>{}}):await readWorkspace(path,query,()=>{})).json});
+      (path===assemblyPath?await assemblyWorkspaceRead({query,openProject,authorize:()=>{}}):path==='/api/background-layers'?await backgroundLayerWorkspaceRead({query,openProject,authorize:()=>{}}):await readWorkspace(path,query,()=>{})).json});
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
     if(command.requestType===fileDeleteType){

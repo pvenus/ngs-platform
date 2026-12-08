@@ -71,3 +71,14 @@ test('the same Actor uses pixel frames normally and quarter frames during spirit
  assert.equal(player.clip('spirit_vision_on','s',{sight:true}).urls[0],'/e/s/0.png');
  assert.equal(player.clip('spirit_vision_off','s',{sight:false}).urls[0],'/d/s/2.png');
 });
+
+test('prop interaction selects only the pinned Actor motion and exact facing, with no sight transition fallback',()=>{
+ const interaction={...actor.settings.motions[1],key:'interaction'};
+ const bound={...actor,settings:{...actor.settings,motions:[...actor.settings.motions,interaction]}};
+ const unbound=assemblyPlayerClips(actor,workspace);
+ const clips=assemblyPlayerClips(bound,workspace);
+ assert.equal(unbound('interaction','s'),null);
+ assert.equal(clips('interaction','ne'),null);
+ assert.deepEqual(clips('interaction','s'),clips('spirit_vision_on','s'));
+ assert.deepEqual(clips('interaction','s').urls,['/b/s/0.png','/b/s/0.png','/b/s/2.png']);
+});

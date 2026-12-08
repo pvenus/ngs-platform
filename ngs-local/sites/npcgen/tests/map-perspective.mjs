@@ -64,3 +64,23 @@ test('background animation edits are scoped to region playback and cannot follow
  assert.deepEqual(projectMapTab(animation,newArt,'links'),animation);
  assert.deepEqual(projectMapTab(animation,newArt,'background').regions,newArt.regions);
 });
+
+test('final frame pixels are 1:1 at 100%, independent of camera and old body heights',()=>{
+ const profile={...perspective,actorScalePercent:{near:100,far:50}};
+ const midpoint={x:(profile.near.point.x+profile.far.point.x)/2,y:(profile.near.point.y+profile.far.point.y)/2};
+ assert.equal(validMapPerspective(profile),true);
+ for(const invalid of [{far:100},{near:0,far:50},{near:100,far:401},{near:100,far:true}]){
+  assert.equal(validMapPerspective({...profile,actorScalePercent:invalid}),false);
+ }
+ const positions=[profile.near.point,midpoint,profile.far.point];
+ const scales=positions.map(point=>assemblyPerspective(profile,point).frameScale);
+ assert.deepEqual(scales,[1,.75,.5]);
+ assert.deepEqual(scales.map(scale=>1024*scale),[1024,768,512]);
+ assert.equal(assemblyActorPerspectiveHeight(assemblyPerspective(profile,profile.near.point)),
+  'calc(var(--actor-native-frame-height, 18.75%) * 1)');
+ for(const point of positions){
+  assert.equal(assemblyPerspective(profile,point).zoom,assemblyPerspective(perspective,point).zoom);
+ }
+ const draft={...base,regions:[{...region,perspective:profile}]};
+ assert.deepEqual(projectMapTab(base,draft,'perspective'),draft);
+});

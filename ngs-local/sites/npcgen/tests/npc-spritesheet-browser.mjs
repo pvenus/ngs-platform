@@ -10,7 +10,7 @@ import {execFile} from 'node:child_process';
 
 const browser=process.env.CHROME_BIN;
 const available=()=>{try{accessSync(browser);return true;}catch{return false;}};
-test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked format and motion prompt',{skip:!available()},async t=>{
+test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through the same request',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'npc-spritesheet-browser-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
  <main id="workspace"><h2 class="project-content-heading">NPC</h2><aside><h3>목록</h3><span id="tools"></span><ul id="items"></ul></aside>
@@ -25,8 +25,11 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   sha256:sha,editBasis:{revision:1,officialRequestId:id}}));
  const sheet={frames,width:301,height:259,columns:4,rows:4,frameCount:16,sourceWidth:1207,sourceHeight:1039};
  const published={id,name:'기존 동작',variants:['quarter','pixel'],portraitLabel:'전투',motionPrompt:'짧은 베기',directions:[{direction:'se',artifacts:{quarter:sheet}},{direction:'nw',artifacts:{pixel:sheet}}]};
+ const v2vItemId='animation.'+'c'.repeat(64);
+ const directions=['n','ne','e','se','s','sw','w','nw'].map(direction=>({direction,frames:frames.map(f=>({rawUrl:f.url}))}));
  const data={projectId:'binari',npc,npcs:[npc],spriteAnimations:[published],
-  eightWayReferences:[{id:'standard-combat',name:'전투'}],i2vPortraits:['n','ne','se','s','sw','nw'].map(direction=>({direction,sourceId:'standard-combat',stage:'original'}))};
+  animationCatalog:[{id:v2vItemId,name:'서진 중년 B09-걷기 · 축소',directionCount:8,frameSets:[{directions}]}],
+  eightWayReferences:[{id:'standard-combat',name:'전투'},{id:'standard-representative',name:'대표'}],i2vPortraits:['n','ne','se','s','sw','nw'].map(direction=>({direction,sourceId:'standard-combat',stage:'original'}))};
  let posted;
  try{
   await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:controller.signal,note:()=>{},
@@ -40,6 +43,30 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   check(roster.length===2&&roster[0].textContent.includes('축소')&&roster[1].textContent.includes('픽셀'),'independent variant list entries');
   check(!split.querySelector('[aria-label="SpriteSheet 결과 형식"]'),'no format dropdown');
   check(split.querySelectorAll('[data-direction]').length===8&&split.querySelector('[data-direction=se] img').src.includes('sprite-frame'),'direction display');
+  split.querySelector('[aria-label="SpriteSheet 신규 생성"]').click();
+  const dialog=detail.querySelector('dialog[open]'),form=dialog.querySelector('form'),fields=form.querySelectorAll('input');
+  fields[0].value='회전 베기';fields[1].checked=false;fields[1].dispatchEvent(new Event('change'));form.querySelector('textarea').value='바깥에서 크게 벤다.';
+  form.requestSubmit();
+  for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(posted.requestType==='npc.animation.spritesheet','request type');
+  check(JSON.stringify(posted.payload)===JSON.stringify({schemaVersion:'ngs.npc-animation-spritesheet.v1',projectId:'binari',
+   npcId:npc.id,name:'회전 베기',portraitName:'standard-combat',variants:['pixel'],motionPrompt:'바깥에서 크게 벤다.'}),'request body');
+  for(let i=0;i<50&&dialog.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  posted=null;
+  split.querySelector('[aria-label="SpriteSheet 신규 생성"]').click();
+  const v2vForm=detail.querySelector('dialog[open] form'),pick=[...v2vForm.querySelectorAll('select')];
+  check(getComputedStyle(pick[1].parentElement).display==='none','V2V group hidden in portrait mode');
+  pick[0].value='v2v';pick[0].dispatchEvent(new Event('change'));
+  check(pick[1].value===v2vItemId&&pick[2].value==='standard-representative','one complete V2V group, default representative');
+  check(getComputedStyle(v2vForm.querySelector('textarea').parentElement).display==='none'&&getComputedStyle(v2vForm.querySelector('fieldset')).display==='none','no variants or prompt in V2V mode');
+  check(v2vForm.textContent.includes('기본 4배 업스케일'),'4x processing visible');
+  v2vForm.requestSubmit();
+  for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(posted?.requestType==='npc.animation.spritesheet'&&JSON.stringify(posted.payload)===JSON.stringify({
+   schemaVersion:'ngs.npc-animation-spritesheet.v1',projectId:'binari',npcId:npc.id,name:'서진 중년 B09-걷기',
+   portraitName:'standard-representative',v2vItemId}),'one exact V2V request');
+  for(let i=0;i<50&&v2vForm.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  posted=null;
   split.querySelector('[data-direction=se] button').click();
   const editor=detail.querySelector('.npc-spritesheet-editor[open]'),screen=editor.querySelector('.npc-spritesheet-edit-canvas');
   const byText=text=>[...editor.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===text);
@@ -92,14 +119,6 @@ test('NPC tabs keep the V2V route; SpriteSheet submits exactly the checked forma
   posted=null;
   byText('닫기').click();byText('저장하지 않고 닫기')?.click();
   for(let i=0;i<25&&detail.querySelector('.npc-spritesheet-editor');i++)await new Promise(resolve=>setTimeout(resolve,5));
-  split.querySelector('[aria-label="SpriteSheet 신규 생성"]').click();
-  const dialog=detail.querySelector('dialog[open]'),form=dialog.querySelector('form'),fields=form.querySelectorAll('input');
-  fields[0].value='회전 베기';fields[1].checked=false;fields[1].dispatchEvent(new Event('change'));form.querySelector('textarea').value='바깥에서 크게 벤다.';
-  form.requestSubmit();
-  for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
-  check(posted.requestType==='npc.animation.spritesheet','request type');
-  check(JSON.stringify(posted.payload)===JSON.stringify({schemaVersion:'ngs.npc-animation-spritesheet.v1',projectId:'binari',
-   npcId:npc.id,name:'회전 베기',portraitName:'standard-combat',variants:['pixel'],motionPrompt:'바깥에서 크게 벤다.'}),'request body');
   el('result').textContent='PASS';
  }catch(error){el('result').textContent=error.message;}finally{controller.abort();}
  </script>`;

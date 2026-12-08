@@ -362,6 +362,71 @@ test('Local relay hands over the exact saved perspective graph in a formal file 
  assert.equal(forwarded,2);
 });
 
+test('Local relay forwards a placement save with prop rotation and rejects malformed geometry',async()=>{
+ const {backgroundPlacementRoot,backgroundPlacementIds}=await import('../build/background-layer-placement-contract.mjs');
+ const bundle='background.layers.'+'a'.repeat(64);
+ const row={...makeQueue(),requestType:'file.update',payload:{
+  schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:backgroundPlacementRoot,path:bundle,kind:'metadata'},
+  expected:{revision:9,officialRequestId:'request.official.'+'e'.repeat(64)},
+  content:{canvas:{width:2560,height:1440},
+   assets:backgroundPlacementIds.map((id,i)=>({id,sourceBundleId:bundle,sha256:String(i+1).repeat(64),x:0,y:0,scale:100,visible:true})),
+   actorPerspective:{start:{height:0,scale:100},end:{height:700,scale:50}},hillZones:{left:[{x:0,y:0,width:10,height:10}],right:[]}},
+ }};
+ row.payload.content.assets[3].heightBand={start:7,end:33,left:2,right:51,angle:-22};
+ const invalid={...structuredClone(row),queueId:makeQueue().queueId};
+ invalid.idempotencyKey=invalid.queueId;
+ invalid.payload.content.actorPerspective.end.height=0;
+ const badAngle={...structuredClone(row),queueId:makeQueue().queueId};
+ badAngle.idempotencyKey=badAngle.queueId;badAngle.payload.content.assets[3].heightBand.angle=181;
+ const submits=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[invalid,badAngle,row]}:
+  {queueId:args.queueId,status:'acknowledged'},callRS:async(name,args)=>{
+  assert.equal(name,submit);submits.push(args.payload);return receipt(row);
+ }});
+ assert.deepEqual(await consumer.pollOnce(),{seen:3,acknowledged:1,unresolved:0,rejected:2,deferred:0});
+ assert.deepEqual(submits,[row.payload]);
+});
+
+test('Local relay forwards and acknowledges first start-map save without changing its original queue ID',async()=>{
+ const {mapStartRoot,mapStartTarget}=await import('../build/map-start-contract.mjs');
+ const lid='background.layers.'+'a'.repeat(64);
+ const row={...makeQueue(),requestType:'file.update',payload:{
+  schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:mapStartRoot,path:mapStartTarget,kind:'metadata'},
+  expected:{revision:0,officialRequestId:null},
+  content:{layers:[{bundleId:lid,placementRevision:3,placementOfficialRequestId:'request.official.'+'b'.repeat(64)}],
+   start:{bundleId:lid,x:466,y:700}},
+ }};
+ const invalid={...structuredClone(row),queueId:makeQueue().queueId};
+ invalid.idempotencyKey=invalid.queueId;
+ invalid.payload.content.start.bundleId='background.layers.'+'b'.repeat(64);
+ const transmitted=[],acked=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>{
+  if(name===list)return {requests:[invalid,row]};
+  assert.equal(name,ack);acked.push(args);return {queueId:args.queueId,status:'acknowledged'};
+ },callRS:async(name,args)=>{
+  assert.equal(name,submit);transmitted.push(args);return receipt(row);
+ }});
+ assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(transmitted,[{sourceId:'local',requestType:row.requestType,idempotencyKey:row.idempotencyKey,payload:row.payload}]);
+ assert.deepEqual(acked,[{queueId:row.queueId,receipt:receipt(row)}]);
+});
+
+test('Local relay accepts one typed point-portal save and rejects an invalid radius',async()=>{
+ const {mapStartRoot,mapPortalTarget}=await import('../build/map-start-contract.mjs');
+ const from='background.layers.'+'a'.repeat(64),to='background.layers.'+'b'.repeat(64);
+ const row={...makeQueue(),requestType:'file.update',payload:{schemaVersion:'ngs.file-update.v1',projectId:'binari',
+  target:{root:mapStartRoot,path:mapPortalTarget,kind:'metadata'},expected:{revision:0,officialRequestId:null},
+  content:{startMap:{revision:4,officialRequestId:'request.official.'+'a'.repeat(64)},
+   portals:[{id:'portal-test',from,to,point:{x:940,y:710},arrival:{x:50,y:720},range:70}]}}};
+ const invalid={...structuredClone(row),queueId:makeQueue().queueId};
+ invalid.idempotencyKey=invalid.queueId;invalid.payload.content.portals[0].range=0;
+ const submits=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[invalid,row]}:
+  {queueId:args.queueId,status:'acknowledged'},callRS:async(name,args)=>{assert.equal(name,submit);submits.push(args.payload);return receipt(row);}});
+ assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(submits,[row.payload]);
+});
+
 test('Space relay forwards both background workflows as verified tickets',async()=>{
  const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,priorBackgroundAnimationSchema,backgroundLoopPrompt}=
   await import('../build/cinematic-sequence-contract.mjs');
@@ -561,7 +626,7 @@ test('Local relay forwards the original-bound ground/prop request without changi
 test('Local relay preserves the pinned prop sheet request and rejects an added ground task',async()=>{
  const {detailPropSheetGroup,backgroundLayerCreateType,backgroundLayerCreateSchema}=await import('../build/background-layer-request-contract.mjs');
  const reference={bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)};
- const layers=[{id:'prop-sheet',role:'near',direction:'채도 유지'}];
+ const layers=[{id:'sky',role:'far',direction:'하늘'}, {id:'distant-scenery',role:'middle',direction:'나머지 원경'}, {id:'prop-sheet',role:'near',direction:'채도 유지'}];
  const payload={schemaVersion:backgroundLayerCreateSchema,projectId:'binari',title:'프랍 시트',scene:'위치별 통프랍',depthGroup:detailPropSheetGroup,reference,layers};
  const entry={...makeQueue(),requestType:backgroundLayerCreateType,payload};
  const invalid={...makeQueue(),requestType:backgroundLayerCreateType,payload:{...payload,layers:[...layers,{id:'whole-ground',role:'middle',direction:'땅'}]}};

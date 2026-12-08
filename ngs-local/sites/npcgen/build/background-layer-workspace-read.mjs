@@ -1,4 +1,5 @@
-import {groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
+import {validBackgroundPlacementHead} from './background-layer-placement-contract.mjs';
+import {backgroundPublishedSplitSpec,groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
 const base='cinematics/background-layer-sets',catalogPath=base+'/meta/content.json';
@@ -7,7 +8,7 @@ const setId=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v
 const key=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,35}$/u.test(v);
 const projectId='binari';
 const invalid=(code,status)=>Object.assign(Error(code),{status});
-const paths=new Set(['projectId','assetSha256']);
+const paths=new Set(['projectId','assetSha256','placementBundleId']);
 const roles=new Set(['original','far','middle','near','occluder']);
 
 const validFarSource=s=>s.depthGroup!==sharedFarGroup?!Object.hasOwn(s,'farSourceAsset'):
@@ -33,7 +34,7 @@ function validPlacement(asset,set){
  return Object.keys(p).length===6&&p.x===0&&p.y===y&&p.width===2560&&p.height===960&&p.fit==='contain'&&p.alignY===align;
 }
 function matchingSplit(s){
- const spec=splitSpec(s.depthGroup),skips=s.skippedLayers;
+ const spec=backgroundPublishedSplitSpec(s),skips=s.skippedLayers;
  if(skips!==undefined&&groundPropPublishedSpec(s)?.length===2)return true;
  if(skips===undefined)return !spec||hasOrderedLayerMembers(s.layers,spec);
  if(s.depthGroup!=='detail-eight'||!spec||!skips||typeof skips!=='object'||Array.isArray(skips))return false;
@@ -42,11 +43,19 @@ function matchingSplit(s){
   skips[id]===(id.endsWith('-props')?'no_architecture':'no_nature'))&&
   hasOrderedLayerMembers(s.layers,spec.filter(l=>!Object.hasOwn(skips,l.id)));
 }
+function validPlacementFiles(s){
+ const files=s.placementAssets;
+ if(files===undefined)return true;
+ const ids=['whole-ground','scene-props','left-foreground-props','right-foreground-props'];
+ return s.depthGroup==='detail-prop-sheet'&&Array.isArray(files)&&files.length===ids.length&&files.every((a,i)=>
+  a?.id===ids[i]&&digest(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>=57&&a.bytes<=16*1024*1024&&
+  Number.isInteger(a.width)&&a.width>=8&&a.width<=2560&&Number.isInteger(a.height)&&a.height>=8&&a.height<=1440);
+}
 function validSet(s) {
- return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
+ return setId(s?.id)&&validFarSource(s)&&validPreview(s)&&validPlacementFiles(s)&&typeof s.title==='string'&&s.title.trim().length>0&&s.title.length<=210&&
   Number.isSafeInteger(s.revision)&&s.revision>0&&Number.isSafeInteger(s.publishedAt)&&s.publishedAt>0&&
   typeof s.scene==='string'&&s.scene.length<=2800&&Array.isArray(s.layers)&&s.layers.length>=(s.decomposition||s.depthGroup?1:2)&&
-  (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(splitSpec(s.depthGroup)?.length??(s.previewAssets?8:6)))&&
+  (s.decomposition?validBackgroundLayerComparison(s):s.layers.length<=(backgroundPublishedSplitSpec(s)?.length??(s.previewAssets?8:6)))&&
   (!splitSpec(s.depthGroup)||(!s.decomposition&&!Object.hasOwn(s,'aspectRatio')&&validLayerPin(s.reference)&&
    s.reference.sha256===s.assets?.[0]?.sha256))&&matchingSplit(s)&&
   (!visionGroup(s.depthGroup)||s.sourceLayerSha256&&Object.keys(s.sourceLayerSha256).length===s.layers.length&&
@@ -58,9 +67,9 @@ function validSet(s) {
    (i===0?a.id==='original'&&a.role==='original':a.id===s.layers[i-1].id&&a.role===s.layers[i-1].role));
 }
 export async function backgroundLayerWorkspaceRead({query,openProject,authorize,capabilities=()=>({})}){
- const fields=[...query.keys()],asset=query.get('assetSha256');
+ const fields=[...query.keys()],asset=query.get('assetSha256'),placementBundle=query.get('placementBundleId');
  if(new Set(fields).size!==fields.length||fields.some(x=>!paths.has(x))||query.get('projectId')!==projectId||
-  asset!==null&&!digest(asset))throw invalid('BACKGROUND_LAYER_QUERY_INVALID',400);
+  asset!==null&&!digest(asset)||placementBundle!==null&&(!setId(placementBundle)||asset!==null))throw invalid('BACKGROUND_LAYER_QUERY_INVALID',400);
  await authorize(projectId);
  const p=await openProject(projectId);
  if(!p)throw replicaUnavailable();
@@ -84,7 +93,7 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   }
  }
  if(asset!==null){
-  const refs=set=>[...set.assets,...(set.previewAssets??[]),...(set.farSourceAsset?[set.farSourceAsset]:[])];
+  const refs=set=>[...set.assets,...(set.previewAssets??[]),...(set.placementAssets??[]),...(set.farSourceAsset?[set.farSourceAsset]:[])];
   const owner=sets.find(s=>refs(s).some(a=>a.sha256===asset));
   const row=owner&&refs(owner).find(a=>a.sha256===asset);
   if(!row){
@@ -106,6 +115,14 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   if(!(bytes instanceof Uint8Array)||bytes.length!==row.bytes||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
   return {mime:'image/png',bytes};
  }
+ if(placementBundle!==null){
+  const set=sets.find(s=>s.id===placementBundle);
+  if(!set||set.depthGroup!=='detail-prop-sheet')throw invalid('BACKGROUND_PLACEMENT_NOT_FOUND',404);
+  const placement=await readReplicaObject(p,base+'/'+placementBundle+'/placement.json',64*1024);
+  if(placement&&!validBackgroundPlacementHead(placement,set))throw replicaUnavailable();
+  if(placement&&placement.source.sha256!==catalog.entries[set.id].sha256)throw replicaUnavailable();
+  return {json:{set,placement}};
+ }
  const caps=await capabilities();
- return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.visionEnabled===true?{visionEnabled:true}:{}),...(caps?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(caps?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};
+ return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.visionEnabled===true?{visionEnabled:true}:{}),...(caps?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(caps?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(caps?.replaceEnabled===true?{replaceEnabled:true}:{}),...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};
 }

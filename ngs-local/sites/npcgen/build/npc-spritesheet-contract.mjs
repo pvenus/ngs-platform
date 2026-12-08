@@ -3,6 +3,8 @@ export const npcSpriteSchema='ngs.npc-animation-spritesheet.v1';
 export const npcSpriteResultSchema='ngs.npc-animation-spritesheet-result.v1';
 export const npcSpriteId=/^request\.official\.[a-f0-9]{64}$/u;
 export const npcSpritePortrait=/^(?:standard-(?:idle|combat)|named-[a-z0-9][a-z0-9_-]{0,47})$/u;
+export const npcSpriteV2vItem=/^animation\.[a-f0-9]{64}$/u;
+export const npcSpriteV2vPortrait=/^(?:standard-(?:representative|idle|combat)|named-[a-z0-9][a-z0-9_-]{0,47})$/u;
 export const spriteMotionPromptByteLimit=2000;
 export const npcSpriteFps=16;
 export const npcSpriteMaxEdge=1024;
@@ -11,7 +13,8 @@ export const npcSpriteFrameIndex=/^(?:[0-9]|1[0-5])$/u;
 export const validNpcSpriteSourceSize=(width,height)=>[width,height].every(value=>Number.isSafeInteger(value)&&value>=4&&value<=4096)&&width*height<=8388608;
 export const npcSpriteVariants=Object.freeze(['quarter','pixel']);
 export const npcSpriteDirections=Object.freeze(['n','ne','e','se','s','sw','w','nw']);
-const fields=['schemaVersion','projectId','npcId','name','portraitName','variants','motionPrompt'];
+const baseFields=['schemaVersion','projectId','npcId','name','portraitName'];
+const fields=[...baseFields,'variants','motionPrompt'],v2vFields=[...baseFields,'v2vItemId'];
 const hash=/^[a-f0-9]{64}$/u;
 const npcId=/^(?:npc|character)\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/u;
 const matches=(value,pattern)=>typeof value==='string'&&!/[\r\n]/u.test(value)&&pattern.test(value);
@@ -19,9 +22,13 @@ const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const text=(value,max)=>typeof value==='string'&&value.isWellFormed()&&value===value.trim()&&value.length>0&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(value);
 
 export function validNpcSpriteRequest(payload){
- return plain(payload)&&Object.keys(payload).length===fields.length&&fields.every(key=>Object.hasOwn(payload,key))&&
-  payload.schemaVersion===npcSpriteSchema&&payload.projectId==='binari'&&matches(payload.npcId,npcId)&&text(payload.name,90)&&!/[\t\r\n]/u.test(payload.name)&&
-  matches(payload.portraitName,npcSpritePortrait)&&text(payload.motionPrompt,1000)&&new TextEncoder().encode(payload.motionPrompt).length<=spriteMotionPromptByteLimit&&
+ if(!plain(payload)||payload.schemaVersion!==npcSpriteSchema||payload.projectId!=='binari'||!matches(payload.npcId,npcId)||
+    !text(payload.name,90)||/[\t\r\n]/u.test(payload.name))return false;
+ const matchesFields=keys=>Object.keys(payload).length===keys.length&&keys.every(key=>Object.hasOwn(payload,key));
+ if(Object.hasOwn(payload,'v2vItemId'))
+  return matchesFields(v2vFields)&&matches(payload.v2vItemId,npcSpriteV2vItem)&&matches(payload.portraitName,npcSpriteV2vPortrait);
+ return matchesFields(fields)&&matches(payload.portraitName,npcSpritePortrait)&&text(payload.motionPrompt,1000)&&
+  new TextEncoder().encode(payload.motionPrompt).length<=spriteMotionPromptByteLimit&&
   Array.isArray(payload.variants)&&payload.variants.length>=1&&payload.variants.length<=2&&
   new Set(payload.variants).size===payload.variants.length&&payload.variants.every(value=>npcSpriteVariants.includes(value));
 }
@@ -31,6 +38,10 @@ export function validNpcSpriteFrameGeometry(value){
  const edited=Object.hasOwn(value,'sequenceEdit');
  const count=edited?value.sourceFrameCount:value.frameCount;
  if(edited&&(!validEdit(value.sequenceEdit)||!Number.isSafeInteger(value.frameCount)||value.frameCount<1||value.frameCount>count))return false;
+ if(value.upscaleFactor===4)
+  return count===16&&value.columns===4&&value.rows===4&&[value.width,value.height].every(n=>Number.isSafeInteger(n)&&n>=4&&n<=npcSpriteMaxEdge&&n%4===0)&&
+   value.width*value.height<=8388608&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
+   value.width*value.columns===value.sourceWidth*value.upscaleFactor&&value.height*value.rows===value.sourceHeight*value.upscaleFactor;
  return (value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&count===9)||(value.height===448&&value.columns===4&&count===12)))||
   (count===npcSpriteNativeFrameCount&&value.columns===4&&value.rows===4&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
    value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4));
@@ -52,8 +63,11 @@ export function validNpcSpriteResult(row,{npc,key,direction,mediaLimit}){
     typeof row.publishedAt!=='string'||row.publishedAt.length>48||!Number.isFinite(Date.parse(row.publishedAt))||
     !plain(row.artifacts)||!plain(row.reference)||typeof row.reference.referencePath!=='string'||
     !row.reference.referencePath.startsWith('npcs/'+npc+'/assets/portraits/')||!matches(row.reference.sha256,hash)||
-    !npcSpriteDirections.includes(row.reference.direction)||!['original','quarter','pixel','sprite-quarter','sprite-pixel'].includes(row.reference.stage)) return false;
- const payload=Object.fromEntries(fields.map(field=>[field,row[field]]));payload.schemaVersion=npcSpriteSchema;
+    !(row.v2vItemId?row.reference.direction==='center':npcSpriteDirections.includes(row.reference.direction))||!['original','quarter','pixel','sprite-quarter','sprite-pixel'].includes(row.reference.stage)) return false;
+ const payload=Object.fromEntries((Object.hasOwn(row,'v2vItemId')?v2vFields:fields).map(field=>[field,row[field]]));payload.schemaVersion=npcSpriteSchema;
+ if(Object.hasOwn(row,'v2vItemId'))
+  return validNpcSpriteRequest(payload)&&row.reference.stage==='original'&&Array.isArray(row.variants)&&row.variants.length===1&&row.variants[0]==='quarter'&&
+   Object.keys(row.artifacts).length===1&&row.artifacts.quarter?.upscaleFactor===4&&validNpcSpriteArtifact(row.artifacts.quarter,mediaLimit);
  return validNpcSpriteRequest(payload)&&Object.keys(row.artifacts).length===row.variants.length&&row.variants.every(variant=>
   Object.hasOwn(row.artifacts,variant)&&validNpcSpriteArtifact(row.artifacts[variant],mediaLimit));
 }

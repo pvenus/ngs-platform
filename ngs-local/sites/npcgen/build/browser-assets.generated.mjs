@@ -96,6 +96,16 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/background-layer-placement-contract.mjs",
+  "background-layer-placement-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/background-layer-placement-ui.mjs",
+  "background-layer-placement-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/background-layer-request-contract.mjs",
   "background-layer-request-contract.mjs",
   "text/javascript; charset=utf-8"
@@ -108,11 +118,6 @@ export const browserAssets = Object.freeze([
  [
   "/background-playback.mjs",
   "background-playback.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/background-prop-sheet-cuts.mjs",
-  "background-prop-sheet-cuts.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -213,6 +218,26 @@ export const browserAssets = Object.freeze([
  [
   "/map-contract.mjs",
   "map-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/map-layer-source.mjs",
+  "map-layer-source.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/map-portal-ui.mjs",
+  "map-portal-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/map-start-contract.mjs",
+  "map-start-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/map-start-ui.mjs",
+  "map-start-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -353,6 +378,11 @@ export const browserAssets = Object.freeze([
  [
   "/well-puzzle-demo.mjs",
   "well-puzzle-demo.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/workspace-read-storage.mjs",
+  "workspace-read-storage.mjs",
   "text/javascript; charset=utf-8"
  ]
 ].map(Object.freeze));

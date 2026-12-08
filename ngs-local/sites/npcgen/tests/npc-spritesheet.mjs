@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
-import {npcSpriteType,npcSpriteSchema,npcSpriteResultSchema,npcSpriteDirections,validNpcSpriteRequest,validNpcSpriteArtifact} from '../build/npc-spritesheet-contract.mjs';
-import {spritePortraitChoices,npcSpriteRosterRows} from '../build/npc-spritesheet-ui.mjs';
+import {npcSpriteType,npcSpriteSchema,npcSpriteResultSchema,npcSpriteDirections,validNpcSpriteRequest,validNpcSpriteArtifact,validNpcSpriteResult} from '../build/npc-spritesheet-contract.mjs';
+import {spritePortraitChoices,spriteV2vChoices,spriteV2vPortraitChoices,npcSpriteRosterRows} from '../build/npc-spritesheet-ui.mjs';
 import {spriteTargetId,spriteUpdateContent,spriteRedrawSchema,spriteRedrawType,validSpriteRedraw,validFileUpdate,fileUpdateSchema,spriteUpdateRoot} from '../build/file-update-envelope.mjs';
 import {npcWorkspaceRead} from '../build/npc-workspace.mjs';
 import {createRSQueueConsumer,createSpaceRSQueueConsumer} from '../build/rs-mcp.mjs';
@@ -158,7 +158,7 @@ test('SpriteSheet combined Apply accepts a ranked subset, exact basis, and every
  assert.equal(validSpriteRedraw(withPrev),false);
  assert.equal(validSpriteRedraw({...withPrev,content:{...withPrev.content,previousSha256:basis[0]}}),true);
 });
-test('Redraw relays to the official request family unchanged from Local only',async()=>{
+test('Redraw relays the same official request from Local and Space',async()=>{
  const command={schemaVersion:spriteRedrawSchema,projectId:'binari',target:{root:spriteUpdateRoot,kind:'spritesheet',
   path:npcId+'/spritesheets/'+key+'/se/pixel/frames/pixel-0.png'},expected:{revision:1,officialRequestId:key},
   content:{sha256:sha(png),previousSha256:null,motionPrompt:'첫 자세 유지'}};
@@ -170,20 +170,59 @@ test('Redraw relays to the official request family unchanged from Local only',as
    assert.equal(name,'request_submit');assert.equal(args.requestType,spriteRedrawType);assert.deepEqual(args.payload,command);return reply;
   }});
  assert.equal((await relay.pollOnce()).acknowledged,1);
- const hosted=createSpaceRSQueueConsumer({callNGS:async()=>({requests:[space]}),callRS:async()=>assert.fail('hosted relay must reject redraw')});
- assert.equal((await hosted.pollOnce()).rejected,1);
+ await expectSpaceReceipt(space);
 });
-test('formal SpriteSheet passes the Local RS MCP relay unchanged but never uses the hosted relay',async()=>{
- function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload};}
+test('both formal SpriteSheet request modes pass the shared Local and Space relay',async()=>{
+ for(const command of [payload,v2vPayload]){
+ function row(sourceId){const id='ngs.'+sourceId+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload:command};}
  const local=row('local'),space=row('space');
  const reply={officialRequestId:'request.official.'+sha(JSON.stringify(['request.official.v1','local','binari',local.queueId])),status:'registered'};
  const localConsumer=createRSQueueConsumer({callNGS:async(name,args)=>{
   if(name==='ngs_request_queue_list')return {requests:[local]};
   assert.equal(name,'ngs_request_queue_ack');assert.deepEqual(args,{queueId:local.queueId,receipt:reply});return {queueId:local.queueId,status:'acknowledged'};
  },callRS:async(name,args)=>{
-  assert.equal(name,'request_submit');assert.deepEqual(args,{sourceId:'local',requestType:npcSpriteType,idempotencyKey:local.queueId,payload});return reply;
+  assert.equal(name,'request_submit');assert.deepEqual(args,{sourceId:'local',requestType:npcSpriteType,idempotencyKey:local.queueId,payload:command});return reply;
  }});
  assert.equal((await localConsumer.pollOnce()).acknowledged,1);
- const hosted=createSpaceRSQueueConsumer({callNGS:async()=>({requests:[space]}),callRS:async()=>assert.fail('hosted route must not be called')});
- assert.equal((await hosted.pollOnce()).rejected,1);
+ await expectSpaceReceipt(space);
+ }
+});
+
+const v2vItemId='animation.'+'b'.repeat(64);
+const v2vPayload={schemaVersion:npcSpriteSchema,projectId:'binari',npcId,name:'걷기',portraitName:'standard-representative',v2vItemId};
+async function expectSpaceReceipt(row){
+ const reply={officialRequestId:'request.official.'+sha(JSON.stringify(['request.official.v1','space','binari',row.queueId])),status:'registered',registeredAt:1};
+ const hosted=createSpaceRSQueueConsumer({callNGS:async(name,args)=>{
+  if(name==='space_requests_pending')return {requests:[row]};
+  assert.equal(name,'space_requests_ack');assert.deepEqual(args,{queueId:row.queueId,receipt:reply});
+  return {queueId:row.queueId,status:'acknowledged'};
+ },callRS:async(name,args)=>{
+  assert.equal(name,'request_submit_space');assert.deepEqual(args,{queueId:row.queueId});return reply;
+ }});
+ assert.equal((await hosted.pollOnce()).acknowledged,1);
+}
+
+test('V2V SpriteSheet requires one named 8-direction group and a center portrait',()=>{
+ assert.equal(validNpcSpriteRequest(v2vPayload),true);
+ for(const inval of [{v2vItemId:'some/string'},{variants:['quarter']},{motionPrompt:' '},{upscale:4}])
+  assert.equal(validNpcSpriteRequest({...v2vPayload,...inval}),false);
+ const directions=npcSpriteDirections.map(direction=>({direction,frames:Array.from({length:16},()=>({rawUrl:'/frame.png'}))}));
+ const item={id:v2vItemId,name:'서진 중년 B09-걷기 · 축소',directionCount:8,frameSets:[{directions}]};
+ assert.deepEqual(spriteV2vChoices({animationCatalog:[item,{...item,name:'픽셀 · 픽셀'},{...item,frameSets:[{directions:directions.slice(1)}]}]}),[item]);
+ const eightWayReferences=[{id:'standard-combat'},{id:'standard-representative'}];
+ assert.deepEqual(spriteV2vPortraitChoices({eightWayReferences}).map(p=>p.id),['standard-representative','standard-combat']);
+});
+
+test('V2V result validates original center reference and 4x native frame geometry',()=>{
+ const {schemaVersion,...fields}=v2vPayload;
+ const frame={sha256:sha(png),bytes:png.length},height=992,width=1024;
+ const sheet={width,height,sourceWidth:1024,sourceHeight:992,rows:4,columns:4,frameCount:16,upscaleFactor:4,frames:Array(16).fill(frame)};
+ const row={...fields,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:'n',fps:16,variants:['quarter'],publishedAt:'2026-12-07T00:00:00Z',
+  reference:{referencePath:'npcs/'+npcId+'/assets/portraits/representative/image.png',direction:'center',stage:'original',sha256:frame.sha256},artifacts:{quarter:sheet}};
+ const opts={npc:npcId,key,direction:'n',mediaLimit:5*1024*1024};
+ assert.equal(validNpcSpriteResult(row,opts),true);
+ assert.equal(validNpcSpriteResult({...row,reference:{...row.reference,direction:'n'}},opts),false);
+ assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,upscaleFactor:1}}},opts),false);
+ assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,sourceWidth:4096}}},opts),false);
+ assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,width:1028,sourceWidth:4112}}},opts),false);
 });

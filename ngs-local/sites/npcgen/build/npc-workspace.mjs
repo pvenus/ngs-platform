@@ -441,7 +441,7 @@ async function spriteItem(project,npc,key,direction){
   }))).filter(Boolean);
  if(!parsed.length)return null;
  const [row]=parsed[0];
- if(parsed.some(([p])=>p.name!==row.name||p.portraitName!==row.portraitName||p.motionPrompt!==row.motionPrompt))return null;
+ if(parsed.some(([p])=>p.name!==row.name||p.portraitName!==row.portraitName||p.motionPrompt!==row.motionPrompt||p.v2vItemId!==row.v2vItemId))return null;
  const artifacts=Object.fromEntries(parsed.flatMap(([row,dir])=>row.variants.map(variant=>{
   const info=row.artifacts[variant],split=dir!==root;
   if(split&&Array.isArray(info.frames)){
@@ -483,9 +483,9 @@ async function spriteCatalog(project,npc,markPartial){
   const [key,direction,{row,artifacts}]=found;
   if(!groups.has(key))groups.set(key,{id:key,npcId:npc.id,name:row.name,portraitName:row.portraitName,
    portraitLabel:eightSourcePicture(npc,row.portraitName)?.name??row.portraitName,variants:row.variants,
-   motionPrompt:row.motionPrompt,publishedAt:row.publishedAt,directions:[]});
+   motionPrompt:row.motionPrompt,...(row.v2vItemId?{v2vItemId:row.v2vItemId}:{}),publishedAt:row.publishedAt,directions:[]});
   const group=groups.get(key);
-  if(group.name!==row.name||group.portraitName!==row.portraitName||group.motionPrompt!==row.motionPrompt){
+  if(group.name!==row.name||group.portraitName!==row.portraitName||group.motionPrompt!==row.motionPrompt||group.v2vItemId!==row.v2vItemId){
    invalid.add(key);markPartial();continue;
   }
   group.variants=[...new Set([...group.variants,...row.variants])];

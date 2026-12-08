@@ -1,3 +1,7 @@
+import {backgroundLayerTypes,validBackgroundLayerCommand} from './background-layer-request-contract.mjs';
+import {mapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart} from './map-start-contract.mjs';
+import {readMapLayer} from './map-layer-source.mjs';
+import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
 import {titleType,titleUpdateRoot,validTitleGenerate} from './title-contract.mjs';
@@ -9,6 +13,7 @@ import {assemblyTypes,validAssemblyRequest,assemblyReachable} from './assembly-c
 import {fileDeleteType,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
 
 export function mapAssemblyAction(type,payload){
+ if(backgroundLayerTypes.includes(type))return 'mapEnabled';
  if(type===titleType)return 'fileUpdateEnabled';
  if(type===fileUpdateType)return 'fileUpdateEnabled';
  if(mapTypes.includes(type))return 'mapEnabled';
@@ -23,6 +28,7 @@ export function mapAssemblyAction(type,payload){
 }
 
 export function validWorkspaceMapAssemblyCommand(type,payload){
+ if(backgroundLayerTypes.includes(type))return validBackgroundLayerCommand(type,payload);
  if(type===titleType)return validTitleGenerate(payload);
  if(type===fileUpdateType)return validFileUpdate(payload);
  if(mapTypes.includes(type))return validMapRequest(payload,type);
@@ -38,11 +44,40 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  need(validWorkspaceMapAssemblyCommand(type,p),400,type===titleType?'NGS_TITLE_GENERATE_PAYLOAD_INVALID':type===fileUpdateType?'NGS_FILE_UPDATE_PAYLOAD_INVALID':
   storyTypes.includes(type)?'NGS_STORY_PAYLOAD_INVALID':actorTypes.includes(type)?'NGS_ACTOR_PAYLOAD_INVALID':mapTypes.includes(type)?'NGS_MAP_PAYLOAD_INVALID':assemblyTypes.includes(type)?'NGS_ASSEMBLY_PAYLOAD_INVALID':'NGS_FILE_DELETE_PAYLOAD_INVALID');
  need(p.schemaVersion!=='ngs.assembly-generate.v4'||puzzleProofReady===true,503,'PUZZLE_CSHARP_NOT_READY');
+ // The Request Service and planner verify any pinned source through canonical PDS.
+ if(backgroundLayerTypes.includes(type))return;
  // Deletes are bound to an exact protected root, directory, revision and
  // producing request. Filex validates the current head under its write lock;
  // using the hosted replica as authority would reject a valid retry after sync.
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
+ if(type===fileUpdateType&&p.target.root===mapStartRoot){
+  const {startMap}=await read(mapStartPath,query);
+  if(p.target.path===mapPortalTarget){
+   const {mapPortals}=await read(mapStartPath,new URLSearchParams({projectId:p.projectId,portals:'1'}));
+   need((mapPortals?.revision??0)===p.expected.revision&&(mapPortals?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+   need(mapPortalsMatchStart(p.content,startMap),409,'MAP_PORTAL_START_CHANGED');
+   return;
+  }
+  const rev=startMap?.revision??0,id=startMap?.officialRequestId??null;
+  need(rev===p.expected.revision&&id===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+  const previous=new Map(startMap?.content.layers.map(pin=>[pin.bundleId,pin])??[]);
+  for(const pin of p.content.layers){
+   const old=previous.get(pin.bundleId);
+   if(old?.placementRevision===pin.placementRevision&&old?.placementOfficialRequestId===pin.placementOfficialRequestId)continue;
+   need(await readMapLayer({read,projectId:p.projectId,bundleId:pin.bundleId,binding:pin}),409,'MAP_START_PLACEMENT_STALE');
+  }
+  return;
+ }
+ if(type===fileUpdateType&&p.target.root===backgroundPlacementRoot){
+  query.set('placementBundleId',p.target.path);
+  const {set,placement}=await read('/api/background-layers',query);
+  const pin=backgroundPlacementPin({...set,placement});
+  need(pin.revision===p.expected.revision&&pin.officialRequestId===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+  const byId=new Map([...set.assets,...(set.placementAssets??[])].map(a=>[a.id,a.sha256]));
+  need(p.content.assets.every(a=>a.sourceBundleId===set.id&&a.sha256===byId.get(a.id)),409,'BACKGROUND_PLACEMENT_ASSET_CHANGED');
+  return;
+ }
  if(storyTypes.includes(type)){
   if(type!==storyTypes[0]){
    query.set('item',p.storyId);

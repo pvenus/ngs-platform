@@ -24,7 +24,7 @@ test('all category bindings select the common roster and route to the background
  assert.ok(browserAssets.some(([path])=>path==='/background-layer-workspace-ui.mjs'));
  assert.match(workspace,/mountCatalogRosterLayout\(/);
  assert.match(workspace,/notice.textContent='배경 레이어 목록을 불러오지 못했어요/);
- assert.match(workspace,/ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true/);
+ assert.match(workspace,/ready=hostedGeneration\|\|value.createEnabled===true;splitReady=hostedGeneration\|\|value.detailSplitEnabled===true/);
  const rows=Array.from({length:30},(_,i)=>({id:String(i),title:i===29?'우물 뒤뜰':'폐가 '+i}));
  assert.equal(paginateCatalogRoster(rows,2).rows.length,5);
  assert.equal(paginateCatalogRoster(searchCatalogRoster(rows,'우물',['title']),1).rows[0].id,'29');
@@ -116,7 +116,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('background.layer.workflow',whole)).status,202);
  assert.deepEqual(queued[5].payload,whole);
  const {splitDetailPayload}=await import('../build/background-layer-workspace-ui.mjs');
- const wrongMode={...split,depthGroup:'detail-prop-sheet',layers:[{id:'prop-sheet',role:'near',direction:'프랍'}]};
+ const wrongMode={...split,depthGroup:'detail-prop-sheet',layers:[{id:'sky',role:'far',direction:'하늘'},{id:'distant-scenery',role:'middle',direction:'원경'},{id:'prop-sheet',role:'near',direction:'프랍'}]};
  assert.equal((await post('background.layer.workflow',wrongMode)).status,409);
  const plateSet={...JSON.parse(source),layers:whole.layers,
   assets:[JSON.parse(source).assets[0],...whole.layers.map(({id,role},i)=>({id,role,sha256:String(i+1).repeat(64),bytes:256}))]};
@@ -126,7 +126,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
   entries:{[originalPin.bundleId]:{sha256:await hashReplicaBytes(bytes)}}}),{mode:0o600});
  const sheet=splitDetailPayload('binari',plateSet,{},'프랍 시트');
  assert.equal(sheet.depthGroup,'detail-prop-sheet');
- assert.deepEqual(sheet.layers.map(x=>x.id),['prop-sheet']);
+ assert.deepEqual(sheet.layers.map(x=>x.id),['sky','distant-scenery','prop-sheet']);
  assert.equal((await post('background.layer.workflow',sheet)).status,202);
  assert.deepEqual(queued[6].payload,sheet);
 
@@ -637,7 +637,7 @@ test('image tab always displays three-layer composite above the original and has
  assert.deepEqual(drawn.map(x=>x[0]),['1','3']);
 });
 
-test('main backgrounds stay separate from all detail runs, independent of the selected three-depth set',async()=>{
+test('detail runs follow the selected background, not the currently selected three-depth set',async()=>{
  const {backgroundLayerFamily,backgroundLayerMainRows,backgroundLayerMainRow}=await import('../build/background-layer-workspace-ui.mjs');
  const source={...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId};
  const a={...source,depthGroup:'regenerate-three',id:'background.layers.'+'1'.repeat(64),officialRequestId:'request.official.'+'2'.repeat(64),reference:originalPin};
@@ -647,19 +647,26 @@ test('main backgrounds stay separate from all detail runs, independent of the se
  const detailOriginal={...detailA,id:'background.layers.'+'7'.repeat(64),reference:originalPin};
  const stale={...detailA,id:'background.layers.'+'8'.repeat(64),reference:{...aPin,sha256:'9'.repeat(64)}};
  const roots=[source,{...source,id:'background.layers.'+'0'.repeat(64),officialRequestId:'request.official.'+'9'.repeat(64)}];
- const rows=[stale,detailA,detailOriginal,b,a,...roots];
+ const otherPin={bundleId:roots[1].id,officialRequestId:roots[1].officialRequestId,sha256:roots[1].assets[0].sha256};
+ const otherDetail={...detailA,id:'background.layers.'+'c'.repeat(64),reference:otherPin};
+ const detailNested={...detailA,id:'background.layers.'+'d'.repeat(64),
+  reference:{bundleId:b.id,officialRequestId:b.officialRequestId,sha256:b.assets[0].sha256}};
+ const empty={...source,id:'background.layers.'+'f'.repeat(64)};
+ const rows=[otherDetail,stale,detailA,detailOriginal,detailNested,b,a,...roots,empty];
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
  assert.match(ui,/function renderRows\(restore\)[\s\S]{0,200}const available=backgroundLayerMainRows\(rows\)/);
- assert.deepEqual(backgroundLayerMainRows(rows),roots);
+ assert.deepEqual(backgroundLayerMainRows(rows),[...roots,empty]);
  assert.equal(backgroundLayerMainRow(rows,detailA.id),source);
  assert.equal(backgroundLayerMainRow(rows,b.id),source);
  assert.equal(backgroundLayerMainRow(rows,stale.id),null);
  assert.deepEqual(backgroundLayerFamily(rows,b,'base'),{source,rows:[source,b,a]});
- const detailRows=[stale,detailA,detailOriginal];
+ const detailRows=[detailA,detailOriginal,detailNested];
  assert.deepEqual(backgroundLayerFamily(rows,a,'detail'),{source:a,rows:detailRows});
  assert.deepEqual(backgroundLayerFamily(rows,detailA,'detail'),{source:a,rows:detailRows});
  assert.deepEqual(backgroundLayerFamily(rows,source,'detail'),{source,rows:detailRows});
- assert.deepEqual(backgroundLayerFamily(rows,roots[1],'detail'),{source:roots[1],rows:detailRows});
+ assert.deepEqual(backgroundLayerFamily(rows,roots[1],'detail'),{source:roots[1],rows:[otherDetail]});
+ assert.deepEqual(backgroundLayerFamily(rows,empty,'detail'),{source:empty,rows:[]});
+ assert.deepEqual(backgroundLayerFamily(rows,stale,'detail'),{source:null,rows:[]});
 });
 
 test('optional absent planes are taken out of the detail composite, not replaced by fake assets',async()=>{
@@ -670,4 +677,25 @@ test('optional absent planes are taken out of the detail composite, not replaced
  const set={depthGroup:'detail-eight',layers,assets:[{role:'original'},...layers],skippedLayers};
  assert.deepEqual(paintedLayerComparison(set).parts.map(p=>p.id),layers.map(p=>p.id));
  assert.equal(paintedLayerComparison({...set,skippedLayers:undefined}),null);
+});
+
+test('detail preview groups expose individual files, and only far or props can be replaced in place',async()=>{
+ const {backgroundDetailPreviewGroups,replaceBackgroundDetailPayload}=await import('../build/background-layer-workspace-ui.mjs');
+ const ids=['sky','distant-scenery','prop-sheet'];
+ const row={id:'background.layers.'+'f'.repeat(64),revision:3,depthGroup:'detail-prop-sheet',title:'폐가 상세',scene:'원본을 분리합니다.',
+  reference:{bundleId:'background.layers.'+'a'.repeat(64),officialRequestId:'request.official.'+'b'.repeat(64),sha256:'c'.repeat(64)},
+  layers:ids.map((id,i)=>({id,role:['far','middle','near'][i],direction:'기존 요청'})),assets:ids.map(id=>({id})),
+  placementAssets:['whole-ground','scene-props','left-foreground-props','right-foreground-props'].map(id=>({id}))};
+ assert.deepEqual(backgroundDetailPreviewGroups(row).map(g=>[g.title,g.assets.map(a=>a.id)]),[
+  ['원경',['sky','distant-scenery']],['프랍',['scene-props','left-foreground-props','right-foreground-props']],['땅',['whole-ground']]]);
+ const far=replaceBackgroundDetailPayload('binari',row,'far','톤 유지');
+ assert.equal(far.targetId,row.id);
+ assert.equal(far.expectedRevision,3);
+ assert.equal(far.replaceSection,'far');
+ assert.equal(far.layers[2].direction,'기존 요청');
+ assert.match(far.layers[0].direction,/능선을 전부 지우고/);
+ assert.equal(replaceBackgroundDetailPayload('binari',row,'props').replaceSection,'props');
+ assert.equal(replaceBackgroundDetailPayload('binari',row,'ground'),null);
+ assert.equal(validLayerRequest({...far,targetId:'invalid'}),false);
+ assert.equal(validLayerRequest({...far,replaceSection:'ground'}),false);
 });
