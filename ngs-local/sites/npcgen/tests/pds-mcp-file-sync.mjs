@@ -458,3 +458,26 @@ test('start-map metadata and pinned image subtree sync only to a negotiated Loca
  await syncFolderPass({...opts,mapStartScopes:true,ngs:async()=>({scope,folders:['cinematics']})});
  assert(!pushed.includes(base));
 });
+
+test('Space keeps the prior background catalog if the canonical catalog advances mid-pass',async()=>{
+ const base='cinematics/background-layer-sets';
+ const set=base+'/background.layers.'+'a'.repeat(64);
+ const folder=base+'/meta',path=folder+'/content.json';
+ let sha='a'.repeat(64),writes=[],deferred=[];
+ const pds={
+  folders:async()=>({scope,catalogScopes:3,actorScopes:true,folders:['cinematics','cinematics/meta',base,set,folder]}),
+  compare:async()=>({scope,groups:[{folder,files:[{path,sha256:sha,size:1}]}],deleted:[]}),
+ };
+ const ngs=async()=>({scope,catalogScopes:3,actorScopes:true,folders:['cinematics','cinematics/meta']});
+ const pass=(mutate)=>syncFolderPass({scope,pds,ngs,retry:false,backgroundLayerScopes:true,pinBackgroundCatalog:true,
+  push:async ({folder:f,pds:source})=>{
+   if(f===set&&mutate)sha='b'.repeat(64);
+   if(f===folder){await source.compare(scope,[],{folder});writes.push(sha);}
+   return {written:0,failed:0};
+  },onError:(_id,e,f)=>{assert.equal(f,folder);deferred.push(e.message);}});
+ await pass(true);
+ assert.deepEqual(writes,[]);
+ assert.deepEqual(deferred,['PDS_BACKGROUND_CATALOG_ADVANCED']);
+ await pass(false);
+ assert.deepEqual(writes,['b'.repeat(64)]);
+});
