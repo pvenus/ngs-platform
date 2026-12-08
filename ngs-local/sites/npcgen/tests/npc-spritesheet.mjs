@@ -258,3 +258,13 @@ test('separate upscale relays ordered frame hashes from Local and Space',async()
  assert.equal((await relay.pollOnce()).acknowledged,1);
  await expectSpaceReceipt(row('space'));
 });
+
+test('batch editing accepts independent bounded percentage axes only as a pair',()=>{
+ const body={schemaVersion:fileUpdateSchema,projectId:'binari',
+  target:{root:spriteUpdateRoot,kind:'spritesheet',path:npcId+'/spritesheets/'+key+'/s/quarter/frames'},
+  expected:{revision:1,officialRequestId:key},content:{basis:[sha(png)],frames:[]}};
+ const valid=extra=>validFileUpdate({...body,content:{...body.content,frames:[{index:0,x:0,y:0,...extra}]}});
+ assert.equal(valid({scaleX:140,scaleY:65}),true);
+ for(const axes of [{scaleX:140},{scaleY:65},{scaleX:24,scaleY:100},{scaleX:100,scaleY:401},{scaleX:100.1,scaleY:100},{scaleX:'100',scaleY:100}])
+  assert.equal(valid(axes),false);
+});

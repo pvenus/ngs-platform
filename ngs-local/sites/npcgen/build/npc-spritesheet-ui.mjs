@@ -204,17 +204,37 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   }
   const state=node('p','meta','시트를 불러오는 중입니다.'),index=node('span','meta'),strip=node('div','npc-spritesheet-frames');
   state.setAttribute('role','status');strip.setAttribute('role','group');strip.setAttribute('aria-label','프레임 선택');
-  const shifts=Array.from({length:sheet.frameCount},()=>({x:0,y:0}));
+  const zero=()=>({x:0,y:0,scaleX:100,scaleY:100});
+  const changed=f=>f.x||f.y||f.scaleX!==100||f.scaleY!==100;
+  const shifts=Array.from({length:sheet.frameCount},zero);
   const editable=typeof submit==='function'&&separate&&!target.derived&&validNpcSpriteFrameGeometry(sheet);
   const upscale=editable&&target.v2v&&target.variant==='quarter'&&!sheet.upscaleFactor&&
    w===512&&h===512&&sheet.frameCount===16?button('','2배 업스케일 요청'):null;
   const originalOrder=shifts.map((_,i)=>i),order=[...originalOrder];
+  const scaleFields=node('div','npc-one-stop-actions');
+  for(const [axis,label] of [['scaleX','가로 배율 (%)'],['scaleY','세로 배율 (%)']]){
+   const field=node('label','npc-one-stop-field'),input=node('input');
+   input.type='number';input.min='25';input.max='400';input.step='1';input.value='100';input.disabled=true;
+   field.append(node('span','',label),input);scaleFields.append(field);
+   on(input,'focus',()=>pause());
+   const apply=clamp=>{
+    if(locked()||!ready||!editable)return;
+    const n=input.valueAsNumber;
+    if(!clamp&&(!Number.isInteger(n)||n<25||n>400))return;
+    pause();
+    resize(axis,Number.isFinite(n)?Math.max(25,Math.min(400,Math.round(n))):shifts[selected()][axis]);
+   };
+   on(input,'input',()=>apply(false));on(input,'change',()=>{apply(true);input.value=String(shifts[selected()][axis]);});
+   input.dataset.axis=axis;
+  }
+  scaleFields.hidden=!editable;
   let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,pending=null,awaiting=false,stale=false,promptDialog=null,upscaleSubmitted=false;
   const selected=()=>order[frame];
-  const dirty=()=>order.length!==originalOrder.length||order.some((i,j)=>i!==j||shifts[i].x||shifts[i].y);
+  const dirty=()=>order.length!==originalOrder.length||order.some((i,j)=>i!==j||changed(shifts[i]));
   const locked=()=>saving||pending!==null||awaiting||stale;
   function syncSave(){
    save.disabled=!ready||!editable||saving||awaiting||stale||(!pending&&!dirty())||(pending!==null&&pending.operation!=='apply');
+   for(const input of scaleFields.querySelectorAll('input'))input.disabled=!ready||!editable||locked();
    back.disabled=!ready||!editable||locked()||frame===0;
    forward.disabled=!ready||!editable||locked()||frame===order.length-1;
    remove.disabled=!ready||!editable||locked()||order.length===1;
@@ -237,9 +257,12 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   });
   function render(context,i,x=0,y=0,cw=w,ch=h){
    const shift=shifts[i];
-   context.save();context.beginPath();context.rect(x,y,cw,ch);context.clip();context.imageSmoothingEnabled=false;
+   const dw=Math.max(1,Math.round(w*shift.scaleX/100)),dh=Math.max(1,Math.round(h*shift.scaleY/100));
+   const ox=Math.floor((w-dw)/2)+shift.x,oy=Math.floor((h-dh)/2)+shift.y;
+   context.save();context.beginPath();context.rect(x,y,cw,ch);context.clip();
+   context.imageSmoothingEnabled=target.variant!=='pixel'&&(dw!==w||dh!==h);
    context.drawImage(separate?images[i]:png,separate?0:(i%sheet.columns)*w,separate?0:Math.floor(i/sheet.columns)*h,w,h,
-    x+shift.x*cw/w,y+shift.y*ch/h,cw,ch);context.restore();
+    x+ox*cw/w,y+oy*ch/h,dw*cw/w,dh*ch/h);context.restore();
   }
   function thumbAt(i){
    const {thumb}=thumbs[i],c=thumb.getContext('2d');
@@ -248,10 +271,11 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   function draw(){
    if(!ready)return;
    ctx.clearRect(0,0,w,h);render(ctx,selected());
-   const {x,y}=shifts[selected()];
-   index.textContent=(frame+1)+' / '+order.length+' · X '+x+' · Y '+y+'px';
+   const {x,y,scaleX,scaleY}=shifts[selected()];
+   for(const input of scaleFields.querySelectorAll('input'))if(doc.activeElement!==input)input.value=String(shifts[selected()][input.dataset.axis]);
+   index.textContent=(frame+1)+' / '+order.length+' · X '+x+' · Y '+y+'px'+(editable?' · '+scaleX+'% × '+scaleY+'%':'');
    thumbs.forEach(({b},i)=>b.setAttribute('aria-pressed',String(selected()===i)));
-   reset.disabled=!editable||locked()||x===0&&y===0;syncSave();
+   reset.disabled=!editable||locked()||!changed(shifts[selected()]);syncSave();
   }
   function renderOrder(){
    strip.replaceChildren(...order.map((i,j)=>{
@@ -284,11 +308,15 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    const clamp=(v,max)=>Math.max(-max,Math.min(max,Math.round(v)));
    x=clamp(x,w);y=clamp(y,h);
    const i=selected();if(shifts[i].x===x&&shifts[i].y===y)return;
-   shifts[i]={x,y};draftChanged();draw();thumbAt(i);
+   shifts[i]={...shifts[i],x,y};draftChanged();draw();thumbAt(i);
+  }
+  function resize(axis,value){
+   const i=selected();if(shifts[i][axis]===value)return;
+   shifts[i]={...shifts[i],[axis]:value};draftChanged();draw();thumbAt(i);
   }
   const step=n=>{pause();frame=(frame+n+order.length)%order.length;draw();};
   on(play,'click',()=>interval===null?start():pause());on(prev,'click',()=>step(-1));on(next,'click',()=>step(1));
-  on(reset,'click',()=>{pause();move(0,0);});
+  on(reset,'click',()=>{if(reset.disabled)return;pause();const i=selected();shifts[i]=zero();draftChanged();draw();thumbAt(i);});
   on(canvas,'pointerdown',e=>{
    if(!ready||!editable||locked()||e.button!==0||drag)return;
    pause();canvas.focus();canvas.setPointerCapture(e.pointerId);
@@ -320,7 +348,10 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   function makeApply(){
    return {schemaVersion:fileUpdateSchema,projectId:data.projectId,target:editionTarget(targetPath),
     expected:sheet.sequenceEdit??{revision:1,officialRequestId:target.rowId},
-    content:{basis:sheet.frames.map(f=>f.sha256),frames:order.map(index=>({index,...shifts[index]}))}};
+    content:{basis:sheet.frames.map(f=>f.sha256),frames:order.map(index=>{
+     const {x,y,scaleX,scaleY}=shifts[index];
+     return {index,x,y,...(scaleX!==100||scaleY!==100?{scaleX,scaleY}:{})};
+    })}};
   }
   function makeRedraw(i,motionPrompt){
    const src=sheet.frames[i];
@@ -441,7 +472,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   actions.append(prev,play,next,back,forward,remove,reset,redraw,save,...(upscale?[upscale]:[]),download,...(atlasDownload?[atlasDownload]:[]),close);
   modal.setAttribute('aria-label',title+' 상세 편집');
   const actualSize='프레임 '+w+'×'+h+'px',sourceSize=validNpcSpriteSourceSize(sheet.sourceWidth,sheet.sourceHeight)?'원본 '+sheet.sourceWidth+'×'+sheet.sourceHeight+'px · ':'';
-  modal.append(node('h3','',title),node('p','meta',sourceSize+actualSize+' · '+sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps · 200%'),viewport,index,strip,state,actions);
+  modal.append(node('h3','',title),node('p','meta',sourceSize+actualSize+' · '+sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps · 200%'),viewport,index,scaleFields,strip,state,actions);
   panel.append(modal);for(const [i,picture] of images.entries())picture.src=separate?sheetUrl(sheet.frames[i].url,data.npc.id,target.rowId,target.direction,target.variant,i):url;
   modal.addEventListener('close',()=>{pause();if(promptDialog?.open)promptDialog.close();closed.abort();preview=null;modal.remove();if(trigger.isConnected)trigger.focus();},{once:true});
   modal.showModal();canvas.focus();

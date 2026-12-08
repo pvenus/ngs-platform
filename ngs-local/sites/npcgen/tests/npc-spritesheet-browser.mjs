@@ -100,6 +100,12 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   posted=null;
   const pixels=screen.getContext('2d'),alpha=(ctx,x,y)=>ctx.getImageData(x,y,1,1).data[3];
   check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'first frame view');
+  const xScale=editor.querySelector('[data-axis=scaleX]'),yScale=editor.querySelector('[data-axis=scaleY]');
+  const setScale=(input,n)=>{input.value=String(n);input.dispatchEvent(new Event('input',{bubbles:true}));};
+  const baseline=pixels.getImageData(0,0,screen.width,screen.height).data;
+  setScale(xScale,160);setScale(yScale,65);setScale(xScale,75);setScale(yScale,200);
+  setScale(xScale,100);setScale(yScale,100);
+  check(pixels.getImageData(0,0,screen.width,screen.height).data.every((v,i)=>v===baseline[i]),'uncommitted scale toggles recover exact source pixels');
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}));
   check(alpha(pixels,11,10)===0&&alpha(pixels,31,10)===255,'first frame moved');
@@ -109,6 +115,8 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   check(alpha(pixels,11,10)===255&&alpha(pixels,31,10)===0,'second frame unchanged');
   screen.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',shiftKey:true,bubbles:true}));
   check(alpha(pixels,11,10)===0&&alpha(pixels,11,20)===255,'second frame moved');
+  setScale(xScale,110);setScale(yScale,80);
+  check(posted===null,'scale edits are local until Apply');
   byText('선택 프레임 앞으로 이동').click();
   check(editor.querySelector('[aria-label="1번 프레임"]').getAttribute('aria-pressed')==='true','selected frame reorders to first');
   editor.querySelector('[aria-label="3번 프레임"]').click();
@@ -119,7 +127,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   check(posted?.requestType==='file.update','official edit request');
   const p=posted.payload;
   check(p.target.path===npc.id+'/spritesheets/'+id+'/se/quarter/frames'&&p.target.kind==='spritesheet'&&p.expected.officialRequestId===id&&p.content.basis.length===16,'pinned exact sprite target');
-  check(p.content.frames.length===15&&p.content.frames[0].index===1&&p.content.frames[0].y===10&&p.content.frames[1].index===0&&p.content.frames[1].x===20&&!p.content.frames.some(r=>r.index===2),'one batch includes all offsets order and deletion');
+  check(p.content.frames.length===15&&p.content.frames[0].index===1&&p.content.frames[0].y===10&&p.content.frames[0].scaleX===110&&p.content.frames[0].scaleY===80&&p.content.frames[1].index===0&&p.content.frames[1].x===20&&!p.content.frames.some(r=>r.index===2),'one batch includes all offsets order and deletion');
   for(let i=0;i<50&&!editor.querySelector('[role=status]').textContent.includes('접수');i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(editor.querySelector('[role=status]').textContent.includes('접수'),'request status');
   posted=null;
