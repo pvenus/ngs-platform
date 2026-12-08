@@ -7,6 +7,7 @@ import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
+import {mapStartRoot} from './map-start-contract.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
 import {validAssemblyOutro,assemblyTypes,validAssemblyTrailLinks,validStoryFlow} from './assembly-contract.mjs';
@@ -141,6 +142,10 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    const incomingFlow=row.payload?.content?.storyFlow;
    const incomingOutro=row.payload?.content?.outro;
    const isPlacementSave=row.requestType===fileUpdateType&&row.payload?.target?.root===backgroundPlacementRoot;
+   const isStartMapSave=row.requestType===fileUpdateType&&row.payload?.target?.root===mapStartRoot;
+   // A first start-map save has no previous official request or revision.
+   // Use the same typed file.update admission before handing it to RS.
+   if(isStartMapSave&&!validFileUpdate(row.payload)){result.rejected++;continue;}
    if(isPlacementSave){
     const overrides=row.payload?.content?.collisionOverrides;
     if(!validFileUpdate(row.payload)||
@@ -174,7 +179,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (row.requestType===backgroundVisionType&&!validBackgroundVisionRequest(row.payload))||
       (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion timing, display scale, and movement.
       (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
-      (!isPlacementSave&&workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
+      (!isPlacementSave&&!isStartMapSave&&workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
    // Background media v2 has real scheduler stages; relay the contract unchanged,
    // just as for already-queued v1 compatibility rows.
    const stamp=fingerprint(row);

@@ -384,6 +384,30 @@ test('Local relay forwards a placement save with current perspective and rejects
  assert.deepEqual(submits,[row.payload]);
 });
 
+test('Local relay forwards and acknowledges first start-map save without changing its original queue ID',async()=>{
+ const {mapStartRoot,mapStartTarget}=await import('../build/map-start-contract.mjs');
+ const lid='background.layers.'+'a'.repeat(64);
+ const row={...makeQueue(),requestType:'file.update',payload:{
+  schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:mapStartRoot,path:mapStartTarget,kind:'metadata'},
+  expected:{revision:0,officialRequestId:null},
+  content:{layers:[{bundleId:lid,placementRevision:3,placementOfficialRequestId:'request.official.'+'b'.repeat(64)}],
+   start:{bundleId:lid,x:466,y:700}},
+ }};
+ const invalid={...structuredClone(row),queueId:makeQueue().queueId};
+ invalid.idempotencyKey=invalid.queueId;
+ invalid.payload.content.start.bundleId='background.layers.'+'b'.repeat(64);
+ const transmitted=[],acked=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>{
+  if(name===list)return {requests:[invalid,row]};
+  assert.equal(name,ack);acked.push(args);return {queueId:args.queueId,status:'acknowledged'};
+ },callRS:async(name,args)=>{
+  assert.equal(name,submit);transmitted.push(args);return receipt(row);
+ }});
+ assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(transmitted,[{sourceId:'local',requestType:row.requestType,idempotencyKey:row.idempotencyKey,payload:row.payload}]);
+ assert.deepEqual(acked,[{queueId:row.queueId,receipt:receipt(row)}]);
+});
+
 test('Space relay forwards both background workflows as verified tickets',async()=>{
  const {backgroundPixelType,backgroundPixelSchema,backgroundAnimationType,priorBackgroundAnimationSchema,backgroundLoopPrompt}=
   await import('../build/cinematic-sequence-contract.mjs');
