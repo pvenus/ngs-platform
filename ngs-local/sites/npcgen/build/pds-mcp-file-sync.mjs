@@ -1,3 +1,4 @@
+import {mapStartScope} from './replica-whole-file-wire.mjs';
 /** Push canonical file changes via MCP only, without exposing a Filex path. */
 import {startOpsHealthReport} from './local-ops-health-report.mjs';
 import {createHash} from 'node:crypto';
@@ -43,6 +44,9 @@ function senderPds(pdsUrl,signal){
 }
 
 function folderNames(value,scope){
+ if(value?.mapStartScopes===true&&value.catalogScopes===3){
+  const {mapStartScopes,...plain}=value;return folderNames(plain,scope);
+ }
  if(value?.propAssemblyScopes===true&&value.catalogScopes===3){
   const {propAssemblyScopes,...plain}=value;
   return folderNames(plain,scope);
@@ -103,7 +107,7 @@ const folderBase=base=>typeof base==='string'&&base!==''&&validFolderPath(base)&
 // Entry point shared by folder-targeted jobs and the periodic walk. Omit base to
 // sweep A-Z, or supply exactly one project-relative folder to limit the walk.
 export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pushProjectFiles,signal,sleep=pause,onError=()=>{},onProgress,
- coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,backgroundLayerScopes=false,propAssemblyScopes=false,...options}){
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,backgroundLayerScopes=false,propAssemblyScopes=false,mapStartScopes=false,...options}){
  if(base!==undefined&&!folderBase(base)||!Array.isArray(dependencies)||dependencies.some(d=>!folderBase(d)))throw invalid();
  const attempt=(job,folder)=>retry?retryRemaining(job,{scope,folder,onError,sleep,signal}):job();
  let projectMeta='not-in-plan';
@@ -120,7 +124,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    try{return await ngs('ngs_file_sync_folders',{scope,motionPresetScopes:true});}
    catch{return ngs('ngs_file_sync_folders',{scope});}
   };
-  const [source,initial]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:3,actorScopes:true,...(backgroundLayerScopes?{backgroundLayerScopes:true}:{}),...(propAssemblyScopes?{propAssemblyScopes:true}:{})}),queryDestination()]);
+  const [source,initial]=await Promise.all([pds.folders(scope,{motionPresetScopes:true,catalogScopes:3,actorScopes:true,...(backgroundLayerScopes?{backgroundLayerScopes:true}:{}),...(propAssemblyScopes?{propAssemblyScopes:true}:{}),...(mapStartScopes?{mapStartScopes:true}:{})}),queryDestination()]);
   const sourceFolders=folderNames(source,scope);
   let destination=initial;
   if(sourceFolders.includes('projectMeta')){
@@ -137,7 +141,8 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   const actorsReady=destination.actorScopes===true&&source.actorScopes===true;
   const propRoot='cinematics/assembly-props';
   const propReady=propAssemblyScopes&&(source.propAssemblyScopes===true||sourceFolders.includes(propRoot+'/meta'));
-  const actorCompatible=path=>(!actorScopes.includes(path)||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
+  const startReady=mapStartScopes&&source.mapStartScopes===true&&destination.catalogScopes===3;
+ const actorCompatible=path=>(!relativeMatches(path,mapStartScope)||startReady)&&(!actorScopes.includes(path)||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
   const paths=orderSyncScopes(catalogSyncScopes(sourceFolders.filter(actorCompatible),receiverFolders.filter(actorCompatible),
    {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}))
    .filter(path=>(!stagedHeader||!['projectMeta','info'].includes(path))&&(!stagedAudio||!['audio',...audioScopes].includes(path)));
@@ -210,7 +215,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
 export async function watchPdsMcpFileSync({
  projects,pdsUrl=DEFAULT_PROJECT_FOLDER_MCP_URL,ngsUrl,
  now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onProgress,onFileError,push=pushProjectFiles,folderMode=false,
- coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,propAssemblyScopes=false,
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,propAssemblyScopes=false,mapStartScopes=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal}),
  upload=ngsUrl?createLoopbackFileUpload(ngsUrl,{signal}):undefined,
@@ -242,7 +247,7 @@ export async function watchPdsMcpFileSync({
     if(!discovered.has(scope))continue;
     const opts={scope,pds,ngs,upload,signal,fileSlot,parallelism,onFileError};
     try{
-     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,onProgress,coordinator,parallelFolders,backgroundLayerScopes,propAssemblyScopes}):await push(opts);
+     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,onProgress,coordinator,parallelFolders,backgroundLayerScopes,propAssemblyScopes,mapStartScopes}):await push(opts);
      if(!signal?.aborted)onResult(scope,result);
     }
     catch(error){if(!signal?.aborted)onError(scope,error);}
@@ -292,6 +297,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  }
  try{
   await watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,ngsUrl:NGS_FILE_SYNC_MCP_URL,projects:NGS_FILE_SYNC_PROJECTS?.split(','),
-   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,propAssemblyScopes:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
+   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,propAssemblyScopes:true,mapStartScopes:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
  }finally{controller.abort();await space;health.stop();}
 }

@@ -442,3 +442,19 @@ test('published layer scopes are opt-in and their catalog transfers after all se
  await syncFolderPass({...opts,backgroundLayerScopes:true});
  assert.deepEqual(pushed.filter(x=>x.startsWith(base)),[set,base+'/meta']);
 });
+
+test('start-map metadata and pinned image subtree sync only to a negotiated Local receiver',async()=>{
+ const base='cinematics/map-start',pushed=[];
+ const pds=createFolderMcpClient({call:async(name,args)=>{
+  assert.equal(name,'npc_project_sync_folders');
+  return {scope,catalogScopes:3,actorScopes:true,folders:['cinematics','cinematics/meta',...(args.mapStartScopes?[base]:[])],
+   ...(args.mapStartScopes?{mapStartScopes:true}:{})};
+ }});
+ const ngs=async()=>({scope,actorScopes:true,catalogScopes:3,folders:['cinematics','cinematics/meta']});
+ const opts={scope,pds,ngs,push:async({folder})=>{pushed.push(folder);return {written:0,failed:0};}};
+ await syncFolderPass(opts);assert(!pushed.includes(base));pushed.length=0;
+ await syncFolderPass({...opts,mapStartScopes:true});
+ assert.deepEqual(pushed.filter(x=>x===base),[base]);pushed.length=0;
+ await syncFolderPass({...opts,mapStartScopes:true,ngs:async()=>({scope,folders:['cinematics']})});
+ assert(!pushed.includes(base));
+});
