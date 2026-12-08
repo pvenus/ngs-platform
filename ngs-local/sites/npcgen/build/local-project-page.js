@@ -523,7 +523,6 @@ async function loadWorkspace(search){
  itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='background-layers'?'배경 레이어':tab==='assembly-props'?'조립 프랍':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
- workspace.classList.toggle('map-start-workspace',tab==='maps'&&(!item||item==='start'));
  workspace.classList.toggle('npc-folder-workspace',['props','resources','background-layers','assembly-props','maps','production'].includes(tab));
  document.querySelector('#project-home').hidden=true;
  for(const id of ['#project-workspace','#workspace-identity','#workspace-tools'])document.querySelector(id).hidden=false;
@@ -848,8 +847,10 @@ async function loadWorkspace(search){
     const legacy=nodeOf('a','','게시된 기존 맵');legacy.href=next({item:'published'});
     const nav=nodeOf('nav','npc-detail-tabs');nav.setAttribute('aria-label','맵 제작');nav.append(tabLink,legacy);
     const panel=nodeOf('section','npc-tab-panel');
-    items.replaceChildren();detail.replaceChildren(nav,panel);
-    await mountStartMap({detail:panel,request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,signal});
+    itemsTitle.textContent='맵 목록';
+    listToolbar.hidden=true;items.replaceChildren(nodeOf('li','meta','맵 목록을 불러오는 중…'));
+    detail.replaceChildren(nav,panel);
+    await mountStartMap({detail:panel,roster:{items,tools:listToolbar},request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,signal});
     if(!signal.aborted)note('');
     return;
    }

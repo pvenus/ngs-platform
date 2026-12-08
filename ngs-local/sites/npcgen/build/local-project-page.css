@@ -1045,10 +1045,9 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .background-placement-item>button img{width:48px;height:34px;object-fit:contain;background:rgba(100,112,124,.12);border-radius:4px}
 .background-placement-item.layer-hidden>button img{opacity:.45}
 
-.map-start-workspace .catalog-grid{grid-template-columns:minmax(0,1fr)}
-.map-start-workspace .catalog-grid>.catalog-list{display:none}
 .map-start-split{display:grid;grid-template-columns:minmax(11rem,26%) minmax(0,1fr);gap:1rem;align-items:start}
-.map-start-split li{display:flex;align-items:center;gap:.4rem;margin:.35rem 0}
-.map-start-split li button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
-.map-start-split li button[aria-pressed=true]{outline:2px solid currentColor}
+.map-start-detail-only{grid-template-columns:minmax(0,1fr)}
+.map-start-split li,.map-start-roster li{display:flex;align-items:center;gap:.4rem;margin:.35rem 0}
+.map-start-split li button:first-child,.map-start-roster li button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
+.map-start-split li button[aria-pressed=true],.map-start-roster li button[aria-pressed=true]{outline:2px solid currentColor}
 @media(max-width:650px){.map-start-split{grid-template-columns:minmax(0,1fr)}}

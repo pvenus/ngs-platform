@@ -35,7 +35,7 @@ function preview(plan,url,point,onPoint){
  return view;
 }
 
-export async function mountStartMap({detail,request,submit,projectId,signal}){
+export async function mountStartMap({detail,roster,request,submit,projectId,signal}){
  const query=qstr(projectId), url=mapStartPath+'?'+query;
  const snapshotImage=hash=>mapStartPath+'?'+qstr(projectId,{image:hash});
  const layerImage=hash=>'/api/background-layers?'+qstr(projectId,{assetSha256:hash});
@@ -43,7 +43,7 @@ export async function mountStartMap({detail,request,submit,projectId,signal}){
  const initial=await request(url,{signal});
  if(signal?.aborted)return;
  let head=initial.startMap, draft=structuredClone(head?.content??{layers:[],start:null});
- let selected=draft.start?.bundleId??draft.layers[0]?.bundleId??null;
+ let selected=roster?null:(draft.start?.bundleId??draft.layers[0]?.bundleId??null);
  let pending=null, sending=false, conflict=false, modal=null, status='', key=null;
  const picked=new Map();
  let interval=null;
@@ -105,7 +105,7 @@ export async function mountStartMap({detail,request,submit,projectId,signal}){
    draft.layers=draft.layers.filter(x=>x.bundleId!==pin.bundleId);
    picked.delete(pin.bundleId);
    if(draft.start?.bundleId===pin.bundleId)draft.start=null;
-   if(selected===pin.bundleId)selected=draft.layers[0]?.bundleId??null;
+   if(selected===pin.bundleId)selected=roster?null:(draft.layers[0]?.bundleId??null);
    d.close();render();
   }));
  }
@@ -163,13 +163,18 @@ export async function mountStartMap({detail,request,submit,projectId,signal}){
   const s=el('p',status,'meta');s.setAttribute('role','status');
   tools.append(el('h3','시작 맵'),saveButton);
   if(pending)tools.append(btn('저장 반영 확인',refresh));
-  side.append(el('h4','맵 목록'),addButton,list);
-  if(!draft.layers.length)list.append(el('li','추가한 맵이 없어요.','meta'));
+  if(roster){roster.tools.hidden=false;roster.tools.replaceChildren(addButton);}
+  else side.append(el('h4','맵 목록'),addButton,list);
+  const rows=[];
+  if(!draft.layers.length)rows.push(el('li','추가한 맵이 없어요.','meta'));
   for(const pin of draft.layers){
    const li=el('li'), label=(get(pin)?.title??'상세 배치')+(draft.start?.bundleId===pin.bundleId?' · 시작 맵':'');
    const choose=btn(label,()=>{selected=pin.bundleId;render();});choose.setAttribute('aria-pressed',String(selected===pin.bundleId));
-   const del=btn('삭제',()=>remove(pin));del.setAttribute('aria-label',label+' 삭제');del.disabled=!editable();li.append(choose,del);list.append(li);
+   const del=btn('삭제',()=>remove(pin));del.setAttribute('aria-label',label+' 삭제');del.disabled=!editable();li.append(choose,del);rows.push(li);
   }
+  const target=roster?.items??list,top=target.scrollTop;
+  if(roster)target.classList.add('map-start-roster');
+  target.replaceChildren(...rows);target.scrollTop=top;
   const source=get(draft.layers.find(pin=>pin.bundleId===selected));
   if(source){
    const point=draft.start?.bundleId===selected?draft.start:null;
@@ -184,7 +189,9 @@ export async function mountStartMap({detail,request,submit,projectId,signal}){
    apply.disabled=!editable();body.append(x,y,apply);
   }else body.append(el('p','왼쪽에서 맵을 추가하거나 선택하세요.','meta'));
   if(draft.layers.length&&!draft.start)body.append(el('p','맵 전체의 시작점을 한 곳 지정해야 저장할 수 있어요.','meta'));
-  outer.append(side,body);
+  if(!roster)outer.append(side);
+  outer.append(body);
+  if(roster)outer.classList.add('map-start-detail-only');
   detail.replaceChildren(tools,s,outer);
  }
  render();

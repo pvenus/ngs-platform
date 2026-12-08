@@ -12,6 +12,7 @@ test('replaced published start tab saves the shared start map and retains drafts
  t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><aside><div id="tools"></div><ul id="items"></ul></aside><main id="view"></main><p id="result">running</p>
  <script type="module">
+ import {mountStartMap} from '/map-start-ui.mjs';
  import {mountMapWorkspace} from '/map-workspace-ui.mjs';
  import {backgroundPlacementIds} from '/background-layer-placement-contract.mjs';
  import {captureMapLayerSnapshot} from '/map-layer-source.mjs';
@@ -69,6 +70,15 @@ test('replaced published start tab saves the shared start map and retains drafts
   check(sent[0].payload.content.start.y===820&&sent[0].payload.content.layers[0].bundleId===detailId,'not one combined metadata update');
   button('저장 반영 확인','#view').click();await tick();
   check($('#view [role=status]').textContent==='저장했어요.','publication not confirmed');
+  const entry=document.createElement('section'),entryTools=document.createElement('div'),entryItems=document.createElement('ul');
+  document.body.append(entryTools,entryItems,entry);
+  await mountStartMap({detail:entry,roster:{items:entryItems,tools:entryTools},projectId:'binari',request:async()=>({startMap:head})});
+  const entryRow=entryItems.querySelector('button');
+  check(entryRow?.textContent==='폐가 상세 · 시작 맵','saved map absent from entry roster');
+  check(entryRow.getAttribute('aria-pressed')==='false'&&!entry.querySelector('.map-start-preview'),'entry selected a map before interaction');
+  entryRow.click();
+  check(entry.querySelectorAll('.map-start-preview img').length===6,'entry roster did not open map detail');
+  entryTools.remove();entryItems.remove();entry.remove();
   button('삭제','#view').click();button('취소','dialog').click();await tick();
   check($('#view').textContent.includes('폐가 상세'),'cancel removed the row');
   button('삭제','#view').click();button('삭제','dialog').click();button('저장','#view').click();await tick();await tick();
