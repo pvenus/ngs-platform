@@ -150,7 +150,7 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  function showDetail(){
   editorAbort?.abort();editorAbort=new AbortController();
   if(published)editor=mountMapEditor({detail,maps,assets,request,projectId,navigate,signal:editorAbort.signal,storage,published,submit,enabled:updateEnabled});
-  else detail.replaceChildren(el('h3','맵 제작'),el('p','배경을 먼저 제작하고, + 버튼으로 새 맵을 만들어 구역과 포털을 연결하세요.','meta'));
+  else detail.replaceChildren(el('h3','맵 제작'),el('p',maps.length?'왼쪽에서 게시된 맵을 선택하세요.':'게시된 맵이 없습니다. + 버튼으로 새 맵을 만들 수 있습니다.','meta'));
  }
  showDetail();
  let refreshing=false,timer=null;

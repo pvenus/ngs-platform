@@ -841,10 +841,10 @@ async function loadWorkspace(search){
   // transfer differs. Hosted receives already-published versions from Mac.
   void request('/api/project-folders').then(data=>showHeader(data.projects?.find(row=>row.projectId===projectId))).catch(()=>{});
   if(tab==='maps'){
-   if(!item||item==='start'){
+   if(item==='start'){
     const {mountStartMap}=await import('./map-start-ui.mjs');
     const tabLink=nodeOf('a','','시작 맵');tabLink.href=next({item:'start'});tabLink.setAttribute('aria-current','page');
-    const legacy=nodeOf('a','','게시된 기존 맵');legacy.href=next({item:'published'});
+    const legacy=nodeOf('a','','게시된 기존 맵');legacy.href=next({});
     const nav=nodeOf('nav','npc-detail-tabs');nav.setAttribute('aria-label','맵 제작');nav.append(tabLink,legacy);
     const panel=nodeOf('section','npc-tab-panel');
     itemsTitle.textContent='맵 목록';
@@ -858,7 +858,7 @@ async function loadWorkspace(search){
    const deleteItem=session.mapDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,mapFolderDeletePayload(row)):undefined;
    await mountMapWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem,enabled:session.mapEnabled===true,updateEnabled:session.fileUpdateEnabled===true});
    if(!signal.aborted){
-    const link=nodeOf('a','','새 시작 맵');link.href=next({item:'start'});detail.prepend(link);
+    const link=nodeOf('a','','시작 맵 편집');link.href=next({item:'start'});detail.prepend(link);
     note('');
    }
    return;
