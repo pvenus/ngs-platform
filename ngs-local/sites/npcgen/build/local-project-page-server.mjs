@@ -538,7 +538,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))
      throw failure('CONCEPT_CATEGORY_REQUEST_INVALID',400);
     if(command.requestType===directionRepairType){
-     if([command.payload?.target?.direction,command.payload?.reference?.direction].some(d=>d==='e'||d==='w'))
+     if(['e','w'].includes(command.payload?.target?.direction))
       throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
      try{validateDirectionRepair(command.payload);}
      catch{throw failure('NGS_NPC_PORTRAIT_DIRECTION_REPAIR_INVALID',400);}

@@ -1,7 +1,7 @@
 import {mountNpcSpritesheet} from './npc-spritesheet-ui.mjs';
 import {mountNpcI2v} from './npc-i2v-ui.mjs';
 import {createImageFramePresenter} from './animation-frame-player.mjs';
-import {namedPortraitAction,eightWayPortraitAction} from './named-portrait-ui.mjs';
+import {namedPortraitAction,eightWayPortraitAction,directionRepairAction} from './named-portrait-ui.mjs';
 import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {mountDesignRecommendation} from './design-recommendation-ui.mjs';
@@ -377,6 +377,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
         data.portraits.find(row=>row.expansion&&row.posePreset===pose&&row.direction===direction&&row.referenceType===picker.value);
        const tile=nodeOf('figure','npc-portrait-card npc-portrait-direction'),art=nodeOf('div','npc-portrait-art'),link=asset&&npcAsset(asset.url);
        tile.dataset.direction=direction;tile.append(art);
+       const repair=repairPortrait?.forTile(pose,direction,()=>modal.close());if(repair)tile.append(repair);
        if(link){const img=nodeOf('img');img.src=link;img.alt='대표 '+(direction==='center'?'중앙':directions[direction]);art.append(img);}
        return tile;
       }));
@@ -639,7 +640,7 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
  });
  const chapterLabels=new Map(),portraitVariantPreferences=new Map(),portraitPosePreferences=new Map();
  let selected='',disposeMedia=()=>{};
- const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map(),eightWayIntakes=new Map();
+ const animationSettings=new Map(),animationIntakes=new Map(),portraitIntakes=new Map(),eightWayIntakes=new Map(),repairIntakes=new Map();
  signal.addEventListener('abort',()=>{disposeMedia();},{once:true});
  const nav=values=>navigation({projectId,catalogArea:'npcs',...values});
  const get=(npcId='',readSignal=signal,trackStatus=true)=>request('/api/npc-workspace?'+new URLSearchParams({projectId,...(npcId?{npcId}:{})}),{signal:readSignal,trackStatus});
@@ -789,7 +790,9 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
    const portraitActions=projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
     {...namedPortraitAction(data,workspace,submitOneStop,portraitIntakes),eightWay:eightWayPortraitAction(data,workspace,submitOneStop,eightWayIntakes)}:projectId==='binari'&&scopedPortraitRequests&&typeof submitOneStop==='function'?
     scopedPortraitAction(data,workspace,submitOneStop,portraitIntakes,portraitPosePreferences):null;
-   disposeMedia=renderNpcPortraitPanel(data,panel,{variants:portraitVariantPreferences,poses:portraitPosePreferences,portraitActions,
+   const repairPortrait=projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
+    directionRepairAction(data,workspace,submitOneStop,repairIntakes,signal,{onAccepted:()=>note('한 방향 재생성 요청을 접수했어요.',false)}):null;
+   disposeMedia=renderNpcPortraitPanel(data,panel,{repairPortrait,variants:portraitVariantPreferences,poses:portraitPosePreferences,portraitActions,
     originalOnly:!namedPortraitRequests&&(basicPortraitRequests||scopedPortraitRequests),deletePortrait,signal,
     refresh:async()=>{
      try{await routeDetail(search);}catch{note('포트레이트 목록을 갱신하지 못했습니다.',true);}
