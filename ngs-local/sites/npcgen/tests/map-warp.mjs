@@ -191,7 +191,7 @@ test('a stale one-way session draft never overrides the currently published warp
  assert.ok(find('현재 버전이 바뀌었습니다. 세션 초안은 유지되지만 이전 버전으로 적용할 수 없습니다.'));
 });
 
-test('published map edits keep a separate start image and show both ends of each connection at once',async t=>{
+test('published map start tab shows the shared editor and connection editing keeps both endpoints',async t=>{
  const {mountMapWorkspace,mapDraftKey,centerMapPortal}=await import('../build/map-workspace-ui.mjs');
  const dom=fakeDom(t),{Element}=dom,detail=new Element('div'),items=new Element('div'),tools=new Element('div');
  const mapId='request.official.'+'c'.repeat(64),state={schemaVersion:'ngs.map-metadata.v1',projectId:'binari',
@@ -200,10 +200,9 @@ test('published map edits keep a separate start image and show both ends of each
  const draft=new Map();
  const store={getItem:k=>draft.get(k),setItem:(k,v)=>draft.set(k,v)};
  await mountMapWorkspace({items,detail,tools,projectId:'binari',item:mapId,enabled:true,navigate:()=>'/map',storage:store,
-  request:async path=>path.includes('background')?{backgrounds}:path.includes('item=')?{map:state}:{maps:[]},
-  submit:async()=>assert.fail('editing start or coordinates may only update the session draft')});
+  request:async path=>path.startsWith('/api/map-start?')?{startMap:null}:path.includes('background')?{backgrounds}:path.includes('item=')?{map:state}:{maps:[]},
+  submit:async()=>assert.fail('navigating must not make any submission')});
  const pick=cls=>detail.descendants().find(n=>n.className===cls);
- const startImages=()=>pick('map-start-thumbnail')?.descendants().filter(n=>n.tag==='img')??[];
  const endpoints=()=>pick('map-connection-pair').descendants().filter(n=>n.tag==='img');
  const parts=()=>pick('map-connection-pair').descendants();
  const pickers=()=>parts().filter(n=>n.className==='map-coordinate-picker');
@@ -215,16 +214,18 @@ test('published map edits keep a separate start image and show both ends of each
  const current=()=>JSON.parse(draft.get(mapDraftKey('binari',mapId))).graph;
  const tab=key=>detail.descendants().find(n=>n.id==='map-tab-'+key);
  assert.equal(tab('start').attrs['aria-selected'],'true');
- assert.deepEqual(startImages().map(n=>n.alt),['구역 1']);
+ await Promise.resolve();
+ const panel=pick('map-start-tab-content');
+ assert.ok(panel.descendants().some(n=>n.textContent==='맵 추가'));
+ assert.ok(!detail.descendants().some(n=>n.tag==='label'&&n.textContent==='워프 플레이를 시작할 구역'));
+ assert.ok(!detail.descendants().some(n=>n.textContent==='시작 맵 적용'));
  assert.equal(pick('map-connection-pair'),undefined);
  assert.ok(!detail.descendants().some(n=>n.tag==='label'&&n.textContent==='맵 이름'));
- const start=field('워프 플레이를 시작할 구역');start.value='r4';start.onchange();
- assert.deepEqual(startImages().map(n=>n.alt),['구역 4']);
  tab('links').onclick();
  assert.equal(tab('links').attrs['aria-selected'],'true');
  assert.equal(dom.focused,tab('links'));
  assert.ok(!detail.descendants().some(n=>n.attrs['aria-label']==='시작 맵'&&n.tag==='section'));
- assert.equal(current().startRegionId,'r4');assert.deepEqual(endpoints().map(n=>n.alt),['구역 1','구역 2']);
+ assert.equal(current().startRegionId,graph.startRegionId);assert.deepEqual(endpoints().map(n=>n.alt),['구역 1','구역 2']);
  const select=field('편집할 이동 연결');select.value='order-2';select.onchange();
  assert.deepEqual(endpoints().map(n=>n.alt),['구역 2','구역 3']);
  assert.equal(pickers().length,0,'existing geometry must not be reset by clicking the background');
@@ -239,7 +240,7 @@ test('published map edits keep a separate start image and show both ends of each
  assert.deepEqual(current().connections[1].hit,{x:390,y:430,width:70,height:80});
  const width=field('너비');width.valueAsNumber=55;width.onchange();
  assert.equal(current().connections[1].hit.width,55);
- assert.deepEqual(current().connections[0],graph.connections[0]);assert.equal(current().startRegionId,'r4');
+ assert.deepEqual(current().connections[0],graph.connections[0]);assert.equal(current().startRegionId,graph.startRegionId);
  const add=detail.descendants().find(n=>n.textContent==='이동 연결 추가');add.onclick();
  assert.equal(pickers().length,2);
  assert.match(pickers()[0].attrs['aria-label'],/출입구/);assert.match(pickers()[1].attrs['aria-label'],/도착점/);
@@ -247,6 +248,7 @@ test('published map edits keep a separate start image and show both ends of each
  pickers()[0].onclick({detail:1,clientX:90,clientY:100});
  assert.equal(pickers().length,0);const edge=current().connections.at(-1);
  assert.deepEqual(edge.hit,{x:770,y:610,width:100,height:80});assert.deepEqual(edge.spawn,{x:90,y:100});
+ tab('start').onclick();assert.equal(pick('map-start-tab-content'),panel,'switching tabs must preserve the same editor');
  assert.deepEqual(centerMapPortal({x:999,y:3}),{x:900,y:0,width:100,height:80});
 });
 
@@ -258,13 +260,12 @@ test('colliders draw, move, resize and delete by region and only Apply queues th
   mapId,revision:1,updatedAt:1,officialRequestId:mapId,graph};
  const backgrounds=regions.map(r=>({backgroundId:r.backgroundId,sha256:r.imageSha256,title:r.name,width:1000,height:1000}));
  const saved=new Map(),requests=[];
+ saved.set(mapDraftKey('binari',mapId),JSON.stringify({base:1,graph:{...graph,startRegionId:'r3'},baseline:graph}));
  await mountMapWorkspace({items,detail,tools,projectId:'binari',item:mapId,enabled:true,navigate:()=>'/map',
   storage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
   request:async path=>path.includes('background')?{backgrounds}:path.includes('item=')?{map:state}:{maps:[]},
   submit:async packet=>{requests.push(packet);return Response.json({status:'queued',queueId:'ngs.local.15d60410-3f24-480d-9072-cd51f3d2a006'},{status:202});}});
  const currentTab=key=>detail.descendants().find(n=>n.id==='map-tab-'+key);
- const startField=detail.descendants().find(n=>n.tag==='label'&&n.textContent==='워프 플레이를 시작할 구역').children[0];
- startField.value='r3';startField.onchange();
  currentTab('links').onclick();
  const edgeName=detail.descendants().find(n=>n.tag==='label'&&n.textContent==='이동 이름').children[0];
  edgeName.value='게시하지 않을 연결 초안';edgeName.oninput();
@@ -278,6 +279,7 @@ test('colliders draw, move, resize and delete by region and only Apply queues th
  };
  const local=()=>JSON.parse(saved.get(mapDraftKey('binari',mapId))??'null')?.graph;
  const startDraw=()=>{find('새 충돌 영역 그리기').onclick();return card().descendants().find(n=>n.className==='map-collider-draw');};
+ const initialRoom=field('충돌을 편집할 구역');initialRoom.value='r1';initialRoom.onchange();
  assert.deepEqual(card().descendants().filter(n=>n.tag==='img').map(n=>n.alt),['구역 1']);
  gesture(startDraw(),800,600,650,350,()=>assert.equal(local().colliders,undefined));
  const first=local().colliders[0];assert.equal(first.regionId,'r1');assert.equal(first.shape,'rect');assert.deepEqual(first.rect,{x:650,y:350,width:150,height:250});

@@ -188,4 +188,5 @@ export async function mountStartMap({detail,request,submit,projectId,signal}){
   detail.replaceChildren(tools,s,outer);
  }
  render();
+ return {canRefresh:()=>!sending&&!pending&&!modal&&mapCanonical(draft)===mapCanonical(head?.content??{layers:[],start:null})};
 }

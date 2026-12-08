@@ -1,3 +1,4 @@
+import {mountStartMap} from './map-start-ui.mjs';
 import {loadMapBackgroundTracks,mapBackgroundVariantsForGroups,mountMapBackgroundLoop} from './background-playback.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,mapUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
@@ -264,7 +265,20 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  if(draft.done){try{storage.removeItem(key);}catch{}}
  const aspectOf=r=>{const a=r&&assets.get(r.backgroundId);return a?.width>0&&a?.height>0?a.width/a.height:1;};
  const region=id=>graph.regions.find(r=>r.id===id), regionIds=()=>graph.regions.map(r=>r.id), title=id=>region(id)?.name??'구역 미선택';
- const dirty=key=>published&&tabChanged(published.graph,graph,key);
+ const dirty=key=>published&&key!=='start'&&tabChanged(published.graph,graph,key);
+ const sharedStartPanel=published?el('section',undefined,'map-start-tab-content'):null;
+ let startEditor=null,startMounting=false;
+ function openSharedStart(){
+  if(!sharedStartPanel||startEditor||startMounting||signal?.aborted)return;
+  startMounting=true;
+  sharedStartPanel.replaceChildren(el('p','시작 맵을 불러오는 중…','meta'));
+  void mountStartMap({detail:sharedStartPanel,projectId,request,submit:enabled?submit:undefined,signal})
+   .then(editor=>{startEditor=editor;})
+   .catch(()=>{
+    if(!signal?.aborted)sharedStartPanel.replaceChildren(el('p','시작 맵을 불러오지 못했어요.','meta'),
+     button('다시 불러오기',openSharedStart));
+   }).finally(()=>{startMounting=false;});
+ }
  const store=()=>{try{storage.setItem(key,JSON.stringify({base:conflict?saved?.base:published?.revision??0,
   baseline:conflict?saved?.baseline:published?.graph,graph,intent,routeText,tab,pending,submission,
   ...(!published?{design,startSelected,decorationDesign}:{}),
@@ -282,7 +296,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  async function apply(){
   if(!enabled||!submit||busy||conflict||pending||decorAdding)return;
   const currentTab=tab;
-  if(published&&!dirty(currentTab))return;
+  if(published&&(currentTab==='start'||!dirty(currentTab)))return;
   const scoped=published?projectMapTab(published.graph,graph,currentTab):graph;
   if(!published&&!startSelected){bark.textContent='시작 맵 구역을 먼저 선택해 주세요.';return;}
   if(!published&&!['suggest','none'].includes(design.collisionMode)){bark.textContent='충돌 방식에서 자동 제안 또는 사용 안 함을 먼저 선택해 주세요.';return;}
@@ -345,7 +359,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    node.setAttribute('aria-label',caption);node.append(heading);return node;
   };
   const setup=published?card('구역 구성','map-region-card'):side;
-  const start=card(published?'시작 맵':'1. 시작 맵','map-start-card');
+  const start=published?null:card('1. 시작 맵','map-start-card');
   const movement=card(published?'이동 연결':'2. 포털 · 이동 연결','map-connection-card');
   const collision=published?card('충돌 영역','map-collision-card'):null;
   const decoration=published?card('꾸미기','map-decoration-card'):null;
@@ -861,7 +875,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    const regionDetails=el('details',undefined,'prop-surface map-region-details');regionDetails.open=setupExpanded;
    regionDetails.append(el('summary','구역 구성 · '+graph.regions.length+'개'),setup);
    regionDetails.ontoggle=()=>{setupExpanded=regionDetails.open;};
-   if(tab==='start')sections.append(start);else if(tab==='links')sections.append(movement,regionDetails);else if(tab==='colliders')sections.append(collision);else if(tab==='decorations'){renderDecorations();sections.append(decoration);}
+   if(tab==='start'){sections.append(sharedStartPanel);openSharedStart();}else if(tab==='links')sections.append(movement,regionDetails);else if(tab==='colliders')sections.append(collision);else if(tab==='decorations'){renderDecorations();sections.append(decoration);}
    else if(tab==='background'){
     if(!publishedRegion(active))active=published.graph.startRegionId;
     const pane=card('구역별 배경'),selected=region(active);
@@ -1058,21 +1072,15 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    // On a published map topology creation remains an explicit edit; the
    // initial ordered chain uses the formal coordinate-authoring request.
    if(!published)movement.append(chain);
-   const startOptions=published?publishedIds():['',...regionIds()];
-   const cs=setOptions(startOptions,published||startSelected?graph.startRegionId:'',id=>!id?'시작 구역 선택':published?publishedRegion(id)?.name:title(id));
-   cs.disabled=locked;cs.required=!published;
-   cs.onchange=()=>{
-    if(!published)startSelected=Boolean(cs.value);
-    if(cs.value&&graph.startRegionId!==cs.value){graph.startRegionId=cs.value;delete graph.startPoint;}
-    changed();
-   };
-   start.append(label(published?'워프 플레이를 시작할 구역':'시작 구역 (필수)',cs));
-   if(published){
-    const thumb=el('div',undefined,'map-start-thumbnail'),point=graph.startPoint??{x:500,y:850};
-    const box=preview(thumb,publishedRegion(graph.startRegionId));
-    const savePoint=(next,aria)=>{graph.startPoint=next;changed();restoreControl(aria);};
-    if(box){if(locked)marker(box,point,'map-spawn','시작');else movableMarker(box,point,'spawn',savePoint);}
-    start.append(thumb,coordinates('시작 위치',['x','y'],point,()=>point,mapPoint,savePoint));
+   if(!published){
+    const cs=setOptions(['',...regionIds()],startSelected?graph.startRegionId:'',id=>id?title(id):'시작 구역 선택');
+    cs.disabled=locked;cs.required=true;
+    cs.onchange=()=>{
+     startSelected=Boolean(cs.value);
+     if(cs.value&&graph.startRegionId!==cs.value){graph.startRegionId=cs.value;delete graph.startPoint;}
+     changed();
+    };
+    start.append(label('시작 구역 (필수)',cs));
    }
    const room=setOptions(regionIds(),active);room.onchange=()=>{active=room.value;render();};
    setup.append(label('편집할 구역',room));
@@ -1262,7 +1270,7 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   }
   const foot=el('div',undefined,onClose?'prop-actions map-modal-footer':'map-row');
   if(onClose){const close=button('닫기',onClose);close.disabled=busy;foot.append(close);}
-  if(mode==='edit'){
+  if(mode==='edit'&&(!published||tab!=='start')){
    const action=button(busy?'접수 중…':published?tabTitle(tab)+' 적용':'요청 보내기',apply,'prop-control prop-primary-control');
    refreshAction=()=>{
     action.disabled=!enabled||!submit||locked||conflict||decorAdding||Boolean(published&&!dirty(tab));
@@ -1289,11 +1297,11 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    const header=el('header',undefined,'npc-detail-heading prop-detail-heading');
    const identity=el('div',undefined,'prop-identity'),badge=el('div',undefined,'npc-character-badges');
    badge.append(el('span','버전 '+published.revision));identity.append(el('h3',published.graph.title),badge);header.append(identity,head);
-   if(mode==='edit'){sections.append(bark,foot);detail.replaceChildren(header,tabs,main);}
+   if(mode==='edit'){if(tab!=='start'||conflict||pending)sections.append(bark,foot);detail.replaceChildren(header,tabs,main);}
    else detail.replaceChildren(header,main,bark,foot);
   }
   mountPlay?.();if(focusPlay)play.focus({preventScroll:true});
  }
  render();
- return {canRefresh:()=>!busy,refreshMap:()=>{if(!busy&&pending)render();}};
+ return {canRefresh:()=>!busy&&!startMounting&&startEditor?.canRefresh()!==false,refreshMap:()=>{if(!busy&&pending)render();}};
 }

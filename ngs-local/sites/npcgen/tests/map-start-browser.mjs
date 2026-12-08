@@ -7,12 +7,12 @@ import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 
-test('start-map dialog and global point save one metadata update, then delete only the membership',{skip:!process.env.CHROME_BIN},async t=>{
+test('replaced published start tab saves the shared start map and retains drafts while switching tabs',{skip:!process.env.CHROME_BIN},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'ngs-startmap-ui-'));
  t.after(()=>rm(profile,{recursive:true,force:true}));
- const html=`<!doctype html><meta charset="utf-8"><main id="view"></main><p id="result">running</p>
+ const html=`<!doctype html><meta charset="utf-8"><aside><div id="tools"></div><ul id="items"></ul></aside><main id="view"></main><p id="result">running</p>
  <script type="module">
- import {mountStartMap} from '/map-start-ui.mjs';
+ import {mountMapWorkspace} from '/map-workspace-ui.mjs';
  import {backgroundPlacementIds} from '/background-layer-placement-contract.mjs';
  import {captureMapLayerSnapshot} from '/map-layer-source.mjs';
  import {hashBrowserMap} from '/map-contract.mjs';
@@ -33,9 +33,16 @@ test('start-map dialog and global point save one metadata update, then delete on
  const check=(v,m)=>{if(!v)throw Error(m);};
  const tick=()=>new Promise(r=>setTimeout(r,5));
  try{
-  let head=null;
-  await mountStartMap({detail:$('#view'),projectId:'binari',signal:new AbortController().signal,
-   request:async path=>path.startsWith('/api/map-start')?{startMap:head}:path.includes('placementBundleId')?{set,placement}:{sets:[base,set]},
+  let head=null;const mapId=oid('f');
+  const published={schemaVersion:'ngs.map-metadata.v1',projectId:'binari',revision:17,updatedAt:4,mapId,officialRequestId:oid('e'),graph:{
+   title:'기존 맵',startRegionId:'entrance',startPoint:{x:10,y:20},connections:[],
+   regions:[{id:'entrance',name:'문',description:'이전 저장 데이터',backgroundId:'background.'+'8'.repeat(64),imageSha256:'9'.repeat(64)}]
+  }};
+  await mountMapWorkspace({items:$('#items'),tools:$('#tools'),item:mapId,enabled:true,updateEnabled:true,navigate:q=>'/?'+new URLSearchParams(q),detail:$('#view'),projectId:'binari',signal:new AbortController().signal,
+   request:async path=>path.startsWith('/api/map-start')?{startMap:head}:path.includes('placementBundleId')?{set,placement}:
+    path.startsWith('/api/background-layers')?{sets:[base,set]}:path.startsWith('/api/background-workspace')?{backgrounds:[]}:
+    path.includes('item=')?{map:published}:{maps:[{mapId,title:'기존 맵',revision:17,officialRequestId:published.officialRequestId}]},
+
    submit:async row=>{
     const {payload}=row;check(validFileUpdate(payload),'typed file update invalid');sent.push(row);
     head={schemaVersion:'ngs.map-start-placement',projectId:'binari',revision:payload.expected.revision+1,
@@ -43,15 +50,22 @@ test('start-map dialog and global point save one metadata update, then delete on
        [detailId,{...captureMapLayerSnapshot({binding,set,placement}),title:set.title}]))};
     return Response.json({queueId:qid,status:'queued'},{status:202});
    }});
+  await tick();
+  check(!button('시작 맵 적용','#view'),'former start editor still visible');
   button('맵 추가','#view').click();await tick();
   pick('배경 레이어 선택',rootId);pick('상세 레이어 분리 선택',detailId);await tick();
   check(all('dialog .map-start-preview img').length===6,'saved layers not visible in preview');
   const view=$('dialog .map-start-preview');check(!view.onclick,'original layout editable');
   button('확인','dialog').click();
   check(button('저장','#view').disabled,'saved without a global point');
+  const sharedPanel=\$('.map-start-tab-content');
+  \$('#map-tab-links').click();check(!\$('.map-start-tab-content'),'start editor leaked into links');
+  \$('#map-tab-start').click();
+  check(\$('.map-start-tab-content')===sharedPanel&&\$('#view').textContent.includes('폐가 상세'),'new start draft lost on tab switch');
   $('[aria-label="시작점 X"]').value='450';$('[aria-label="시작점 Y"]').value='820';
   button('이 맵을 시작점으로 지정','#view').click();button('저장','#view').click();await tick();await tick();
   check(sent.length===1&&sent[0].payload.expected.revision===0,'first save not sent');
+  check(sent[0].payload.target.path==='placement'&&published.graph.startPoint.x===10&&published.graph.startPoint.y===20,'saved into legacy graph');
   check(sent[0].payload.content.start.y===820&&sent[0].payload.content.layers[0].bundleId===detailId,'not one combined metadata update');
   button('저장 반영 확인','#view').click();await tick();
   check($('#view [role=status]').textContent==='저장했어요.','publication not confirmed');
