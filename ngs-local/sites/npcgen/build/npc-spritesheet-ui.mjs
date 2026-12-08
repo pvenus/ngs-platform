@@ -2,7 +2,7 @@ import {fileUpdateType,fileUpdateSchema,spriteUpdateRoot,validFileUpdate,spriteR
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteV2vPortrait,npcSpriteV2vItem,npcSpriteDirections,npcSpriteScaleTiers,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest,validNpcSpriteFrameGeometry,validNpcSpriteSourceSize} from './npc-spritesheet-contract.mjs';
+import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteV2vPortrait,npcSpriteV2vItem,npcSpriteDirections,npcSpriteScaleTiers,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest,npcSpriteUpscaleType,npcSpriteUpscaleSchema,validNpcSpriteUpscaleRequest,validNpcSpriteFrameGeometry,validNpcSpriteSourceSize} from './npc-spritesheet-contract.mjs';
 
 const labels={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
 const grid=['nw','n','ne','w',null,'e','sw','s','se'];
@@ -68,7 +68,7 @@ export function npcSpriteRosterRows(data){
   typeof row.name==='string'&&row.name.trim()&&Array.isArray(row.variants)&&Array.isArray(row.directions)).flatMap(row=>
    npcSpriteVariants.filter(variant=>row.variants.includes(variant)).map(variant=>{
     const directions=row.directions.filter(d=>d?.artifacts?.[variant]).map(d=>({direction:d.direction,sheet:d.artifacts[variant]}));
-    return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+(row.v2vItemId?(directions.some(d=>d.sheet?.scaleLevels?.length)?'V2V · 배율 선택':'V2V · 4배'):variantLabels[variant]),directions};
+    return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+(row.upscaleSource?'V2V · 2배 업스케일':row.v2vItemId?(directions.some(d=>d.sheet?.scaleLevels?.length)?'V2V · 배율 선택':directions.some(d=>d.sheet.upscaleFactor===4)?'V2V · 4배':'V2V · 원본'):variantLabels[variant]),directions};
    }).filter(entry=>entry.directions.length));
 }
 
@@ -92,7 +92,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   links.clear();
   const visible=layout.page(searchCatalogRoster(roster,layout.query,['title','portraitLabel']),current?.key);
   layout.replace(visible.length?visible.map(row=>{
-   const {entry,link}=layout.row({id:row.key,title:row.title,subtitle:[row.portraitLabel,row.directions.length+'/8 방향'].filter(Boolean).join(' · '),current:row===current,href:'#'+owner.id});
+   const {entry,link}=layout.row({id:row.key,title:row.title,subtitle:[row.portraitLabel,row.upscaleSource?labels[row.upscaleSource.direction]+' 방향':row.directions.length+'/8 방향'].filter(Boolean).join(' · '),current:row===current,href:'#'+owner.id});
    link.classList.add('cinematic-animation-select');entry.classList.add('cinematic-version');link.setAttribute('aria-controls',owner.id);links.set(row.key,link);
    link.addEventListener('click',event=>{
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -111,7 +111,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   const compass=node('div','npc-portrait-compass npc-spritesheet-compass');
   compass.setAttribute('role','group');compass.setAttribute('aria-label','8방향 SpriteSheet');
   const notes=node('details','npc-i2v-metadata');notes.append(node('summary','','동작 요청 사항'),node('p','npc-i2v-prompt',row.motionPrompt??(row.v2vItemId?'V2V 프레임과 기준 포트레이트로 생성':'요청 사항 없음')));
-  owner.replaceChildren(heading,node('p','meta',row.portraitLabel+' · '+row.directions.length+'/8 방향 게시'),compass,notes);
+  owner.replaceChildren(heading,node('p','meta',row.portraitLabel+' · '+(row.upscaleSource?labels[row.upscaleSource.direction]+' 방향 게시':row.directions.length+'/8 방향 게시')),compass,notes);
   compass.replaceChildren(...grid.map(direction=>{
     if(!direction)return node('div','npc-spritesheet-compass-center');
     const d=row.directions.find(value=>value.direction===direction),sheet=d?.sheet;
@@ -124,7 +124,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
      const open=button('npc-spritesheet-open');open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-label',image.alt+' 자세히 보기');const first=node('span','npc-spritesheet-first');
      first.style.aspectRatio=levels.length?'1 / 1':String(sheet.frames?sheet.width:sheet.width/sheet.columns)+' / '+String(sheet.frames?sheet.height:sheet.height/sheet.rows);
      image.style.width=((levels.length||sheet.frames?1:sheet.columns)*100)+'%';first.append(image);open.append(first);
-     open.addEventListener('click',()=>levels.length?openScalePreview(open,levels,image.alt):openPreview(open,sheet,url,image.alt,{rowId:row.id,direction,variant:row.variant}),{signal:life});art.append(open);
+     open.addEventListener('click',()=>levels.length?openScalePreview(open,levels,image.alt):openPreview(open,sheet,url,image.alt,{rowId:row.id,direction,variant:row.variant,name:row.name,v2v:Boolean(row.v2vItemId),derived:Boolean(row.upscaleSource)}),{signal:life});art.append(open);
     }else art.append(node('span','meta','미게시'));
     tile.append(art,caption);return tile;
    }));
@@ -205,18 +205,22 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   const state=node('p','meta','시트를 불러오는 중입니다.'),index=node('span','meta'),strip=node('div','npc-spritesheet-frames');
   state.setAttribute('role','status');strip.setAttribute('role','group');strip.setAttribute('aria-label','프레임 선택');
   const shifts=Array.from({length:sheet.frameCount},()=>({x:0,y:0}));
-  const editable=typeof submit==='function'&&separate&&validNpcSpriteFrameGeometry(sheet);
+  const editable=typeof submit==='function'&&separate&&!target.derived&&validNpcSpriteFrameGeometry(sheet);
+  const upscale=editable&&target.v2v&&target.variant==='quarter'&&!sheet.upscaleFactor&&
+   w===512&&h===512&&sheet.frameCount===16?button('','2배 업스케일 요청'):null;
   const originalOrder=shifts.map((_,i)=>i),order=[...originalOrder];
-  let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,pending=null,awaiting=false,stale=false,promptDialog=null;
+  let frame=0,interval=null,drag=null,ready=false,saving=false,armed=false,pending=null,awaiting=false,stale=false,promptDialog=null,upscaleSubmitted=false;
   const selected=()=>order[frame];
   const dirty=()=>order.length!==originalOrder.length||order.some((i,j)=>i!==j||shifts[i].x||shifts[i].y);
   const locked=()=>saving||pending!==null||awaiting||stale;
   function syncSave(){
-   save.disabled=!ready||!editable||saving||awaiting||stale||(!pending&&!dirty())||pending?.operation==='redraw';
+   save.disabled=!ready||!editable||saving||awaiting||stale||(!pending&&!dirty())||(pending!==null&&pending.operation!=='apply');
    back.disabled=!ready||!editable||locked()||frame===0;
    forward.disabled=!ready||!editable||locked()||frame===order.length-1;
    remove.disabled=!ready||!editable||locked()||order.length===1;
-   redraw.disabled=!ready||!editable||saving||awaiting||stale||dirty()||pending?.operation==='apply';
+   redraw.disabled=!ready||!editable||saving||awaiting||stale||dirty()||pending?.operation==='apply'||pending?.operation==='upscale';
+   if(upscale){upscale.disabled=!ready||saving||awaiting||stale||dirty()||upscaleSubmitted||(pending!==null&&pending.operation!=='upscale');
+    upscale.title=dirty()?'편집을 저장하고 게시된 최신 시트를 다시 열어 주세요.':'저장된 프레임만 사용해 별도 시트 생성';}
   }
   preview.notice=latest=>{
    const nextSheet=latest.find(row=>row.key===target.rowId+'/'+target.variant)?.directions.find(d=>d.direction===target.direction)?.sheet;
@@ -331,8 +335,8 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    try{
     const res=await submit(pending.request),result=await res.json();
     if(res.ok&&(result?.status==='queued'||result?.status==='registered')&&(result.queueId||result.officialRequestId)){
-     awaiting=true;armed=false;setIcon(close,'close','닫기');pending=null;
-     state.textContent=operation==='apply'?'일괄 적용 요청을 접수했습니다. 게시가 끝나면 반영됩니다.':'선택 프레임 생성 요청을 접수했습니다. 게시가 끝나면 반영됩니다.';
+     awaiting=operation!=='upscale';if(operation==='upscale')upscaleSubmitted=true;armed=false;setIcon(close,'close','닫기');pending=null;
+     state.textContent=operation==='upscale'?'2배 업스케일 요청을 접수했습니다. 별도 시트로 게시됩니다.':operation==='apply'?'일괄 적용 요청을 접수했습니다. 게시가 끝나면 반영됩니다.':'선택 프레임 생성 요청을 접수했습니다. 게시가 끝나면 반영됩니다.';
      return true;
     }
     if([400,401,403,404,409].includes(res.status)){
@@ -375,7 +379,35 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    });
    dlg.showModal();input.focus();
   });
-  for(const control of [play,prev,next,save,reset,back,forward,remove,redraw,...thumbs.map(t=>t.b)])control.disabled=true;
+  if(upscale)on(upscale,'click',()=>{
+   if(upscale.disabled||promptDialog)return;
+   pause();
+   if(pending?.operation==='upscale'){void sendChange('upscale',npcSpriteUpscaleType,pending.request.payload);return;}
+   const dlg=promptDialog=node('dialog','npc-one-stop-dialog');
+   dlg.setAttribute('aria-label','2배 업스케일 요청');
+   const form=node('form'),name=node('input'),field=node('label','npc-one-stop-field'),note=node('p','meta');
+   const cancel=button('','닫기'),send=node('button','','별도 시트 생성 요청');
+   name.required=true;name.maxLength=90;name.value=target.name.slice(0,85).trim()+' · 2배';send.type='submit';
+   note.setAttribute('role','status');field.append(node('span','','결과 이름'),name);
+   const controls=node('div','npc-one-stop-actions');controls.append(cancel,send);
+   form.append(node('p','meta',labels[target.direction]+' 방향 · 저장된 16프레임 · 512 → 1024px · 원본 유지'),field,note,controls);
+   dlg.append(node('h3','','2배 업스케일 요청'),form);modal.append(dlg);
+   on(cancel,'click',()=>dlg.close());on(dlg,'cancel',e=>{if(saving)e.preventDefault();});
+   on(dlg,'close',()=>{promptDialog=null;dlg.remove();if(upscale.isConnected&&!upscale.disabled)upscale.focus();});
+   on(form,'submit',async e=>{
+    e.preventDefault();if(saving||stale||dirty())return;
+    const payload={schemaVersion:npcSpriteUpscaleSchema,projectId:data.projectId,npcId:data.npc.id,name:name.value.trim(),
+     sourceItemId:target.rowId,direction:target.direction,sourceVariant:target.variant,sourceFrameSha256:sheet.frames.map(f=>f.sha256)};
+    if(!validNpcSpriteUpscaleRequest(payload)){note.textContent='결과 이름과 저장된 프레임을 확인해 주세요.';return;}
+    for(const el of [name,cancel,send])el.disabled=true;
+    const accepted=await sendChange('upscale',npcSpriteUpscaleType,payload);
+    if(accepted||pending?.operation==='upscale'){dlg.close();return;}
+    for(const el of [name,cancel,send])el.disabled=false;
+    note.textContent=state.textContent;
+   });
+   dlg.showModal();name.focus();
+  });
+  for(const control of [play,prev,next,save,reset,back,forward,remove,redraw,...(upscale?[upscale]:[]),...thumbs.map(t=>t.b)])control.disabled=true;
   let loaded=0;
   for(const [i,picture] of images.entries()){
    on(picture,'load',()=>{
@@ -383,13 +415,30 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
     if(++loaded!==images.length)return;
     ready=true;for(const control of [play,prev,next,...thumbs.map(t=>t.b)])control.disabled=false;
     thumbs.forEach((_,i)=>thumbAt(i));renderOrder();draw();start();
-    state.textContent=editable?'방향키로 위치 이동 · A/D로 프레임 전환 · 변경은 한 번에 적용':'이전 시트는 재생과 다운로드만 지원합니다.';
+    if(atlasDownload)atlasDownload.disabled=false;
+    state.textContent=editable?'방향키로 위치 이동 · A/D로 프레임 전환 · 변경은 한 번에 적용':
+      target.derived?'별도 게시된 2배 결과입니다. 원본 시트는 그대로 유지됩니다.':'이전 시트는 재생과 다운로드만 지원합니다.';
    });
    on(picture,'error',()=>{state.textContent='프레임 이미지를 불러오지 못했습니다.';});
   }
   const download=node('a','npc-spritesheet-icon');setIcon(download,'download',separate?'현재 프레임 다운로드':'원본 시트 다운로드');download.href=url;download.download=separate?'frame-1.png':'spritesheet.png';
   if(separate)on(download,'click',()=>{download.href=images[selected()].src;download.download='frame-'+(frame+1)+'.png';});
-  const actions=node('div','npc-one-stop-actions');actions.append(prev,play,next,back,forward,remove,reset,redraw,save,download,close);
+  const atlasDownload=target.derived&&separate&&sheet.frameCount===16?button('','4×4 시트 PNG'):null;
+  if(atlasDownload)atlasDownload.disabled=true;
+  if(atlasDownload)on(atlasDownload,'click',()=>{
+   if(!ready||stale)return;
+   const atlas=node('canvas');atlas.width=w*4;atlas.height=h*4;
+   const paint=atlas.getContext('2d');if(!paint)return;
+   images.forEach((frame,i)=>paint.drawImage(frame,i%4*w,Math.floor(i/4)*h));
+   atlas.toBlob(blob=>{
+    if(!blob||sig.aborted)return;
+    const link=node('a'),objectUrl=URL.createObjectURL(blob);
+    link.href=objectUrl;link.download='spritesheet-'+target.direction+'-2x.png';link.click();
+    setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+   },'image/png');
+  });
+  const actions=node('div','npc-one-stop-actions');
+  actions.append(prev,play,next,back,forward,remove,reset,redraw,save,...(upscale?[upscale]:[]),download,...(atlasDownload?[atlasDownload]:[]),close);
   modal.setAttribute('aria-label',title+' 상세 편집');
   const actualSize='프레임 '+w+'×'+h+'px',sourceSize=validNpcSpriteSourceSize(sheet.sourceWidth,sheet.sourceHeight)?'원본 '+sheet.sourceWidth+'×'+sheet.sourceHeight+'px · ':'';
   modal.append(node('h3','',title),node('p','meta',sourceSize+actualSize+' · '+sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps · 200%'),viewport,index,strip,state,actions);
@@ -434,7 +483,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    v2vField.hidden=!fromV2v;v2v.disabled=!fromV2v;v2v.required=fromV2v;
    promptField.hidden=fromV2v;prompt.disabled=fromV2v;prompt.required=!fromV2v;
    results.hidden=fromV2v;promptLimit.hidden=fromV2v;
-   info.textContent=fromV2v?'첫·마지막 포함 16프레임을 4×4로 구성합니다. 8방향별 시트 생성 후 1·2·4·8배를 저장합니다.':'방향당 16프레임 · 4열×4행 · 한 요청으로 8방향 생성';
+   info.textContent=fromV2v?'방향마다 여백을 줄인 4열×2행 시트 두 장을 합칩니다. 편집을 마친 후 별도로 업스케일을 요청할 수 있어요.':'방향당 16프레임 · 4열×4행 · 한 요청으로 8방향 생성';
    if(fromV2v&&!name.value.trim())name.value=animations.find(x=>x.id===v2v.value)?.name.replace(/\s*·\s*축소$/u,'')??'';
    sync();
   }

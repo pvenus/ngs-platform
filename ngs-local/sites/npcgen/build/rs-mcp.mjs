@@ -1,5 +1,5 @@
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
-import {validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
+import {validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
@@ -39,7 +39,7 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
-const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
+const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,npcSpriteUpscaleType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -141,6 +141,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:90*1024)||
       (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
       (row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload))||
+      (row.requestType===npcSpriteUpscaleType&&!validNpcSpriteUpscaleRequest(row.payload))||
       (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
       (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||
       (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||

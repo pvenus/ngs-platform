@@ -17,6 +17,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
  <section id="detail"></section></main><p id="result">running</p>
  <script type="module">
  import {loadNpcFolder} from '/local-npc-workspace-ui.mjs';
+ import {mountNpcSpritesheet} from '/npc-spritesheet-ui.mjs';
  const el=id=>document.getElementById(id),controller=new AbortController(),fail=m=>{throw Error(m);};
  const check=(ok,m)=>{if(!ok)fail(m);};
  const npc={id:'npc.fixture',name:'서진'},id='request.official.'+'a'.repeat(64),sha='b'.repeat(64);
@@ -27,7 +28,12 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
  const published={id,name:'기존 동작',variants:['quarter','pixel'],portraitLabel:'전투',motionPrompt:'짧은 베기',directions:[{direction:'se',artifacts:{quarter:sheet}},{direction:'nw',artifacts:{pixel:sheet}}]};
  const v2vItemId='animation.'+'c'.repeat(64);
  const directions=['n','ne','e','se','s','sw','w','nw'].map(direction=>({direction,frames:frames.map(f=>({rawUrl:f.url}))}));
- const data={projectId:'binari',npc,npcs:[npc],spriteAnimations:[published],
+ const baseId='request.official.'+'d'.repeat(64);
+ const baseFrames=frames.map((f,i)=>({...f,sha256:(i.toString(16)).repeat(64),
+  url:f.url.replace(id,baseId).replace(sha,(i.toString(16)).repeat(64))}));
+ const base={id:baseId,name:'V2V 원본',variants:['quarter'],portraitLabel:'대표',v2vItemId,directions:[
+  {direction:'se',artifacts:{quarter:{...sheet,frames:baseFrames,width:512,height:512,sourceWidth:2048,sourceHeight:2048}}}]};
+ const data={projectId:'binari',npc,npcs:[npc],spriteAnimations:[published,base],
   animationCatalog:[{id:v2vItemId,name:'서진 중년 B09-걷기 · 축소',directionCount:8,frameSets:[{directions}]}],
   eightWayReferences:[{id:'standard-combat',name:'전투'},{id:'standard-representative',name:'대표'}],i2vPortraits:['n','ne','se','s','sw','nw'].map(direction=>({direction,sourceId:'standard-combat',stage:'original'}))};
  let posted;
@@ -40,7 +46,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   check(tab.textContent==='V2V'&&tab.href.includes('npcTab=animations'),'V2V route');
   check(split.firstElementChild.matches('.cinematic-animation-list')&&split.lastElementChild.matches('.cinematic-animation-preview'),'shared split');
   const roster=[...split.querySelectorAll('.cinematic-animation-select')];
-  check(roster.length===2&&roster[0].textContent.includes('축소')&&roster[1].textContent.includes('픽셀'),'independent variant list entries');
+  check(roster.length===3&&roster[0].textContent.includes('축소')&&roster[1].textContent.includes('픽셀'),'independent variant list entries');
   check(!split.querySelector('[aria-label="SpriteSheet 결과 형식"]'),'no format dropdown');
   check(split.querySelectorAll('[data-direction]').length===8&&split.querySelector('[data-direction=se] img').src.includes('sprite-frame'),'direction display');
   split.querySelector('[aria-label="SpriteSheet 신규 생성"]').click();
@@ -59,7 +65,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   pick[0].value='v2v';pick[0].dispatchEvent(new Event('change'));
   check(pick[1].value===v2vItemId&&pick[2].value==='standard-representative','one complete V2V group, default representative');
   check(getComputedStyle(v2vForm.querySelector('textarea').parentElement).display==='none'&&getComputedStyle(v2vForm.querySelector('fieldset')).display==='none','no variants or prompt in V2V mode');
-  check(v2vForm.textContent.includes('기본 4배 업스케일'),'4x processing visible');
+  check(v2vForm.textContent.includes('4열×2행 시트 두 장')&&!v2vForm.textContent.includes('1·2·4·8배'),'base only in generate dialog');
   v2vForm.requestSubmit();
   for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(posted?.requestType==='npc.animation.spritesheet'&&JSON.stringify(posted.payload)===JSON.stringify({
@@ -119,6 +125,24 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   posted=null;
   byText('닫기').click();byText('저장하지 않고 닫기')?.click();
   for(let i=0;i<25&&detail.querySelector('.npc-spritesheet-editor');i++)await new Promise(resolve=>setTimeout(resolve,5));
+  const previewPanel=document.createElement('div');document.body.append(previewPanel);
+  const baseOnly={...data,spriteAnimations:[base]};
+  mountNpcSpritesheet(baseOnly,previewPanel,controller.signal,{readLatest:async()=>baseOnly,submit:async command=>{
+   posted=command;return new Response(JSON.stringify({officialRequestId:id,status:'registered'}),{status:201});
+  }});
+  previewPanel.querySelector('[data-direction=se] button').click();
+  const baseEditor=previewPanel.querySelector('.npc-spritesheet-editor[open]');
+  check(baseEditor,'independent base preview opens');
+  const up=[...baseEditor.querySelectorAll('button')].find(b=>b.textContent==='2배 업스케일 요청');
+  check(up,'standalone upscale action available');
+  for(let i=0;i<200&&up.disabled;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(!up.disabled,'base direction enables standalone upscale');
+  up.click();check(posted===null,'opening dialog does not submit');
+  baseEditor.querySelector('dialog[open] form').requestSubmit();
+  for(let i=0;i<200&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(posted?.requestType==='npc.animation.spritesheet.upscale','new formal request type');
+  check(posted.payload.sourceItemId===baseId&&posted.payload.direction==='se'&&posted.payload.name==='V2V 원본 · 2배'&&
+   posted.payload.sourceFrameSha256.join()===baseFrames.map(f=>f.sha256).join(),'exact ordered frame hashes and source');
   el('result').textContent='PASS';
  }catch(error){el('result').textContent=error.message;}finally{controller.abort();}
  </script>`;
@@ -127,7 +151,8 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   if(url.pathname==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}
   if(url.pathname==='/api/npc-workspace'){
    res.setHeader('Content-Type','image/svg+xml');
-   return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="301" height="259"><rect x="10" y="10" width="4" height="4"/></svg>');
+   const size=url.searchParams.get('media')?.includes('request.official.'+'d'.repeat(64))?'width="512" height="512"':'width="301" height="259"';
+   return res.end('<svg xmlns="http://www.w3.org/2000/svg" '+size+'><rect x="10" y="10" width="4" height="4"/></svg>');
   }
   if(!/^\/[a-z0-9-]+\.(mjs|css)$/.test(url.pathname)){res.writeHead(404).end();return;}
   res.setHeader('Content-Type',url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');

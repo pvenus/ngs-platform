@@ -3,7 +3,7 @@ import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssem
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
 import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,isDetailSectionReplacement,validLayerRequest,isSplitSixSource,ownLayerPin,isGroundPropRequest,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
-import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
+import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
 import {sixExpansionSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from './portrait-eight-contract.mjs';
 import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
@@ -561,6 +561,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      throw failure('NPC_POSE_SELECTION_V2_UNAVAILABLE',404);
     if(command.requestType===spriteRedrawType&&!validSpriteRedraw(command.payload))
      throw failure('NGS_NPC_SPRITESHEET_FRAME_REDRAW_INVALID',400);
+    if(command.requestType===npcSpriteUpscaleType&&!validNpcSpriteUpscaleRequest(command.payload))
+     throw failure('NGS_NPC_SPRITESHEET_UPSCALE_PAYLOAD_INVALID',400);
     if(command.requestType===npcSpriteType&&!validNpcSpriteRequest(command.payload))
      throw failure('NGS_NPC_SPRITESHEET_PAYLOAD_INVALID',400);
     if(command.requestType===npcI2vType){try{validateNpcI2v(command.payload);}catch{throw failure('NGS_NPC_I2V_PAYLOAD_INVALID',400);}}

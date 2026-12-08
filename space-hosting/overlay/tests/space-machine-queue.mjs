@@ -873,3 +873,19 @@ test('retired conversion rows remain readable as historical transit data without
  assert.deepEqual(rows.map(row=>row.requestType),[requestType,command.requestType]);
  assert.equal(rows[0].queueId,queueId);
 });
+
+test('separate SpriteSheet upscale queues the exact same official payload in Space',async t=>{
+ const {browser}=fixture(t),a=headers('a');
+ const s=await (await browser('/__npcgen_session','GET',a)).json();
+ const h={...a,Origin:origin,'X-NPCGen-Csrf':s.csrfToken,'X-NPCGen-Frontend-Context':s.contextId};
+ const command={requestType:'npc.animation.spritesheet.upscale',idempotencyKey:'sprite-upscale-fixture',payload:{
+  schemaVersion:'ngs.npc-animation-spritesheet-upscale',projectId:'binari',npcId:'npc.fixture',name:'Walk · 2배',
+  sourceItemId:'request.official.'+'a'.repeat(64),direction:'s',sourceVariant:'quarter',
+  sourceFrameSha256:Array.from({length:16},(_,i)=>i.toString(16).repeat(64))
+ }};
+ const result=await browser('/api/requests','POST',h,command);
+ assert.equal(result.status,202);
+ assert.equal((await result.json()).status,'queued');
+ const invalid={...command,idempotencyKey:'sprite-invalid-count',payload:{...command.payload,sourceFrameSha256:command.payload.sourceFrameSha256.slice(0,15)}};
+ assert.equal((await browser('/api/requests','POST',h,invalid)).status,400);
+});

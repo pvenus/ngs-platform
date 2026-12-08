@@ -492,7 +492,7 @@ async function spriteCatalog(project,npc,markPartial){
   const [key,direction,{row,artifacts}]=found;
   if(!groups.has(key))groups.set(key,{id:key,npcId:npc.id,name:row.name,portraitName:row.portraitName,
    portraitLabel:eightSourcePicture(npc,row.portraitName)?.name??row.portraitName,variants:row.variants,
-   motionPrompt:row.motionPrompt,...(row.v2vItemId?{v2vItemId:row.v2vItemId}:{}),publishedAt:row.publishedAt,directions:[]});
+   motionPrompt:row.motionPrompt,...(row.upscaleSource?{upscaleSource:row.upscaleSource}:{}),...(row.v2vItemId?{v2vItemId:row.v2vItemId}:{}),publishedAt:row.publishedAt,directions:[]});
   const group=groups.get(key);
   if(group.name!==row.name||group.portraitName!==row.portraitName||group.motionPrompt!==row.motionPrompt||group.v2vItemId!==row.v2vItemId){
    invalid.add(key);markPartial();continue;

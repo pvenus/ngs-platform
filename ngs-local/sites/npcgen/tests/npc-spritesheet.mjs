@@ -226,3 +226,35 @@ test('V2V result validates original center reference and 4x native frame geometr
  assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,sourceWidth:4096}}},opts),false);
  assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...sheet,width:1028,sourceWidth:4112}}},opts),false);
 });
+
+test('V2V raw base and separately published 2× result have distinct identities',()=>{
+ const {schemaVersion,...fields}=v2vPayload;
+ const frame={sha256:sha(png),bytes:png.length};
+ const sheet={width:512,height:512,sourceWidth:2048,sourceHeight:2048,rows:4,columns:4,frameCount:16,frames:Array(16).fill(frame)};
+ const row={...fields,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:'n',fps:16,variants:['quarter'],publishedAt:'2026-12-07T00:00:00Z',
+  reference:{referencePath:'npcs/'+npcId+'/assets/portraits/representative/image.png',direction:'center',stage:'original',sha256:frame.sha256},artifacts:{quarter:sheet}};
+ const opts={npc:npcId,key,direction:'n',mediaLimit:5*1024*1024};
+ assert.equal(validNpcSpriteResult(row,opts),true);
+ const upscaleSource={itemId:key,direction:'n',variant:'quarter',manifestSha256:'e'.repeat(64)};
+ const output={...row,officialRequestId:'request.official.'+'c'.repeat(64),upscaleSource,
+   artifacts:{quarter:{...sheet,width:1024,height:1024,upscaleFactor:2}}};
+ const newOpts={...opts,key:output.officialRequestId};
+ assert.equal(validNpcSpriteResult(output,newOpts),true);
+ assert.equal(validNpcSpriteResult({...output,upscaleSource:{...upscaleSource,itemId:output.officialRequestId}},newOpts),false);
+ assert.equal(validNpcSpriteResult({...output,upscaleSource:{...upscaleSource,direction:'s'}},newOpts),false);
+});
+
+test('separate upscale relays ordered frame hashes from Local and Space',async()=>{
+ const command={schemaVersion:'ngs.npc-animation-spritesheet-upscale',projectId:'binari',npcId,name:'걷기 · 2배',
+   sourceItemId:key,direction:'n',sourceVariant:'quarter',sourceFrameSha256:Array.from({length:16},(_,i)=>i.toString(16).repeat(64))};
+ const requestType='npc.animation.spritesheet.upscale',row=source=>{
+  const id='ngs.'+source+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType,payload:command};
+ };
+ const local=row('local'),reply={officialRequestId:'request.official.'+sha(JSON.stringify(['request.official.v1','local','binari',local.queueId])),status:'registered'};
+ const relay=createRSQueueConsumer({callNGS:async name=>name==='ngs_request_queue_list'?{requests:[local]}:
+  {queueId:local.queueId,status:'acknowledged'},callRS:async(name,args)=>{
+   assert.equal(name,'request_submit');assert.equal(args.requestType,requestType);assert.deepEqual(args.payload,command);return reply;
+ }});
+ assert.equal((await relay.pollOnce()).acknowledged,1);
+ await expectSpaceReceipt(row('space'));
+});
