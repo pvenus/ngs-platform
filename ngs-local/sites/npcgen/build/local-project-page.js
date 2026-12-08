@@ -13,7 +13,6 @@ import {mountAudioCatalog,normalizeAudioCatalogArea,readAudioSoundConcepts} from
 import {loadNpcFolder,spaceRecommendationViewerUrl} from './local-npc-workspace-ui.mjs';
 import {isQueuedRequest,submitQueuedRequest} from './local-request-queue-browser.mjs';
 import {motionPresetGenerateTrigger} from './motion-preset-generate.mjs';
-import {motionConversionForm,motionPresetConvertType} from './motion-preset-convert-2d.mjs';
 
 /* Project-list lifecycle only: local cards first, one stale comparison, separate applies. */
 const cards=new Map(),states=new Map(),progress=new Map(),cardNodes=new Map();
@@ -29,7 +28,7 @@ const queueLabel={
  'cinematic.source.generate':'시네마틱 원본 이미지 생성','background.source.generate':'배경 원본 이미지 생성','cinematic.sequences.remove':'시네마틱 애니메이션 제거','prop.animation.remove':'프랍 애니메이션 제거',
  'npc.portrait.regenerate-direction':'포트레이트 방향 재생성','npc.portrait.eight-way':'8방향 포트레이트 생성','npc.portrait.add':'포트레이트 추가 생성','npc.workflow':'NPC 종합 생성','npc.planning.add':'NPC 기획 추가','npc.planning.update':'NPC 기획 수정',
  'prop.assembly.generate':'조립 프랍 생성','prop.assembly.revise':'조립 프랍 수정','concept.category.workflow':'마스터 컨셉 요청','audio.tts.voice.generate':'NPC 기준 목소리 생성','audio.tts.dialogue.generate':'스토리 대사 음성 생성','audio.effect.generate':'효과음 생성','audio.generate':'BGM 생성','audio.delete':'BGM 삭제','audio.separate':'BGM 반주 만들기',
- 'motion-preset.generate':'FBX 모션 프리셋 생성',[motionPresetConvertType]:'2D 마네킹 프리셋 변환','prop.generate':'프랍 종합 생성','prop.regenerate':'프랍 재생성','prop.scale.generate':'프랍 배율 추가','prop.metadata.compact':'프랍 배율 메타 정리','prop.animation.generate':'프랍 애니메이션 생성',
+ 'motion-preset.generate':'FBX 모션 프리셋 생성','motion-preset.convert-2d':'2D 마네킹 프리셋 변환','prop.generate':'프랍 종합 생성','prop.regenerate':'프랍 재생성','prop.scale.generate':'프랍 배율 추가','prop.metadata.compact':'프랍 배율 메타 정리','prop.animation.generate':'프랍 애니메이션 생성',
 };
 const queueTime=new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 let queueSession,queueRefresh=()=>{};
@@ -662,7 +661,7 @@ async function loadWorkspace(search){
   if(!list.length)list.push(nodeOf('li','meta',term?'검색 결과가 없습니다.':'게시된 항목이 없습니다.'));
   if(catalogLayout)catalogLayout.replace(list);else items.replaceChildren(...list);
  }
- function renderMotionPreset(selected,preset,itemRows){
+ function renderMotionPreset(selected,preset){
   const directions=preset?.directions;
   const labels={nw:'북서',n:'북',ne:'북동',w:'서',e:'동',sw:'남서',s:'남',se:'남동'};
   const previews=new Map((Array.isArray(directions)?directions:[]).map(row=>[row.direction,row.path]));
@@ -688,11 +687,9 @@ async function loadWorkspace(search){
    compass.append(card);
   }
   const variant=preset?.variant?.kind==='2d'?preset.variant:null;
-  const form=variant?null:motionConversionForm({projectId,preset:preset?.presetId===selected.id?preset:null,
-   publishedIds:new Set((Array.isArray(itemRows)?itemRows:[]).map(row=>String(row.id).toLowerCase())),submit:motionSubmit,signal});
   const marker=variant?nodeOf('p','meta','2D 마네킹 변환 결과 · 원본 프리셋: '+variant.sourcePresetId):null;
   detail.replaceChildren(nodeOf('h3','',selected.label),nodeOf('p','meta','Filex 사본 · 읽기 전용'),
-   ...(marker?[marker]:[]),...(form?[form]:[]),compass);
+   ...(marker?[marker]:[]),compass);
  }
  async function renderDetail(data){
   const selected=data.item;
@@ -700,7 +697,7 @@ async function loadWorkspace(search){
    detail.replaceChildren(nodeOf('h3','',label),nodeOf('p','meta',item?'선택한 항목이 현재 사본에 없습니다.':'왼쪽 목록에서 항목을 선택하세요.'));
    return;
   }
-  if(tab==='motion-presets'){renderMotionPreset(selected,data.motionPreset,data.items);return;}
+  if(tab==='motion-presets'){renderMotionPreset(selected,data.motionPreset);return;}
   const files=(data.files??[]).filter(row=>['markdown','json','image','video'].includes(row.kind));
   const markdown=tab==='concept'?files.find(row=>row.kind==='markdown'):null;
   const current=markdown??(file?files.find(row=>row.path===file):files.find(row=>row.kind==='json')??files[0]);

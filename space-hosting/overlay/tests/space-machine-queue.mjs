@@ -74,8 +74,6 @@ test('only authenticated active Binari participants can use the existing formal 
   groupId:null,outline:'',requirements:''};
  const commands=[
   command,
-  {requestType:'motion-preset.convert-2d',payload:{...base,schemaVersion:'ngs.motion-preset-convert-2d.v1',
-   sourcePresetId:'walk',variantPresetId:'walk-2d',label:'걷기 · 2D 마네킹'}},
   {requestType:'audio.delete',payload:{...base,schemaVersion:'ngs.audio-delete.v1',officialRequestId:'request.official.'+'a'.repeat(64)}},
   {requestType:'npc.workflow',payload:{...base,schemaVersion:'ngs.npc-one-stop.v1',character:{
    npcId:'npc.sample',slug:'sample',name:'Fixture',role:'test',actId:'act1',chapterId:'ch1'},intent:'Fixture',sourceRefs:['Test'],includeCombat:false}},
@@ -111,17 +109,19 @@ test('only authenticated active Binari participants can use the existing formal 
  assert.equal((await write('viewer',owner)).status,403);
  assert.equal((await write('viewer',viewer,command,{Origin:'https://other.example'})).status,403);
  for(const bad of [
-  {...commands[4],idempotencyKey:'bad-motion-legacy-field',payload:{...commands[4].payload,includeCombat:false}},
-  {...commands[4],idempotencyKey:'bad-motion-hash',payload:{...commands[4].payload,
+  {...oldSelection,idempotencyKey:'bad-motion-legacy-field',payload:{...oldSelection.payload,includeCombat:false}},
+  {...oldSelection,idempotencyKey:'bad-motion-hash',payload:{...oldSelection.payload,
    motionSelection:[{presetId:'run-2d',posePreset:'idle',assetSetSha256:'unverified'}]}},
 
-  {requestType:'motion-preset.convert-2d',idempotencyKey:'bad-missing-target',payload:{projectId:'binari',schemaVersion:'ngs.motion-preset-convert-2d.v1',sourcePresetId:'walk',variantPresetId:'walk',label:'겹치는 원본'}},
   {...command,requestType:'site.deploy'},
   {...command,requestType:'project.member.add'},
   {...command,payload:{...command.payload,projectId:'outside'}},
   {...command,payload:{...command.payload,targetDurationSeconds:59}},
   {...command,actorId:'owner'},
  ]) assert.equal((await write('viewer',viewer,bad)).status,400);
+ const retired={requestType:'motion-preset.convert-2d',idempotencyKey:'retired-motion',payload:{projectId:'binari',
+  schemaVersion:'ngs.motion-preset-convert-2d.v1',sourcePresetId:'walk',variantPresetId:'walk-2d',label:'걷기 · 2D 마네킹'}};
+ assert.equal((await write('viewer',viewer,retired)).status,410);
  assert.equal((await write('owner',owner,{...command,payload:{...command.payload,targetDurationSeconds:60}})).status,202);
  assert.equal((await browser('/api/requests','GET',headers('owner')).then(r=>r.json())).requests.length,1);
  assert.equal((await browser('/api/requests','GET',headers('viewer')).then(r=>r.json())).requests.length,commands.length);
@@ -856,4 +856,20 @@ test('signed Space and Viewer intake share the large FBX lane and preserve bound
  assert.equal(second.requests.length,1);assert.equal(second.nextCursor,undefined);
  assert.equal(second.requests[0].queueId,runId);
  assert.deepEqual((await call('space_requests_get',{queueId:runId})).payload,run.payload);
+});
+
+test('retired conversion rows remain readable as historical transit data without poisoning newer jobs',async t=>{
+ const {db,browser,machine}=fixture(t),a=headers('a');
+ const session=await (await browser('/__npcgen_session','GET',a)).json();
+ const h={...a,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,'X-NPCGen-Frontend-Context':session.contextId};
+ const requestType='motion-preset.convert-2d',queueId='ngs.space.00000000-0000-4000-8000-000000000000';
+ const payload={label:'Prior conversion',projectId:'binari',schemaVersion:'ngs.motion-preset-convert-2d.v1',sourcePresetId:'walk',variantPresetId:'walk-2d'};
+ const fingerprint=createHash('sha256').update(JSON.stringify([requestType,payload])).digest('hex');
+ await db.prepare(`INSERT INTO ngs_space_request_queue_v1(queue_id,actor_id,client_key,digest,request_type,payload,created_ms)
+   VALUES(?,?,?,?,?,?,?)`).bind(queueId,'a','old',fingerprint,requestType,JSON.stringify(payload),1).run();
+ const current=await browser('/api/requests','POST',h,command);assert.equal(current.status,202);
+ const reply=await machine('tools/call',{name:'space_requests_pending',arguments:{limit:16}});
+ const rows=(await reply.json()).result.structuredContent.requests;
+ assert.deepEqual(rows.map(row=>row.requestType),[requestType,command.requestType]);
+ assert.equal(rows[0].queueId,queueId);
 });

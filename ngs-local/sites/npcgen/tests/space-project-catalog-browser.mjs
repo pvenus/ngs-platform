@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {refreshAudioResults,normalizeAudioCatalogArea,readAudioCatalogRows} from '../build/local-audio-workspace.mjs';
 import {motionPresetGenerateTrigger} from '../build/motion-preset-generate.mjs';
-import {motionPresetConvertType} from '../build/motion-preset-convert-2d.mjs';
 import {mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from '../build/catalog-roster-edit.mjs';
 import {conceptCanRemove,conceptRosterPage,conceptRosterRows} from '../build/local-concept-category-ui.mjs';
 import {cinematicType} from '../build/cinematic-contract.mjs';
@@ -38,7 +37,7 @@ function browser(handler,search='',extra={},progressEnabled=false){
   documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:newNode,createElementNS:newNode,
   hidden:false,addEventListener(name,fn,opts){events.set(name,{fn,signal:opts?.signal});}};
  const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,TextDecoder,performance,
-  conceptCanRemove,conceptRosterPage,conceptRosterRows,mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioCatalog:({kind,request,signal})=>readAudioCatalogRows({kind,request,signal}),normalizeAudioCatalogArea,refreshAudioResults,cinematicType,motionPresetGenerateTrigger,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
+  conceptCanRemove,conceptRosterPage,conceptRosterRows,mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioCatalog:({kind,request,signal})=>readAudioCatalogRows({kind,request,signal}),normalizeAudioCatalogArea,refreshAudioResults,cinematicType,motionPresetGenerateTrigger,setInterval:()=>42,clearInterval(){},
   setTimeout:(fn,ms)=>{
    if(ms===2500){const id=++sequence;syncTimer.set(id,fn);return id;}
    return setTimeout(fn,ms===2000?ms:0);
@@ -352,6 +351,29 @@ test('visibility stops progress polling; errors clear stale rows and authorizati
  await app.nextProgress();assert.equal(app.pendingProgress(),0);assert.equal(slot.hidden,true);
 });
 
+test('published motion originals are read-only and only the roster FBX action creates a preset',async()=>{
+ for(const hosted of [false,true]){
+  const config=hosted?{...readyReplica,workspaceReady:true,requestWritable:true}:projectAuth;
+  const row={id:'walk',label:'걷기'};
+  const directions=['n','ne','e','se','s','sw','w','nw'].map(direction=>({
+   direction,path:'motion-presets/walk/directions/'+direction+'.mp4',
+  }));
+  const app=browser((url,opts)=>{
+   assert.equal(opts.method,undefined);
+   if(url==='/__npcgen_session')return Response.json(config);
+   if(url==='/api/project-folders')return Response.json({projects:[project]});
+   return Response.json({items:[row],item:row,motionPreset:{presetId:row.id,label:row.label,directions}});
+  });
+  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=motion-presets&item=walk'));
+  const detail=app.node('#workspace-detail').children;
+  assert.equal(detail.length,3,'no registration form in the detail');
+  assert.equal(detail[2].children.filter(card=>card.dataset.direction).length,8);
+  const add=app.node('#concept-category-tools').children[1].children[0];
+  assert.equal(add.attrs['aria-label'],'모션 프리셋 추가');
+  assert.equal(add.disabled,false);
+ }
+});
+
 test('a published 2D variant is labeled and keeps its directional preview without a conversion form',async()=>{
  const config={...readyReplica,workspaceReady:true,requestWritable:true};
  const id='walk-2d',path='motion-presets/assets/'+'a'.repeat(64)+'.mp4';
@@ -362,7 +384,7 @@ test('a published 2D variant is labeled and keeps its directional preview withou
   if(url==='/api/project-folders')return Response.json({projects:[project]});
   return Response.json({items:[row],item:row,motionPreset:{presetId:id,label:row.label,directions:[{direction:'n',path}],
    variant:{kind:'2d',sourcePresetId:'walk',sourcePresetHash:'b'.repeat(64)}}});
- },'',{motionConversionForm:()=>assert.fail('2D variants must not be offered as sources')});
+ });
  await app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea=motion-presets&item='+id));
  const [title,sub,marker,compass]=app.node('#workspace-detail').children;
  assert.equal(title.textContent,'걷기 2D');

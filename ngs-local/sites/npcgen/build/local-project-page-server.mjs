@@ -56,7 +56,6 @@ import {audioResponseRange,localAudioResults,localAudioSeparationSource} from '.
 import {openPuzzleBundle,puzzlePrefix} from './local-puzzle-media.mjs';
 import {ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
-import {motionPresetConvertType,validMotionPresetConvert} from './motion-preset-convert-2d.mjs';
 import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 const canonicalPolicy=new URL('../../../dev/catalog-read-policy.json',import.meta.url);
@@ -534,8 +533,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
         typeof target.officialRequestId!=='string'||!/^request\.official\.[a-f0-9]{64}$/u.test(target.officialRequestId))
       throw failure('NGS_AUDIO_DELETE_PAYLOAD_INVALID',400);
     }
-    if(command.requestType===motionPresetConvertType&&!validMotionPresetConvert(command.payload))
-     throw failure('NGS_MOTION_PRESET_CONVERT_2D_PAYLOAD_INVALID',400);
+    if(command.requestType==='motion-preset.convert-2d')
+     throw failure('NGS_MOTION_PRESET_CONVERT_2D_RETIRED',410);
     if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))
      throw failure('CONCEPT_CATEGORY_REQUEST_INVALID',400);
     if(command.requestType===directionRepairType){

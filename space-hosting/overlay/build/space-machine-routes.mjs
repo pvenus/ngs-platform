@@ -60,7 +60,7 @@ async function body(req,max){
  finally{void reader.cancel().catch(()=>{});}
 }
 const responseError=error=>{
- const status=[400,401,403,404,405,409,413,415].includes(error?.status)?error.status:503;
+ const status=[400,401,403,404,405,409,410,413,415].includes(error?.status)?error.status:503;
  return fail(status,status===503?'SPACE_QUEUE_UNAVAILABLE':error.message);
 };
 const rpc=(id,result,commitSha)=>json({jsonrpc:'2.0',id,result},200,commitSha);
@@ -171,6 +171,7 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
   need(await sameToken(request.headers.get('X-NPCGen-Csrf'),tokens.csrfToken)&&
     request.headers.get('X-NPCGen-Frontend-Context')===tokens.contextId,403,'CSRF_INVALID');
   const {value,read}=await body(request,motionRequestMaxBytes);
+  need(value?.requestType!=='motion-preset.convert-2d',410,'NGS_MOTION_PRESET_CONVERT_2D_RETIRED');
   const motion=value?.requestType===motionPresetGenerateType;
   if(motion)need(validMotionPresetGenerate(value.payload),400,'NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID');
   const mapAction=mapAssemblyAction(value?.requestType,value?.payload);
