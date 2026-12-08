@@ -7,8 +7,10 @@ import {paginateCatalogRoster,searchCatalogRoster} from '../build/catalog-roster
 
 const original={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'폐가 진입',
  scene:'젖은 한지와 등불',layers:[{id:'far',role:'far',direction:'산 능선'},{id:'middle',role:'middle',direction:'숲'},{id:'near',role:'near',direction:'가까운 바위'}]};
+const fresh={...original,layers:[original.layers[0],{id:'whole-ground',role:'middle',direction:'통바닥'},{id:'whole-props',role:'near',direction:'전체 프랍'}]};
 test('creative and revision dialogs emit distinct accepted shape and preserve set ownership',()=>{
- assert.equal(validLayerRequest(original),true);
+ assert.equal(validLayerRequest(original),false);
+ assert.equal(validLayerRequest(fresh),true);
  assert.equal(validLayerRequest({...original,layers:original.layers.toReversed()}),false);
  assert.equal(validLayerRequest({...original,layers:[original.layers[0],original.layers[0]]}),false);
  const revision={...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'a'.repeat(64),expectedRevision:2};
@@ -67,7 +69,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  const remove=backgroundLayerFolderDeletePayload({id:'background.layers.'+'a'.repeat(64),
   expected:{revision:1,officialRequestId:'request.official.'+'b'.repeat(64)}});
  assert.equal((await post('file.delete',remove)).status,404);
- assert.equal((await post('background.layer.workflow',staged)).status,404);
+ assert.equal((await post('background.layer.workflow',fresh)).status,404);
  assert.deepEqual(queued,[]);
  ready=true;
  assert.deepEqual(await (await fetch(list,{headers:{cookie}})).json(),{sets:[],createEnabled:true,updateEnabled:true,deleteEnabled:true});
@@ -75,9 +77,10 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal((await post('background.layer.update',original)).status,400);
  assert.equal((await post('background.layer.update',{...original,schemaVersion:'ngs.background-layer-update.v1',targetId:'background.layers.'+'1'.repeat(64),expectedRevision:1})).status,400);
  assert.equal((await post('background.layer.workflow',original)).status,400);
- assert.equal((await post('background.layer.workflow',staged)).status,202);
+ assert.equal((await post('background.layer.workflow',staged)).status,400);
+ assert.equal((await post('background.layer.workflow',fresh)).status,202);
  assert.equal(queued.length,1);
- assert.deepEqual(queued[0].payload,staged);
+ assert.deepEqual(queued[0].payload,fresh);
  assert.equal((await post('file.delete',{...remove,target:{...remove.target,path:'meta'}})).status,400);
  assert.equal((await post('file.delete',remove)).status,202);
  assert.deepEqual(queued[1].payload,remove);
@@ -104,17 +107,14 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal(queued.length,4);
  assert.deepEqual(queued[2].payload,split);
  assert.deepEqual(queued[3].payload,regen);
- const continuation={...staged,scene:'뜰 중앙에 굿터를 두고 집을 화면 뒤에 배치',sceneReference:{...originalPin,viewpoint:'대문 안쪽에서 집을 바라봄'}};
+ const continuation={...fresh,scene:'뜰 중앙에 굿터를 두고 집을 화면 뒤에 배치',sceneReference:{...originalPin,viewpoint:'대문 안쪽에서 집을 바라봄'}};
  assert.equal((await post('background.layer.workflow',{...continuation,sceneReference:{...continuation.sceneReference,viewpoint:''}})).status,400);
  assert.equal((await post('background.layer.workflow',{...continuation,sceneReference:{...continuation.sceneReference,sha256:'f'.repeat(64)}})).status,409);
  assert.equal((await post('background.layer.workflow',continuation)).status,202);
  assert.deepEqual(queued[4].payload,continuation);
- const {groundPropSlots}=await import('../build/background-layer-request-contract.mjs');
- const whole={...continuation,layers:groundPropSlots.map(({id,role})=>({id,role,direction:'원본 톤 유지'}))};
- const {sceneReference,...missingReference}=whole;
- assert.equal((await post('background.layer.workflow',missingReference)).status,400);
- assert.equal((await post('background.layer.workflow',whole)).status,202);
- assert.deepEqual(queued[5].payload,whole);
+ const whole=continuation;
+ assert.equal((await post('background.layer.workflow',{...whole,sceneReference:null})).status,400);
+ assert.equal((await post('background.layer.workflow',{...staged,sceneReference:whole.sceneReference})).status,400);
  const {splitDetailPayload}=await import('../build/background-layer-workspace-ui.mjs');
  const wrongMode={...split,depthGroup:'detail-prop-sheet',layers:[{id:'sky',role:'far',direction:'하늘'},{id:'distant-scenery',role:'middle',direction:'원경'},{id:'prop-sheet',role:'near',direction:'프랍'}]};
  assert.equal((await post('background.layer.workflow',wrongMode)).status,409);
@@ -128,7 +128,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  assert.equal(sheet.depthGroup,'detail-prop-sheet');
  assert.deepEqual(sheet.layers.map(x=>x.id),['sky','distant-scenery','prop-sheet']);
  assert.equal((await post('background.layer.workflow',sheet)).status,202);
- assert.deepEqual(queued[6].payload,sheet);
+ assert.deepEqual(queued[5].payload,sheet);
 
 });
 
@@ -396,13 +396,13 @@ test('fresh creation exposes route reference without legacy depth options',()=>{
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
  const form=ui.slice(ui.indexOf('function backgroundLayerRequestForm'),ui.indexOf('const detailedDirections='));
  assert.doesNotMatch(form,/field\('구성'|같은 구도 원본|picker/);
- assert.match(form,/새 장면을 먼저 만든 뒤 원경 → 근경 → 중경/);
- assert.match(form,/stagedDepthRoles/);
+ assert.match(form,/원경·통바닥·전체 프랍/);
+ assert.doesNotMatch(form,/stagedDepthRoles|분리 방식|참조 필수/);
  assert.doesNotMatch(form,/legacyGroup|editType/);
  assert.match(form,/field\('장면 요청 사항',scene\)/);
 });
 
-test('formal popup sends only far, near and middle through Local relay',async t=>{
+test('formal popup sends only far, whole ground and all props through Local relay with an optional reference',async t=>{
  const {createHash}=await import('node:crypto');
  const {backgroundLayerRequestForm}=await import('../build/background-layer-workspace-ui.mjs');
  const {createRSQueueConsumer}=await import('../build/rs-mcp.mjs');
@@ -431,8 +431,8 @@ test('formal popup sends only far, near and middle through Local relay',async t=
   .filter(n=>n.tag==='label').map(n=>[n.textContent,n.children[0]]));
  const labels=readLabels(form);
  const send=form.children.at(-1).children.at(-1);
- const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','원경 요청 사항':'','근경 요청 사항':'','중경 요청 사항':'길을 넓게 잇기'};
- assert.deepEqual([...labels.keys()],['이름','분리 방식','이어지는 배경 레이어 (선택)','참조 지점과 바라보는 방향','장면 요청 사항','원경 요청 사항','근경 요청 사항','중경 요청 사항','통바닥 요청 사항','전체 프랍 요청 사항']);
+ const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','원경 요청 사항':'','통바닥 요청 사항':'길을 넓게 잇기'};
+ assert.deepEqual([...labels.keys()],['이름','이어지는 배경 레이어 (선택)','참조 지점과 바라보는 방향','장면 요청 사항','원경 요청 사항','통바닥 요청 사항','전체 프랍 요청 사항']);
  labels.get('이름').value=values['이름'];
  form.events.get('input')();assert.equal(send.disabled,true);
  for(const [key,value] of Object.entries(values))labels.get(key).value=value;
@@ -441,11 +441,11 @@ test('formal popup sends only far, near and middle through Local relay',async t=
  assert.equal(submitted.length,1);
  assert.match(notice.textContent,/정식 요청을 접수/);
  const {requestType,payload}=submitted[0];
- assert.deepEqual(payload.layers.map(l=>l.id),['far','near','middle']);
+ assert.deepEqual(payload.layers.map(l=>l.id),['far','whole-ground','whole-props']);
  const dirs=Object.fromEntries(payload.layers.map(({id,direction})=>[id,direction]));
- assert.match(dirs.far,/산과 하늘만/);
- assert.match(dirs.near,/하단 20%/);
- assert.equal(dirs.middle,values['중경 요청 사항']);
+ assert.match(dirs.far,/먼 풍경/);
+ assert.match(dirs['whole-props'],/배치된 사물/);
+ assert.equal(dirs['whole-ground'],values['통바닥 요청 사항']);
  const {backgroundLayerFigureLabel:figureLabel}=await import('../build/background-layer-workspace-ui.mjs');
  const result={previewAssets:[]};
  assert.deepEqual(['sky','distant-scenery','near-backdrop','middle-path','middle-props','near-path','near-props'].map(id=>figureLabel(result,{id,role:'middle'})),
@@ -479,20 +479,8 @@ test('formal popup sends only far, near and middle through Local relay',async t=
  row.payload=continuation;
  assert.equal((await relay.pollOnce()).acknowledged,1);
  assert.deepEqual(forwarded[1],continuation);
- const wholeForm=open().children.find(n=>n.tag==='form'),whole=readLabels(wholeForm);
- for(const [key,value] of Object.entries(values))whole.get(key).value=value;
- const mode=whole.get('분리 방식'); mode.value='ground-props'; mode.events.get('change')();
- const wholeSource=whole.get('이어지는 배경 레이어 (선택)');
- assert.equal(wholeSource.required,true); assert.equal(whole.get('중경 요청 사항').disabled,true);
- wholeSource.value=originalPin.bundleId;wholeSource.events.get('change')();
- whole.get('참조 지점과 바라보는 방향').value=continuation.sceneReference.viewpoint;
- whole.get('통바닥 요청 사항').value='좌우를 모두 잇는다';
- wholeForm.events.get('input')();
- await wholeForm.events.get('submit')({preventDefault(){}});
- const plates=submitted[2].payload;
- assert.deepEqual(plates.layers.map(x=>x.id),['far','whole-ground','whole-props']);
- assert.equal(plates.layers[1].direction,'좌우를 모두 잇는다');
- assert.deepEqual(plates.sceneReference,continuation.sceneReference);
+ selector.value='';selector.events.get('change')();
+ assert.equal(view.required,false);assert.equal(view.disabled,true);
 });
 
 test('fresh result has three tabs and only the corresponding planes are composited',async t=>{

@@ -453,6 +453,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
   ['ui/assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['ui/titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
+  ['cinematics/background-layer-sets','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['cinematics/backgrounds','b'.repeat(64),'directory',{sourceRequestId:fixtureId}],
  ];
  for(const [root,path,kind,expected] of deletesWithPin)deletes.push({
@@ -469,7 +470,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   assert.equal(s.assemblyEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.mapDeleteEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.assemblyDeleteEnabled,who!=='queue-only'?true:undefined);
-  for(const cap of ['npcFolderDeleteEnabled','propFolderDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
+  for(const cap of ['npcFolderDeleteEnabled','propFolderDeleteEnabled','backgroundLayerDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
    assert.equal(s[cap],who!=='queue-only'?true:undefined);
   assert.equal(s.motionFolderDeleteEnabled,who==='queue-only'?undefined:true);
   for(const cmd of [map,mapUpdate,fileUpdate,assembly,assemblyUpdate]){
@@ -565,6 +566,9 @@ test('Space browser and Viewer MCP share background vision and animation admissi
  const versioned=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:3})).json();
  assert.equal(versioned.result.structuredContent.data.puzzleCoreVersion,'c'.repeat(64));
  assert.equal(versioned.result.structuredContent.data.motionFolderDeleteEnabled,undefined);
+ const layerSession=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:6})).json();
+ assert.equal(layerSession.result.structuredContent.data.backgroundLayerDeleteEnabled,true);
+ assert.equal(versioned.result.structuredContent.data.backgroundLayerDeleteEnabled,undefined);
  const motionSession=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:4})).json();
  assert.equal(motionSession.result.structuredContent.data.puzzleCoreVersion,'c'.repeat(64));
  assert.equal(motionSession.result.structuredContent.data.motionFolderDeleteEnabled,true);
@@ -806,7 +810,7 @@ test('team background generation shares Space and Viewer admission without broad
   authorize:async()=>true,authorizeWrite:async()=>true,mapAssemblyGrant:async()=>grant,
   admitMapAssembly:async (_user,c)=>assert.equal(c.payload.projectId,'binari')});
  const payload={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'Team entrance',scene:'폐가 입구',
-  layers:[{id:'far',role:'far',direction:'하늘'},{id:'near',role:'near',direction:'바닥'},{id:'middle',role:'middle',direction:'대문'}]};
+  layers:[{id:'far',role:'far',direction:'하늘'},{id:'whole-ground',role:'middle',direction:'통바닥'},{id:'whole-props',role:'near',direction:'전체 프랍'}]};
  const team={projectId:'binari',role:'viewer'},none={projectId:'other',role:'owner'},auth=headers('a');
  const session=await (await browser(team,request('/__npcgen_session','GET',auth))).json();
  const write=(grant,requestType,p)=>browser(grant,request('/api/requests','POST',
@@ -815,5 +819,6 @@ test('team background generation shares Space and Viewer admission without broad
  assert.equal((await write(none,'background.layer.workflow',payload)).status,403);
  assert.equal((await write(team,'background.layer.workflow',{...payload,projectId:'other'})).status,400);
  assert.equal((await write(team,'background.layer.image',payload)).status,400);
+ assert.equal((await write(team,'background.layer.workflow',{...payload,layers:[payload.layers[0],{id:'near',role:'near',direction:'아래'},{id:'middle',role:'middle',direction:'가운데'}]})).status,400);
  assert.equal((await write(team,'background.layer.workflow',payload)).status,202);
 });

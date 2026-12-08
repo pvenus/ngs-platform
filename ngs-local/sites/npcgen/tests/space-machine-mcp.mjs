@@ -303,7 +303,7 @@ test('wire accepts progress controls but no obsolete batching or oversized non-f
 test('Space relay forwards a team background by trusted ticket only',async()=>{
  const remote={...row('space'),requestType:'background.layer.workflow',payload:{schemaVersion:'ngs.background-layer-workflow.v1',
   projectId:'binari',title:'Team entrance',scene:'폐가 입구',layers:[
-   {id:'far',role:'far',direction:'하늘'},{id:'near',role:'near',direction:'바닥'},{id:'middle',role:'middle',direction:'대문'}]}};
+   {id:'far',role:'far',direction:'하늘'},{id:'whole-ground',role:'middle',direction:'통바닥'},{id:'whole-props',role:'near',direction:'전체 프랍'}]}};
  let submitted=0;
  const pump=createSpaceRSQueueConsumer({
   callNGS:async(name,args)=>name==='space_requests_pending'?{requests:[remote]}:{queueId:args.queueId,status:'acknowledged'},

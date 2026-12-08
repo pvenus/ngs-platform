@@ -110,7 +110,7 @@ test('Codex background mode syncs without a popup or browser, displays loss, and
  assert.deepEqual(calls,['ngs_viewer_manifest','ngs_viewer_file_chunk']);
  assert.equal((await get('/api/project-folders')).status,200);
  assert.equal((await (await get('/__npcgen_session')).json()).requestWritable,true);
- assert.deepEqual(sessionArgs,[{workspaceProtocol:5},{workspaceProtocol:4},{workspaceProtocol:3},{workspaceProtocol:2},{}]);
+ assert.deepEqual(sessionArgs,[{workspaceProtocol:6},{workspaceProtocol:5},{workspaceProtocol:4},{workspaceProtocol:3},{workspaceProtocol:2},{}]);
  const submit=()=>get('/api/requests',{method:'POST',headers:{Origin:config.port?'http://127.0.0.1:'+config.port:'',
   'Content-Type':'application/json','X-NPCGen-Csrf':'0'.repeat(64),'X-NPCGen-Frontend-Context':'space.'+'0'.repeat(64)},
   body:JSON.stringify({requestType:'test',payload:{}})});

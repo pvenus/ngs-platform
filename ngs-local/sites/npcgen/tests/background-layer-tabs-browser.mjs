@@ -25,14 +25,15 @@ test('background tabs share the left roster and submit only their own formal wor
  const ok=(v,m)=>{if(!v)throw Error(m);};
  const sleep=()=>new Promise(r=>setTimeout(r,0));
  let ac;
- async function mount(panel,selectedId){
+ async function mount(panel,selectedId,hosted=false,failRead=false){
   ac?.abort();ac=new AbortController();
   $('#view').innerHTML='<aside><div id="tools"></div><ul id="items"></ul></aside><main id="detail"></main>';
   await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,item:selectedId,
-   signal:ac.signal,navigate:x=>'/?'+new URLSearchParams(x),
+   signal:ac.signal,hostedGeneration:hosted,navigate:x=>'/?'+new URLSearchParams(x),
    deleteItem:async row=>deleted.push({type:fileDeleteType,payload:backgroundLayerFolderDeletePayload(row)}),
-   request:async()=>({sets:rows,createEnabled:true,regenerateEnabled:true,detailSplitEnabled:true,replaceEnabled:true,deleteEnabled:true}),
+   request:async()=>{if(failRead)throw Error('catalog temporarily unavailable');return {sets:rows,createEnabled:!hosted,regenerateEnabled:!hosted,detailSplitEnabled:!hosted,replaceEnabled:!hosted,deleteEnabled:!hosted};},
    submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
+  if(failRead)return;
   ok(all('#detail [role=tablist] [role=tab]').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
   const heading=$('#detail > header.npc-detail-heading'),tabs=$('#detail > nav.npc-detail-tabs'),content=$('#detail > [role=tabpanel]');
   ok(heading&&heading.nextElementSibling===tabs&&tabs.nextElementSibling===content,'not the background design tab layout');
@@ -46,6 +47,20 @@ test('background tabs share the left roster and submit only their own formal wor
   ok(all('#detail fieldset input').length===3,'expected three toggles');
   ok($('#detail canvas')&&$('#detail figure img')&&!!($('#detail canvas').compareDocumentPosition($('#detail figure'))&Node.DOCUMENT_POSITION_FOLLOWING),'original should follow the composite');
   ok(!all('#detail button').length,'old request or switch buttons still shown');
+  await mount('image',undefined,true,true);
+  const add=$('#tools button[aria-label="배경 레이어 생성"]');
+  ok(add&&!add.disabled,'catalog failure blocked unreferenced Space creation');
+  add.click();
+  const createForm=$('dialog[open] form'),inputs=all('label:not([hidden]) textarea',createForm);
+  ok(inputs.length===4&&createForm.querySelectorAll('select').length===1,'legacy depth selector/fields still in main creation');
+  ok(!createForm.querySelector('select').required,'scene reference is incorrectly mandatory');
+  createForm.querySelector('input').value='참조 없는 새 장면';
+  inputs[0].value='새 숲길';
+  createForm.dispatchEvent(new Event('input',{bubbles:true}));
+  createForm.querySelector('button[type=submit]').click();await sleep();await sleep();
+  const create=sent.at(-1)?.payload;
+  ok(create&&create.layers.map(x=>x.id).join()===['far','whole-ground','whole-props'].join()&&!Object.hasOwn(create,'sceneReference'),'wrong unpinned background create payload');
+  await mount('image');
   const localSearch=$('#background-layer-search'),selected=all('#items a')[1];
   selected.click();
   ok($('#background-layer-search')===localSearch&&selected.getAttribute('aria-current')==='page','click should update selection without rebuilding roster');
@@ -87,7 +102,7 @@ test('background tabs share the left roster and submit only their own formal wor
    ['image',rows[0],'#view aside'],['base',rows[1],'#detail .cinematic-animation-list'],
    ['detail',detailed,'#detail .cinematic-animation-list'],
   ]){
-   await mount(panel);
+   await mount(panel,undefined,panel==='image');
    const container=$(selector),modify=container.querySelector('[aria-label="목록 편집"]');
    ok(modify&&!modify.disabled,'shared Modify missing in '+panel);
    modify.click();
