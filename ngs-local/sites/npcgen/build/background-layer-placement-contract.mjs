@@ -8,8 +8,10 @@ const exact=(x,keys)=>Boolean(x)&&typeof x==='object'&&!Array.isArray(x)&&Object
 const coord=n=>Number.isInteger(n)&&Math.abs(n)<=16384;
 const assetFields=['id','sourceBundleId','sha256','x','y','scale','visible'];
 export function validBackgroundPropHeightBand(b,height=4096,width=4096){
- const fullWidth=exact(b,['start','end']);
- const bounded=exact(b,['start','end','left','right'])&&Number.isSafeInteger(b.left)&&Number.isSafeInteger(b.right)&&0<=b.left&&b.left<b.right&&b.right<=width;
+ const rotation=b&&Object.hasOwn(b,'angle')?['angle']:[];
+ if(rotation.length&&(!Number.isSafeInteger(b.angle)||Math.abs(b.angle)>180))return false;
+ const fullWidth=exact(b,['start','end',...rotation]);
+ const bounded=exact(b,['start','end','left','right',...rotation])&&Number.isSafeInteger(b.left)&&Number.isSafeInteger(b.right)&&0<=b.left&&b.left<b.right&&b.right<=width;
  return (fullWidth||bounded)&&Number.isSafeInteger(b.start)&&Number.isSafeInteger(b.end)&&
   b.start>=0&&b.start<b.end&&b.end<=height;
 }
@@ -213,6 +215,7 @@ export function backgroundPropDepth(row,width,height){
  if(back)back.sourceY+=cut;
  const collisionLeft=row.heightBand.left??0,collisionRight=row.heightBand.right??width;
  return {startY:row.y+cut*scale,endY:row.y+end*scale,collisionLeft,collisionRight,
+  ...(row.heightBand.angle?{collisionPolygon:backgroundCollisionRegionCorners({x:collisionLeft,y:end,width:collisionRight-collisionLeft,height:cut-end,angle:row.heightBand.angle})}:{}),
   back,
   front:backgroundPlacementRect(row,width,cut).clip,splitSourceY:cut,endSourceY:end};
 }
@@ -229,12 +232,25 @@ function gameplayProp(row,mask){
  return row?.visible&&mask?.alpha?.length===mask.width*mask.height&&
   isBackgroundPlacementProp(row.id)&&(!row.heightBand||validBackgroundPropHeightBand(row.heightBand,mask.height,mask.width))&&row.scale>0;
 }
+function polygonBounds(p){
+ return {left:Math.min(...p.map(q=>q.x)),right:Math.max(...p.map(q=>q.x)),top:Math.min(...p.map(q=>q.y)),bottom:Math.max(...p.map(q=>q.y))};
+}
 export function backgroundPropHitsFoot(row,mask,foot,clearances=[]){
  if(!gameplayProp(row,mask))return false;
  const band=row.heightBand;
  const scale=row.scale/100,start=band?mask.height-band.start:mask.height,end=band?mask.height-band.end:0;
  const x=(foot.x-row.x)/scale,y=(foot.y-row.y)/scale,r=foot.radius/scale;
  const holes=clearances.map(c=>backgroundCollisionRegionCorners(c).map(p=>({x:(p.x-row.x)/scale,y:(p.y-row.y)/scale})));
+ if(band?.angle){
+  const poly=backgroundCollisionRegionCorners({x:band.left??0,y:end,width:(band.right??mask.width)-(band.left??0),height:start-end,angle:band.angle});
+  const f={x,y,radius:r},bounds=polygonBounds(poly);
+  if(!footOverlapsCollisionPoly(f,poly))return false;
+  return opaqueMaskOverlap(mask,Math.max(bounds.left,x-r),Math.max(bounds.top,y-r),Math.min(bounds.right,x+r),Math.min(bounds.bottom,y+r),(ix,iy)=>{
+   let pixel=backgroundCollisionRegionCorners({x:ix,y:iy,width:1,height:1});
+   for(let i=0;i<4&&pixel.length;i++)pixel=clipCollisionPoly(pixel,poly[i],poly[(i+1)%4],1);
+   return usableCollisionPoly(pixel)&&subtractCollisionPolygons(pixel,holes).some(part=>footOverlapsCollisionPoly(f,part));
+  });
+ }
  return opaqueMaskOverlap(mask,Math.max(band?.left??0,x-r),Math.max(end,y-r),Math.min(band?.right??mask.width,x+r),Math.min(start,y+r),(ix,iy)=>{
   const l=Math.max(ix,band?.left??0),t=Math.max(iy,end),w=Math.min(ix+1,band?.right??mask.width)-l,h=Math.min(iy+1,start)-t;
   const pixel={x:l,y:t,width:w,height:h},f={x,y,radius:r};
@@ -290,7 +306,9 @@ export function backgroundPropOpaqueRects(mask,top,bottom,xStart=0,xEnd=mask?.wi
  return result;
 }
 export function backgroundPropDepthMasks(depth,mask){
- return {collisionRects:backgroundPropOpaqueRects(mask,depth.endSourceY,depth.splitSourceY,depth.collisionLeft,depth.collisionRight),
+ const p=depth.collisionPolygon;
+ const bounds=p?polygonBounds(p):{left:depth.collisionLeft,right:depth.collisionRight,top:depth.endSourceY,bottom:depth.splitSourceY};
+ return {collisionRects:backgroundPropOpaqueRects(mask,Math.max(0,Math.floor(bounds.top)),Math.min(mask.height,Math.ceil(bounds.bottom)),Math.max(0,Math.floor(bounds.left)),Math.min(mask.width,Math.ceil(bounds.right))),
   frontOpaqueRects:backgroundPropOpaqueRects(mask,0,depth.splitSourceY,0,mask.width,backgroundPropFadeMinAlpha)};
 }
 

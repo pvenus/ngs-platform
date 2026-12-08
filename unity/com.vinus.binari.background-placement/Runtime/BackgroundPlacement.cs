@@ -32,6 +32,7 @@ namespace Vinus.Binari.BackgroundPlacement
         public int splitSourceY, endSourceY;
         [OptionalField] public PlacementClip back, front;
         [OptionalField] public PlacementPixelRect[] collisionRects, frontOpaqueRects;
+        [OptionalField] public Vector2[] collisionPolygon;
     }
     [Serializable] public sealed class PlacementPerspective
     {
@@ -133,13 +134,29 @@ namespace Vinus.Binari.BackgroundPlacement
                       !Finite(l.left) || !Finite(l.top) || !Finite(l.width) || !Finite(l.height) ||
                       !(l.width > 0) || !(l.height > 0) ||
                       (l.visible && l.clip != null || l.depth.collisionRects != null) &&
-                      !ValidRects(l.depth.collisionRects, l.imageWidth, l.depth.endSourceY, l.depth.splitSourceY) ||
+                      !ValidRects(l.depth.collisionRects, l.imageWidth, l.depth.collisionPolygon == null ? l.depth.endSourceY : 0,
+                          l.depth.collisionPolygon == null ? l.depth.splitSourceY : l.imageHeight) ||
+                      !ValidPropCollisionPolygon(l.depth.collisionPolygon, l.imageWidth, l.imageHeight) ||
                       (l.visible && l.clip != null || l.depth.frontOpaqueRects != null) &&
                       !ValidRects(l.depth.frontOpaqueRects, l.imageWidth, 0, l.depth.splitSourceY)))
                     throw new InvalidDataException("NGS clip rectangle is outside the image or canvas.");
 
             }
             return plan;
+        }
+        static bool ValidPropCollisionPolygon(Vector2[] polygon, int width, int height)
+        {
+            if (polygon == null) return true;
+            if (polygon.Length != 4) return false;
+            var limit = width + height;
+            for (var i = 0; i < polygon.Length; i++)
+            {
+                var a = polygon[i]; var b = polygon[(i + 1) % 4]; var c = polygon[(i + 2) % 4];
+                if (!Finite(a.x) || !Finite(a.y) || a.x < -limit || a.x > width + limit ||
+                    a.y < -limit || a.y > height + limit ||
+                    !((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 0f)) return false;
+            }
+            return true;
         }
         static bool ValidActorEndpoint(PlacementActorEndpoint endpoint, int canvasHeight) =>
             endpoint != null && endpoint.height >= 0 && endpoint.height <= canvasHeight &&
@@ -348,7 +365,8 @@ namespace Vinus.Binari.BackgroundPlacement
                     var depth = prop.AddComponent<BackgroundPropDepth>();
                     depth.Configure(front, (plan.canvas.height * .5f - l.depth.startY) / pixelsPerUnit,
                         (plan.canvas.height * .5f - l.depth.endY) / pixelsPerUnit,
-                        LocalRects(plan.canvas, l, l.depth.collisionRects, pixelsPerUnit), LocalRects(plan.canvas, l, l.depth.frontOpaqueRects, pixelsPerUnit), clearances);
+                        LocalRects(plan.canvas, l, l.depth.collisionRects, pixelsPerUnit), LocalRects(plan.canvas, l, l.depth.frontOpaqueRects, pixelsPerUnit),
+                        clearances, propBand: LocalPropBand(plan.canvas, l, pixelsPerUnit));
 
                 }
                 return root;
@@ -418,6 +436,22 @@ namespace Vinus.Binari.BackgroundPlacement
                     (canvas.height*.5f-r.y-r.height*.5f)/pixelsPerUnit);
                 Vector2 Rotate(float x,float y) => center+new Vector2(c*x-s*y,s*x+c*y);
                 result[i]=new PlacementCollisionPolygon { vertices=new[]{Rotate(-w,-h),Rotate(w,-h),Rotate(w,h),Rotate(-w,h)} };
+            }
+            return result;
+        }
+
+        static Vector2[] LocalPropBand(PlacementCanvas canvas, PlacementLayer layer, float pixelsPerUnit)
+        {
+            var source = layer.depth.collisionPolygon;
+            if (source == null) return null;
+            var result = new Vector2[4];
+            var sx = layer.width / layer.imageWidth;
+            var sy = layer.height / layer.imageHeight;
+            for (var i = 0; i < result.Length; i++)
+            {
+                var p = source[3 - i]; // Inverting canvas Y also reverses the winding.
+                result[i] = new Vector2((layer.left + p.x * sx - canvas.width * .5f) / pixelsPerUnit,
+                    (canvas.height * .5f - layer.top - p.y * sy) / pixelsPerUnit);
             }
             return result;
         }

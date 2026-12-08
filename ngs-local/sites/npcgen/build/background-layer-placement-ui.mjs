@@ -202,7 +202,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   return {x,y,width:Math.min(width,Math.max(a.x,b.x))-x,height:Math.min(height,Math.max(a.y,b.y))-y};
  }
  function regionPath(target,r){
-  const [first,...rest]=backgroundCollisionRegionCorners(r);
+  const [first,...rest]=Array.isArray(r)?r:backgroundCollisionRegionCorners(r);
   target.beginPath();target.moveTo(first.x,first.y);for(const p of rest)target.lineTo(p.x,p.y);
   target.closePath();
  }
@@ -245,7 +245,8 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    const d=row.heightBand&&backgroundPropDepth(row,image.width,image.height);
    if(d){
     const unit=row.scale/100;
-    target.beginPath();target.rect(rect.left+d.collisionLeft*unit,d.endY,(d.collisionRight-d.collisionLeft)*unit,d.startY-d.endY);
+    if(d.collisionPolygon)regionPath(target,d.collisionPolygon.map(p=>({x:rect.left+p.x*unit,y:rect.top+p.y*unit})));
+    else {target.beginPath();target.rect(rect.left+d.collisionLeft*unit,d.endY,(d.collisionRight-d.collisionLeft)*unit,d.startY-d.endY);}
     target.clip();
    }
    target.drawImage(mask,rect.left,rect.top,rect.width,rect.height);
@@ -347,11 +348,13 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  enable.type='checkbox';opt.prepend(enable);
  const [startLabel,startInput]=numeric('시작 높이',0,4095,1),[endLabel,endInput]=numeric('끝 높이',1,4096,1);
  const [leftLabel,leftInput]=numeric('충돌 왼쪽(px)',0,4095,1),[rightLabel,rightInput]=numeric('충돌 오른쪽(px)',1,4096,1);
+ const [angleLabel,angleInput]=numeric('충돌 회전 (°)',-180,180,1);
+ angleInput.title='충돌 사각형만 회전합니다. 양수는 시계 방향입니다.';
  const marker=btn('캔버스에서 시작선 찍기',()=>{markStart=!markStart;drawKind=null;selection=null;marker.setAttribute('aria-pressed',String(markStart));},local);
- bandBox.append(legend,opt,startLabel,endLabel,leftLabel,rightLabel,marker);
+ bandBox.append(legend,opt,startLabel,endLabel,leftLabel,rightLabel,angleLabel,marker);
  function setBand(a,b){
   const img=images.get(a.id);
-  if(b&&!validBackgroundPropHeightBand(b,img?.height,img?.width)){status.textContent='시작 < 끝, 왼쪽 < 오른쪽이어야 하고 범위는 원본 프랍 안에 있어야 합니다.';return false;}
+  if(b&&!validBackgroundPropHeightBand(b,img?.height,img?.width)){status.textContent='시작 < 끝, 왼쪽 < 오른쪽이어야 하고 범위는 프랍 원본 안에, 회전은 -180°부터 180°까지 입력하세요.';return false;}
   if(b)a.heightBand=b;else {delete a.heightBand;markStart=false;}
   changed=true;clearNotice();refresh();return true;
  }
@@ -360,12 +363,13 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   if(!img||foot)return;
   setBand(a,enable.checked?{start:0,end:img.height}:null);
  },{signal:local});
- for(const f of [startInput,endInput,leftInput,rightInput])f.addEventListener('change',()=>{
+ for(const f of [startInput,endInput,leftInput,rightInput,angleInput])f.addEventListener('change',()=>{
   const a=draft.find(p=>p.id===chosen);
-  if(!a?.heightBand||foot||[startInput,endInput,leftInput,rightInput].some(n=>n.value===''))return;
+  if(!a?.heightBand||foot||[startInput,endInput,leftInput,rightInput,angleInput].some(n=>n.value===''))return;
   const left=Number(leftInput.value),right=Number(rightInput.value),img=images.get(a.id);
   const widthBounds=left===0&&right===img.width?{}:{left,right};
-  if(!setBand(a,{start:Number(startInput.value),end:Number(endInput.value),...widthBounds})){const issue=status.textContent;refresh();status.textContent=issue;}
+  const angle=Number(angleInput.value);
+  if(!setBand(a,{start:Number(startInput.value),end:Number(endInput.value),...widthBounds,...(angle?{angle}:{})})){const issue=status.textContent;refresh();status.textContent=issue;}
  },{signal:local});
  const complete=()=>pieces.length===backgroundPlacementIds.length;
  const clearNotice=()=>{status.textContent=complete()?'위치를 조정한 뒤 배치 메타를 저장하세요.':'이전 세트는 두 원경 레이어가 없어 미리보기만 가능합니다.';};
@@ -374,11 +378,12 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   for(const f of [xInput,yInput,scaleInput])f.disabled=!a||busy||!!foot;
   const img=a&&images.get(a.id),canBand=!!img&&isBackgroundPlacementProp(a.id);
   bandBox.hidden=!canBand;enable.disabled=!canBand||!!foot||busy;enable.checked=!!a?.heightBand;
-  startInput.disabled=endInput.disabled=leftInput.disabled=rightInput.disabled=marker.disabled=!a?.heightBand||!!foot||busy;
+  startInput.disabled=endInput.disabled=leftInput.disabled=rightInput.disabled=angleInput.disabled=marker.disabled=!a?.heightBand||!!foot||busy;
   startInput.max=String(Math.max(0,(img?.height??1)-1));endInput.max=String(img?.height??1);
   startInput.value=a?.heightBand?.start??(canBand?0:'');endInput.value=a?.heightBand?.end??(canBand?img.height:'');
   leftInput.max=String(Math.max(0,(img?.width??1)-1));rightInput.max=String(img?.width??1);
   leftInput.value=a?.heightBand?.left??(canBand?0:'');rightInput.value=a?.heightBand?.right??(canBand?img.width:'');
+  angleInput.value=a?.heightBand?.angle??0;
   marker.setAttribute('aria-pressed',String(markStart));
   playBtn.disabled=!complete()||busy;
 
@@ -502,8 +507,13 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    if(depth){
     const r=backgroundPlacementRect(p,image.width,image.height);
     const scale=p.scale/100,left=r.left+depth.collisionLeft*scale,right=r.left+depth.collisionRight*scale;
-    ctx.fillStyle='#ffcd5422';ctx.fillRect(left,depth.endY,right-left,depth.startY-depth.endY);
-    ctx.strokeStyle='#ffcd54';ctx.lineWidth=3;ctx.strokeRect(left,depth.endY,right-left,depth.startY-depth.endY);
+    ctx.fillStyle='#ffcd5422';ctx.strokeStyle='#ffcd54';ctx.lineWidth=3;
+    if(depth.collisionPolygon){
+     regionPath(ctx,depth.collisionPolygon.map(q=>({x:r.left+q.x*scale,y:r.top+q.y*scale})));ctx.fill();ctx.stroke();
+    }else{
+     ctx.fillRect(left,depth.endY,right-left,depth.startY-depth.endY);
+     ctx.strokeRect(left,depth.endY,right-left,depth.startY-depth.endY);
+    }
    }
   }
   if(showMapAreas){

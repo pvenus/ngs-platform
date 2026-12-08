@@ -11,6 +11,7 @@ namespace Vinus.Binari.BackgroundPlacement
         [SerializeField] SpriteRenderer front;
         [SerializeField] float startHeight, endHeight, frontOpacity = 1f;
         [SerializeField] Rect[] collisionRects, frontRects;
+        [SerializeField] Vector2[] collisionBand;
         [SerializeField] Transform actorFoot;
         [SerializeField] Collider2D actorBody;
         [SerializeField] PlacementCollisionPolygon[] mapClearances, mapExtra;
@@ -27,7 +28,7 @@ namespace Vinus.Binari.BackgroundPlacement
         public float StartHeight => startHeight;
         public float EndHeight => endHeight;
 
-        internal void Configure(SpriteRenderer upper, float start, float end, Rect[] collision, Rect[] upperRects, PlacementCollisionPolygon[] clearances = null, PlacementCollisionPolygon[] extra = null)
+        internal void Configure(SpriteRenderer upper, float start, float end, Rect[] collision, Rect[] upperRects, PlacementCollisionPolygon[] clearances = null, PlacementCollisionPolygon[] extra = null, Vector2[] propBand = null)
         {
             front = upper;
             frontOpacity = upper == null ? 1f : upper.color.a;
@@ -37,6 +38,7 @@ namespace Vinus.Binari.BackgroundPlacement
             frontRects = upperRects;
             mapClearances = clearances;
             mapExtra = extra;
+            collisionBand = propBand;
             ApplyCollider();
         }
 
@@ -82,16 +84,21 @@ namespace Vinus.Binari.BackgroundPlacement
             clearanceScale = transform.localScale;
             var rects = collisionRects ?? Array.Empty<Rect>();
             var shapes = new PhysicsShapeGroup2D(1, 4);
-            if ((mapClearances == null || mapClearances.Length == 0) && (mapExtra == null || mapExtra.Length == 0))
+            if (collisionBand == null && (mapClearances == null || mapClearances.Length == 0) && (mapExtra == null || mapExtra.Length == 0))
             {
                 foreach (var r in rects) shapes.AddBox(r.center,r.size);
             }
             else
             {
                 var pieces = new List<List<Vector2>>();
-                foreach (var r in rects) pieces.Add(new List<Vector2>{
-                    r.min, new(r.xMax,r.yMin), r.max, new(r.xMin,r.yMax)
-                });
+                foreach (var r in rects)
+                {
+                    var piece = new List<Vector2>{ r.min, new(r.xMax,r.yMin), r.max, new(r.xMin,r.yMax) };
+                    if (collisionBand != null)
+                        for (var i = 0; i < collisionBand.Length && piece.Count != 0; i++)
+                            piece = Clip(piece, collisionBand[i], collisionBand[(i + 1) % collisionBand.Length], 1);
+                    if (HasArea(piece)) pieces.Add(piece);
+                }
                 if (mapExtra != null)
                     foreach (var region in mapExtra) pieces.Add(ToLocal(region));
                 if (mapClearances != null)

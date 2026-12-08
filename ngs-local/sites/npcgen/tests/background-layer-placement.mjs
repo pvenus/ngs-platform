@@ -328,3 +328,29 @@ test('saved hills are separate from collision and mirror all eight headings by t
  assert.deepEqual(backgroundPlacementRenderPlan(set,{...head,content:saved}).hillZones,hillZones);
  assert.equal(validFileUpdate({...payload,content:{...saved,hillZones:{...hillZones,right:[] , fake:[]}}}),false);
 });
+
+test('prop rotation clips the original alpha mask and leaves sorting/fading heights untouched',()=>{
+ const band={start:18,end:22,left:5,right:35,angle:90};
+ const row={id:'scene-props',x:0,y:0,scale:100,visible:true,heightBand:band};
+ const flat={...row,heightBand:{...band,angle:0}};
+ const mask={width:40,height:40,alpha:new Uint8Array(1600).fill(255)};
+ const hit={x:20.5,y:30.5,radius:.4},unrotated={x:30.5,y:20.5,radius:.4};
+ const claimed=structuredClone(payload);
+ claimed.content.assets[3].heightBand={...band,right:30};
+ assert.equal(validFileUpdate(claimed),true);
+ for(const angle of [181,-181,1.5,'10',null]){
+  claimed.content.assets[3].heightBand.angle=angle;
+  assert.equal(validFileUpdate(claimed),false);
+ }
+ assert.equal(backgroundPropHitsFoot(row,mask,hit),true);
+ assert.equal(backgroundPropHitsFoot(flat,mask,hit),false);
+ assert.equal(backgroundPropHitsFoot(row,mask,unrotated),false);
+ assert.equal(backgroundPropHitsFoot(flat,mask,unrotated),true);
+ assert.equal(backgroundPropHitsFoot(row,mask,hit,[{x:19,y:29,width:3,height:3}]),false);
+ const depth=backgroundPropDepth(row,40,40),flatDepth=backgroundPropDepth(flat,40,40);
+ assert.equal(depth.startY,flatDepth.startY);
+ assert.equal(depth.endY,flatDepth.endY);
+ assert.equal(backgroundPropDepthMasks(depth,mask).collisionRects.some(r=>r.y+r.height>30),true);
+ mask.alpha[30*40+20]=0;
+ assert.equal(backgroundPropHitsFoot(row,mask,hit),false);
+});

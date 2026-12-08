@@ -54,6 +54,8 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   field('충돌 왼쪽(px)').dispatchEvent(new Event('change',{bubbles:true}));
   check(JSON.stringify(rectangles)===JSON.stringify([[1262,260,66,102]]),'guide does not match the selected collision rectangle');
   check(lines.length===0,'separate guide line extends outside the rectangle');
+  field('충돌 회전 (°)').value='35';field('충돌 회전 (°)').dispatchEvent(new Event('change',{bubbles:true}));
+  check(lines.length===3&&rectangles.length===1,'collider did not redraw as one rotated rectangle');
   pick('왼쪽 돌·식생').click();
   check(!field('이 프랍에만 적용').checked,'first prop toggled a neighbor');
   const board=document.querySelector('dialog canvas'), box=board.getBoundingClientRect();
@@ -110,7 +112,7 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   check(pick('플레이 테스트'),'cannot leave play');
   pick('배치 메타 저장').click();
   await new Promise(r=>setTimeout(r,0));
-  check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===80&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
+  check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===80&&writes[0].assets[3].heightBand?.angle===35&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
   check(writes[0].assets[3].x===1232&&writes[0].assets[3].y===260&&writes[0].assets[3].scale===150,
     'centered transform not saved');
   check(writes[0].collisionOverrides.extra.length===1&&writes[0].collisionOverrides.extra[0].angle===35&&writes[0].collisionOverrides.extra[0].width===330&&writes[0].collisionOverrides.clearances.length===1,'map collision did not save');

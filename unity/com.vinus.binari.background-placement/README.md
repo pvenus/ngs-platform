@@ -36,7 +36,7 @@ remains a single sprite with no depth collision.
 
 Each opted-in prop has its own `BackgroundPropDepth` and one
 `CustomCollider2D` containing all opaque portions of the collision band.
-Transparent holes and pixels outside the collider height band or optional left/right bounds do not block movement. The importer consumes the already clipped geometry; horizontal bounds do not restrict occlusion.
+Transparent holes and pixels outside the prop collision rectangle do not block movement. The editor can rotate just that rectangle about its center (positive degrees clockwise in the canvas), and the shared plan carries the rotated region together with the mask spans. Unity clips the spans against that region before applying map clearances. Rotation does not change the sprite, depth-split heights, sort order, or fade threshold.
 Place the actor on a layer that collides with the prop layer and move it
 through Unity 2D physics (for example, a Dynamic Rigidbody2D with zero gravity
 and a non-trigger movement collider). Moving a Transform directly does not
