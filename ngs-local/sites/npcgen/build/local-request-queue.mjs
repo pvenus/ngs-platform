@@ -4,6 +4,7 @@ import { realpathSync, openSync, closeSync, lstatSync } from 'node:fs';
 import { basename, dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate,motionBoundQueuePage} from './motion-preset-generate.mjs';
 import { parseRequestSubmission } from './local-request-submission.mjs';
 
 export const REQUEST_LIMIT=32*1024;
@@ -66,8 +67,11 @@ export function openLocalRequestQueue(dbPath,{now=Date.now}={}){
   close:()=>db.close(),
   enqueue(command){
    const data=Buffer.from(JSON.stringify(command)??'');
-   if(data.length>REQUEST_LIMIT)throw error('NGS_REQUEST_QUEUE_INPUT_TOO_LARGE',413);
+   if(data.length>motionRequestMaxBytes)throw error('NGS_REQUEST_QUEUE_INPUT_TOO_LARGE',413);
    const value=parseRequestSubmission(data);
+   if(value.requestType===motionPresetGenerateType){
+    if(!validMotionPresetGenerate(value.payload))throw error('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
+   }else if(data.length>REQUEST_LIMIT)throw error('NGS_REQUEST_QUEUE_INPUT_TOO_LARGE',413);
    const digest=hash(canonical(value));
    return transact(()=>{
     const time=now();purge.run(time);
@@ -102,9 +106,9 @@ export function openLocalRequestQueue(dbPath,{now=Date.now}={}){
    const match=typeof cursor==='string'&&cursor.match(cursorPattern);
    const after=cursor===undefined?0:Number(match?.[1]);
    if(!Number.isSafeInteger(after))throw error('NGS_REQUEST_QUEUE_CURSOR_INVALID',400);
-   const rows=list.all(after,limit);
+   const selected=list.all(after,limit),rows=motionBoundQueuePage(selected);
    return {requests:rows.map(row=>({queueId:row.queue_id,requestType:row.request_type,idempotencyKey:row.queue_id,payload:JSON.parse(row.payload)})),
-    ...(rows.length===limit?{nextCursor:'q1.'+rows.at(-1).queue_seq}:{})};
+    ...((rows.length===limit||rows.length<selected.length)?{nextCursor:'q1.'+rows.at(-1).queue_seq}:{})};
   },
   ack(queueId,receipt){
    if(!secretId.test(queueId??'')||!receipt||Object.keys(receipt).sort().join(',')!=='officialRequestId,status'||receipt.status!=='registered')

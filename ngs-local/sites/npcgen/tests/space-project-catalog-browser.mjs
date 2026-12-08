@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {refreshAudioResults,normalizeAudioCatalogArea,readAudioCatalogRows} from '../build/local-audio-workspace.mjs';
+import {motionPresetGenerateTrigger} from '../build/motion-preset-generate.mjs';
 import {motionPresetConvertType} from '../build/motion-preset-convert-2d.mjs';
 import {mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh} from '../build/catalog-roster-edit.mjs';
 import {conceptCanRemove,conceptRosterPage,conceptRosterRows} from '../build/local-concept-category-ui.mjs';
@@ -37,7 +38,7 @@ function browser(handler,search='',extra={},progressEnabled=false){
   documentElement:{dataset:{audioWorkspace:'enabled'}},createElement:newNode,createElementNS:newNode,
   hidden:false,addEventListener(name,fn,opts){events.set(name,{fn,signal:opts?.signal});}};
  const context={document,location:{search},window:{addEventListener(){}},Intl,URLSearchParams,AbortController,AbortSignal,TextDecoder,performance,
-  conceptCanRemove,conceptRosterPage,conceptRosterRows,mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioCatalog:({kind,request,signal})=>readAudioCatalogRows({kind,request,signal}),normalizeAudioCatalogArea,refreshAudioResults,cinematicType,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
+  conceptCanRemove,conceptRosterPage,conceptRosterRows,mountCatalogRosterLayout,createCatalogRosterRow,mountCatalogRosterPager,setCatalogRosterCurrent,searchCatalogRoster,mountCatalogRosterEdit:()=>null,mountCategoryRosterToolbar,mountCategorySearch,styleCategoryCreate,appendCategoryRefresh,mountAudioCatalog:({kind,request,signal})=>readAudioCatalogRows({kind,request,signal}),normalizeAudioCatalogArea,refreshAudioResults,cinematicType,motionPresetGenerateTrigger,motionPresetConvertType,motionConversionForm:()=>null,setInterval:()=>42,clearInterval(){},
   setTimeout:(fn,ms)=>{
    if(ms===2500){const id=++sequence;syncTimer.set(id,fn);return id;}
    return setTimeout(fn,ms===2000?ms:0);
@@ -465,7 +466,7 @@ test('motion uses the common compact 25-row roster with in-place selection and r
   assert.equal(unavailableEdit.attrs['aria-label'],'목록 편집');
   assert.equal(unavailableEdit.disabled,true);
   const add=toolbar.children[1].children[0];
-  assert.equal(add.type,'button');assert.equal(add.disabled,true);
+  assert.equal(add.type,'button');assert.equal(add.disabled,false);
   assert.equal(add.attrs['aria-label'],'모션 프리셋 추가');
   pager.children[2].fire('click');
   assert.equal(list.children[0].children[0].dataset.rosterItem,'preset-25');

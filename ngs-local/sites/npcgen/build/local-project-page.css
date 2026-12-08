@@ -311,6 +311,8 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .motion-preset-conversion label{display:grid;gap:.25rem}
 .motion-preset-conversion input{min-width:0;max-width:100%}
 .motion-preset-conversion button{justify-self:start}
+.motion-preset-generate form,.motion-preset-generate label{display:grid;gap:.35rem}
+.motion-preset-generate form{gap:.7rem}.motion-preset-generate input,.motion-preset-generate select{min-width:0;max-width:100%}
 
 .one-stop-motion-quick{display:flex;flex-wrap:wrap;gap:.5rem}
 .one-stop-motion-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.45rem .85rem}

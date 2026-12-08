@@ -256,6 +256,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/motion-preset-generate.mjs",
+  "motion-preset-generate.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/named-portrait-contract.mjs",
   "named-portrait-contract.mjs",
   "text/javascript; charset=utf-8"

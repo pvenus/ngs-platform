@@ -1,6 +1,7 @@
 import {validCinematicSequenceFolderDelete} from '../ngs-local/sites/npcgen/build/prop-folder-delete-contract.mjs';
 /** Explicit Site routes for one project. Native visitors and Mac relay have separate identities. */
 import {csrf,sameToken} from './space-browser-auth.mjs';
+import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {titleType} from '../ngs-local/sites/npcgen/build/title-contract.mjs';
 import {mapAssemblyAction,spaceMapAssemblyCapabilities,validSpaceMapAssemblyCommand} from './space-map-assembly.mjs';
 import {SpaceRequestQueue,exact,record,machineTools,validMachineToken} from './space-request-queue.mjs';
@@ -169,9 +170,11 @@ export async function browserQueueResponse(request,{db,secret,authorize,authoriz
   need(typeof authorizeWrite==='function'&&await authorizeWrite({userId:id,email})===true,403,'SPACE_QUEUE_WRITE_NOT_GRANTED');
   need(await sameToken(request.headers.get('X-NPCGen-Csrf'),tokens.csrfToken)&&
     request.headers.get('X-NPCGen-Frontend-Context')===tokens.contextId,403,'CSRF_INVALID');
-  const {value,read}=await body(request,64*1024);
+  const {value,read}=await body(request,motionRequestMaxBytes);
+  const motion=value?.requestType===motionPresetGenerateType;
+  if(motion)need(validMotionPresetGenerate(value.payload),400,'NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID');
   const mapAction=mapAssemblyAction(value?.requestType,value?.payload);
-  need(mapAction||read<=small,413,'SPACE_BODY_TOO_LARGE');
+  need(motion||read<=64*1024&&(mapAction||read<=small),413,'SPACE_BODY_TOO_LARGE');
   if(mapAction){
    need(validSpaceMapAssemblyCommand(value.requestType,value.payload),400,
     value.requestType===titleType?'NGS_TITLE_GENERATE_PAYLOAD_INVALID':'SPACE_REQUEST_INVALID');

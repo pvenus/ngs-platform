@@ -1,4 +1,6 @@
 /** Runs only on the authenticated Space origin. No credentials cross to localhost. */
+// Transport-only bound: the canonical Space queue checks the complete signed request.
+const motionPresetGenerateType='motion-preset.generate',motionRequestMaxBytes=1024*1024+4096;
 const defaultViewerPort=5281;
 const installIssue='/api/viewer/install/issue';
 const prefix='ngs-viewer.';
@@ -52,7 +54,15 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
   if(!['/api/requests',installIssue].includes(url.pathname)||url.search||
      headers.get('x-npcgen-csrf')!==csrfPlaceholder||headers.get('x-npcgen-frontend-context')!==contextPlaceholder||
      headers.get('content-type')!=='application/json'||typeof message.body!=='string'||
-     message.body.length>64*1024||!message.body.isWellFormed()||encoder.encode(message.body).length>64*1024)return null;
+     message.body.length>motionRequestMaxBytes||!message.body.isWellFormed())return null;
+  const bytes=encoder.encode(message.body).length;
+  if(bytes>motionRequestMaxBytes)return null;
+  if(bytes>64*1024){
+   if(url.pathname!=='/api/requests')return null;
+   let command;
+   try{command=JSON.parse(message.body);}catch{return null;}
+   if(command?.requestType!==motionPresetGenerateType)return null;
+  }
   if(url.pathname===installIssue){
    if(message.body.length>256)return null;
    let approval;

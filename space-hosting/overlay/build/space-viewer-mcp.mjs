@@ -1,6 +1,8 @@
 /** The platform-authenticated native MCP port. Never grants a second identity. */
 import {spaceViewerResponse} from './space-viewer-export.mjs';
 
+// Transport-only bound: the canonical Space queue checks the complete signed request.
+const motionPresetGenerateType='motion-preset.generate',motionRequestMaxBytes=1024*1024+4096;
 const exportsByTool=new Map([
  ['ngs_viewer_manifest','/api/viewer/manifest'],
  ['ngs_viewer_file_chunk','/api/viewer/file'],
@@ -46,10 +48,12 @@ async function parse(request){
  try{
   for(;;){
    const {value,done}=await reader.read();if(done)break;
-   total+=value.byteLength;if(total>72*1024)return null;
+   total+=value.byteLength;if(total>motionRequestMaxBytes+8192)return null;
    raw+=text.decode(value,{stream:true});
   }
-  return JSON.parse(raw+text.decode());
+  const m=JSON.parse(raw+text.decode());
+  if(total>72*1024&&(m?.params?.name!=='ngs_viewer_request_submit'||m.params.arguments?.command?.requestType!==motionPresetGenerateType))return null;
+  return m;
  }catch{return null;}
  finally{void reader.cancel().catch(()=>{});}
 }

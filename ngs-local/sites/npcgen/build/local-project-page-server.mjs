@@ -55,6 +55,7 @@ import {npcPlanningAddType,npcPlanningRequestType,validNpcPlanningAdd,validNpcPl
 import {audioResponseRange,localAudioResults,localAudioSeparationSource} from './local-audio-results.mjs';
 import {openPuzzleBundle,puzzlePrefix} from './local-puzzle-media.mjs';
 import {ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
+import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
 import {motionPresetConvertType,validMotionPresetConvert} from './motion-preset-convert-2d.mjs';
 import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
@@ -405,7 +406,10 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     auth.csrf(req,session);
     if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
     if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))throw failure('JSON_REQUIRED',415);
-    const command=parseRequestSubmission(await readSmallBody(req,64*1024));
+    const raw=await readSmallBody(req,motionRequestMaxBytes),command=parseRequestSubmission(raw);
+    if(command.requestType===motionPresetGenerateType){
+     if(!validMotionPresetGenerate(command.payload))throw failure('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
+    }else if(raw.length>64*1024)throw failure('PAYLOAD_TOO_LARGE',413);
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);

@@ -822,3 +822,38 @@ test('team background generation shares Space and Viewer admission without broad
  assert.equal((await write(team,'background.layer.workflow',{...payload,layers:[payload.layers[0],{id:'near',role:'near',direction:'아래'},{id:'middle',role:'middle',direction:'가운데'}]})).status,400);
  assert.equal((await write(team,'background.layer.workflow',payload)).status,202);
 });
+
+test('signed Space and Viewer intake share the large FBX lane and preserve bounded machine pages',async t=>{
+ const {motionFbxMaxBytes,motionPresetGenerateCommand}=await import('../ngs-local/sites/npcgen/build/motion-preset-generate.mjs');
+ const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
+ const {checkedRelay}=await import('../build/space-viewer-bridge.mjs');
+ const {browser,machine}=fixture(t),a=headers('a');
+ const session=await (await browser('/__npcgen_session','GET',a)).json();
+ const auth={...a,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,'X-NPCGen-Frontend-Context':session.contextId};
+ const raw=Buffer.alloc(motionFbxMaxBytes);
+ Buffer.from('Kaydara FBX Binary  \0\x1a\0').copy(raw);
+ const common={projectId:'binari',posePreset:'idle'};
+ const walk=await motionPresetGenerateCommand({...common,file:new File([raw],'walk.fbx')});
+ const run=await motionPresetGenerateCommand({...common,file:new File([raw],'run.fbx')});
+ assert.equal((await browser('/api/requests','POST',{...auth,Origin:'https://other.example'},walk)).status,403);
+ const web=await browser('/api/requests','POST',auth,walk);
+ assert.equal(web.status,202);const {queueId:walkId}=await web.json();
+ assert.equal((await browser('/api/requests','POST',auth,{...command,payload:{...command.payload,title:'z'.repeat(65*1024)}})).status,413);
+ const bridged={method:'POST',path:'/api/requests',headers:{'content-type':'application/json','x-npcgen-csrf':'0'.repeat(64),'x-npcgen-frontend-context':'space.'+'0'.repeat(64)}};
+ assert.ok(checkedRelay({...bridged,body:JSON.stringify(run)},origin));
+ assert.equal(checkedRelay({...bridged,body:JSON.stringify({...command,payload:{...command.payload,title:'z'.repeat(65*1024)}})},origin),null);
+ const viewer=await spaceViewerMcpResponse(request('/mcp','POST',a,
+  {jsonrpc:'2.0',id:21,method:'tools/call',params:{name:'ngs_viewer_request_submit',arguments:{command:run}}}),
+  {authorizeParticipant:async({userId})=>userId==='a',requestQueue:(url,identity,value)=>browser(url.pathname,'POST',{...auth,...identity},value)});
+ assert.equal(viewer.status,200);
+ const {structuredContent}= (await viewer.json()).result;
+ assert.equal(structuredContent.status,202);const runId=structuredContent.data.queueId;
+ const call=async (name,args)=>(await (await machine('tools/call',{name,arguments:args})).json()).result.structuredContent;
+ const first=await call('space_requests_pending',{limit:16});
+ assert.equal(first.requests.length,1);assert.match(first.nextCursor,/^q1\./);assert.equal(first.requests[0].queueId,walkId);
+ assert.deepEqual(first.requests[0].payload,walk.payload);
+ const second=await call('space_requests_pending',{limit:16,cursor:first.nextCursor});
+ assert.equal(second.requests.length,1);assert.equal(second.nextCursor,undefined);
+ assert.equal(second.requests[0].queueId,runId);
+ assert.deepEqual((await call('space_requests_get',{queueId:runId})).payload,run.payload);
+});

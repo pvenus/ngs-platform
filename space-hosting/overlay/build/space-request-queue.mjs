@@ -9,6 +9,7 @@ import {npcI2vType,validateNpcI2v} from '../ngs-local/sites/npcgen/build/npc-i2v
 import {npcSpriteType,validNpcSpriteRequest} from '../ngs-local/sites/npcgen/build/npc-spritesheet-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,spriteRedrawType,validFileUpdate,validSpriteRedraw} from '../ngs-local/sites/npcgen/build/file-update-envelope.mjs';
 import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
+import {motionPresetGenerateType,validMotionPresetGenerate,motionBoundQueuePage} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {motionPresetConvertType,validMotionPresetConvert} from '../ngs-local/sites/npcgen/build/motion-preset-convert-2d.mjs';
 import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
@@ -63,6 +64,7 @@ function commandOK(cmd){
  case audioSeparationType:return validAudioSeparationPayload(p);
  case 'audio.delete':return exact(p,['schemaVersion','projectId','officialRequestId'])&&p.schemaVersion==='ngs.audio-delete.v1'&&
   typeof p.officialRequestId==='string'&&p.officialRequestId.length===81&&officialPattern.test(p.officialRequestId);
+ case motionPresetGenerateType:return validMotionPresetGenerate(p);
  case motionPresetConvertType:return validMotionPresetConvert(p);
  case 'npc.planning.add':return validNpcPlanningAdd(p);
  case 'npc.planning.update':return validNpcPlanningUpdate(p);
@@ -144,7 +146,8 @@ export class SpaceRequestQueue{
   await this.ready();
   const {results}=await this.db.prepare(`SELECT seq,queue_id,request_type,payload,digest FROM ${table} WHERE official_id IS NULL AND seq>? ORDER BY seq LIMIT ?`)
    .bind(cursor===undefined?0:Number(cursor.slice(3)),limit).all();
-  return {requests:await Promise.all(results.map(r=>this.decode(r))),...(results.length===limit?{nextCursor:'q1.'+results.at(-1).seq}:{})};
+  const rows=motionBoundQueuePage(results);
+  return {requests:await Promise.all(rows.map(r=>this.decode(r))),...((rows.length===limit||rows.length<results.length)?{nextCursor:'q1.'+rows.at(-1).seq}:{})};
  }
  async get(args){
   need(exact(args,['queueId'])&&validQueueId(args.queueId));await this.ready();

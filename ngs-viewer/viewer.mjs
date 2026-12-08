@@ -1,3 +1,4 @@
+import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {servePuzzleCore,puzzleCoreCsp} from '../ngs-local/sites/npcgen/build/puzzle-core-release.mjs';
 import {openViewerReplica} from './lib/replica.mjs';
 /** Team-side NGS workspace. No server-side Space session, OPS or write gateway. */
@@ -38,9 +39,12 @@ async function body(req,max=16*oneMiB){
  if(len!==Number(header))throw fault('VIEWER_BODY_INVALID',400);
  return Buffer.concat(chunks);
 }
-async function jsonBody(req,max){
+async function jsonBody(req,max,validate){
  if(req.headers['content-type']!=='application/json')throw fault('VIEWER_BODY_INVALID',400);
- try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await body(req,max)));}catch(e){
+ try{
+  const raw=await body(req,max),value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
+  validate?.(value,raw.length);return value;
+ }catch(e){
   throw e?.status?e:fault('VIEWER_BODY_INVALID',400);
  }
 }
@@ -156,7 +160,11 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     if(method!=='POST'||url.search)throw fault('METHOD_NOT_ALLOWED',405);
     if(req.headers['x-npcgen-csrf']!=='0'.repeat(64)||req.headers['x-npcgen-frontend-context']!=='space.'+'0'.repeat(64))
      throw fault('VIEWER_WRITE_DENIED',403);
-    const command=await jsonBody(req,64*1024);
+    const command=await jsonBody(req,motionRequestMaxBytes,(value,bytes)=>{
+     if(value?.requestType===motionPresetGenerateType){
+      if(!validMotionPresetGenerate(value.payload))throw fault('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
+     }else if(bytes>64*1024)throw fault('VIEWER_REQUEST_INVALID',413);
+    });
     if(updating)throw fault('VIEWER_UPDATE_IN_PROGRESS',409);
     submissions++;
     try{
