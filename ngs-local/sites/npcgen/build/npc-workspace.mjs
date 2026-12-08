@@ -584,7 +584,8 @@ async function detail(project,npc,markPartial){
    expanded.push({id:locator,referencePath:binding.path,label:source.name,posePreset:pos,portraitName:source.name,
     referenceType:ref,direction:d,production:true,expansion:true,sha256:binding.asset.slice(0,-4),width:binding.width,height:binding.height,url:url(np,locator,binding)});
   }
-  portraitExpansionStates.push({sourceId:source.id,sourceSha256:group.sourceSha256,officialRequestId:group.officialRequestId,complete});
+  portraitExpansionStates.push({sourceId:source.id,sourceSha256:group.sourceSha256,officialRequestId:group.officialRequestId,complete,
+   ...(complete&&!Object.hasOwn(group.directions??{},'e')&&!Object.hasOwn(group.directions??{},'w')?{repairable:true}:{})});
   for(const d of expansionDirections)for(const stage of spritePortraitStages){
    if(!Object.hasOwn(group.directions?.[d]??{},stage))continue;
    const binding=expansionPicture(npc,source.id,d,stage,group);

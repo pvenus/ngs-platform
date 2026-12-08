@@ -55,7 +55,7 @@ import {npcPlanningAddType,npcPlanningRequestType,validNpcPlanningAdd,validNpcPl
 import {audioResponseRange,localAudioResults,localAudioSeparationSource} from './local-audio-results.mjs';
 import {openPuzzleBundle,puzzlePrefix} from './local-puzzle-media.mjs';
 import {ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
-import {motionPresetConvertType,validMotionPresetConvert} from './motion-preset-convert-2d.mjs';
+import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
 import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 const canonicalPolicy=new URL('../../../dev/catalog-read-policy.json',import.meta.url);
@@ -405,7 +405,10 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     auth.csrf(req,session);
     if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
     if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))throw failure('JSON_REQUIRED',415);
-    const command=parseRequestSubmission(await readSmallBody(req,64*1024));
+    const raw=await readSmallBody(req,motionRequestMaxBytes),command=parseRequestSubmission(raw);
+    if(command.requestType===motionPresetGenerateType){
+     if(!validMotionPresetGenerate(command.payload))throw failure('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
+    }else if(raw.length>64*1024)throw failure('PAYLOAD_TOO_LARGE',413);
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
@@ -530,12 +533,12 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
         typeof target.officialRequestId!=='string'||!/^request\.official\.[a-f0-9]{64}$/u.test(target.officialRequestId))
       throw failure('NGS_AUDIO_DELETE_PAYLOAD_INVALID',400);
     }
-    if(command.requestType===motionPresetConvertType&&!validMotionPresetConvert(command.payload))
-     throw failure('NGS_MOTION_PRESET_CONVERT_2D_PAYLOAD_INVALID',400);
+    if(command.requestType==='motion-preset.convert-2d')
+     throw failure('NGS_MOTION_PRESET_CONVERT_2D_RETIRED',410);
     if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))
      throw failure('CONCEPT_CATEGORY_REQUEST_INVALID',400);
     if(command.requestType===directionRepairType){
-     if([command.payload?.target?.direction,command.payload?.reference?.direction].some(d=>d==='e'||d==='w'))
+     if(['e','w'].includes(command.payload?.target?.direction))
       throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
      try{validateDirectionRepair(command.payload);}
      catch{throw failure('NGS_NPC_PORTRAIT_DIRECTION_REPAIR_INVALID',400);}

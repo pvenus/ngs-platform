@@ -9,7 +9,7 @@ import {npcI2vType,validateNpcI2v} from '../ngs-local/sites/npcgen/build/npc-i2v
 import {npcSpriteType,validNpcSpriteRequest} from '../ngs-local/sites/npcgen/build/npc-spritesheet-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,spriteRedrawType,validFileUpdate,validSpriteRedraw} from '../ngs-local/sites/npcgen/build/file-update-envelope.mjs';
 import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
-import {motionPresetConvertType,validMotionPresetConvert} from '../ngs-local/sites/npcgen/build/motion-preset-convert-2d.mjs';
+import {motionPresetGenerateType,validMotionPresetGenerate,motionBoundQueuePage} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
 import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundVisionType,validBackgroundVisionRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
@@ -63,7 +63,7 @@ function commandOK(cmd){
  case audioSeparationType:return validAudioSeparationPayload(p);
  case 'audio.delete':return exact(p,['schemaVersion','projectId','officialRequestId'])&&p.schemaVersion==='ngs.audio-delete.v1'&&
   typeof p.officialRequestId==='string'&&p.officialRequestId.length===81&&officialPattern.test(p.officialRequestId);
- case motionPresetConvertType:return validMotionPresetConvert(p);
+ case motionPresetGenerateType:return validMotionPresetGenerate(p);
  case 'npc.planning.add':return validNpcPlanningAdd(p);
  case 'npc.planning.update':return validNpcPlanningUpdate(p);
  case uiGenerate:return validUiRequest(uiGenerate,p);
@@ -130,7 +130,10 @@ export class SpaceRequestQueue{
  }
  async decode(row){
   const result={queueId:row.queue_id,idempotencyKey:row.queue_id,requestType:row.request_type,payload:JSON.parse(row.payload)};
-  need(validQueueId(row.queue_id)&&commandOK({idempotencyKey:result.idempotencyKey,requestType:result.requestType,payload:result.payload}),
+  // Keep a pre-retirement queue entry readable in transit so it cannot
+  // strand the page. The relay allowlist will not forward that entry.
+  const retired=result.requestType==='motion-preset.convert-2d'&&record(result.payload)&&result.payload.projectId==='binari';
+  need(validQueueId(row.queue_id)&&(retired||commandOK({idempotencyKey:result.idempotencyKey,requestType:result.requestType,payload:result.payload})),
    503,'SPACE_QUEUE_UNAVAILABLE');
   need(canonical(result.payload)===row.payload&&await hash(canonical([result.requestType,result.payload]))===row.digest,
    503,'SPACE_QUEUE_UNAVAILABLE');
@@ -144,7 +147,8 @@ export class SpaceRequestQueue{
   await this.ready();
   const {results}=await this.db.prepare(`SELECT seq,queue_id,request_type,payload,digest FROM ${table} WHERE official_id IS NULL AND seq>? ORDER BY seq LIMIT ?`)
    .bind(cursor===undefined?0:Number(cursor.slice(3)),limit).all();
-  return {requests:await Promise.all(results.map(r=>this.decode(r))),...(results.length===limit?{nextCursor:'q1.'+results.at(-1).seq}:{})};
+  const rows=motionBoundQueuePage(results);
+  return {requests:await Promise.all(rows.map(r=>this.decode(r))),...((rows.length===limit||rows.length<results.length)?{nextCursor:'q1.'+rows.at(-1).seq}:{})};
  }
  async get(args){
   need(exact(args,['queueId'])&&validQueueId(args.queueId));await this.ready();

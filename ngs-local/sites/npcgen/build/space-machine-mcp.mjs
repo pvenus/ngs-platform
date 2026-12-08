@@ -13,7 +13,8 @@ const fileErrors=new Map([
  ['NGS_FILE_SYNC_CONTENT_MISMATCH',409],['NGS_FILE_SYNC_OFFSET_INVALID',409],['NGS_FILE_SYNC_INCOMPLETE',409],
  ['SPACE_MACHINE_OPERATION_UNAVAILABLE',503],
 ]);
-const maxReply=48*1024*1024;
+const maxReply=48*1024*1024,defaultReply=128*1024;
+const folderInventory='ngs_file_sync_folders';
 const configError=()=>Error('NGS_SPACE_MACHINE_CONFIGURATION_REQUIRED');
 const unavailable=()=>Error('NGS_SPACE_MACHINE_MCP_UNAVAILABLE');
 const denied=()=>Error('NGS_SPACE_MACHINE_MCP_DENIED');
@@ -54,14 +55,14 @@ export function spaceMachineConfiguration(env=process.env){
 async function responseJSON(response,limit){
  if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??''))throw unavailable();
  const h=response.headers.get('content-length');
- if(h!==null&&(!/^\d+$/.test(h)||Number(h)>limit))throw unavailable();
+ if(h!==null&&(!/^\d+$/.test(h)||limit!==null&&Number(h)>limit))throw unavailable();
  const stream=response.body?.getReader();if(!stream)throw unavailable();
  const decoder=new TextDecoder('utf-8',{fatal:true});
  let amount=0,data='';
  try{
   for(;;){
    const {done,value}=await stream.read();if(done)break;
-   amount+=value.length;if(amount>limit)throw unavailable();
+   amount+=value.length;if(limit!==null&&amount>limit)throw unavailable();
    data+=decoder.decode(value,{stream:true});
   }
   return JSON.parse(data+decoder.decode());
@@ -76,8 +77,11 @@ export function createSpaceMachineMcp({
   typeof send!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>60_000)
   throw configError();
  let seq=0;
- return async function call(name,args,{limit=128*1024,responseMeta}={}){
-  if(!tools.has(name)||!object(args)||!Number.isSafeInteger(limit)||limit<1||limit>maxReply)throw denied();
+ return async function call(name,args,{limit,responseMeta}={}){
+  if(!tools.has(name)||!object(args)||limit!==undefined&&(!Number.isSafeInteger(limit)||limit<1||limit>maxReply))throw denied();
+  // The authenticated canonical folder listing scales with the project and is
+  // duplicated by MCP's text mirror. Only this read uses the host's own limit.
+  const responseLimit=limit??(name===folderInventory?null:defaultReply);
   const id=++seq,body=JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}});
   if(Buffer.byteLength(body)>96*1024)throw denied();
   const deadline=AbortSignal.timeout(timeoutMs);
@@ -93,7 +97,7 @@ export function createSpaceMachineMcp({
    void response.body?.cancel().catch(()=>{});
    throw [401,403].includes(response.status)?denied():unavailable();
   }
-  const envelope=await responseJSON(response,limit);
+  const envelope=await responseJSON(response,responseLimit);
   if(!exact(envelope,['jsonrpc','id','result'])||envelope.jsonrpc!=='2.0'||envelope.id!==id||
    !object(envelope.result?.structuredContent))throw unavailable();
   if(envelope.result.isError===true&&fileTools.includes(name)){

@@ -203,7 +203,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
    frameSets:[frames],animations:[{posePreset:'combat',presetId:'sword-attack',direction:'s',url:'/api/npc-workspace?media=legacy-mp4'}],
    animationCatalog:[{id:itemId,name:'회랑에서 걷기',posePreset:'idle',presetId:'walk',frameSets:[namedFrames],directionCount:namedFrames.directions.length,totalDirections:8,expected}],
    eightWayReferences:refs,portraitExpansionStates:[
-    {...pin,complete:true},{sourceId:'standard-representative',sourceSha256:'a'.repeat(64),officialRequestId:'request.official.'+'e'.repeat(64),complete:true},
+    {...pin,complete:true,repairable:true},{sourceId:'standard-representative',sourceSha256:'a'.repeat(64),officialRequestId:'request.official.'+'e'.repeat(64),complete:true},
     {sourceId:'standard-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),complete:false}]}:{npcs:[npc]};
  };
  const until=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('timeout');};
@@ -271,7 +271,21 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(picker.querySelector('[value="sprite-quarter"]').disabled&&!picker.querySelector('[value="sprite-pixel"]').disabled,'sprite choices must follow file availability');
   picker.value='sprite-pixel';picker.dispatchEvent(new Event('change'));
   check(grid.dataset.referenceType==='sprite-pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('sprite-pixel-n'),'sprite pixel variant not applied');
-  check(!grid.querySelector('[aria-label$="포트레이트 재생성"]'),'retired per-direction regeneration must not return');
+  check(grid.querySelectorAll('[aria-label$="포트레이트 재생성"]').length===2,'show repair only for the pinned directional originals');
+  const one=el('detail').querySelector('[data-direction="se"] button[aria-label="오른쪽 아래 포트레이트 재생성"]');
+  check(one,'single-direction control missing');
+  one.click();
+  form=el('workspace').querySelector('dialog[open] form');
+  check(form?.querySelector('button[type="submit"]').textContent==='확인'&&requests.length===2,'opening must not submit');
+  check(!form.querySelector('select,textarea'),'repair must use the same center input without custom overrides');
+  form.querySelector('button[type="button"]').click();
+  check(requests.length===2&&!el('workspace').querySelector('dialog[open]'),'cancel must not submit');
+  one.click();form=el('workspace').querySelector('dialog[open] form');
+  form.requestSubmit();
+  await until(()=>requests.length===3&&!form.isConnected);
+  check(requests[2].requestType==='npc.portrait.regenerate-direction'&&requests[2].payload.target.direction==='se'&&
+    !Object.hasOwn(requests[2].payload,'reference')&&JSON.stringify(requests[2].payload.portrait)===JSON.stringify(pin),'confirmation must submit exactly the pinned target');
+  requests.pop();
   list.querySelector('[aria-label="마음 가다듬기 선택"]').click();
   list.querySelector('.category-roster-delete button').click();
   check(!sent.length,'delete submitted before confirmation');

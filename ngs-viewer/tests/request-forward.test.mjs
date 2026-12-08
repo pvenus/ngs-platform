@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 const accepted={status:'queued',queueId:'ngs.space.e4913818-1123-46c4-a6ee-eedb416b96c6'};
 test('one immediate forward: rejection or missing reply never retries or reports acceptance',async()=>{
  const command={requestType:'test',payload:{}};
- for(const [upstream,status] of [[{status:202,receipt:accepted},202],[{status:403},403],[{status:202},502],[null,502]]){
+ for(const [upstream,status] of [[{status:202,receipt:accepted},202],[{status:403},403],[{status:410},410],[{status:202},502],[null,502]]){
   let attempts=0;
   const pending=forwardViewerRequest(command,async sent=>{
    attempts++;assert.equal(sent,command);

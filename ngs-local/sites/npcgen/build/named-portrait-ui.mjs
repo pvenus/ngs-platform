@@ -33,7 +33,7 @@ export function namedPortraitAction(data,owner,submit,intakes){
   let pending=false;
   const controls=()=>{
    name.disabled=requirements.disabled=pending||intake.waitingConfirmation||intake.accepted;
-   send.disabled=pending||intake.accepted;
+   send.disabled=pending||intake.accepted;cancel.disabled=pending;
    send.textContent=intake.waitingConfirmation?'접수 다시 확인':'생성 요청';
   };
   close=()=>{if(dialog!==modal)return;dialog=null;modal.close();modal.remove();if(!pending&&!intake.waitingConfirmation)intakes.delete(npcId);};
@@ -75,7 +75,7 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   const modal=dialog=el('dialog'),title=el('h3','6방향 포트레이트 생성');
   modal.className='npc-one-stop-dialog';modal.setAttribute('aria-label',title.textContent);
   const form=el('form');form.className='one-stop-intake';
-  const help=el('p','선택한 포트레이트마다 방향 원본 8장을 생성하고, 기존 중앙 원본을 더해 9장씩 ¼ 축소와 픽셀 후처리를 진행해요. 중앙 원본은 바꾸지 않아요. 결과를 확인한 뒤 애니메이션을 요청하세요.');
+  const help=el('p','선택한 포트레이트마다 6방향 원본을 생성하고 축소·픽셀·스프라이트 시트용 후처리를 진행해요. 중앙 원본은 바꾸지 않아요. 결과를 확인한 뒤 애니메이션을 요청하세요.');
   help.className='meta';
   const choices=el('fieldset');choices.append(el('legend','기준 포트레이트'));
   const intake=intakes.get(npcId)??createNpcOneStopIntake(submit,{requestType:eightType});
@@ -112,52 +112,46 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
  return {button:trigger,close:()=>close()};
 }
 
-export function directionRepairAction(data,owner,submit,intakes,signal){
+export function directionRepairAction(data,owner,submit,intakes,signal,{onAccepted}={}){
  const make=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
  const labels={n:'위',ne:'오른쪽 위',se:'오른쪽 아래',s:'아래',sw:'왼쪽 아래',nw:'왼쪽 위'};
- const reverse={n:'s',ne:'sw',se:'nw',s:'n',sw:'ne',nw:'se'};
  let close=()=>{};
  signal?.addEventListener('abort',()=>close(),{once:true});
  const pin=(source,direction)=>data.portraits.find(p=>p.expansion&&p.posePreset===source&&p.direction===direction&&p.referenceType==='portrait')?.sha256;
- return {close:()=>close(),forTile(pose,direction){
+ return {close:()=>close(),forTile(pose,direction,beforeOpen){
   if(!labels[direction])return null;
   const sourceId=pose.startsWith('named-')?pose:'standard-'+pose;
-  const group=data.portraitExpansionStates?.find(x=>x.sourceId===sourceId&&x.complete);
+  const group=data.portraitExpansionStates?.find(x=>x.sourceId===sourceId&&x.complete&&x.repairable);
   const targetSha=pin(pose,direction);
   if(!group||!targetSha)return null;
   const btn=make('button','↻'),title=labels[direction]+' 포트레이트 재생성';
   btn.type='button';btn.className='catalog-roster-icon';btn.title=title;
   btn.setAttribute('aria-label',title);btn.setAttribute('aria-haspopup','dialog');
   btn.addEventListener('click',()=>{
-   close();
+   beforeOpen?.();close();
    const key=[data.npc.id,sourceId,direction,targetSha].join(':');
    const intake=intakes.get(key)??createNpcOneStopIntake(submit,{requestType:directionRepairType});
    intakes.set(key,intake);
-   const modal=make('dialog'),form=make('form'),pick=make('select'),prompt=make('textarea'),
-    note=make('p'),refLabel=make('label','참고 방향'),intentLabel=make('label','수정 요청 사항');
-   const send=make('button','정식 재생성 요청'),cancel=make('button','닫기');
+   const modal=make('dialog'),form=make('form'),note=make('p');
+   const send=make('button','확인'),cancel=make('button','취소');
+   send.type='submit';send.className='one-stop-submit';cancel.type='button';
    modal.className='npc-one-stop-dialog';form.className='one-stop-intake';
-   modal.setAttribute('aria-label',title);note.setAttribute('role','status');prompt.maxLength=1000;prompt.required=true;prompt.rows=5;
-   for(const [d,label] of Object.entries(labels))if(d!==direction&&pin(pose,d)){const opt=make('option',label);opt.value=d;pick.append(opt);}
-   if(Array.from(pick.options).some(o=>o.value===reverse[direction]))pick.value=reverse[direction];
-   send.type='submit';send.className='npc-one-stop-submit';cancel.type='button';
+   modal.setAttribute('aria-label',title);note.setAttribute('role','status');
    let pending=false;
-   function state(){pick.disabled=prompt.disabled=pending||intake.waitingConfirmation||intake.accepted;send.disabled=pending||intake.accepted;
-    send.textContent=intake.waitingConfirmation?'접수 다시 확인':'정식 재생성 요청';}
-   close=()=>{if(!modal.isConnected)return;modal.close();modal.remove();if(!pending&&!intake.waitingConfirmation)intakes.delete(key);};
-   cancel.addEventListener('click',close);modal.addEventListener('cancel',e=>{e.preventDefault();close();});
-   refLabel.append(pick);intentLabel.append(prompt);
-   form.append(refLabel,intentLabel,make('p','선택한 한 방향만 바뀝니다. 원본, 1/4 축소, 픽셀판이 모두 준비된 뒤 교체돼요.'),send,cancel,note);
+   function state(){send.disabled=pending||intake.accepted;cancel.disabled=pending;
+    send.textContent=intake.waitingConfirmation?'접수 다시 확인':'확인';}
+   close=()=>{if(!modal.isConnected)return;modal.close();modal.remove();if(!pending&&!intake.waitingConfirmation)intakes.delete(key);if(btn.isConnected)btn.focus();};
+   cancel.addEventListener('click',close);modal.addEventListener('cancel',e=>{e.preventDefault();if(!pending)close();});
+   form.append(make('p','같은 기준 포트레이트로 '+labels[direction]+' 방향만 다시 생성해요. 6방향 생성과 같은 후처리까지 끝나면 이 방향만 교체돼요.'),send,cancel,note);
    modal.append(make('h3',title),form);owner.append(modal);modal.showModal();state();
    form.addEventListener('submit',async e=>{
     e.preventDefault();if(pending||intake.accepted)return;
     const {sourceId,sourceSha256,officialRequestId}=group;
     const payload={schemaVersion:directionRepairSchema,projectId:'binari',npcId:data.npc.id,
-      portrait:{sourceId,sourceSha256,officialRequestId},target:{direction,sha256:targetSha},
-      reference:{direction:pick.value,sha256:pin(pose,pick.value)},requirements:prompt.value.trim().replace(/\s+/gu,' ')};
-    if(!intake.waitingConfirmation)try{validateDirectionRepair(payload);}catch{note.textContent='참고 방향과 수정 요청을 입력해 주세요.';return;}
+      portrait:{sourceId,sourceSha256,officialRequestId},target:{direction,sha256:targetSha}};
+    if(!intake.waitingConfirmation)try{validateDirectionRepair(payload);}catch{note.textContent='기준 포트레이트나 방향 결과를 다시 확인해 주세요.';return;}
     pending=true;state();
-    try{const receipt=await intake.send(()=>payload);if(receipt)note.textContent='한 방향 재생성 요청을 접수했어요.';}
+    try{const receipt=await intake.send(()=>payload);if(receipt){close();onAccepted?.(receipt);}}
     catch(error){note.textContent=error.definitive?'요청을 접수하지 못했어요.':'접수 응답을 확인하지 못했어요. 같은 접수를 다시 확인해 주세요.';}
     finally{pending=false;if(modal.isConnected)state();else if(!intake.waitingConfirmation)intakes.delete(key);}
    });

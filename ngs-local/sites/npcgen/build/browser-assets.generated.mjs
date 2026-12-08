@@ -251,8 +251,8 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/motion-preset-convert-2d.mjs",
-  "motion-preset-convert-2d.mjs",
+  "/motion-preset-generate.mjs",
+  "motion-preset-generate.mjs",
   "text/javascript; charset=utf-8"
  ],
  [

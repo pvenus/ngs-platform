@@ -1,3 +1,4 @@
+import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
 import {validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
 import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
@@ -38,7 +39,7 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
-const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate','motion-preset.convert-2d']);
+const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -57,7 +58,7 @@ const definitive=new Map([
  ['NGS_NPC_ANIMATION_SCALE_RETIRED',410],['NGS_NPC_ANIMATION_GENERATE_VERSION_RETIRED',410],['NGS_FILE_DELETE_PAYLOAD_INVALID',400],['NGS_NPC_ANIMATION_GENERATE_PAYLOAD_INVALID',400],
  ['NGS_NPC_PLANNING_ADD_PAYLOAD_INVALID',400],['NGS_NPC_PLANNING_UPDATE_PAYLOAD_INVALID',400],
  ['NGS_AUDIO_GENERATE_PAYLOAD_INVALID',400],['NGS_AUDIO_EFFECT_PAYLOAD_INVALID',400],['NGS_AUDIO_TTS_PAYLOAD_INVALID',400],['NGS_AUDIO_TTS_UNAVAILABLE',503],['NGS_AUDIO_DELETE_PAYLOAD_INVALID',400],
- ['NGS_MOTION_PRESET_CONVERT_2D_PAYLOAD_INVALID',400],['NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID',400],
+ ['NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400],['NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID',400],
  ['NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID',400],['NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID',400],
  ['OFFICIAL_REQUEST_IDEMPOTENCY_CONFLICT',409],['OFFICIAL_REQUEST_NPC_ALREADY_REGISTERED',409],
  ['OFFICIAL_REQUEST_CONCEPT_CATEGORY_ALREADY_REGISTERED',409],['OFFICIAL_AUDIO_DELETE_TARGET_NOT_COMPLETED',404],
@@ -77,7 +78,7 @@ function verifyReceipt(r,idempotencyKey,source){
 const validCursor=v=>typeof v==='string'&&/^q1\.[1-9][0-9]{0,15}$/.test(v)&&!/[\r\n]/.test(v)&&Number.isSafeInteger(Number(v.slice(3)));
 function parseBatch(batch,previous,source){
  if(!exact(batch,['requests'])&&!exact(batch,['requests','nextCursor'])||!Array.isArray(batch.requests)||
-  batch.requests.length>limit||Object.hasOwn(batch,'nextCursor')!==(batch.requests.length===limit))
+  batch.requests.length>limit||batch.requests.length===limit&&!Object.hasOwn(batch,'nextCursor')||!batch.requests.length&&Object.hasOwn(batch,'nextCursor'))
   throw invalid();
  if(Object.hasOwn(batch,'nextCursor')&&(!validCursor(batch.nextCursor)||
   previous&&Number(batch.nextCursor.slice(3))<=Number(previous.slice(3))))throw invalid();
@@ -137,7 +138,8 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
     result.rejected++;continue;
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
-      row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>90*1024||
+      row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:90*1024)||
+      (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
       (row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload))||
       (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
       (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||

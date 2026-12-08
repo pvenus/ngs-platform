@@ -29,8 +29,28 @@ export function sharePdsCompareSlot(pds,limit=1){
  return {...pds,compare:(...args)=>slot(()=>pds.compare(...args))};
 }
 
+// Canonical PDS compares only direct files for these independently published
+// item scopes. A hosted replica may still contain read-only nested version
+// records from earlier publications. They are not hashes to compare or paths
+// to remove, and need not be rewritten on the receiver.
+const canonicalDirectItem=folder=>typeof folder==='string'&&folder.split('/').length===3&&
+ nestedCatalogScope(folder)&&['cinematics/background-layer-sets/','cinematics/assembly-props/'].some(root=>folder.startsWith(root));
+export function createCanonicalPdsSyncClient({call}){
+ const pds=createFolderMcpClient({call});
+ return {...pds,compare:async(scope,files,options={})=>{
+  const folder=options.folder;
+  if(!canonicalDirectItem(folder))return pds.compare(scope,files,options);
+  const inside=path=>typeof path==='string'&&path.startsWith(folder+'/');
+  const nested=path=>inside(path)&&path.slice(folder.length+1).includes('/');
+  const result=await pds.compare(scope,files.filter(row=>!nested(row?.path)),options);
+  const conform=row=>inside(row?.path)&&!nested(row.path);
+  if(!Array.isArray(result?.groups)||result.groups.some(group=>!Array.isArray(group?.files)||group.files.some(row=>!conform(row)))||
+     result.deleted!==undefined&&(!Array.isArray(result.deleted)||result.deleted.some(row=>!conform(row))))throw invalid();
+  return result;
+ }};
+}
 function senderPds(pdsUrl,signal){
- return createFolderMcpClient({call:sharePdsChunkSlots(loopbackJsonMCP(pdsUrl,{
+ return createCanonicalPdsSyncClient({call:sharePdsChunkSlots(loopbackJsonMCP(pdsUrl,{
   clientName:'pds-canonical-reader',signal,decodeToolError(name,result){
    if(name!=='npc_folders_compare'||result?.content?.length!==1||result.content[0]?.type!=='text')return null;
    const text=result.content[0]?.text;
