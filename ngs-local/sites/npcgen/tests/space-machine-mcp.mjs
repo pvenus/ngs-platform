@@ -299,3 +299,19 @@ test('wire accepts progress controls but no obsolete batching or oversized non-f
  await assert.rejects(call('ngs_file_sync_plan',{syncId,totalFiles:1,payload:'x'.repeat(96*1024)}),/NGS_SPACE_MACHINE_MCP_DENIED/);
  assert.deepEqual(sends,['ngs_file_sync_plan','ngs_file_sync_file_failed']);
 });
+
+test('Space relay forwards a team background by trusted ticket only',async()=>{
+ const remote={...row('space'),requestType:'background.layer.workflow',payload:{schemaVersion:'ngs.background-layer-workflow.v1',
+  projectId:'binari',title:'Team entrance',scene:'폐가 입구',layers:[
+   {id:'far',role:'far',direction:'하늘'},{id:'near',role:'near',direction:'바닥'},{id:'middle',role:'middle',direction:'대문'}]}};
+ let submitted=0;
+ const pump=createSpaceRSQueueConsumer({
+  callNGS:async(name,args)=>name==='space_requests_pending'?{requests:[remote]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{
+   assert.equal(name,'request_submit_space');assert.deepEqual(args,{queueId:remote.queueId});submitted++;
+   return {...receipt('space',remote),registeredAt:123};
+  },
+ });
+ assert.equal((await pump.pollOnce()).acknowledged,1);
+ assert.equal(submitted,1);
+});

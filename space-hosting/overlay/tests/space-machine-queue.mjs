@@ -799,3 +799,21 @@ test('authorized team request admission matches current Local portrait, I2V and 
  for(const [i,row] of bad.entries())
   assert.equal((await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-bad-'+i})).status,400);
 });
+
+test('team background generation shares Space and Viewer admission without broadening access',async t=>{
+ const db=store(t);
+ const browser=(grant,req)=>browserQueueResponse(req,{db,secret:token,replicaReads:true,workspaceReady:true,
+  authorize:async()=>true,authorizeWrite:async()=>true,mapAssemblyGrant:async()=>grant,
+  admitMapAssembly:async (_user,c)=>assert.equal(c.payload.projectId,'binari')});
+ const payload={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'Team entrance',scene:'폐가 입구',
+  layers:[{id:'far',role:'far',direction:'하늘'},{id:'near',role:'near',direction:'바닥'},{id:'middle',role:'middle',direction:'대문'}]};
+ const team={projectId:'binari',role:'viewer'},none={projectId:'other',role:'owner'},auth=headers('a');
+ const session=await (await browser(team,request('/__npcgen_session','GET',auth))).json();
+ const write=(grant,requestType,p)=>browser(grant,request('/api/requests','POST',
+  {...auth,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,'X-NPCGen-Frontend-Context':session.contextId},
+  {requestType,idempotencyKey:'team-bg-a',payload:p}));
+ assert.equal((await write(none,'background.layer.workflow',payload)).status,403);
+ assert.equal((await write(team,'background.layer.workflow',{...payload,projectId:'other'})).status,400);
+ assert.equal((await write(team,'background.layer.image',payload)).status,400);
+ assert.equal((await write(team,'background.layer.workflow',payload)).status,202);
+});

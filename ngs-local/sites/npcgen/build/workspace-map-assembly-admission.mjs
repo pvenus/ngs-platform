@@ -1,3 +1,4 @@
+import {backgroundLayerTypes,validBackgroundLayerCommand} from './background-layer-request-contract.mjs';
 import {mapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart} from './map-start-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
@@ -12,6 +13,7 @@ import {assemblyTypes,validAssemblyRequest,assemblyReachable} from './assembly-c
 import {fileDeleteType,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
 
 export function mapAssemblyAction(type,payload){
+ if(backgroundLayerTypes.includes(type))return 'mapEnabled';
  if(type===titleType)return 'fileUpdateEnabled';
  if(type===fileUpdateType)return 'fileUpdateEnabled';
  if(mapTypes.includes(type))return 'mapEnabled';
@@ -26,6 +28,7 @@ export function mapAssemblyAction(type,payload){
 }
 
 export function validWorkspaceMapAssemblyCommand(type,payload){
+ if(backgroundLayerTypes.includes(type))return validBackgroundLayerCommand(type,payload);
  if(type===titleType)return validTitleGenerate(payload);
  if(type===fileUpdateType)return validFileUpdate(payload);
  if(mapTypes.includes(type))return validMapRequest(payload,type);
@@ -41,6 +44,8 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  need(validWorkspaceMapAssemblyCommand(type,p),400,type===titleType?'NGS_TITLE_GENERATE_PAYLOAD_INVALID':type===fileUpdateType?'NGS_FILE_UPDATE_PAYLOAD_INVALID':
   storyTypes.includes(type)?'NGS_STORY_PAYLOAD_INVALID':actorTypes.includes(type)?'NGS_ACTOR_PAYLOAD_INVALID':mapTypes.includes(type)?'NGS_MAP_PAYLOAD_INVALID':assemblyTypes.includes(type)?'NGS_ASSEMBLY_PAYLOAD_INVALID':'NGS_FILE_DELETE_PAYLOAD_INVALID');
  need(p.schemaVersion!=='ngs.assembly-generate.v4'||puzzleProofReady===true,503,'PUZZLE_CSHARP_NOT_READY');
+ // The Request Service and planner verify any pinned source through canonical PDS.
+ if(backgroundLayerTypes.includes(type))return;
  // Deletes are bound to an exact protected root, directory, revision and
  // producing request. Filex validates the current head under its write lock;
  // using the hosted replica as authority would reject a valid retry after sync.

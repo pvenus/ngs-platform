@@ -824,8 +824,8 @@ async function loadWorkspace(search){
   if(session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
-   const filter=id=>id!=='background-layers'&&id!=='assembly-props'&&projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
-    (id!=='maps'||session.mapReadEnabled===true)&&(id!=='assembly'||session.assemblyReadEnabled===true)&&
+   const filter=id=>id!=='assembly-props'&&projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
+    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(id!=='assembly'||session.assemblyReadEnabled===true)&&
     (id!=='production'||session.requestWritable===true);
    renderNav(filter);
    if(!filter(tab)){
@@ -874,8 +874,9 @@ async function loadWorkspace(search){
   if(tab==='background-layers'){
    const {mountBackgroundLayerWorkspace}=await import('./background-layer-workspace-ui.mjs');
    if(signal.aborted)return;
-   const deleteItem=submit?row=>submitFolderDelete(submit,backgroundLayerFolderDeletePayload(row)):undefined;
-   await mountBackgroundLayerWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,panel:search.get('layerTab'),navigate:next,signal,deleteItem});
+   const layerSubmit=!hosted||session.mapEnabled===true?submit:undefined;
+   const deleteItem=!hosted&&layerSubmit?row=>submitFolderDelete(layerSubmit,backgroundLayerFolderDeletePayload(row)):undefined;
+   await mountBackgroundLayerWorkspace({items,detail,tools:listToolbar,request,submit:layerSubmit,hostedGeneration:hosted&&session.mapEnabled===true,projectId,item,panel:search.get('layerTab'),navigate:next,signal,deleteItem});
    if(!signal.aborted)note('');
    return;
   }

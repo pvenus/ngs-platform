@@ -277,7 +277,7 @@ function openDetailReplace(owner,{projectId,set,group,submit,signal,notice}){
     field('추가 요청 사항 (선택)',input));}
  });
 }
-export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,deleteItem}){
+export async function mountBackgroundLayerWorkspace({items,detail,tools,request,submit,projectId,item,panel,navigate,signal,deleteItem,hostedGeneration=false}){
  panel=layerPanels.some(([id])=>id===panel)?panel:'image';
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
@@ -496,7 +496,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     const value=await request(listUrl),next=rowsOf(value);
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
-    rows=next;ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true;replaceReady=value.replaceEnabled===true;regenerateReady=value.regenerateEnabled===true;deleteReady=value.deleteEnabled===true;
+    rows=next;ready=hostedGeneration||value.createEnabled===true;splitReady=hostedGeneration||value.detailSplitEnabled===true;replaceReady=hostedGeneration||value.replaceEnabled===true;regenerateReady=hostedGeneration||value.regenerateEnabled===true;deleteReady=value.deleteEnabled===true;
     notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;

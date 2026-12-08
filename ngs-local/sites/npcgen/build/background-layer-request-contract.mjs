@@ -126,3 +126,25 @@ export const adaptiveLayerType='background.layer.decompose', adaptiveLayerSchema
 export const validAdaptiveLayerRequest=v=>Boolean(v&&Object.keys(v).length===5&&
  v.schemaVersion===adaptiveLayerSchema&&v.projectId==='binari'&&text(v.title,105)&&text(v.scene,1400)&&
  (v.source===null||Boolean(validLayerPin(v.source))));
+
+// One typed background request contract for Local, Space and Viewer.
+export function validBackgroundLayerCommand(requestType,payload){
+ if(!backgroundLayerTypes.includes(requestType))return false;
+ if(!validLayerRequest(payload))return false;
+ if(isDetailSectionReplacement(payload))return requestType===backgroundLayerUpdateType;
+ const create=requestType===backgroundLayerCreateType;
+ if(payload.schemaVersion!==(create?backgroundLayerCreateSchema:backgroundLayerUpdateSchema))return false;
+ if(isGroundPropRequest(payload))return create;
+ const group=payload.depthGroup;
+ if(!group)return isStagedDepthRequest(payload)||payload.layers.length<=3||isFreshLayerPipeline(payload);
+ // The new pinned actions are creations and must never reach a revision route.
+ if(group===detailDepthGroup)return create&&payload.layers.length===7&&
+  payload.layers[2]?.id==='middle-path'&&payload.layers[3]?.id==='middle-background'&&payload.layers[4]?.id==='middle-props'&&
+  !Object.hasOwn(payload,'aspectRatio');
+ // These two create-only flows use the current shared request contract to
+ // validate the exact ordered IDs, including whole-ground variation slots
+ // and the independently rendered sky, scenery and atlas.
+ if(group===detailPropSheetGroup||group===regenerationGroup)return create&&!Object.hasOwn(payload,'aspectRatio');
+ if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
+ return Boolean(splitSpec(group)||payload.aspectRatio);
+}

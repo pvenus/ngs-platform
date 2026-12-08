@@ -24,7 +24,7 @@ test('all category bindings select the common roster and route to the background
  assert.ok(browserAssets.some(([path])=>path==='/background-layer-workspace-ui.mjs'));
  assert.match(workspace,/mountCatalogRosterLayout\(/);
  assert.match(workspace,/notice.textContent='배경 레이어 목록을 불러오지 못했어요/);
- assert.match(workspace,/ready=value.createEnabled===true;splitReady=value.detailSplitEnabled===true/);
+ assert.match(workspace,/ready=hostedGeneration\|\|value.createEnabled===true;splitReady=hostedGeneration\|\|value.detailSplitEnabled===true/);
  const rows=Array.from({length:30},(_,i)=>({id:String(i),title:i===29?'우물 뒤뜰':'폐가 '+i}));
  assert.equal(paginateCatalogRoster(rows,2).rows.length,5);
  assert.equal(paginateCatalogRoster(searchCatalogRoster(rows,'우물',['title']),1).rows[0].id,'29');
