@@ -47,6 +47,20 @@ export function validNpcSpriteFrameGeometry(value){
    value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4));
 }
 
+export const npcSpriteScaleTiers=Object.freeze([1,2,4,8]);
+export const npcSpriteScaleMediaLimit=17*1024*1024;
+export function validNpcSpriteScaleArtifact(value){
+ if(!plain(value)||value.columns!==4||value.rows!==4||value.frameCount!==16||
+    value.sourceWidth!==1024||value.sourceHeight!==1024||
+    !Array.isArray(value.scaleLevels)||value.scaleLevels.length!==npcSpriteScaleTiers.length)return false;
+ const validFile=(file,limit)=>plain(file)&&matches(file.sha256,hash)&&
+   Number.isSafeInteger(file.bytes)&&file.bytes>=24&&file.bytes<=limit;
+ return value.scaleLevels.every((level,k)=>plain(level)&&level.scale===npcSpriteScaleTiers[k]&&
+   level.width===256*level.scale&&level.height===256*level.scale&&
+   validFile(level.preview,8*1024*1024)&&Array.isArray(level.frames)&&level.frames.length===16&&
+   level.frames.every(f=>validFile(f,npcSpriteScaleMediaLimit)));
+}
+
 export function validNpcSpriteArtifact(value,mediaLimit=5*1024*1024){
  if(plain(value)&&Array.isArray(value.frames))return validNpcSpriteFrameGeometry(value)&&value.frames.length===value.frameCount&&value.frames.every(f=>
   plain(f)&&matches(f.sha256,hash)&&Number.isSafeInteger(f.bytes)&&f.bytes>=24&&f.bytes<=mediaLimit&&
@@ -67,7 +81,9 @@ export function validNpcSpriteResult(row,{npc,key,direction,mediaLimit}){
  const payload=Object.fromEntries((Object.hasOwn(row,'v2vItemId')?v2vFields:fields).map(field=>[field,row[field]]));payload.schemaVersion=npcSpriteSchema;
  if(Object.hasOwn(row,'v2vItemId'))
   return validNpcSpriteRequest(payload)&&row.reference.stage==='original'&&Array.isArray(row.variants)&&row.variants.length===1&&row.variants[0]==='quarter'&&
-   Object.keys(row.artifacts).length===1&&row.artifacts.quarter?.upscaleFactor===4&&validNpcSpriteArtifact(row.artifacts.quarter,mediaLimit);
+   Object.keys(row.artifacts).length===1&&(Object.hasOwn(row.artifacts.quarter??{},'scaleLevels')?
+    validNpcSpriteScaleArtifact(row.artifacts.quarter):
+    row.artifacts.quarter?.upscaleFactor===4&&validNpcSpriteArtifact(row.artifacts.quarter,mediaLimit));
  return validNpcSpriteRequest(payload)&&Object.keys(row.artifacts).length===row.variants.length&&row.variants.every(variant=>
   Object.hasOwn(row.artifacts,variant)&&validNpcSpriteArtifact(row.artifacts[variant],mediaLimit));
 }
