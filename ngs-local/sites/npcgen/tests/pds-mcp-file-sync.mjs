@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {test} from 'node:test';
 import {createFolderMcpClient} from '../build/folder-mcp-client.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
-import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass} from '../build/pds-mcp-file-sync.mjs';
+import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient} from '../build/pds-mcp-file-sync.mjs';
 
 const id='ngs.sync.6f56d34f-62ca-42a7-a173-14700d922865',scope='binari',MiB=1024*1024;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -480,4 +480,42 @@ test('Space keeps the prior background catalog if the canonical catalog advances
  assert.deepEqual(deferred,['PDS_BACKGROUND_CATALOG_ADVANCED']);
  await pass(false);
  assert.deepEqual(writes,['b'.repeat(64)]);
+});
+
+test('source compare ignores hosted nested history in direct-only published item scopes without sending tombstones for it',async()=>{
+ const roots=['cinematics/background-layer-sets/background.layers.','cinematics/assembly-props/prop.assembly.'];
+ for(const root of roots){
+  const folder=root+'a'.repeat(64);
+  const active={path:folder+'/source.json',sha256:sha('source')};
+  const stale={path:folder+'/placement.json',sha256:sha('old placement')};
+  const version={path:folder+'/versions/request.official.'+'b'.repeat(64)+'/source.json',sha256:sha('old source')};
+  const removed=[],compared=[];
+  const pds=createCanonicalPdsSyncClient({call:async(name,args)=>{
+   assert.equal(name,'npc_folders_compare');
+   assert.deepEqual(args,{scope,folder,files:compared.length?[stale]:[active,stale],includeDeleted:true});
+   compared.push(args.files);
+   return {scope,groups:[],deleted:[stale]};
+  }});
+  const result=await pushSpaceProjectFiles({scope,folder,pds,upload:()=>assert.fail(),ngs:async(name,args)=>{
+   if(name==='ngs_file_sync_begin')return receipt(scope,[active,stale,version]);
+   if(name==='ngs_file_sync_remove'){removed.push(args.path);return {removed:true};}
+   if(name==='ngs_file_sync_finish')return {ok:true,written:0};
+   assert.equal(name,'ngs_file_sync_plan');
+   assert.equal(args.totalFiles,0);
+   return {ok:true};
+  }});
+  assert.deepEqual(result,{ok:true,written:0,failed:0});
+  assert.deepEqual(removed,[stale.path]);
+  assert.equal(compared.length,2);
+
+  const bad=createCanonicalPdsSyncClient({call:async()=>({scope,groups:[],deleted:[version]})});
+  await assert.rejects(bad.compare(scope,[active,version],{folder,includeDeleted:true}),/PDS_NGS_FILE_SYNC_INVALID/);
+ }
+ const recursive='cinematics/backgrounds/'+'a'.repeat(64);
+ const nested={path:recursive+'/versions/old.json',sha256:sha('existing')};
+ const untouched=createCanonicalPdsSyncClient({call:async(_name,args)=>{
+  assert.deepEqual(args.files,[nested]);
+  return {scope,groups:[],deleted:[]};
+ }});
+ await untouched.compare(scope,[nested],{folder:recursive,includeDeleted:true});
 });
