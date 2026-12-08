@@ -315,3 +315,28 @@ test('Space relay forwards a team background by trusted ticket only',async()=>{
  assert.equal((await pump.pollOnce()).acknowledged,1);
  assert.equal(submitted,1);
 });
+
+test('exact authenticated folder inventory uses host response size, not an application ceiling',async()=>{
+ const folders=Array.from({length:1200},(_,i)=>'cinematics/background-layer-sets/background.layers.'+
+  i.toString(16).padStart(64,'0')).concat('cinematics/background-layer-sets/meta');
+ const value={scope:'binari',catalogScopes:3,actorScopes:true,folders};
+ const args={scope:'binari',catalogScopes:3,actorScopes:true};
+ const userInput=hosted((name,input)=>{
+  assert.equal(name,'ngs_file_sync_folders');
+  assert.deepEqual(input,args);
+  return value;
+ });
+ const send=async(url,request)=>{
+  const j=await (await userInput(url,request)).json();
+  j.result.content=[{type:'text',text:' '.repeat(16*1024*1024)+JSON.stringify(value)}];
+  const body=JSON.stringify(j);
+  assert.ok(Buffer.byteLength(body)>16*1024*1024);
+  return new Response(body,{headers:{'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body))}});
+ };
+ const call=createSpaceFileSyncDestination({token:key,platformToken:platform,send});
+ assert.deepEqual(await call('ngs_file_sync_folders',args),value);
+ await assert.rejects(call('ngs_file_sync_folders',args,{limit:128*1024}),/UNAVAILABLE/);
+ const unrelated=createSpaceMachineMcp({token:key,platformToken:platform,send:hosted(()=>({value:'x'.repeat(132*1024)}))});
+ await assert.rejects(unrelated('space_requests_pending',{}),/UNAVAILABLE/);
+ await assert.rejects(unrelated('space_requests_pending',{}, {limit:null}),/MCP_DENIED/);
+});
