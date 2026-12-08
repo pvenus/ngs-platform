@@ -20,7 +20,7 @@ export async function spaceWorkspaceReadResponse(request,replica,{authorize,npcR
    openProject:id=>openSpaceWorkspaceProject(replica,id),
    authorize:async (id,resource)=>{
     const selected=route==='prop'||route==='cinematic'||route==='ui'||route==='title'?resource:
-     route==='map'||route==='background'||route==='actor'||route==='story'?'cinematics':route==='assembly'?'assembly':
+     ['map','map-start','background','background-layers','actor','story'].includes(route)?'cinematics':route==='assembly'?'assembly':
      workspaceReadResource(route==='npc'?'npcs':url.searchParams.get('tab'));
     if(id!=='binari'||await authorize?.({userId,email},id,selected)!==true)
      throw failure('PROJECT_OR_RESOURCE_DENIED',403);

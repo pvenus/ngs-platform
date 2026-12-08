@@ -221,6 +221,21 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/map-layer-source.mjs",
+  "map-layer-source.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/map-start-contract.mjs",
+  "map-start-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/map-start-ui.mjs",
+  "map-start-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/map-warp.mjs",
   "map-warp.mjs",
   "text/javascript; charset=utf-8"
@@ -358,6 +373,11 @@ export const browserAssets = Object.freeze([
  [
   "/well-puzzle-demo.mjs",
   "well-puzzle-demo.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/workspace-read-storage.mjs",
+  "workspace-read-storage.mjs",
   "text/javascript; charset=utf-8"
  ]
 ].map(Object.freeze));

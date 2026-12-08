@@ -1,3 +1,4 @@
+import {mapStartRoot,mapStartRef,mapStartTarget,mapStartExpected,validMapStartContent} from './map-start-contract.mjs';
 import {backgroundPlacementRoot,backgroundPlacementBundleId,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {validCinematicTransitions} from "./assembly-contract.mjs";
 import {titleUpdateRoot,officialTitleId,validTitleMeta} from './title-contract.mjs';
@@ -25,6 +26,7 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 
 // Adapters own content validation. Never accept arbitrary filesystem paths or partial patches.
 const targets=Object.freeze({
+ [mapStartRoot]:{id:id=>id===mapStartTarget,content:validMapStartContent,ref:()=>mapStartRef},
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
   ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placement.json',
@@ -45,7 +47,7 @@ export function validFileUpdate(p){
  const t=p?.target,a=Object.hasOwn(targets,t?.root)?targets[t.root]:null;
  return mapFields(p,['schemaVersion','projectId','target','expected','content'])&&
   p.schemaVersion===fileUpdateSchema&&p.projectId==='binari'&&
-  mapFields(t,['root','path','kind'])&&t.kind===(t.root===spriteUpdateRoot?'spritesheet':'metadata')&&a?.id(t.path)===true&&pin(p.expected)&&a.content(p.content,t.path)&&
+  mapFields(t,['root','path','kind'])&&t.kind===(t.root===spriteUpdateRoot?'spritesheet':'metadata')&&a?.id(t.path)===true&&(t.root===mapStartRoot?mapStartExpected(p.expected):pin(p.expected))&&a.content(p.content,t.path)&&
   new TextEncoder().encode(mapCanonical(p)).length<=60*1024;
 }
 export function validateFileUpdate(p){

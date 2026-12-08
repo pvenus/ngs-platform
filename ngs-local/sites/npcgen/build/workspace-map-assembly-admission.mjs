@@ -1,3 +1,5 @@
+import {mapStartRoot,mapStartPath} from './map-start-contract.mjs';
+import {readMapLayer} from './map-layer-source.mjs';
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
@@ -44,6 +46,18 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  // using the hosted replica as authority would reject a valid retry after sync.
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
+ if(type===fileUpdateType&&p.target.root===mapStartRoot){
+  const {startMap}=await read(mapStartPath,query);
+  const rev=startMap?.revision??0,id=startMap?.officialRequestId??null;
+  need(rev===p.expected.revision&&id===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+  const previous=new Map(startMap?.content.layers.map(pin=>[pin.bundleId,pin])??[]);
+  for(const pin of p.content.layers){
+   const old=previous.get(pin.bundleId);
+   if(old?.placementRevision===pin.placementRevision&&old?.placementOfficialRequestId===pin.placementOfficialRequestId)continue;
+   need(await readMapLayer({read,projectId:p.projectId,bundleId:pin.bundleId,binding:pin}),409,'MAP_START_PLACEMENT_STALE');
+  }
+  return;
+ }
  if(type===fileUpdateType&&p.target.root===backgroundPlacementRoot){
   query.set('placementBundleId',p.target.path);
   const {set,placement}=await read('/api/background-layers',query);

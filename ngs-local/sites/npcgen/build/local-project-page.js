@@ -523,6 +523,7 @@ async function loadWorkspace(search){
  itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='background-layers'?'배경 레이어':tab==='assembly-props'?'조립 프랍':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
+ workspace.classList.toggle('map-start-workspace',tab==='maps'&&(!item||item==='start'));
  workspace.classList.toggle('npc-folder-workspace',['props','resources','background-layers','assembly-props','maps','production'].includes(tab));
  document.querySelector('#project-home').hidden=true;
  for(const id of ['#project-workspace','#workspace-identity','#workspace-tools'])document.querySelector(id).hidden=false;
@@ -841,9 +842,24 @@ async function loadWorkspace(search){
   // transfer differs. Hosted receives already-published versions from Mac.
   void request('/api/project-folders').then(data=>showHeader(data.projects?.find(row=>row.projectId===projectId))).catch(()=>{});
   if(tab==='maps'){
+   if(!item||item==='start'){
+    const {mountStartMap}=await import('./map-start-ui.mjs');
+    const tabLink=nodeOf('a','','시작 맵');tabLink.href=next({item:'start'});tabLink.setAttribute('aria-current','page');
+    const legacy=nodeOf('a','','게시된 기존 맵');legacy.href=next({item:'published'});
+    const nav=nodeOf('nav','npc-detail-tabs');nav.setAttribute('aria-label','맵 제작');nav.append(tabLink,legacy);
+    const panel=nodeOf('section','npc-tab-panel');
+    items.replaceChildren();detail.replaceChildren(nav,panel);
+    await mountStartMap({detail:panel,request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,signal});
+    if(!signal.aborted)note('');
+    return;
+   }
+   if(item==='published')item=null;
    const deleteItem=session.mapDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,mapFolderDeletePayload(row)):undefined;
    await mountMapWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem,enabled:session.mapEnabled===true,updateEnabled:session.fileUpdateEnabled===true});
-   if(!signal.aborted)note('');
+   if(!signal.aborted){
+    const link=nodeOf('a','','새 시작 맵');link.href=next({item:'start'});detail.prepend(link);
+    note('');
+   }
    return;
   }
   if(tab==='assembly-props'){

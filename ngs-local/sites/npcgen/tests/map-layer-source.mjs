@@ -98,3 +98,41 @@ test('publishing a map stages the hashes actually in its placement, deduped, not
  await assert.rejects(retainMapLayerAssets({snapshot,binding:pin,readPng:async()=>corrupted,retainPng:writer}),/MAP_LAYER_ASSET_MISMATCH/);
  assert.deepEqual(staged,[sha256]);
 });
+
+test('formal start metadata admits only current pins, keeps existing snapshots, rejects duplicate and detached starts',async()=>{
+ const {mapStartTarget,mapStartRoot,mapStartPath,mapStartSchema,validMapStartContent}=await import('../build/map-start-contract.mjs');
+ const {validFileUpdate}=await import('../build/file-update-envelope.mjs');
+ const {admitWorkspaceMapAssembly}=await import('../build/workspace-map-assembly-admission.mjs');
+ const {mapStartRead}=await import('../build/map-start-read.mjs');
+ const {captureMapLayerSnapshot}=await import('../build/map-layer-source.mjs');
+ const content={layers:[pin],start:{bundleId:set.id,x:467,y:712}};
+ const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:mapStartRoot,path:mapStartTarget,kind:'metadata'},
+                expected:{revision:0,officialRequestId:null},content};
+ assert.ok(validFileUpdate(payload));
+ assert.ok(!validMapStartContent({...content,layers:[pin,pin]}));
+ assert.ok(!validMapStartContent({...content,start:{...content.start,bundleId:bundle('d')}}));
+ assert.ok(!validMapStartContent({...content,start:null}));
+ const calls=[],command={requestType:'file.update',payload};
+ let head=null;
+ const read=async(path,q)=>{
+  calls.push(path);
+  if(path===mapStartPath)return {startMap:head};
+  assert.equal(q.get('placementBundleId'),set.id);
+  return {set,placement};
+ };
+ await admitWorkspaceMapAssembly({command,read});
+ assert.deepEqual(calls.splice(0),[mapStartPath,'/api/background-layers']);
+ head={schemaVersion:mapStartSchema,projectId:'binari',revision:1,officialRequestId:official('e'),content,
+  snapshots:{[set.id]:{...captureMapLayerSnapshot({set,placement,binding:pin}),title:'테스트'}}};
+ await assert.rejects(admitWorkspaceMapAssembly({command,read}),{status:409});
+ payload.expected={revision:1,officialRequestId:official('e')};
+ calls.length=0;
+ await admitWorkspaceMapAssembly({command,read});
+ assert.deepEqual(calls,[mapStartPath]);
+ const query=new URLSearchParams({projectId:'binari'}), openProject=async()=>({
+  readBytes:async path=>path==='cinematics/map-start/placement.json'?Buffer.from(JSON.stringify(head)):null,
+ });
+ assert.deepEqual((await mapStartRead({query,openProject,authorize:()=>{}})).json.startMap,head);
+ query.set('image','e'.repeat(64));
+ await assert.rejects(mapStartRead({query,openProject,authorize:()=>{}}),{status:404});
+});
