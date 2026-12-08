@@ -370,7 +370,7 @@ test('Local relay forwards a placement save with current perspective and rejects
   expected:{revision:9,officialRequestId:'request.official.'+'e'.repeat(64)},
   content:{canvas:{width:2560,height:1440},
    assets:backgroundPlacementIds.map((id,i)=>({id,sourceBundleId:bundle,sha256:String(i+1).repeat(64),x:0,y:0,scale:100,visible:true})),
-   actorPerspective:{start:{height:0,scale:100},end:{height:700,scale:50}}},
+   actorPerspective:{start:{height:0,scale:100},end:{height:700,scale:50}},hillZones:{left:[{x:0,y:0,width:10,height:10}],right:[]}},
  }};
  const invalid={...structuredClone(row),queueId:makeQueue().queueId};
  invalid.idempotencyKey=invalid.queueId;

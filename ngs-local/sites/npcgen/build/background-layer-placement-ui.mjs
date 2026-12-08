@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,validateBackgroundActorPerspective,backgroundActorPerspectiveScale,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,createBackgroundPropOpacityTransition,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,validBackgroundHillZones,backgroundHillMotion,validateBackgroundActorPerspective,backgroundActorPerspectiveScale,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,createBackgroundPropOpacityTransition,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -37,11 +37,12 @@ export function backgroundPlacementDraft(pieces,prior){
   return {...a,...transform,visible:same?row.visible:true,placed:Boolean(same||!p.needsPlacement),...(same&&row.heightBand?{heightBand:{...row.heightBand}}:{})};
  });
 }
-export const backgroundPlacementResult=(draft,collisionOverrides,actorPerspective)=>{
+export const backgroundPlacementResult=(draft,collisionOverrides,actorPerspective,hillZones)=>{
  if(draft.some(p=>p.visible&&!p.placed))return null;
  const value={canvas:{width,height},assets:draft.map(({placed,...a})=>a),
   ...(collisionOverrides?.clearances.length||collisionOverrides?.extra.length?{collisionOverrides:structuredClone(collisionOverrides)}:{}),
-  ...(actorPerspective?{actorPerspective:structuredClone(actorPerspective)}:{})};
+  ...(actorPerspective?{actorPerspective:structuredClone(actorPerspective)}:{}),
+  ...(hillZones?{hillZones:structuredClone(hillZones)}:{})};
  return validateBackgroundPlacement(value)?value:null;
 };
 
@@ -123,10 +124,15 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  let pieces=[],draft=[],chosen=null,drag=null,busy=false,changed=false,pending=false;
  const masks=new Map(),interactions=new Map(),views=new Map(),keys=new Set();
  let foot=null,frame=0,lastTime=0,markStart=false;
+ let hillZones={left:[],right:[]},showHills=true;
  let mapAreas={clearances:[],extra:[]},drawKind=null,areaDrag=null,moveArea=null,selection=null,showMapAreas=true;
- const regionStyle={clearances:{label:'Clearance',stroke:'#80eeae',fill:'#80eeae32'},extra:{label:'Extra',stroke:'#ff9076',fill:'#ff907638'}};
+ const regionStyle={clearances:{label:'Clearance',stroke:'#80eeae'},extra:{label:'Extra',stroke:'#ff9076'},
+  left:{label:'왼쪽 언덕',stroke:'#53d8ff'},right:{label:'오른쪽 언덕',stroke:'#f09aff'}};
+ const areaGroup=kind=>mapAreas[kind]??hillZones[kind];
+ const isHill=kind=>kind==='left'||kind==='right';
  const areaBox=make('fieldset',null,'background-placement-coordinates');
  const areaList=make('ul',null,'background-placement-layer-list');
+ const hillBox=make('fieldset',null,'background-placement-coordinates'),hillList=make('ul',null,'background-placement-layer-list');
  const areaButtons={};
  for(const kind of Object.keys(regionStyle)){
   areaButtons[kind]=btn(regionStyle[kind].label+' 추가',()=>{
@@ -137,7 +143,9 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  }
  const areaToggle=btn('충돌 영역 표시',()=>{showMapAreas=!showMapAreas;refresh();},local);
  areaBox.append(make('legend','맵 전체 충돌 영역'),areaButtons.clearances,areaButtons.extra,areaToggle,areaList);
- toolbox.append(areaBox);
+ const hillToggle=btn('언덕 영역 표시',()=>{showHills=!showHills;refresh();},local);
+ hillBox.append(make('legend','언덕 애니메이션 구역'),areaButtons.left,areaButtons.right,hillToggle,hillList);
+ toolbox.append(areaBox,hillBox);
  let actorPerspective=null;
  const perspectiveBox=make('fieldset',null,'background-placement-coordinates');
  perspectiveBox.append(make('legend','캐릭터 원근'));
@@ -173,7 +181,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   perspectiveEnabled.disabled=locked;
   const valid=!actorPerspective||validateBackgroundActorPerspective(actorPerspective);
   perspectiveStatus.textContent=valid?'':'시작과 끝 높이는 서로 달라야 하고, 배율은 1–400%입니다.';
-  saveBtn.disabled=!!foot||busy||pending||!changed||!save||!complete()||!valid||!backgroundPlacementResult(draft,mapAreas,actorPerspective);
+  saveBtn.disabled=!!foot||busy||pending||!changed||!save||!complete()||!valid||!backgroundPlacementResult(draft,mapAreas,actorPerspective,hillZones);
   return valid;
  }
  function mapAreaCancel(){areaDrag=null;moveArea=null;}
@@ -280,11 +288,17 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    const dt=Math.min(32,t-lastTime)/1000;
    const x=Number(keys.has('ArrowRight')||keys.has('d'))-Number(keys.has('ArrowLeft')||keys.has('a'));
    const y=Number(keys.has('ArrowDown')||keys.has('s'))-Number(keys.has('ArrowUp')||keys.has('w'));
-   if(x||y){const d=240*dt/Math.hypot(x,y);foot=stepBackgroundPlayer(foot,x*d,y*d,blocked);}
+   if(x||y){
+    const hill=backgroundHillMotion(hillZones,foot,x,-y);
+    if(!hill?.blocked){const d=240*dt/Math.hypot(x,y);foot=stepBackgroundPlayer(foot,x*d,y*d,blocked);}
+    const headings={nw:'↖ 북서',se:'↘ 남동',ne:'↗ 북동',sw:'↙ 남서'};
+    status.textContent=hill?regionStyle[hill.side].label+' · '+(headings[hill.direction]??'이 방향은 이동하지 않음'):playNotice;
+   }else status.textContent=playNotice;
    if(x||y||opacityAnimating)draw(dt);
   }
   lastTime=t;frame=requestAnimationFrame(tick);
  }
+ const playNotice='방향키 또는 WASD로 이동 · 클릭으로 시작점 이동 · Esc로 테스트 종료';
  function togglePlay(){
   if(foot){stopPlay();return;}
   try{
@@ -305,7 +319,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   }
   if(!foot){status.textContent='시작 지점에 충돌이 있습니다. 프랍 배치를 확인해 주세요.';return;}
   markStart=false;drawKind=null;areaDrag=null;playBtn.textContent='플레이 종료';
-  status.textContent='방향키 또는 WASD로 이동 · 클릭으로 시작점 이동 · Esc로 테스트 종료';
+  status.textContent=playNotice;
   refresh();canvas.focus();frame=requestAnimationFrame(tick);
  }
  dialog.addEventListener('keydown',e=>{
@@ -378,12 +392,13 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    xInput.value=decimal(center.x);yInput.value=decimal(center.y);scaleInput.value=String(a.scale);
   }
   for(const [kind,b] of Object.entries(areaButtons)){
-   b.disabled=busy||!!foot||mapAreas[kind].length>=backgroundCollisionRegionLimit;
+   b.disabled=busy||!!foot||areaGroup(kind).length>=backgroundCollisionRegionLimit;
    b.setAttribute('aria-pressed',String(drawKind===kind));
   }
   areaToggle.setAttribute('aria-pressed',String(showMapAreas));
-  areaList.replaceChildren();
-  for(const [kind,list] of Object.entries(mapAreas))for(const [i,r] of list.entries()){
+  hillToggle.setAttribute('aria-pressed',String(showHills));
+  areaList.replaceChildren();hillList.replaceChildren();
+  for(const [kind,list] of Object.entries({...mapAreas,...hillZones}))for(const [i,r] of list.entries()){
    const row=make('li');
    const label=regionStyle[kind].label+' '+(i+1);
    const pick=btn(label,()=>{selection=selection===r?null:r;drawKind=null;markStart=false;refresh();},local);
@@ -396,6 +411,19 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    row.append(pick,remove);
    if(selection===r){
     const values=make('div',null,'background-placement-coordinates');
+    if(isHill(kind)){
+     const select=make('select');select.setAttribute('aria-label',label+' 유형');select.disabled=busy||!!foot;
+     for(const side of ['left','right']){
+      const option=make('option',regionStyle[side].label);option.value=side;
+      option.disabled=side!==kind&&hillZones[side].length>=backgroundCollisionRegionLimit;select.append(option);
+     }
+     select.value=kind;
+     select.addEventListener('change',()=>{
+      if(!isHill(select.value)||select.value===kind||hillZones[select.value].length>=backgroundCollisionRegionLimit)return;
+      list.splice(i,1);hillZones[select.value].push(r);changed=true;refresh();
+     },{signal:local});
+     values.append(select);
+    }
     for(const [key,caption,min,max,value] of [
      ['x','중심 X',-width/2,width/2,r.x+r.width/2-width/2],
      ['y','중심 Y',-height/2,height/2,r.y+r.height/2-height/2],
@@ -419,7 +447,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
     }
     row.append(values);
    }
-   areaList.append(row);
+   (isHill(kind)?hillList:areaList).append(row);
   }
   selectedName.textContent=a?labels[a.id]:'레이어';
   eye.disabled=!a||busy||!!foot;
@@ -482,6 +510,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    drawActualCollision();
    for(const [kind,list] of Object.entries(mapAreas))for(const area of list)paintArea(kind,area);
   }
+  if(!foot&&showHills)for(const [side,rows] of Object.entries(hillZones))for(const region of rows)paintArea(side,region);
   if(areaDrag)paintArea(areaDrag.kind,areaRect(areaDrag.from,areaDrag.to));
   if(!foot)drawPerspectiveGuides(ctx,actorPerspective);
 
@@ -512,7 +541,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   }
   const a=draft.find(p=>p.id===chosen),pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
   if(drawKind&&pt){
-   if(mapAreas[drawKind].length>=backgroundCollisionRegionLimit)return;
+   if(areaGroup(drawKind).length>=backgroundCollisionRegionLimit)return;
    areaDrag={id:e.pointerId,kind:drawKind,from:pt,to:pt};
    canvas.setPointerCapture(e.pointerId);draw();return;
   }
@@ -548,14 +577,14 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   const pt=backgroundPlacementPoint(canvas.getBoundingClientRect(),e.clientX,e.clientY);
   const r=areaRect(areaDrag.from,pt??areaDrag.to),kind=areaDrag.kind;
   areaDrag=null;
-  if(r.width>0&&r.height>0){mapAreas[kind].push(r);selection=r;changed=true;showMapAreas=true;drawKind=null;}
+  if(r.width>0&&r.height>0){areaGroup(kind).push(r);selection=r;changed=true;if(isHill(kind))showHills=true;else showMapAreas=true;drawKind=null;}
   refresh();
  },{signal:local});
  for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{
   drag=null;if(areaDrag||moveArea){mapAreaCancel();refresh();}
  },{signal:local});
  async function persist(){
-  const result=backgroundPlacementResult(draft,mapAreas,actorPerspective);
+  const result=backgroundPlacementResult(draft,mapAreas,actorPerspective,hillZones);
   if(!result||!complete()||!save||busy)return;
   busy=true;status.textContent='배치 메타 저장 요청을 접수하는 중…';refresh();
   try{
@@ -586,6 +615,8 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    const savedPerspective=set.placement?.content?.actorPerspective;
    if(validateBackgroundActorPerspective(savedPerspective))actorPerspective=structuredClone(savedPerspective);
    syncPerspective();
+   const savedHills=set.placement?.content?.hillZones;
+   if(validBackgroundHillZones(savedHills))hillZones=structuredClone(savedHills);
    const savedAreas=set.placement?.content?.collisionOverrides;
    if(validBackgroundCollisionOverrides(savedAreas))mapAreas=structuredClone(savedAreas);
    chosen=draft.find(s=>!s.placed)?.id??draft[0]?.id;

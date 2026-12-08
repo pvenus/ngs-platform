@@ -64,6 +64,9 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
     board.dispatchEvent(new PointerEvent(type,{pointerId:id,button:0,clientX:box.left+(x+offset)*box.width,clientY:box.top+y*box.height,bubbles:true}));
   }
   dragArea('Extra',11,0);dragArea('Clearance',12,.1);
+  dragArea('왼쪽 언덕',21,.19);dragArea('오른쪽 언덕',22,.28);
+  check(pick('왼쪽 언덕 1 삭제')&&pick('오른쪽 언덕 1 삭제'),'hill edits not shown');
+
   check(pick('Clearance 1 삭제')&&pick('Extra 1 삭제'),'added map areas are not visible');
   pick('Extra 1').click();
   const areaField=name=>document.querySelector('input[aria-label="Extra 1 '+name+'"]');
@@ -112,6 +115,7 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
     'centered transform not saved');
   check(writes[0].collisionOverrides.extra.length===1&&writes[0].collisionOverrides.extra[0].angle===35&&writes[0].collisionOverrides.extra[0].width===330&&writes[0].collisionOverrides.clearances.length===1,'map collision did not save');
   check(writes[0].actorPerspective.end.height===700&&writes[0].actorPerspective.end.scale===50,'guide inputs not in save');
+  check(writes[0].hillZones.left.length===1&&writes[0].hillZones.right.length===1,'hill edit was not saved');
   owners.abort();out.textContent='PASS';
  }catch(e){out.textContent=e.message;}
  </script>`;

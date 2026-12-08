@@ -311,3 +311,20 @@ test('actor perspective saves two independent height/scale pairs and changes sca
  }
  assert.ok(!Object.hasOwn(backgroundPlacementResult(placed),'actorPerspective'));
 });
+
+test('saved hills are separate from collision and mirror all eight headings by type',async()=>{
+ const {backgroundHillMotion,validBackgroundHillZones}=await import('../build/background-layer-placement-contract.mjs');
+ const hillZones={left:[{x:20,y:20,width:90,height:90}],right:[{x:200,y:20,width:90,height:90,angle:17}]};
+ const inside={x:65,y:65},mirror={x:245,y:65};
+ assert.equal(validBackgroundHillZones(hillZones),true);
+ assert.equal(validBackgroundHillZones({...hillZones,right:[{x:0,y:0,width:1,height:1,angle:181}]}),false);
+ const inputs=[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
+ const directions=point=>inputs.map(([x,y])=>backgroundHillMotion(hillZones,point,x,y)?.direction);
+ assert.deepEqual(directions(inside),['nw',null,'se','se','se',null,'nw','nw']);
+ assert.deepEqual(directions(mirror),['ne','ne','ne',null,'sw','sw','sw',null]);
+ assert.equal(backgroundHillMotion(hillZones,{x:400,y:65},1,1),null);
+ const saved=backgroundPlacementResult(placed,undefined,undefined,hillZones);
+ assert.equal(validFileUpdate({...payload,content:saved}),true);
+ assert.deepEqual(backgroundPlacementRenderPlan(set,{...head,content:saved}).hillZones,hillZones);
+ assert.equal(validFileUpdate({...payload,content:{...saved,hillZones:{...hillZones,right:[] , fake:[]}}}),false);
+});

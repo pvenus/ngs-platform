@@ -146,7 +146,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
     if(!validFileUpdate(row.payload)||
        (overrides!==undefined&&!validBackgroundCollisionOverrides(overrides))){
      // Editable placement fields (including actorPerspective) use the shared
-     // file-update contract. A local queue row is not an official receipt.
+     // file-update contract, including authored hill zones. The queue is not an official receipt.
      result.rejected++;continue;
     }
    }

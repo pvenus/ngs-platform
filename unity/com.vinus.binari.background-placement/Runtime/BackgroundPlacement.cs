@@ -59,6 +59,15 @@ namespace Vinus.Binari.BackgroundPlacement
             bytes = bytes, sortOrder = sortOrder, visible = visible, clip = rectangle
         };
     }
+    [Serializable] public sealed class PlacementActorEndpoint { public int height, scale; }
+    [Serializable] public sealed class PlacementActorPerspective
+    {
+        public PlacementActorEndpoint start, end;
+    }
+    [Serializable] public sealed class PlacementHillZones
+    {
+        public PlacementMapRegion[] left, right;
+    }
     [Serializable] public sealed class PlacementPlan
     {
         public string schemaVersion, bundleId, officialRequestId;
@@ -66,6 +75,8 @@ namespace Vinus.Binari.BackgroundPlacement
         public PlacementCanvas canvas;
         public PlacementLayer[] layers;
         [OptionalField] public PlacementCollisionOverrides collisionOverrides;
+        [OptionalField] public PlacementActorPerspective actorPerspective;
+        [OptionalField] public PlacementHillZones hillZones;
     }
 
     public static class BackgroundPlacement
@@ -90,6 +101,10 @@ namespace Vinus.Binari.BackgroundPlacement
                 plan.revision < 2 || plan.canvas == null || plan.canvas.width < 1 || plan.canvas.width > 4096 ||
                 plan.canvas.height < 1 || plan.canvas.height > 4096 || plan.layers == null || plan.layers.Length == 0 || plan.layers.Length > 64)
                 throw new InvalidDataException("Invalid or missing common NGS render plan.");
+            if (plan.actorPerspective != null && !ValidActorPerspective(plan))
+                throw new InvalidDataException("Invalid NGS actor perspective profile.");
+            if (plan.hillZones != null && (!ValidMapRegions(plan.hillZones.left, plan.canvas) || !ValidMapRegions(plan.hillZones.right, plan.canvas)))
+                throw new InvalidDataException("Invalid NGS hill zones.");
             var overrides = plan.collisionOverrides;
             if (overrides != null && (!ValidMapRegions(overrides.clearances, plan.canvas) || !ValidMapRegions(overrides.extra, plan.canvas)))
                 throw new InvalidDataException("Invalid map collision overrides.");
@@ -126,6 +141,63 @@ namespace Vinus.Binari.BackgroundPlacement
             }
             return plan;
         }
+        static bool ValidActorEndpoint(PlacementActorEndpoint endpoint, int canvasHeight) =>
+            endpoint != null && endpoint.height >= 0 && endpoint.height <= canvasHeight &&
+            endpoint.scale >= 1 && endpoint.scale <= 400;
+
+        static bool ValidActorPerspective(PlacementPlan plan)
+        {
+            var profile = plan?.actorPerspective;
+            return plan?.canvas != null && profile != null &&
+                ValidActorEndpoint(profile.start, plan.canvas.height) &&
+                ValidActorEndpoint(profile.end, plan.canvas.height) && profile.start.height != profile.end.height;
+        }
+
+        // footY is measured downward in the same canvas pixels as the draw plan.
+        public static float ActorScaleAtFootY(PlacementPlan plan, float footY)
+        {
+            if (!ValidActorPerspective(plan) || !Finite(footY)) return 1f;
+            var profile = plan.actorPerspective;
+            var height = plan.canvas.height - footY;
+            var t = Mathf.Clamp01((height - profile.start.height) / (profile.end.height - profile.start.height));
+            return Mathf.Lerp(profile.start.scale, profile.end.scale, t) / 100f;
+        }
+
+        public static string ApplyHillInput(PlacementPlan plan, Vector2 canvasFoot, ref Vector2 input)
+        {
+            var zones = plan?.hillZones;
+            if (zones == null || input.sqrMagnitude == 0f) return null;
+            if (Contains(zones.left)) return Decide(true, ref input);
+            if (Contains(zones.right)) return Decide(false, ref input);
+            return null;
+
+            bool Contains(PlacementMapRegion[] rows)
+            {
+                if (rows == null) return false;
+                foreach (var r in rows)
+                {
+                    if (r == null || r.width <= 0 || r.height <= 0) continue;
+                    var x = canvasFoot.x - r.x - r.width * .5f;
+                    var y = canvasFoot.y - r.y - r.height * .5f;
+                    var angle = r.angle * Mathf.Deg2Rad;
+                    var c = Mathf.Cos(angle);
+                    var s = Mathf.Sin(angle);
+                    if (Mathf.Abs(c*x+s*y) <= r.width * .5f && Mathf.Abs(-s*x+c*y) <= r.height * .5f) return true;
+                }
+                return false;
+            }
+            static string Decide(bool west, ref Vector2 movement)
+            {
+                if (movement.x * movement.y * (west ? 1 : -1) > 0f)
+                {
+                    movement = Vector2.zero;
+                    return null;
+                }
+                var uphill = movement.y > 0f || (movement.y == 0f && (west ? movement.x < 0f : movement.x > 0f));
+                return west ? (uphill ? "nw" : "se") : (uphill ? "ne" : "sw");
+            }
+        }
+
         static bool ValidMapRegions(PlacementMapRegion[] regions, PlacementCanvas c)
         {
             if (regions == null || regions.Length > 16) return false;
@@ -230,13 +302,7 @@ namespace Vinus.Binari.BackgroundPlacement
                 root.transform.SetParent(parent, false);
                 var overrides = plan.collisionOverrides;
                 var clearances = MapPolygons(plan.canvas, overrides?.clearances, pixelsPerUnit);
-                var extra = MapPolygons(plan.canvas, overrides?.extra, pixelsPerUnit);
-                if (extra.Length > 0)
-                {
-                    var mapExtra = new GameObject("Map Collision Extra");
-                    mapExtra.transform.SetParent(root.transform, false);
-                    mapExtra.AddComponent<BackgroundPropDepth>().Configure(null, 0f, 0f, Array.Empty<Rect>(), Array.Empty<Rect>(), clearances, extra);
-                }
+                InstallMapExtras(root.transform, plan, pixelsPerUnit);
                 foreach (var l in plan.layers)
                 {
                     if (!l.visible) continue;
@@ -311,6 +377,21 @@ namespace Vinus.Binari.BackgroundPlacement
             }
 
         }
+        /// <summary>Install the data-authored extra areas, respecting the map's clearances.</summary>
+        public static GameObject InstallMapExtras(Transform root, PlacementPlan plan, float pixelsPerUnit = DefaultPixelsPerUnit)
+        {
+            if (root == null || plan?.canvas == null || !Finite(pixelsPerUnit) || pixelsPerUnit <= 0f)
+                throw new ArgumentException("Invalid extra collision placement.");
+            var overrides = plan.collisionOverrides;
+            var extras = MapPolygons(plan.canvas, overrides?.extra, pixelsPerUnit);
+            if (extras.Length == 0) return null;
+            var clearances = MapPolygons(plan.canvas, overrides?.clearances, pixelsPerUnit);
+            var extra = new GameObject("Map Collision Extra");
+            extra.transform.SetParent(root, false);
+            extra.AddComponent<BackgroundPropDepth>().Configure(null, 0f, 0f, Array.Empty<Rect>(), Array.Empty<Rect>(), clearances, extras);
+            return extra;
+        }
+
         /// <summary>Install a collision-only silhouette in placement-root coordinates, without affecting its renderer.</summary>
         public static BackgroundPropDepth InstallFullCollision(Transform root, PlacementCanvas canvas, PlacementLayer layer,
             float pixelsPerUnit = DefaultPixelsPerUnit, PlacementCollisionPolygon[] mapClearances = null)

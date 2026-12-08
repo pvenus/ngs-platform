@@ -23,6 +23,25 @@ export function validBackgroundCollisionOverrides(v){
    Object.values(r).every(Number.isSafeInteger)&&r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&
    r.x+r.width<=backgroundPlacementCanvas.width&&r.y+r.height<=backgroundPlacementCanvas.height));
 }
+export function validBackgroundHillZones(zones){
+ return exact(zones,['left','right'])&&validBackgroundCollisionOverrides({clearances:zones.left,extra:zones.right});
+}
+// Canvas position has Y downward. Input follows the game direction (north is Y positive).
+export function backgroundHillMotion(zones,foot,x,y){
+ if(!zones||!foot||(!x&&!y))return null;
+ for(const side of ['left','right']){
+  if(!zones[side]?.some(r=>{
+   const corners=backgroundCollisionRegionCorners(r);
+   return corners.every((a,i)=>sideOf(a,corners[(i+1)%4],foot)>=0);
+  }))continue;
+  const west=side==='left';
+  if(x*y*(west?1:-1)>0)return {side,direction:null,blocked:true};
+  const uphill=y>0||(y===0&&(west?x<0:x>0));
+  return {side,direction:west?(uphill?'nw':'se'):(uphill?'ne':'sw'),blocked:false};
+ }
+ return null;
+}
+const sideOf=(a,b,p)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
 export function backgroundCollisionRegionCorners(r){
  const a=(r.angle??0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),cx=r.x+r.width/2,cy=r.y+r.height/2;
  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{
@@ -89,9 +108,9 @@ export function backgroundActorPerspectiveScale(v,height){
  return (v.start.scale+(v.end.scale-v.start.scale)*t)/100;
 }
 export function validateBackgroundPlacement(v){
- const areas=v?.collisionOverrides!==undefined,perspective=v?.actorPerspective!==undefined;
- return exact(v,['canvas','assets',...(areas?['collisionOverrides']:[]),...(perspective?['actorPerspective']:[])])&&
-  (!areas||validBackgroundCollisionOverrides(v.collisionOverrides))&&(!perspective||validateBackgroundActorPerspective(v.actorPerspective))&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
+ const areas=v?.collisionOverrides!==undefined,perspective=v?.actorPerspective!==undefined,hills=v?.hillZones!==undefined;
+ return exact(v,['canvas','assets',...(areas?['collisionOverrides']:[]),...(perspective?['actorPerspective']:[]),...(hills?['hillZones']:[])])&&
+  (!areas||validBackgroundCollisionOverrides(v.collisionOverrides))&&(!perspective||validateBackgroundActorPerspective(v.actorPerspective))&&(!hills||validBackgroundHillZones(v.hillZones))&&exact(v.canvas,['width','height'])&&v.canvas.width===2560&&v.canvas.height===1440&&
   Array.isArray(v.assets)&&v.assets.length===backgroundPlacementIds.length&&
   v.assets.every((a,i)=>validAssetFields(a)&&a.id===backgroundPlacementIds[i]&&
    backgroundPlacementBundleId(a.sourceBundleId)&&pin(a.sha256)&&
@@ -171,6 +190,8 @@ export function backgroundPlacementRenderPlan(set,head){
  return {schemaVersion:backgroundPlacementRenderSchema,bundleId:set.id,revision:head.revision,
   officialRequestId:head.officialRequestId,canvas:{...backgroundPlacementCanvas},
   ...(head.content.collisionOverrides?{collisionOverrides:head.content.collisionOverrides}:{}),
+  ...(head.content.hillZones?{hillZones:structuredClone(head.content.hillZones)}:{}),
+  ...(head.content.actorPerspective?{actorPerspective:structuredClone(head.content.actorPerspective)}:{}),
   layers:rows.map((row,sortOrder)=>{
    const f=files[sortOrder],perspective=backgroundPropPerspective(row,f.width,f.height),parallax=backgroundFarParallax(row,f.width,f.height);
    return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
