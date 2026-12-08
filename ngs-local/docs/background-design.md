@@ -38,6 +38,16 @@
 않으며 비QHD v3 생성은 기존 경량 경로를 유지한다. 편집자는 끝 프레임과 첫 프레임의
 환경 상태가 맞는지 반드시 눈으로 확인한다.
 
+### 배경 레이어 정식 생성
+
+배경 레이어의 **+**는 Local·Space·Viewer 모두 새 원본을 먼저 만들고
+원경·통바닥·전체 프랍으로 분리합니다. 기존 배경은 선택 사항입니다.
+참조를 고르면 원본 해시와 참조 지점·시점을 기록하고, 미선택이면 참조 정보를 보내지 않습니다.
+이전에 게시된 원경·중경·근경 결과는 그대로 열 수 있지만 그 구성을 새 생성에서 선택할 수 없습니다.
+
+프로젝트 쓰기 권한이 있으면 게시된 세트의 **목록 편집**에서 삭제를 요청할 수 있습니다.
+삭제는 확인한 항목의 폴더와 리비전·정식 요청 ID로 제한합니다.
+
 ### Background replica consistency
 
 Local and Space object-backed background readers validate one committed storage version at a time. Missing files or mismatched metadata never promote a partial list. A previous complete catalog version and its pinned media remain readable while the workspace refreshes automatically. A complete deletion stays deleted, and generation admission always validates the current data.

@@ -123,9 +123,9 @@ test('approved browser broker binds opener source, fixed origin, nonce and reque
  assert.deepEqual(out,[]);
  hooks.click({isTrusted:false});assert.deepEqual(out,[]);
  hooks.click({isTrusted:true});
- assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce,workspaceProtocol:5}});
+ assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce,workspaceProtocol:6}});
  timer.tick();
- assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce,workspaceProtocol:5}});
+ assert.deepEqual(out.shift(),{origin:loop,message:{type:'ngs-viewer.ready.v1',nonce,workspaceProtocol:6}});
  for(const invalid of [{origin:space,source:peer,data},{origin:loop,source:{},data},{origin:loop,source:peer,data:{...data,nonce:'x'}}]){
   await hooks.message(invalid);
   assert.deepEqual(out,[]);

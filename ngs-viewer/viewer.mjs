@@ -129,13 +129,15 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
    if(browser&&path==='/__viewer/local-session'&&method==='GET'&&!url.search){
     if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
     return json(200,{backend:'space',state:'authenticated',readOnly:false,queueEnabled:true,
-     workspaceReady:true,requestWritable:false,csrfToken:'0'.repeat(64),contextId:'space.'+'0'.repeat(64)});
+     workspaceReady:true,requestWritable:false,
+     ...(snapshot.resources.includes('cinematics')?{mapReadEnabled:true}:{}),
+     csrfToken:'0'.repeat(64),contextId:'space.'+'0'.repeat(64)});
    }
    if(background&&path==='/__npcgen_session'&&method==='GET'&&!url.search){
     if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
     // Prefer the current response shape; older deployed Space accepts only {}.
     let r;
-    for(const workspaceProtocol of [5,4,3,2]){
+    for(const workspaceProtocol of [6,5,4,3,2]){
      try{r=(await codexClient.tool('ngs_viewer_request_session',{workspaceProtocol}))?.structuredContent;}catch{}
      if(r&&r.status!==400)break;
     }

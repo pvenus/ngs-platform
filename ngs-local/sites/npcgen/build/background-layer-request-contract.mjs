@@ -2,7 +2,6 @@ export const backgroundLayerCreateType='background.layer.workflow', backgroundLa
 export const backgroundLayerUpdateType='background.layer.update', backgroundLayerUpdateSchema='ngs.background-layer-update.v1';
 export const backgroundLayerTypes=Object.freeze([backgroundLayerCreateType,backgroundLayerUpdateType]);
 export const layerAspectRatios=Object.freeze(['2:1','3:1','4:1']);
-export const stagedDepthRoles=Object.freeze(['far','near','middle']);
 export const groundPropSlots=Object.freeze([
  {id:'far',role:'far',label:'원경'},
  {id:'whole-ground',role:'middle',label:'통바닥'},
@@ -42,15 +41,12 @@ export const splitSevenLayers=Object.freeze([...splitSixLayers.slice(0,2),Object
 export const sharedFarLayers=Object.freeze(splitSevenLayers.map(slot=>slot.id==='near-backdrop'?Object.freeze({...slot,source:'far'}):slot));
 export const visionGroup=group=>group==='vision-six'||group==='vision-seven';
 export const splitSpec=group=>group===detailPropSheetGroup?detailPropSheetSlots:group===regenerationGroup?regenerationLayers:group===detailDepthGroup?detailMiddleLayers:group===detailEightResultGroup?detailEightLayers:[splitSixGroup,legacyDetailDepthGroup,'vision-six'].includes(group)?splitSixLayers:group===sharedFarGroup?sharedFarLayers:[splitSevenGroup,'vision-seven'].includes(group)?splitSevenLayers:null;
-const legacyFreshLayerSlots=Object.freeze([...fixedLayerRoles.map(role=>Object.freeze({id:role,role,source:role})),...sharedFarLayers]);
-const propsFirstFreshLayerSlots=Object.freeze([...legacyFreshLayerSlots.slice(0,6),legacyFreshLayerSlots[7],legacyFreshLayerSlots[6],...legacyFreshLayerSlots.slice(8)]);
 const middleBackground=Object.freeze({id:'middle-background',role:'middle',label:'중경 자연 배경',source:'middle'});
 const detailMiddleLayers=Object.freeze([...splitSixLayers.slice(0,3),middleBackground,
  Object.freeze({...splitSixLayers[3],label:'중경 건축물'}),...splitSixLayers.slice(4)]);
 const detailEightLayers=Object.freeze([...detailMiddleLayers.slice(0,5),
  Object.freeze({id:'near-background',role:'near',source:'near',label:'근경 자연 배경'}),
  detailMiddleLayers[5],Object.freeze({...detailMiddleLayers[6],label:'근경 건축물'})]);
-export const freshLayerSlots=Object.freeze([...propsFirstFreshLayerSlots.slice(0,6),middleBackground,...propsFirstFreshLayerSlots.slice(6)]);
 export const freshFinalLayers=Object.freeze([...sharedFarLayers.slice(0,3),middleBackground,...sharedFarLayers.slice(3)]);
 const finalLayerLabels=Object.freeze({
  sky:'원경-원경 · 하늘',
@@ -63,9 +59,6 @@ const finalLayerLabels=Object.freeze({
  'near-props':'근경-프랍',
 });
 export const finalLayerLabel=id=>Object.hasOwn(finalLayerLabels,id)?finalLayerLabels[id]:null;
-export const isFreshLayerPipeline=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&([freshLayerSlots,propsFirstFreshLayerSlots,legacyFreshLayerSlots].some(spec=>hasOrderedLayerMembers(v.layers,spec))));
-export const isStagedDepthRequest=v=>Boolean(v&&!Object.hasOwn(v,'depthGroup')&&!Object.hasOwn(v,'reference')&&
- hasOrderedLayerMembers(v.layers,stagedDepthRoles.map(role=>({id:role,role}))));
 export const visionSourceGroup=row=>row?.depthGroup===splitSixGroup?'vision-six':[splitSevenGroup,sharedFarGroup].includes(row?.depthGroup)?'vision-seven':null;
 export const ownLayerPin=row=>row?.assets?.[0]?.role==='original'?{bundleId:row.id,officialRequestId:row.officialRequestId,sha256:row.assets[0].sha256}:null;
 export function hasOrderedLayerMembers(rows,spec){
@@ -87,6 +80,7 @@ export const validLayerPin=p=>p&&Object.keys(p).length===3&&id(p.bundleId)&&
 const schema=backgroundLayerCreateSchema,editSchema=backgroundLayerUpdateSchema;
 export const id=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v);
 export const text=(v,n)=>typeof v==='string'&&v===v.trim()&&v.isWellFormed()&&[...v].length>=1&&[...v].length<=n&&!/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(v);
+export const isSceneReferenceSource=row=>isSplitSixSource(row)||Boolean(groundPropPublishedSpec(row)&&validLayerPin(ownLayerPin(row)));
 export function validSceneReference(v){
  return v&&Object.keys(v).length===4&&text(v.viewpoint,650)&&
   validLayerPin({bundleId:v.bundleId,officialRequestId:v.officialRequestId,sha256:v.sha256});
@@ -102,17 +96,17 @@ export function validLayerRequest(v){
   'schemaVersion','projectId','title','scene','layers','targetId','expectedRevision'];
  if(grouped)keys.push('depthGroup','reference');
  if(isDetailSectionReplacement(v))keys.push('replaceSection');
- if(isGroundPropRequest(v)&&!Object.hasOwn(v,'sceneReference'))return false;
+ if(creating&&!grouped&&!isGroundPropRequest(v))return false;
  if(Object.hasOwn(v??{},'sceneReference')){
-  if(!creating||grouped||!(isStagedDepthRequest(v)||isGroundPropRequest(v))||!validSceneReference(v.sceneReference))return false;
+  if(!creating||grouped||!isGroundPropRequest(v)||!validSceneReference(v.sceneReference))return false;
   keys.push('sceneReference');
  }
  if(Object.hasOwn(v??{},'aspectRatio')){if(split||!grouped||!layerAspectRatios.includes(v.aspectRatio))return false;keys.push('aspectRatio');}
  if(!v||Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k))||v.projectId!=='binari'||
    (!creating&&(v.schemaVersion!==editSchema||!id(v.targetId)||!Number.isSafeInteger(v.expectedRevision)||v.expectedRevision<1))||
    !text(v.title,105)||!text(v.scene,1400)||!Array.isArray(v.layers)||grouped&&(!(['far','near'].includes(v.depthGroup)||split)||!validLayerPin(v.reference)||
-   v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length&&!(creating&&isFreshLayerPipeline(v)))return false;
- if(creating&&(isFreshLayerPipeline(v)||isStagedDepthRequest(v)||isGroundPropRequest(v)))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
+   v.layers.length<1||v.layers.length>(split?.length??6))||!grouped&&v.layers.length!==fixedLayerRoles.length)return false;
+ if(creating&&isGroundPropRequest(v))return v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(split)return (creating||isDetailSectionReplacement(v))&&hasOrderedLayerMembers(v.layers,split)&&v.layers.every(l=>Object.keys(l).length===3&&text(l.direction,650));
  if(grouped)return v.layers.every((l,i)=>l&&Object.keys(l).length===3&&
   l.id===v.depthGroup+'-0'+(i+1)&&l.role===groupedLayerRole(v.depthGroup,i)&&text(l.direction,650));
@@ -136,7 +130,7 @@ export function validBackgroundLayerCommand(requestType,payload){
  if(payload.schemaVersion!==(create?backgroundLayerCreateSchema:backgroundLayerUpdateSchema))return false;
  if(isGroundPropRequest(payload))return create;
  const group=payload.depthGroup;
- if(!group)return isStagedDepthRequest(payload)||payload.layers.length<=3||isFreshLayerPipeline(payload);
+ if(!group)return !create;
  // The new pinned actions are creations and must never reach a revision route.
  if(group===detailDepthGroup)return create&&payload.layers.length===7&&
   payload.layers[2]?.id==='middle-path'&&payload.layers[3]?.id==='middle-background'&&payload.layers[4]?.id==='middle-props'&&

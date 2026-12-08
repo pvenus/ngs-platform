@@ -15,7 +15,7 @@ export const spaceViewerMcpTools=[
  {name:'ngs_viewer_file_chunk',description:'Read a bounded file chunk from the granted Binari replica, pinned to SHA-256.',
   inputSchema:schema({path:{type:'string'},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},offset:{type:'integer',minimum:0},projectMeta:{const:true}},['path','sha256','offset']),
   annotations:{readOnlyHint:true,destructiveHint:false}},
- {name:'ngs_viewer_request_session',description:'Read enabled NGS request actions for the signed-in Binari team member.',inputSchema:schema({workspaceProtocol:{type:'integer',enum:[2,3,4,5]}}),annotations:{readOnlyHint:true}},
+ {name:'ngs_viewer_request_session',description:'Read enabled NGS request actions for the signed-in Binari team member.',inputSchema:schema({workspaceProtocol:{type:'integer',enum:[2,3,4,5,6]}}),annotations:{readOnlyHint:true}},
  {name:'ngs_viewer_request_status',description:'Read only this signed-in team member’s formal Space queue status.',
   inputSchema:schema({queueId:{type:'string'}}),annotations:{readOnlyHint:true}},
  {name:'ngs_viewer_request_submit',description:'Immediately submit a user-chosen formal NGS request to Space. Requires the same authenticated write grant and validation as the website.',
@@ -70,7 +70,7 @@ const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
   validManifest(Object.fromEntries(Object.entries(a).filter(([k])=>k!=='projectMeta')),true):validManifest(a)):
  name==='ngs_viewer_file_chunk'?keys(a,'offset,path,sha256')||keys(a,'offset,path,projectMeta,sha256')&&a.projectMeta===true:
  name==='ngs_viewer_request_submit'?keys(a,'command')&&record(a.command):
- name==='ngs_viewer_request_session'?keys(a,'')||keys(a,'workspaceProtocol')&&[2,3,4,5].includes(a.workspaceProtocol):
+ name==='ngs_viewer_request_session'?keys(a,'')||keys(a,'workspaceProtocol')&&[2,3,4,5,6].includes(a.workspaceProtocol):
  name==='ngs_viewer_request_status'?keys(a,'')||keys(a,'queueId')&&typeof a.queueId==='string'&&a.queueId.length<=90:keys(a,'');
 export async function spaceViewerMcpResponse(request,options){
  const url=new URL(request.url);
@@ -109,11 +109,12 @@ export async function spaceViewerMcpResponse(request,options){
   // Tokens used to connect the canonical internal route never cross MCP.
   if(p.name==='ngs_viewer_request_session'){
    delete data.csrfToken;delete data.contextId;
+   if(a.workspaceProtocol!==6)delete data.backgroundLayerDeleteEnabled;
    // v1 Viewer hosts an exact session decoder; retain its wire shape until it updates.
-   if(![3,4,5].includes(a.workspaceProtocol))delete data.puzzleCoreVersion;
-   if(a.workspaceProtocol!==5){{delete data.actorEnabled;delete data.storyEnabled;}delete data.storyEnabled;}
-   if(![4,5].includes(a.workspaceProtocol)){delete data.motionFolderDeleteEnabled;delete data.uiFolderDeleteEnabled;delete data.titleFolderDeleteEnabled;}
-   if(![2,3,4,5].includes(a.workspaceProtocol)){delete data.backgroundVisionEnabled;delete data.backgroundAnimationEnabled;delete data.audioFullLengthEnabled;delete data.cinematicDeleteEnabled;}
+   if(![3,4,5,6].includes(a.workspaceProtocol))delete data.puzzleCoreVersion;
+   if(![5,6].includes(a.workspaceProtocol)){delete data.actorEnabled;delete data.storyEnabled;}
+   if(![4,5,6].includes(a.workspaceProtocol)){delete data.motionFolderDeleteEnabled;delete data.uiFolderDeleteEnabled;delete data.titleFolderDeleteEnabled;}
+   if(![2,3,4,5,6].includes(a.workspaceProtocol)){delete data.backgroundVisionEnabled;delete data.backgroundAnimationEnabled;delete data.audioFullLengthEnabled;delete data.cinematicDeleteEnabled;}
   }
   return rpc(id,{status:result.status,data});
  }

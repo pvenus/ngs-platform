@@ -94,7 +94,7 @@ window.addEventListener('message',event=>{
  if(modern&&!popup&&event.source.opener!==window)return;
  if(event.data.type===types.response&&popup)pending.get(event.data.id)?.deliver(event.data);
  if(event.data.type!==types.ready||ready)return;
- bridgeWorkspaceProtocol=event.data.workspaceProtocol===5?5:4;
+ bridgeWorkspaceProtocol=[5,6].includes(event.data.workspaceProtocol)?event.data.workspaceProtocol:4;
  popup=event.source; ready=true; sync.disabled=false;clearTimeout(deadline);
  if(modern)sessionChanged();
  void refresh();

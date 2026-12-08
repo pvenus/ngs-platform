@@ -34,6 +34,8 @@ export const workspaceReadRegistry=Object.freeze({
  [actorPath]:'actor',
  [storyPath]:'story',
 });
+const cinematicsWorkspaceSections=new Set(['map','map-start','background','background-layers','actor','story']);
+export const isCinematicsWorkspaceSection=section=>cinematicsWorkspaceSections.has(section);
 const resourceGrants=Object.freeze({concept:'concept',npcs:'npcs','motion-presets':'npcs'});
 export function workspaceReadResource(view){
  return Object.hasOwn(resourceGrants,view)?resourceGrants[view]:null;

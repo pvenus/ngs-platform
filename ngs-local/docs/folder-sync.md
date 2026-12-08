@@ -37,6 +37,8 @@ atomically updated across the migration.
 Deploy compatible readers and the scoped PDS/receiver before enabling the
 sender. `NGS_FILE_SYNC_FOLDER_MODE=1` opts in Local, and the separate
 `NGS_SPACE_FILE_SYNC_FOLDER_MODE=1` opts in Space after its own rollout.
+Local and Space both discover published background layer set folders. Send each set
+before the shared background-layer catalog so both browsers see complete entries.
 Validate an unchanged second sweep transfers no bytes and a removed folder
 only clears its own verified replica copies. Deploy Space before promoting
 a Viewer with scoped manifest support; the prior Space response remains a

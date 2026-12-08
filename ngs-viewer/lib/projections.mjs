@@ -1,7 +1,7 @@
 // Share the exact Workspace and audio response schemas; data comes only from P2.
 import {openObjectWorkspaceProject} from '../../ngs-local/sites/npcgen/build/object-workspace-read-storage.mjs';
 import {openLocalWorkspaceProject} from '../../ngs-local/sites/npcgen/build/local-project-workspace.mjs';
-import {dispatchWorkspaceRead,workspaceReadResource,workspaceReadRoute} from '../../ngs-local/sites/npcgen/build/workspace-read-registry.mjs';
+import {dispatchWorkspaceRead,isCinematicsWorkspaceSection,workspaceReadResource,workspaceReadRoute} from '../../ngs-local/sites/npcgen/build/workspace-read-registry.mjs';
 import {cinematicVideoResponse} from '../../ngs-local/sites/npcgen/build/cinematic-workspace.mjs';
 import {audioFile,playlist,projectIcon,projectRow,soundConcepts} from '../../ngs-local/sites/npcgen/build/object-replica-view.mjs';
 import {audioIndexPath,readAudioIndexBytes,parseAudioCursor,audioCursor,audioPageSize,audioIndexResult,audioPathPriority} from '../../ngs-local/sites/npcgen/build/audio-result-index.mjs';
@@ -140,7 +140,7 @@ export async function localProjection({root,snapshot,url,method,range,openProjec
   const local=r2?openObjectWorkspaceProject(r2,'binari'):view(root,snapshot.files,openProject);
   const result=await dispatchWorkspaceRead({pathname:path,query:url.searchParams,openProject:id=>id==='binari'?local:null,
    authorize:(id,resource)=>project(id,(section==='ui'||section==='title')?'ui':section==='prop'||section==='cinematic'?resource:
-     section==='map'||section==='background'||section==='actor'||section==='story'?'cinematics':section==='assembly'?'assembly':
+     isCinematicsWorkspaceSection(section)?'cinematics':section==='assembly'?'assembly':
      workspaceReadResource(section==='npc'?'npcs':url.searchParams.get('tab')))});
   if(result.json)return Response.json(result.json);
   if(section==='cinematic'&&result.mime==='video/mp4'){

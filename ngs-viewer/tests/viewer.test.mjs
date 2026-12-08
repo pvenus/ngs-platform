@@ -110,7 +110,7 @@ test('Codex background mode syncs without a popup or browser, displays loss, and
  assert.deepEqual(calls,['ngs_viewer_manifest','ngs_viewer_file_chunk']);
  assert.equal((await get('/api/project-folders')).status,200);
  assert.equal((await (await get('/__npcgen_session')).json()).requestWritable,true);
- assert.deepEqual(sessionArgs,[{workspaceProtocol:5},{workspaceProtocol:4},{workspaceProtocol:3},{workspaceProtocol:2},{}]);
+ assert.deepEqual(sessionArgs,[{workspaceProtocol:6},{workspaceProtocol:5},{workspaceProtocol:4},{workspaceProtocol:3},{workspaceProtocol:2},{}]);
  const submit=()=>get('/api/requests',{method:'POST',headers:{Origin:config.port?'http://127.0.0.1:'+config.port:'',
   'Content-Type':'application/json','X-NPCGen-Csrf':'0'.repeat(64),'X-NPCGen-Frontend-Context':'space.'+'0'.repeat(64)},
   body:JSON.stringify({requestType:'test',payload:{}})});
@@ -233,4 +233,48 @@ test('an update reserves the next R2 folder boundary without interrupting the cu
   assert.equal((await write('sync/now',{})).status,409);
   assert.equal((await write('update/resume',{pauseId})).status,200);
  }finally{release();}
+});
+
+test('Viewer serves the verified background catalog and map start only with the cinematics scope',async t=>{
+ const bundleId='background.layers.'+'a'.repeat(64);
+ const layers=[{id:'far',role:'far',direction:'원경'},{id:'whole-ground',role:'middle',direction:'지면'},{id:'whole-props',role:'near',direction:'프랍'}];
+ const art=Buffer.alloc(80,1),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const assets=[{id:'original',role:'original'},...layers.map(({id,role})=>({id,role}))]
+  .map(a=>({...a,bytes:art.length,sha256:sha(art)}));
+ const set={id:bundleId,title:'폐가 입구',scene:'어두운 숲길',officialRequestId:'request.official.'+'b'.repeat(64),revision:1,publishedAt:1,layers,assets};
+ const source=Buffer.from(JSON.stringify(set));
+ const folder='cinematics/background-layer-sets';
+ const files=new Map([
+  [folder+'/meta/content.json',Buffer.from(JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[bundleId],
+   entries:{[bundleId]:{sha256:sha(source)}}}))],
+  [folder+'/'+bundleId+'/source.json',source],
+  [folder+'/'+bundleId+'/'+sha(art)+'.png',art],
+ ]);
+ const readObject=async key=>{
+  const data=files.get(key);
+  if(!data)return null;
+  return {size:data.length,customMetadata:{sha256:sha(data)},etag:sha(data),arrayBuffer:()=>new Response(data).arrayBuffer()};
+ };
+ const endpoint='/api/background-layers?projectId=binari';
+ for(const granted of [false,true]){
+  const resources=granted?['project','cinematics']:['project'];
+  const snapshot={version:1,resources,files:[...files].map(([path,bytes])=>({path,size:bytes.length,sha256:sha(bytes)}))};
+  const {get}=await fixture(t,{storage:{snapshots:{read:async()=>snapshot},replica:{atVersion:version=>{
+   assert.equal(version,1);return {head:readObject,get:readObject};
+  }}}});
+  const session=await (await get('/__viewer/local-session')).json();
+  assert.equal(session.mapReadEnabled,granted||undefined);
+  assert.equal(session.requestWritable,false);
+  const list=await get(endpoint);
+  const image=await get(endpoint+'&assetSha256='+sha(art));
+  const start=await get('/api/map-start?projectId=binari');
+  assert.deepEqual([list.status,image.status,start.status],Array(3).fill(granted?200:403));
+  if(granted){
+   assert.deepEqual((await list.json()).sets,[set]);
+   assert.deepEqual(Buffer.from(await image.arrayBuffer()),art);
+   assert.deepEqual(await start.json(),{startMap:null});
+  }else{
+   for(const res of [list,image,start])assert.deepEqual(await res.json(),{error:'PROJECT_OR_RESOURCE_DENIED'});
+  }
+ }
 });

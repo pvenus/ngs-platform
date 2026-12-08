@@ -3,7 +3,7 @@ import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
 import {mapCanonical} from './map-contract.mjs';
 import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,stagedDepthRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec} from './background-layer-request-contract.mjs';
 export {validLayerRequest} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
@@ -12,15 +12,11 @@ import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
 const roleLabel={far:'원경',middle:'중경',near:'근경',occluder:'가림'};
-const depthDefaults=Object.freeze({
- far:'산과 하늘만 배치합니다. 보이지 않거나 없다면 원본의 시점과 화풍에 맞춰 채웁니다.',
- near:'화면 하단 20%의 길과 그 주변에 발이 닿는 사물만 고릅니다. 사물 윗부분은 자르지 않습니다. 길이 없으면 원본 분위기에 맞춰 만듭니다.',
- middle:'원경과 근경을 제외한 장면입니다. 앞에 가려진 길까지 더 넓게 연결합니다.',
+const wholeDefaults=Object.freeze({
+ far:'원본의 하늘과 먼 풍경을 원래 분위기대로 분리합니다. 실내나 동굴에서는 하늘을 새로 만들지 않고 먼 벽과 천장을 사용합니다.',
+ 'whole-ground':'화면 전체의 땅을 한 장으로 분리합니다. 좌우 가장자리와 사물에 가려진 지면까지 자연스럽게 이어서 복원합니다.',
+ 'whole-props':'원본에 있는 건축물과 자연 프랍 등 배치된 사물을 원래 위치대로 한 장에 분리합니다. 바닥과 원경은 제외합니다.',
 });
-const wholeDefaults={
- 'whole-ground':'근경과 중경 전체의 땅을 한 장으로 분리합니다. 좌우 가장자리와 앞 사물로 가려진 땅까지 자연스럽게 이어서 복원합니다.',
- 'whole-props':'폐가 본채를 포함한 사물을 원래 위치대로 한 장에 분리합니다. 바닥이나 하늘은 제외합니다.',
-};
 const farSlots=new Set(['sky','distant-scenery','near-backdrop']);
 export function backgroundLayerFigureLabel(row,asset){
  const whole=groundPropPublishedSpec(row)?.find(x=>x.id===asset.id);if(whole)return whole.label;
@@ -53,24 +49,18 @@ const queue=(submit,requestType)=>{let last,key;return async payload=>{
 const normalizedNote=value=>value?.trim().replace(/\s+/gu,' ')??'';
 const titleWithSuffix=(title,suffix)=>[...title].slice(0,105-[...suffix].length).join('')+suffix;
 export function backgroundLayerRequestForm(owner,{projectId,submit,signal,notice,sources=[]}){
- let title,scene,source,viewpoint,mode,guide;
- const slots=()=>mode?.value==='ground-props'?groundPropSlots:stagedDepthRoles.map(role=>({id:role,role}));
- const pins=new Map(sources.filter(row=>isSplitSixSource(row)||groundPropPublishedSpec(row)&&ownLayerPin(row)).map(row=>[row.id,ownLayerPin(row)]));
+ let title,scene,source,viewpoint;
+ const pins=new Map(sources.filter(isSceneReferenceSource).map(row=>[row.id,ownLayerPin(row)]));
  const inputs={};
  return requestForm(owner,{caption:'배경 레이어 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:schema,projectId,title:title?.value?.trim()??'',scene:normalizedNote(scene?.value),
-   layers:slots().map(({id,role})=>({id,role,direction:normalizedNote(inputs[id]?.value)||wholeDefaults[id]||depthDefaults[id]})),
+   layers:groundPropSlots.map(({id,role})=>({id,role,direction:normalizedNote(inputs[id]?.value)||wholeDefaults[id]})),
    ...(source?.value?{sceneReference:{...pins.get(source.value),viewpoint:normalizedNote(viewpoint?.value)}}:{})}),
   body(form,changed,modalSignal){
    title=make('input');title.maxLength=105;title.required=true;
    scene=make('textarea');scene.maxLength=1400;scene.rows=4;scene.required=true;
-   mode=make('select');
-   for(const [value,label] of [['depth','기존 원경·근경·중경'],['ground-props','원경 유지 + 통바닥·전체 프랍 (참조 필수)']]){
-    const option=make('option',label);option.value=value;mode.append(option);
-   }
-   guide=make('p','','meta');
    source=make('select');
-   const empty=make('option','참조 없음 (동선의 첫 장면)');empty.value='';source.append(empty);
+   const empty=make('option','참조 없음');empty.value='';source.append(empty);
    for(const row of sources){
     if(!pins.has(row.id))continue;
     const option=make('option',row.title);option.value=row.id;source.append(option);
@@ -78,24 +68,15 @@ export function backgroundLayerRequestForm(owner,{projectId,submit,signal,notice
    viewpoint=make('textarea');viewpoint.rows=2;viewpoint.maxLength=650;
    viewpoint.placeholder='예: 대문 안으로 들어서서, 대문 위치에서 폐가를 바라본다.';
    const viewpointField=field('참조 지점과 바라보는 방향',viewpoint);
-   const containers={};
-   const toggle=()=>{
-    const whole=mode.value==='ground-props';
-    source.required=whole;viewpoint.required=Boolean(source.value);viewpoint.disabled=!source.value;viewpointField.hidden=!source.value;
-    guide.textContent=whole?'참조 배경에서 새 장면을 생성한 뒤, 그 새 원본에서 원경·통바닥·전체 프랍을 분리합니다.':'새 장면을 먼저 만든 뒤 원경 → 근경 → 중경을 생성합니다.';
-    const active=new Set(slots().map(x=>x.id));
-    for(const [id,el] of Object.entries(containers)){el.hidden=!active.has(id);inputs[id].disabled=!active.has(id);}
-   };
-   mode.addEventListener('change',()=>{toggle();changed();},{signal:modalSignal});
+   const toggle=()=>{viewpoint.required=Boolean(source.value);viewpoint.disabled=!source.value;viewpointField.hidden=!source.value;};
    source.addEventListener('change',()=>{toggle();changed();},{signal:modalSignal});toggle();
    scene.placeholder='이번 화면의 길 방향, 배치, 카메라 구도와 의도를 적어 주세요.';
-   form.append(guide,field('이름',title),field('분리 방식',mode),
+   form.append(make('p','새 원본에서 원경·통바닥·전체 프랍을 분리합니다.','meta'),field('이름',title),
     field('이어지는 배경 레이어 (선택)',source),viewpointField,field('장면 요청 사항',scene));
-   for(const [id,label] of [...stagedDepthRoles.map(role=>[role,roleLabel[role]]),...groundPropSlots.slice(1).map(x=>[x.id,x.label])]){
-    const input=make('textarea');input.rows=2;input.maxLength=650;input.placeholder=wholeDefaults[id]??depthDefaults[id];
-    inputs[id]=input;containers[id]=field(label+' 요청 사항',input);form.append(containers[id]);
+   for(const {id,label} of groundPropSlots){
+    const input=make('textarea');input.rows=2;input.maxLength=650;input.placeholder=wholeDefaults[id];
+    inputs[id]=input;form.append(field(label+' 요청 사항',input));
    }
-   toggle();
   }});
 }
 const detailedDirections={
@@ -496,11 +477,11 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     const value=await request(listUrl),next=rowsOf(value);
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
-    rows=next;ready=hostedGeneration||value.createEnabled===true;splitReady=hostedGeneration||value.detailSplitEnabled===true;replaceReady=hostedGeneration||value.replaceEnabled===true;regenerateReady=hostedGeneration||value.regenerateEnabled===true;deleteReady=value.deleteEnabled===true;
+    rows=next;ready=hostedGeneration||value.createEnabled===true;splitReady=hostedGeneration||value.detailSplitEnabled===true;replaceReady=hostedGeneration||value.replaceEnabled===true;regenerateReady=hostedGeneration||value.regenerateEnabled===true;deleteReady=Boolean(deleteItem)&&(hostedGeneration||value.deleteEnabled===true);
     notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;
-    ready=splitReady=regenerateReady=deleteReady=false;
+    ready=hostedGeneration;splitReady=replaceReady=regenerateReady=deleteReady=false;
     notice.textContent='배경 레이어 목록을 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.';
    }finally{
     if(!signal.aborted){add.disabled=!ready;renderRows(restore);renderDetail();remember();}

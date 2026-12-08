@@ -102,15 +102,29 @@ export function createFolderRefreshCoordinator({folderParallelism=3}={}){
 function relativeMatches(path,base){
  return path===base||path.startsWith(base+'/');
 }
+const layerCatalogFolder='cinematics/background-layer-sets/meta';
+const layerCatalogPath=layerCatalogFolder+'/content.json';
+const layerCatalogEntry=value=>value?.groups?.flatMap(row=>row.files).find(row=>row.path===layerCatalogPath);
+
 const folderBase=base=>typeof base==='string'&&base!==''&&validFolderPath(base)&&base.split('/').length<=62;
 
 // Entry point shared by folder-targeted jobs and the periodic walk. Omit base to
 // sweep A-Z, or supply exactly one project-relative folder to limit the walk.
 export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pushProjectFiles,signal,sleep=pause,onError=()=>{},onProgress,
- coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,backgroundLayerScopes=false,propAssemblyScopes=false,mapStartScopes=false,...options}){
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),retry=true,parallelFolders=false,backgroundLayerScopes=false,pinBackgroundCatalog=false,propAssemblyScopes=false,mapStartScopes=false,...options}){
  if(base!==undefined&&!folderBase(base)||!Array.isArray(dependencies)||dependencies.some(d=>!folderBase(d)))throw invalid();
  const attempt=(job,folder)=>retry?retryRemaining(job,{scope,folder,onError,sleep,signal}):job();
  let projectMeta='not-in-plan';
+ // Capture the catalog before discovering folders. If canonical publishing
+ // advances it during a pass, preserve the last usable hosted catalog.
+ const pinCatalog=base===undefined&&backgroundLayerScopes&&pinBackgroundCatalog;
+ const pinnedCatalog=pinCatalog?await attempt(async()=>layerCatalogEntry(await pds.compare(scope,[],{folder:layerCatalogFolder}))?.sha256??null,layerCatalogFolder):null;
+ const catalogPds={...pds,compare:async(...args)=>{
+  const result=await pds.compare(...args),change=layerCatalogEntry(result);
+  if((change&&change.sha256!==pinnedCatalog)||result.deleted?.some(row=>row.path===layerCatalogPath))
+   throw Error('PDS_BACKGROUND_CATALOG_ADVANCED');
+  return result;
+ }};
  const discover=async()=>{
   const queryDestination=async()=>{
    try{return await ngs('ngs_file_sync_folders',{scope,catalogScopes:3,actorScopes:true});}
@@ -167,7 +181,14 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
  const one=async folder=>{
   if(signal?.aborted)return;
   const report=await attempt(async()=>coordinator.run(scope,folder,async()=>{
-   const result=await push({scope,folder,pds,ngs,signal,...options});
+   let result;
+   try{result=await push({scope,folder,pds:pinCatalog&&folder===layerCatalogFolder?catalogPds:pds,ngs,signal,...options});}
+   catch(error){
+    if(pinCatalog&&folder===layerCatalogFolder&&error?.message==='PDS_BACKGROUND_CATALOG_ADVANCED'){
+     onError(scope,error,folder);return {written:0,deferred:true};
+    }
+    throw error;
+   }
    if(result.failed){
     written+=result.written;
     throw Error('PDS_NGS_FILE_SYNC_FOLDER_PARTIAL');
@@ -175,7 +196,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    return result;
   }),folder);
   written+=report?.written??0;
-  if(report)completedFolders++;
+  if(report&&!report.deferred)completedFolders++;
  };
  const totalFolders=folders?.length??0;
  let domain,through=0,domainInitial=0,timer;
@@ -215,7 +236,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
 export async function watchPdsMcpFileSync({
  projects,pdsUrl=DEFAULT_PROJECT_FOLDER_MCP_URL,ngsUrl,
  now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onProgress,onFileError,push=pushProjectFiles,folderMode=false,
- coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,propAssemblyScopes=false,mapStartScopes=false,
+ coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,pinBackgroundCatalog=false,propAssemblyScopes=false,mapStartScopes=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal}),
  upload=ngsUrl?createLoopbackFileUpload(ngsUrl,{signal}):undefined,
@@ -247,7 +268,7 @@ export async function watchPdsMcpFileSync({
     if(!discovered.has(scope))continue;
     const opts={scope,pds,ngs,upload,signal,fileSlot,parallelism,onFileError};
     try{
-     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,onProgress,coordinator,parallelFolders,backgroundLayerScopes,propAssemblyScopes,mapStartScopes}):await push(opts);
+     const result=folderMode?await syncFolderPass({...opts,push,sleep,onError,onProgress,coordinator,parallelFolders,backgroundLayerScopes,pinBackgroundCatalog,propAssemblyScopes,mapStartScopes}):await push(opts);
      if(!signal?.aborted)onResult(scope,result);
     }
     catch(error){if(!signal?.aborted)onError(scope,error);}
@@ -292,7 +313,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    const config={...spaceMachineConfiguration(),signal};
    const ngs=createSpaceFileSyncDestination(config),upload=createSpaceFileSyncUpload(config);
    space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:pushSpaceProjectFiles,
-    folderMode:process.env.NGS_SPACE_FILE_SYNC_FOLDER_MODE==='1',parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
+    folderMode:process.env.NGS_SPACE_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,pinBackgroundCatalog:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
   }catch{reportFileLoop('space').onError(null,Error('NGS_SPACE_MACHINE_CONFIGURATION_REQUIRED'));}
  }
  try{
