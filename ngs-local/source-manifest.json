@@ -174,7 +174,7 @@
     "sites/npcgen/build/well-assembly-ui.mjs": "d19a84ee1276a2cfd51ef90abf8c881a81e63c80e93c1fd4610610fb01b8913a",
     "sites/npcgen/build/well-puzzle-demo.mjs": "7d876ba3d71fac90b99167cfe01885d81795ef51ca9d4c32d2e98e4b88e7befa",
     "sites/npcgen/build/workspace-map-assembly-admission.mjs": "a18c0ea3d85b9cbdacfdfcf05135d8a73a25fb0b7e67f564d62dd995860a6610",
-    "sites/npcgen/build/workspace-read-registry.mjs": "3627f47691e9a773552546fe9eba8bc9a9c6e583216b8a204d3ea7a29059a771",
+    "sites/npcgen/build/workspace-read-registry.mjs": "0350c1acb456a4d8adfbf32370ae564550ec30ba79b4b8900ea557b79ba3ae00",
     "sites/npcgen/build/workspace-read-storage.mjs": "3939889d63eb5b912fe61cd4c719cb5770a1477c9dfd22842eea5d121ef2c9fd",
     "sites/npcgen/build/workspace-release-capabilities.mjs": "de3907b0a259573fe278c4202721aba825e8bb835927b0675cbad47192fd315f",
     "sites/npcgen/tests/actor-catalog-delete.mjs": "0dc216dc53b8f7b9bbd60122686693794dcbe0779a9fd90aadf8fafb58e6958b",
