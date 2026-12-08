@@ -33,7 +33,7 @@ import {propTypes} from './prop-workspace-contract.mjs';
 // Relay v3 map decoration candidates and authored spirit puzzle metadata unchanged.
 import {mapTypes} from './map-contract.mjs';
 import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admission.mjs';
-import {backgroundPlacementRoot,validBackgroundCollisionOverrides} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementRoot,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
 const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
@@ -146,14 +146,10 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    // A first start-map save has no previous official request or revision.
    // Use the same typed file.update admission before handing it to RS.
    if(isStartMapSave&&!validFileUpdate(row.payload)){result.rejected++;continue;}
-   if(isPlacementSave){
-    const overrides=row.payload?.content?.collisionOverrides;
-    if(!validFileUpdate(row.payload)||
-       (overrides!==undefined&&!validBackgroundCollisionOverrides(overrides))){
-     // Editable placement fields (including actorPerspective) use the shared
-     // file-update contract, including authored hill zones. The queue is not an official receipt.
-     result.rejected++;continue;
-    }
+   // Check both envelope and authored placement at the independently installed relay.
+   // This covers optional prop collision angles before the request can enter RS.
+   if(isPlacementSave&&(!validateBackgroundPlacement(row.payload?.content)||!validFileUpdate(row.payload))){
+    result.rejected++;continue;
    }
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
       (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||

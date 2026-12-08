@@ -362,7 +362,7 @@ test('Local relay hands over the exact saved perspective graph in a formal file 
  assert.equal(forwarded,2);
 });
 
-test('Local relay forwards a placement save with current perspective and rejects invalid endpoints',async()=>{
+test('Local relay forwards a placement save with prop rotation and rejects malformed geometry',async()=>{
  const {backgroundPlacementRoot,backgroundPlacementIds}=await import('../build/background-layer-placement-contract.mjs');
  const bundle='background.layers.'+'a'.repeat(64);
  const row={...makeQueue(),requestType:'file.update',payload:{
@@ -372,15 +372,18 @@ test('Local relay forwards a placement save with current perspective and rejects
    assets:backgroundPlacementIds.map((id,i)=>({id,sourceBundleId:bundle,sha256:String(i+1).repeat(64),x:0,y:0,scale:100,visible:true})),
    actorPerspective:{start:{height:0,scale:100},end:{height:700,scale:50}},hillZones:{left:[{x:0,y:0,width:10,height:10}],right:[]}},
  }};
+ row.payload.content.assets[3].heightBand={start:7,end:33,left:2,right:51,angle:-22};
  const invalid={...structuredClone(row),queueId:makeQueue().queueId};
  invalid.idempotencyKey=invalid.queueId;
  invalid.payload.content.actorPerspective.end.height=0;
+ const badAngle={...structuredClone(row),queueId:makeQueue().queueId};
+ badAngle.idempotencyKey=badAngle.queueId;badAngle.payload.content.assets[3].heightBand.angle=181;
  const submits=[];
- const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[invalid,row]}:
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[invalid,badAngle,row]}:
   {queueId:args.queueId,status:'acknowledged'},callRS:async(name,args)=>{
   assert.equal(name,submit);submits.push(args.payload);return receipt(row);
  }});
- assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(await consumer.pollOnce(),{seen:3,acknowledged:1,unresolved:0,rejected:2,deferred:0});
  assert.deepEqual(submits,[row.payload]);
 });
 
