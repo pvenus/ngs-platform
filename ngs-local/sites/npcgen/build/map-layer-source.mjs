@@ -44,7 +44,7 @@ export function captureMapLayerSnapshot(projected){
  return structuredClone({
   binding,
   set:{id:set.id,depthGroup:set.depthGroup,revision:set.revision,officialRequestId:set.officialRequestId,
-   assets:files.map(({id,sha256,width,height,bytes})=>({id,sha256,width,height,bytes})),placementAssets:[]},
+   assets:files.map(({id,sha256,width,height,bytes,textureScale})=>({id,sha256,width,height,bytes,...(textureScale?{textureScale}:{})})),placementAssets:[]},
   placement,
  });
 }
@@ -64,7 +64,7 @@ export async function retainMapLayerAssets({snapshot,binding,readPng,retainPng})
  for(const layer of projection.plan.layers){
   const prior=retained.get(layer.sha256);
   if(prior){
-   if(prior.bytes!==layer.bytes||prior.imageWidth!==layer.imageWidth||prior.imageHeight!==layer.imageHeight)
+   if(prior.bytes!==layer.bytes||prior.imageWidth!==layer.imageWidth||prior.imageHeight!==layer.imageHeight||prior.textureScale!==layer.textureScale)
     throw Error('MAP_LAYER_ASSET_MISMATCH');
    continue;
   }
@@ -72,8 +72,8 @@ export async function retainMapLayerAssets({snapshot,binding,readPng,retainPng})
   if(!(png instanceof Uint8Array)||png.byteLength!==layer.bytes||await hashReplicaBytes(png)!==layer.sha256||
    png[0]!==137||png[1]!==80||png[2]!==78||png[3]!==71||png[4]!==13||png[5]!==10||png[6]!==26||png[7]!==10||
    png[12]!==73||png[13]!==72||png[14]!==68||png[15]!==82||
-   new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(16)!==layer.imageWidth||
-   new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(20)!==layer.imageHeight)
+   new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(16)!==layer.imageWidth*(layer.textureScale??1)||
+   new DataView(png.buffer,png.byteOffset,png.byteLength).getUint32(20)!==layer.imageHeight*(layer.textureScale??1))
     throw Error('MAP_LAYER_ASSET_MISMATCH');
   await retainPng(layer.sha256,png);
   retained.set(layer.sha256,layer);

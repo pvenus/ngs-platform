@@ -14,9 +14,11 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
  import {openBackgroundPlacementDialog} from '/background-layer-placement-ui.mjs';
  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=80;
  const ctx=canvas.getContext('2d');ctx.fillStyle='#36f';ctx.fillRect(2,3,60,70);
- const image=canvas.toDataURL(),ref='background.layers.'+'a'.repeat(64);
+ const image=canvas.toDataURL(),dense=document.createElement('canvas');dense.width=128;dense.height=160;
+ const denseCtx=dense.getContext('2d');denseCtx.imageSmoothingEnabled=false;denseCtx.drawImage(canvas,0,0,128,160);
+ const denseImage=dense.toDataURL(),ref='background.layers.'+'a'.repeat(64);
  const ids=['sky','distant-scenery','whole-ground','scene-props','left-foreground-props','right-foreground-props'];
- const files=ids.map((id,i)=>({id,sha256:String(i+1).repeat(64),width:64,height:80,bytes:200}));
+ const files=ids.map((id,i)=>({id,sha256:String(i+1).repeat(64),width:64,height:80,bytes:200,...(i===3?{textureScale:2}:{})}));
  const content={canvas:{width:2560,height:1440},assets:files.map((a,i)=>({id:a.id,sha256:a.sha256,
   sourceBundleId:ref,x:120+i*150,y:280,scale:100,visible:true}))};
  const owners=new AbortController();
@@ -27,7 +29,7 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
  const field=s=>[...document.querySelectorAll('label')].find(x=>x.textContent.trim()===s)?.querySelector('input');
  const check=(x,m)=>{if(!x)throw Error(m);};
  try{
-  openBackgroundPlacementDialog({set,assetUrl:()=>image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
+  openBackgroundPlacementDialog({set,assetUrl:sha=>sha===files[3].sha256?denseImage:image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
   for(let n=0;n<100&&!pick('집·언덕 등 주요 프랍');n++)await new Promise(r=>setTimeout(r,10));
   check(document.querySelectorAll('.background-placement-layer-list li img').length===6,'preview list missing');
   check(pick('닫기').closest('header')&&pick('배치 메타 저장').closest('header'),'header icons are missing');

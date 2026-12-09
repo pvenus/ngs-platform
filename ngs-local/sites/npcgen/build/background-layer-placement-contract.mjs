@@ -141,14 +141,34 @@ export function validBackgroundPlacementHead(head,set){
 // top-left origin; both renderers consume the same asset order and rectangles.
 export const backgroundPlacementRenderSchema='ngs.background-layer-render-plan.v1';
 const size=n=>Number.isSafeInteger(n)&&n>0&&n<=4096;
+export const backgroundPlacementPngLimit=16*1024*1024;
+export const backgroundPropTexturePngLimit=64*1024*1024;
+export function validBackgroundPlacementTexture(part){
+ if(!part||!size(part.width)||!size(part.height)||!Number.isSafeInteger(part.bytes)||part.bytes<57)return false;
+ if(!Object.hasOwn(part,'textureScale'))return part.bytes<=backgroundPlacementPngLimit;
+ return isBackgroundPlacementProp(part.id)&&part.textureScale===2&&
+  part.width<=backgroundPlacementCanvas.width&&part.height<=backgroundPlacementCanvas.height&&part.bytes<=backgroundPropTexturePngLimit;
+}
+// Alpha stays in placement coordinates, even when the rendering texture has
+// twice the sampling density. Using the maximum alpha retains fine coverage.
+export function backgroundPropLogicalAlpha(alpha,width,height,textureScale=1){
+ if(![1,2].includes(textureScale)||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
+  width<1||height<1||alpha?.length!==width*height*textureScale*textureScale)throw Error('BACKGROUND_PLACEMENT_ALPHA_MASK');
+ if(textureScale===1)return {width,height,alpha};
+ const logical=new Uint8Array(width*height),stride=width*2;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=y*2*stride+x*2;
+  logical[y*width+x]=Math.max(alpha[i],alpha[i+1],alpha[i+stride],alpha[i+stride+1]);
+ }
+ return {width,height,alpha:logical};
+}
 export function backgroundPlacementFiles(set){
  if(!backgroundPlacementBundleId(set?.id)||set.depthGroup!=='detail-prop-sheet'||
     !Array.isArray(set.assets)||!Array.isArray(set.placementAssets))return null;
  const files=new Map();
  for(const part of [...set.assets,...set.placementAssets]){
   if(!backgroundPlacementIds.includes(part?.id))continue;
-  if(files.has(part.id)||!pin(part.sha256)||!size(part.width)||!size(part.height)||
-     !Number.isSafeInteger(part.bytes)||part.bytes<57||part.bytes>16*1024*1024)return null;
+  if(files.has(part.id)||!pin(part.sha256)||!validBackgroundPlacementTexture(part))return null;
   files.set(part.id,part);
  }
  return files.size===backgroundPlacementIds.length? backgroundPlacementIds.map(id=>files.get(id)):null;
@@ -197,6 +217,7 @@ export function backgroundPlacementRenderPlan(set,head){
   layers:rows.map((row,sortOrder)=>{
    const f=files[sortOrder],perspective=backgroundPropPerspective(row,f.width,f.height),parallax=backgroundFarParallax(row,f.width,f.height);
    return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
+    ...(f.textureScale?{textureScale:f.textureScale}:{}),
     bytes:f.bytes,sortOrder,visible:row.visible,...backgroundPlacementRect(row,f.width,f.height),
     ...(perspective?{perspective}:{}),...(parallax?{parallax}:{}),...(row.heightBand?{depth:backgroundPropDepth(row,f.width,f.height)}:isBackgroundPlacementProp(row.id)?{fullCollision:[]}:{} )};
   })};

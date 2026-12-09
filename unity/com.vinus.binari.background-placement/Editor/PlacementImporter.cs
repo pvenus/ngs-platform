@@ -50,7 +50,7 @@ namespace Vinus.Binari.BackgroundPlacement
                         importer.wrapMode = TextureWrapMode.Clamp;
                         importer.filterMode = FilterMode.Bilinear;
                         importer.textureCompression = TextureImporterCompression.Uncompressed;
-                        importer.maxTextureSize = 4096;
+                        importer.maxTextureSize = layer.TextureDensity == 2 ? 8192 : 4096;
                         importer.SaveAndReimport();
                     }
                     var sprite = BackgroundPlacement.CreateSprite(AssetDatabase.LoadAssetAtPath<Texture2D>(path), layer,

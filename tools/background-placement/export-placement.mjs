@@ -34,11 +34,11 @@ export async function exportPlacement(source,out,revision){
    if(seen.has(item.png)&&!needsMask)continue;
    const raw=await bounded(join(sourceDir,item.png),item.bytes);
    if(raw.length!==item.bytes||digest(raw)!==item.sha256||raw.length<24||
-      raw.readUInt32BE(16)!==item.imageWidth||raw.readUInt32BE(20)!==item.imageHeight)throw Error('PNG failed source verification: '+item.id);
+      raw.readUInt32BE(16)!==item.imageWidth*(item.textureScale??1)||raw.readUInt32BE(20)!==item.imageHeight*(item.textureScale??1))throw Error('PNG failed source verification: '+item.id);
    if(!seen.has(item.png)){await writeFile(join(staging,item.png),raw,{flag:'wx'});seen.add(item.png);}
    if(needsMask){
     let mask=masks.get(item.png);
-    if(!mask){mask=await decodeBackgroundPropMask(raw,item.imageWidth,item.imageHeight);masks.set(item.png,mask);}
+    if(!mask){mask=await decodeBackgroundPropMask(raw,item.imageWidth,item.imageHeight,item.textureScale??1);masks.set(item.png,mask);}
     const geometry=item.depth?backgroundPropDepthMasks(item.depth,mask):{collisionRects:backgroundPropOpaqueRects(mask,0,mask.height,0,mask.width,backgroundFullCollisionMinAlpha),frontOpaqueRects:[]};
     if(geometry.collisionRects.length>backgroundPlacementMaxMaskRects||geometry.frontOpaqueRects.length>backgroundPlacementMaxMaskRects)
      throw Error('The alpha geometry exceeds the supported complexity: '+item.id);

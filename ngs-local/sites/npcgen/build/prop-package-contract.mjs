@@ -1,3 +1,4 @@
+import {backgroundPropLogicalAlpha,backgroundPlacementPngLimit,backgroundPropTexturePngLimit} from './background-layer-placement-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {validPropScalePercent} from './prop-workspace-contract.mjs';
 /** Browser/Node portable shared v1 contract. Storage and renderer are injected authority ports. */
@@ -288,17 +289,20 @@ function packedChunk(type,bytes){
  out.set(bytes,8);view.setUint32(out.length-4,crc(out,4,out.length-4));
  return out;
 }
-export async function decodeBackgroundPropMask(input,width,height){
- insist(input instanceof Uint8Array&&input.length>=57&&input.length<=16*1024*1024&&
-  Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096&&
+export async function decodeBackgroundPropMask(input,width,height,textureScale=1){
+ insist([1,2].includes(textureScale)&&input instanceof Uint8Array&&input.length>=57&&
+  input.length<=(textureScale===2?backgroundPropTexturePngLimit:backgroundPlacementPngLimit)&&
+  Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>=1&&height>=1&&
+  width<=(textureScale===2?2560:4096)&&height<=(textureScale===2?1440:4096)&&
   width*height<=8388608,'BACKGROUND_PLACEMENT_ALPHA_MASK');
- const [parts]=pngFrames(input,{width,height,bytes:input.length,frameDurationsMs:[]});
- const alpha=new Uint8Array(width*height);
+ const pw=width*textureScale,ph=height*textureScale;
+ const [parts]=pngFrames(input,{width:pw,height:ph,bytes:input.length,frameDurationsMs:[]});
+ const alpha=new Uint8Array(pw*ph);
  // A tightly cropped rectangular prop may use its entire PNG, with no transparent border.
- await verifyDecodedAlpha(parts,width,height,true,(y,row)=>{
-  for(let x=0;x<width;x++)alpha[y*width+x]=row[x*4+3];
+ await verifyDecodedAlpha(parts,pw,ph,true,(y,row)=>{
+  for(let x=0;x<pw;x++)alpha[y*pw+x]=row[x*4+3];
  });
- return {width,height,alpha};
+ return backgroundPropLogicalAlpha(alpha,width,height,textureScale);
 }
 export async function cropPropPng(input,cut){
  insist(input instanceof Uint8Array&&input.length>=57&&input.length<=16*1024*1024,'BACKGROUND_PROP_SHEET_SHAPE_INVALID');

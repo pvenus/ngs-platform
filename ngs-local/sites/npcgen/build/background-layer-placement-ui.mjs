@@ -1,4 +1,4 @@
-import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,validBackgroundHillZones,backgroundHillMotion,validateBackgroundActorPerspective,backgroundActorPerspectiveScale,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,createBackgroundPropOpacityTransition,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
+import {backgroundPlacementCanvas,backgroundPlacementIds,isBackgroundPlacementProp,backgroundPlacementPoint,backgroundCollisionRegionLimit,backgroundCollisionRegionCorners,validBackgroundCollisionOverrides,validBackgroundHillZones,backgroundHillMotion,validateBackgroundActorPerspective,backgroundActorPerspectiveScale,backgroundMapExtraHitsFoot,backgroundFullCollisionMinAlpha,validateBackgroundPlacement,backgroundPlacementFiles,backgroundPlacementRenderPlan,backgroundPlacementDefault,backgroundPlacementCenteredScale,backgroundPlacementCenter,backgroundPlacementAtCenter,backgroundPlacementRect,validBackgroundPropHeightBand,backgroundPropDepth,backgroundPropDrawsInFront,createBackgroundPropInteraction,createBackgroundPropOpacityTransition,stepBackgroundPlayer,backgroundPropPerspective,backgroundPropPerspectiveRow,backgroundPropLogicalAlpha,backgroundFarParallax,backgroundFarParallaxRect} from './background-layer-placement-contract.mjs';
 
 const labels=Object.freeze({sky:'하늘','distant-scenery':'하늘 외 원경','whole-ground':'땅','scene-props':'집·언덕 등 주요 프랍',
  'left-foreground-props':'왼쪽 돌·식생','right-foreground-props':'오른쪽 돌·식생'});
@@ -23,10 +23,17 @@ export async function loadBackgroundPlacementPieces(set,assetUrl,signal){
  if(!files)throw Error('BACKGROUND_PLACEMENT_SOURCE');
  const pieces=await Promise.all(files.map(async a=>{
   const id=a.id,png=await readAsset(assetUrl(a.sha256),signal);
-  return {id,label:labels[id],sourceBundleId:set.id,sha256:a.sha256,width:a.width,height:a.height,png,needsPlacement:isBackgroundPlacementProp(id)};
+  return {id,label:labels[id],sourceBundleId:set.id,sha256:a.sha256,width:a.width,height:a.height,textureScale:a.textureScale??1,png,needsPlacement:isBackgroundPlacementProp(id)};
  }));
  signal?.throwIfAborted();
  return pieces.filter(Boolean);
+}
+async function loadPlacementBitmap(piece){
+ const bitmap=await createImageBitmap(piece.png);
+ if(bitmap.width!==piece.width*piece.textureScale||bitmap.height!==piece.height*piece.textureScale){
+  bitmap.close();throw Error('BACKGROUND_PLACEMENT_DIMENSIONS_MISMATCH');
+ }
+ return {bitmap,width:piece.width,height:piece.height,textureScale:piece.textureScale};
 }
 export function backgroundPlacementDraft(pieces,prior){
  const saved=new Map((validateBackgroundPlacement(prior)?prior.assets:[]).map(a=>[a.id,a]));
@@ -76,7 +83,7 @@ export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal})
  if(!plan)return false;
  const pieces=await loadBackgroundPlacementPieces(set,assetUrl,signal),ctx=canvas.getContext('2d');
  if(!ctx)return false;
- const loaded=await Promise.allSettled(pieces.map(p=>createImageBitmap(p.png)));
+ const loaded=await Promise.allSettled(pieces.map(loadPlacementBitmap));
  try{
   signal.throwIfAborted();
   if(loaded.some(item=>item.status!=='fulfilled'))return false;
@@ -86,10 +93,10 @@ export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal})
 
    if(!row.visible||!row.clip&&!row.parallax)continue;
    const image=images.get(row.id),r=backgroundFarParallaxRect(row.parallax,row);
-   if(image)ctx.drawImage(image,r.left,r.top,r.width,r.height);
+   if(image)ctx.drawImage(image.bitmap,r.left,r.top,r.width,r.height);
   }
   return true;
- }finally{for(const item of loaded)if(item.status==='fulfilled')item.value.close();}
+ }finally{for(const item of loaded)if(item.status==='fulfilled')item.value.bitmap.close();}
 }
 export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  const dialog=make('dialog',null,'prop-workspace-dialog background-placement-dialog');
@@ -264,7 +271,8 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
  function drawSlice(img,c,opacity=1){
   if(!c)return;
   ctx.globalAlpha=opacity;
-  ctx.drawImage(img,c.sourceX,c.sourceY,c.sourceWidth,c.sourceHeight,c.left,c.top,c.width,c.height);
+  const scale=img.textureScale;
+  ctx.drawImage(img.bitmap,c.sourceX*scale,c.sourceY*scale,c.sourceWidth*scale,c.sourceHeight*scale,c.left,c.top,c.width,c.height);
   ctx.globalAlpha=1;
  }
  const visualRow=(row,actor)=>backgroundPropPerspectiveRow(views.get(row.id),row,actor.y);
@@ -273,11 +281,12 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   return component?.collidesWithActor(actor,visualRow(row,actor),mapAreas.clearances);
  });
  function getMask(img){
-  const temp=make('canvas');temp.width=img.width;temp.height=img.height;
+  const {width,height,bitmap,textureScale}=img,pw=bitmap.width,ph=bitmap.height;
+  const temp=make('canvas');temp.width=pw;temp.height=ph;
   const read=temp.getContext('2d',{willReadFrequently:true}); if(!read)throw Error('BACKGROUND_PLACEMENT_ALPHA');
-  read.drawImage(img,0,0);const pixels=read.getImageData(0,0,img.width,img.height).data,alpha=new Uint8Array(img.width*img.height);
+  read.drawImage(bitmap,0,0);const pixels=read.getImageData(0,0,pw,ph).data,alpha=new Uint8Array(pw*ph);
   for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3];
-  return {width:img.width,height:img.height,alpha};
+  return backgroundPropLogicalAlpha(alpha,width,height,textureScale);
  }
  function stopPlay(){
   cancelAnimationFrame(frame);frame=0;lastTime=0;keys.clear();interactions.clear();views.clear();opacityTransitions.clear();opacityAnimating=false;foot=null;
@@ -489,7 +498,7 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
    }else{
     const original=backgroundPlacementRect(row,image.width,image.height),far=backgroundFarParallax(row,image.width,image.height);
     const r=backgroundFarParallaxRect(far,original,foot?.x);
-    if(original.clip||far)ctx.drawImage(image,r.left,r.top,r.width,r.height);
+    if(original.clip||far)ctx.drawImage(image.bitmap,r.left,r.top,r.width,r.height);
    }
   }
   if(foot){
@@ -609,16 +618,16 @@ export function openBackgroundPlacementDialog({set,assetUrl,signal,save}){
   }catch{if(!local.aborted)status.textContent='저장하지 못했습니다. 최신 배치 메타를 확인한 뒤 다시 시도하세요.';}
   finally{if(!local.aborted){busy=false;refresh();}}
  }
- local.addEventListener('abort',()=>{cancelAnimationFrame(frame);for(const image of images.values())image.close();images.clear();masks.clear();collisionMasks.clear();interactions.clear();views.clear();dialog.remove();},{once:true});
+ local.addEventListener('abort',()=>{cancelAnimationFrame(frame);for(const image of images.values())image.bitmap.close();images.clear();masks.clear();collisionMasks.clear();interactions.clear();views.clear();dialog.remove();},{once:true});
  dialog.addEventListener('close',()=>controller.abort(),{once:true});
  document.body.append(dialog);dialog.showModal();
  void (async()=>{
   try{
    pieces=await loadBackgroundPlacementPieces(set,assetUrl,local);
-   const bitmaps=await Promise.allSettled(pieces.map(p=>createImageBitmap(p.png)));
+   const bitmaps=await Promise.allSettled(pieces.map(loadPlacementBitmap));
    for(const [i,result] of bitmaps.entries())if(result.status==='fulfilled')images.set(pieces[i].id,result.value);
    if(local.aborted||bitmaps.some(result=>result.status!=='fulfilled')){
-    for(const image of images.values())image.close();images.clear();
+    for(const image of images.values())image.bitmap.close();images.clear();
     local.throwIfAborted();throw Error('BACKGROUND_PLACEMENT_DECODE');
    }
    draft=backgroundPlacementDraft(pieces,set.placement?.content);
