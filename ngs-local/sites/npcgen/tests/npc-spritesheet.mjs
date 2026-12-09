@@ -167,9 +167,9 @@ test('SpriteSheet combined Apply accepts a ranked subset, exact basis, and every
  assert.equal(validSpriteRedraw(withPrev),false);
  assert.equal(validSpriteRedraw({...withPrev,content:{...withPrev.content,previousSha256:basis[0]}}),true);
 });
-test('Redraw relays the same official request from Local and Space',async()=>{
+for(const edition of ['pixel','source'])test('Redraw '+edition+' relays the same official request from Local and Space',async()=>{
  const command={schemaVersion:spriteRedrawSchema,projectId:'binari',target:{root:spriteUpdateRoot,kind:'spritesheet',
-  path:npcId+'/spritesheets/'+key+'/se/pixel/frames/pixel-0.png'},expected:{revision:1,officialRequestId:key},
+  path:npcId+'/spritesheets/'+key+'/se/'+edition+'/frames/'+(edition==='pixel'?'pixel':'raw')+'-0.png'},expected:{revision:1,officialRequestId:key},
   content:{sha256:sha(png),previousSha256:null,motionPrompt:'첫 자세 유지'}};
  const row=source=>{const id='ngs.'+source+'.'+randomUUID();return {queueId:id,idempotencyKey:id,requestType:spriteRedrawType,payload:command};};
  const local=row('local'),space=row('space');

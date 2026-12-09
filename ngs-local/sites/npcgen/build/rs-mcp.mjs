@@ -7,7 +7,7 @@ import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
 import {namedPortraitType} from './named-portrait-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
+import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate,spriteRedrawType as npcSpriteRedrawType,validSpriteRedraw} from './file-update-envelope.mjs';
 import {mapStartRoot,mapPortalTarget,validMapPortalContent} from './map-start-contract.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
@@ -37,7 +37,6 @@ import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admissi
 import {backgroundPlacementRoot,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
-const npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
 const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,npcSpriteUpscaleType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -140,6 +139,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    // Full and direction-replacement SpriteSheet requests share one typed relay.
    // Validate the complete request before handing the unchanged payload to RS.
    if(row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload)){result.rejected++;continue;}
+   if(row.requestType===npcSpriteRedrawType&&!validSpriteRedraw(row.payload)){result.rejected++;continue;}
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:90*1024)||
       (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
