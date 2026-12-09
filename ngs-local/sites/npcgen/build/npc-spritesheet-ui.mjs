@@ -182,7 +182,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
  }
  function openPreview(trigger,sheet,url,title,target){
   if(preview)return;
-  const modal=preview=node('dialog','npc-i2v-preview-dialog npc-spritesheet-editor');
+  const modal=preview=node('dialog','npc-i2v-preview-dialog npc-spritesheet-editor npc-spritesheet-frame-editor');
   const closed=new AbortController(),sig=AbortSignal.any([life,closed.signal]);
   const on=(el,event,fn)=>el.addEventListener(event,fn,{signal:sig});
   const iconPaths={close:'M6 6l12 12M18 6L6 18',play:'M9 5l11 7-11 7z',pause:'M9 5v14m6-14v14',prev:'M15 5l-10 7 10 7zM4 5v14',next:'M9 5l10 7-10 7zM20 5v14',reset:'M4 11a8 8 0 1 1 2 6M4 4v7h7',save:'M5 4h12l3 3v13H4V4zM8 4v6h8V4M8 20v-6h8v6',back:'M14 5l-7 7 7 7M8 12h12',forward:'M10 5l7 7-7 7M4 12h12',remove:'M6 7h12l-1 13H7L6 7zm-2 0h16M9 7V4h6v3',redraw:'M4 20l4-1 12-12-4-4L4 15v5z',download:'M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4'};
@@ -204,6 +204,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   canvas.setAttribute('aria-label','프레임 편집 캔버스. 드래그 또는 방향키로 이동');
   const ctx=canvas.getContext('2d'),png=new Image(),images=separate?sheet.frames.map(()=>new Image()):[png];
   const stage=node('div','npc-spritesheet-stage'),viewport=node('div','npc-spritesheet-viewport'),guide=node('canvas','npc-spritesheet-guide');
+  modal.style.setProperty('--npc-frame-dialog-width',Math.ceil(w*2+44)+'px');
   stage.style.width=w*2+'px';stage.style.height=h*2+'px';
   guide.width=w*2;guide.height=h*2;guide.setAttribute('aria-hidden','true');
   stage.append(canvas,guide);viewport.append(stage);
@@ -489,10 +490,33 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   actions.append(prev,play,next,back,forward,remove,reset,redraw,save,...(upscale?[upscale]:[]),download,...(atlasDownload?[atlasDownload]:[]),close);
   modal.setAttribute('aria-label',title+' 상세 편집');
   const actualSize='프레임 '+w+'×'+h+'px',sourceSize=validNpcSpriteSourceSize(sheet.sourceWidth,sheet.sourceHeight)?'원본 '+sheet.sourceWidth+'×'+sheet.sourceHeight+'px · ':'';
-  modal.append(node('h3','',title),node('p','meta',sourceSize+actualSize+' · '+sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps · 200%'),viewport,index,scaleFields,strip,state,actions);
+  const previewLabel=sourceSize+actualSize+' · '+sheet.frameCount+'프레임 · '+sheet.columns+'×'+sheet.rows+' · '+npcSpriteFps+'fps';
+  const summary=node('p','meta',previewLabel+' · 200%');
+  modal.append(node('h3','',title),summary,viewport,index,scaleFields,strip,state,actions);
   panel.append(modal);for(const [i,picture] of images.entries())picture.src=separate?sheetUrl(sheet.frames[i].url,data.npc.id,target.rowId,target.direction,target.variant,i):url;
-  modal.addEventListener('close',()=>{pause();if(promptDialog?.open)promptDialog.close();closed.abort();preview=null;modal.remove();if(trigger.isConnected)trigger.focus();},{once:true});
-  modal.showModal();canvas.focus();
+  const browser=doc.defaultView;
+  const chrome=[...modal.children].filter(element=>element!==viewport);
+  const cssNumber=value=>Number.parseFloat(value)||0;
+  function fitPreview(){
+   if(!modal.open)return;
+   const style=browser.getComputedStyle(modal),limit=browser.visualViewport?.height??browser.innerHeight;
+   const chromeHeight=chrome.reduce((height,element)=>{
+    const style=browser.getComputedStyle(element);
+    return height+(style.display==='none'?0:element.getBoundingClientRect().height+cssNumber(style.marginTop)+cssNumber(style.marginBottom));
+   },0);
+   const vertical=limit-32-chromeHeight-cssNumber(style.paddingTop)-cssNumber(style.paddingBottom)-
+    cssNumber(style.borderTopWidth)-cssNumber(style.borderBottomWidth)-2;
+   const scale=Math.min(2,viewport.clientWidth/w,Math.max(1,vertical)/h);
+   if(scale<=0)return;
+   stage.style.width=Math.floor(w*scale)+'px';stage.style.height=Math.max(1,Math.floor(h*scale))+'px';
+   const label=previewLabel+' · '+Math.round(scale*100)+'%';
+   if(summary.textContent!==label)summary.textContent=label;
+  }
+  const observer=typeof browser?.ResizeObserver==='function'?new browser.ResizeObserver(fitPreview):null;
+  for(const element of chrome)observer?.observe(element);
+  on(browser,'resize',fitPreview);if(browser.visualViewport)on(browser.visualViewport,'resize',fitPreview);
+  modal.addEventListener('close',()=>{observer?.disconnect();pause();if(promptDialog?.open)promptDialog.close();closed.abort();preview=null;modal.remove();if(trigger.isConnected)trigger.focus();},{once:true});
+  modal.showModal();fitPreview();canvas.focus();
  }
  function openRequest({direction,row,trigger,sheet}={}){
   if(dialog?.open)return;

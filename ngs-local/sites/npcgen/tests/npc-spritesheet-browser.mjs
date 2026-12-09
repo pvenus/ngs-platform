@@ -98,7 +98,11 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   for(let i=0;i<200&&!byText('일시정지');i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(!!byText('일시정지'),'frame loop starts');
   byText('일시정지').click();
-  check(editor.querySelector('.npc-spritesheet-stage').style.width==='602px'&&screen.width===301&&screen.height===259,'2x preview only');
+  const viewport=editor.querySelector('.npc-spritesheet-viewport'),stage=screen.getBoundingClientRect(),bounds=editor.getBoundingClientRect();
+  check((innerWidth>=1000?stage.width===602:stage.width<602)&&screen.width===301&&screen.height===259,'2x preview when space permits, unchanged frame pixels: '+[innerWidth,innerHeight,stage.width,stage.height,screen.width,screen.height].join('/'));
+  check(Math.abs(stage.width/stage.height-301/259)<0.02,'responsive preview preserves aspect');
+  check(viewport.scrollWidth<=viewport.clientWidth+1&&viewport.scrollHeight<=viewport.clientHeight+1&&
+   editor.scrollWidth<=editor.clientWidth+1&&editor.scrollHeight<=editor.clientHeight+1&&bounds.bottom<=innerHeight,'preview and controls fit without scrolling: '+[innerWidth,innerHeight,viewport.scrollWidth,viewport.clientWidth,viewport.scrollHeight,viewport.clientHeight,editor.scrollWidth,editor.clientWidth,editor.scrollHeight,editor.clientHeight,bounds.bottom].join('/'));
   check(editor.textContent.includes('원본 1207×1039px')&&editor.textContent.includes('프레임 301×259px'),'actual source and frame dimensions');
   const grid=editor.querySelector('.npc-spritesheet-guide'),g=grid.getContext('2d');
   check(grid.width===602&&grid.height===518&&g.getImageData(301,15,1,1).data[3]>g.getImageData(321,15,1,1).data[3]&&g.getImageData(501,15,1,1).data[3]>g.getImageData(321,15,1,1).data[3],'centered 10px and 100px grids');
@@ -187,9 +191,9 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
  const url='http://127.0.0.1:'+server.address().port+'/?projectId=binari&catalogArea=npcs&item=npc.fixture&npcTab=spritesheet';
- for(const width of [1200,500]){
+ for(const [width,height] of [[1200,1100],[500,900],[720,650]]){
   const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
-   '--user-data-dir='+profile,'--window-size='+width+',900','--virtual-time-budget=12000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
+   '--user-data-dir='+profile,'--window-size='+width+','+height,'--virtual-time-budget=12000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
   assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
  }
 });
