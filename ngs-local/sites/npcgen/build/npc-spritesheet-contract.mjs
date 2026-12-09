@@ -32,7 +32,8 @@ export function validNpcSpriteRequest(payload){
     payload.expectedFrameSha256.some(h=>!matches(h,hash))||(payload.v2vItemId===undefined&&payload.variants?.length!==1)))return false;
  const matchesFields=keys=>Object.keys(payload).length===keys.length+(selected?3:0)&&[...keys,...(selected?['selectedDirection','replaceItemId','expectedFrameSha256']:[])].every(key=>Object.hasOwn(payload,key));
  if(Object.hasOwn(payload,'v2vItemId'))
-  return matchesFields(v2vFields)&&matches(payload.v2vItemId,npcSpriteV2vItem)&&matches(payload.portraitName,npcSpriteV2vPortrait);
+  return matchesFields(Object.hasOwn(payload,'v2vFrameCount')?[...v2vFields,'v2vFrameCount']:v2vFields)&&
+   (!Object.hasOwn(payload,'v2vFrameCount')||[9,12,16].includes(payload.v2vFrameCount))&&matches(payload.v2vItemId,npcSpriteV2vItem)&&matches(payload.portraitName,npcSpriteV2vPortrait);
  return matchesFields(fields)&&matches(payload.portraitName,npcSpritePortrait)&&text(payload.motionPrompt,1000)&&
   new TextEncoder().encode(payload.motionPrompt).length<=spriteMotionPromptByteLimit&&
   Array.isArray(payload.variants)&&payload.variants.length>=1&&payload.variants.length<=2&&
@@ -62,6 +63,9 @@ export function validNpcSpriteFrameGeometry(value){
   return count===16&&value.columns===4&&value.rows===4&&[value.width,value.height].every(n=>Number.isSafeInteger(n)&&n>=4&&n<=npcSpriteMaxEdge&&n%4===0)&&
    value.width*value.height<=8388608&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
    value.width*value.columns===value.sourceWidth*value.upscaleFactor&&value.height*value.rows===value.sourceHeight*value.upscaleFactor;
+ const grid={9:[3,3],12:[4,3],16:[4,4]}[count];
+ if(grid&&value.upscaleFactor===undefined&&value.sourceWidth===2048&&value.sourceHeight===2048&&
+    value.columns===grid[0]&&value.rows===grid[1]&&value.width===Math.floor(2048/grid[0])&&value.height===Math.floor(2048/grid[1]))return true;
  return (value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&count===9)||(value.height===448&&value.columns===4&&count===12)))||
   (count===npcSpriteNativeFrameCount&&value.columns===4&&value.rows===4&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
    value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4));
@@ -81,8 +85,12 @@ export function validNpcSpriteScaleArtifact(value){
    level.frames.every(f=>validFile(f,npcSpriteScaleMediaLimit)));
 }
 
+const validSourceSheet=(v,limit=5*1024*1024)=>plain(v)&&Object.keys(v).length===4&&v.width===1024&&v.height===1024&&
+ matches(v.sha256,hash)&&Number.isSafeInteger(v.bytes)&&v.bytes>=57&&v.bytes<=limit;
+
 export function validNpcSpriteArtifact(value,mediaLimit=5*1024*1024){
- if(plain(value)&&Array.isArray(value.frames))return validNpcSpriteFrameGeometry(value)&&value.frames.length===value.frameCount&&value.frames.every(f=>
+ if(plain(value)&&Array.isArray(value.frames))return validNpcSpriteFrameGeometry(value)&&
+  (!Object.hasOwn(value,'sourceSheet')||validSourceSheet(value.sourceSheet,mediaLimit))&&value.frames.length===value.frameCount&&value.frames.every(f=>
   plain(f)&&matches(f.sha256,hash)&&Number.isSafeInteger(f.bytes)&&f.bytes>=24&&f.bytes<=mediaLimit&&
   (!Object.hasOwn(f,'edit')||validEdit(f.edit)));
  if(!plain(value)||!matches(value.sha256,hash)||!Number.isSafeInteger(value.bytes)||value.bytes<24||value.bytes>Math.min(5*1024*1024,mediaLimit))return false;
@@ -99,12 +107,15 @@ export function validNpcSpriteResult(row,{npc,key,direction,mediaLimit}){
     !row.reference.referencePath.startsWith('npcs/'+npc+'/assets/portraits/')||!matches(row.reference.sha256,hash)||
     !(row.v2vItemId?row.reference.direction==='center':npcSpriteDirections.includes(row.reference.direction))||!['original','quarter','pixel','sprite-quarter','sprite-pixel'].includes(row.reference.stage)) return false;
  const payload=Object.fromEntries((Object.hasOwn(row,'v2vItemId')?v2vFields:fields).map(field=>[field,row[field]]));payload.schemaVersion=npcSpriteSchema;
+ if(Object.hasOwn(row,'v2vFrameCount'))payload.v2vFrameCount=row.v2vFrameCount;
  if(Object.hasOwn(row,'v2vItemId')){
   const a=row.artifacts.quarter;
   const isSeparatedOutput=Object.hasOwn(row,'upscaleSource');
   const sheetOk=isSeparatedOutput?
    validNpcSpriteUpscaleSource(row.upscaleSource,direction)&&row.upscaleSource.itemId!==key&&
     a?.upscaleFactor===2&&a.width===1024&&a.height===1024&&a.sourceWidth===2048&&a.sourceHeight===2048&&validNpcSpriteArtifact(a,mediaLimit):
+   Object.hasOwn(row,'v2vFrameCount')?
+    (a?.sourceFrameCount??a?.frameCount)===row.v2vFrameCount&&validSourceSheet(a?.sourceSheet,mediaLimit)&&a?.upscaleFactor===undefined&&a?.sourceWidth===2048&&a?.sourceHeight===2048&&validNpcSpriteArtifact(a,mediaLimit):
    Object.hasOwn(a??{},'scaleLevels')?validNpcSpriteScaleArtifact(a):
     (a?.upscaleFactor===4||a?.upscaleFactor===undefined&&a?.width===512&&a?.height===512&&a.sourceWidth===2048&&a.sourceHeight===2048)&&validNpcSpriteArtifact(a,mediaLimit);
   return validNpcSpriteRequest(payload)&&row.reference.stage==='original'&&Array.isArray(row.variants)&&row.variants.length===1&&row.variants[0]==='quarter'&&

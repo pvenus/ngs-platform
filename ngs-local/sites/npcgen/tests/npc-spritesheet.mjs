@@ -297,3 +297,39 @@ test('one linked direction replacement passes through the same Local relay and v
  assert.equal((await relay.pollOnce()).acknowledged,1);
  await expectSpaceReceipt(make('space'));
 });
+
+test('V2V reads 1024 source and 2048 upscale as separate roster items, with only the upscale as Actor frames',async()=>{
+ const {variants,motionPrompt,...common}=payload;
+ const v2v={...common,portraitName:'standard-representative',v2vItemId:'animation.'+'b'.repeat(64),v2vFrameCount:12};
+ for(const v2vFrameCount of [9,12,16])assert.equal(validNpcSpriteRequest({...v2v,v2vFrameCount}),true);
+ assert.equal(validNpcSpriteRequest({...v2v,v2vFrameCount:8}),false);
+ assert.equal(validNpcSpriteRequest({...payload,v2vFrameCount:12}),false);
+ const folder=resultDir+'se/quarter/',raw=Buffer.concat([png,Buffer.from('source')]);
+ const data=new Map([['npcs/meta/content.json',json({characterOrder:[npcId]})],
+  ['npcs/'+npcId+'/metadata.json',json({id:npcId,name:'서진'})],[folder+'source-sheet.png',raw]]);
+ const frames=Array.from({length:12},(_,i)=>{
+  const b=Buffer.concat([png,Buffer.from([i])]);data.set(folder+'frames/raw-'+i+'.png',b);return {sha256:sha(b),bytes:b.length};
+ });
+ const sourceSheet={width:1024,height:1024,sha256:sha(raw),bytes:raw.length};
+ const asset={width:512,height:682,columns:4,rows:3,frameCount:12,sourceWidth:2048,sourceHeight:2048,frames,sourceSheet};
+ const row={...v2v,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:'se',fps:16,variants:['quarter'],
+  reference:{referencePath:'npcs/'+npcId+'/assets/portraits/representative/portrait.png',sha256:sha(png),direction:'center',stage:'original'},
+  publishedAt:'2026-12-01T00:00:00Z',artifacts:{quarter:asset}};
+ assert.equal(validNpcSpriteResult(row,{npc:npcId,key,direction:'se'}),true);
+ assert.equal(validNpcSpriteResult({...row,artifacts:{quarter:{...asset,sourceSheet:{...sourceSheet,width:2048}}}},{npc:npcId,key,direction:'se'}),false);
+ data.set(folder+'metadata.json',json(row));
+ const read=query=>npcWorkspaceRead({query,mediaCache:true,authorize:()=>{},openProject:async()=>({
+  async readVerifiedPng(){assert.fail('sprite assets must use the general reader');},
+  async listFiles(path){return [...data].filter(([name])=>name.startsWith(path+'/')).map(([name,body])=>({path:name,size:body.length}));},
+  async readBytes(path){return data.get(path)??null;},
+ })});
+ const workspace=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
+ const items=npcSpriteRosterRows(workspace),base=items.find(r=>r.variant==='source'),scaled=items.find(r=>r.variant==='quarter');
+ assert.equal(items.length,2);assert.notEqual(base.key,scaled.key);
+ assert.match(base.title,/원본 1024/);assert.match(scaled.title,/업스케일 2048/);
+ assert.equal(base.directions[0].sheet.frameCount,12);assert.equal(base.directions[0].sheet.frames,undefined);
+ assert.equal(scaled.directions[0].sheet.autoUpscaled,true);assert.equal(scaled.directions[0].sheet.frames.length,12);
+ assert.deepEqual((await read(new URL(base.directions[0].sheet.url,'http://localhost').searchParams)).bytes,raw);
+ const {actorAnimationChoices}=await import('../build/actor-workspace-ui.mjs');
+ assert.deepEqual(actorAnimationChoices(workspace).map(x=>x.pin.folderPath),[folder+'frames']);
+});

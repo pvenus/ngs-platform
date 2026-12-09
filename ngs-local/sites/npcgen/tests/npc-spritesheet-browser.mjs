@@ -63,14 +63,16 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   const v2vForm=detail.querySelector('dialog[open] form'),pick=[...v2vForm.querySelectorAll('select')];
   check(getComputedStyle(pick[1].parentElement).display==='none','V2V group hidden in portrait mode');
   pick[0].value='v2v';pick[0].dispatchEvent(new Event('change'));
-  check(pick[1].value===v2vItemId&&pick[2].value==='standard-representative','one complete V2V group, default representative');
+  check(pick[1].value===v2vItemId&&pick[3].value==='standard-representative','one complete V2V group, default representative');
   check(getComputedStyle(v2vForm.querySelector('textarea').parentElement).display==='none'&&getComputedStyle(v2vForm.querySelector('fieldset')).display==='none','no variants or prompt in V2V mode');
-  check(v2vForm.textContent.includes('4열×2행 시트 두 장')&&!v2vForm.textContent.includes('1·2·4·8배'),'base only in generate dialog');
+  check(v2vForm.textContent.includes('1024×1024 한 장')&&!v2vForm.textContent.includes('4열×2행'),'single sheet only');
+  check([...pick[2].options].map(x=>x.value).join() === '16,12,9','three sampling grids');
+  pick[2].value='12';
   v2vForm.requestSubmit();
   for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(posted?.requestType==='npc.animation.spritesheet'&&JSON.stringify(posted.payload)===JSON.stringify({
    schemaVersion:'ngs.npc-animation-spritesheet.v1',projectId:'binari',npcId:npc.id,name:'서진 중년 B09-걷기',
-   portraitName:'standard-representative',v2vItemId}),'one exact V2V request');
+   portraitName:'standard-representative',v2vItemId,v2vFrameCount:12}),'one exact V2V request');
   for(let i=0;i<50&&v2vForm.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
   posted=null;
   const retry=split.querySelector('[data-direction=se] figcaption button');

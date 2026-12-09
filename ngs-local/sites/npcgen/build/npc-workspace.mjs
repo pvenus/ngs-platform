@@ -458,7 +458,10 @@ async function spriteItem(project,npc,key,direction){
    const frames=info.frames.map((f,i)=>({sha256:f.sha256,bytes:f.bytes,
     editBasis:f.edit??{revision:1,officialRequestId:key},
     binding:{asset:f.sha256+'.png',path:folderPath+'/'+layer+'-'+i+'.png',ext:'.png'}}));
-   return [variant,{info:{...info,frameFolders:[{layer,folderPath}]},frames}];
+   const {sourceSheet,...frameInfo}=info;
+   const source=sourceSheet?{...sourceSheet,columns:info.columns,rows:info.rows,frameCount:info.columns*info.rows,
+    binding:{asset:sourceSheet.sha256+'.png',path:dir+'source-sheet.png',ext:'.png'}}:null;
+   return [variant,{info:{...frameInfo,...(source?{autoUpscaled:true}:{}),frameFolders:[{layer,folderPath}]},frames,source}];
   }
   const edit=split&&row.edit&&Number.isSafeInteger(row.edit.revision)&&row.edit.revision>=2&&npcSpriteId.test(row.edit.officialRequestId)?row.edit:null;
   const binding={asset:info.sha256+'.png',path:dir+variant+(edit?'-'+info.sha256:'')+'.png',ext:'.png'};
@@ -498,7 +501,13 @@ async function spriteCatalog(project,npc,markPartial){
    invalid.add(key);markPartial();continue;
   }
   group.variants=[...new Set([...group.variants,...row.variants])];
-  group.directions.push({direction,artifacts:Object.fromEntries(Object.entries(artifacts).map(([variant,{info,binding,frames,levels}])=>
+  const base=artifacts.quarter?.source;
+  if(base&&!files.has(base.binding.path))markPartial();
+  const sourceSheet=base&&files.has(base.binding.path)?{
+   width:base.width,height:base.height,columns:base.columns,rows:base.rows,frameCount:base.frameCount,
+   url:url(npc.id,['spritesheet',key,direction,'source'].join('/'),base.binding)
+  }:null;
+  group.directions.push({direction,...(sourceSheet?{sourceSheet}:{}),artifacts:Object.fromEntries(Object.entries(artifacts).map(([variant,{info,binding,frames,levels}])=>
    [variant,levels?{...info,scaleLevels:levels.map(({scale,width,height,preview,frames})=>({
     scale,width,height,previewUrl:url(npc.id,['sprite-scale-preview',key,direction,variant,scale].join('/'),preview),
     frames:frames.map((f,i)=>({sha256:f.asset.slice(0,64),url:url(npc.id,['sprite-scale-frame',key,direction,variant,scale,i].join('/'),f)})),
@@ -651,7 +660,8 @@ async function media(project,npc,locator,sha256,mediaCache=false){
  let source;
  if(kind==='spritesheet'&&fields.length===4){
   const item=await spriteItem(project,npc,pos,a);
-  if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].binding;
+  if(item&&b==='source')source=item.artifacts.quarter?.source?.binding;
+  else if(item&&Object.hasOwn(item.artifacts,b))source=item.artifacts[b].binding;
  }
  if(kind==='sprite-frame'&&fields.length===5&&npcSpriteFrameIndex.test(c)){
   const item=await spriteItem(project,npc,pos,a);
