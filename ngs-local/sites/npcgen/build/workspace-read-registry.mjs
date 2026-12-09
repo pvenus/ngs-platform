@@ -1,3 +1,5 @@
+import {propAssemblyPath} from './prop-assembly-contract.mjs';
+import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {mapStartPath,mapStartRead} from './map-start-read.mjs';
 /** All file-backed workspace audiences receive identical route contracts. */
@@ -30,11 +32,12 @@ export const workspaceReadRegistry=Object.freeze({
  [mapPath]:'map',
  [mapStartPath]:'map-start',
  '/api/background-layers':'background-layers',
+ [propAssemblyPath]:'assembly-props',
  [assemblyPath]:'assembly',
  [actorPath]:'actor',
  [storyPath]:'story',
 });
-const cinematicsWorkspaceSections=new Set(['map','map-start','background','background-layers','actor','story']);
+const cinematicsWorkspaceSections=new Set(['map','map-start','background','background-layers','assembly-props','actor','story']);
 export const isCinematicsWorkspaceSection=section=>cinematicsWorkspaceSections.has(section);
 const resourceGrants=Object.freeze({concept:'concept',npcs:'npcs','motion-presets':'npcs'});
 export function workspaceReadResource(view){
@@ -46,7 +49,7 @@ export function workspaceReadRoute(pathname){
 export async function dispatchWorkspaceRead({pathname,query,openProject,authorize,backgroundRead=backgroundWorkspaceRead,npcRead=npcWorkspaceRead,mediaCache=false}){
  const route=workspaceReadRoute(pathname);
  if(!route)return null;
- const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundRead:route==='map'?mapWorkspaceRead:route==='map-start'?mapStartRead:route==='background-layers'?backgroundLayerWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
+ const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundRead:route==='map'?mapWorkspaceRead:route==='map-start'?mapStartRead:route==='background-layers'?backgroundLayerWorkspaceRead:route==='assembly-props'?propAssemblyWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
  if(typeof handler!=='function')throw Object.assign(Error('PROJECT_WORKSPACE_REPLICA_UNAVAILABLE'),{status:503});
  return handler({query,openProject,authorize,...(route==='npc'?{mediaCache}:{})});
 }

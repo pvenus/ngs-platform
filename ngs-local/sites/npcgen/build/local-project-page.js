@@ -820,8 +820,8 @@ async function loadWorkspace(search){
   if(session.motionFolderDeleteEnabled===true&&submit)motionDelete=row=>submitFolderDelete(submit,motionFolderDeletePayload(row));
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
-   const filter=id=>id!=='assembly-props'&&projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
-    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(id!=='assembly'||session.assemblyReadEnabled===true)&&
+   const filter=id=>projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
+    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(!['assembly','assembly-props'].includes(id)||session.assemblyReadEnabled===true)&&
     (id!=='production'||session.requestWritable===true);
    renderNav(filter);
    if(!filter(tab)){
@@ -862,8 +862,8 @@ async function loadWorkspace(search){
   if(tab==='assembly-props'){
    const {mountPropAssemblyWorkspace}=await import('./prop-assembly-workspace-ui.mjs');
    if(signal.aborted)return;
-   const deleteItem=submit?row=>submitFolderDelete(submit,propAssemblyFolderDeletePayload(row)):undefined;
-   await mountPropAssemblyWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem});
+   const deleteItem=submit&&(!hosted||session.propAssemblyDeleteEnabled===true)?row=>submitFolderDelete(submit,propAssemblyFolderDeletePayload(row)):undefined;
+   await mountPropAssemblyWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem,hostedDeleteEnabled:hosted&&session.propAssemblyDeleteEnabled===true});
    if(!signal.aborted)note('');
    return;
   }
