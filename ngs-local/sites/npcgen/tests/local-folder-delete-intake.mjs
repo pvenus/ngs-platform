@@ -57,3 +57,33 @@ test('Local accepts pinned deletes without requiring an NPC or prop or motion re
  }
  assert.deepEqual(jobs.map(c=>c.payload),[npc,group,anim,prop,motion,ui,title]);
 });
+
+
+test('release delete readiness probes share an in-flight read and do not burst or cache absence',async t=>{
+ const dir=mkdtempSync(join(realpathSync(tmpdir()),'ngs-delete-readiness-'));
+ t.after(()=>rmSync(dir,{force:true,recursive:true}));
+ const root=join(dir,'projects');mkdirSync(root,{mode:0o700});
+ let active=0,max=0,animReads=0,animationReady=true;
+ const probe=(name)=>async()=>{
+  active++;max=Math.max(max,active);
+  if(name==='animation')animReads++;
+  await new Promise(resolve=>setTimeout(resolve,6));
+  active--;
+  return name!=='animation'||animationReady;
+ };
+ const server=createLocalProjectPageServer({root,releaseCapabilities:{propActions:[],npcAnimationItemDeleteEnabled:true},
+  readNpcFolderDeleteReady:probe('npc'),readNpcAnimationItemDeleteReady:probe('animation'),
+  readNpcPortraitGroupDeleteReady:probe('portrait'),readEffectFolderDeleteReady:probe('effect'),
+  requestQueue:{enqueue(){assert.fail('session check must not submit a delete');}}});
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+ t.after(()=>new Promise(ok=>server.close(ok)));
+ const url='http://127.0.0.1:'+server.address().port+'/__npcgen_session';
+ const get=async()=>await (await fetch(url)).json();
+ const sessions=await Promise.all(Array.from({length:4},get));
+ assert.equal(max,1);assert.equal(animReads,1);
+ for(const s of sessions)assert.equal(s.npcAnimationItemDeleteEnabled,true);
+ animationReady=false;
+ assert.equal((await get()).npcAnimationItemDeleteEnabled,undefined);
+ animationReady=true;
+ assert.equal((await get()).npcAnimationItemDeleteEnabled,true);
+});

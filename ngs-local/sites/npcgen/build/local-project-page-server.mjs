@@ -296,6 +296,17 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const propAssemblyDeleteReady=async()=>Boolean(queue&&typeof readPropAssemblyDeleteReady==='function'&&await readPropAssemblyDeleteReady());
  const deleteReadyByAction={propAssemblyDeleteEnabled:propAssemblyDeleteReady,backgroundLayerDeleteEnabled:layerDeleteReady,effectFolderDeleteEnabled:effectFolderDeleteReady,uiFolderDeleteEnabled:uiFolderDeleteReady,titleFolderDeleteEnabled:titleFolderDeleteReady,assemblyDeleteEnabled:assemblyDeleteReady,actorDeleteEnabled:actorDeleteReady,mapDeleteEnabled:mapDeleteReady,cinematicDeleteEnabled:cinematicDeleteReady,
   backgroundDeleteEnabled:backgroundDeleteReady,npcFolderDeleteEnabled:npcFolderDeleteReady,npcAnimationItemDeleteEnabled:npcAnimationItemDeleteReady,npcPortraitGroupDeleteEnabled:npcPortraitGroupDeleteReady,motionFolderDeleteEnabled:motionFolderDeleteReady,propFolderDeleteEnabled:propFolderDeleteReady};
+ // Reuse only an in-flight snapshot; a settled result never masks a real readiness change.
+ // The Local PDS listener can reset connections when every delete probe opens at once.
+ let localDeleteSnapshot;
+ function readReleaseDeleteSnapshot(){
+  if(!localDeleteSnapshot)localDeleteSnapshot=(async()=>{
+   const current=Object.create(null);
+   for(const [action,ready] of Object.entries(deleteReadyByAction))current[action]=await ready()?true:undefined;
+   return current;
+  })().finally(()=>{localDeleteSnapshot=undefined;});
+  return localDeleteSnapshot;
+ }
  const sourceAssets=new Map(browserAssets.map(([url,file,type])=>[url,{type,body:readFileSync(new URL(file,import.meta.url))}]));
  sourceAssets.set('/assets/vinus-mark.png',{type:'image/png',body:brandMark(brandMarkPath)});
  const puzzle=openPuzzleBundle(localPuzzleMediaRoot);
@@ -595,8 +606,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(session.setCookie)res.setHeader('Set-Cookie',
      'npcgen_local_session='+session.sid+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=900');
     if(releaseCapabilities){
-     const currentDeletes=Object.fromEntries(await Promise.all(Object.entries(deleteReadyByAction).map(
-      async([action,ready])=>[action,await ready()?true:undefined])));
+     const currentDeletes=await readReleaseDeleteSnapshot();
      return json(200,{state:'authenticated',contextId:session.contextId,csrfToken:session.csrfToken,
      ...releaseCapabilities,...currentDeletes,backgroundVisionEnabled:await activeCinematic(backgroundVisionType)||undefined,...(queue&&audioWorkspaceEnabled===true&&await (readTtsVoiceReady??readLocalTtsVoiceReady)()?{ttsVoiceEnabled:true}:{}),cinematicCropEnabled:undefined,cinematicUpscaleEnabled:await activeCinematic(cinematicUpscaleType),backgroundAnimationUpscaleEnabled:await activeCinematic(backgroundAnimationUpscaleType)||undefined,...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),puzzleCoreVersion,...(readCinematicDeleteInventory?{cinematicLegacyInventoryEnabled:true}:{})});
     }
