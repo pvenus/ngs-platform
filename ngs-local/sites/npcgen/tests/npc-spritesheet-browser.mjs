@@ -25,7 +25,7 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   projectId:'binari',npcId:npc.id,media:'sprite-frame/'+id+'/se/quarter/'+i,sha256:sha}),
   sha256:sha,editBasis:{revision:1,officialRequestId:id}}));
  const sheet={frames,width:301,height:259,columns:4,rows:4,frameCount:16,sourceWidth:1207,sourceHeight:1039};
- const published={id,name:'기존 동작',variants:['quarter','pixel'],portraitLabel:'전투',motionPrompt:'짧은 베기',directions:[{direction:'se',artifacts:{quarter:sheet}},{direction:'nw',artifacts:{pixel:sheet}}]};
+ const published={id,name:'기존 동작',variants:['quarter','pixel'],portraitLabel:'전투',portraitName:'standard-combat',motionPrompt:'짧은 베기',directions:[{direction:'se',artifacts:{quarter:sheet}},{direction:'nw',artifacts:{pixel:sheet}}]};
  const v2vItemId='animation.'+'c'.repeat(64);
  const directions=['n','ne','e','se','s','sw','w','nw'].map(direction=>({direction,frames:frames.map(f=>({rawUrl:f.url}))}));
  const baseId='request.official.'+'d'.repeat(64);
@@ -72,6 +72,16 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
    schemaVersion:'ngs.npc-animation-spritesheet.v1',projectId:'binari',npcId:npc.id,name:'서진 중년 B09-걷기',
    portraitName:'standard-representative',v2vItemId}),'one exact V2V request');
   for(let i=0;i<50&&v2vForm.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  posted=null;
+  const retry=split.querySelector('[data-direction=se] figcaption button');
+  retry.click();
+  const directionForm=detail.querySelector('dialog[open] form');
+  check(!posted&&directionForm.textContent.includes('선택한 형식만 교체'),'direction confirmation before submit');
+  directionForm.requestSubmit();
+  for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(posted?.requestType==='npc.animation.spritesheet'&&posted.payload.selectedDirection==='se'&&posted.payload.replaceItemId===id&&posted.payload.expectedFrameSha256.length===16&&
+   posted.payload.variants.join(',')==='quarter'&&posted.payload.motionPrompt==='짧은 베기','one exact scoped request reuses source inputs');
+  for(let i=0;i<50&&directionForm.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
   posted=null;
   split.querySelector('[data-direction=se] button').click();
   const editor=detail.querySelector('.npc-spritesheet-editor[open]'),screen=editor.querySelector('.npc-spritesheet-edit-canvas');

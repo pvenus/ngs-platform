@@ -26,7 +26,11 @@ const text=(value,max)=>typeof value==='string'&&value.isWellFormed()&&value===v
 export function validNpcSpriteRequest(payload){
  if(!plain(payload)||payload.schemaVersion!==npcSpriteSchema||payload.projectId!=='binari'||!matches(payload.npcId,npcId)||
     !text(payload.name,90)||/[\t\r\n]/u.test(payload.name))return false;
- const matchesFields=keys=>Object.keys(payload).length===keys.length&&keys.every(key=>Object.hasOwn(payload,key));
+ const selected=Object.hasOwn(payload,'selectedDirection');
+ if(selected&&(!npcSpriteDirections.includes(payload.selectedDirection)||!matches(payload.replaceItemId,npcSpriteId)||
+    !Array.isArray(payload.expectedFrameSha256)||payload.expectedFrameSha256.length<1||payload.expectedFrameSha256.length>16||
+    payload.expectedFrameSha256.some(h=>!matches(h,hash))||(payload.v2vItemId===undefined&&payload.variants?.length!==1)))return false;
+ const matchesFields=keys=>Object.keys(payload).length===keys.length+(selected?3:0)&&[...keys,...(selected?['selectedDirection','replaceItemId','expectedFrameSha256']:[])].every(key=>Object.hasOwn(payload,key));
  if(Object.hasOwn(payload,'v2vItemId'))
   return matchesFields(v2vFields)&&matches(payload.v2vItemId,npcSpriteV2vItem)&&matches(payload.portraitName,npcSpriteV2vPortrait);
  return matchesFields(fields)&&matches(payload.portraitName,npcSpritePortrait)&&text(payload.motionPrompt,1000)&&

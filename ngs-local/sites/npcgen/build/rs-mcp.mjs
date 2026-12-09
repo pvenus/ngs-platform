@@ -137,10 +137,12 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
        incomingFlow&&!validAssemblyTrailLinks(row.payload.content.puzzles,incomingFlow))){
     result.rejected++;continue;
    }
+   // Full and direction-replacement SpriteSheet requests share one typed relay.
+   // Validate the complete request before handing the unchanged payload to RS.
+   if(row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload)){result.rejected++;continue;}
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:90*1024)||
       (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
-      (row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload))||
       (row.requestType===npcSpriteUpscaleType&&!validNpcSpriteUpscaleRequest(row.payload))||
       (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
       (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||

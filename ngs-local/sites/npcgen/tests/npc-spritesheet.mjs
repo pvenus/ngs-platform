@@ -268,3 +268,23 @@ test('batch editing accepts independent bounded percentage axes only as a pair',
  for(const axes of [{scaleX:140},{scaleY:65},{scaleX:24,scaleY:100},{scaleX:100,scaleY:401},{scaleX:100.1,scaleY:100},{scaleX:'100',scaleY:100}])
   assert.equal(valid(axes),false);
 });
+
+test('one linked direction replacement passes through the same Local relay and verified Space ticket',async()=>{
+ const command={...v2vPayload,selectedDirection:'sw',replaceItemId:key,expectedFrameSha256:[sha(png)]};
+ assert.equal(validNpcSpriteRequest(command),true);
+ assert.equal(validNpcSpriteRequest({...command,replaceItemId:'invalid'}),false);
+ const {replaceItemId,...unbound}=command;
+ assert.equal(validNpcSpriteRequest(unbound),false);
+ const make=source=>{
+  const id='ngs.'+source+'.'+randomUUID();
+  return {queueId:id,idempotencyKey:id,requestType:npcSpriteType,payload:command};
+ };
+ const row=make('local');
+ const reply={officialRequestId:'request.official.'+sha(JSON.stringify(['request.official.v1','local','binari',row.queueId])),status:'registered'};
+ const relay=createRSQueueConsumer({callNGS:async name=>name==='ngs_request_queue_list'?{requests:[row]}:
+  {queueId:row.queueId,status:'acknowledged'},callRS:async(name,args)=>{
+   assert.equal(name,'request_submit');assert.equal(args.requestType,npcSpriteType);assert.deepEqual(args.payload,command);return reply;
+ }});
+ assert.equal((await relay.pollOnce()).acknowledged,1);
+ await expectSpaceReceipt(make('space'));
+});
