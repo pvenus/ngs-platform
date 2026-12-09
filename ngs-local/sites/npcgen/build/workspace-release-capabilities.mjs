@@ -1,11 +1,11 @@
+import {workspaceDeleteActions} from './prop-folder-delete-contract.mjs';
 import {propTypes} from './prop-workspace-contract.mjs';
 
 // Product capabilities are part of the deployed artifact, not host settings
 // or role grants. Only list features whose request path ships on every target.
 const ordinaryWrites=Object.freeze({
  storyEnabled:true,actorEnabled:true,mapEnabled:true,assemblyEnabled:true,fileUpdateEnabled:true,
- mapDeleteEnabled:true,assemblyDeleteEnabled:true,npcFolderDeleteEnabled:true,npcPortraitGroupDeleteEnabled:true,motionFolderDeleteEnabled:true,uiFolderDeleteEnabled:true,titleFolderDeleteEnabled:true,effectFolderDeleteEnabled:true,
- propFolderDeleteEnabled:true,backgroundDeleteEnabled:true,cinematicDeleteEnabled:true,
+ ...Object.fromEntries(workspaceDeleteActions.map(action=>[action,true])),
 });
 export const workspaceReleaseCapabilities=Object.freeze({
  ...ordinaryWrites,

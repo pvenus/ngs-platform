@@ -45,7 +45,7 @@ function formFor(owner,{projectId,row,choices,submit,signal,notice,onQueued}){
     field('이름',name),field('프랍 종류',kind),field('배경 레이어 레퍼런스',reference),field('요청 사항',requirements));
   }});
 }
-export async function mountPropAssemblyWorkspace({items,detail,tools,projectId,item,navigate,request,submit,deleteItem,signal}){
+export async function mountPropAssemblyWorkspace({items,detail,tools,projectId,item,navigate,request,submit,deleteItem,signal,hostedDeleteEnabled=false}){
  items.parentElement?.classList.add('npc-roster-list','prop-roster');
  const notice=make('p',null,'meta');notice.setAttribute('role','status');
  const listUrl=url(propAssemblyPath,{projectId}),referenceUrl=url('/api/background-layers',{projectId});
@@ -97,7 +97,7 @@ export async function mountPropAssemblyWorkspace({items,detail,tools,projectId,i
     rows=[...confirmed,...previously].sort((a,b)=>b.publishedAt-a.publishedAt||b.revision-a.revision||a.id.localeCompare(b.id));
     if(!rows.some(row=>row.id===selected))selected=rows[0]?.id;
     choices=propAssemblyReferenceChoices(refs?.sets);
-    creating=next.createEnabled===true;updating=next.updateEnabled===true;removing=next.deleteEnabled===true;
+    creating=next.createEnabled===true;updating=next.updateEnabled===true;removing=next.deleteEnabled===true||hostedDeleteEnabled;
     notice.textContent=next.syncing?'저장된 파일을 동기화하는 중이에요. 확인된 항목은 계속 볼 수 있습니다.':
      !creating?'제작 서비스 연결이 확인되면 생성 요청을 보낼 수 있어요.':
      !choices.length?'게시된 배경 레이어가 있어야 조립 프랍 생성 요청을 보낼 수 있어요.':'';

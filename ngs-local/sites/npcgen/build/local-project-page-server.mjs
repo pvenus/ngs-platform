@@ -594,8 +594,12 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const session=auth.bootstrap(req);
     if(session.setCookie)res.setHeader('Set-Cookie',
      'npcgen_local_session='+session.sid+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=900');
-    if(releaseCapabilities)return json(200,{state:'authenticated',contextId:session.contextId,csrfToken:session.csrfToken,
-     ...releaseCapabilities,backgroundVisionEnabled:await activeCinematic(backgroundVisionType)||undefined,...(await actorDeleteReady()?{actorDeleteEnabled:true}:{}),...(queue&&audioWorkspaceEnabled===true&&await (readTtsVoiceReady??readLocalTtsVoiceReady)()?{ttsVoiceEnabled:true}:{}),...(await npcAnimationItemDeleteReady()?{npcAnimationItemDeleteEnabled:true}:{}),cinematicCropEnabled:undefined,cinematicUpscaleEnabled:await activeCinematic(cinematicUpscaleType),backgroundAnimationUpscaleEnabled:await activeCinematic(backgroundAnimationUpscaleType)||undefined,...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),puzzleCoreVersion,...(readCinematicDeleteInventory?{cinematicLegacyInventoryEnabled:true}:{})});
+    if(releaseCapabilities){
+     const currentDeletes=Object.fromEntries(await Promise.all(Object.entries(deleteReadyByAction).map(
+      async([action,ready])=>[action,await ready()?true:undefined])));
+     return json(200,{state:'authenticated',contextId:session.contextId,csrfToken:session.csrfToken,
+     ...releaseCapabilities,...currentDeletes,backgroundVisionEnabled:await activeCinematic(backgroundVisionType)||undefined,...(queue&&audioWorkspaceEnabled===true&&await (readTtsVoiceReady??readLocalTtsVoiceReady)()?{ttsVoiceEnabled:true}:{}),cinematicCropEnabled:undefined,cinematicUpscaleEnabled:await activeCinematic(cinematicUpscaleType),backgroundAnimationUpscaleEnabled:await activeCinematic(backgroundAnimationUpscaleType)||undefined,...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),puzzleCoreVersion,...(readCinematicDeleteInventory?{cinematicLegacyInventoryEnabled:true}:{})});
+    }
     const [deleteUi,deleteTitle,deleteEffect]=await Promise.all([uiFolderDeleteReady(),titleFolderDeleteReady(),effectFolderDeleteReady()]);
     const deleteProp=await propFolderDeleteReady(),deleteNpc=await npcFolderDeleteReady(),deleteNpcPortraitGroup=await npcPortraitGroupDeleteReady(),deleteMotion=await motionFolderDeleteReady(),deleteBackground=await backgroundDeleteReady(),deleteCinematic=await cinematicDeleteReady();
     const [storyReady,actorReady,mapReady,deleteMap,assemblyReady,deleteAssembly,deleteActor,updateReady]=await Promise.all([activeStory(),activeActor(),activeMap(),mapDeleteReady(),activeAssembly(),assemblyDeleteReady(),actorDeleteReady(),fileUpdateReady()]);

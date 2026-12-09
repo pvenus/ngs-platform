@@ -639,3 +639,30 @@ test('Local relay preserves the pinned prop sheet request and rejects an added g
  assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
  assert.deepEqual(sent,[payload]);
 });
+
+test('Space forwards pinned I2V, portrait, effect and assembly-prop deletes without a Local-only gate',async()=>{
+ const official='request.official.'+'a'.repeat(64), sha256='b'.repeat(64);
+ const rows=[
+  ['npcs/animation-items','character.fixture/'+official,{officialRequestId:official,sha256}],
+  ['npcs/portrait-groups','character.fixture/standard-idle',{sourceSha256:sha256}],
+  ['effect',official,{sha256}],
+  ['cinematics/assembly-props','prop.assembly.'+'b'.repeat(64),{revision:1,officialRequestId:official}],
+ ].map(([root,path,expected])=>{
+  const queueId='ngs.space.'+randomUUID();
+  return {queueId,idempotencyKey:queueId,requestType:'file.delete',payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',
+   target:{root:'canonical-files/binari/'+root,path,kind:'directory'},expected}};
+ });
+ const proof=id=>'request.official.'+createHash('sha256').update(JSON.stringify(['request.official.v1','space','binari',id])).digest('hex');
+ const forwarded=[];
+ const relay=createSpaceRSQueueConsumer({callNGS:async(name,args)=>{
+   if(name==='space_requests_pending')return {requests:rows};
+   assert.equal(name,'space_requests_ack');
+   return {queueId:args.queueId,status:'acknowledged'};
+  },callRS:async(name,args)=>{
+   assert.equal(name,'request_submit_space');assert.ok(rows.some(row=>row.queueId===args.queueId));
+   forwarded.push(args.queueId);
+   return {officialRequestId:proof(args.queueId),status:'registered',registeredAt:1};
+ }});
+ assert.equal((await relay.pollOnce()).acknowledged,rows.length);
+ assert.deepEqual(forwarded,rows.map(row=>row.queueId));
+});

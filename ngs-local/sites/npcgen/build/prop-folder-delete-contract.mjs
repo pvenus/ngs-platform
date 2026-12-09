@@ -223,6 +223,7 @@ const deleteFamilies=new Map([
  [motionDeleteRoot,{action:'motionFolderDeleteEnabled',valid:validMotionFolderDelete,unavailable:'MOTION_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [propsDeleteRoot,{action:'propFolderDeleteEnabled',valid:validPropFolderDelete,unavailable:'PROP_WORKSPACE_ACTION_UNAVAILABLE',invalid:'NGS_PROP_FOLDER_DELETE_PAYLOAD_INVALID'}],
 ].map(([root,family])=>[root,Object.freeze(family)]));
+export const workspaceDeleteActions=Object.freeze([...new Set([...deleteFamilies.values()].map(family=>family.action))]);
 export const workspaceDeleteFamily=payload=>deleteFamilies.get(payload?.target?.root);
 
 export function cinematicSceneDeletePayload(sourceSha256){

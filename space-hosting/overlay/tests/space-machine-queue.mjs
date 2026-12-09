@@ -449,6 +449,11 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   expected:{revision:1,officialRequestId:fixtureId}}}));
  const deletesWithPin=[
   ['npcs','character.fixture','directory',{creationTaskId:'workflow.task.'+'d'.repeat(64)}],
+  ['npcs/animation-items','character.fixture/'+fixtureId,'directory',{officialRequestId:fixtureId,sha256:'a'.repeat(64)}],
+  ['npcs/animation-items','character.fixture/animation.'+'b'.repeat(64),'directory',{officialRequestId:fixtureId,sha256:'b'.repeat(64)}],
+  ['npcs/portrait-groups','character.fixture/standard-idle','directory',{sourceSha256:'a'.repeat(64)}],
+  ['effect',fixtureId,'directory',{sha256:'a'.repeat(64)}],
+  ['cinematics/assembly-props','prop.assembly.'+'c'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['props','test-prop','directory',{revision:1,sha256:'a'.repeat(64)}],
   ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
   ['ui/assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
@@ -456,8 +461,8 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['cinematics/background-layer-sets','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['cinematics/backgrounds','b'.repeat(64),'directory',{sourceRequestId:fixtureId}],
  ];
- for(const [root,path,kind,expected] of deletesWithPin)deletes.push({
-  requestType:'file.delete',idempotencyKey:'roster-delete-'+root.replace('/','-'),
+ for(const [index,[root,path,kind,expected]] of deletesWithPin.entries())deletes.push({
+  requestType:'file.delete',idempotencyKey:'roster-delete-'+index,
   payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',target:{root:'canonical-files/binari/'+root,path,kind},expected}});
 
  for(const who of ['owner','editor','viewer','queue-only']){
@@ -470,7 +475,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   assert.equal(s.assemblyEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.mapDeleteEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.assemblyDeleteEnabled,who!=='queue-only'?true:undefined);
-  for(const cap of ['npcFolderDeleteEnabled','propFolderDeleteEnabled','backgroundLayerDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
+  for(const cap of ['npcFolderDeleteEnabled','npcAnimationItemDeleteEnabled','npcPortraitGroupDeleteEnabled','effectFolderDeleteEnabled','propAssemblyDeleteEnabled','propFolderDeleteEnabled','backgroundLayerDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
    assert.equal(s[cap],who!=='queue-only'?true:undefined);
   assert.equal(s.motionFolderDeleteEnabled,who==='queue-only'?undefined:true);
   for(const cmd of [map,mapUpdate,fileUpdate,assembly,assemblyUpdate]){
@@ -481,6 +486,25 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
    const permitted=who!=='queue-only';
    assert.equal((await post(who,s,cmd)).status,permitted?202:403);
   }
+ }
+ // Viewer MCP forwards the identical pinned I2V payload through the same workspace grant.
+ const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
+ const macMcp=(who,name,args)=>spaceViewerMcpResponse(request('/mcp','POST',headers(who),
+  {jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}),{
+  authorizeParticipant:async()=>true,
+  requestQueue:async(url,identity,cmd)=>{
+   const actor=identity['oai-authenticated-user-id'];
+   if(cmd===undefined)return browser(url.pathname,'GET',identity);
+   return post(actor,await session(actor),cmd);
+  },
+ });
+ const i2v=deletes.find(c=>c.payload.target.path==='character.fixture/'+fixtureId);
+ assert.ok(i2v);
+ for(const role of ['owner','editor','viewer','queue-only']){
+  const sessionResult=await (await macMcp(role,'ngs_viewer_request_session',{workspaceProtocol:6})).json();
+  assert.equal(sessionResult.result.structuredContent.data.npcAnimationItemDeleteEnabled,role==='queue-only'?undefined:true);
+  const res=await (await macMcp(role,'ngs_viewer_request_submit',{command:{...i2v,idempotencyKey:'mcp-i2v-delete'}})).json();
+  assert.equal(res.result.structuredContent.status,role==='queue-only'?403:202);
  }
  const owner=await session('owner');
  assert.equal((await post('owner',owner,deletes[0],{'X-NPCGen-Csrf':'wrong'})).status,403);
