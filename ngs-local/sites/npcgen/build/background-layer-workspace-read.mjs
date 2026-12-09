@@ -1,4 +1,4 @@
-import {validBackgroundPlacementHead,validBackgroundPlacementTexture,backgroundPlacementPngLimit,backgroundPropTexturePngLimit} from './background-layer-placement-contract.mjs';
+import {validBackgroundPlacementHead,validBackgroundPlacementTexture,isBackgroundPlacementProp,backgroundPropMaxWidth,backgroundPropMaxHeight,backgroundPlacementPngLimit,backgroundPropTexturePngLimit} from './background-layer-placement-contract.mjs';
 import {backgroundPublishedSplitSpec,groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
@@ -49,7 +49,8 @@ function validPlacementFiles(s){
  const ids=['whole-ground','scene-props','left-foreground-props','right-foreground-props'];
  return s.depthGroup==='detail-prop-sheet'&&Array.isArray(files)&&files.length===ids.length&&files.every((a,i)=>
   a?.id===ids[i]&&digest(a.sha256)&&validBackgroundPlacementTexture(a)&&
-  Number.isInteger(a.width)&&a.width>=8&&a.width<=2560&&Number.isInteger(a.height)&&a.height>=8&&a.height<=1440);
+  Number.isInteger(a.width)&&a.width>=8&&a.width<=(isBackgroundPlacementProp(a.id)?backgroundPropMaxWidth:2560)&&
+  Number.isInteger(a.height)&&a.height>=8&&a.height<=(isBackgroundPlacementProp(a.id)?backgroundPropMaxHeight:1440));
 }
 function detailAtlas(a,s){
  return s.depthGroup==='detail-prop-sheet'&&a?.id==='prop-sheet'&&a.width===5120&&a.height===2880;
@@ -117,10 +118,10 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   }
   const bytes=await p.readBytes(base+'/'+owner.id+'/'+asset+'.png',row.bytes);
   if(!(bytes instanceof Uint8Array)||bytes.length!==row.bytes||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
-  if(row.textureScale===2||detailAtlas(row,owner)){
-   const h=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),scale=row.textureScale??1;
+  if(isBackgroundPlacementProp(row.id)||detailAtlas(row,owner)){
+   const h=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
    if(h.getUint32(0)!==0x89504e47||h.getUint32(4)!==0x0d0a1a0a||h.getUint32(12)!==0x49484452||
-      h.getUint32(16)!==row.width*scale||h.getUint32(20)!==row.height*scale)throw replicaUnavailable();
+      h.getUint32(16)!==row.width||h.getUint32(20)!==row.height)throw replicaUnavailable();
   }
   return {mime:'image/png',bytes};
  }

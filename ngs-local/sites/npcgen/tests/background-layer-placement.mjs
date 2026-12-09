@@ -355,7 +355,7 @@ test('prop rotation clips the original alpha mask and leaves sorting/fading heig
  assert.equal(backgroundPropHitsFoot(row,mask,hit),false);
 });
 
-test('2× pixels preserve logical crop, rotated band, perspective, export and map retention',async t=>{
+test('2× native prop dimensions double placement at 200% and stay native through map retention and export',async t=>{
  const {mkdir,mkdtemp,readFile,writeFile,rm}=await import('node:fs/promises');
  const {join}=await import('node:path');
  const {tmpdir}=await import('node:os');
@@ -377,28 +377,31 @@ test('2× pixels preserve logical crop, rotated band, perspective, export and ma
   return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
  };
  const a=png(30,40,1),b=png(60,80,2);
- assert.deepEqual(await decodeBackgroundPropMask(a,30,40),await decodeBackgroundPropMask(b,30,40,2));
- await assert.rejects(decodeBackgroundPropMask(a,30,40,2),/PNG/);
+ assert.equal((await decodeBackgroundPropMask(a,30,40)).alpha.length,1200);
+ assert.equal((await decodeBackgroundPropMask(b,60,80)).alpha.length,4800);
+ await assert.rejects(decodeBackgroundPropMask(a,60,80),/PNG/);
  const plain=structuredClone(set),hi=structuredClone(set),plainHead=structuredClone(head),hiHead=structuredClone(head);
  const candidates=new Map(),hashPng=bytes=>createHash('sha256').update(bytes).digest('hex');
  for(const [s,h] of [[plain,plainHead],[hi,hiHead]]){
   for(const [i,p] of backgroundPlacementFiles(s).entries()){
    const scale=s===hi&&i===3?2:1;
-   Object.assign(p,{width:30,height:40,...(scale===2?{textureScale:2}:{})});
+   Object.assign(p,{width:30*scale,height:40*scale});
    const bytes=scale===2?b:a;
    p.bytes=bytes.length;p.sha256=hashPng(bytes);candidates.set(p.sha256,bytes);
    h.content.assets[i].sha256=p.sha256;
   }
-  Object.assign(h.content.assets[3],{x:-4,y:8,scale:135,heightBand:{start:8,end:20,left:1,right:25,angle:12}});
+  Object.assign(h.content.assets[3],{x:-4,y:8,scale:200,heightBand:{start:8,end:20,left:1,right:25,angle:12}});
   h.source.sha256=hashPng(Buffer.from(JSON.stringify(s)));
  }
  const base=backgroundPlacementRenderPlan(plain,plainHead).layers[3],dense=backgroundPlacementRenderPlan(hi,hiHead).layers[3];
- assert.equal(dense.textureScale,2);
- for(const field of ['imageWidth','imageHeight','clip','width','height','perspective','depth'])
-  assert.deepEqual(dense[field],base[field]);
+ assert.deepEqual([dense.imageWidth,dense.imageHeight],[60,80]);
+ assert.equal(dense.width,base.width*2);assert.equal(dense.height,base.height*2);
+ assert.deepEqual([dense.left,dense.top],[base.left,base.top]);
+ assert.equal(dense.depth.splitSourceY,72);assert.equal(dense.depth.endSourceY,60);
+ assert.equal(dense.clip.sourceWidth,58);assert.equal(dense.perspective.top,dense.depth.startY);
  const binding={bundleId:hi.id,placementRevision:hiHead.revision,placementOfficialRequestId:hiHead.officialRequestId};
  const snapshot=captureMapLayerSnapshot({set:hi,placement:hiHead,binding});
- assert.equal(snapshot.set.assets[3].textureScale,2);
+ assert.equal(snapshot.set.assets[3].width,60);
  assert.ok(mapLayerProjection(snapshot.set,snapshot.placement,binding));
  const stored=new Map();
  await retainMapLayerAssets({snapshot,binding,readPng:async sha=>candidates.get(sha),retainPng:async(sha,bytes)=>stored.set(sha,bytes)});
@@ -410,10 +413,10 @@ test('2× pixels preserve logical crop, rotated band, perspective, export and ma
  for(const [sha,bytes] of candidates)await writeFile(join(source,sha+'.png'),bytes);
  const output=join(dir,'export');
  const plan=await exportPlacement(source,output);
- assert.equal(plan.layers[3].textureScale,2);
+ assert.equal(plan.layers[3].imageWidth,60);
  assert.deepEqual(await readFile(join(output,dense.png)),b);
  assert.deepEqual(plan.layers[3].depth.collisionRects,
-  backgroundPropDepthMasks(base.depth,await decodeBackgroundPropMask(a,30,40)).collisionRects);
+  backgroundPropDepthMasks(dense.depth,await decodeBackgroundPropMask(b,60,80)).collisionRects);
 });
 
 test('shared workspace exposes only valid hashed 2× detail-prop textures and the 5120×2880 atlas',async()=>{
@@ -437,15 +440,29 @@ test('shared workspace exposes only valid hashed 2× detail-prop textures and th
  const sheet=detail.assets.at(-1);
  Object.assign(sheet,{width:5120,height:2880});
  const atlas=publish(sheet,pngHeader(5120,2880));
- const prop=detail.placementAssets.find(x=>x.id==='scene-props');prop.textureScale=2;
+ const prop=detail.placementAssets.find(x=>x.id==='scene-props');Object.assign(prop,{width:60,height:80});
  const texture=publish(prop,pngHeader(60,80));refreshCatalog();
  const call=query=>backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:'binari',...query}),
   openProject:async()=>({readBytes:async path=>storage.get(path)??null}),authorize:()=>{}});
- assert.equal((await call({})).json.sets[0].placementAssets[1].textureScale,2);
+ assert.equal((await call({})).json.sets[0].placementAssets[1].width,60);
  assert.ok((await call({assetSha256:atlas})).bytes.equals(pngHeader(5120,2880)));
  assert.ok((await call({assetSha256:texture})).bytes.equals(pngHeader(60,80)));
  const wrong=publish(prop,pngHeader(30,40));refreshCatalog();
  await assert.rejects(call({assetSha256:wrong}),/REPLICA_UNAVAILABLE/);
- detail.placementAssets[0].textureScale=2;refreshCatalog();
+ detail.placementAssets[0].width=5120;refreshCatalog();
  await assert.rejects(call({}),/REPLICA_UNAVAILABLE/);
+});
+
+test('native high-resolution limits are specific to props and retain the 64 MiB texture cap',async()=>{
+ const {backgroundPlacementFiles,validBackgroundPlacementTexture}=await import('../build/background-layer-placement-contract.mjs');
+ const high={id:'scene-props',width:5120,height:2880,bytes:64*1024*1024,sha256:hash('a')};
+ assert.equal(validBackgroundPlacementTexture(high),true);
+ assert.equal(validBackgroundPlacementTexture({...high,id:'whole-ground'}),false);
+ assert.equal(validBackgroundPlacementTexture({...high,id:'sky'}),false);
+ assert.equal(validBackgroundPlacementTexture({...high,width:5121}),false);
+ assert.equal(validBackgroundPlacementTexture({...high,height:2881}),false);
+ assert.equal(validBackgroundPlacementTexture({...high,bytes:high.bytes+1}),false);
+ assert.equal(validBackgroundPlacementTexture({...high,textureScale:2}),false);
+ assert.equal(validBackgroundPropHeightBand({start:10,end:200,left:4000,right:5120,angle:20}),true);
+ assert.ok(backgroundPlacementFiles({...set,placementAssets:set.placementAssets.map(a=>a.id===high.id?high:a)}));
 });

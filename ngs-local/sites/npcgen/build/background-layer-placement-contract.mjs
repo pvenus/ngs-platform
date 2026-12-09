@@ -7,7 +7,8 @@ export const isBackgroundPlacementProp=id=>backgroundPlacementIds.indexOf(id)>=3
 const exact=(x,keys)=>Boolean(x)&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const coord=n=>Number.isInteger(n)&&Math.abs(n)<=16384;
 const assetFields=['id','sourceBundleId','sha256','x','y','scale','visible'];
-export function validBackgroundPropHeightBand(b,height=4096,width=4096){
+export const backgroundPropMaxWidth=5120,backgroundPropMaxHeight=2880;
+export function validBackgroundPropHeightBand(b,height=backgroundPropMaxHeight,width=backgroundPropMaxWidth){
  const rotation=b&&Object.hasOwn(b,'angle')?['angle']:[];
  if(rotation.length&&(!Number.isSafeInteger(b.angle)||Math.abs(b.angle)>180))return false;
  const fullWidth=exact(b,['start','end',...rotation]);
@@ -144,23 +145,10 @@ const size=n=>Number.isSafeInteger(n)&&n>0&&n<=4096;
 export const backgroundPlacementPngLimit=16*1024*1024;
 export const backgroundPropTexturePngLimit=64*1024*1024;
 export function validBackgroundPlacementTexture(part){
- if(!part||!size(part.width)||!size(part.height)||!Number.isSafeInteger(part.bytes)||part.bytes<57)return false;
- if(!Object.hasOwn(part,'textureScale'))return part.bytes<=backgroundPlacementPngLimit;
- return isBackgroundPlacementProp(part.id)&&part.textureScale===2&&
-  part.width<=backgroundPlacementCanvas.width&&part.height<=backgroundPlacementCanvas.height&&part.bytes<=backgroundPropTexturePngLimit;
-}
-// Alpha stays in placement coordinates, even when the rendering texture has
-// twice the sampling density. Using the maximum alpha retains fine coverage.
-export function backgroundPropLogicalAlpha(alpha,width,height,textureScale=1){
- if(![1,2].includes(textureScale)||!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
-  width<1||height<1||alpha?.length!==width*height*textureScale*textureScale)throw Error('BACKGROUND_PLACEMENT_ALPHA_MASK');
- if(textureScale===1)return {width,height,alpha};
- const logical=new Uint8Array(width*height),stride=width*2;
- for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-  const i=y*2*stride+x*2;
-  logical[y*width+x]=Math.max(alpha[i],alpha[i+1],alpha[i+stride],alpha[i+stride+1]);
- }
- return {width,height,alpha:logical};
+ if(!part||Object.hasOwn(part,'textureScale')||!Number.isSafeInteger(part.bytes)||part.bytes<57)return false;
+ if(isBackgroundPlacementProp(part.id))return Number.isSafeInteger(part.width)&&part.width>0&&part.width<=backgroundPropMaxWidth&&
+  Number.isSafeInteger(part.height)&&part.height>0&&part.height<=backgroundPropMaxHeight&&part.bytes<=backgroundPropTexturePngLimit;
+ return size(part.width)&&size(part.height)&&part.bytes<=backgroundPlacementPngLimit;
 }
 export function backgroundPlacementFiles(set){
  if(!backgroundPlacementBundleId(set?.id)||set.depthGroup!=='detail-prop-sheet'||
@@ -217,7 +205,6 @@ export function backgroundPlacementRenderPlan(set,head){
   layers:rows.map((row,sortOrder)=>{
    const f=files[sortOrder],perspective=backgroundPropPerspective(row,f.width,f.height),parallax=backgroundFarParallax(row,f.width,f.height);
    return {id:row.id,sha256:f.sha256,png:f.sha256+'.png',imageWidth:f.width,imageHeight:f.height,
-    ...(f.textureScale?{textureScale:f.textureScale}:{}),
     bytes:f.bytes,sortOrder,visible:row.visible,...backgroundPlacementRect(row,f.width,f.height),
     ...(perspective?{perspective}:{}),...(parallax?{parallax}:{}),...(row.heightBand?{depth:backgroundPropDepth(row,f.width,f.height)}:isBackgroundPlacementProp(row.id)?{fullCollision:[]}:{} )};
   })};
@@ -364,7 +351,7 @@ export function createBackgroundPropInteraction(row,mask){
 // A fixed reference frame prevents feedback: enlarging a prop must never
 // move the threshold used to decide when its perspective effect begins.
 export function backgroundPropPerspective(row,width,height){
- if(!isBackgroundPlacementProp(row?.id)||!row.visible||!size(width)||!size(height)||!validBackgroundPropHeightBand(row.heightBand,height,width))return null;
+ if(!isBackgroundPlacementProp(row?.id)||!row.visible||!validBackgroundPropHeightBand(row.heightBand,height,width))return null;
  const rect=backgroundPlacementRect(row,width,height),span=320;
  // A tall custom-sized prop must not expand upward faster than the actor can rise.
  const increase=Math.min(.01,span/(3*rect.height));

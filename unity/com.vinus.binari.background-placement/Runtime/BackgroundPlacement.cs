@@ -47,8 +47,6 @@ namespace Vinus.Binari.BackgroundPlacement
     {
         public string id, sha256, png;
         public int imageWidth, imageHeight, bytes, sortOrder;
-        [OptionalField] public int textureScale;
-        public int TextureDensity => textureScale == 0 ? 1 : textureScale;
         public bool visible;
         public float left, top, width, height;
         [OptionalField] public PlacementClip clip;
@@ -59,7 +57,7 @@ namespace Vinus.Binari.BackgroundPlacement
         public PlacementLayer Slice(string suffix, PlacementClip rectangle) => new PlacementLayer
         {
             id = id + suffix, sha256 = sha256, png = png, imageWidth = imageWidth, imageHeight = imageHeight,
-            bytes = bytes, sortOrder = sortOrder, visible = visible, clip = rectangle, textureScale = textureScale
+            bytes = bytes, sortOrder = sortOrder, visible = visible, clip = rectangle
         };
     }
     [Serializable] public sealed class PlacementActorEndpoint { public int height, scale; }
@@ -119,8 +117,8 @@ namespace Vinus.Binari.BackgroundPlacement
                     !Regex.IsMatch(l.sha256 ?? "", @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
                     !ids.Add(l.id) || l.sortOrder != i || l.png != l.sha256 + ".png" ||
                     l.bytes < 57 || l.bytes > TextureByteLimit(l) ||
-                    l.textureScale != 0 && (l.textureScale != 2 || !IsProp(l.id) || l.imageWidth > 2560 || l.imageHeight > 1440) ||
-                    l.imageWidth < 1 || l.imageWidth > 4096 || l.imageHeight < 1 || l.imageHeight > 4096)
+                    l.imageWidth < 1 || l.imageWidth > (IsProp(l.id) ? 5120 : 4096) ||
+                    l.imageHeight < 1 || l.imageHeight > (IsProp(l.id) ? 2880 : 4096))
                     throw new InvalidDataException("Invalid NGS render layer.");
                 if (!ValidParallax(l))
                     throw new InvalidDataException("Invalid NGS far-layer parallax profile.");
@@ -267,13 +265,20 @@ namespace Vinus.Binari.BackgroundPlacement
         static bool Bounds(float x, float width, int limit) =>
             x >= 0 && width > 0 && x + width <= limit + .005f;
 
-        static int TextureByteLimit(PlacementLayer layer) => (layer.TextureDensity == 2 ? 64 : 16) * 1024 * 1024;
+        static int TextureByteLimit(PlacementLayer layer)
+        {
+            // Editor import receives full layers or approved front/back slices.
+            var id = layer.id ?? "";
+            if (id.EndsWith("-front", StringComparison.Ordinal)) id = id.Substring(0, id.Length - 6);
+            else if (id.EndsWith("-back", StringComparison.Ordinal)) id = id.Substring(0, id.Length - 5);
+            return (IsProp(id) ? 64 : 16) * 1024 * 1024;
+        }
 
         public static byte[] ReadPng(string directory, PlacementLayer layer)
         {
             // ReadPlan restricts this file name to the verified, published SHA.
             if (layer == null || !Regex.IsMatch(layer.sha256 ?? "", @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
-                layer.png != layer.sha256 + ".png" || layer.bytes < 57 || layer.bytes > TextureByteLimit(layer) || layer.TextureDensity != 1 && layer.TextureDensity != 2)
+                layer.png != layer.sha256 + ".png" || layer.bytes < 57 || layer.bytes > TextureByteLimit(layer))
                 throw new InvalidDataException("Invalid NGS asset locator.");
             var path = Path.Combine(directory, layer.png);
             if (new FileInfo(path).Length != layer.bytes) throw new InvalidDataException("Invalid NGS asset length: " + layer.id);
@@ -287,15 +292,12 @@ namespace Vinus.Binari.BackgroundPlacement
 
         public static Sprite CreateSprite(Texture2D texture, PlacementLayer layer, float pixelsPerUnit)
         {
-            var density = layer.TextureDensity;
-            if (texture == null || texture.width != layer.imageWidth * density || texture.height != layer.imageHeight * density)
+            if (texture == null || texture.width != layer.imageWidth || texture.height != layer.imageHeight)
                 throw new InvalidDataException("Imported PNG size changed: " + layer.id);
             var c = layer.clip;
-            // The plan stays in logical pixels. Scale the texture rectangle and pixels-per-unit
-            // together so a high-density prop occupies exactly the same world rectangle.
-            var rect = new Rect(c.sourceX * density, Mathf.Max(0, texture.height - (c.sourceY + c.sourceHeight) * density),
-                c.sourceWidth * density, c.sourceHeight * density);
-            var sprite = Sprite.Create(texture, rect, new Vector2(0, 1), pixelsPerUnit * density, 0, SpriteMeshType.FullRect);
+            // Native PNG pixels are the placement grid; Unity's texture origin is bottom-left.
+            var rect = new Rect(c.sourceX, Mathf.Max(0, texture.height - c.sourceY - c.sourceHeight), c.sourceWidth, c.sourceHeight);
+            var sprite = Sprite.Create(texture, rect, new Vector2(0, 1), pixelsPerUnit, 0, SpriteMeshType.FullRect);
             sprite.name = layer.id;
             return sprite;
         }

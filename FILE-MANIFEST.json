@@ -1261,7 +1261,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 32929,
-      "sha256": "be61efb74c5c0dbf8f8ca4ce7252e5d0ca900276b0c3e49d176a97eac7a68eab"
+      "sha256": "1a782cba4e353ebe26ea8006b1d749ff51dc0982593374aafe85673c890f661d"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 19917,
@@ -1680,8 +1680,8 @@
       "sha256": "ba2542a6d4fab09fc70fdf5c62d62eab919744019e47c7c60c255146798d55a7"
     },
     "ngs-local/sites/npcgen/build/prop-package-contract.mjs": {
-      "bytes": 23708,
-      "sha256": "a10030e7beb3b7eb1b302b6855009a965c8e5ec5afd8c291948d5222c8ab6b41"
+      "bytes": 23466,
+      "sha256": "7096665bc7afb7cb58787679ff85bd318c32e550551831c75b01dd03b60370ef"
     },
     "ngs-local/sites/npcgen/build/assembly-contract.mjs": {
       "bytes": 21820,
