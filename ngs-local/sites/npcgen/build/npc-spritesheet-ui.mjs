@@ -66,9 +66,9 @@ export function spriteV2vPortraitChoices(data){
 export function npcSpriteRosterRows(data){
  return (data?.spriteAnimations??[]).filter(row=>typeof row.id==='string'&&npcSpriteId.test(row.id)&&
   typeof row.name==='string'&&row.name.trim()&&Array.isArray(row.variants)&&Array.isArray(row.directions)).flatMap(row=>
-   [...npcSpriteVariants.filter(variant=>row.variants.includes(variant)),...(row.directions.some(d=>d?.sourceSheet)?['source']:[])].map(variant=>{
+   [...npcSpriteVariants.filter(variant=>row.variants.includes(variant)),...(row.directions.some(d=>d?.artifacts?.source||d?.sourceSheet)?['source']:[])].map(variant=>{
     if(variant==='source')return {...row,key:row.id+'/source',variant,title:row.name+' · 원본 1024',
-     directions:row.directions.filter(d=>d?.sourceSheet).map(d=>({direction:d.direction,sheet:d.sourceSheet}))};
+     directions:row.directions.filter(d=>d?.artifacts?.source||d?.sourceSheet).map(d=>({direction:d.direction,sheet:d.artifacts?.source??d.sourceSheet}))};
     const directions=row.directions.filter(d=>d?.artifacts?.[variant]).map(d=>({direction:d.direction,sheet:d.artifacts[variant]}));
     return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+(row.upscaleSource?'V2V · 2배 업스케일':row.v2vItemId?(directions.every(d=>d.sheet?.autoUpscaled)?'2배 업스케일 2048':directions.some(d=>d.sheet?.scaleLevels?.length)?'V2V · 배율 선택':directions.some(d=>d.sheet.upscaleFactor===4)?'V2V · 4배':'V2V · 원본'):variantLabels[variant]),directions};
    }).filter(entry=>entry.directions.length));
@@ -126,9 +126,9 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
      const open=button('npc-spritesheet-open');open.setAttribute('aria-haspopup','dialog');open.setAttribute('aria-label',image.alt+' 자세히 보기');const first=node('span','npc-spritesheet-first');
      first.style.aspectRatio=levels.length?'1 / 1':String(sheet.frames?sheet.width:sheet.width/sheet.columns)+' / '+String(sheet.frames?sheet.height:sheet.height/sheet.rows);
      image.style.width=((levels.length||sheet.frames?1:sheet.columns)*100)+'%';first.append(image);open.append(first);
-     open.addEventListener('click',()=>row.variant==='source'?openSourcePreview(open,sheet,url,image.alt):levels.length?openScalePreview(open,levels,image.alt):openPreview(open,sheet,url,image.alt,{rowId:row.id,direction,variant:row.variant,name:row.name,v2v:Boolean(row.v2vItemId),derived:Boolean(row.upscaleSource)}),{signal:life});art.append(open);
+     open.addEventListener('click',()=>row.variant==='source'&&!sheet.frames?openSourcePreview(open,sheet,url,image.alt):levels.length?openScalePreview(open,levels,image.alt):openPreview(open,sheet,url,image.alt,{rowId:row.id,direction,variant:row.variant,name:row.name,v2v:Boolean(row.v2vItemId),derived:Boolean(row.upscaleSource)}),{signal:life});art.append(open);
     }else art.append(node('span','meta','미게시'));
-    if(create&&!row.upscaleSource&&sheet?.frames?.length&&row.portraitName){
+    if(create&&!row.upscaleSource&&row.variant!=='source'&&sheet?.frames?.length&&row.portraitName){
      const rerun=button('','방향 재생성');rerun.textContent='재생성';
      rerun.setAttribute('aria-label',label+' 방향 재생성');rerun.setAttribute('aria-haspopup','dialog');
      rerun.addEventListener('click',()=>openRequest({direction,row,trigger:rerun,sheet}),{signal:life});caption.append(rerun);

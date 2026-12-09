@@ -64,8 +64,8 @@ export function validNpcSpriteFrameGeometry(value){
    value.width*value.height<=8388608&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
    value.width*value.columns===value.sourceWidth*value.upscaleFactor&&value.height*value.rows===value.sourceHeight*value.upscaleFactor;
  const grid={9:[3,3],12:[4,3],16:[4,4]}[count];
- if(grid&&value.upscaleFactor===undefined&&value.sourceWidth===2048&&value.sourceHeight===2048&&
-    value.columns===grid[0]&&value.rows===grid[1]&&value.width===Math.floor(2048/grid[0])&&value.height===Math.floor(2048/grid[1]))return true;
+ if(grid&&value.upscaleFactor===undefined&&[1024,2048].includes(value.sourceWidth)&&value.sourceHeight===value.sourceWidth&&
+    value.columns===grid[0]&&value.rows===grid[1]&&value.width===Math.floor(value.sourceWidth/grid[0])&&value.height===Math.floor(value.sourceHeight/grid[1]))return true;
  return (value.width===448&&value.rows===3&&((value.height===352&&value.columns===3&&count===9)||(value.height===448&&value.columns===4&&count===12)))||
   (count===npcSpriteNativeFrameCount&&value.columns===4&&value.rows===4&&validNpcSpriteSourceSize(value.sourceWidth,value.sourceHeight)&&
    value.width===Math.floor(value.sourceWidth/4)&&value.height===Math.floor(value.sourceHeight/4));
@@ -109,6 +109,12 @@ export function validNpcSpriteResult(row,{npc,key,direction,mediaLimit}){
  const payload=Object.fromEntries((Object.hasOwn(row,'v2vItemId')?v2vFields:fields).map(field=>[field,row[field]]));payload.schemaVersion=npcSpriteSchema;
  if(Object.hasOwn(row,'v2vFrameCount'))payload.v2vFrameCount=row.v2vFrameCount;
  if(Object.hasOwn(row,'v2vItemId')){
+  if(Array.isArray(row.variants)&&row.variants.length===1&&row.variants[0]==='source'){
+   const a=row.artifacts.source;
+   return validNpcSpriteRequest(payload)&&row.reference.stage==='original'&&Object.keys(row.artifacts).length===1&&
+    matches(row.sourceRenderSha256,hash)&&a?.sourceWidth===1024&&a?.sourceHeight===1024&&
+    a?.upscaleFactor===undefined&&(a?.sourceFrameCount??a?.frameCount)===row.v2vFrameCount&&validNpcSpriteArtifact(a,mediaLimit);
+  }
   const a=row.artifacts.quarter;
   const isSeparatedOutput=Object.hasOwn(row,'upscaleSource');
   const sheetOk=isSeparatedOutput?

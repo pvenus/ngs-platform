@@ -435,7 +435,7 @@ async function spriteItem(project,npc,key,direction){
  const legacy=await readReplicaObject(project,root+'metadata.json');
  const parsed=validNpcSpriteResult(legacy,{npc:npc.id,key,direction,mediaLimit})?
   [[legacy,root]]:
-  (await Promise.all(['quarter','pixel'].map(async variant=>{
+  (await Promise.all(['quarter','pixel','source'].map(async variant=>{
    const dir=root+variant+'/',row=await readReplicaObject(project,dir+'metadata.json');
    return validNpcSpriteResult(row,{npc:npc.id,key,direction,mediaLimit})&&row.variants.length===1&&row.variants[0]===variant?[row,dir]:null;
   }))).filter(Boolean);
@@ -476,7 +476,7 @@ async function spriteCatalog(project,npc,markPartial){
  const candidates=[...files].flatMap(path=>{
   if(typeof path!=='string'||!path.startsWith(root))return [];
   const [key,direction,leaf,file,...more]=path.slice(root.length).split('/');
-  return !more.length&&(leaf==='metadata.json'&&!file||['quarter','pixel'].includes(leaf)&&file==='metadata.json')&&npcSpriteId.test(key)&&npcSpriteDirections.includes(direction)?[key+'/'+direction]:[];
+  return !more.length&&(leaf==='metadata.json'&&!file||['quarter','pixel','source'].includes(leaf)&&file==='metadata.json')&&npcSpriteId.test(key)&&npcSpriteDirections.includes(direction)?[key+'/'+direction]:[];
  });
  const items=[...new Set(candidates)].map(key=>key.split('/')).sort(([ak,ad],[bk,bd])=>ak.localeCompare(bk)||npcSpriteDirections.indexOf(ad)-npcSpriteDirections.indexOf(bd));
  const parsed=await sequenceMap(items,async ([key,direction])=>{

@@ -298,7 +298,7 @@ test('one linked direction replacement passes through the same Local relay and v
  await expectSpaceReceipt(make('space'));
 });
 
-test('V2V reads 1024 source and 2048 upscale as separate roster items, with only the upscale as Actor frames',async()=>{
+test('V2V reads 1024 source and 2048 upscale as separate roster items, with editable source frames when published',async()=>{
  const {variants,motionPrompt,...common}=payload;
  const v2v={...common,portraitName:'standard-representative',v2vItemId:'animation.'+'b'.repeat(64),v2vFrameCount:12};
  for(const v2vFrameCount of [9,12,16])assert.equal(validNpcSpriteRequest({...v2v,v2vFrameCount}),true);
@@ -332,4 +332,33 @@ test('V2V reads 1024 source and 2048 upscale as separate roster items, with only
  assert.deepEqual((await read(new URL(base.directions[0].sheet.url,'http://localhost').searchParams)).bytes,raw);
  const {actorAnimationChoices}=await import('../build/actor-workspace-ui.mjs');
  assert.deepEqual(actorAnimationChoices(workspace).map(x=>x.pin.folderPath),[folder+'frames']);
+ const baseFolder=resultDir+'se/source/';
+ const baseFrames=Array.from({length:12},(_,i)=>{
+  const b=Buffer.concat([png,Buffer.from([i,12])]);data.set(baseFolder+'frames/raw-'+i+'.png',b);return {sha256:sha(b),bytes:b.length};
+ });
+ const baseMeta={...row,variants:['source'],sourceRenderSha256:sha(raw),artifacts:{source:{
+  width:256,height:341,columns:4,rows:3,frameCount:12,sourceWidth:1024,sourceHeight:1024,frames:baseFrames,
+ }}};
+ assert.equal(validNpcSpriteResult(baseMeta,{npc:npcId,key,direction:'se'}),true);
+ data.set(baseFolder+'metadata.json',json(baseMeta));
+ const both=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
+ const baseEdit=npcSpriteRosterRows(both).find(r=>r.variant==='source').directions[0].sheet;
+ assert.equal(baseEdit.frames.length,12);
+ assert.equal(baseEdit.width,256);
+ assert.deepEqual((await read(new URL(baseEdit.frames[0].url,'http://localhost').searchParams)).bytes,data.get(baseFolder+'frames/raw-0.png'));
+ const choices=actorAnimationChoices(both);
+ assert.deepEqual(choices.map(x=>x.pin.folderPath),[folder+'frames',baseFolder+'frames']);
+ for(const [choice,prefix] of [[choices[0],folder],[choices[1],baseFolder]]){
+  assert.equal(choice.preview.urls.length,12);
+  assert.deepEqual((await read(new URL(choice.preview.urls[1],'http://localhost').searchParams)).bytes,data.get(prefix+'frames/raw-1.png'));
+ }
+ const path=baseFolder.slice('npcs/'.length)+'frames';
+ const target={root:spriteUpdateRoot,kind:'spritesheet',path};
+ const expected={revision:1,officialRequestId:key};
+ assert.equal(validFileUpdate({schemaVersion:fileUpdateSchema,projectId:'binari',target,expected,
+  content:{basis:baseFrames.map(f=>f.sha256),frames:[{index:0,x:6,y:0,scaleX:125,scaleY:100}]}}),true);
+ assert.equal(validSpriteRedraw({schemaVersion:spriteRedrawSchema,projectId:'binari',target:{...target,path:path+'/raw-1.png'},expected,
+  content:{sha256:baseFrames[1].sha256,previousSha256:baseFrames[0].sha256,motionPrompt:'자세 유지'}}),true);
+
+
 });
