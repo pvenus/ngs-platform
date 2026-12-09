@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 452,
+  "fileCountIncludingManifest": 453,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1260,8 +1260,8 @@
       "sha256": "c844286625b11d5a655f9dd7de979aeddb1c4269338263e859280d050fbfafb9"
     },
     "ngs-local/source-manifest.json": {
-      "bytes": 32929,
-      "sha256": "1c150c18a925ead7e0a4919d162349c0d8e1bb72b660566c03c728f4aba43cb7"
+      "bytes": 33056,
+      "sha256": "afe61f48e6054d0c3367fca8738ed50e5a0268419263c4b83998d23cb75b5eb0"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1492,8 +1492,8 @@
       "sha256": "ce2662759e3b07195a963a86979e048cb82a2ada2e9a5ee12beb2160f74221db"
     },
     "ngs-local/sites/npcgen/build/local-project-page.js": {
-      "bytes": 65090,
-      "sha256": "6514d766f1be40b6d419d89a3be3cee3e82fb0a359311164d4d0f6291a6ea93a"
+      "bytes": 65142,
+      "sha256": "e578ca67971c559f432c8393d143e1e19a9f6d25f0194c4a1141686c491d6173"
     },
     "ngs-local/sites/npcgen/build/prop-folder-delete-contract.mjs": {
       "bytes": 17723,
@@ -1806,6 +1806,10 @@
     "ngs-local/sites/npcgen/tests/design-recommendation-ui.mjs": {
       "bytes": 20569,
       "sha256": "70b485529d10382ba720aceadcbfb69a28f210fe25109bf5b84f1589fd2a2841"
+    },
+    "ngs-local/sites/npcgen/tests/space-home-capability-parity.mjs": {
+      "bytes": 1536,
+      "sha256": "1c5c7d70cf11e34d3b242c3af29b1f0c3df80aba129cdd1cda22eb439c685bfc"
     }
   }
 }
