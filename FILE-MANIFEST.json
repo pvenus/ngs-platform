@@ -1260,8 +1260,8 @@
       "sha256": "c844286625b11d5a655f9dd7de979aeddb1c4269338263e859280d050fbfafb9"
     },
     "ngs-local/source-manifest.json": {
-      "bytes": 28404,
-      "sha256": "52a0c43a8dc51e4066bde07c71179a77cff36e8cdecc979a1f0c2b7585369ba4"
+      "bytes": 32929,
+      "sha256": "9f9462b54cfab15bc7e20843209bff915b602a17a83f4da336a6da40c5ea0d3d"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 19917,

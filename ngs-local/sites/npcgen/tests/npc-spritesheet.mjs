@@ -298,7 +298,7 @@ test('one linked direction replacement passes through the same Local relay and v
  await expectSpaceReceipt(make('space'));
 });
 
-test('V2V reads 1024 source and 2048 upscale as separate roster items, with editable source frames when published',async()=>{
+test('V2V reads current 1180×885 source and exact 2360×1770 upscale as separate roster items, with editable source frames when published',async()=>{
  const {variants,motionPrompt,...common}=payload;
  const v2v={...common,portraitName:'standard-representative',v2vItemId:'animation.'+'b'.repeat(64),v2vFrameCount:12};
  for(const v2vFrameCount of [9,12,16])assert.equal(validNpcSpriteRequest({...v2v,v2vFrameCount}),true);
@@ -310,8 +310,8 @@ test('V2V reads 1024 source and 2048 upscale as separate roster items, with edit
  const frames=Array.from({length:12},(_,i)=>{
   const b=Buffer.concat([png,Buffer.from([i])]);data.set(folder+'frames/raw-'+i+'.png',b);return {sha256:sha(b),bytes:b.length};
  });
- const sourceSheet={width:1024,height:1024,sha256:sha(raw),bytes:raw.length};
- const asset={width:512,height:682,columns:4,rows:3,frameCount:12,sourceWidth:2048,sourceHeight:2048,frames,sourceSheet};
+ const sourceSheet={width:1180,height:885,sha256:sha(raw),bytes:raw.length};
+ const asset={width:590,height:590,columns:4,rows:3,frameCount:12,sourceWidth:2360,sourceHeight:1770,frames,sourceSheet};
  const row={...v2v,schemaVersion:npcSpriteResultSchema,officialRequestId:key,direction:'se',fps:16,variants:['quarter'],
   reference:{referencePath:'npcs/'+npcId+'/assets/portraits/representative/portrait.png',sha256:sha(png),direction:'center',stage:'original'},
   publishedAt:'2026-12-01T00:00:00Z',artifacts:{quarter:asset}};
@@ -326,7 +326,7 @@ test('V2V reads 1024 source and 2048 upscale as separate roster items, with edit
  const workspace=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
  const items=npcSpriteRosterRows(workspace),base=items.find(r=>r.variant==='source'),scaled=items.find(r=>r.variant==='quarter');
  assert.equal(items.length,2);assert.notEqual(base.key,scaled.key);
- assert.match(base.title,/원본 1024/);assert.match(scaled.title,/업스케일 2048/);
+ assert.match(base.title,/원본 1180×885/);assert.match(scaled.title,/업스케일 2360×1770/);
  assert.equal(base.directions[0].sheet.frameCount,12);assert.equal(base.directions[0].sheet.frames,undefined);
  assert.equal(scaled.directions[0].sheet.autoUpscaled,true);assert.equal(scaled.directions[0].sheet.frames.length,12);
  assert.deepEqual((await read(new URL(base.directions[0].sheet.url,'http://localhost').searchParams)).bytes,raw);
@@ -337,17 +337,20 @@ test('V2V reads 1024 source and 2048 upscale as separate roster items, with edit
   const b=Buffer.concat([png,Buffer.from([i,12])]);data.set(baseFolder+'frames/raw-'+i+'.png',b);return {sha256:sha(b),bytes:b.length};
  });
  const baseMeta={...row,variants:['source'],sourceRenderSha256:sha(raw),artifacts:{source:{
-  width:256,height:341,columns:4,rows:3,frameCount:12,sourceWidth:1024,sourceHeight:1024,frames:baseFrames,
+  width:295,height:295,columns:4,rows:3,frameCount:12,sourceWidth:1180,sourceHeight:885,frames:baseFrames,
  }}};
  assert.equal(validNpcSpriteResult(baseMeta,{npc:npcId,key,direction:'se'}),true);
  data.set(baseFolder+'metadata.json',json(baseMeta));
  const both=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
  const baseEdit=npcSpriteRosterRows(both).find(r=>r.variant==='source').directions[0].sheet;
  assert.equal(baseEdit.frames.length,12);
- assert.equal(baseEdit.width,256);
+ assert.equal(baseEdit.width,295);
+ assert.equal(scaled.directions[0].sheet.height,590);
  assert.deepEqual((await read(new URL(baseEdit.frames[0].url,'http://localhost').searchParams)).bytes,data.get(baseFolder+'frames/raw-0.png'));
  const choices=actorAnimationChoices(both);
  assert.deepEqual(choices.map(x=>x.pin.folderPath),[folder+'frames',baseFolder+'frames']);
+ assert.match(choices[0].label,/2360×1770/);
+ assert.match(choices[1].label,/1180×885/);
  for(const [choice,prefix] of [[choices[0],folder],[choices[1],baseFolder]]){
   assert.equal(choice.preview.urls.length,12);
   assert.deepEqual((await read(new URL(choice.preview.urls[1],'http://localhost').searchParams)).bytes,data.get(prefix+'frames/raw-1.png'));
@@ -361,4 +364,27 @@ test('V2V reads 1024 source and 2048 upscale as separate roster items, with edit
   content:{sha256:baseFrames[1].sha256,previousSha256:baseFrames[0].sha256,motionPrompt:'자세 유지'}}),true);
 
 
+});
+
+test('12-frame V2V reads square frames and preserves published rectangular frames',()=>{
+ for(const sourceWidth of [1024,2048]){
+  const width=sourceWidth/4,height=Math.floor(sourceWidth/3);
+  const frame={bytes:png.length,sha256:sha(png)};
+  const source={sourceWidth,sourceHeight:sourceWidth,columns:4,rows:3,frameCount:12,frames:Array(12).fill(frame)};
+  assert.ok(validNpcSpriteArtifact({...source,width:height,height}));
+  assert.ok(validNpcSpriteArtifact({...source,width,height}));
+  assert.equal(validNpcSpriteArtifact({...source,width:height+1,height}),false);
+ }
+});
+
+test('current atlases enforce exact square frame geometry for 9, 12 and 16 frames',()=>{
+ for(const [columns,rows,edge] of [[3,3,341],[4,3,295],[4,4,256]]){
+  for(const factor of [1,2]){
+   const cell=edge*factor,frameCount=columns*rows,frame={bytes:png.length,sha256:sha(png)};
+   const a={width:cell,height:cell,columns,rows,frameCount,sourceWidth:columns*cell,sourceHeight:rows*cell,frames:Array(frameCount).fill(frame)};
+   assert.ok(validNpcSpriteArtifact(a));
+   assert.equal(validNpcSpriteArtifact({...a,height:cell+1}),false);
+   assert.equal(validNpcSpriteArtifact({...a,sourceWidth:a.sourceWidth+5}),false);
+  }
+ }
 });

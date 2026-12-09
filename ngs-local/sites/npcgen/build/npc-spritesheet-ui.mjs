@@ -2,7 +2,7 @@ import {fileUpdateType,fileUpdateSchema,spriteUpdateRoot,validFileUpdate,spriteR
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteV2vPortrait,npcSpriteV2vItem,npcSpriteDirections,npcSpriteScaleTiers,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest,npcSpriteUpscaleType,npcSpriteUpscaleSchema,validNpcSpriteUpscaleRequest,validNpcSpriteFrameGeometry,validNpcSpriteSourceSize} from './npc-spritesheet-contract.mjs';
+import {npcSpriteType,npcSpriteSchema,npcSpriteId,npcSpritePortrait,npcSpriteV2vPortrait,npcSpriteV2vItem,npcSpriteDirections,npcSpriteScaleTiers,npcSpriteVariants,npcSpriteFps,spriteMotionPromptByteLimit,validNpcSpriteRequest,npcSpriteUpscaleType,npcSpriteUpscaleSchema,validNpcSpriteUpscaleRequest,validNpcSpriteFrameGeometry,validNpcSpriteSourceSize,npcSpriteV2vAtlas} from './npc-spritesheet-contract.mjs';
 
 const labels={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
 const grid=['nw','n','ne','w',null,'e','sw','s','se'];
@@ -63,14 +63,23 @@ export function spriteV2vPortraitChoices(data){
   .sort((a,b)=>Number(b.id==='standard-representative')-Number(a.id==='standard-representative'));
 }
 
+function rosterAtlas(directions){
+ const sizes=new Set(directions.map(({sheet})=>{
+  const w=sheet?.sourceWidth??sheet?.width,h=sheet?.sourceHeight??sheet?.height;
+  return Number.isInteger(w)&&Number.isInteger(h)?w===h?String(w):w+'×'+h:'';
+ }));
+ return sizes.size===1&&[...sizes][0]?' '+[...sizes][0]:'';
+}
 export function npcSpriteRosterRows(data){
  return (data?.spriteAnimations??[]).filter(row=>typeof row.id==='string'&&npcSpriteId.test(row.id)&&
   typeof row.name==='string'&&row.name.trim()&&Array.isArray(row.variants)&&Array.isArray(row.directions)).flatMap(row=>
    [...npcSpriteVariants.filter(variant=>row.variants.includes(variant)),...(row.directions.some(d=>d?.artifacts?.source||d?.sourceSheet)?['source']:[])].map(variant=>{
-    if(variant==='source')return {...row,key:row.id+'/source',variant,title:row.name+' · 원본 1024',
-     directions:row.directions.filter(d=>d?.artifacts?.source||d?.sourceSheet).map(d=>({direction:d.direction,sheet:d.artifacts?.source??d.sourceSheet}))};
+    if(variant==='source'){
+     const directions=row.directions.filter(d=>d?.artifacts?.source||d?.sourceSheet).map(d=>({direction:d.direction,sheet:d.artifacts?.source??d.sourceSheet}));
+     return {...row,key:row.id+'/source',variant,title:row.name+' · 원본'+rosterAtlas(directions),directions};
+    }
     const directions=row.directions.filter(d=>d?.artifacts?.[variant]).map(d=>({direction:d.direction,sheet:d.artifacts[variant]}));
-    return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+(row.upscaleSource?'V2V · 2배 업스케일':row.v2vItemId?(directions.every(d=>d.sheet?.autoUpscaled)?'2배 업스케일 2048':directions.some(d=>d.sheet?.scaleLevels?.length)?'V2V · 배율 선택':directions.some(d=>d.sheet.upscaleFactor===4)?'V2V · 4배':'V2V · 원본'):variantLabels[variant]),directions};
+    return {...row,key:row.id+'/'+variant,variant,title:row.name+' · '+(row.upscaleSource?'V2V · 2배 업스케일':row.v2vItemId?(directions.every(d=>d.sheet?.autoUpscaled)?'2배 업스케일'+rosterAtlas(directions):directions.some(d=>d.sheet?.scaleLevels?.length)?'V2V · 배율 선택':directions.some(d=>d.sheet.upscaleFactor===4)?'V2V · 4배':'V2V · 원본'):variantLabels[variant]),directions};
    }).filter(entry=>entry.directions.length));
 }
 
@@ -574,11 +583,16 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    v2vField.hidden=!fromV2v;v2v.disabled=!fromV2v;v2v.required=fromV2v;
    promptField.hidden=fromV2v;prompt.disabled=fromV2v;prompt.required=!fromV2v;
    results.hidden=fromV2v;promptLimit.hidden=fromV2v;
-   info.textContent=direction?labels[direction]+' 방향만 생성합니다. 완료되면 이 방향의 선택한 형식만 교체합니다.':fromV2v?'방향마다 1024×1024 한 장을 생성하고, 2배 업스케일 한 번으로 2048×2048을 만듭니다.':'방향당 16프레임 · 4열×4행 · 한 요청으로 8방향 생성';
+   describe();
    if(fromV2v&&!name.value.trim())name.value=animations.find(x=>x.id===v2v.value)?.name.replace(/\s*·\s*축소$/u,'')??'';
    sync();
   }
+  function describe(){
+   const count=Number(frameCount.value);
+   info.textContent=direction?labels[direction]+' 방향만 생성합니다. 완료되면 이 방향의 선택한 형식만 교체합니다.':mode.value==='v2v'?'방향마다 '+npcSpriteV2vAtlas(count).join('×')+' 시트 한 장을 생성하고, 2배 업스케일 한 번으로 '+npcSpriteV2vAtlas(count,2).join('×')+' 결과를 별도로 저장합니다.':'방향당 16프레임 · 4열×4행 · 한 요청으로 8방향 생성';
+  }
   mode.addEventListener('change',changeMode);
+  frameCount.addEventListener('change',describe);
   v2v.addEventListener('change',()=>{name.value=animations.find(x=>x.id===v2v.value)?.name.replace(/\s*·\s*축소$/u,'')??'';sync();});
   portrait.addEventListener('change',sync);
   quarter.addEventListener('change',sync);pixel.addEventListener('change',sync);
