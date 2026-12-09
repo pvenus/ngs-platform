@@ -119,6 +119,15 @@ test('ordered '+version.frameCount+' separate PNGs resolve individually and expo
  if(version.frameCount===16){
   const meta=JSON.parse(data.get(root+'metadata.json')),old=meta.artifacts.pixel;
   const sequenceEdit={revision:2,officialRequestId:'request.official.'+'d'.repeat(64)};
+  meta.artifacts.pixel={...old,sequenceEdit};
+  data.set(root+'metadata.json',json(meta));
+  const sameCount=(await read(new URLSearchParams({projectId:'binari',npcId}))).json;
+  const regenerated=sameCount.spriteAnimations[0].directions[0].artifacts.pixel;
+  assert.equal(regenerated.frameCount,16);assert.deepEqual(regenerated.sequenceEdit,sequenceEdit);
+  assert.deepEqual(actorAnimationChoices(sameCount).map(x=>x.pin.folderPath),[root+'frames']);
+  assert.deepEqual((await read(new URL(regenerated.frames[15].url,'http://localhost').searchParams)).bytes,data.get(root+'frames/pixel-15.png'));
+  assert.equal(validNpcSpriteArtifact({...old,sequenceEdit,frameCount:15,frames:old.frames.slice(0,15)}),false);
+  assert.equal(validNpcSpriteArtifact({...old,sequenceEdit,sourceFrameCount:null}),false);
   const kept=[12,1,2],reordered=kept.map(i=>data.get(root+'frames/pixel-'+i+'.png'));
   for(const [i,bytes] of reordered.entries())data.set(root+'frames/pixel-'+i+'.png',bytes);
   for(let i=3;i<16;i++)data.delete(root+'frames/pixel-'+i+'.png');

@@ -55,7 +55,8 @@ export function validNpcSpriteUpscaleSource(p,direction){
 const validEdit=value=>plain(value)&&Number.isSafeInteger(value.revision)&&value.revision>=2&&matches(value.officialRequestId,npcSpriteId);
 export function validNpcSpriteFrameGeometry(value){
  const edited=Object.hasOwn(value,'sequenceEdit');
- const count=edited?value.sourceFrameCount:value.frameCount;
+ // Sequence edits that keep every cell don't store a separate source count.
+ const count=edited&&Object.hasOwn(value,'sourceFrameCount')?value.sourceFrameCount:value.frameCount;
  if(edited&&(!validEdit(value.sequenceEdit)||!Number.isSafeInteger(value.frameCount)||value.frameCount<1||value.frameCount>count))return false;
  if(value.upscaleFactor===4||value.upscaleFactor===2)
   return count===16&&value.columns===4&&value.rows===4&&[value.width,value.height].every(n=>Number.isSafeInteger(n)&&n>=4&&n<=npcSpriteMaxEdge&&n%4===0)&&
