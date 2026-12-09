@@ -220,6 +220,16 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .npc-one-stop-dialog .npc-one-stop-submit{display:block;margin-left:auto;background:#153f30;color:var(--card);border-color:#b88d3c}
 @media(max-width:640px){.npc-one-stop-dialog{width:calc(100vw - 16px);padding:12px}.one-stop-basic,.one-stop-location,.one-stop-planning{grid-template-columns:minmax(0,1fr)}}
 
+.npc-spritesheet-request-fields .prop-form-field{min-width:0;margin:0}
+.npc-spritesheet-request-fields select{min-width:0}
+.npc-spritesheet-results{min-width:0;margin:.85rem 0;padding:.55rem .7rem;border:1px solid var(--border);border-radius:8px;color:var(--primary);font-size:.86rem}
+.npc-spritesheet-results-options{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
+.npc-spritesheet-results-options label{display:inline-flex;align-items:center;gap:.4rem}
+.npc-spritesheet-results-options input{margin:0;accent-color:var(--primary)}
+.npc-spritesheet-request-actions{display:flex;justify-content:flex-end;gap:.5rem;padding-top:.85rem;border-top:1px solid var(--border)}
+.npc-spritesheet-request-actions .npc-one-stop-submit{margin-left:0}
+
+
 .concept-category-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .concept-category-heading>h3{min-width:0;overflow-wrap:anywhere}
 .concept-category-trigger{flex:none;border:1px solid var(--border);border-radius:8px;padding:5px 9px;background:var(--card);color:var(--primary);font:inherit;cursor:pointer}

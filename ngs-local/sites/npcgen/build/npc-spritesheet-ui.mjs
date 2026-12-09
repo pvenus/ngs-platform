@@ -500,7 +500,9 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   const portraits=spritePortraitChoices(availableData),v2vPortraits=spriteV2vPortraitChoices(availableData),
    animations=spriteV2vChoices(availableData);
   const title=direction?labels[direction]+' 방향 재생성':'SpriteSheet 신규 생성';
-  const modal=dialog=node('dialog','npc-one-stop-dialog');modal.setAttribute('aria-label',title);
+  const modal=dialog=node('dialog','npc-one-stop-dialog npc-spritesheet-request');
+  const header=node('header','npc-i2v-preview-header'),heading=node('h2','',title);
+  heading.id='npc-spritesheet-request-title';modal.setAttribute('aria-labelledby',heading.id);header.append(heading);
   const form=node('form'),name=node('input'),portrait=node('select'),prompt=node('textarea');
   const mode=node('select'),v2v=node('select'),frameCount=node('select');
   for(const [count,label] of [[16,'16프레임 · 4×4'],[12,'12프레임 · 4×3'],[9,'9프레임 · 3×3']]){
@@ -514,8 +516,13 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
   for(const item of animations){const o=node('option','',item.name);o.value=item.id;v2v.append(o);}
   const quarter=node('input'),pixel=node('input');for(const input of [quarter,pixel]){input.type='checkbox';input.checked=true;}
   name.required=true;name.maxLength=90;portrait.required=true;prompt.required=true;prompt.maxLength=1000;prompt.rows=6;
-  const field=(label,control)=>{const el=node('label','npc-one-stop-field');el.append(node('span','',label),control);return el;};
-  const results=node('fieldset');results.append(node('legend','','결과 형식'),field('축소',quarter),field('픽셀',pixel));
+  const field=(label,control)=>{const el=node('label','prop-form-field');el.append(node('span','',label),control);return el;};
+  const results=node('fieldset','npc-spritesheet-results');
+  const formats=node('div','npc-spritesheet-results-options');
+  for(const [input,label] of [[quarter,'축소'],[pixel,'픽셀']]){
+   const option=node('label');option.append(input,node('span','',label));formats.append(option);
+  }
+  results.append(node('legend','','결과 형식'),formats);
   const note=node('p','meta');note.setAttribute('role','status');
   const promptLimit=node('p','meta','동작 요청은 최대 2,000바이트까지 입력할 수 있어요.');
   const portraitField=field('방향 포트레이트',portrait),promptField=field('동작 요청 사항',prompt),v2vField=field('V2V 애니메이션',v2v);
@@ -525,7 +532,7 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
    if(row.v2vItemId)v2v.value=row.v2vItemId;
    quarter.checked=row.variant==='quarter';pixel.checked=row.variant==='pixel';
   }
-  const cancel=button('','닫기'),send=node('button','','생성 요청');send.type='submit';
+  const cancel=button('','닫기'),send=node('button','npc-one-stop-submit','생성 요청');send.type='submit';
   const intake=createNpcOneStopIntake(submit,{requestType:npcSpriteType});let sending=false;
   cancel.addEventListener('click',()=>modal.close());
   modal.addEventListener('cancel',event=>{if(sending)event.preventDefault();});
@@ -573,12 +580,14 @@ export function mountNpcSpritesheet(data,panel,signal,{submit,refresh,readLatest
     sync();
    }
   });
-  const actions=node('div','npc-one-stop-actions');actions.append(cancel,send);
-  form.append(field('생성 방식',mode),v2vField,grid,field('이름',name),portraitField,results,promptField,promptLimit,info,note,actions);
+  const basics=node('div','one-stop-location npc-spritesheet-request-fields');
+  basics.append(field('이름',name),field('생성 방식',mode),v2vField,grid,portraitField);
+  const actions=node('footer','npc-spritesheet-request-actions');actions.append(cancel,send);
+  form.append(basics,results,promptField,promptLimit,info,note,actions);
   changeMode();
   if(row&&[...portrait.options].some(o=>o.value===row.portraitName)){portrait.value=row.portraitName;sync();}
   if(direction)for(const control of [name,portrait,mode,v2v,frameCount,prompt,quarter,pixel])control.disabled=true;
-  modal.append(node('h3','',title),form);panel.append(modal);
+  modal.append(header,form);panel.append(modal);
   modal.addEventListener('close',()=>{if(dialog!==modal)return;dialog=null;modal.remove();const returnTo=trigger??create;if(returnTo?.isConnected)returnTo.focus();},{once:true});
   modal.showModal();name.focus();
  }

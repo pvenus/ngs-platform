@@ -51,6 +51,13 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
   check(split.querySelectorAll('[data-direction]').length===8&&split.querySelector('[data-direction=se] img').src.includes('sprite-frame'),'direction display');
   split.querySelector('[aria-label="SpriteSheet 신규 생성"]').click();
   const dialog=detail.querySelector('dialog[open]'),form=dialog.querySelector('form'),fields=form.querySelectorAll('input');
+  check(dialog.querySelector('header.npc-i2v-preview-header h2')?.id===dialog.getAttribute('aria-labelledby'),'shared request header');
+  const field=fields[0].closest('.prop-form-field'),mode=form.querySelector('select');
+  check(field&&mode.closest('.prop-form-field')&&getComputedStyle(fields[0]).fontFamily===getComputedStyle(mode).fontFamily,'shared field typography');
+  check(form.querySelector('footer button[type=submit]')?.classList.contains('npc-one-stop-submit'),'shared primary action in footer');
+  const isNarrow=matchMedia('(max-width:640px)').matches;
+  check(getComputedStyle(form.querySelector('.one-stop-location')).gridTemplateColumns.split(' ').length===(isNarrow?1:2)&&
+   dialog.scrollWidth<=dialog.clientWidth,'responsive request field grid');
   fields[0].value='회전 베기';fields[1].checked=false;fields[1].dispatchEvent(new Event('change'));form.querySelector('textarea').value='바깥에서 크게 벤다.';
   form.requestSubmit();
   for(let i=0;i<25&&!posted;i++)await new Promise(resolve=>setTimeout(resolve,5));
@@ -180,7 +187,9 @@ test('NPC tabs keep the V2V route; SpriteSheet submits portrait or V2V through t
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
  const url='http://127.0.0.1:'+server.address().port+'/?projectId=binari&catalogArea=npcs&item=npc.fixture&npcTab=spritesheet';
- const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
-  '--user-data-dir='+profile,'--window-size=1200,900','--virtual-time-budget=12000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
- assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+ for(const width of [1200,500]){
+  const {stdout}=await promisify(execFile)(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage',
+   '--user-data-dir='+profile,'--window-size='+width+',900','--virtual-time-budget=12000','--dump-dom',url],{timeout:25000,maxBuffer:1024*1024});
+  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+ }
 });
