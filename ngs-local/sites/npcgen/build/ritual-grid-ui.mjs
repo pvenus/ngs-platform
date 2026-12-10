@@ -11,7 +11,7 @@ import {preview} from './map-start-ui.mjs';
 import {newResonancePrologue} from './binari-resonance-prologue.mjs';
 import {decodeBackgroundPropMask} from './prop-package-contract.mjs';
 import {backgroundMapExtraHitsFoot,backgroundPropPerspectiveRow,createBackgroundPropInteraction,isBackgroundPlacementProp} from './background-layer-placement-contract.mjs';
-import {aimAt,assembleRitualDraft,composeRitualAssembly,inspectRitualPlacement,makeRitualPlacement,ritualCollision,ritualEffects,ritualGrid,ritualKinds} from './ritual-grid.mjs';
+import {aimAt,assembleRitualDraft,composeRitualAssembly,inspectRitualPlacement,makeRitualPlacement,ritualCollision,ritualEffects,ritualGrid,ritualKinds,setRitualPieceInput} from './ritual-grid.mjs';
 
 const names={bell:'방울',candle:'초',relay:'울림 변환 프랍',blocker:'방해 프랍',goal:'집결점',out:'출구',in:'유입'};
 const ink={bell:'#ffd566',candle:'#c7d9ff',relay:'#d99eff',blocker:'#ff7785',goal:'#6de6c5',out:'#7199f3',in:'#9ba8ff'};
@@ -164,10 +164,7 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
   render();
  }
  function setPiece(id,key,value){
-  update(()=>{
-   const row=state.pieces.find(n=>n.id===id);
-   if(row){row[key]=value;if(key==='h'&&row.kind==='blocker')row.bottom=Math.min(value,row.bottom);}
-  });
+  update(()=>setRitualPieceInput(state,id,key,value));
  }
  function hitMap(map,cursor){
   const grid=grids.get(map),n=compiled.nodes.get(selected);

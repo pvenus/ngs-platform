@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 466,
+  "fileCountIncludingManifest": 469,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1260,8 +1260,8 @@
       "sha256": "c844286625b11d5a655f9dd7de979aeddb1c4269338263e859280d050fbfafb9"
     },
     "ngs-local/source-manifest.json": {
-      "bytes": 34238,
-      "sha256": "1bbb7a6eaa8166458a2a6ea29bf029e86c7224a1839587460fb9fa7bdbde705b"
+      "bytes": 34600,
+      "sha256": "4f46d6968af3c39991f4f600eaf4c8461bb221209ea808e718880352ac074762"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1492,8 +1492,8 @@
       "sha256": "ce2662759e3b07195a963a86979e048cb82a2ada2e9a5ee12beb2160f74221db"
     },
     "ngs-local/sites/npcgen/build/local-project-page.js": {
-      "bytes": 66377,
-      "sha256": "634fcced1cf8c4589fb1f6bd1f1d09d629b7fd938fffcbef4641699861e9c9ef"
+      "bytes": 66697,
+      "sha256": "e781524b980bb2508e1f5b9e2e8c12fc2102574f7faad4a77b52359b609d6d7e"
     },
     "ngs-local/sites/npcgen/build/prop-folder-delete-contract.mjs": {
       "bytes": 17723,
@@ -1820,8 +1820,8 @@
       "sha256": "708268f46db06e35adae4254472a6c9ef53b2503f71aa7c28af0c42acf502947"
     },
     "ngs-local/sites/npcgen/build/browser-assets.generated.mjs": {
-      "bytes": 8591,
-      "sha256": "b460e63d9c80808e2784a41207cd0039abfb24cc098887a7f82bcf1dc3fbbf59"
+      "bytes": 8692,
+      "sha256": "d656b5c0632ed0901d9bb3e28417187f91f51c4525410a0bd41e6cd1701427c4"
     },
     "ngs-local/sites/npcgen/build/map-start-read.mjs": {
       "bytes": 5286,
@@ -1840,12 +1840,12 @@
       "sha256": "a6eba4b779d784c8ea7621ae48aa712f58bfdf35c49eb95970f5f65c5e2447a8"
     },
     "ngs-local/sites/npcgen/build/ritual-grid-ui.mjs": {
-      "bytes": 34143,
-      "sha256": "f985861f3f749ddcc485b819b0bb959e8f84de6177b918094dc824be1f90f8db"
+      "bytes": 34050,
+      "sha256": "0e523e76bfe72d7b1de02b86cf6e1504932b2e15e5753372cf9a6d6f3f4f926d"
     },
     "ngs-local/sites/npcgen/build/ritual-grid.mjs": {
-      "bytes": 17777,
-      "sha256": "d580bad41eb937d9664d785aa7b14dccba438d309557258f80ce385dd63b7c1c"
+      "bytes": 18413,
+      "sha256": "9c402077d1d42f2c8852c86e0439d5fa2658b7c51eeb9a36cff6260553fdb77f"
     },
     "ngs-local/sites/npcgen/tests/ritual-grid-live-browser.mjs": {
       "bytes": 8816,
@@ -1862,6 +1862,18 @@
     "ngs-local/sites/npcgen/tests/puzzle-production-roster-browser.mjs": {
       "bytes": 7551,
       "sha256": "86ea6f7a0621c90aebec7c44ebbfc3764767475cb77b7953f505bdc4c103fde7"
+    },
+    "ngs-local/sites/npcgen/build/ritual-element-play.mjs": {
+      "bytes": 9796,
+      "sha256": "93f3f1cb3a164f38a660273645b256984cd91514c2c5509d89726027dd920a63"
+    },
+    "ngs-local/sites/npcgen/tests/ritual-element-play-browser.mjs": {
+      "bytes": 2949,
+      "sha256": "8cf3c5f58b197af867a8b95f6863cccf8afdf211d7109f13a8cf21ab018c6b0b"
+    },
+    "ngs-local/sites/npcgen/tests/ritual-element-play.mjs": {
+      "bytes": 1411,
+      "sha256": "97baff9618db7deb6ebaa3f51b5c6755d03f565b5247d1079077be984080190a"
     }
   }
 }

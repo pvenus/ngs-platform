@@ -96,6 +96,16 @@ export function makeRitualPlacement(start,portals,maps){
  return {type:ritualPuzzleType,start:pin(start),portals:pin(portals),maps:structuredClone(maps),
   rules:{...ritualDefaults},pieces:[],links:[],modifiers:[],graphics:[]};
 }
+// Shared interaction input for the design playtest and the assembly editor.
+export function setRitualPieceInput(placement,id,key,value){
+ const node=placement.pieces.find(n=>n.id===id);
+ const field=key==='active'?typeof value==='boolean':key==='h'?finite(value,placement.rules.minHeight,placement.rules.maxHeight):
+  key==='heading'&&node?.kind==='bell'?finite(value,0,360):key==='gain'&&node?.kind==='relay'&&finite(value,0,8);
+ if(!node||!field)throw Error('이 프랍에 적용할 수 없는 퍼즐 입력이에요.');
+ node[key]=value;
+ if(key==='h'&&node.kind==='blocker')node.bottom=Math.min(value,node.bottom);
+ return node;
+}
 export function assembleRitualDraft(assembly,placement){
  // Replace only the well instance of the new assembly. Other puzzle instances,
  // art, and the source published assembly are not mutated.

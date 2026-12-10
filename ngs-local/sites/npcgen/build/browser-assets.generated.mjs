@@ -356,6 +356,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/ritual-element-play.mjs",
+  "ritual-element-play.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/ritual-grid-ui.mjs",
   "ritual-grid-ui.mjs",
   "text/javascript; charset=utf-8"

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRitualElementPlaytest} from '../build/ritual-element-play.mjs';
+import {puzzleDesigns} from '../build/puzzle-production-contract.mjs';
+
+const actions={bell:2,candle:1,relay:2,blocker:1,goal:1};
+for(const {role,title} of puzzleDesigns)test(title+' can be played to completion with the assembly evaluator',()=>{
+ const play=createRitualElementPlaytest(role);
+ assert.equal(play.read().result.ready,false);
+ if(!play.near())assert.equal(play.interact(),false);
+ assert.equal(play.move(1,1),false);
+ const target=play.stations.get(play.definition.station);
+ for(let i=0;i<9&&!play.near();i++){
+  const {player}=play.read();
+  if(player.x!==target.x)play.move(Math.sign(target.x-player.x),0);
+  else play.move(0,Math.sign(target.y-player.y));
+ }
+ assert.equal(play.near(),true);
+ for(let n=0;n<actions[role];n++){
+  assert.equal(play.read().result.ready,false);
+  assert.equal(play.interact(),true);
+ }
+ const solved=play.read();
+ assert.equal(solved.result.ready,true);
+ assert.ok(solved.flow.goals.get('goal').wave.net>=100);
+ if(role==='blocker'){
+  assert.equal(solved.result.applied[0].applied,true);
+  assert.equal(solved.nodes.get('blocker').active,false);
+ }
+ assert.equal(play.interact(),true);
+ assert.equal(play.read().result.ready,false);
+ assert.equal(createRitualElementPlaytest(role).read().result.ready,false);
+});
