@@ -1,3 +1,4 @@
+import {mountMapLayoutCreation, renderPublishedMapLayout} from './map-layout-ui.mjs';
 import {mountMapPortals} from './map-portal-ui.mjs';
 import {mountStartMap} from './map-start-ui.mjs';
 import {loadMapBackgroundTracks,mapBackgroundVariantsForGroups,mountMapBackgroundLoop} from './background-playback.mjs';
@@ -8,7 +9,7 @@ import {orderedMapChain} from './map-warp.mjs';
 import {mountAssemblyActor,rearAvatar} from './assembly-actor.mjs';
 import {decorationsLoader,decorationBox,paintDecoration,renderMapDecorations,decorationZOrder,propImageVariantArt,propPlacementScaleOptions,defaultPropPlacementScale,missingDecorationImage} from './assembly-sprite-layout.mjs';
 import {hashBrowserMap,validMapPerspective,mapBackgroundArt} from './map-contract.mjs';
-import {mapTypes,mapGenerateDecorSchema,backgroundId,validMapGraph,validMapState,validMapRequest,mapRect,mapPoint,mapCanonical,maxMapColliders,mapColliderShape,mapColliderRotation,mapDecorationRotation,validPropZOrder,propZMin,propZMax,mapDecorPinKey,mapDecorPropPin,maxMapDecorations,maxMapDecorationCandidates} from './map-contract.mjs';
+import {validMapLayout,backgroundId,validMapGraph,validMapState,validMapRequest,mapRect,mapPoint,mapCanonical,maxMapColliders,mapColliderShape,mapColliderRotation,mapDecorationRotation,validPropZOrder,propZMin,propZMax,mapDecorPinKey,mapDecorPropPin,maxMapDecorations,maxMapDecorationCandidates} from './map-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,fn,cls='prop-control')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
@@ -151,6 +152,7 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  renderRoster(rosterState.top);
  function showDetail(){
   editorAbort?.abort();editorAbort=new AbortController();
+  if(published&&validMapLayout(published.graph)){editor=renderPublishedMapLayout(detail,published);return;}
   if(published)editor=mountMapEditor({detail,maps,assets,request,projectId,navigate,signal:editorAbort.signal,storage,published,submit,enabled:updateEnabled});
   else detail.replaceChildren(el('h3','맵 제작'),el('p',maps.length?'왼쪽에서 게시된 맵을 선택하세요.':'게시된 맵이 없습니다. + 버튼으로 새 맵을 만들 수 있습니다.','meta'));
  }
@@ -189,10 +191,10 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
   modal=el('dialog',undefined,'prop-workspace-dialog map-create-dialog');
   const dialog=modal,content=el('div'),heading=el('h3','새 맵 생성 요청'),id='map-create-title';
   heading.id=id;dialog.setAttribute('aria-labelledby',id);
-  dialog.append(heading,el('p','배경을 그룹으로 묶고 시작 맵, 포털, 충돌 영역, 꾸미기 요청을 지정하세요. 꾸미기를 선택하면 선택한 프랍의 배치 제안 단계가 추가돼요.','meta'),content);
+  dialog.append(heading,el('p','저장된 상세 레이어를 선택하면 맵이 생성돼요. 시작점과 포털은 게시 후 설정해요.','meta'),content);
   const abort=()=>dialog.close();
   const close=()=>dialog.close();
-  const createEditor=mountMapEditor({detail:content,maps,assets,request,projectId,navigate,signal,storage,submit,enabled,onClose:close});
+  const createEditor=mountMapLayoutCreation({owner:content,maps,request,projectId,navigate,signal,storage,submit,onClose:close});
   dialog.refreshMap=createEditor.refreshMap;
   dialog.addEventListener('cancel',ev=>{if(!createEditor.canRefresh())ev.preventDefault();});
   dialog.addEventListener('close',()=>{
@@ -314,14 +316,11 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   const scoped=published?projectMapTab(published.graph,graph,currentTab):graph;
   if(!published&&!startSelected){bark.textContent='시작 맵 구역을 먼저 선택해 주세요.';return;}
   if(!published&&!['suggest','none'].includes(design.collisionMode)){bark.textContent='충돌 방식에서 자동 제안 또는 사용 안 함을 먼저 선택해 주세요.';return;}
-  const requestType=published?fileUpdateType:mapTypes[0];
-  const payload=published?{
-   schemaVersion:fileUpdateSchema,projectId,target:{root:mapUpdateRoot,path:published.mapId,kind:'metadata'},
-   expected:{revision:published.revision,officialRequestId:published.officialRequestId},content:structuredClone(scoped),
-  }:{schemaVersion:mapGenerateDecorSchema,projectId,graph:structuredClone(scoped),
-   intent:intent.trim(),design:Object.fromEntries(Object.entries(design).map(([key,value])=>[key,value.trim()])),
-   decorationDesign:{...decorationDesign,notes:decorationDesign.notes.trim()}};
-  if(!(published?validFileUpdate(payload):validMapRequest(payload,requestType))){
+  const requestType=fileUpdateType;
+  if(!published)return;
+  const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:mapUpdateRoot,path:published.mapId,kind:'metadata'},
+   expected:{revision:published.revision,officialRequestId:published.officialRequestId},content:structuredClone(scoped)};
+  if(!validFileUpdate(payload)){
    bark.textContent=published?(currentTab==='links'?'모든 연결의 출입구와 도착점을 지정하고, 시작 구역과 충돌 영역이 있는 구역은 남겨 주세요.':'선택한 구역과 영역 좌표를 확인해 주세요. 새 구역은 이동 연결에서 먼저 적용해야 해요.'):'맵 이름, 배경 2개 이상, 시작 구역, 방향 연결과 꾸미기 후보를 확인하세요.';return;
   }
   if(scoped.regions.some(r=>!imageAligned(r))){bark.textContent='누락된 배경을 제거하거나 교체해 주세요.';return;}

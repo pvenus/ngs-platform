@@ -82,7 +82,7 @@ test('New Map uses one modal, retains a closed draft, and never submits from ope
  const items=new Element('div'),detail=new Element('div'),tools=new Element('div'),draft=new Map(),signal=new AbortController();
  const data={getItem:k=>draft.get(k),setItem:(k,v)=>draft.set(k,v)};
  await mountMapWorkspace({items,detail,tools,projectId:'binari',enabled:true,navigate:()=>'/map',signal:signal.signal,storage:data,
-  request:async url=>url.includes('background')?{backgrounds:[]}:{maps:[]},submit:async()=>{requests++;}});
+  request:async url=>url.includes('background')?{backgrounds:[],sets:[]}:{maps:[]},submit:async()=>{requests++;}});
  const root=[...detail.children],opener=tools.descendants().find(n=>n.attrs['aria-label']==='새 맵');
  assert.equal(opener.attrs['aria-label'],'새 맵');
  assert.equal(body.children.length,0);
@@ -90,7 +90,7 @@ test('New Map uses one modal, retains a closed draft, and never submits from ope
  assert.equal(body.children.length,1);let modal=body.children[0];
  assert.equal(modal.open,true);assert.equal(modal.children[0].textContent,'새 맵 생성 요청');
  const name=modal.querySelector();assert.equal(dom.focused,name);name.value='세션 초안';name.oninput();
- assert.equal(JSON.parse(draft.get(mapDraftKey('binari'))).graph.title,'세션 초안');
+ assert.equal(JSON.parse(draft.get('ngs:map-layout-draft:binari')).draft.title,'세션 초안');
  modal.descendants().find(x=>x.tag==='button'&&x.textContent==='닫기').onclick();
  assert.equal(body.children.length,0);assert.equal(dom.focused,opener);
  assert.deepEqual(detail.children,root);
@@ -102,42 +102,15 @@ test('New Map uses one modal, retains a closed draft, and never submits from ope
 });
 
 
-test('new map form requires explicit start and collision policy and sends grouped notes',async t=>{
- const {mountMapWorkspace}=await import('../build/map-workspace-ui.mjs');
+test('map creation admits only exact selected detailed-layout pins and no AI options',async()=>{
  const {validMapRequest}=await import('../build/map-contract.mjs');
- const {Element,body}=fakeDom(t),items=new Element('ul'),detail=new Element('div'),tools=new Element('div');
- const backgrounds=regions.slice(0,2).map(r=>({backgroundId:r.backgroundId,sha256:r.imageSha256,title:r.name,width:1000,height:1000}));
- const posts=[],saved=new Map(),signal=new AbortController();
- t.after(()=>signal.abort());
- await mountMapWorkspace({items,detail,tools,projectId:'binari',enabled:true,navigate:()=>'/map',signal:signal.signal,storage:{
-  getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
-  request:async path=>path.includes('background')?{backgrounds}:{maps:[]},
-  submit:async packet=>{posts.push(packet);return Response.json({status:'queued',queueId:'ngs.local.15d60410-3f24-480d-9072-cd51f3d2a006'},{status:202});}});
- tools.descendants().find(n=>n.attrs['aria-label']==='새 맵').onclick();
- const find=label=>body.descendants().find(n=>n.textContent===label);
- const field=label=>find(label).children[0];
- const change=(label,value,event='onchange')=>{const input=field(label);input.value=value;input[event]();};
- const send=()=>find('요청 보내기').onclick();
- change('맵 이름','새 굿터','oninput');
- for(const b of backgrounds){change('완성된 배경',b.backgroundId);find('선택 배경으로 구역 추가').onclick();}
- find('배치 순서대로 단방향 연결').onclick();
- change('맵 그룹 제작 의도 (필수)','선택한 배경과 동선 유지','oninput');
- await send();assert.equal(posts.length,0);
- change('시작 구역 (필수)',field('시작 구역 (필수)').children[1].value);
- await send();assert.equal(posts.length,0);
- change('충돌 방식 (필수)','suggest');
- change('시작 맵 요청 사항 (선택)','문턱 안쪽','oninput');
- change('포털 요청 사항 (선택)','통로의 가운데','oninput');
- change('충돌 영역 요청 사항 (선택)','돌담만','oninput');
- await send();
- assert.equal(posts.length,1);
- const {payload,requestType}=posts[0];
- assert.equal(requestType,'map.generate');assert.equal(payload.schemaVersion,'ngs.map-generate.v3');
- assert.deepEqual(payload.decorationDesign,{mode:'none',notes:'',candidates:[]});
- assert.equal(payload.graph.startRegionId,payload.graph.regions[0].id);
- assert.deepEqual(payload.design,{startNotes:'문턱 안쪽',portalNotes:'통로의 가운데',collisionNotes:'돌담만',collisionMode:'suggest'});
- assert.ok(validMapRequest(payload,requestType));
- assert.ok(!validMapRequest({...payload,graph:{...payload.graph,startPoint:{x:300,y:400}}},requestType));
+ const {admitWorkspaceMapAssembly}=await import('../build/workspace-map-assembly-admission.mjs');
+ const command={requestType:'map.generate',payload:{schemaVersion:'ngs.map-generate',projectId:'binari',
+  graph:{title:'새 굿터',mode:'3d',layers:[{bundleId:'background.layers.'+'a'.repeat(64),placementRevision:2,placementOfficialRequestId:'request.official.'+'b'.repeat(64)}]}}};
+ assert.equal(validMapRequest(command.payload,'map.generate'),true);
+ assert.equal(validMapRequest({...command.payload,graph:{...command.payload.graph,startRegionId:'test'}},'map.generate'),false);
+ assert.equal(validMapRequest({...command.payload,intent:'extra design'},'map.generate'),false);
+ await assert.rejects(admitWorkspaceMapAssembly({command,read:async()=>({})}),/MAP_LAYOUT_PLACEMENT_STALE/);
 });
 
 test('a direction condition checks the current combined bowl state, without locking the return portal or latching',async()=>{
@@ -244,4 +217,32 @@ test('published background replacement is preview-first and keeps portal, actor 
  assert.deepEqual(payload.expected,{revision:7,officialRequestId:mapId});
  assert.deepEqual(payload.content,{...prior,regions:[changed,...regions.slice(1)]});
  signal.abort();
+});
+
+test('New Map submits the selected published detail bundle as 3D, without start or portal data',async t=>{
+ const {mountMapLayoutCreation}=await import('../build/map-layout-ui.mjs');
+ const {backgroundPlacementIds}=await import('../build/background-layer-placement-contract.mjs');
+ const {Element}=fakeDom(t), owner=new Element('div'), id='background.layers.'+'b'.repeat(64);
+ const oid=c=>'request.official.'+c.repeat(64);
+ const files=backgroundPlacementIds.map((id,i)=>({id,sha256:String(i+1).repeat(64),width:2560,height:1440,bytes:150}));
+ const set={id,title:'동굴 상세',depthGroup:'detail-prop-sheet',revision:1,officialRequestId:oid('a'),assets:files.slice(0,2),placementAssets:files.slice(2)};
+ const placement={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:id,revision:2,officialRequestId:oid('c'),updatedAt:2,
+  source:{bundleId:id,revision:1,officialRequestId:set.officialRequestId,sha256:'d'.repeat(64)},
+  content:{canvas:{width:2560,height:1440},assets:files.map(f=>({id:f.id,sourceBundleId:id,sha256:f.sha256,x:0,y:0,scale:100,visible:true}))}};
+ let received; const storage=new Map();
+ mountMapLayoutCreation({owner,maps:[],projectId:'binari',navigate:()=>'/map',
+  storage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+  request:async path=>path.includes('placementBundleId')?{set,placement}:{sets:[set]},onClose:()=>{},
+  submit:async order=>{received=order;return Response.json({queueId:'ngs.local.15d60410-3f24-480d-9072-cd51f3d2a006',status:'queued'},{status:202});}});
+ const field=text=>owner.descendants().find(n=>n.tag==='label'&&n.textContent===text).children[0];
+ const action=text=>owner.descendants().find(n=>n.tag==='button'&&n.textContent===text);
+ await new Promise(r=>setTimeout(r,0));
+ field('맵 이름').value='동굴 내부 · 3D';field('맵 이름').oninput();
+ field('배치 방식').value='3d';field('배치 방식').onchange();
+ assert.equal(action('요청 보내기').disabled,true);
+ field('저장된 상세 레이어').value=id;field('저장된 상세 레이어').onchange();
+ await action('선택한 배치 추가').onclick();
+ await action('요청 보내기').onclick();
+ assert.deepEqual(received.payload,{schemaVersion:'ngs.map-generate',projectId:'binari',
+  graph:{title:'동굴 내부 · 3D',mode:'3d',layers:[{bundleId:id,placementRevision:2,placementOfficialRequestId:oid('c')}]}});
 });

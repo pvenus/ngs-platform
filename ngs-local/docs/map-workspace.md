@@ -109,3 +109,16 @@ map group part, not a duplicate assembly or background.
 게시된 맵 상세의 이동 연결은 시작 맵에 저장한 구역만 고를 수 있다. 출발점과 도착점은 각 배치 미리보기에서 찍거나 좌표(0–1000)로 지정하고, 출발점 중심의 원형 반경은 QHD 픽셀(8–360) 단위다. 포털 하나는 한 방향이고, 왕복하려면 반대 방향 링크를 별도로 추가한다. 움직임이 원을 통과하면 도착점으로 이동하며, 도착하면서 이미 원 안에 있다면 밖으로 나왔다가 들어가야 다시 발동한다.
 
 정식 `file.update`는 `cinematics/map-start/portals.json` 한 파일만 갱신한다. 시작 맵 목록·시작점, 기존 게시 맵의 그래프와 배경 배치는 따로 유지된다. 저장 시 포털 리비전과 시작 맵 목록의 리비전 및 두 구역의 소속을 모두 검사한다. 이전 게시 맵의 사각형 연결은 새 포털로 자동 변환하지 않는다. 충돌과 원근은 상세 레이어 배치에서 편집한다.
+
+## Active new-map flow
+New Map emits one `map.generate` with schema `ngs.map-generate` and
+`graph: {title, mode, layers}`. Each layer selects one published detailed
+background placement by bundle ID, revision, and official receipt. A one-layer
+map is permitted. Local, Space and Viewer use the same contract.
+
+A single document-worker task publishes the exact selection through PDS/Filex;
+it never invokes Codex CLI or loads model image inputs. Filex rechecks the
+placement pins under its publication lock. The newly listed map has no start
+point, portal, collision override, or decoration steps; it should not be treated
+as a playable graph until those are authored separately. Existing published
+map results still open through the historical reader.

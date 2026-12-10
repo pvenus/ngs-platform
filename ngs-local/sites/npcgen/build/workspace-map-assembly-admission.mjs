@@ -136,6 +136,11 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   need(assemblyReachable(map.graph,p.content.puzzles),400,'ASSEMBLY_LAYOUT_UNREACHABLE');
   return;
  }
+ if(type===mapTypes[0]){
+  for(const pin of p.graph.layers)
+   need(await readMapLayer({read,projectId:p.projectId,bundleId:pin.bundleId,binding:pin}),409,'MAP_LAYOUT_PLACEMENT_STALE');
+  return;
+ }
  if(mapTypes.includes(type)||type===fileUpdateType){
   const {backgrounds}=await read('/api/background-workspace',query);
   const pins=new Map(backgrounds.filter(b=>!b.title.endsWith(' · 시네마틱 원본')).map(b=>[b.backgroundId,b.sha256]));
