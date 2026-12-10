@@ -41,7 +41,7 @@ test('the candle test uses a seeded start candle, no bell, and fades in real 3D 
  assert.equal(flow.segments.get('origin').transfer.phase,'hold');
  assert.ok(Math.abs(flow.segments.get('origin').wave.net-130)<1e-9);
  assert.equal(flow.segments.get('candle').transfer.phase,'boost');
- assert.ok(Math.abs(flow.segments.get('candle').wave.net-156)<1e-9);
+ assert.ok(Math.abs(flow.segments.get('candle').wave.net-187.2)<1e-9);
  play.configure('column',6);
  play.configure('h',4);
  flow=play.read().flow;
@@ -56,4 +56,17 @@ test('the candle test uses a seeded start candle, no bell, and fades in real 3D 
  play.configure('h',1);
  play.configure('source',0);
  assert.equal(play.read().flow.segments.get('candle').wave.net,0);
+});
+
+test('the middle candle first detects, then amplifies, then applies distance transfer',()=>{
+ const p=createRitualElementPlaytest('candle');
+ p.configure('active',true);p.configure('column',4);p.configure('source',50);
+ p.configure('minimum',51);p.configure('amplification',20);
+ let flow=p.read().flow;
+ assert.equal(flow.io.get('candle').input.net,50);
+ assert.equal(flow.io.get('candle').output.net,0);
+ p.configure('minimum',50);flow=p.read().flow;
+ assert.equal(flow.io.get('candle').output.net,60);
+ assert.equal(flow.segments.get('candle').wave.net,72);
+ p.configure('amplification',0);assert.equal(p.read().flow.io.get('candle').output.net,50);
 });

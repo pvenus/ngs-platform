@@ -208,7 +208,8 @@ export function candleTransferAt(distance){
  if(distance<=peakAt)return {phase:'boost',ratio:between(1,peak,(distance-hold)/(peakAt-hold))};
  return {phase:'fade',ratio:between(peak,0,(distance-peakAt)/(cutoff-peakAt))};
 }
-export function ritualEffects(input,previewSeed=null){
+export const candleInputDefaults=Object.freeze({minimum:20,amplification:20});
+export function ritualEffects(input,previewSeed=null,previewCandleTuning=null){
  const {nodes,links,grids,rules,modifiers,linkedBlockers}=input;
  const blockers=[...nodes.values()].filter(n=>n.kind==='blocker'&&n.active&&!linkedBlockers.has(n.id));
  const hits=(n,map,p)=>n.map===map&&p.h>=n.bottom&&p.h<=n.h&&n2(p.x-n.at.x,p.z-n.at.z)<=n.radius;
@@ -262,16 +263,22 @@ export function ritualEffects(input,previewSeed=null){
  for(let i=0;i<order.length;i++){
   const id=order[i], n=nodes.get(id), to=links.get(id), packets=incoming.get(id);
   const input=measure(packets);
-  let output=[];
+  let output=[],candle=null;
+  if(n.kind==='candle'){
+   const {minimum,amplification}=previewCandleTuning?.get(id)??candleInputDefaults;
+   if(!finite(minimum,0,1000)||!finite(amplification,0,100))throw Error('초 감지 또는 증폭 설정이 올바르지 않아요.');
+   candle={minimum,amplification,detected:n.active&&input.net>1e-8&&input.net+1e-8>=minimum};
+  }
   // A prop knows only its own role. It never searches for a goal or a neighbour.
   if(n.active){
    if(n.kind==='bell')output=[{source:id,power:n.strength*bellFactor(id),phase:0}];
    else if(n.kind==='relay'&&input.net>=n.minInput&&input.net>1e-8)
     output=packets.map(v=>({...v,power:v.power*n.gain,phase:v.phase+n.phase*rules.wavelength/360}));
-   else if(n.kind==='candle'||n.kind==='in'||n.kind==='out')output=packets;
+   else if(candle?.detected)output=packets.map(v=>({...v,power:v.power*(1+candle.amplification/100)}));
+   else if(n.kind==='in'||n.kind==='out')output=packets;
   }
   const out=measure(output);
-  io.set(id,{input,output:out,active:n.active,modifier:n.kind==='bell'?bellFactor(id):1});
+  io.set(id,{input,output:out,active:n.active,modifier:n.kind==='bell'?bellFactor(id):1,...(candle?{candle}:{})});
   const goal=goals.get(id);
   if(goal){
    goal.wave=input;
@@ -302,7 +309,7 @@ export function ritualEffects(input,previewSeed=null){
 
 // Evaluate composed puzzle instances in dependency order. Effects are derived
 // from current results, so rolling back a prerequisite also restores its target.
-export function composeRitualAssembly(assembly,context,externalResults=new Map(),{previewSeeds}={}){
+export function composeRitualAssembly(assembly,context,externalResults=new Map(),{previewSeeds,previewCandleTuning}={}){
  if(!keys(assembly,['type','mapStart','portals','puzzles','effects',...(assembly?.production?['production']:[])])||assembly.type!==ritualAssemblyType||assembly.production&&(!validPuzzleProduction(assembly.production)||!recipeGraphicsMatch(assembly))||
   !samePin(assembly.mapStart,pin(context.start))||!samePin(assembly.portals,pin(context.portals))||
   !Array.isArray(assembly.puzzles)||!assembly.puzzles.length||!Array.isArray(assembly.effects))
@@ -347,7 +354,7 @@ export function composeRitualAssembly(assembly,context,externalResults=new Map()
    if(on)p.nodes.get(e.target).active=e.active;
    applied.push({rule:e,applied:on,passed});
   }
-  results.set(id,p.runtimeId?{ready:externalResults.get(p.runtimeId)===true,goals:new Map()}:ritualEffects(p,previewSeeds?.get(id)));
+  results.set(id,p.runtimeId?{ready:externalResults.get(p.runtimeId)===true,goals:new Map()}:ritualEffects(p,previewSeeds?.get(id),previewCandleTuning?.get(id)));
   for(const to of edges.get(id)){
    const remaining=counts.get(to)-1;counts.set(to,remaining);if(remaining===0)queue.push(to);
   }

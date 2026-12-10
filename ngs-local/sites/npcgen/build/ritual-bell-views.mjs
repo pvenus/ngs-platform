@@ -62,7 +62,7 @@ export function mountRitualBellViews(host,{signal}={}){
  const list=el('ul');
  localRule.textContent='1u는 원근 보정 전 가까운 바닥 기준 원본 '+ritualUnitPixels+'px에 해당하는 게임 단위예요. 실제 미터나 데시벨은 아니에요. 높이도 같은 단위를 쓰고, 거리 d는 √(ΔX² + ΔY² + ΔZ²)예요.';
  rangeRule.textContent='최대 사거리 R = 기본 사거리 × [1 + (360° − 퍼짐 각도) / 360°]. 각도 밖 또는 R 너머의 세기는 0이에요.';
- routeRule.textContent='초나 집결점으로 가는 연결선은 주변 세기와 별도예요. 한 구간의 전달량 = 시작 울림 × e^(−k·d²) × 통과율. 연결선은 주변 세기의 (1−d/R) 보정을 쓰지 않아요.';
+ routeRule.textContent='방울에서 초나 집결점으로 가는 연결선은 주변 세기와 별도예요. 한 구간의 전달량 = 시작 울림 × e^(−k·d²) × 통과율. 연결선은 주변 세기의 (1−d/R) 보정을 쓰지 않아요.';
  list.append(localRule,rangeRule,fieldRule,routeRule);
  units.append(el('summary','1u 기준과 계산식'),list,examples);
  const table=el('table',null,'ritual-bell-receivers'),caption=el('caption','비교 측정점별 세기 (목표 프랍 아님)');

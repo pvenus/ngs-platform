@@ -1,6 +1,6 @@
 import {mountRitualBellViews} from './ritual-bell-views.mjs';
 import {puzzleDesigns} from './puzzle-production-contract.mjs';
-import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,ritualUnitPixels,setRitualPieceInput,candleDistanceProfile,candleTransferAt} from './ritual-grid.mjs';
+import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,ritualUnitPixels,setRitualPieceInput,candleDistanceProfile,candleTransferAt,candleInputDefaults} from './ritual-grid.mjs';
 import {ritualExternalType} from './ritual-assembly-contract.mjs';
 
 const MAP='background.layers.'+'a'.repeat(64),rid=c=>'request.official.'+c.repeat(64);
@@ -18,7 +18,7 @@ const height=['h','높이',0,6,.25], enabled=['active','활성',false,true];
 const settings=Object.freeze({
  bell:{id:'bell',fields:[enabled,['heading','울리는 방향 (°)',0,360,1],['spread','퍼지는 각도 (°)',[60,120,180,240,300,360]],height,['strength','기본 세기',0,1000,1],['range','기본 사거리',.25,100,.25]]},
  candle:{id:'candle',fields:[['source','시작 초 입력 세기',0,1000,1],['sourceHeight','시작 초 높이',0,6,.25],
-  enabled,['column','중간 초 가로 위치 (칸)',3,7,1],['h','중간 초 높이',0,6,.25],['goalHeight','집결점 높이',0,6,.25]]},
+  enabled,['minimum','중간 초 최소 감지 세기',0,1000,1],['amplification','중간 초 시작 증폭 (%)',0,100,1],['column','중간 초 가로 위치 (칸)',3,7,1],['h','중간 초 높이',0,6,.25],['goalHeight','집결점 높이',0,6,.25]]},
  relay:{id:'relay',fields:[enabled,['minInput','작동에 필요한 최소 울림',0,10000,1],['gain','출력 배율',0,8,.05],['phase','위상 변화 (°)',-180,180,1],height]},
  blocker:{id:'blocker',fields:[['transmission','방해 중 통과율 (%)',0,100,1],['signal','해제 신호',false,true]]},
  goal:{id:'goal',fields:[['required','완료 기준',0,10000,1],height,['extraActive','두 번째 방울',false,true]]},
@@ -64,13 +64,14 @@ export function createRitualElementPlaytest(role){
   assembly.effects.push({sources:[{puzzle:'signal-test',goal:null}],mode:'all',targetPuzzle:P,target:'blocker',active:false});
  }
  const inputs=new Map();
- let source=130;
+ let source=130;const candleTuning={...candleInputDefaults};
  // assembleRitualDraft clones placement; play the copy that the evaluator reads.
  const live=assembly.puzzles[0].placement;
  const stateOf=id=>live.pieces.find(row=>row.id===id);
  let player={x:4,y:4};
  function read(){
-  const result=composeRitualAssembly(assembly,context,inputs,role==='candle'?{previewSeeds:new Map([[P,new Map([['origin',source]])]])}:undefined);
+  const result=composeRitualAssembly(assembly,context,inputs,role==='candle'?{previewSeeds:new Map([[P,new Map([['origin',source]])]]),
+   previewCandleTuning:new Map([[P,new Map([['origin',{minimum:0,amplification:0}],['candle',candleTuning]])]])}:undefined);
   return {result,flow:result.results.get(P),nodes:result.instances.get(P).nodes,player:{...player},signal:inputs.get('test-signal')===true};
  }
  const target=stations.get(definition.station),config=settings[role];
@@ -78,7 +79,7 @@ export function createRitualElementPlaytest(role){
   const node=stateOf(config.id);
   return config.fields.map(([key,label,min,max,step])=>({key,label,min,max,step,value:
    key==='signal'?inputs.get('test-signal')===true:key==='column'?stations.get(config.id).x:key==='extraActive'?stateOf('extra').active:
-   key==='transmission'?node.transmission*100:key==='source'?source:key==='sourceHeight'?stateOf('origin').h:key==='goalHeight'?stateOf('goal').h:node[key]}));
+   key==='transmission'?node.transmission*100:key==='source'?source:key==='minimum'||key==='amplification'?candleTuning[key]:key==='sourceHeight'?stateOf('origin').h:key==='goalHeight'?stateOf('goal').h:node[key]}));
  }
  function configure(key,value){
   const field=variables().find(row=>row.key===key);
@@ -86,6 +87,7 @@ export function createRitualElementPlaytest(role){
   if(typeof field.min==='boolean'?typeof value!=='boolean':Array.isArray(field.min)?!field.min.includes(value):
       !Number.isFinite(value)||value<field.min||value>field.max)return false;
   if(key==='source')source=value;
+  else if(key==='minimum'||key==='amplification')candleTuning[key]=value;
   else if(key==='sourceHeight'||key==='goalHeight')setRitualPieceInput(live,key==='sourceHeight'?'origin':'goal','h',value);
   else if(key==='signal')inputs.set('test-signal',value);
   else if(key==='extraActive')setRitualPieceInput(live,'extra','active',value);
@@ -172,7 +174,11 @@ function mountCandleSection(host){
    layer.append(svg('circle',{cx:x,cy:y,r:5,fill:node.active?'#ffda85':'#81968d'}));
    const caption=svg('text',{x:x+8,y:y>55?y-10:y+18,fill:'#f0f6ef','font-size':13});caption.textContent=text;layer.append(caption);
   }
-  graph.replaceChildren(layer);rows.replaceChildren(...details);
+  const mid=flow.io.get('candle');
+  const step='중간 초에 입력 '+nf(mid.input.net)+' · 최소 '+nf(mid.candle.minimum)+
+   (mid.candle.detected?' · 시작 증폭 +'+nf(mid.candle.amplification)+'% → '+nf(mid.output.net):
+    ' · '+(mid.active?'감지 기준 미달':'꺼짐')+' → 0');
+  graph.replaceChildren(layer);rows.replaceChildren(el('li',step),...details);
  };
 }
 

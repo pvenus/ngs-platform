@@ -38,6 +38,20 @@ try{
   if(input.type==='checkbox'){input.checked=value;input.dispatchEvent(new Event('change'));}
   else{input.value=value;input.dispatchEvent(new Event('input'));}
   if(!status.textContent.includes('퍼즐 완료')||!host.querySelector('.ritual-play-effects').textContent.trim())throw Error('tuning did not update result '+role);
+  if(role==='candle'){
+   const adjust=(label,v)=>{
+    const field=[...host.querySelectorAll('.ritual-play-fields label')].find(n=>n.querySelector('span').textContent===label).querySelector('input');
+    field.value=String(v);field.dispatchEvent(new Event('input'));
+   };
+   adjust('시작 초 입력 세기',50);adjust('중간 초 가로 위치 (칸)',4);adjust('중간 초 최소 감지 세기',51);
+   const details=host.querySelector('.ritual-candle-transfers');
+   if(!details.textContent.includes('감지 기준 미달')||host.querySelector('.ritual-candle-graph').textContent.includes('방울'))throw Error('candle threshold or stage');
+   adjust('중간 초 최소 감지 세기',50);
+   if(!details.textContent.includes('시작 증폭 +20% → 60')||!details.textContent.includes('60 → 72'))throw Error('candle transfer order');
+   adjust('중간 초 가로 위치 (칸)',7);adjust('중간 초 높이',6);
+   if(!details.textContent.includes('소실 0%'))throw Error('candle height did not extinguish the path');
+  }
+
 
   run.abort();
  }
