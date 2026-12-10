@@ -251,11 +251,15 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
     const theta=n.heading/360*2*Math.PI;
     line([p,project(map,{...n.at,x:n.at.x+Math.cos(theta)*1.1,z:n.at.z+Math.sin(theta)*1.1})],ink.bell,5);
    }
-   const activeGoal=result.goals.get(n.id);
-   ctx.fillStyle=n.id===selected?'white':ink[n.kind];ctx.globalAlpha=n.active?1:.4;
+   const activeGoal=result.goals.get(n.id),candle=result.io.get(n.id)?.candle;
+   const visible=candle?candle.detected:n.active;
+   ctx.fillStyle=n.id===selected?'white':candle&&visible?'#ffd475':ink[n.kind];ctx.globalAlpha=visible?1:.4;
    ctx.fillRect(p.x-21,p.y-23,42,46);ctx.globalAlpha=1;
    ctx.fillStyle='#101b2a';ctx.font='bold 22px sans-serif';ctx.textAlign='center';
    ctx.fillText(n.kind==='out'?'OUT':n.kind==='in'?'IN':n.id,p.x,p.y+8);
+   if(candle?.detected){
+    ctx.fillStyle='#ffd475';ctx.beginPath();ctx.moveTo(p.x,p.y-44);ctx.quadraticCurveTo(p.x+17,p.y-27,p.x,p.y-24);ctx.quadraticCurveTo(p.x-17,p.y-27,p.x,p.y-44);ctx.fill();
+   }
    if(activeGoal){ctx.fillStyle='#fff';ctx.fillText(nf(activeGoal.wave.net)+' / '+activeGoal.required,p.x,p.y-31);}
   }
   layer.onclick=e=>{
@@ -318,7 +322,8 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
     }
     if(output)row.append(el('span',n.kind==='blocker'?'통과 '+nf(n.transmission*100)+'% ●':'출력 '+nf(io?.output.net??0)+' ●'));
     if(goal)row.append(el('span',goal.ready?'성공 신호':'대기'));
-    const edge=result.segments.get(n.id),note=el('div',edge?.reason??(n.active?'':'비활성'));
+    const edge=result.segments.get(n.id),candle=result.io.get(n.id)?.candle;
+    const note=el('div',candle?(candle.detected?'감지됨':'미감지')+(edge?.reason?' · '+edge.reason:''):edge?.reason??(n.active?'':'비활성'));
     note.style.cssText='margin-top:5px;font-size:12px;color:#ff95ac;';
     card.append(row,note);board.append(card);
    });
@@ -449,7 +454,8 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
    for(const row of state.graphics){
     const n=compiled.nodes.get(row.node);
     if(n?.map!==id)continue;
-    const a=graphicAsset(n.active?row.on:row.off);
+    const candle=result.io.get(n.id)?.candle;
+    const a=graphicAsset((candle?candle.detected:n.active)?row.on:row.off);
     const at=project(id,n.at);if(!a||!at)continue;
     const img=el('img');img.src=a.url;img.alt='';img.draggable=false;
     img.style.cssText='position:absolute;z-index:290;pointer-events:none;transform:translate(-50%,-95%);height:auto;max-width:none;';
@@ -476,8 +482,9 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
       const moved={...authored,h:v}, grid=grids.get(authored.map);
       if(authored.kind!=='blocker'&&grid.wall(grid.toGround(moved))){say('이 높이에서는 맵 프랍과 겹쳐요.');render();return;}
       setPiece(n.id,'h',v);
-    })),button(authored.active?'배치 해제':'배치 활성화',()=>setPiece(n.id,'active',!authored.active)),
-     button('그리드에서 이동',()=>{showBlueprint=false;mode='move';say('같은 지도에서 새 칸을 선택하세요.');render();}));
+    })));
+    if(n.kind!=='candle'||!authored.active)edit.append(button(n.kind==='candle'?'초 배치':authored.active?'배치 해제':'배치 활성화',()=>setPiece(n.id,'active',!authored.active)));
+    edit.append(button('그리드에서 이동',()=>{showBlueprint=false;mode='move';say('같은 지도에서 새 칸을 선택하세요.');render();}));
     if(packageState.production.bindings){
      const bound=packageState.production.bindings.find(b=>b.node===n.id);
      const opts=variants(n.kind).map(r=>[r.id,r.title]);
@@ -489,7 +496,7 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
      })));
     }
     const g=state.graphics.find(x=>x.node===n.id);
-    if(g)edit.append(el('span','제작 그래픽: '+(g.on?.propId??'ON 없음')+' / '+(g.off?.propId??'OFF 없음')));
+    if(g)edit.append(el('span','제작 그래픽: '+(g.on?.propId??(n.kind==='candle'?'감지 외형 없음':'ON 없음'))+' / '+(g.off?.propId??(n.kind==='candle'?'미감지 외형 없음':'OFF 없음'))));
    }
    if(n.kind==='bell'){
     edit.append(field('배치 방향°',numeric(n.heading,5,0,360,v=>setPiece(n.id,'heading',v))),
@@ -501,7 +508,7 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
    controls.append(edit);
    const io=result.io.get(n.id);
    if(io&&n.kind!=='goal')controls.append(el('p','프랍 입력 '+nf(io.input.net)+' → 프랍 출력 '+nf(io.output.net)+(n.kind==='bell'?' · 방해 보정 '+nf(io.modifier*100)+'%':'')));
-   if(io?.candle)controls.append(el('p','최소 감지 '+nf(io.candle.minimum)+' · 시작 증폭 +'+nf(io.candle.amplification)+'% · '+(io.candle.detected?'감지':'미감지')));
+   if(io?.candle)controls.append(el('p','최소 감지 '+nf(io.candle.minimum)+' · 울림 보정 '+(io.candle.amplification>0?'+':'')+nf(io.candle.amplification)+'% · '+(io.candle.detected?'감지됨':'미감지')));
    const edge=result.segments.get(n.id);
    if(edge){
     const transfer=edge.transfer,phases={fade:'감쇠',lost:'소실'};

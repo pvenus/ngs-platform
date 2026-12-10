@@ -17,6 +17,17 @@ for(const {role,title} of puzzleDesigns)test(title+' can be played to completion
   else play.move(0,Math.sign(target.y-player.y));
  }
  assert.equal(play.near(),true);
+ if(role==='candle'){
+  assert.equal(play.interact(),false);
+  assert.equal(play.configure('active',true),false);
+  play.configure('source',350);
+  assert.equal(play.read().result.ready,true);
+  assert.equal(play.read().flow.io.get('candle').candle.detected,true);
+  play.configure('source',0);
+  assert.equal(play.read().result.ready,false);
+  assert.equal(play.read().flow.io.get('candle').candle.detected,false);
+  return;
+ }
  for(let n=0;n<actions[role];n++){
   assert.equal(play.read().result.ready,false);
   assert.equal(play.interact(),true);
@@ -36,7 +47,7 @@ for(const {role,title} of puzzleDesigns)test(title+' can be played to completion
 test('the candle test uses a seeded start candle, no bell, and fades in real 3D distance',()=>{
  const play=createRitualElementPlaytest('candle');
  assert.equal([...play.stations.values()].some(p=>p.kind==='bell'),false);
- play.configure('active',true);
+ play.configure('source',350);
  play.configure('column',4);
  let flow=play.read().flow;
  assert.equal(flow.segments.get('origin').transfer.phase,'fade');
@@ -60,7 +71,7 @@ test('the candle test uses a seeded start candle, no bell, and fades in real 3D 
 
 test('the middle candle first detects, then amplifies, then applies distance transfer',()=>{
  const p=createRitualElementPlaytest('candle');
- p.configure('active',true);p.configure('column',4);p.configure('source',100);
+ p.configure('column',4);p.configure('source',100);
  p.configure('minimum',69);p.configure('amplification',20);
  let flow=p.read().flow;
  const input=100*candleTransferAt(2).ratio;
@@ -70,6 +81,14 @@ test('the middle candle first detects, then amplifies, then applies distance tra
  assert.ok(Math.abs(flow.io.get('candle').output.net-input*1.2)<1e-9);
  assert.ok(Math.abs(flow.segments.get('candle').wave.net-input*1.2*candleTransferAt(4).ratio)<1e-9);
  p.configure('amplification',0);assert.ok(Math.abs(p.read().flow.io.get('candle').output.net-input)<1e-9);
+ p.configure('amplification',-20);
+ assert.ok(Math.abs(p.read().flow.io.get('candle').output.net-input*.8)<1e-9);
+ assert.equal(p.read().flow.io.get('candle').candle.detected,true);
+ p.configure('amplification',-100);
+ assert.equal(p.read().flow.io.get('candle').output.net,0);
+ assert.equal(p.read().flow.io.get('candle').candle.detected,true);
+ p.configure('source',0);
+ assert.equal(p.read().flow.io.get('candle').candle.detected,false);
 });
 
 test('candle uses the bell field falloff from the first unit and softly reaches zero',()=>{

@@ -15,7 +15,7 @@ const results=document.querySelector('#result'),host=document.querySelector('mai
 const keys={bell:['KeyA','KeyA','KeyF','KeyF'],candle:['KeyD','KeyF'],relay:['ArrowRight','KeyF','KeyF'],blocker:['KeyF'],goal:['ArrowLeft','KeyF']};
 const localized={KeyA:'ㅁ',KeyD:'ㅇ',KeyF:'ㄹ'};
 const press=(target,code)=>target.dispatchEvent(new KeyboardEvent('keydown',{key:localized[code]??code,code,cancelable:true,bubbles:true}));
-const tuning={bell:['울리는 방향 (°)',0],candle:['활성',true],relay:['출력 배율',2],blocker:['해제 신호',true],goal:['두 번째 방울',true]};
+const tuning={bell:['울리는 방향 (°)',0],candle:['시작 초 입력 세기',350],relay:['출력 배율',2],blocker:['해제 신호',true],goal:['두 번째 방울',true]};
 try{
  for(const {role} of puzzleDesigns){
   host.replaceChildren();
@@ -29,7 +29,9 @@ try{
   if(document.activeElement===board)throw Error('board focus was required '+role);
   for(const code of keys[role])press(document.body,code);
   if(host.querySelectorAll('button').length!==1||host.querySelector('button').textContent!=='처음부터')throw Error('redundant footer buttons '+role);
-  if(!status.textContent.includes('퍼즐 완료'))throw Error('failed '+role+' '+status.textContent);
+  if(role==='candle'){
+   if(status.textContent.includes('퍼즐 완료')||host.querySelector('[data-candle-id=candle][data-detected=true]'))throw Error('F must not light the candle');
+  }else if(!status.textContent.includes('퍼즐 완료'))throw Error('failed '+role+' '+status.textContent);
   [...host.querySelectorAll('button')].find(n=>n.textContent==='처음부터').click();
   if(status.textContent.includes('퍼즐 완료'))throw Error('reset failed '+role);
   const [label,value]=tuning[role];
@@ -47,7 +49,7 @@ try{
    const details=host.querySelector('.ritual-candle-transfers');
    if(!details.textContent.includes('감지 기준 미달')||host.querySelector('.ritual-candle-graph').textContent.includes('방울'))throw Error('candle threshold or stage');
    adjust('중간 초 최소 감지 세기',68);
-   if(!details.textContent.includes('시작 증폭 +20% → 81.7')||!details.textContent.includes('81.7 → 28.9'))throw Error('candle transfer order');
+   if(!details.textContent.includes('감지됨 · 울림 보정 +20% → 81.7')||!details.textContent.includes('81.7 → 28.9'))throw Error('candle transfer order');
    const probe=host.querySelector('.ritual-candle-probe input'),path=host.querySelector('.ritual-candle-probe select');
    const readout=host.querySelector('.ritual-candle-probe-readout');
    const markers=()=>[...host.querySelectorAll('.ritual-candle-probe-marker')];
@@ -66,6 +68,13 @@ try{
    probe.value=500;probe.dispatchEvent(new Event('input'));
    check('측정점 2 / 4u · 감쇠 · 감지 세기 55.6',55.6);
    if(markers().some((n,i)=>n.getAttribute('transform')===beforeProbe[i]))throw Error('both probes should move');
+   const lit=()=>host.querySelectorAll('[data-candle-id=candle][data-detected=true]').length;
+   if(lit()!==3)throw Error('flame should appear on the board and both views');
+   adjust('중간 초 울림 보정 (%)',-20);
+   if(!details.textContent.includes('감지됨 · 울림 보정 -20% → 54.5')||lit()!==3)throw Error('signed trim should not change detection');
+   adjust('중간 초 울림 보정 (%)',-100);
+   if(!details.textContent.includes('감지됨 · 울림 보정 -100% → 0')||lit()!==3||host.querySelector('.ritual-candle-beam[data-source=candle]'))throw Error('detection must be independent of zero outgoing power');
+   adjust('중간 초 울림 보정 (%)',20);
    adjust('집결점 높이',4);
    probe.value=1000;probe.dispatchEvent(new Event('input'));
    check('도착점 5 / 5u · 감쇠 · 감지 세기 17.3',17.3);
@@ -79,6 +88,7 @@ try{
    probe.value=970;probe.dispatchEvent(new Event('input'));
    if(!markers().every(m=>Number(m.dataset.strength)>0&&Number(m.dataset.strength)<3))throw Error('tail should fade before it disappears');
    if(host.querySelector('.ritual-candle-beam[data-source=candle]'))throw Error('a zero-input candle must have no beam');
+   if(lit())throw Error('an out-of-range input must extinguish the candle');
    if(!details.textContent.includes('소실 0%'))throw Error('candle height did not extinguish the path');
   }
 

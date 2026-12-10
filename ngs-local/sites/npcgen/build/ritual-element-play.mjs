@@ -8,7 +8,7 @@ const COLS=9,ROWS=5,AX=1000/(COLS+1),AY=1000/(ROWS+1);
 const P='ritual-resonance';
 const stages=Object.freeze({
  bell:{hint:'등대처럼 퍼지는 방울의 울림을 집결점으로 향하게 돌리세요. 각도 하나로 좌우와 위아래가 함께 바뀌어요.',station:'bell',action:'방울 방향 90° 돌리기'},
- candle:{hint:'시작 초에서 들어온 울림을 중간 초로 이어보세요. 초 사이의 거리와 높이에 따라 도달량이 달라져요.',station:'candle',action:'중간 초 켜기 / 끄기'},
+ candle:{hint:'시작 초에 울림을 넣어보세요. 감지 기준에 닿으면 초에 불이 붙고, 울림이 끊기면 꺼져요.',station:'candle',action:null},
  relay:{hint:'울림이 너무 약해요. 변환기를 조작해 집결점에 필요한 세기를 만드세요.',station:'relay',action:'울림 증폭 한 단계 올리기'},
  blocker:{hint:'방해가 방울을 누르고 있어요. 신호점을 조작해 방해를 해제하세요.',station:'signal',action:'해제 신호 전환'},
  goal:{hint:'집결점은 방울과 별개의 목표 프랍이에요. 방울 하나로 부족한 울림을 두 번째 방울로 채우세요.',station:'extra',action:'두 번째 방울 설치 / 회수'},
@@ -18,7 +18,7 @@ const height=['h','높이',0,6,.25], enabled=['active','활성',false,true];
 const settings=Object.freeze({
  bell:{id:'bell',fields:[enabled,['heading','울리는 방향 (°)',0,360,1],['spread','퍼지는 각도 (°)',[60,120,180,240,300,360]],height,['strength','기본 세기',0,1000,1],['range','기본 사거리',.25,100,.25]]},
  candle:{id:'candle',fields:[['source','시작 초 입력 세기',0,1000,1],['sourceHeight','시작 초 높이',0,6,.25],
-  enabled,['minimum','중간 초 최소 감지 세기',0,1000,1],['amplification','중간 초 시작 증폭 (%)',0,100,1],['column','중간 초 가로 위치 (칸)',3,7,1],['h','중간 초 높이',0,6,.25],['goalHeight','집결점 높이',0,6,.25]]},
+  ['minimum','중간 초 최소 감지 세기',0,1000,1],['amplification','중간 초 울림 보정 (%)',-100,100,1],['column','중간 초 가로 위치 (칸)',3,7,1],['h','중간 초 높이',0,6,.25],['goalHeight','집결점 높이',0,6,.25]]},
  relay:{id:'relay',fields:[enabled,['minInput','작동에 필요한 최소 울림',0,10000,1],['gain','출력 배율',0,8,.05],['phase','위상 변화 (°)',-180,180,1],height]},
  blocker:{id:'blocker',fields:[['transmission','방해 중 통과율 (%)',0,100,1],['signal','해제 신호',false,true]]},
  goal:{id:'goal',fields:[['required','완료 기준',0,10000,1],height,['extraActive','두 번째 방울',false,true]]},
@@ -46,7 +46,7 @@ export function createRitualElementPlaytest(role){
  put('goal','goal',role==='bell'?'목표 프랍':'집결점',8,3,{required:100});
  if(role==='candle'||role==='relay'){
   const isRelay=role==='relay';
-  put(role,role,isRelay?'변환기':'중간 초',5,3,isRelay?{minInput:0,gain:1,phase:0}:{active:false});
+  put(role,role,isRelay?'변환기':'중간 초',5,3,isRelay?{minInput:0,gain:1,phase:0}:{});
   link(isRelay?'bell':'origin',role);link(role,'goal');
  }else link('bell','goal');
  if(role==='goal'){
@@ -64,7 +64,7 @@ export function createRitualElementPlaytest(role){
   assembly.effects.push({sources:[{puzzle:'signal-test',goal:null}],mode:'all',targetPuzzle:P,target:'blocker',active:false});
  }
  const inputs=new Map();
- let source=350;const candleTuning={...candleInputDefaults};
+ let source=0;const candleTuning={...candleInputDefaults};
  // assembleRitualDraft clones placement; play the copy that the evaluator reads.
  const live=assembly.puzzles[0].placement;
  const stateOf=id=>live.pieces.find(row=>row.id===id);
@@ -106,10 +106,10 @@ export function createRitualElementPlaytest(role){
   },
   near:()=>Math.abs(player.x-target.x)+Math.abs(player.y-target.y)<=1,
   interact(){
-   if(Math.abs(player.x-target.x)+Math.abs(player.y-target.y)>1)return false;
+   if(!definition.action||Math.abs(player.x-target.x)+Math.abs(player.y-target.y)>1)return false;
    const node=stateOf(definition.station);
    if(role==='bell')setRitualPieceInput(live,node.id,'heading',(node.heading+90)%360);
-   if(role==='candle'||role==='goal')setRitualPieceInput(live,node.id,'active',!node.active);
+   if(role==='goal')setRitualPieceInput(live,node.id,'active',!node.active);
    if(role==='relay')setRitualPieceInput(live,node.id,'gain',node.gain===2?1:node.gain+.5);
    if(role==='blocker')inputs.set('test-signal',!inputs.get('test-signal'));
    return true;
@@ -127,6 +127,10 @@ const directions={arrowleft:[-1,0],keya:[-1,0],a:[-1,0],arrowright:[1,0],keyd:[1
  arrowup:[0,-1],keyw:[0,-1],w:[0,-1],arrowdown:[0,1],keys:[0,1],s:[0,1]};
 const typing='input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
 const nf=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:1});
+const signed=value=>(value>0?'+':'')+nf(value)+'%';
+function flame(x,y){
+ return svg('path',{d:'M0 -12 C6 -6 7 -3 5 1 C3 6 -4 6 -6 1 C-8 -3 -2 -6 0 -12Z',transform:'translate('+x+' '+y+')',fill:'#ffd475',stroke:'#fff2b8','stroke-width':1});
+}
 
 const candlePhases={fade:'감쇠',lost:'소실'};
 let candleViewId=0;
@@ -178,7 +182,7 @@ function mountCandleSection(host,{signal}){
  select.addEventListener('change',()=>{range.value=1000;probe();},{signal});
  return (nodes,flow,rules,reset)=>{
   const transferAt=d=>candleTransferAt(d,rules);
-  formula.textContent='증폭 직후의 세기 × e^(−'+rules.loss+'·d²) × max(0, 1−d/'+candleRange+') · d = 실제 3D 거리(u)';
+  formula.textContent='보정 직후의 세기 × e^(−'+rules.loss+'·d²) × max(0, 1−d/'+candleRange+') · d = 실제 3D 거리(u)';
   if(reset){range.value=1000;select.value='origin';}
   segments=segmentLabels.map(([from,to,name])=>{
    const a=nodes.get(from),b=nodes.get(to),edge=flow.segments.get(from),input=flow.io.get(from).output.net;
@@ -229,8 +233,10 @@ function mountCandleSection(host,{signal}){
     layer.append(beam);
    }
    for(const [id,text] of [['origin','시작 초'],['candle','중간 초'],['goal','집결점']]){
-    const node=nodes.get(id),[x,y]=at({a:node,b:node},0);
-    layer.append(svg('circle',{cx:x,cy:y,r:5,fill:node.active?'#ffda85':'#81968d'}));
+    const node=nodes.get(id),[x,y]=at({a:node,b:node},0),candle=flow.io.get(id).candle;
+    const lit=candle?candle.detected:node.active;
+    layer.append(svg('circle',{cx:x,cy:y,r:5,fill:lit?'#ffda85':'#81968d',...(candle?{'data-candle-id':id,'data-detected':String(lit)}:{})}));
+    if(candle&&lit)layer.append(flame(x,y-6));
     layer.append(caption(x,y>55?y-13:y+20,text,{'font-size':13,'text-anchor':'middle'}));
    }
    const marker=svg('g',{'class':'ritual-candle-probe-marker'});
@@ -241,8 +247,8 @@ function mountCandleSection(host,{signal}){
   });
   const mid=flow.io.get('candle');
   const step='중간 초에 입력 '+nf(mid.input.net)+' · 최소 '+nf(mid.candle.minimum)+
-   (mid.candle.detected?' · 시작 증폭 +'+nf(mid.candle.amplification)+'% → '+nf(mid.output.net):
-    ' · '+(mid.active?'감지 기준 미달':'꺼짐')+' → 0');
+   (mid.candle.detected?' · 감지됨 · 울림 보정 '+signed(mid.candle.amplification)+' → '+nf(mid.output.net):
+    ' · 미감지 · 감지 기준 미달 → 0');
   rows.replaceChildren(el('li',step),...segments.map(p=>el('li',p.name+' · '+nf(p.d)+'u · '+p.phase(1,p.transfer)+
    ((!p.edge.reason&&p.input>0)||p.edge.reason==='울림 소실'?' '+nf(p.transfer.ratio*100)+'%':'')+' · '+nf(p.input)+' → '+nf(p.edge.wave.net))));
   probe();
@@ -253,7 +259,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  if(signal?.aborted)return;
  let game=createRitualElementPlaytest(role),message='';
  const title=puzzleDesigns.find(x=>x.role===role).title;
- const legend=el('p','그리드 한 칸 = 1u · 방향키 / WASD로 이동 · 가까이서 F로 조작','margin:.45rem 0;color:#54665f');
+ const legend=el('p','그리드 한 칸 = 1u · 방향키 / WASD로 이동'+(role==='candle'?' · 초는 감지 시 자동 점화':' · 가까이서 F로 조작'),'margin:.45rem 0;color:#54665f');
  const status=el('p');status.setAttribute('role','status');status.className='ritual-play-status';
  const board=el('div',null,'border-radius:12px;background:#142823;overflow:hidden;line-height:0;outline-offset:3px');
  board.tabIndex=0;board.setAttribute('aria-label',title+' 플레이 보드');
@@ -297,7 +303,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
      doc.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey)return;
   const key=e.key.toLowerCase(),code=e.code?.toLowerCase(),delta=directions[code]??directions[key];
   if(delta){e.preventDefault();move(...delta);}
-  else if(code==='keyf'||key==='f'||key==='enter'&&e.target===board){
+  else if(game.definition.action&&(code==='keyf'||key==='f'||key==='enter'&&e.target===board)){
    e.preventDefault();if(!e.repeat)interact();
   }
  },{signal});
@@ -318,13 +324,14 @@ export function mountRitualElementPlaytest(host,{role,signal}){
   const [px,py]=xy(player.x,player.y);
   scene.append(svg('circle',{cx:px,cy:py,r:24,fill:'none',stroke:'#fff4cd','stroke-width':3}));
   for(const s of game.stations.values()){
-   const node=nodes.get(s.id),active=node?.active??sent,[x,y]=xy(s.x,s.y),ink=color[s.kind];
-   scene.append(svg('circle',{cx:x,cy:y-5,r:13,fill:'#192b25',stroke:ink,'stroke-dasharray':active?'none':'3 3',opacity:active?1:.65}));
+   const node=nodes.get(s.id),candle=flow.io.get(s.id)?.candle,active=candle?candle.detected:node?.active??sent,[x,y]=xy(s.x,s.y),ink=color[s.kind];
+   scene.append(svg('circle',{cx:x,cy:y-5,r:13,fill:'#192b25',stroke:ink,'stroke-dasharray':active?'none':'3 3',opacity:active?1:.65,...(candle?{'data-candle-id':s.id,'data-detected':String(active)}:{})}));
+   if(candle&&active)scene.append(flame(x,y-13));
    if(s.kind==='bell'&&active&&node.spread<360){
     const a=node.heading*Math.PI/180;
     scene.append(svg('line',{x1:x+14*Math.cos(a),y1:y-5+14*Math.sin(a),x2:x+23*Math.cos(a),y2:y-5+23*Math.sin(a),stroke:ink,'stroke-width':3}));
    }
-   const symbol=svg('text',{x,y:y,fill:ink,'text-anchor':'middle','font-size':16});symbol.textContent=icons[s.kind];scene.append(symbol);
+   const symbol=svg('text',{x,y:y,fill:ink,'text-anchor':'middle','font-size':16});symbol.textContent=candle?'│':icons[s.kind];scene.append(symbol);
    const name=svg('text',{x,y:y+17,fill:'#e7f1e8','text-anchor':'middle','font-size':10});name.textContent=s.label;scene.append(name);
   }
   if(![...game.stations.values()].some(s=>s.x===player.x&&s.y===player.y)){
@@ -334,7 +341,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
   const goal=flow.goals.get('goal'),node=nodes.get(game.definition.station),signalText=role==='blocker'?' · 해제 신호 '+(sent?'ON':'OFF'):'';
   const value=role==='relay'?' · 증폭 '+node.gain+'배':role==='bell'?' · 방향 '+node.heading+'°':'';
   status.textContent=(result.ready?'퍼즐 완료 · ':'진행 중 · ')+nf(goal.wave.net)+' / '+goal.required+value+signalText+(message?' · '+message:'');
-  prompt.textContent=game.near()?'F · '+game.definition.action:'표시된 대상 가까이로 이동하세요.';
+  prompt.textContent=role==='candle'?'시작 초 입력 세기와 중간 초 감지 기준을 조절해 보세요.':game.near()?'F · '+game.definition.action:'표시된 대상 가까이로 이동하세요.';
   for(const {key,value} of game.variables()){
    const input=controls.get(key);
    if(!input||!force&&input===host.ownerDocument.activeElement&&input.type==='number')continue;

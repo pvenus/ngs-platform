@@ -269,7 +269,7 @@ export function ritualEffects(input,previewSeed=null,previewCandleTuning=null){
   let output=[],candle=null;
   if(n.kind==='candle'){
    const {minimum,amplification}=previewCandleTuning?.get(id)??candleInputDefaults;
-   if(!finite(minimum,0,1000)||!finite(amplification,0,100))throw Error('초 감지 또는 증폭 설정이 올바르지 않아요.');
+   if(!finite(minimum,0,1000)||!finite(amplification,-100,100))throw Error('초 감지 또는 증폭 설정이 올바르지 않아요.');
    candle={minimum,amplification,detected:n.active&&input.net>1e-8&&input.net+1e-8>=minimum};
   }
   // A prop knows only its own role. It never searches for a goal or a neighbour.

@@ -20,11 +20,11 @@ export function newResonancePrologue({start,portals,grids,meta,art=[],production
  add(p,'main-goal','goal',front,500,785,2,{required:100});
  add(p,'left-candle','candle',front,475,860,.25);
  add(p,'right-candle','candle',front,690,800,.25);
- add(p,'back-candle','candle',back,355,865,.25,{},false);
+ add(p,'back-candle','candle',back,355,865,.25);
  bell(p,'gate-bell',gate,535,720,1.75,32.25);
  bell(p,'front-bell',front,404,850,1.25,27);
  bell(p,'right-bell',front,775,830,1.25,18);
- bell(p,'back-bell',back,435,825,1.5,39);
+ bell(p,'back-bell',back,435,825,1.5,55,false);
  link(p,'gate-bell','out:'+left.id);link(p,'in:'+left.id,'left-candle');link(p,'front-bell','left-candle');
  link(p,'left-candle','main-goal');link(p,'right-bell','right-candle');
  if(includeRelay){
@@ -59,7 +59,11 @@ export function newResonancePrologue({start,portals,grids,meta,art=[],production
   for(const puzzle of assembly.puzzles)puzzle.placement.graphics=appliedRecipeGraphics(puzzle.placement.pieces,assembly.production);
  }
  const solved=structuredClone(assembly);
- for(const puzzle of solved.puzzles)for(const row of puzzle.placement.pieces)if(['prep-bell','back-candle'].includes(row.id))row.active=true;
- if(!composeRitualAssembly(solved,context).ready)throw Error('현재 리비전의 폐가 예시 배치가 기준을 통과하지 못했어요.');
+ for(const puzzle of solved.puzzles)for(const row of puzzle.placement.pieces)if(['prep-bell','back-bell'].includes(row.id))row.active=true;
+ const expected=composeRitualAssembly(solved,context);
+ if(!expected.ready){
+  const readings=[...expected.results.values()].flatMap(result=>[...result.goals.values()].map(goal=>goal.wave.net.toFixed(1)+' / '+goal.required));
+  throw Error('현재 리비전의 폐가 예시 배치가 기준을 통과하지 못했어요. (집결 세기: '+readings.join(', ')+')');
+ }
  return assembly;
 }

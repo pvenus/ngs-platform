@@ -99,7 +99,11 @@ try{
  ensure(detail.textContent.includes('적용 중'),'cross puzzle result did not activate');
  select('편집 퍼즐','courtyard-ritual');
  select('프랍·포털','back-candle');
+ ensure(detail.textContent.includes('미감지'),'candle lit before the bell');
+ select('프랍·포털','back-bell');
  btn('배치 활성화').click();
+ select('프랍·포털','back-candle');
+ ensure(detail.textContent.includes('감지됨'),'candle did not detect when the bell was placed');
  ensure(detail.textContent.includes('조립 완료'),'not solvable');
  btn('조립 배치 공식 저장').click();
  await new Promise(requestAnimationFrame);
