@@ -1236,8 +1236,8 @@
       "sha256": "2d32f024874ec4a4b664d8cbf9d5a53946ba31d1a3750d18bc886820a0617710"
     },
     "ngs-local/sites/npcgen/build/local-project-page.css": {
-      "bytes": 91970,
-      "sha256": "9ed150ed8270b0301ca440707904b116cb4955e7c54a27ec6e5e1d9e38b0d6b0"
+      "bytes": 99482,
+      "sha256": "87f0a1ee9dc5c3aba5cf6966c1b71677209d6e5d45fe303ad7a3d5030eb64303"
     },
     "ngs-local/sites/npcgen/build/map-contract.mjs": {
       "bytes": 14773,
@@ -1261,7 +1261,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 34600,
-      "sha256": "6deea16b7f754cc80e17b04f6321338c370ba31b8055185959db0ee4b1597b17"
+      "sha256": "df711e01a68b217ca20519b8cf75df645d65c17f5eb40b4761de172b5e6ad27a"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1844,8 +1844,8 @@
       "sha256": "0e523e76bfe72d7b1de02b86cf6e1504932b2e15e5753372cf9a6d6f3f4f926d"
     },
     "ngs-local/sites/npcgen/build/ritual-grid.mjs": {
-      "bytes": 18413,
-      "sha256": "9c402077d1d42f2c8852c86e0439d5fa2658b7c51eeb9a36cff6260553fdb77f"
+      "bytes": 18709,
+      "sha256": "8d408a4b27fa34daf8bb3d529669d65ac57e6fb902746ad7e4dd6918738b31f9"
     },
     "ngs-local/sites/npcgen/tests/ritual-grid-live-browser.mjs": {
       "bytes": 8816,
@@ -1864,12 +1864,12 @@
       "sha256": "86ea6f7a0621c90aebec7c44ebbfc3764767475cb77b7953f505bdc4c103fde7"
     },
     "ngs-local/sites/npcgen/build/ritual-element-play.mjs": {
-      "bytes": 9796,
-      "sha256": "93f3f1cb3a164f38a660273645b256984cd91514c2c5509d89726027dd920a63"
+      "bytes": 14414,
+      "sha256": "a57af72e934a01655101b0450e1259f7cfb821fee14c020e04cfb18e626e74a7"
     },
     "ngs-local/sites/npcgen/tests/ritual-element-play-browser.mjs": {
-      "bytes": 2949,
-      "sha256": "8cf3c5f58b197af867a8b95f6863cccf8afdf211d7109f13a8cf21ab018c6b0b"
+      "bytes": 4245,
+      "sha256": "c111baf314abd3bd4fd3ab6fffa82fb99e8eeb833cd5cc0341b479e60fcfd8f2"
     },
     "ngs-local/sites/npcgen/tests/ritual-element-play.mjs": {
       "bytes": 1411,

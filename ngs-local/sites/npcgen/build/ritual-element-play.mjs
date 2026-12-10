@@ -13,6 +13,15 @@ const stages=Object.freeze({
  goal:{hint:'방울 하나로는 부족해요. 두 번째 방울을 울려 소리를 모으세요.',station:'extra',action:'두 번째 방울 설치 / 회수'},
 });
 
+const height=['h','높이',0,6,.25], enabled=['active','활성',false,true];
+const settings=Object.freeze({
+ bell:{id:'bell',fields:[enabled,['heading','울리는 방향 (°)',0,360,1],['spread','퍼지는 각도 (°)',[60,120,180,240,300,360]],height,['strength','기본 세기',0,1000,1],['range','기본 사거리',.25,100,.25]]},
+ candle:{id:'candle',fields:[enabled,['column','가로 위치 (칸)',3,7,1],height]},
+ relay:{id:'relay',fields:[enabled,['minInput','작동에 필요한 최소 울림',0,10000,1],['gain','출력 배율',0,8,.05],['phase','위상 변화 (°)',-180,180,1],height]},
+ blocker:{id:'blocker',fields:[['transmission','방해 중 통과율 (%)',0,100,1],['signal','해제 신호',false,true]]},
+ goal:{id:'goal',fields:[['required','완료 기준',0,10000,1],height,['extraActive','두 번째 방울',false,true]]},
+});
+
 // A stage supplies only layout and inputs. The published assembly evaluator owns
 // the distances, propagation, blockers, linked triggers and completion result.
 export function createRitualElementPlaytest(role){
@@ -60,8 +69,27 @@ export function createRitualElementPlaytest(role){
   const result=composeRitualAssembly(assembly,context,inputs);
   return {result,flow:result.results.get(P),nodes:result.instances.get(P).nodes,player:{...player},signal:inputs.get('test-signal')===true};
  }
- const target=stations.get(definition.station);
- return {definition,stations,read,
+ const target=stations.get(definition.station),config=settings[role];
+ function variables(){
+  const node=stateOf(config.id);
+  return config.fields.map(([key,label,min,max,step])=>({key,label,min,max,step,value:
+   key==='signal'?inputs.get('test-signal')===true:key==='column'?stations.get(config.id).x:key==='extraActive'?stateOf('extra').active:
+   key==='transmission'?node.transmission*100:node[key]}));
+ }
+ function configure(key,value){
+  const field=variables().find(row=>row.key===key);
+  if(!field)return false;
+  if(typeof field.min==='boolean'?typeof value!=='boolean':Array.isArray(field.min)?!field.min.includes(value):
+      !Number.isFinite(value)||value<field.min||value>field.max)return false;
+  if(key==='signal')inputs.set('test-signal',value);
+  else if(key==='extraActive')setRitualPieceInput(live,'extra','active',value);
+  else if(key==='column'){
+   if(!Number.isInteger(value))return false;
+   setRitualPieceInput(live,config.id,'x',value*AX);stations.get(config.id).x=value;
+  }else setRitualPieceInput(live,config.id,key,key==='transmission'?value/100:value);
+  return true;
+ }
+ return {definition,stations,read,variables,configure,configId:config.id,
   move(dx,dy){
    if(!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)+Math.abs(dy)!==1)return false;
    const next={x:player.x+dx,y:player.y+dy};
@@ -87,7 +115,9 @@ const svg=(tag,attrs)=>{const n=document.createElementNS(SVG,tag);for(const [k,v
 const color={bell:'#f9d87c',candle:'#f9ad76',relay:'#e4b8ff',blocker:'#f993a4',goal:'#94ecc9',signal:'#ffb9a7'};
 const icons={bell:'♪',candle:'✦',relay:'◈',blocker:'×',goal:'◎',signal:'◇'};
 const unit=56,xy=(x,y)=>[(x-.5)*unit,(y-.5)*unit];
-const directions={arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0],arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1]};
+const directions={arrowleft:[-1,0],keya:[-1,0],a:[-1,0],arrowright:[1,0],keyd:[1,0],d:[1,0],
+ arrowup:[0,-1],keyw:[0,-1],w:[0,-1],arrowdown:[0,1],keys:[0,1],s:[0,1]};
+const typing='input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
 const nf=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:1});
 
 export function mountRitualElementPlaytest(host,{role,signal}){
@@ -95,7 +125,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  let game=createRitualElementPlaytest(role),message='';
  const title=puzzleDesigns.find(x=>x.role===role).title;
  const legend=el('p','방향키 / WASD로 이동 · 대상 가까이에서 F로 조작','margin:.45rem 0;color:#54665f');
- const status=el('p');status.setAttribute('role','status');
+ const status=el('p');status.setAttribute('role','status');status.className='ritual-play-status';
  const board=el('div',null,'border-radius:12px;background:#142823;overflow:hidden;line-height:0;outline-offset:3px');
  board.tabIndex=0;board.setAttribute('aria-label',title+' 플레이 보드');
  const canvas=svg('svg',{viewBox:`0 0 ${COLS*unit} ${ROWS*unit}`,width:'100%',role:'img','aria-label':'소리 길과 서진의 현재 위치'});
@@ -103,16 +133,43 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  const actions=el('div');actions.className='prop-actions';
  const move=(dx,dy)=>{if(game.move(dx,dy)){message='';draw();}};
  const interact=()=>{message=game.interact()?'':'대상 가까이로 이동하세요.';draw();};
- for(const [name,x,y] of [['왼쪽',-1,0],['위',0,-1],['아래',0,1],['오른쪽',1,0]])actions.append(button(name,()=>move(x,y)));
- const use=button(game.definition.action,interact);
- actions.append(use,button('처음부터',()=>{game=createRitualElementPlaytest(role);message='';draw();board.focus();}));
- host.append(el('p',game.definition.hint),legend,board,actions,status);
- board.addEventListener('keydown',e=>{
-  const key=e.key.toLowerCase(),delta=directions[key];
+ const prompt=el('p',null,'margin:.5rem 0');prompt.className='meta';
+ const stage=el('div'),split=el('div'),tuning=el('section'),fields=el('div'),effects=el('p');
+ split.className='ritual-play-split';tuning.className='ritual-play-tuning';fields.className='ritual-play-fields';
+ effects.className='ritual-play-effects';
+ const controls=new Map();
+ for(const {key,label,min,max,step} of game.variables()){
+  const wrap=el('label'),input=el(Array.isArray(min)?'select':'input');
+  wrap.append(el('span',label),input);
+  if(Array.isArray(min)){
+   for(const choice of min){const option=el('option',choice+'°');option.value=choice;input.append(option);}
+  }else if(typeof min==='boolean')input.type='checkbox';
+  else{input.type='number';input.min=min;input.max=max;input.step=step;input.inputMode='decimal';}
+  const change=()=>{
+   const value=input.type==='checkbox'?input.checked:input.tagName==='SELECT'?Number(input.value):input.valueAsNumber;
+   if(input.validity?.valid===false||!game.configure(key,value))return;
+   message='';draw();
+  };
+  input.addEventListener(Array.isArray(min)||typeof min==='boolean'?'change':'input',change,{signal});
+  input.addEventListener('blur',()=>draw(),{signal});
+  controls.set(key,input);fields.append(wrap);
+ }
+ actions.append(button('처음부터',()=>{game=createRitualElementPlaytest(role);message='';draw(true);board.focus();}));
+ stage.append(legend,board,prompt,status);tuning.append(el('h5','요소 설정'),fields,effects);
+ split.append(stage,tuning);host.append(el('p',game.definition.hint),split,actions);
+ // Listen within this mounted detail, not just a focused board. Physical codes
+ // work under Korean (or other) keyboard layouts; editing fields keep their keys.
+ const doc=host.ownerDocument;
+ doc.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||!board.isConnected||e.target?.closest?.(typing)||doc.activeElement?.closest?.(typing)||
+     doc.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey)return;
+  const key=e.key.toLowerCase(),code=e.code?.toLowerCase(),delta=directions[code]??directions[key];
   if(delta){e.preventDefault();move(...delta);}
-  else if((key==='f'||key==='enter')&&!e.repeat){e.preventDefault();interact();}
+  else if(code==='keyf'||key==='f'||key==='enter'&&e.target===board){
+   e.preventDefault();if(!e.repeat)interact();
+  }
  },{signal});
- function draw(){
+ function draw(force=false){
   const {flow,nodes,player,signal:sent,result}=game.read();
   const scene=svg('g',{});
   for(let y=1;y<=ROWS;y++)for(let x=1;x<=COLS;x++){
@@ -143,7 +200,19 @@ export function mountRitualElementPlaytest(host,{role,signal}){
   const goal=flow.goals.get('goal'),node=nodes.get(game.definition.station),signalText=role==='blocker'?' · 해제 신호 '+(sent?'ON':'OFF'):'';
   const value=role==='relay'?' · 증폭 '+node.gain+'배':role==='bell'?' · 방향 '+node.heading+'°':'';
   status.textContent=(result.ready?'퍼즐 완료 · ':'진행 중 · ')+nf(goal.wave.net)+' / '+goal.required+value+signalText+(message?' · '+message:'');
-  use.disabled=!game.near();
+  prompt.textContent=game.near()?'F · '+game.definition.action:'표시된 대상 가까이로 이동하세요.';
+  for(const {key,value} of game.variables()){
+   const input=controls.get(key);
+   if(!input||!force&&input===host.ownerDocument.activeElement&&input.type==='number')continue;
+   if(input.type==='checkbox')input.checked=value;
+   else input.value=value;
+  }
+  const values=flow.io.get(game.configId),edge=flow.segments.get(game.configId);
+  effects.textContent=role==='blocker'
+   ?('방해 '+(nodes.get('blocker').active?'적용 중':'해제')+' · 방울 출력 '+nf(flow.io.get('bell').output.net))
+   :role==='goal'?('집결 '+nf(goal.wave.net)+' · 기준 '+nf(goal.required))
+   :('입력 '+nf(values.input.net)+' → 출력 '+nf(values.output.net)+(edge?' · 전달 '+nf(edge.wave.net)+(edge.reason?' ('+edge.reason+')':''):''));
+
  }
  draw();
 }

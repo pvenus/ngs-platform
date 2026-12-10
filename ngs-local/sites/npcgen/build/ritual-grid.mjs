@@ -99,8 +99,16 @@ export function makeRitualPlacement(start,portals,maps){
 // Shared interaction input for the design playtest and the assembly editor.
 export function setRitualPieceInput(placement,id,key,value){
  const node=placement.pieces.find(n=>n.id===id);
+ const limits={
+  bell:{heading:[0,360],strength:[0,1000],range:[.25,100]},
+  relay:{minInput:[0,10000],gain:[0,8],phase:[-180,180]},
+  blocker:{transmission:[0,1]},
+  goal:{required:[0,10000]},
+ };
+ const interval=limits[node?.kind]?.[key];
  const field=key==='active'?typeof value==='boolean':key==='h'?finite(value,placement.rules.minHeight,placement.rules.maxHeight):
-  key==='heading'&&node?.kind==='bell'?finite(value,0,360):key==='gain'&&node?.kind==='relay'&&finite(value,0,8);
+  key==='x'||key==='y'?coord(value):key==='spread'&&node?.kind==='bell'?[60,120,180,240,300,360].includes(value):
+  Array.isArray(interval)&&finite(value,...interval);
  if(!node||!field)throw Error('이 프랍에 적용할 수 없는 퍼즐 입력이에요.');
  node[key]=value;
  if(key==='h'&&node.kind==='blocker')node.bottom=Math.min(value,node.bottom);

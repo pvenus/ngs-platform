@@ -1070,3 +1070,12 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .map-portal-range,.map-portal-point{position:absolute;z-index:100;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%}
 .map-portal-range{aspect-ratio:1;border:2px solid #ffd166;background:#ffd16626}
 .map-portal-point{width:10px;height:10px;background:#fff;border:2px solid #664400}
+
+.ritual-play-split{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(13rem,1fr);gap:1rem;align-items:start}
+.ritual-play-tuning{background:#f3f6f3;border:1px solid var(--border);border-radius:10px;padding:12px}
+.ritual-play-tuning h5{font-size:.93rem;margin:0 0 .6rem}
+.ritual-play-fields{display:grid;gap:.45rem}
+.ritual-play-fields label{display:flex;align-items:center;justify-content:space-between;gap:.45rem;font-size:.85rem}
+.ritual-play-fields input[type=number],.ritual-play-fields select{width:5.5rem;max-width:45%}
+.ritual-play-effects,.ritual-play-status{font-variant-numeric:tabular-nums;font-size:.88rem}
+@media(max-width:900px){.ritual-play-split{grid-template-columns:1fr}}

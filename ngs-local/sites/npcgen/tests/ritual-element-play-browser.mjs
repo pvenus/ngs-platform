@@ -12,7 +12,10 @@ test('all five boards can be solved with keyboard controls and reset independent
 import {mountRitualElementPlaytest} from '/ritual-element-play.mjs';
 import {puzzleDesigns} from '/puzzle-production-contract.mjs';
 const results=document.querySelector('#result'),host=document.querySelector('main');
-const keys={bell:['ArrowLeft','ArrowLeft','f','f'],candle:['d','f'],relay:['ArrowRight','f','f'],blocker:['f'],goal:['ArrowLeft','f']};
+const keys={bell:['KeyA','KeyA','KeyF','KeyF'],candle:['KeyD','KeyF'],relay:['ArrowRight','KeyF','KeyF'],blocker:['KeyF'],goal:['ArrowLeft','KeyF']};
+const localized={KeyA:'ㅁ',KeyD:'ㅇ',KeyF:'ㄹ'};
+const press=(target,code)=>target.dispatchEvent(new KeyboardEvent('keydown',{key:localized[code]??code,code,cancelable:true,bubbles:true}));
+const tuning={bell:['울리는 방향 (°)',0],candle:['활성',true],relay:['출력 배율',2],blocker:['해제 신호',true],goal:['두 번째 방울',true]};
 try{
  for(const {role} of puzzleDesigns){
   host.replaceChildren();
@@ -20,11 +23,22 @@ try{
   mountRitualElementPlaytest(host,{role,signal:run.signal});
   const board=host.querySelector('[tabindex]'),status=host.querySelector('[role=status]');
   if(status.textContent.includes('퍼즐 완료'))throw Error('starts solved '+role);
-  board.focus();
-  for(const key of keys[role])board.dispatchEvent(new KeyboardEvent('keydown',{key,cancelable:true,bubbles:true}));
+  const search=document.querySelector('input');search.focus();
+  if(!press(search,'KeyF'))throw Error('typing was intercepted '+role);
+  search.blur();
+  if(document.activeElement===board)throw Error('board focus was required '+role);
+  for(const code of keys[role])press(document.body,code);
+  if(host.querySelectorAll('button').length!==1||host.querySelector('button').textContent!=='처음부터')throw Error('redundant footer buttons '+role);
   if(!status.textContent.includes('퍼즐 완료'))throw Error('failed '+role+' '+status.textContent);
   [...host.querySelectorAll('button')].find(n=>n.textContent==='처음부터').click();
   if(status.textContent.includes('퍼즐 완료'))throw Error('reset failed '+role);
+  const [label,value]=tuning[role];
+  const input=[...host.querySelectorAll('.ritual-play-fields label')].find(n=>n.querySelector('span').textContent===label)?.querySelector('input,select');
+  if(!input)throw Error('custom field missing '+role);
+  if(input.type==='checkbox'){input.checked=value;input.dispatchEvent(new Event('change'));}
+  else{input.value=value;input.dispatchEvent(new Event('input'));}
+  if(!status.textContent.includes('퍼즐 완료')||!host.querySelector('.ritual-play-effects').textContent.trim())throw Error('tuning did not update result '+role);
+
   run.abort();
  }
  results.textContent='ELEMENT_BOARDS_PASS';
@@ -33,7 +47,7 @@ try{
  const route=createServer(async(req,res)=>{
   const p=new URL(req.url,'http://localhost').pathname;
   try{
-   if(p==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<!doctype html><main></main><output id="result"></output><script type="module" src="/test.mjs"></script>');return;}
+   if(p==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<!doctype html><input type="search" aria-label="검색"><main></main><output id="result"></output><script type="module" src="/test.mjs"></script>');return;}
    if(p==='/test.mjs'){res.setHeader('content-type','text/javascript');res.end(browser);return;}
    if(!/^\/[a-z0-9-]+\.mjs$/.test(p)){res.writeHead(404).end();return;}
    const bytes=await readFile(new URL('../build'+p,import.meta.url));res.setHeader('content-type','text/javascript');res.end(bytes);
