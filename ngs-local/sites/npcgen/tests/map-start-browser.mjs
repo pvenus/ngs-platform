@@ -80,6 +80,22 @@ test('start-map and point portals save separate metadata while retaining drafts 
   entryRow.click();
   check(entry.querySelectorAll('.map-start-preview img').length===6,'entry roster did not open map detail');
   entryTools.remove();entryItems.remove();entry.remove();
+  const mode=document.createElement('section');mode.id='mode-check';document.body.append(mode);
+  let modePayload, state=null;
+  await mountStartMap({detail:mode,projectId:'binari',request:async()=>({startMap:head,mapPresentation:state}),
+   submit:async ({payload})=>{
+    modePayload=payload;check(validFileUpdate(payload),'invalid mode payload');
+    state={revision:payload.expected.revision+1,officialRequestId:await hashBrowserMap('binari',qid),content:payload.content};
+    return Response.json({queueId:qid,status:'queued'},{status:202});
+   }});
+  const selector=mode.querySelector('[aria-label="Unity 배치 방식"]');selector.value='3d';selector.dispatchEvent(new Event('change'));
+  check(!mode.querySelector('[aria-label="원근 강도"]')&&!button('독립 충돌체 추가','#mode-check'),'3D editor remained in map creation');
+  state={revision:1,officialRequestId:oid('9'),content:{mode:'2d',maps:[{bundleId:detailId,strength:.6,depthUnits:21,obstacles:[]}]}};
+  button('배치 방식 저장','#mode-check').click();await new Promise(r=>setTimeout(r,750));
+  check(modePayload?.content.mode==='3d'&&modePayload.expected.revision===1&&modePayload.content.maps[0].depthUnits===21,
+   'mode save lost edits from the other screen');
+  check(mode.textContent.includes('Unity 배치 방식이 게시됐어요.'),'mode publication not confirmed');
+  mode.remove();
   check(!$('#map-tab-colliders')&&!$('#map-tab-perspective')&&!$('#map-tab-decorations'),'removed tabs still exist');
   const otherId='background.layers.'+'e'.repeat(64),otherBinding={bundleId:otherId,placementRevision:2,placementOfficialRequestId:oid('c')};
   const otherSet={...set,id:otherId},otherPlacement={...placement,bundleId:otherId,source:{...placement.source,bundleId:otherId},

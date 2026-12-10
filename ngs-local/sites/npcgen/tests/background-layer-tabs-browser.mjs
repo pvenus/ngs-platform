@@ -11,6 +11,8 @@ test('background tabs share the left roster and submit only their own formal wor
  const profile=await mkdtemp(join(tmpdir(),'ngs-bg-depth-ui-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
  <div id="view"></div><p id="result">running</p><script type="module">
+ import {hashBrowserMap} from '/map-contract.mjs';
+ import {validFileUpdate} from '/file-update-envelope.mjs';
  import {mountBackgroundLayerWorkspace} from '/background-layer-workspace-ui.mjs';
  import {backgroundLayerFolderDeletePayload,fileDeleteType} from '/prop-folder-delete-contract.mjs';
  const $=q=>document.querySelector(q), all=(q,node=document)=>[...node.querySelectorAll(q)];
@@ -24,15 +26,26 @@ test('background tabs share the left roster and submit only their own formal wor
  rows.push(variant);
  const ok=(v,m)=>{if(!v)throw Error(m);};
  const sleep=()=>new Promise(r=>setTimeout(r,0));
- let ac;
+ let ac,spatialFixture=null;
+ const queueId='ngs.local.00000000-0000-4000-8000-000000000000';
  async function mount(panel,selectedId,hosted=false,failRead=false){
   ac?.abort();ac=new AbortController();
   $('#view').innerHTML='<aside><div id="tools"></div><ul id="items"></ul></aside><main id="detail"></main>';
   await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,item:selectedId,
    signal:ac.signal,hostedGeneration:hosted,navigate:x=>'/?'+new URLSearchParams(x),
    deleteItem:async row=>deleted.push({type:fileDeleteType,payload:backgroundLayerFolderDeletePayload(row)}),
-   request:async()=>{if(failRead)throw Error('catalog temporarily unavailable');return {sets:rows,createEnabled:!hosted,regenerateEnabled:!hosted,detailSplitEnabled:!hosted,replaceEnabled:!hosted,deleteEnabled:!hosted};},
-   submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
+   request:async path=>{
+    if(spatialFixture&&path.startsWith('/api/map-start'))return {startMap:spatialFixture.startMap,mapPresentation:spatialFixture.head};
+    if(spatialFixture&&path.includes('placementBundleId='))return {set:spatialFixture.set,placement:{revision:2}};
+    if(failRead)throw Error('catalog temporarily unavailable');return {sets:rows,createEnabled:!hosted,regenerateEnabled:!hosted,detailSplitEnabled:!hosted,replaceEnabled:!hosted,deleteEnabled:!hosted};},
+   submit:async req=>{
+    sent.push(req);
+    if(req.payload.target?.path==='map-presentation'){
+     ok(validFileUpdate(req.payload),'invalid 3D metadata payload');
+     spatialFixture.head={revision:req.payload.expected.revision+1,officialRequestId:await hashBrowserMap('binari',queueId),content:req.payload.content};
+    }
+    return Response.json({queueId,status:'queued'},{status:202});
+   }});
   if(failRead)return;
   ok(all('#detail [role=tablist] [role=tab]').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
   const heading=$('#detail > header.npc-detail-heading'),tabs=$('#detail > nav.npc-detail-tabs'),content=$('#detail > [role=tabpanel]');
@@ -162,6 +175,28 @@ test('background tabs share the left roster and submit only their own formal wor
   const replacing=sent.at(-1);
   ok(replacing.requestType==='background.layer.update'&&replacing.payload.replaceSection==='far'&&
    replacing.payload.targetId===detailSet.id&&replacing.payload.expectedRevision===3,'replace did not pin its exact set and section');
+  $('dialog[open]')?.close();
+  const other={bundleId:'background.layers.'+sha(55),strength:.4,depthUnits:22,obstacles:[]};
+  const startMap={content:{layers:[{bundleId:detailSet.id},{bundleId:other.bundleId}]}};
+  spatialFixture={set:detailSet,startMap,head:{revision:4,officialRequestId:'request.official.'+sha(44),
+   content:{mode:'2d',maps:[other]}}};
+  await mount('detail',detailSet.id);
+  all('#detail button').find(b=>b.textContent==='3D 배치 메타').click();await sleep();await sleep();
+  const spatial=$('dialog[open]'),findButton=name=>all('button',spatial).find(b=>b.textContent===name);
+  ok(spatial?.textContent.includes('3D 배치 메타 · '+detailSet.title),'spatial settings not under the selected detail layer');
+  ok(!spatial.querySelector('[aria-label="Unity 배치 방식"]'),'mode selector shown in the background editor');
+  findButton('독립 충돌체 추가').click();
+  const shape=spatial.querySelector('[aria-label="충돌 도형 1"]');shape.value='ellipse';shape.onchange();
+  const strength=spatial.querySelector('[aria-label="원근 강도"]');strength.value='.65';strength.onchange();
+  // A mode switch while the detail editor is open must be preserved.
+  spatialFixture.head={revision:5,officialRequestId:'request.official.'+sha(45),content:{mode:'3d',maps:[other]}};
+  findButton('3D 메타 저장').click();await new Promise(r=>setTimeout(r,750));
+  const spatialWrite=sent.at(-1)?.payload;
+  ok(spatialWrite.expected.revision===5&&spatialWrite.content.mode==='3d','overwrote concurrently changed route mode');
+  ok(spatialWrite.content.maps[0].depthUnits===22&&spatialWrite.content.maps[1].bundleId===detailSet.id,'wrong scope or lost another layer');
+  ok(spatialWrite.content.maps[1].strength===.65&&spatialWrite.content.maps[1].obstacles[0].shape==='ellipse','settings not saved');
+  ok(spatial.querySelector('[role=status]').textContent==='3D 메타가 게시됐어요.','publication not confirmed');
+  spatial.close();
   $('#result').textContent='PASS';
  }catch(e){$('#result').textContent=e.message;}
  </script>`;

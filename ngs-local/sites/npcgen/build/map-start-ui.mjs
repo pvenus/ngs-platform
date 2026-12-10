@@ -45,21 +45,20 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
  let head=initial.startMap, draft=structuredClone(head?.content??{layers:[],start:null});
  let presentation=initial.mapPresentation??null, settings=structuredClone(presentation?.content??{mode:'2d',maps:[]});
  let settingsBusy=false,settingsStatus='',settingsTimer=null,settingsKey=null;
- function mapSettings(id,create=false){
-  let value=settings.maps.find(m=>m.bundleId===id);
-  if(!value&&create){value={bundleId:id,strength:.8,depthUnits:0,obstacles:[]};settings.maps.push(value);}
-  return value;
- }
  async function savePresentation(){
   if(!submit||settingsBusy||!head||!validMapPresentation(settings))return;
-  const content=structuredClone(settings);
-  content.maps=content.maps.filter(m=>head.content.layers.some(p=>p.bundleId===m.bundleId));
-  const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:mapStartRoot,path:mapPresentationTarget,kind:'metadata'},
-   expected:{revision:presentation?.revision??0,officialRequestId:presentation?.officialRequestId??null},content};
-  const canon=mapCanonical(payload);
-  if(settingsKey?.canon!==canon)settingsKey={canon,id:'map-presentation:'+crypto.randomUUID()};
+  const mode=settings.mode;
   settingsBusy=true;settingsStatus='배치 방식 저장 요청 중';render();
   try{
+   const latest=await request(url,{signal});
+   if(!latest.startMap)throw Error('저장된 시작 맵이 없어요.');
+   presentation=latest.mapPresentation??null;
+   const content={mode,maps:structuredClone(presentation?.content?.maps??[])};
+   content.maps=content.maps.filter(m=>latest.startMap.content.layers.some(p=>p.bundleId===m.bundleId));
+   const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:mapStartRoot,path:mapPresentationTarget,kind:'metadata'},
+    expected:{revision:presentation?.revision??0,officialRequestId:presentation?.officialRequestId??null},content};
+   const canon=mapCanonical(payload);
+   if(settingsKey?.canon!==canon)settingsKey={canon,id:'map-presentation:'+crypto.randomUUID()};
    const r=await submit({requestType:fileUpdateType,idempotencyKey:settingsKey.id,payload});const data=await r.json();
    if(!isQueuedRequest(r,data))throw Error(data?.error??'MAP_PRESENTATION_SAVE_FAILED');
    const id=await hashBrowserMap(projectId,data.queueId);
@@ -76,35 +75,15 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
    settingsTimer=setTimeout(check,500);
   }catch(e){settingsBusy=false;settingsStatus='배치 방식 저장 실패: '+e.message;render();}
  }
- function presentationEditor(source,pin){
+ function presentationEditor(){
   const box=el('fieldset',undefined,'background-placement-coordinates');
   box.append(el('legend','Unity 배치 방식'));
   const modes=el('select');modes.setAttribute('aria-label','Unity 배치 방식');
   for(const [value,label] of [['2d','2D 배치'],['3d','3D 공간 배치']]){const o=el('option',label);o.value=value;modes.append(o);}
   const enabled=Boolean(submit&&!settingsBusy&&head);
   modes.value=settings.mode;modes.disabled=!enabled;modes.onchange=()=>{settings.mode=modes.value;render();};box.append(modes);
-  if(settings.mode==='3d'&&source&&pin){
-   const config=mapSettings(pin.bundleId);
-   const num=(label,value,min,max,step,change)=>{
-    const row=el('label',label+' '),input=el('input');
-    input.type='number';input.min=min;input.max=max;input.step=step;input.value=value;input.disabled=!enabled;
-    input.setAttribute('aria-label',label);input.onchange=()=>{if(input.checkValidity()){change(input.valueAsNumber);render();}};row.append(input);return row;
-   };
-   box.append(num('원근 강도',config?.strength??.8,0,1,.01,v=>mapSettings(pin.bundleId,true).strength=v),
-    num('Z 깊이 (0 자동)',config?.depthUnits??0,0,72,.1,v=>mapSettings(pin.bundleId,true).depthUnits=v));
-   const add=btn('독립 충돌체 추가',()=>{mapSettings(pin.bundleId,true).obstacles.push({shape:'box',x:1240,y:1110,width:80,height:60,angle:0});render();});
-   add.disabled=!enabled||(config?.obstacles.length??0)>=64;box.append(add);
-   for(const [i,item] of (config?.obstacles??[]).entries()){
-    const row=el('div'),kind=el('select');kind.setAttribute('aria-label','충돌 도형 '+(i+1));
-    for(const [value,label] of [['box','박스'],['ellipse','타원']]){const o=el('option',label);o.value=value;kind.append(o);}
-    kind.value=item.shape;kind.disabled=!enabled;kind.onchange=()=>{item.shape=kind.value;render();};row.append(kind);
-    for(const [key,label,min,max] of [['x','X',0,2560],['y','Y',0,1440],['width','가로',1,2560],['height','세로',1,1440],['angle','회전',-180,180]])
-     row.append(num(label,item[key],min,max,1,x=>item[key]=x));
-    const del=btn('충돌체 삭제',()=>{config.obstacles.splice(i,1);render();});del.disabled=!enabled;row.append(del);box.append(row);
-   }
-  }
   const save=btn('배치 방식 저장',savePresentation);
-  save.disabled=!enabled||!validMapPresentation(settings)||Boolean(presentation&&mapCanonical(settings)===mapCanonical(presentation.content));
+  save.disabled=!enabled||!validMapPresentation(settings)||Boolean(presentation&&settings.mode===presentation.content.mode);
   box.append(save);if(settingsStatus)box.append(el('p',settingsStatus,'meta'));return box;
  }
 
@@ -242,16 +221,11 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   target.replaceChildren(...rows);target.scrollTop=top;
   const activePin=draft.layers.find(pin=>pin.bundleId===selected);
   const source=get(activePin);
-  body.append(presentationEditor(source,activePin));
+  body.append(presentationEditor());
   if(source){
    const point=draft.start?.bundleId===selected?draft.start:null;
    const set=(x,y)=>{if(editable()){draft.start={bundleId:selected,x,y};render();}};
    const picture=preview(source.plan,source.image,point,editable()?set:null);
-   if(settings.mode==='3d')for(const o of mapSettings(activePin.bundleId)?.obstacles??[]){
-    const shape=el('span');shape.style.cssText='position:absolute;z-index:101;pointer-events:none;border:1px solid #f8a56a;background:#f8a56a55;box-sizing:border-box';
-    Object.assign(shape.style,{left:o.x/25.6+'%',top:o.y/14.4+'%',width:o.width/25.6+'%',height:o.height/14.4+'%',
-     transform:'rotate('+o.angle+'deg)',borderRadius:o.shape==='ellipse'?'50%':'0'});picture.append(shape);
-   }
    body.append(el('h4',source.title),picture);
    const x=el('input'),y=el('input');
    for(const [i,field] of [x,y].entries()){
@@ -268,5 +242,5 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   detail.replaceChildren(tools,s,outer);
  }
  render();
- return {canRefresh:()=>!sending&&!pending&&!modal&&mapCanonical(draft)===mapCanonical(head?.content??{layers:[],start:null})};
+ return {canRefresh:()=>!sending&&!pending&&!settingsBusy&&!modal&&(!presentation?settings.mode==='2d':settings.mode===presentation.content.mode)&&mapCanonical(draft)===mapCanonical(head?.content??{layers:[],start:null})};
 }

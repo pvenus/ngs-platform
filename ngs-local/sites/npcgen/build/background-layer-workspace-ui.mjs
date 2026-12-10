@@ -1,3 +1,4 @@
+import {openBackgroundSpatialEditor} from './background-spatial-editor-ui.mjs';
 import {drawSavedBackgroundPlacement,openBackgroundPlacementDialog} from './background-layer-placement-ui.mjs';
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
@@ -428,7 +429,18 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
       }catch{if(!childSignal.aborted)status.textContent='배치 메타를 불러오지 못했습니다.';}
       finally{if(!childSignal.aborted)open.disabled=false;}
      },childSignal);
-     viewer.append(open,status,stage);
+     const spatial=action('3D 배치 메타',async()=>{
+      spatial.disabled=true;
+      try{
+       const saved=await request(placementUrl,{signal:childSignal});
+       childSignal.throwIfAborted();
+       if(saved?.set?.id!==entry.set.id||!saved.placement)throw Error('BACKGROUND_PLACEMENT_NOT_CURRENT');
+       await openBackgroundSpatialEditor({projectId,request,submit,signal:childSignal,set:{...saved.set,placement:saved.placement},assetUrl});
+      }catch(e){if(!childSignal.aborted)status.textContent=e.message==='BACKGROUND_PLACEMENT_NOT_CURRENT'?
+       '3D 메타를 열려면 먼저 조립 · 배치 편집에서 배치를 저장해 주세요.':'3D 메타를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';}
+      finally{if(!childSignal.aborted)spatial.disabled=false;}
+     },childSignal);
+     viewer.append(open,spatial,status,stage);
      void request(placementUrl,{signal:childSignal}).then(paint,()=>{if(!childSignal.aborted)status.textContent='저장된 배치 메타를 확인하지 못했습니다.';});
     }
    }else if(plates&&base){
