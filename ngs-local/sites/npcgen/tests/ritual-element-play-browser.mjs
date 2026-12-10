@@ -49,6 +49,14 @@ try{
  const wait=async f=>{for(let n=0;n<100;n++){if(f())return;await new Promise(r=>setTimeout(r,20));}throw Error('chart did not render');};
  if(views.length!==2)throw Error('two sections required');
  await wait(()=>readout.textContent.includes('10u'));
+ if(host.querySelectorAll('.ritual-bell-receivers tbody tr').length!==4||!host.querySelector('.ritual-bell-unit-details').textContent.includes('0.012')||
+    !host.querySelector('.ritual-bell-views').textContent.includes('가는 눈금 1u')||
+    !host.querySelector('.ritual-bell-goal-note').textContent.includes('집결점 (별도 요소)'))throw Error('missing unit or comparison rows');
+ const spread=[...host.querySelectorAll('.ritual-play-fields label')].find(n=>n.textContent.includes('퍼지는 각도')).querySelector('select');
+ const baseline=views[1].toDataURL();
+ spread.value='120';spread.dispatchEvent(new Event('change'));
+ await wait(()=>readout.textContent.includes('퍼짐 120°'));
+ if(baseline===views[1].toDataURL())throw Error('XY angle did not change');
  const before=views[0].toDataURL();
  const input=[...host.querySelectorAll('.ritual-play-fields label')].find(n=>n.textContent.includes('기본 사거리')).querySelector('input');
  input.value='4';input.dispatchEvent(new Event('input'));
@@ -56,7 +64,7 @@ try{
  if(before===views[0].toDataURL())throw Error('field did not change on range edit');
  const bound=views[1].getBoundingClientRect();
  views[1].dispatchEvent(new PointerEvent('pointerdown',{clientX:bound.left+bound.width*.6,clientY:bound.top+bound.height*.45}));
- await wait(()=>host.querySelector('.ritual-bell-views .meta').textContent.includes('XY 지점'));
+ await wait(()=>host.querySelector('.ritual-bell-sample').textContent.includes('XY 지점'));
  viewRun.abort();
  results.textContent='ELEMENT_BOARDS_PASS';
 }catch(e){results.textContent='ELEMENT_BOARDS_FAIL '+e.message;}

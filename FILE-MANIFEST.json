@@ -1236,8 +1236,8 @@
       "sha256": "2d32f024874ec4a4b664d8cbf9d5a53946ba31d1a3750d18bc886820a0617710"
     },
     "ngs-local/sites/npcgen/build/local-project-page.css": {
-      "bytes": 100514,
-      "sha256": "113dfb5687b015ee4ab5ab75db8da4c209c61dbc2dc15e85ea84333d0af39f7a"
+      "bytes": 101122,
+      "sha256": "004f052d1101d89ecaa411b7b8bb30f6d8d4dfdcdcb411aaf1cc7dff680849e9"
     },
     "ngs-local/sites/npcgen/build/map-contract.mjs": {
       "bytes": 14773,
@@ -1261,7 +1261,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 34832,
-      "sha256": "33f36c3175560684b0a93667ed5dffaa7b21152857154b3d88e58b0ec1cf3a0a"
+      "sha256": "1983708e5eeec30ee319613c660820fa2fd764fb6dc907fe0b735ae6e9ef1936"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1844,8 +1844,8 @@
       "sha256": "0e523e76bfe72d7b1de02b86cf6e1504932b2e15e5753372cf9a6d6f3f4f926d"
     },
     "ngs-local/sites/npcgen/build/ritual-grid.mjs": {
-      "bytes": 18709,
-      "sha256": "8d408a4b27fa34daf8bb3d529669d65ac57e6fb902746ad7e4dd6918738b31f9"
+      "bytes": 18957,
+      "sha256": "ba1f01ba18ad26b4533d8e32d52677aa85930ada7aa4dcd6e46898c26736b7a8"
     },
     "ngs-local/sites/npcgen/tests/ritual-grid-live-browser.mjs": {
       "bytes": 8816,
@@ -1864,24 +1864,24 @@
       "sha256": "86ea6f7a0621c90aebec7c44ebbfc3764767475cb77b7953f505bdc4c103fde7"
     },
     "ngs-local/sites/npcgen/build/ritual-element-play.mjs": {
-      "bytes": 14622,
-      "sha256": "32380890dd21d8130bb3808f3ad91a401d1253485e65cf1cf9a17d80ce1ac59d"
+      "bytes": 14881,
+      "sha256": "843b0c9ff416ab137bfc6c5eb33ca0ecb3819c35e167300029a619f9cdb8e162"
     },
     "ngs-local/sites/npcgen/tests/ritual-element-play-browser.mjs": {
-      "bytes": 5429,
-      "sha256": "b7c46202913a7d5c22fb688b0fd460648ffee045c3bfa206ca78c69f50341639"
+      "bytes": 6202,
+      "sha256": "0275a2571f3d2eeb9fbddde21fab6568e17fa9a7e3f97b5d29dcd5ed9af74f6c"
     },
     "ngs-local/sites/npcgen/tests/ritual-element-play.mjs": {
       "bytes": 1411,
       "sha256": "97baff9618db7deb6ebaa3f51b5c6755d03f565b5247d1079077be984080190a"
     },
     "ngs-local/sites/npcgen/build/ritual-bell-views.mjs": {
-      "bytes": 7945,
-      "sha256": "f35077c14d512b301103897a4c7b03bcae176e6d2b274677ccc2260acff028bb"
+      "bytes": 11863,
+      "sha256": "5e700cf878041817d3c486336030613776f39038a2322f82a897cd38339e8f2c"
     },
     "ngs-local/sites/npcgen/tests/ritual-bell-views.mjs": {
-      "bytes": 1348,
-      "sha256": "b3c69a815658459405b7d8fe1cd34ce1b29f3d516fe3f608f51eadd90bd6f388"
+      "bytes": 3018,
+      "sha256": "ed10f541b5e9ebaaa74343ecddfd86babe6ca23a15e960aa6322d8beb711b2c8"
     }
   }
 }

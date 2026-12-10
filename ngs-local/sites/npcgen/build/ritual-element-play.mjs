@@ -1,17 +1,17 @@
 import {mountRitualBellViews} from './ritual-bell-views.mjs';
 import {puzzleDesigns} from './puzzle-production-contract.mjs';
-import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,setRitualPieceInput} from './ritual-grid.mjs';
+import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,ritualUnitPixels,setRitualPieceInput} from './ritual-grid.mjs';
 import {ritualExternalType} from './ritual-assembly-contract.mjs';
 
 const MAP='background.layers.'+'a'.repeat(64),rid=c=>'request.official.'+c.repeat(64);
 const COLS=9,ROWS=5,AX=1000/(COLS+1),AY=1000/(ROWS+1);
 const P='ritual-resonance';
 const stages=Object.freeze({
- bell:{hint:'방울의 소리 방향이 집결점을 향하게 돌리세요.',station:'bell',action:'방울 방향 90° 돌리기'},
+ bell:{hint:'등대처럼 퍼지는 방울의 울림을 집결점으로 향하게 돌리세요. 각도 하나로 좌우와 위아래가 함께 바뀌어요.',station:'bell',action:'방울 방향 90° 돌리기'},
  candle:{hint:'꺼진 초 때문에 소리가 끊겼어요. 초를 밝혀 길을 이으세요.',station:'candle',action:'초 켜기 / 끄기'},
  relay:{hint:'울림이 너무 약해요. 변환기를 조작해 집결점에 필요한 세기를 만드세요.',station:'relay',action:'울림 증폭 한 단계 올리기'},
  blocker:{hint:'방해가 방울을 누르고 있어요. 신호점을 조작해 방해를 해제하세요.',station:'signal',action:'해제 신호 전환'},
- goal:{hint:'방울 하나로는 부족해요. 두 번째 방울을 울려 소리를 모으세요.',station:'extra',action:'두 번째 방울 설치 / 회수'},
+ goal:{hint:'집결점은 방울과 별개의 목표 프랍이에요. 방울 하나로 부족한 울림을 두 번째 방울로 채우세요.',station:'extra',action:'두 번째 방울 설치 / 회수'},
 });
 
 const height=['h','높이',0,6,.25], enabled=['active','활성',false,true];
@@ -31,7 +31,7 @@ export function createRitualElementPlaytest(role){
  const pin={bundleId:MAP,placementRevision:1,placementOfficialRequestId:rid('a')};
  const start={revision:1,officialRequestId:rid('b'),content:{layers:[pin],start:{bundleId:MAP,x:AX,y:Math.round(AY)}}};
  const portals={revision:1,officialRequestId:rid('c'),content:{startMap:{revision:1,officialRequestId:rid('b')},portals:[]}};
- const grid=ritualGrid({canvas:{width:1600,height:960},revision:pin.placementRevision,officialRequestId:pin.placementOfficialRequestId,layers:[]});
+ const grid=ritualGrid({canvas:{width:(COLS+1)*ritualUnitPixels,height:(ROWS+1)*ritualUnitPixels},revision:pin.placementRevision,officialRequestId:pin.placementOfficialRequestId,layers:[]});
  const context={start,portals,grids:new Map([[MAP,grid]])};
  const placement=makeRitualPlacement(start,portals,[pin]),stations=new Map();
  const put=(id,kind,label,x,y,options={})=>{
@@ -41,7 +41,7 @@ export function createRitualElementPlaytest(role){
  const link=(from,to)=>placement.links.push({from,to});
  const bell={heading:0,spread:120,strength:175,range:10};
  put('bell','bell','방울',2,role==='goal'?2:3,{...bell,...(role==='bell'?{heading:180,spread:60}:{}),...(role==='relay'?{strength:72}:{}),...(role==='goal'?{heading:0,spread:360,strength:92}:{})});
- put('goal','goal','집결점',8,3,{required:100});
+ put('goal','goal',role==='bell'?'목표 프랍':'집결점',8,3,{required:100});
  if(role==='candle'||role==='relay'){
   const isRelay=role==='relay';
   put(role,role,isRelay?'변환기':'초',5,3,isRelay?{minInput:0,gain:1,phase:0}:{active:false});
@@ -125,7 +125,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  if(signal?.aborted)return;
  let game=createRitualElementPlaytest(role),message='';
  const title=puzzleDesigns.find(x=>x.role===role).title;
- const legend=el('p','방향키 / WASD로 이동 · 대상 가까이에서 F로 조작','margin:.45rem 0;color:#54665f');
+ const legend=el('p','그리드 한 칸 = 1u · 방향키 / WASD로 이동 · 가까이서 F로 조작','margin:.45rem 0;color:#54665f');
  const status=el('p');status.setAttribute('role','status');status.className='ritual-play-status';
  const board=el('div',null,'border-radius:12px;background:#142823;overflow:hidden;line-height:0;outline-offset:3px');
  board.tabIndex=0;board.setAttribute('aria-label',title+' 플레이 보드');
@@ -174,7 +174,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  },{signal});
  function draw(force=false){
   const {flow,nodes,player,signal:sent,result}=game.read();
-  views?.redraw(nodes.get('bell'),flow,nodes);
+  views?.redraw(nodes.get('bell'),flow,nodes,result.instances.get(P).rules);
   const scene=svg('g',{});
   for(let y=1;y<=ROWS;y++)for(let x=1;x<=COLS;x++){
    const [cx,cy]=xy(x,y);scene.append(svg('rect',{x:cx-unit/2+1,y:cy-unit/2+1,width:unit-2,height:unit-2,rx:4,

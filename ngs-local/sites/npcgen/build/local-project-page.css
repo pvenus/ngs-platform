@@ -1090,3 +1090,10 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .ritual-bell-view-panes canvas{display:block;width:100%;border-radius:8px;cursor:crosshair}
 .ritual-bell-scale-bar{width:min(10rem,30vw);height:.65rem;border-radius:4px;background:linear-gradient(90deg,#13251f,#9d7c51,#fbc671)}
 @media(max-width:650px){.ritual-bell-view-panes{grid-template-columns:1fr}}
+
+.ritual-bell-unit-details{font-size:.86rem;background:#f3f6f3;border-radius:8px;padding:.65rem .8rem;margin-top:.75rem}
+.ritual-bell-unit-details summary{font-weight:650;cursor:pointer}.ritual-bell-unit-details li{margin:.35rem 0}
+.ritual-bell-receivers{width:100%;border-collapse:collapse;font-size:.86rem;font-variant-numeric:tabular-nums;text-align:right}
+.ritual-bell-receivers caption{text-align:left;font-weight:650;margin:.45rem 0}
+.ritual-bell-receivers th,.ritual-bell-receivers td{padding:.38rem .45rem;border-bottom:1px solid var(--border)}
+.ritual-bell-receivers th:first-child{text-align:left}

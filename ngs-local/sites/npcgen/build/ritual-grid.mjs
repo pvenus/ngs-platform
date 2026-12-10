@@ -5,7 +5,8 @@ import {mapPortalsMatchStart,validMapStartPin} from './map-start-contract.mjs';
 import {ritualAssemblyType,ritualPuzzleType,ritualExternalType} from './ritual-assembly-contract.mjs';
 export {ritualPuzzleType};
 export const ritualKinds=Object.freeze(['bell','candle','relay','blocker','goal']);
-const TAU=2*Math.PI, PPU=160, ROWS=144;
+export const ritualUnitPixels=160;
+const TAU=2*Math.PI, PPU=ritualUnitPixels, ROWS=144;
 const validId=v=>typeof v==='string'&&/^[a-z0-9-]{1,64}$/u.test(v);
 const finite=(x,low,high)=>Number.isFinite(x)&&x>=low&&x<=high;
 const keys=(v,k)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===k.length&&k.every(x=>Object.hasOwn(v,x));
@@ -18,7 +19,6 @@ const between=(a,b,t)=>a+(b-a)*t;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const rad=(a)=>a/360*TAU;
 const angle=(x,y)=>(Math.atan2(y,x)/TAU*360+360)%360;
-const delta=(x,y)=>Math.abs(((x-y+540)%360)-180);
 export const aimAt=(a,b)=>angle(b.x-a.x,b.z-a.z);
 export const reach=(spread,far)=>far*(1+(360-spread)/360);
 function unitMix(){return {x:0,y:0,power:0,raw:0,net:0,delta:0};}
@@ -192,8 +192,13 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z,a.h-b.h);
 const reason=(name,t=0)=>({reason:name,at:t,range:0,pass:0,wave:unitMix()});
 const loss=(r,d)=>Math.exp(-r.loss*d*d);
 function directionOK(a,b,d){
- return d<=reach(a.spread,a.range)+1e-6&&(a.spread===360||n2(b.x-a.at.x,b.z-a.at.z)<1e-8||
-  delta(a.heading,aimAt(a.at,b))<=a.spread/2+1e-6);
+ if(d>reach(a.spread,a.range)+1e-6)return false;
+ if(a.spread===360||d<1e-8)return true;
+ // A single full opening angle around the horizontal aim axis. The
+ // perpendicular displacement includes both sideways and vertical offsets.
+ const heading=rad(a.heading);
+ const forward=(b.x-a.at.x)*Math.cos(heading)+(b.z-a.at.z)*Math.sin(heading);
+ return forward/d>=Math.cos(rad(a.spread/2))-1e-9;
 }
 export function ritualEffects(input){
  const {nodes,links,grids,rules,modifiers,linkedBlockers}=input;
