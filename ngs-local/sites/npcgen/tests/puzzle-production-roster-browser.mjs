@@ -21,8 +21,8 @@ const waitFor=async (condition,msg)=>{
 };
 const check=(ok,msg)=>{if(!ok)throw Error(msg);};
 const pin={propId:'prop-one',revision:1,sha256:'a'.repeat(64)};
-const recipe=i=>({id:'recipe-'+i,title:i===1?'숨겨진 방울':'울림 퍼즐 '+i,design:{id:'binari.resonance-prologue',revision:1},
- resources:Object.fromEntries(Object.keys(puzzleAssetRoles).map(role=>[role,{on:pin,off:null}]))});
+const recipe=i=>({id:'recipe-'+i,title:i===1?'숨겨진 방울':'울림 퍼즐 '+i,design:{id:'binari.resonance-bell',revision:1},
+ resources:Object.fromEntries(Object.keys(puzzleAssetRoles).map(role=>[role,{on:role==='bell'?pin:null,off:null}]))});
 let published={revision:1,officialRequestId:'request.official.'+'b'.repeat(64),content:{recipes:Array.from({length:27},(_,i)=>recipe(i+1))}};
 const request=async path=>path.includes('puzzles=1')?{puzzleRecipes:published}:path.includes('/api/prop-workspace?')?{props:[{...pin,title:'실제 방울'}]}:{};
 const navigate=({item}={})=>item?'/?item='+item:'/';
@@ -44,7 +44,7 @@ try{
  const search=qs('input[type=search]');
  const find=text=>{search.value=text;search.dispatchEvent(new Event('input'));};
  find('없는 이름');check(qs('ul li').textContent==='검색 결과가 없습니다.','empty search');
- find('폐가');check(document.querySelectorAll('ul a').length===25,'search by design');
+ find('울림 발생');check(document.querySelectorAll('ul a').length===25,'search by design');
  find('숨겨진');check(document.querySelectorAll('ul a').length===1,'search by title');
  qs('ul a').click();
  check(!qs('main input')&&qs('main h3').textContent==='숨겨진 방울','published detail is read-only');
@@ -63,7 +63,19 @@ try{
  window.confirm=()=>true;
  button('최신본 열기').click();
  find('');
- click('퍼즐 추가');check(qs('main h3').textContent==='퍼즐 추가'&&qs('main input').value==='','create form');
+ click('퍼즐 추가');
+ const popup=qs('dialog[open]');
+ check(popup?.classList.contains('prop-workspace-dialog')&&qs('input',popup).value===''&&qs('main h3').textContent==='팀원 수정','common modal preserves detail');
+ const select=qs('select',popup);select.value='binari.resonance-candle';select.dispatchEvent(new Event('change'));
+ check(popup.querySelectorAll('select').length===3&&popup.textContent.includes('초 · ON 필수')&&!popup.textContent.includes('방울 · ON 필수'),'only selected component slots shown');
+ let name=qs('input',popup);name.value='새 초';name.dispatchEvent(new Event('input'));
+ const art=[...popup.querySelectorAll('select')][1];art.value=pin.propId;art.dispatchEvent(new Event('change'));
+ button('제작 퍼즐 공식 저장').click();
+ await waitFor(()=>!qs('dialog[open]')&&!qs('button[aria-label="퍼즐 추가"]').disabled,'modal did not close after submission');
+ check(qs('main h3').textContent==='팀원 수정'&&published.content.recipes.at(-1).resources.candle.on.propId===pin.propId,'created reusable candle or lost selection');
+ click('퍼즐 추가');button('취소').click();
+ await waitFor(()=>!qs('dialog'),'cancel did not close');
+ check(submissions===2,'opening/canceling submitted a request');
  controller.abort();
  await mount(new AbortController().signal,undefined,'recipe-1');
  check(!button('퍼즐 수정')&&!qs('button[aria-label="퍼즐 추가"]')&&qs('button[aria-label="목록 새로고침"]'),'read-only admission');

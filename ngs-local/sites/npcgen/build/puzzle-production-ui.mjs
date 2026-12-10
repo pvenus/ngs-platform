@@ -4,7 +4,7 @@ import {mapDecorPinKey} from './map-contract.mjs';
 import {fileUpdateSchema,fileUpdateType,validFileUpdate} from './file-update-envelope.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {mapStartRoot} from './map-start-contract.mjs';
-import {puzzleAssetRoles,puzzleDesigns,puzzleRecipeTarget,validPuzzleRecipe,stablePuzzleData} from './puzzle-production-contract.mjs';
+import {puzzleAssetRoles,puzzleDesigns,puzzleRecipeTarget,recipeDesign,validPuzzleRecipe,stablePuzzleData} from './puzzle-production-contract.mjs';
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const b=(text,f)=>{const n=el('button',text);n.type='button';n.className='prop-control';n.onclick=f;return n;};
@@ -19,7 +19,7 @@ function box(...children){const n=el('div');n.style.cssText='display:flex;gap:.6
 const cataloguePath=projectId=>'/api/map-start?'+qs(projectId,{puzzles:'1'});
 export const readPuzzleProduction=(request,projectId,signal)=>request(cataloguePath(projectId),{signal}).then(r=>r.puzzleRecipes??null);
 
-export async function mountPuzzleProduction({items,tools,detail,projectId,request,submit,signal,item,navigate}){
+export async function mountPuzzleProduction({items,tools,detail,projectId,request,submit,signal,item,navigate,designId}){
  const content=el('section'),status=el('p'),header=el('header'),heading=el('h3','퍼즐 제작');
  detail.classList.add('npc-detail','puzzle-detail');
  items.parentElement?.classList.add('npc-roster-list');
@@ -27,12 +27,12 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
  content.className='npc-tab-panel';status.className='meta';status.setAttribute('role','status');
  detail.replaceChildren(header,status,content);
  const say=message=>{status.textContent=message;};
- let head=null,props=[],draft,selected=item,editing=false,dirty=false,conflict=false,pending,sending=false,loading=false,loaded=false,verifying=false,refreshTimer,retry;
+ let head=null,props=[],draft,selected=item,editing=false,dirty=false,conflict=false,pending,sending=false,loading=false,loaded=false,verifying=false,refreshTimer,retry,createDialog;
  const media=decorationsLoader(request,projectId);
  const current=()=>head?.content.recipes.find(row=>row.id===selected);
  const busy=()=>sending||!!pending||loading;
  const leave=()=>!dirty||window.confirm('저장하지 않은 리소스 연결을 닫을까요?');
- const designLabel=row=>puzzleDesigns.find(d=>d.id===row.design.id)?.title??row.design.id;
+ const designLabel=row=>recipeDesign(row)?.title??'기존 조립용 리소스 묶음';
  function routeTo(id,replace=false){
   if(!navigate)return;
   const url=navigate(id?{item:id}:{});
@@ -47,12 +47,32 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
   say(row?'게시된 제작 퍼즐 r'+head.revision:'');render();
  }
  const fresh=()=>{
-  if(busy()||!leave())return;
-  const design=puzzleDesigns[0],key='puzzle-'+crypto.randomUUID();
-  draft={id:key,title:'',design:{id:design.id,revision:design.revision},
+  if(busy()||createDialog||!submit||signal?.aborted)return;
+  const design=puzzleDesigns.find(d=>d.id===designId)??puzzleDesigns[0],data={id:'puzzle-'+crypto.randomUUID(),title:'',design:{id:design.id,revision:design.revision},
    resources:Object.fromEntries(Object.keys(puzzleAssetRoles).map(k=>[k,{on:null,off:null}]))};
-  editing=true;dirty=false;conflict=false;
-  say('설계도를 고르고 실제 그래픽을 연결하세요. 맵 배치와 효과 수치는 조립 플레이에서 설정해요.');render();
+  const dialog=el('dialog'),title=el('h3','퍼즐 추가'),hint=el('p','퍼즐 요소 하나를 고르고 그 요소의 그래픽을 연결하세요. 맵 배치와 효과 수치는 조립 플레이에서 설정해요.');
+  dialog.className='prop-workspace-dialog map-create-dialog';title.id='puzzle-production-add-title';
+  dialog.setAttribute('aria-labelledby',title.id);hint.className='meta';
+  const section=el('div'),notice=el('p');notice.className='meta';notice.setAttribute('role','status');
+  createDialog=dialog;dialog.append(title,hint,section,notice);
+  const discard=()=>!data.title&&!Object.values(data.resources).some(({on,off})=>on||off)||window.confirm('입력한 퍼즐을 저장하지 않고 닫을까요?');
+  const cleanup=()=>{
+   if(createDialog!==dialog)return;
+   createDialog=undefined;dialog.remove();
+   if(!signal?.aborted)make.focus({preventScroll:true});
+  };
+  const close=()=>{dialog.close();cleanup();};
+  const renderCreate=()=>renderEditor({host:section,data,onChange:()=>{},redraw:renderCreate,disabled:()=>busy(),
+   saveText:'제작 퍼즐 공식 저장',saveAction:()=>publish(false,data,{
+    onAccepted:close,onError:text=>{notice.textContent=text;},onBusy:locked=>{
+     for(const input of section.querySelectorAll('input,select,button'))input.disabled=locked;
+     if(!locked)renderCreate();
+    }}),
+   cancelText:'취소',cancelAction:()=>{if(!sending&&discard())close();}});
+  dialog.addEventListener('cancel',event=>{event.preventDefault();if(!sending&&discard())close();});
+  dialog.addEventListener('close',cleanup,{once:true});
+  document.body.append(dialog);renderCreate();dialog.showModal();
+  section.querySelector('input')?.focus({preventScroll:true});
  };
  async function refresh(){
   if(pending)return verify();
@@ -79,7 +99,7 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
  const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:'제작 퍼즐 검색',
   searchKey:'ngs:catalog-search:'+projectId+':puzzle-production',onChange:draw,create:submit?()=>make:undefined,
   createLabel:'퍼즐 추가',refresh,hideUnavailableEdit:true});
- signal?.addEventListener('abort',()=>clearTimeout(refreshTimer),{once:true});
+ signal?.addEventListener('abort',()=>{clearTimeout(refreshTimer);createDialog?.remove();},{once:true});
  function draw(){
   const list=[...(head?.content.recipes??[])].reverse();
   const found=searchCatalogRoster(list.map(row=>({...row,designTitle:designLabel(row)})),layout.query,['title','designTitle']);
@@ -102,35 +122,43 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
    if(signal?.aborted)return;
    if(latest?.revision>pending.previous){
     const completed=stablePuzzleData(latest.content)===pending.canonical;
-    const selected=draft?.id;
-    head=latest;pending=null;
-    if(completed){open(head.content.recipes.find(r=>r.id===selected),true);say('퍼즐 제작이 게시됐어요. 조립 플레이에서 가져올 수 있어요.');}
-    else {conflict=true;say('다른 변경이 먼저 게시됐어요. 이 편집 내용은 남겼습니다.');}
+    const {id,created}=pending;
+    const prior=current();head=latest;pending=null;
+    if(completed){
+     if(!created)open(head.content.recipes.find(r=>r.id===id),true);
+     else if(!editing)draft=current()?structuredClone(current()):undefined;
+     else if(stablePuzzleData(prior)!==stablePuzzleData(current()))conflict=true;
+     say('퍼즐 제작이 게시됐어요. 조립 플레이에서 가져올 수 있어요.');
+    }else {if(editing&&(!created||stablePuzzleData(prior)!==stablePuzzleData(current())))conflict=true;say('다른 변경이 먼저 게시됐어요. 목록을 확인하세요.');}
     render();return;
    }
   }catch{}
   finally{verifying=false;}
   if(!signal?.aborted&&pending)refreshTimer=setTimeout(verify,3500);
  }
- async function publish(remove=false){
-  if(!submit||busy()||conflict||!draft||(!remove&&!editing))return;
-  if(!remove&&!validPuzzleRecipe(draft)){say('이름과 필수 그래픽 연결을 확인하세요.');return;}
+ async function publish(remove=false,data=draft,popup){
+  const statusText=popup?.onError??say;
+  if(!submit||busy()||!data||(!popup&&(conflict||!remove&&!editing)))return;
+  if(!remove&&!validPuzzleRecipe(data)){statusText('이름과 필수 그래픽 연결을 확인하세요.');return;}
   if(remove&&!window.confirm('제작 목록에서 이 퍼즐만 제거할까요? 이미 조립한 맵은 저장된 퍼즐을 유지해요.'))return;
-  const recipes=(head?.content.recipes??[]).filter(r=>r.id!==draft.id);
-  if(!remove)recipes.push(structuredClone(draft));
+  const recipes=(head?.content.recipes??[]).filter(r=>r.id!==data.id);
+  if(!remove)recipes.push(structuredClone(data));
   const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:mapStartRoot,path:puzzleRecipeTarget,kind:'metadata'},
    expected:{revision:head?.revision??0,officialRequestId:head?.officialRequestId??null},content:{recipes}};
-  if(!validFileUpdate(payload)){say('제작 카탈로그의 저장 규격을 확인하세요.');return;}
+  if(!validFileUpdate(payload)){statusText('제작 카탈로그의 저장 규격을 확인하세요.');return;}
   const key=stablePuzzleData(payload);
   if(retry?.key!==key)retry={key,id:'puzzle-production:'+crypto.randomUUID()};
-  sending=true;render();
+  sending=true;popup?.onBusy(true);render();
+  let accepted=false;
   try{
-   const r=await submit({requestType:fileUpdateType,idempotencyKey:retry.id,payload}),data=await r.json();
-   if(!isQueuedRequest(r,data))throw Error('공식 저장 요청이 접수되지 않았어요.');
-   pending={previous:payload.expected.revision,canonical:stablePuzzleData(payload.content)};
+   const r=await submit({requestType:fileUpdateType,idempotencyKey:retry.id,payload}),receipt=await r.json();
+   if(!isQueuedRequest(r,receipt))throw Error('공식 저장 요청이 접수되지 않았어요.');
+   if(signal?.aborted)return;
+   accepted=true;pending={previous:payload.expected.revision,canonical:stablePuzzleData(payload.content),id:data.id,created:!!popup};
+   popup?.onAccepted();
    say('공식 저장 요청 접수. 게시를 확인하는 중이에요.');void verify();
-  }catch(e){say(e.message);}
-  finally{sending=false;if(!signal?.aborted)render();}
+  }catch(e){if(!signal?.aborted)statusText(e.message);}
+  finally{sending=false;if(!signal?.aborted){if(!accepted)popup?.onBusy(false);render();}}
  }
  function asset(p){
   const n=el('span');if(!p)return n;
@@ -146,12 +174,12 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
  function render(){
   make.disabled=!loaded||busy();
   draw();
-  heading.textContent=!draft?'퍼즐 제작':editing?current()?.id===draft.id?'퍼즐 수정':'퍼즐 추가':draft.title;
+  heading.textContent=!draft?'퍼즐 제작':editing?'퍼즐 수정':draft.title;
   if(!draft){content.replaceChildren(el('p','왼쪽에서 제작 퍼즐을 선택하거나 추가하세요.'));return;}
   if(!editing){
    const details=el('section');details.className='prop-surface';
-   details.append(el('p','설계도 · '+designLabel(draft)),el('h4','그래픽 리소스 연결'));
-   for(const [role,name] of Object.entries(puzzleAssetRoles)){
+   details.append(el('p','동작 설계 · '+designLabel(draft)),el('h4','그래픽 리소스 연결'));
+   for(const [role,name] of Object.entries(puzzleAssetRoles).filter(([r])=>!recipeDesign(draft)?.role||recipeDesign(draft).role===r)){
     const slots=draft.resources[role];
     details.append(box(el('strong',name),...['on','off'].flatMap(slot=>{
      const pin=slots[slot],source=props.find(p=>p.propId===pin?.propId);
@@ -161,38 +189,49 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
    const change=b('퍼즐 수정',()=>{editing=true;dirty=conflict=false;say('리소스 연결을 수정하고 저장하세요.');render();});
    const remove=b('제작 목록에서 제거',()=>void publish(true));remove.classList.add('prop-animation-delete');
    change.disabled=remove.disabled=!submit||busy();
-   if(submit)details.append(box(change,remove));
+   if(submit)details.append(box(...(recipeDesign(draft)?.role?[change]:[]),remove));
    content.replaceChildren(details);return;
   }
-  const title=el('input');title.value=draft.title;title.maxLength=80;
-  title.disabled=busy();
-  title.oninput=()=>{draft.title=title.value.trim();dirty=true;save.disabled=!submit||busy()||conflict||!validPuzzleRecipe(draft);};
-  const design=box(label('퍼즐 이름',title),label('설계도',dropdown(puzzleDesigns.map(r=>[r.id,r.title]),draft.design.id,id=>{
-   const d=puzzleDesigns.find(x=>x.id===id);draft.design={id:d.id,revision:d.revision};dirty=true;render();
+  renderEditor({host:content,data:draft,onChange:()=>{dirty=true;},redraw:render,disabled:busy,preventSave:()=>conflict,
+   saveText:pending?'게시 확인 중…':'제작 퍼즐 공식 저장',saveAction:()=>publish(),
+   cancelText:conflict?'최신본 열기':'취소',cancelAction:()=>{if(leave())open(current(),true,false);}});
+ }
+ function renderEditor({host,data,onChange,redraw,disabled,preventSave=()=>false,saveText,saveAction,cancelText,cancelAction}){
+  const title=el('input');title.value=data.title;title.maxLength=80;title.required=true;
+  title.disabled=disabled();
+  const valid=()=>!submit||disabled()||preventSave()||!validPuzzleRecipe(data);
+  title.oninput=()=>{data.title=title.value.trim();onChange();save.disabled=valid();};
+  const design=box(label('퍼즐 설계',dropdown(puzzleDesigns.map(r=>[r.id,r.title]),data.design.id,id=>{
+   const d=puzzleDesigns.find(x=>x.id===id);data.design={id:d.id,revision:d.revision};
+   for(const r of Object.keys(data.resources))if(r!==d.role)data.resources[r]={on:null,off:null};
+   onChange();redraw();
   })));
-  design.querySelector('select').disabled=busy();
+  design.prepend(label('퍼즐 이름',title));design.querySelector('select').disabled=disabled();
   const slots=el('section');slots.className='prop-surface';slots.append(el('h4','그래픽 리소스 연결'));
-  const required=puzzleDesigns.find(d=>d.id===draft.design.id)?.required??[];
-  for(const [role,name] of Object.entries(puzzleAssetRoles)){
+  const spec=recipeDesign(data),required=spec?.required??[];
+  if(spec?.inputs)slots.append(el('p',spec.outputs));
+  for(const [role,name] of Object.entries(puzzleAssetRoles).filter(([r])=>r===spec?.role)){
    const row=box(el('strong',name+(required.includes(role)?' · ON 필수':'')));
    for(const [slot,labelText] of [['on','ON 그래픽'],['off','OFF 그래픽']]){
-    const selected=draft.resources[role][slot];
+    const selected=data.resources[role][slot];
     const choices=[['','연결 안 함'],...props.map(r=>[r.propId,r.title??r.propId])];
     if(selected&&!choices.some(c=>c[0]===selected.propId))choices.push([selected.propId,selected.propId+' · 고정됨']);
+    let preview=asset(selected);
     const control=dropdown(choices,selected?.propId,v=>{
      const p=props.find(x=>x.propId===v);
-     draft.resources[role][slot]=p?{propId:p.propId,revision:p.revision,sha256:p.sha256}:null;
-     dirty=true;render();
+     data.resources[role][slot]=p?{propId:p.propId,revision:p.revision,sha256:p.sha256}:null;
+     const next=asset(data.resources[role][slot]);preview.replaceWith(next);preview=next;
+     onChange();save.disabled=valid();
     });
-    control.disabled=busy();row.append(label(labelText,control),asset(selected));
+    control.disabled=disabled();row.append(label(labelText,control),preview);
    }
    slots.append(row);
   }
-  const save=b(pending?'게시 확인 중…':'제작 퍼즐 공식 저장',()=>void publish());
-  save.disabled=!submit||busy()||conflict||!validPuzzleRecipe(draft);
-  const cancel=b(conflict?'최신본 열기':'취소',()=>{if(leave())open(current(),true,false);});
-  cancel.disabled=busy();
-  content.replaceChildren(design,slots,box(save,cancel));
+  const form=el('form'),footer=el('div'),save=b(saveText),cancel=b(cancelText,cancelAction);
+  footer.className='prop-actions';save.type='submit';save.disabled=valid();cancel.disabled=disabled();
+  form.addEventListener('submit',event=>{event.preventDefault();if(!valid())void saveAction();});
+  footer.append(save,cancel);form.append(design,slots,footer);host.replaceChildren(form);
  }
  await refresh();
+ if(designId&&loaded&&puzzleDesigns.some(d=>d.id===designId))fresh();
 }

@@ -59,33 +59,34 @@ const request=async path=>{
 let saved;
 const submit=async p=>{
  ensure(validFileUpdate(p.payload),'official file envelope invalid');
- if(p.payload.target.path==='puzzle-recipes')recipes={schemaVersion:'ngs.puzzle-production-catalog',revision:1,officialRequestId:'request.official.'+'d'.repeat(64),content:p.payload.content};
+ if(p.payload.target.path==='puzzle-recipes')recipes={schemaVersion:'ngs.puzzle-production-catalog',revision:(recipes?.revision??0)+1,officialRequestId:'request.official.'+'d'.repeat(64),content:p.payload.content};
  else saved=p.payload.content;
  return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});
 };
 try{
  const ac=new AbortController(),items=document.querySelector('ul'),tools=document.querySelector('aside');
  await mountPuzzleProduction({items,tools,detail,request,projectId:'binari',signal:ac.signal,submit});
- const title='폐가 울림 브라우저 검증';
- [...tools.querySelectorAll('button')].find(x=>x.getAttribute('aria-label')==='퍼즐 추가').click();
- const name=detail.querySelector('input');name.value=title;name.dispatchEvent(new Event('input'));
- const assets=[...(await request('/api/prop-workspace?projectId=binari')).props];
+ const assets=[...(await request('/api/prop-workspace?projectId=binari')).props],variants={};
  const find=pattern=>assets.find(x=>pattern.test(x.propId)).propId;
- const art=[find(/eave-bell/),find(/seal-candle/),null,find(/hanji-charm/),find(/seal-altar/)];
- for(let i=0;i<art.length;i++)if(art[i]){
-  const fresh=[...detail.querySelectorAll('label')].filter(x=>x.firstChild.textContent.trim()==='ON 그래픽')[i].querySelector('select');
-  fresh.value=art[i];fresh.dispatchEvent(new Event('change'));
+ const wait=async f=>{for(let n=0;n<75;n++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('publication timed out');};
+ for(const [role,art] of [['bell',find(/eave-bell/)],['candle',find(/seal-candle/)],['blocker',find(/hanji-charm/)],['goal',find(/seal-altar/)],['relay',find(/seal-candle/)],['bell',find(/seal-candle/)]]){
+  const add=tools.querySelector('[aria-label="퍼즐 추가"]');add.click();
+  const popup=document.querySelector('dialog[open]'),select=popup.querySelector('select');
+  select.value='binari.resonance-'+role;select.dispatchEvent(new Event('change'));
+  const name=popup.querySelector('input');name.value=role+' 외형 '+(recipes?.revision??0);name.dispatchEvent(new Event('input'));
+  const on=popup.querySelectorAll('select')[1];on.value=art;on.dispatchEvent(new Event('change'));
+  popup.querySelector('button[type=submit]').click();
+  await wait(()=>!document.querySelector('dialog')&&!add.disabled);
+  (variants[role]??=[]).push(recipes.content.recipes.at(-1).id);
  }
- ensure(!btn('제작 퍼즐 공식 저장').disabled,'production save not ready');
- btn('제작 퍼즐 공식 저장').click();await new Promise(requestAnimationFrame);
- ensure(recipes?.content.recipes[0]?.title===title,'production not published');
+ ensure(recipes?.content.recipes.length===6,'component production did not publish');
  ensure(!('layout' in recipes.content.recipes[0]),'production contained map coordinates');
  ac.abort();
  await mountRitualGrid({detail,request,projectId:'binari',signal:new AbortController().signal,submit});
- ensure(btn('완성된 퍼즐 통째로 가져오기'),detail.textContent.slice(0,180));
+ ensure(btn('울림 예시 배치에 제작본 연결'),detail.textContent.slice(0,180));
  select('맵 제작 게시본','published');
- select('퍼즐 제작 게시본',recipes.content.recipes[0].id);
- btn('완성된 퍼즐 통째로 가져오기').click();
+ for(const [role,label] of [['bell','방울'],['candle','초'],['blocker','방해 프랍'],['goal','집결점'],['relay','울림 변환 프랍']])select(label+' 제작본',variants[role][0]);
+ btn('울림 예시 배치에 제작본 연결').click();
  ensure(detail.querySelectorAll('canvas').length===3,'map count');
  ensure(detail.textContent.includes('조건 대기'),'dependency absent');
  btn('내부 연결 보기').click();
@@ -93,6 +94,7 @@ try{
  ensure(detail.querySelectorAll('svg path').length>=7,'wires missing');
  select('편집 퍼즐','gate-clearing');
  select('프랍·포털','prep-bell');
+ select('외형 제작본',variants.bell[1]);
  btn('배치 활성화').click();
  ensure(detail.textContent.includes('적용 중'),'cross puzzle result did not activate');
  select('편집 퍼즐','courtyard-ritual');
@@ -101,7 +103,7 @@ try{
  ensure(detail.textContent.includes('조립 완료'),'not solvable');
  btn('조립 배치 공식 저장').click();
  await new Promise(requestAnimationFrame);
- ensure(saved?.puzzles.length===2&&saved.effects.length===1&&saved.production?.recipe.title===title,'wrong official payload');
+ ensure(saved?.puzzles.length===2&&saved.effects.length===1&&saved.production?.recipes.length===6&&saved.production?.bindings.some(b=>b.node==='prep-bell'&&b.recipeId===variants.bell[1]),'wrong official payload');
  ensure(!detail.textContent.includes('ON 그래픽'),'assembly can edit a recipe graphic');
  const pins=saved.puzzles.flatMap(p=>p.placement.graphics);
  ensure(pins.some(x=>x.on?.propId.includes('bell'))&&pins.some(x=>x.on?.propId.includes('candle')),'art binding missing');

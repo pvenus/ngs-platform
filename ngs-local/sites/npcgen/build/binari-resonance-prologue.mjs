@@ -1,7 +1,7 @@
 import {appliedRecipeGraphics,validPuzzleProduction} from './puzzle-production-contract.mjs';
 // Authored starting level, not a constraint on the reusable puzzle type.
 import {aimAt,assembleRitualDraft,composeRitualAssembly,inspectRitualPlacement,makeRitualPlacement} from './ritual-grid.mjs';
-export function newResonancePrologue({start,portals,grids,meta,art=[],production=null,regions=null}){
+export function newResonancePrologue({start,portals,grids,meta,art=[],production=null,regions=null,includeRelay=false}){
  const find=(name)=>[...meta].find(([,m])=>m.title.includes(name))?.[0];
  const {gate,front,back}=regions??{gate:find('폐가 입구'),front:find('폐가 앞마당'),back:find('폐가 뒷마당')};
  const linkFor=(from,to)=>portals.content.portals.find(p=>p.from===from&&p.to===to);
@@ -26,7 +26,11 @@ export function newResonancePrologue({start,portals,grids,meta,art=[],production
  bell(p,'right-bell',front,775,830,1.25,18);
  bell(p,'back-bell',back,435,825,1.5,39);
  link(p,'gate-bell','out:'+left.id);link(p,'in:'+left.id,'left-candle');link(p,'front-bell','left-candle');
- link(p,'left-candle','main-goal');link(p,'right-bell','right-candle');link(p,'right-candle','main-goal');
+ link(p,'left-candle','main-goal');link(p,'right-bell','right-candle');
+ if(includeRelay){
+  add(p,'front-relay','relay',front,595,792,.25,{minInput:0,gain:1,phase:0});
+  link(p,'right-candle','front-relay');link(p,'front-relay','main-goal');
+ }else link(p,'right-candle','main-goal');
  link(p,'back-bell','back-candle');link(p,'back-candle','out:'+right.id);link(p,'in:'+right.id,'right-candle');
  const fn=grids.get(front),origin=fn.toGround(left.arrival),candle=fn.toGround(p.pieces.find(n=>n.id==='left-candle'));
  const cut=fn.toImage({x:(origin.x+candle.x)/2,z:(origin.z+candle.z)/2});
@@ -52,7 +56,7 @@ export function newResonancePrologue({start,portals,grids,meta,art=[],production
  if(production){
   if(!validPuzzleProduction(production))throw Error('선택한 제작 퍼즐이 게시본과 일치하지 않아요.');
   assembly.production=structuredClone(production);
-  for(const puzzle of assembly.puzzles)puzzle.placement.graphics=appliedRecipeGraphics(puzzle.placement.pieces,assembly.production.recipe);
+  for(const puzzle of assembly.puzzles)puzzle.placement.graphics=appliedRecipeGraphics(puzzle.placement.pieces,assembly.production);
  }
  const solved=structuredClone(assembly);
  for(const puzzle of solved.puzzles)for(const row of puzzle.placement.pieces)if(['prep-bell','back-candle'].includes(row.id))row.active=true;

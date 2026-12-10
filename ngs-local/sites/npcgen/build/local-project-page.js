@@ -821,8 +821,7 @@ async function loadWorkspace(search){
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
    const filter=id=>projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
-    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(!['assembly','assembly-props'].includes(id)||session.assemblyReadEnabled===true)&&
-    (id!=='production'||session.requestWritable===true);
+    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(!['assembly','assembly-props'].includes(id)||session.assemblyReadEnabled===true);
    renderNav(filter);
    if(!filter(tab)){
     note(session.readOnly?'Space에서는 현재 프로젝트 목록만 연결되어 있습니다. 상세 작업은 로컬 NGS에서 계속할 수 있습니다.':
@@ -940,7 +939,7 @@ async function loadWorkspace(search){
   }
   if(tab==='puzzle-production'){
    const {mountPuzzleProduction}=await import('./puzzle-production-ui.mjs');
-   if(!signal.aborted)await mountPuzzleProduction({items,tools:listToolbar,detail,projectId,request,signal,item,navigate:next,submit:session.fileUpdateEnabled===true?submit:undefined});
+   if(!signal.aborted)await mountPuzzleProduction({items,tools:listToolbar,detail,projectId,request,signal,item,navigate:next,designId:search.get('design'),submit:session.fileUpdateEnabled===true?submit:undefined});
    if(!signal.aborted)note('');
    return;
   }
@@ -950,7 +949,9 @@ async function loadWorkspace(search){
    const demo=document.documentElement.dataset.wellPuzzleDemo==='enabled'?await import('./well-puzzle-demo.mjs'):null;
    if(signal.aborted)return;
    const wellDemoId=demo?.wellDemoId,wellDemoTitle=demo?.wellDemoTitle,spiritDemoId=demo?.spiritDemoId;
-   const choices=[['binari.resonance-prologue','폐가 · 울림 길','제작용 설계도']];
+   const {puzzleDesigns}=await import('./puzzle-production-contract.mjs');
+   if(signal.aborted)return;
+   const choices=puzzleDesigns.map(spec=>[spec.id,spec.title,'재사용 요소 설계도']);
    if(document.documentElement.dataset.puzzleWorkspace==='enabled')choices.push([id,title,'독립 시나리오']);
    if(demo)choices.push([wellDemoId,wellDemoTitle,'상태 전환 · 플레이테스트'],[spiritDemoId,demo.spiritDemoTitle,'단방향 스위치 · 플레이테스트']);
    items.parentElement.classList.add('npc-roster-list');
@@ -973,9 +974,11 @@ async function loadWorkspace(search){
    const panel=nodeOf('section','npc-tab-panel');
    detail.replaceChildren(header,panel);
    if(!current)panel.append(nodeOf('p','meta','왼쪽 목록에서 퍼즐을 선택하세요.'));
-   else if(item==='binari.resonance-prologue'){
-    panel.append(nodeOf('p','meta','방울·초·변환·방해·집결점의 입출력과 프랍 역할을 정의한 설계도입니다. 그래픽은 퍼즐 제작에서 연결하고, 맵 좌표는 조립 플레이에서 정합니다.'));
-    const link=nodeOf('a','prop-control','퍼즐 제작으로 가기');link.href=navigation({projectId,catalogArea:'puzzle-production'});panel.append(link);
+   else if(puzzleDesigns.some(spec=>spec.id===item)){
+    const spec=puzzleDesigns.find(d=>d.id===item),surface=nodeOf('section','prop-surface'),ports=nodeOf('dl','');
+    ports.append(nodeOf('dt','','입력'),nodeOf('dd','',spec.inputs),nodeOf('dt','','출력'),nodeOf('dd','',spec.outputs));
+    surface.append(ports,nodeOf('p','meta','여기서는 동작만 정의해요. 퍼즐 제작에서 이 설계에 서로 다른 그래픽을 연결하고, 조립 플레이에서 필요한 제작본을 배치해요.'));
+    const link=nodeOf('a','prop-control','이 설계로 퍼즐 제작');link.href=navigation({projectId,catalogArea:'puzzle-production',design:spec.id});surface.append(link);panel.append(surface);
    }else{
     const surface=nodeOf('section','prop-surface puzzle-play-surface');
     const subheading=nodeOf('h4','npc-media-heading','플레이테스트');

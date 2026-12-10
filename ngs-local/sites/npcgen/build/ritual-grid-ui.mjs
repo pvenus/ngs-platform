@@ -1,5 +1,5 @@
 import {readPuzzleProduction} from './puzzle-production-ui.mjs';
-import {puzzleProductionFrom} from './puzzle-production-contract.mjs';
+import {appliedRecipeGraphics,puzzleDesigns,puzzleProductionFrom,recipeDesign} from './puzzle-production-contract.mjs';
 import {mapDecorPinKey} from './map-contract.mjs';
 import {decorationsLoader,propImageVariantArt} from './assembly-sprite-layout.mjs';
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
@@ -104,7 +104,9 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
  try{catalogue=await readPuzzleProduction(request,projectId,signal);}catch{}
  const byName=(title)=>[...meta].find(([,m])=>m.title.includes(title))?.[0]??'';
  const roles={gate:byName('폐가 입구'),front:byName('폐가 앞마당'),back:byName('폐가 뒷마당')};
- let recipeChoice=catalogue?.content.recipes[0]?.id??'';
+ const variants=role=>(catalogue?.content.recipes??[]).filter(row=>recipeDesign(row)?.role===role);
+ const choices=Object.fromEntries(puzzleDesigns.map(spec=>[spec.role,'']));
+ const requiredRoles=['bell','candle','blocker','goal'];
  let selectedMap=false;
  let art=[];
  try{const list=await request('/api/prop-workspace?'+qs(projectId),{signal});if(Array.isArray(list.props))art=list.props;}catch{}
@@ -391,30 +393,37 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
   const row=block(styles.bar);
   row.append(field('맵 제작 게시본',choose([['','게시 맵 선택'],['published','비나리 시작 맵 r'+start.revision+' · 이동 연결 r'+portals.revision]],
    selectedMap?'published':'',v=>{selectedMap=v==='published';render();})));
-  const recipes=catalogue?.content.recipes??[];
-  row.append(field('퍼즐 제작 게시본',choose([['','제작한 퍼즐 선택'],...recipes.map(x=>[x.id,x.title])],recipeChoice,id=>{recipeChoice=id;render();})));
+  for(const role of [...requiredRoles,'relay'])row.append(field(names[role]+' 제작본',choose([['',role==='relay'?'사용 안 함':'선택'],...variants(role).map(r=>[r.id,r.title])],
+   choices[role],id=>{choices[role]=id;render();})));
   const go=bImport();
-  go.disabled=!selectedMap||!recipeChoice||!Object.values(roles).every(Boolean);
+  go.disabled=!selectedMap||!requiredRoles.every(role=>choices[role])||!Object.values(roles).every(Boolean);
   row.append(go);result.append(row);
-  if(!recipes.length){
-   const a=el('a','퍼즐 제작으로 가기');a.href='/?'+qs(projectId,{catalogArea:'puzzle-production'});result.append(a);
+  if(requiredRoles.some(role=>!variants(role).length)){
+   const a=el('a','빠진 요소를 퍼즐 제작에서 추가');a.href='/?'+qs(projectId,{catalogArea:'puzzle-production'});result.append(a);
   }
   if(selectedMap){
    const assignment=block(styles.bar), names={gate:'입구 역할',front:'중심 마당 역할',back:'뒷마당 역할'};
    for(const id of Object.keys(roles))assignment.append(field(names[id],choose([['','맵 선택'],...[...meta].map(([key,m])=>[key,m.title])],roles[id],v=>{roles[id]=v;render();})));
    result.append(assignment);
   }
-  if(packageState.production)result.append(el('p','현재 조립: '+packageState.production.recipe.title+' · 제작 게시 r'+packageState.production.catalog.revision));
+  if(packageState.production)result.append(el('p','현재 조립의 제작 목록 · r'+packageState.production.catalog.revision));
   return result;
  }
- function bImport(){return button('완성된 퍼즐 통째로 가져오기',()=>{
-  if(packageState.production&&!window.confirm('현재 그리드 초안을 선택한 제작 퍼즐로 바꿀까요? 게시본은 바뀌지 않아요.'))return;
+ function installProduction(assembly,bindings){
+  const production=puzzleProductionFrom(catalogue,bindings.map(b=>b.recipeId),bindings);
+  if(!production)throw Error('각 제작본이 최신 게시 목록에 있는지 확인하세요.');
+  assembly.production=production;
+  for(const part of assembly.puzzles)if(part.placement)
+   part.placement.graphics=appliedRecipeGraphics(part.placement.pieces,production);
+ }
+ function bImport(){return button('울림 예시 배치에 제작본 연결',()=>{
+  if(packageState.production&&!window.confirm('현재 그리드 초안을 바꿀까요? 게시본은 바뀌지 않아요.'))return;
   update(()=>{
-   const production=puzzleProductionFrom(catalogue,recipeChoice);
-   if(!production)throw Error('게시된 제작 퍼즐을 다시 선택하세요.');
-   packageState=newResonancePrologue({...context,meta,production,regions:{...roles}});
+   const next=newResonancePrologue({...context,meta,regions:{...roles},includeRelay:!!choices.relay});
+   const bindings=next.puzzles.flatMap(row=>row.placement.pieces.map(piece=>({node:piece.id,recipeId:choices[piece.kind]})));
+   installProduction(next,bindings);packageState=next;
    currentPuzzle='courtyard-ritual';focus=null;mode=null;selected=null;showBlueprint=false;
-  },'그래픽과 내부 연결을 그대로 가져왔어요. 그리드에서 프랍을 배치하고 결과를 확인하세요.');
+  },'개별 제작본을 연결했어요. 같은 동작의 다른 외형을 프랍마다 선택할 수 있어요.');
  });}
  function render(){
   const top=block(styles.bar);
@@ -472,6 +481,16 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
       setPiece(n.id,'h',v);
     })),button(authored.active?'배치 해제':'배치 활성화',()=>setPiece(n.id,'active',!authored.active)),
      button('그리드에서 이동',()=>{showBlueprint=false;mode='move';say('같은 지도에서 새 칸을 선택하세요.');render();}));
+    if(packageState.production.bindings){
+     const bound=packageState.production.bindings.find(b=>b.node===n.id);
+     const opts=variants(n.kind).map(r=>[r.id,r.title]);
+     if(bound&&!opts.some(([id])=>id===bound.recipeId))opts.unshift([bound.recipeId,'현재 고정된 제작본']);
+     edit.append(field('외형 제작본',choose(opts,bound?.recipeId,v=>{
+      if(v===bound?.recipeId)return;
+      update(()=>installProduction(packageState,packageState.production.bindings.map(b=>b.node===n.id?{...b,recipeId:v}:b)),
+        '이 프랍의 외형 제작본만 바꿨어요.');
+     })));
+    }
     const g=state.graphics.find(x=>x.node===n.id);
     if(g)edit.append(el('span','제작 그래픽: '+(g.on?.propId??'ON 없음')+' / '+(g.off?.propId??'OFF 없음')));
    }
