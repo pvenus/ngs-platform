@@ -1,6 +1,6 @@
 import {puzzleRecipeSchema,validPuzzleRecipes} from './puzzle-production-contract.mjs';
 import {ritualAssemblySchema,validRitualAssembly} from './ritual-assembly-contract.mjs';
-import {mapStartPath,mapStartSchema,mapStartExpected,validMapStartContent,mapPortalSchema,validMapPortalContent} from './map-start-contract.mjs';
+import {mapStartPath,mapStartSchema,mapStartExpected,validMapStartContent,mapPortalSchema,validMapPortalContent,mapPresentationSchema,validMapPresentation} from './map-start-contract.mjs';
 import {projectMapLayerSnapshot} from './map-layer-source.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 
@@ -10,9 +10,9 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 
 export async function mapStartRead({query,openProject,authorize}){
- const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals'),ritual=query.get('ritual'),puzzles=query.get('puzzles');
+ const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals'),ritual=query.get('ritual'),puzzles=query.get('puzzles'),presentation=query.get('presentation');
  if(query.get('projectId')!=='binari'||new Set(keys).size!==keys.length||
-  keys.some(k=>!['projectId','image','portals','ritual','puzzles'].includes(k))||asset!==null&&!sha(asset)||portals!==null&&(portals!=='1'||asset!==null)||ritual!==null&&(ritual!=='1'||portals!==null)||puzzles!==null&&(puzzles!=='1'||ritual!==null||portals!==null||asset!==null))throw fail(400,'MAP_START_QUERY_INVALID');
+  keys.some(k=>!['projectId','image','portals','ritual','puzzles','presentation'].includes(k))||asset!==null&&!sha(asset)||portals!==null&&(portals!=='1'||asset!==null)||ritual!==null&&(ritual!=='1'||portals!==null)||puzzles!==null&&(puzzles!=='1'||ritual!==null||portals!==null||asset!==null)||presentation!==null&&(presentation!=='1'||asset!==null||portals!==null||ritual!==null||puzzles!==null))throw fail(400,'MAP_START_QUERY_INVALID');
  await authorize('binari');
  const project=await openProject('binari');
  if(!project)throw replicaUnavailable();
@@ -61,10 +61,15 @@ export async function mapStartRead({query,openProject,authorize}){
    !mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||!validMapPortalContent(state.content)))throw replicaUnavailable();
   return {json:{mapPortals:state}};
  }
+ const mapPresentation=await readReplicaObject(project,base+'/map-presentation.json',512*1024);
+ if(mapPresentation!==null&&(mapPresentation.schemaVersion!==mapPresentationSchema||mapPresentation.projectId!=='binari'||
+  mapPresentation.revision<1||!mapStartExpected({revision:mapPresentation.revision,officialRequestId:mapPresentation.officialRequestId})||
+  !validMapPresentation(mapPresentation.content)))throw replicaUnavailable();
+ if(presentation!==null)return {json:{mapPresentation}};
  const state=await readReplicaObject(project,base+'/placement.json',512*1024);
  if(state===null){
   if(asset!==null)throw fail(404,'MAP_START_IMAGE_NOT_FOUND');
-  return {json:{startMap:null}};
+  return {json:{startMap:null,mapPresentation}};
  }
  if(state.schemaVersion!==mapStartSchema||state.projectId!=='binari'||state.revision===0||
   !mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||!validMapStartContent(state.content)||
@@ -79,7 +84,7 @@ export async function mapStartRead({query,openProject,authorize}){
    imageSizes.set(item.sha256,item.bytes);
   }
  }
- if(asset===null)return {json:{startMap:state}};
+ if(asset===null)return {json:{startMap:state,mapPresentation}};
  const size=imageSizes.get(asset);
  if(!size)throw fail(404,'MAP_START_IMAGE_NOT_FOUND');
  const bytes=await project.readBytes(base+'/images/'+asset+'.png',size);

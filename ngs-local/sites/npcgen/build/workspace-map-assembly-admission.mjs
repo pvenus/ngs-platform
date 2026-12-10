@@ -1,7 +1,7 @@
 import {puzzleProductionMatches,puzzleRecipeTarget,stablePuzzleData} from './puzzle-production-contract.mjs';
 import {ritualAssemblyTarget,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand} from './background-layer-request-contract.mjs';
-import {mapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart} from './map-start-contract.mjs';
+import {mapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart,mapPresentationTarget} from './map-start-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
@@ -57,6 +57,13 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   if(p.target.path===puzzleRecipeTarget){
    const {puzzleRecipes}=await read(mapStartPath,new URLSearchParams({projectId:p.projectId,puzzles:'1'}));
    need((puzzleRecipes?.revision??0)===p.expected.revision&&(puzzleRecipes?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+   return;
+  }
+  if(p.target.path===mapPresentationTarget){
+   const {mapPresentation,startMap}=await read(mapStartPath,query);
+   need((mapPresentation?.revision??0)===p.expected.revision&&(mapPresentation?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+   const ids=new Set(startMap?.content.layers.map(m=>m.bundleId)??[]);
+   need(Boolean(startMap)&&p.content.maps.every(m=>ids.has(m.bundleId)),409,'MAP_PRESENTATION_UNKNOWN_MAP');
    return;
   }
   const {startMap}=await read(mapStartPath,query);
