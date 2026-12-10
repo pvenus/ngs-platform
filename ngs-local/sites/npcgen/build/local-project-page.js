@@ -503,7 +503,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','actors','story','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','assembly-props','puzzle-production','bgm','effect','tts'].includes(tab);
+ const hasSharedRoster=['concept','npcs','actors','story','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','assembly-props','maps','puzzle-production','bgm','effect','tts'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -520,9 +520,13 @@ async function loadWorkspace(search){
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
- itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='background-layers'?'배경 레이어':tab==='assembly-props'?'조립 프랍':tab==='maps'?'맵':tab==='production'?'퍼즐':'항목';
+ itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='background-layers'?'배경 레이어':tab==='assembly-props'?'조립 프랍':tab==='maps'?'':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
+ workspace.classList.toggle('map-workspace-surface',tab==='maps');
+ const itemsPane=items.closest('aside');
+ if(tab==='maps'){itemsPane?.removeAttribute('aria-labelledby');itemsPane?.setAttribute('aria-label','맵 목록');}
+ else{itemsPane?.removeAttribute('aria-label');itemsPane?.setAttribute('aria-labelledby','items-title');}
  workspace.classList.toggle('npc-folder-workspace',['props','resources','background-layers','assembly-props','maps','production'].includes(tab));
  document.querySelector('#project-home').hidden=true;
  for(const id of ['#project-workspace','#workspace-identity','#workspace-tools'])document.querySelector(id).hidden=false;
@@ -842,7 +846,7 @@ async function loadWorkspace(search){
     const legacy=nodeOf('a','','게시된 기존 맵');legacy.href=next({});
     const nav=nodeOf('nav','npc-detail-tabs');nav.setAttribute('aria-label','맵 제작');nav.append(tabLink,legacy);
     const panel=nodeOf('section','npc-tab-panel');
-    itemsTitle.textContent='맵 목록';
+    itemsTitle.textContent='';
     listToolbar.hidden=true;items.replaceChildren(nodeOf('li','meta','맵 목록을 불러오는 중…'));
     detail.replaceChildren(nav,panel);
     await mountStartMap({detail:panel,roster:{items,tools:listToolbar},request,submit:session.fileUpdateEnabled===true?submit:undefined,projectId,signal});
@@ -852,10 +856,7 @@ async function loadWorkspace(search){
    if(item==='published')item=null;
    const deleteItem=session.mapDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,mapFolderDeletePayload(row)):undefined;
    await mountMapWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem,enabled:session.mapEnabled===true,updateEnabled:session.fileUpdateEnabled===true});
-   if(!signal.aborted){
-    const link=nodeOf('a','','시작 맵 편집');link.href=next({item:'start'});detail.prepend(link);
-    note('');
-   }
+   if(!signal.aborted)note('');
    return;
   }
   if(tab==='assembly-props'){

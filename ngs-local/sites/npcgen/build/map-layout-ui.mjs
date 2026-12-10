@@ -8,22 +8,26 @@ const label=(name,control)=>{const node=el('label',name);node.append(control);re
 const modes=mode=>mode==='3d'?'3D 공간 배치':'2D 배치';
 export function renderPublishedMapLayout(detail,map){
  const {graph}=map;
- detail.replaceChildren(el('h3',graph.title),el('p',modes(graph.mode)+' · 게시 버전 '+map.revision),
-  el('p','배치가 저장됐어요. 시작점과 포털을 추가하기 전에는 플레이 경로로 사용하지 않아요.'));
- const list=el('ol');
+ const header=el('header');header.className='concept-category-heading';
+ header.append(el('h3',graph.title));
+ const caption=el('p',modes(graph.mode)+' · 게시 버전 '+map.revision);caption.className='meta';
+ const content=el('div');content.className='detail-file-body';
+ content.append(el('p','배치가 저장됐어요. 시작점과 포털을 추가하기 전에는 플레이 경로로 사용하지 않아요.'));
+ detail.replaceChildren(header,caption,content);
+ const list=el('ol');list.className='map-published-layout-list';
  for(const pin of graph.layers){
   const row=el('li', '배치 리비전 '+pin.placementRevision+' · ');
   const a=el('a','상세 레이어 열기');a.href='/?'+new URLSearchParams({projectId:map.projectId,catalogArea:'background-layers',layerTab:'detail',item:pin.bundleId});
   row.append(a);list.append(row);
  }
- detail.append(list);
+ content.append(list);
  return {canRefresh:()=>true};
 }
 export function mountMapLayoutCreation({owner,maps,request,projectId,navigate,signal,storage,submit,onClose}){
  const storageKey='ngs:map-layout-draft:'+projectId;
  let saved;try{saved=JSON.parse(storage.getItem(storageKey)??'null');}catch{}
  let draft=saved?.draft??{title:'',mode:'2d',layers:[]};
- let pending=saved?.pending??null, token=saved?.token??null, busy=false,catalog=null;
+ let pending=saved?.pending??null, token=saved?.token??null, busy=false;
  const persist=()=>{try{storage.setItem(storageKey,JSON.stringify({draft,pending,token}));}catch{}};
  const title=el('input');title.maxLength=100;title.value=draft.title;
  const mode=el('select');for(const value of ['2d','3d']){const o=el('option',modes(value));o.value=value;mode.append(o);}mode.value=draft.mode;
@@ -84,7 +88,7 @@ export function mountMapLayoutCreation({owner,maps,request,projectId,navigate,si
  const placeholder=el('option','상세 레이어 선택');placeholder.value='';available.append(placeholder);
  void request('/api/background-layers?'+query).then(({sets})=>{
   if(signal?.aborted)return;
-  catalog=sets.filter(x=>x.depthGroup==='detail-prop-sheet'&&Array.isArray(x.placementAssets));
+  const catalog=sets.filter(x=>x.depthGroup==='detail-prop-sheet'&&Array.isArray(x.placementAssets));
   for(const item of catalog){const option=el('option',item.title);option.value=item.id;available.append(option);}
  },()=>{if(!signal?.aborted)status.textContent='상세 레이어 목록을 불러오지 못했어요.';}).finally(controls);
  render();if(pending){status.textContent='게시 상태 확인 중…';refreshMap();}

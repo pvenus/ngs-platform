@@ -1111,3 +1111,23 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 
 /* Layout styles must not override native hidden state in the staged editor. */
 .background-placement-dialog [hidden]{display:none!important}
+
+/* Map authoring follows the Master Concept header, body and control typography. */
+.map-workspace-surface .project-content-heading{display:none}
+.map-workspace-surface #items-title{display:none}
+.map-catalog-detail{min-height:315px}
+.map-catalog-detail :is(h3,h4,h5,p,label,summary,button,input,select,textarea){font-family:inherit}
+.map-catalog-detail .map-detail-heading{padding:0 0 .65rem;gap:.75rem;flex-wrap:wrap}
+.map-catalog-detail .map-detail-heading h3{font-size:1.2rem;line-height:1.35;margin:0}
+.map-catalog-detail .map-detail-heading .meta{margin:.25rem 0 0;color:var(--muted-foreground);line-height:1.45}
+.map-catalog-detail .map-detail-heading .map-row{margin:0}
+.map-catalog-detail .npc-detail-tabs{padding:0 0 .65rem;gap:.5rem;flex-wrap:wrap}
+.map-catalog-detail .npc-detail-tabs a{flex:0 1 auto;border-radius:8px;font-size:.85rem;line-height:1.4}
+.map-catalog-detail :is(.map-tab-panel,.map-play-layout){padding:.8rem 0 0;margin:0}
+.map-catalog-detail :is(.map-edit-card,.map-connection-side,.map-region-details){background:var(--background);border-color:var(--border);border-radius:8px}
+.map-catalog-detail :is(.map-edit-card,.map-connection-side) :is(h4,h5){font-size:.95rem;line-height:1.45;color:var(--foreground)}
+.map-catalog-detail .detail-file-body{line-height:1.7}
+.map-published-layout-list{display:grid;gap:.5rem;padding:0;list-style:none}
+.map-published-layout-list li{padding:.45rem .7rem;border:1px solid var(--border);border-radius:8px;background:var(--background);font-size:.875rem}
+.map-published-layout-list a{font-weight:600;color:var(--primary)}
+@media(max-width:640px){.map-catalog-detail .map-detail-heading>.map-row{width:100%;justify-content:flex-start}}

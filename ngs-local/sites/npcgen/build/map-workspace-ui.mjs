@@ -128,7 +128,7 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  let published=record?.map;
  if(published&&!validMapState(published))throw Error('MAP_READ_INVALID');
  const maps=[...listed],listOwners=items.parentElement;
- listOwners?.classList.add('npc-roster-list','prop-roster');detail.classList?.add('npc-detail','prop-detail');
+ listOwners?.classList.add('npc-roster-list','prop-roster');detail.classList?.add('map-catalog-detail');
  const assets=new Map(backgrounds.filter(b=>backgroundId(b.backgroundId)&&(Object.hasOwn(b,'variants')||!b.title.endsWith(' · 시네마틱 원본'))).map(b=>[b.backgroundId,b]));
  const opener=button('+',openNew,'npc-one-stop-trigger');
  opener.setAttribute('aria-label','새 맵');opener.title='새 맵';opener.disabled=!enabled||!submit;
@@ -154,7 +154,7 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
   editorAbort?.abort();editorAbort=new AbortController();
   if(published&&validMapLayout(published.graph)){editor=renderPublishedMapLayout(detail,published);return;}
   if(published)editor=mountMapEditor({detail,maps,assets,request,projectId,navigate,signal:editorAbort.signal,storage,published,submit,enabled:updateEnabled});
-  else detail.replaceChildren(el('h3','맵 제작'),el('p',maps.length?'왼쪽에서 게시된 맵을 선택하세요.':'게시된 맵이 없습니다. + 버튼으로 새 맵을 만들 수 있습니다.','meta'));
+  else detail.replaceChildren(el('p',maps.length?'왼쪽에서 게시된 맵을 선택하세요.':'게시된 맵이 없습니다. + 버튼으로 새 맵을 만들 수 있습니다.','meta'));
  }
  showDetail();
  let refreshing=false,timer=null;
@@ -181,7 +181,7 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  }
  if(signal){
   signal.addEventListener('abort',()=>{clearInterval(timer);editorAbort?.abort();remember();
-   detail.classList?.remove('npc-detail','prop-detail');listOwners?.classList.remove('npc-roster-list','prop-roster');},{once:true});
+   detail.classList?.remove('map-catalog-detail');listOwners?.classList.remove('npc-roster-list','prop-roster');},{once:true});
   timer=setInterval(refreshRoster,5000);
   timer.unref?.();
  }
@@ -1307,9 +1307,10 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   if(mode==='play')for(const controls of [head,main])controls.onkeydown=ev=>{if(ev.key==='Escape'){ev.preventDefault();closeWarp();}};
   if(onClose)detail.replaceChildren(head,main,bark,foot);
   else{
-   const header=el('header',undefined,'npc-detail-heading prop-detail-heading');
-   const identity=el('div',undefined,'prop-identity'),badge=el('div',undefined,'npc-character-badges');
-   badge.append(el('span','버전 '+published.revision));identity.append(el('h3',published.graph.title),badge);header.append(identity,head);
+   const header=el('header',undefined,'npc-detail-heading concept-category-heading map-detail-heading');
+   const identity=el('div',undefined,'map-detail-identity'),badge=el('p','버전 '+published.revision,'meta');
+   head.classList.add('concept-category-detail-tools');
+   identity.append(el('h3',published.graph.title),badge);header.append(identity,head);
    if(mode==='edit'){if(!['start','links'].includes(tab)||conflict||pending)sections.append(bark,foot);detail.replaceChildren(header,tabs,main);}
    else detail.replaceChildren(header,main,bark,foot);
   }
