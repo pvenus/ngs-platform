@@ -129,13 +129,26 @@ const typing='input,textarea,select,[contenteditable]:not([contenteditable="fals
 const nf=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:1});
 
 const candlePhases={hold:['유지','#93edd0'],boost:['증폭','#f4ca71'],fade:['감소','#f4a176'],lost:['소실','#81968d']};
-function mountCandleSection(host){
+function mountCandleSection(host,{signal}){
  const panel=el('section');panel.className='ritual-bell-views ritual-candle-view';
- const title=el('h5','직선 울림 · 높이 단면');
- const graph=svg('svg',{viewBox:'0 0 554 323',width:'100%',role:'img','aria-label':'시작 초에서 중간 초와 집결점으로 전달되는 높이 단면'});
- graph.classList.add('ritual-candle-graph');
- const legend=el('p','시작 초는 시험용 입력만 받아요. 정식 조립에서 초는 외부 입력 없이는 울리지 않아요.');
- legend.className='meta';
+ const title=el('h5','직선 울림 · 거리별 세기');
+ const help=el('p','슬라이더로 소리 길을 훑어보세요. 같은 측정점이 두 화면에서 움직여요. 초와 집결점의 위치는 그대로예요.');
+ help.className='meta';
+ const select=el('select'),range=el('input'),readout=el('output');
+ range.type='range';range.min=0;range.max=1000;range.step=1;range.value=1000;
+ readout.className='ritual-candle-probe-readout';
+ const segmentLabels=[['origin','candle','시작 초 → 중간 초'],['candle','goal','중간 초 → 집결점']];
+ for(const [from,,text] of segmentLabels){const option=el('option',text);option.value=from;select.append(option);}
+ const controls=el('div');controls.className='ritual-candle-probe';
+ const selectLabel=el('label','측정 구간'),rangeLabel=el('label','측정 위치 · 출발 ↔ 도착');
+ selectLabel.append(select);rangeLabel.append(range);controls.append(selectLabel,rangeLabel);
+ const charts=el('div');charts.className='ritual-candle-views';
+ const views=[['XZ','평면 · 좌우 / 깊이','z'],['XY','높이 단면 · 좌우 / 높이','h']].map(([plane,caption,axis])=>{
+  const figure=el('figure'),graph=svg('svg',{viewBox:'0 0 554 330',width:'100%',role:'img','aria-label':plane+' '+caption});
+  graph.classList.add('ritual-candle-graph');graph.dataset.plane=plane;
+  figure.append(el('figcaption',plane+' '+caption),graph);charts.append(figure);
+  return {graph,axis};
+ });
  const scale=el('p');scale.className='ritual-candle-scale';
  const {hold,peakAt,cutoff,peak}=candleDistanceProfile;
  for(const [phase,text] of Object.entries({hold:'0~'+hold+'u · 100%',boost:hold+'~'+peakAt+'u · '+Math.round(peak*100)+'%까지 증가',
@@ -143,42 +156,88 @@ function mountCandleSection(host){
   const item=el('span',candlePhases[phase][0]+' '+text);item.dataset.phase=phase;scale.append(item);
  }
  const rows=el('ul');rows.className='ritual-candle-transfers';
- panel.append(title,legend,graph,scale,rows);host.append(panel);
- const coords=node=>[32+(node.x/100)*48,302-node.at.h*48];
- const line=(a,b,stroke,width,dash='none')=>svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke,'stroke-width':width,'stroke-dasharray':dash,'stroke-linecap':'round'});
- return (nodes,flow)=>{
-  const layer=svg('g',{});
-  for(let x=0;x<=10;x++)layer.append(line([32+x*48,14],[32+x*48,302],'#75928750',1));
-  for(let y=0;y<=6;y++){
-   const py=302-y*48;
-   layer.append(line([32,py],[512,py],y?'#75928750':'#b5d0c3',1));
-   const tick=svg('text',{x:8,y:py+4,fill:'#b5d0c3','font-size':11});tick.textContent=y+'u';layer.append(tick);
+ panel.append(title,help,controls,readout,charts,scale,rows);host.append(panel);
+ const lerp=(a,b,t)=>a+(b-a)*t;
+ const line=(a,b,stroke,width,dash='none',opacity=1)=>svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke,'stroke-width':width,'stroke-dasharray':dash,'stroke-linecap':'round',opacity});
+ const caption=(x,y,text,style={})=>{const n=svg('text',{x,y,fill:'#d4e6dc','font-size':11,...style});n.textContent=text;return n;};
+ let segments=[],markers=[];
+ function probe(){
+  const path=segments.find(p=>p.from===select.value);
+  if(!path)return;
+  const t=Number(range.value)/1000,d=path.d*t,transfer=candleTransferAt(d),strength=path.strength(t);
+  const phase=path.phase(t,transfer);
+  const where=t===1?'도착점':t===0?'출발점':'측정점';
+  readout.textContent=where+' '+nf(d)+' / '+nf(path.d)+'u · '+phase+' · 감지 세기 '+nf(strength);
+  range.setAttribute('aria-valuetext',readout.textContent);
+  for(const {marker,at} of markers){
+   const [x,y]=at(path,t);marker.setAttribute('transform','translate('+x+' '+y+')');
+   marker.dataset.strength=String(strength);
+   marker.querySelector('title').textContent=readout.textContent;
+   marker.lastElementChild.setAttribute('y',y>271?-24:26);
+   marker.lastElementChild.textContent=nf(strength);
   }
-  const details=[];
-  for(const [from,to,name] of [['origin','candle','시작 초 → 중간 초'],['candle','goal','중간 초 → 집결점']]){
+ }
+ range.addEventListener('input',probe,{signal});
+ select.addEventListener('change',()=>{range.value=1000;probe();},{signal});
+ return (nodes,flow,reset)=>{
+  if(reset){range.value=1000;select.value='origin';}
+  segments=segmentLabels.map(([from,to,name])=>{
    const a=nodes.get(from),b=nodes.get(to),edge=flow.segments.get(from),input=flow.io.get(from).output.net;
    const d=Math.hypot(a.at.x-b.at.x,a.at.z-b.at.z,a.at.h-b.at.h),transfer=candleTransferAt(d);
-   const start=coords(a),end=coords(b),at=k=>[start[0]+(end[0]-start[0])*k,start[1]+(end[1]-start[1])*k];
-   const breakpoints=[hold,peakAt,cutoff].filter(x=>x<d).map(x=>x/d);
-   const positions=[0,...breakpoints,1], showing=input>0&&a.active&&b.active&&(!edge.reason||edge.reason==='울림 소실');
-   for(let i=1;i<positions.length;i++){
-    const before=positions[i-1],after=positions[i],part=candleTransferAt(d*(before+after)/2),dim=!showing||part.phase==='lost';
-    layer.append(line(at(before),at(after),dim?'#81968d':candlePhases[part.phase][1],dim?2:4,dim?'4 6':'none'));
+   const visible=input>0&&a.active&&b.active;
+   const stop=edge.reason==='프랍·장애물에 차단'?edge.at:null;
+   // The endpoint uses the delivered wave. In the open demo, all interior
+   // samples use the very same distance response as the shared evaluator.
+   const strength=t=>t===1?edge.wave.net:!visible||stop!==null&&t>=stop?0:input*candleTransferAt(t*d).ratio;
+   const phase=(t,part)=>!a.active||!b.active?'미설치':!input?'입력 없음':stop!==null&&t>=stop?'차단':candlePhases[part.phase][0];
+   return {from,to,name,a,b,edge,input,d,transfer,strength,phase,stop};
+  });
+  const reference=Math.max(1,...segments.map(p=>p.input))*peak;
+  markers=views.map(({graph,axis})=>{
+   const grid='#8aaf9e',layer=svg('g',{}),at=({a,b},t)=>[272+lerp(a.at.x,b.at.x,t)*48,
+    axis==='h'?302-lerp(a.at.h,b.at.h,t)*48:14+lerp(a.at.z,b.at.z,t)*48];
+   for(let x=0;x<=10;x++){
+    const px=32+x*48;
+    layer.append(line([px,14],[px,302],grid,1,'none',.28),caption(px,320,(x-5)+'u',{'text-anchor':'middle'}));
    }
-   const phase=showing?candlePhases[transfer.phase][0]:'미전달';
-   const transform=showing?' · '+phase+' '+nf(transfer.ratio*100)+'%':edge.reason?' · '+edge.reason:' · 입력 없음';
-   details.push(el('li',name+' · '+nf(d)+'u'+transform+' · '+nf(input)+' → '+nf(edge.wave.net)));
-  }
-  for(const [id,text] of [['origin','시작 초'],['candle','중간 초'],['goal','집결점']]){
-   const node=nodes.get(id),[x,y]=coords(node);
-   layer.append(svg('circle',{cx:x,cy:y,r:5,fill:node.active?'#ffda85':'#81968d'}));
-   const caption=svg('text',{x:x+8,y:y>55?y-10:y+18,fill:'#f0f6ef','font-size':13});caption.textContent=text;layer.append(caption);
-  }
+   for(let y=0;y<=6;y++){
+    const py=axis==='h'?302-y*48:14+y*48;
+    layer.append(line([32,py],[512,py],grid,1,'none',.28),caption(6,py+4,y+'u'));
+   }
+   for(const path of segments){
+    layer.append(line(at(path,0),at(path,1),'#81968d',2,'4 6'));
+    const cuts=[0,...[hold,peakAt,cutoff].filter(d=>d<path.d).map(d=>d/path.d),1];
+    if(path.stop>0&&path.stop<1)cuts.push(path.stop);
+    cuts.sort((a,b)=>a-b);
+    for(let i=1;i<cuts.length;i++){
+     const lo=cuts[i-1],hi=cuts[i],count=Math.max(1,Math.ceil((hi-lo)*path.d*12));
+     for(let n=0;n<count;n++){
+      const a=lerp(lo,hi,n/count),b=lerp(lo,hi,(n+1)/count),t=(a+b)/2;
+      const level=path.strength(t)/reference;
+      if(level<.005)continue;
+      const [,tone]=candlePhases[candleTransferAt(t*path.d).phase];
+      layer.append(line(at(path,a),at(path,b),tone,2+level*14,'none',.18+level*.82));
+     }
+    }
+   }
+   for(const [id,text] of [['origin','시작 초'],['candle','중간 초'],['goal','집결점']]){
+    const node=nodes.get(id),[x,y]=at({a:node,b:node},0);
+    layer.append(svg('circle',{cx:x,cy:y,r:5,fill:node.active?'#ffda85':'#81968d'}));
+    layer.append(caption(x,y>55?y-13:y+20,text,{'font-size':13,'text-anchor':'middle'}));
+   }
+   const marker=svg('g',{'class':'ritual-candle-probe-marker'});
+   marker.append(svg('title',{}),svg('circle',{r:7,fill:'#172c25',stroke:'#fff','stroke-width':2}),
+    caption(0,27,'',{'font-size':14,fill:'#fff',stroke:'#172c25','stroke-width':4,'paint-order':'stroke','text-anchor':'middle'}));
+   layer.append(marker);graph.replaceChildren(layer);
+   return {marker,at};
+  });
   const mid=flow.io.get('candle');
   const step='중간 초에 입력 '+nf(mid.input.net)+' · 최소 '+nf(mid.candle.minimum)+
    (mid.candle.detected?' · 시작 증폭 +'+nf(mid.candle.amplification)+'% → '+nf(mid.output.net):
     ' · '+(mid.active?'감지 기준 미달':'꺼짐')+' → 0');
-  graph.replaceChildren(layer);rows.replaceChildren(el('li',step),...details);
+  rows.replaceChildren(el('li',step),...segments.map(p=>el('li',p.name+' · '+nf(p.d)+'u · '+p.phase(1,p.transfer)+
+   (!p.edge.reason||p.edge.reason==='울림 소실'?' '+nf(p.transfer.ratio*100)+'%':'')+' · '+nf(p.input)+' → '+nf(p.edge.wave.net))));
+  probe();
  };
 }
 
@@ -220,7 +279,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  stage.append(legend,board,prompt,status);tuning.append(el('h5','요소 설정'),fields,effects);
  split.append(stage,tuning);host.append(el('p',game.definition.hint),split);
  const views=role==='bell'?mountRitualBellViews(host,{signal}):null;
- const candleSection=role==='candle'?mountCandleSection(host):null;
+ const candleSection=role==='candle'?mountCandleSection(host,{signal}):null;
  host.append(actions);
  // Listen within this mounted detail, not just a focused board. Physical codes
  // work under Korean (or other) keyboard layouts; editing fields keep their keys.
@@ -237,7 +296,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  function draw(force=false){
   const {flow,nodes,player,signal:sent,result}=game.read();
   views?.redraw(nodes.get('bell'),flow,nodes,result.instances.get(P).rules);
-  candleSection?.(nodes,flow);
+  candleSection?.(nodes,flow,force);
   const scene=svg('g',{});
   for(let y=1;y<=ROWS;y++)for(let x=1;x<=COLS;x++){
    const [cx,cy]=xy(x,y);scene.append(svg('rect',{x:cx-unit/2+1,y:cy-unit/2+1,width:unit-2,height:unit-2,rx:4,
