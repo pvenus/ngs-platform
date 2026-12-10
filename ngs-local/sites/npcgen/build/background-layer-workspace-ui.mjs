@@ -400,6 +400,12 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
        status.textContent=ready?'저장된 배치 · 리비전 '+result.placement.revision:'저장된 배치는 있지만 원본 이미지를 열 수 없습니다.';
       }catch{if(!childSignal.aborted)status.textContent='저장된 배치의 원본 이미지를 열 수 없습니다.';}
      };
+     const openSpatial=async editSignal=>{
+      const saved=await request(placementUrl,{signal:editSignal});
+      editSignal.throwIfAborted();
+      if(saved?.set?.id!==entry.set.id||!saved.placement)throw Error('BACKGROUND_PLACEMENT_NOT_CURRENT');
+      return openBackgroundSpatialEditor({projectId,request,submit,signal:editSignal,set:{...saved.set,placement:saved.placement},assetUrl,defaults:saved.spatialPlacement?.perspective});
+     };
      const open=action('조립 · 배치 편집',async()=>{
       open.disabled=true;
       try{
@@ -408,7 +414,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
        if(saved?.set?.id!==entry.set.id)throw Error('BACKGROUND_PLACEMENT_NOT_CURRENT');
        let current=backgroundPlacementPin({...saved.set,placement:saved.placement});
        const enqueue=submit?queue(submit,fileUpdateType):null;
-       openBackgroundPlacementDialog({set:{...saved.set,placement:saved.placement},assetUrl,signal:childSignal,
+       openBackgroundPlacementDialog({set:{...saved.set,placement:saved.placement},assetUrl,signal:childSignal,open3D:openSpatial,
         save:enqueue?async(content,modalSignal)=>{
          const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:backgroundPlacementRoot,path:saved.set.id,kind:'metadata'},expected:current,content};
          if(!validFileUpdate(payload))throw Error('BACKGROUND_PLACEMENT_INVALID');
@@ -432,10 +438,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
      const spatial=action('3D 배치 메타',async()=>{
       spatial.disabled=true;
       try{
-       const saved=await request(placementUrl,{signal:childSignal});
-       childSignal.throwIfAborted();
-       if(saved?.set?.id!==entry.set.id||!saved.placement)throw Error('BACKGROUND_PLACEMENT_NOT_CURRENT');
-       await openBackgroundSpatialEditor({projectId,request,submit,signal:childSignal,set:{...saved.set,placement:saved.placement},assetUrl});
+       await openSpatial(childSignal);
       }catch(e){if(!childSignal.aborted)status.textContent=e.message==='BACKGROUND_PLACEMENT_NOT_CURRENT'?
        '3D 메타를 열려면 먼저 조립 · 배치 편집에서 배치를 저장해 주세요.':'3D 메타를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';}
       finally{if(!childSignal.aborted)spatial.disabled=false;}

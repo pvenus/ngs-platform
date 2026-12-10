@@ -9,6 +9,14 @@ const base='cinematics/map-start';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 
+export async function readMapPresentation(project){
+ const mapPresentation=await readReplicaObject(project,base+'/map-presentation.json',512*1024);
+ if(mapPresentation!==null&&(mapPresentation.schemaVersion!==mapPresentationSchema||mapPresentation.projectId!=='binari'||
+  mapPresentation.revision<1||!mapStartExpected({revision:mapPresentation.revision,officialRequestId:mapPresentation.officialRequestId})||
+  !validMapPresentation(mapPresentation.content)))throw replicaUnavailable();
+ return mapPresentation;
+}
+
 export async function mapStartRead({query,openProject,authorize}){
  const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals'),ritual=query.get('ritual'),puzzles=query.get('puzzles'),presentation=query.get('presentation');
  if(query.get('projectId')!=='binari'||new Set(keys).size!==keys.length||
@@ -61,10 +69,7 @@ export async function mapStartRead({query,openProject,authorize}){
    !mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||!validMapPortalContent(state.content)))throw replicaUnavailable();
   return {json:{mapPortals:state}};
  }
- const mapPresentation=await readReplicaObject(project,base+'/map-presentation.json',512*1024);
- if(mapPresentation!==null&&(mapPresentation.schemaVersion!==mapPresentationSchema||mapPresentation.projectId!=='binari'||
-  mapPresentation.revision<1||!mapStartExpected({revision:mapPresentation.revision,officialRequestId:mapPresentation.officialRequestId})||
-  !validMapPresentation(mapPresentation.content)))throw replicaUnavailable();
+ const mapPresentation=await readMapPresentation(project);
  if(presentation!==null)return {json:{mapPresentation}};
  const state=await readReplicaObject(project,base+'/placement.json',512*1024);
  if(state===null){

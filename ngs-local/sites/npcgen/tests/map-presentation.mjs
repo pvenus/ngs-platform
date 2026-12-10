@@ -42,3 +42,20 @@ test('new document pins the original placement and does not copy 2D masking rule
  for(const key of ['hillZones','actorPerspective','collisionOverrides'])assert.equal(key in spatial,false);
  assert.deepEqual(backgroundSpatialPlacement(plan).obstacles,[]);
 });
+
+test('placement metadata splits authoring fields and uses the exact saved 3D settings',async()=>{
+ const {splitBackgroundPlacementMetadata}=await import('../build/background-placement-metadata.mjs');
+ const prop={id:'scene-props',sourceBundleId:id,sha256:'b'.repeat(64),x:50,y:200,scale:140,visible:true,heightBand:{start:15,end:60}};
+ const source={bundleId:id,revision:16,officialRequestId:oid,content:{canvas,assets:[prop],
+  collisionOverrides:{clearances:[],extra:[]},hillZones:{left:[],right:[]}}};
+ const split=splitBackgroundPlacementMetadata(source,{bundleId:id,revision:16,officialRequestId:oid,canvas,layers:[{id:prop.id,depth:{}}]},state);
+ assert.equal(split.common.assets[0].scale,140);
+ assert.equal('heightBand' in split.common.assets[0],false);
+ assert.deepEqual(split.planar.assets,[{id:prop.id,heightBand:prop.heightBand}]);
+ assert.equal('x' in split.planar.assets[0],false);
+ assert.deepEqual(split.spatial.perspective,{strength:.82,depthUnits:27});
+ assert.deepEqual(split.spatial.obstacles,map.obstacles);
+ assert.equal(split.spatial.settingsOfficialRequestId,oid);
+ assert.equal('collisionOverrides' in split.spatial,false);
+ assert.equal(source.content.assets[0].heightBand.start,15);
+});

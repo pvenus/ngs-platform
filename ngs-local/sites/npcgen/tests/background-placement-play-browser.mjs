@@ -29,7 +29,8 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
  const field=s=>[...document.querySelectorAll('label')].find(x=>x.textContent.trim()===s)?.querySelector('input');
  const check=(x,m)=>{if(!x)throw Error(m);};
  try{
-  openBackgroundPlacementDialog({set,assetUrl:sha=>sha===files[3].sha256?denseImage:image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
+  let opened3D=0;
+  openBackgroundPlacementDialog({set,open3D:async()=>{opened3D++;},assetUrl:sha=>sha===files[3].sha256?denseImage:image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
   for(let n=0;n<100&&!pick('집·언덕 등 주요 프랍');n++)await new Promise(r=>setTimeout(r,10));
   check(document.querySelectorAll('.background-placement-layer-list li img').length===6,'preview list missing');
   check(pick('닫기').closest('header')&&pick('배치 메타 저장').closest('header'),'header icons are missing');
@@ -44,6 +45,10 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   field('중심 X').value='0';field('중심 X').dispatchEvent(new Event('change',{bubbles:true}));
   check(field('중심 X').value==='0'&&field('중심 Y').value==='-360','zero X did not center the layer');
 
+  check(field('이 프랍에만 적용').closest('[hidden]')&&pick('플레이 테스트').hidden,'2D settings leaked into common step');
+  check(pick('2. 3D 설정').disabled,'spatial editor opened against an unsaved base');
+  pick('2. 2D 설정').click();
+  check(field('중심 X').closest('[hidden]')&&!field('이 프랍에만 적용').closest('[hidden]'),'step did not separate placement from 2D settings');
   check(!field('이 프랍에만 적용').checked,'a prop was enabled by default');
   check(field('시작 높이').value==='0'&&field('끝 높이').value==='160','wrong default heights');
   field('이 프랍에만 적용').click();
@@ -115,11 +120,14 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   pick('배치 메타 저장').click();
   await new Promise(r=>setTimeout(r,0));
   check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===160&&writes[0].assets[3].heightBand?.angle===35&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
-  check(writes[0].assets[3].x===1232&&writes[0].assets[3].y===260&&writes[0].assets[3].scale===150,
+  check(writes[0].assets[3].x===1184&&writes[0].assets[3].y===240&&writes[0].assets[3].scale===150,
     'centered transform not saved');
   check(writes[0].collisionOverrides.extra.length===1&&writes[0].collisionOverrides.extra[0].angle===35&&writes[0].collisionOverrides.extra[0].width===330&&writes[0].collisionOverrides.clearances.length===1,'map collision did not save');
   check(writes[0].actorPerspective.end.height===700&&writes[0].actorPerspective.end.scale===50,'guide inputs not in save');
   check(writes[0].hillZones.left.length===1&&writes[0].hillZones.right.length===1,'hill edit was not saved');
+  check(!pick('2. 3D 설정').disabled,'3D step stayed locked after save');
+  pick('2. 3D 설정').click();await Promise.resolve();
+  check(opened3D===1,'3D step did not open its own editor');
   owners.abort();out.textContent='PASS';
  }catch(e){out.textContent=e.message;}
  </script>`;

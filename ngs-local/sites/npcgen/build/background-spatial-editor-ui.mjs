@@ -10,11 +10,12 @@ const readPath=projectId=>mapStartPath+'?'+new URLSearchParams({projectId});
 const pick=(head,id)=>head?.content.maps.find(map=>map.bundleId===id)??null;
 const initial=bundleId=>({bundleId,strength:.8,depthUnits:0,obstacles:[]});
 
-export async function openBackgroundSpatialEditor({projectId,request,submit,signal,set,assetUrl,drawPreview=drawSavedBackgroundPlacement}){
+export async function openBackgroundSpatialEditor({projectId,request,submit,signal,set,assetUrl,defaults,drawPreview=drawSavedBackgroundPlacement}){
  const bundleId=set.id, path=readPath(projectId);
  const first=await request(path,{signal});signal.throwIfAborted();
  const controller=new AbortController(),local=AbortSignal.any([signal,controller.signal]);
- let basemap=pick(first.mapPresentation,bundleId), draft=structuredClone(basemap??initial(bundleId));
+ const unconfigured={...initial(bundleId),...(defaults?{strength:Math.round(defaults.strength*100)/100,depthUnits:defaults.depthUnits}:null)};
+ let basemap=pick(first.mapPresentation,bundleId), draft=structuredClone(basemap??unconfigured);
  let busy=false,pending=null,timer=null,key=null;
  const registered=first.startMap?.content.layers.some(map=>map.bundleId===bundleId)===true;
  const dialog=el('dialog',null,'prop-workspace-dialog'),status=el('p',null,'meta');
@@ -54,7 +55,7 @@ export async function openBackgroundSpatialEditor({projectId,request,submit,sign
  }
  function updateButtons(){
   check.hidden=!pending;
-  save.disabled=!registered||!submit||busy||Boolean(pending)||!valid()||mapCanonical(draft)===mapCanonical(basemap??initial(bundleId));
+  save.disabled=!registered||!submit||busy||Boolean(pending)||!valid()||mapCanonical(draft)===mapCanonical(basemap??unconfigured);
  }
  function drawObstacles(){
   overlay.replaceChildren(...draft.obstacles.map(o=>{

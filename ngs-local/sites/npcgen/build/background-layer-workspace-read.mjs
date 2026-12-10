@@ -1,4 +1,5 @@
-import {backgroundSpatialPlacement} from "./background-spatial-placement.mjs";
+import {splitBackgroundPlacementMetadata} from './background-placement-metadata.mjs';
+import {readMapPresentation} from './map-start-read.mjs';
 import {backgroundPlacementRenderPlan,validBackgroundPlacementHead,validBackgroundPlacementTexture,isBackgroundPlacementProp,backgroundPropMaxWidth,backgroundPropMaxHeight,backgroundPlacementPngLimit,backgroundPropTexturePngLimit} from './background-layer-placement-contract.mjs';
 import {backgroundPublishedSplitSpec,groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
@@ -133,7 +134,9 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   if(placement&&!validBackgroundPlacementHead(placement,set))throw replicaUnavailable();
   if(placement&&placement.source.sha256!==catalog.entries[set.id].sha256)throw replicaUnavailable();
   const plan=placement&&backgroundPlacementRenderPlan(set,placement);
-  return {json:{set,placement,spatialPlacement:plan?backgroundSpatialPlacement(plan):null}};
+  const placementMeta=plan?splitBackgroundPlacementMetadata(placement,plan,await readMapPresentation(p)):null;
+  const {schemaVersion,settingsRevision,settingsOfficialRequestId,...spatialPlacement}=placementMeta?.spatial??{};
+  return {json:{set,placement,placementMeta,spatialPlacement:placementMeta?spatialPlacement:null}};
  }
  const caps=await capabilities();
  return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.visionEnabled===true?{visionEnabled:true}:{}),...(caps?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(caps?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(caps?.replaceEnabled===true?{replaceEnabled:true}:{}),...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};

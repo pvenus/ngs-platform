@@ -1108,3 +1108,6 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .ritual-candle-probe input,.ritual-candle-probe select{width:100%;margin:0}
 .ritual-candle-probe-readout{display:block;margin:.65rem 0;font-weight:650;font-variant-numeric:tabular-nums}
 @media(max-width:640px){.ritual-candle-views,.ritual-candle-probe{grid-template-columns:1fr}.ritual-candle-probe{gap:.45rem}}
+
+/* Layout styles must not override native hidden state in the staged editor. */
+.background-placement-dialog [hidden]{display:none!important}
