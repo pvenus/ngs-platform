@@ -502,7 +502,12 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
    const io=result.io.get(n.id);
    if(io&&n.kind!=='goal')controls.append(el('p','프랍 입력 '+nf(io.input.net)+' → 프랍 출력 '+nf(io.output.net)+(n.kind==='bell'?' · 방해 보정 '+nf(io.modifier*100)+'%':'')));
    const edge=result.segments.get(n.id);
-   if(edge)controls.append(el('p',edge.reason??('길이 '+nf(edge.range)+'u · 감쇠 '+nf(100*(1-edge.pass))+'% · 순수합 '+nf(edge.wave.raw)+' · 중첩 '+nf(edge.wave.delta)+' · 도달 '+nf(edge.wave.net))));
+   if(edge){
+    const transfer=edge.transfer,phases={hold:'유지',boost:'증폭',fade:'감소',lost:'소실'};
+    controls.append(el('p','거리 '+nf(edge.range)+'u · '+(edge.reason??(transfer?
+     phases[transfer.phase]+' · 초 전달 '+nf(100*edge.pass)+'%':'감쇠 '+nf(100*(1-edge.pass))+'%'))+
+     ' · 순수합 '+nf(edge.wave.raw)+' · 중첩 '+nf(edge.wave.delta)+' · 도달 '+nf(edge.wave.net)));
+   }
   }
   for(const [id,g] of result.goals)controls.append(el('p',id+': '+nf(g.wave.net)+' / '+g.required+' 이상 · 감쇠 후 '+nf(g.wave.raw)+' · 중첩 '+nf(g.wave.delta)+(g.ready?' · 완료':'')));
   const files=block(styles.bar);

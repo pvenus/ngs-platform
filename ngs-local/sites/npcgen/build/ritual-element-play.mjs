@@ -1,6 +1,6 @@
 import {mountRitualBellViews} from './ritual-bell-views.mjs';
 import {puzzleDesigns} from './puzzle-production-contract.mjs';
-import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,ritualUnitPixels,setRitualPieceInput} from './ritual-grid.mjs';
+import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,ritualUnitPixels,setRitualPieceInput,candleDistanceProfile,candleTransferAt} from './ritual-grid.mjs';
 import {ritualExternalType} from './ritual-assembly-contract.mjs';
 
 const MAP='background.layers.'+'a'.repeat(64),rid=c=>'request.official.'+c.repeat(64);
@@ -8,7 +8,7 @@ const COLS=9,ROWS=5,AX=1000/(COLS+1),AY=1000/(ROWS+1);
 const P='ritual-resonance';
 const stages=Object.freeze({
  bell:{hint:'등대처럼 퍼지는 방울의 울림을 집결점으로 향하게 돌리세요. 각도 하나로 좌우와 위아래가 함께 바뀌어요.',station:'bell',action:'방울 방향 90° 돌리기'},
- candle:{hint:'꺼진 초 때문에 소리가 끊겼어요. 초를 밝혀 길을 이으세요.',station:'candle',action:'초 켜기 / 끄기'},
+ candle:{hint:'시작 초에서 들어온 울림을 중간 초로 이어보세요. 초 사이의 거리와 높이에 따라 도달량이 달라져요.',station:'candle',action:'중간 초 켜기 / 끄기'},
  relay:{hint:'울림이 너무 약해요. 변환기를 조작해 집결점에 필요한 세기를 만드세요.',station:'relay',action:'울림 증폭 한 단계 올리기'},
  blocker:{hint:'방해가 방울을 누르고 있어요. 신호점을 조작해 방해를 해제하세요.',station:'signal',action:'해제 신호 전환'},
  goal:{hint:'집결점은 방울과 별개의 목표 프랍이에요. 방울 하나로 부족한 울림을 두 번째 방울로 채우세요.',station:'extra',action:'두 번째 방울 설치 / 회수'},
@@ -17,7 +17,8 @@ const stages=Object.freeze({
 const height=['h','높이',0,6,.25], enabled=['active','활성',false,true];
 const settings=Object.freeze({
  bell:{id:'bell',fields:[enabled,['heading','울리는 방향 (°)',0,360,1],['spread','퍼지는 각도 (°)',[60,120,180,240,300,360]],height,['strength','기본 세기',0,1000,1],['range','기본 사거리',.25,100,.25]]},
- candle:{id:'candle',fields:[enabled,['column','가로 위치 (칸)',3,7,1],height]},
+ candle:{id:'candle',fields:[['source','시작 초 입력 세기',0,1000,1],['sourceHeight','시작 초 높이',0,6,.25],
+  enabled,['column','중간 초 가로 위치 (칸)',3,7,1],['h','중간 초 높이',0,6,.25],['goalHeight','집결점 높이',0,6,.25]]},
  relay:{id:'relay',fields:[enabled,['minInput','작동에 필요한 최소 울림',0,10000,1],['gain','출력 배율',0,8,.05],['phase','위상 변화 (°)',-180,180,1],height]},
  blocker:{id:'blocker',fields:[['transmission','방해 중 통과율 (%)',0,100,1],['signal','해제 신호',false,true]]},
  goal:{id:'goal',fields:[['required','완료 기준',0,10000,1],height,['extraActive','두 번째 방울',false,true]]},
@@ -40,12 +41,13 @@ export function createRitualElementPlaytest(role){
  };
  const link=(from,to)=>placement.links.push({from,to});
  const bell={heading:0,spread:120,strength:175,range:10};
- put('bell','bell','방울',2,role==='goal'?2:3,{...bell,...(role==='bell'?{heading:180,spread:60}:{}),...(role==='relay'?{strength:72}:{}),...(role==='goal'?{heading:0,spread:360,strength:92}:{})});
+ if(role==='candle')put('origin','candle','시작 초',2,3);
+ else put('bell','bell','방울',2,role==='goal'?2:3,{...bell,...(role==='bell'?{heading:180,spread:60}:{}),...(role==='relay'?{strength:72}:{}),...(role==='goal'?{heading:0,spread:360,strength:92}:{})});
  put('goal','goal',role==='bell'?'목표 프랍':'집결점',8,3,{required:100});
  if(role==='candle'||role==='relay'){
   const isRelay=role==='relay';
-  put(role,role,isRelay?'변환기':'초',5,3,isRelay?{minInput:0,gain:1,phase:0}:{active:false});
-  link('bell',role);link(role,'goal');
+  put(role,role,isRelay?'변환기':'중간 초',5,3,isRelay?{minInput:0,gain:1,phase:0}:{active:false});
+  link(isRelay?'bell':'origin',role);link(role,'goal');
  }else link('bell','goal');
  if(role==='goal'){
   put('extra','bell','두 번째 방울',2,4,{...bell,spread:360,strength:92,active:false});
@@ -62,12 +64,13 @@ export function createRitualElementPlaytest(role){
   assembly.effects.push({sources:[{puzzle:'signal-test',goal:null}],mode:'all',targetPuzzle:P,target:'blocker',active:false});
  }
  const inputs=new Map();
+ let source=130;
  // assembleRitualDraft clones placement; play the copy that the evaluator reads.
  const live=assembly.puzzles[0].placement;
  const stateOf=id=>live.pieces.find(row=>row.id===id);
  let player={x:4,y:4};
  function read(){
-  const result=composeRitualAssembly(assembly,context,inputs);
+  const result=composeRitualAssembly(assembly,context,inputs,role==='candle'?{previewSeeds:new Map([[P,new Map([['origin',source]])]])}:undefined);
   return {result,flow:result.results.get(P),nodes:result.instances.get(P).nodes,player:{...player},signal:inputs.get('test-signal')===true};
  }
  const target=stations.get(definition.station),config=settings[role];
@@ -75,14 +78,16 @@ export function createRitualElementPlaytest(role){
   const node=stateOf(config.id);
   return config.fields.map(([key,label,min,max,step])=>({key,label,min,max,step,value:
    key==='signal'?inputs.get('test-signal')===true:key==='column'?stations.get(config.id).x:key==='extraActive'?stateOf('extra').active:
-   key==='transmission'?node.transmission*100:node[key]}));
+   key==='transmission'?node.transmission*100:key==='source'?source:key==='sourceHeight'?stateOf('origin').h:key==='goalHeight'?stateOf('goal').h:node[key]}));
  }
  function configure(key,value){
   const field=variables().find(row=>row.key===key);
   if(!field)return false;
   if(typeof field.min==='boolean'?typeof value!=='boolean':Array.isArray(field.min)?!field.min.includes(value):
       !Number.isFinite(value)||value<field.min||value>field.max)return false;
-  if(key==='signal')inputs.set('test-signal',value);
+  if(key==='source')source=value;
+  else if(key==='sourceHeight'||key==='goalHeight')setRitualPieceInput(live,key==='sourceHeight'?'origin':'goal','h',value);
+  else if(key==='signal')inputs.set('test-signal',value);
   else if(key==='extraActive')setRitualPieceInput(live,'extra','active',value);
   else if(key==='column'){
    if(!Number.isInteger(value))return false;
@@ -120,6 +125,56 @@ const directions={arrowleft:[-1,0],keya:[-1,0],a:[-1,0],arrowright:[1,0],keyd:[1
  arrowup:[0,-1],keyw:[0,-1],w:[0,-1],arrowdown:[0,1],keys:[0,1],s:[0,1]};
 const typing='input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
 const nf=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:1});
+
+const candlePhases={hold:['유지','#93edd0'],boost:['증폭','#f4ca71'],fade:['감소','#f4a176'],lost:['소실','#81968d']};
+function mountCandleSection(host){
+ const panel=el('section');panel.className='ritual-bell-views ritual-candle-view';
+ const title=el('h5','직선 울림 · 높이 단면');
+ const graph=svg('svg',{viewBox:'0 0 554 323',width:'100%',role:'img','aria-label':'시작 초에서 중간 초와 집결점으로 전달되는 높이 단면'});
+ graph.classList.add('ritual-candle-graph');
+ const legend=el('p','시작 초는 시험용 입력만 받아요. 정식 조립에서 초는 외부 입력 없이는 울리지 않아요.');
+ legend.className='meta';
+ const scale=el('p');scale.className='ritual-candle-scale';
+ const {hold,peakAt,cutoff,peak}=candleDistanceProfile;
+ for(const [phase,text] of Object.entries({hold:'0~'+hold+'u · 100%',boost:hold+'~'+peakAt+'u · '+Math.round(peak*100)+'%까지 증가',
+  fade:peakAt+'~'+cutoff+'u · 점차 감소',lost:cutoff+'u부터 · 0%'})){
+  const item=el('span',candlePhases[phase][0]+' '+text);item.dataset.phase=phase;scale.append(item);
+ }
+ const rows=el('ul');rows.className='ritual-candle-transfers';
+ panel.append(title,legend,graph,scale,rows);host.append(panel);
+ const coords=node=>[32+(node.x/100)*48,302-node.at.h*48];
+ const line=(a,b,stroke,width,dash='none')=>svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke,'stroke-width':width,'stroke-dasharray':dash,'stroke-linecap':'round'});
+ return (nodes,flow)=>{
+  const layer=svg('g',{});
+  for(let x=0;x<=10;x++)layer.append(line([32+x*48,14],[32+x*48,302],'#75928750',1));
+  for(let y=0;y<=6;y++){
+   const py=302-y*48;
+   layer.append(line([32,py],[512,py],y?'#75928750':'#b5d0c3',1));
+   const tick=svg('text',{x:8,y:py+4,fill:'#b5d0c3','font-size':11});tick.textContent=y+'u';layer.append(tick);
+  }
+  const details=[];
+  for(const [from,to,name] of [['origin','candle','시작 초 → 중간 초'],['candle','goal','중간 초 → 집결점']]){
+   const a=nodes.get(from),b=nodes.get(to),edge=flow.segments.get(from),input=flow.io.get(from).output.net;
+   const d=Math.hypot(a.at.x-b.at.x,a.at.z-b.at.z,a.at.h-b.at.h),transfer=candleTransferAt(d);
+   const start=coords(a),end=coords(b),at=k=>[start[0]+(end[0]-start[0])*k,start[1]+(end[1]-start[1])*k];
+   const breakpoints=[hold,peakAt,cutoff].filter(x=>x<d).map(x=>x/d);
+   const positions=[0,...breakpoints,1], showing=input>0&&a.active&&b.active&&(!edge.reason||edge.reason==='울림 소실');
+   for(let i=1;i<positions.length;i++){
+    const before=positions[i-1],after=positions[i],part=candleTransferAt(d*(before+after)/2),dim=!showing||part.phase==='lost';
+    layer.append(line(at(before),at(after),dim?'#81968d':candlePhases[part.phase][1],dim?2:4,dim?'4 6':'none'));
+   }
+   const phase=showing?candlePhases[transfer.phase][0]:'미전달';
+   const transform=showing?' · '+phase+' '+nf(transfer.ratio*100)+'%':edge.reason?' · '+edge.reason:' · 입력 없음';
+   details.push(el('li',name+' · '+nf(d)+'u'+transform+' · '+nf(input)+' → '+nf(edge.wave.net)));
+  }
+  for(const [id,text] of [['origin','시작 초'],['candle','중간 초'],['goal','집결점']]){
+   const node=nodes.get(id),[x,y]=coords(node);
+   layer.append(svg('circle',{cx:x,cy:y,r:5,fill:node.active?'#ffda85':'#81968d'}));
+   const caption=svg('text',{x:x+8,y:y>55?y-10:y+18,fill:'#f0f6ef','font-size':13});caption.textContent=text;layer.append(caption);
+  }
+  graph.replaceChildren(layer);rows.replaceChildren(...details);
+ };
+}
 
 export function mountRitualElementPlaytest(host,{role,signal}){
  if(signal?.aborted)return;
@@ -159,6 +214,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  stage.append(legend,board,prompt,status);tuning.append(el('h5','요소 설정'),fields,effects);
  split.append(stage,tuning);host.append(el('p',game.definition.hint),split);
  const views=role==='bell'?mountRitualBellViews(host,{signal}):null;
+ const candleSection=role==='candle'?mountCandleSection(host):null;
  host.append(actions);
  // Listen within this mounted detail, not just a focused board. Physical codes
  // work under Korean (or other) keyboard layouts; editing fields keep their keys.
@@ -175,6 +231,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  function draw(force=false){
   const {flow,nodes,player,signal:sent,result}=game.read();
   views?.redraw(nodes.get('bell'),flow,nodes,result.instances.get(P).rules);
+  candleSection?.(nodes,flow);
   const scene=svg('g',{});
   for(let y=1;y<=ROWS;y++)for(let x=1;x<=COLS;x++){
    const [cx,cy]=xy(x,y);scene.append(svg('rect',{x:cx-unit/2+1,y:cy-unit/2+1,width:unit-2,height:unit-2,rx:4,

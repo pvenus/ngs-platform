@@ -31,3 +31,29 @@ for(const {role,title} of puzzleDesigns)test(title+' can be played to completion
  assert.equal(play.read().result.ready,false);
  assert.equal(createRitualElementPlaytest(role).read().result.ready,false);
 });
+
+test('the candle test uses a seeded start candle, no bell, and fades in real 3D distance',()=>{
+ const play=createRitualElementPlaytest('candle');
+ assert.equal([...play.stations.values()].some(p=>p.kind==='bell'),false);
+ play.configure('active',true);
+ play.configure('column',4);
+ let flow=play.read().flow;
+ assert.equal(flow.segments.get('origin').transfer.phase,'hold');
+ assert.ok(Math.abs(flow.segments.get('origin').wave.net-130)<1e-9);
+ assert.equal(flow.segments.get('candle').transfer.phase,'boost');
+ assert.ok(Math.abs(flow.segments.get('candle').wave.net-156)<1e-9);
+ play.configure('column',6);
+ play.configure('h',4);
+ flow=play.read().flow;
+ assert.equal(flow.segments.get('origin').transfer.phase,'fade');
+ assert.ok(flow.segments.get('origin').wave.net<130);
+ play.configure('column',7);
+ play.configure('h',6);
+ flow=play.read().flow;
+ assert.equal(flow.segments.get('origin').transfer.phase,'lost');
+ assert.equal(flow.segments.get('candle').wave.net,0);
+ play.configure('column',4);
+ play.configure('h',1);
+ play.configure('source',0);
+ assert.equal(play.read().flow.segments.get('candle').wave.net,0);
+});

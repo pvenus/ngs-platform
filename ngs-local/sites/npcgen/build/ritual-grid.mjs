@@ -200,7 +200,15 @@ function directionOK(a,b,d){
  const forward=(b.x-a.at.x)*Math.cos(heading)+(b.z-a.at.z)*Math.sin(heading);
  return forward/d>=Math.cos(rad(a.spread/2))-1e-9;
 }
-export function ritualEffects(input){
+export const candleDistanceProfile=Object.freeze({hold:2,peakAt:4,cutoff:7,peak:1.2});
+export function candleTransferAt(distance){
+ const {hold,peakAt,cutoff,peak}=candleDistanceProfile;
+ if(!Number.isFinite(distance)||distance>=cutoff)return {phase:'lost',ratio:0};
+ if(distance<=hold)return {phase:'hold',ratio:1};
+ if(distance<=peakAt)return {phase:'boost',ratio:between(1,peak,(distance-hold)/(peakAt-hold))};
+ return {phase:'fade',ratio:between(peak,0,(distance-peakAt)/(cutoff-peakAt))};
+}
+export function ritualEffects(input,previewSeed=null){
  const {nodes,links,grids,rules,modifiers,linkedBlockers}=input;
  const blockers=[...nodes.values()].filter(n=>n.kind==='blocker'&&n.active&&!linkedBlockers.has(n.id));
  const hits=(n,map,p)=>n.map===map&&p.h>=n.bottom&&p.h<=n.h&&n2(p.x-n.at.x,p.z-n.at.z)<=n.radius;
@@ -228,7 +236,10 @@ export function ritualEffects(input){
    if(a.kind==='bell'&&!directionOK(a,b.at,d))edge=reason(d>reach(a.spread,a.range)?'사거리 밖':'방향 밖');
    else {
     const hit=intersect(a.map,a.at,b.at);
-    edge=hit.at>=0?reason('프랍·장애물에 차단',hit.at):{range:d,pass:loss(rules,d)*hit.factor,wave:unitMix()};
+    const transfer=a.kind==='candle'?candleTransferAt(d):null;
+    edge=hit.at>=0?reason('프랍·장애물에 차단',hit.at):transfer?.ratio===0?reason('울림 소실'):
+     {range:d,pass:(transfer?transfer.ratio:loss(rules,d))*hit.factor,wave:unitMix()};
+    if(transfer)edge.transfer=transfer;
    }
    edge.range=d;
   }
@@ -238,6 +249,10 @@ export function ritualEffects(input){
  const bells=[...nodes.values()].filter(n=>n.kind==='bell'&&n.active);
  const io=new Map(), incoming=new Map(), degrees=new Map();
  for(const id of nodes.keys()){incoming.set(id,[]);degrees.set(id,0);}
+ if(previewSeed)for(const [id,amount] of previewSeed){
+  if(nodes.get(id)?.kind!=='candle'||!finite(amount,0,1000)||!incoming.has(id))throw Error('시험용 시작 초 입력이 올바르지 않아요.');
+  if(amount>0)incoming.get(id).push({source:id,power:amount,phase:0});
+ }
  for(const to of links.values())degrees.set(to,degrees.get(to)+1);
  const order=[...nodes.keys()].filter(id=>degrees.get(id)===0);
  const measure=packets=>{
@@ -287,7 +302,7 @@ export function ritualEffects(input){
 
 // Evaluate composed puzzle instances in dependency order. Effects are derived
 // from current results, so rolling back a prerequisite also restores its target.
-export function composeRitualAssembly(assembly,context,externalResults=new Map()){
+export function composeRitualAssembly(assembly,context,externalResults=new Map(),{previewSeeds}={}){
  if(!keys(assembly,['type','mapStart','portals','puzzles','effects',...(assembly?.production?['production']:[])])||assembly.type!==ritualAssemblyType||assembly.production&&(!validPuzzleProduction(assembly.production)||!recipeGraphicsMatch(assembly))||
   !samePin(assembly.mapStart,pin(context.start))||!samePin(assembly.portals,pin(context.portals))||
   !Array.isArray(assembly.puzzles)||!assembly.puzzles.length||!Array.isArray(assembly.effects))
@@ -332,7 +347,7 @@ export function composeRitualAssembly(assembly,context,externalResults=new Map()
    if(on)p.nodes.get(e.target).active=e.active;
    applied.push({rule:e,applied:on,passed});
   }
-  results.set(id,p.runtimeId?{ready:externalResults.get(p.runtimeId)===true,goals:new Map()}:ritualEffects(p));
+  results.set(id,p.runtimeId?{ready:externalResults.get(p.runtimeId)===true,goals:new Map()}:ritualEffects(p,previewSeeds?.get(id)));
   for(const to of edges.get(id)){
    const remaining=counts.get(to)-1;counts.set(to,remaining);if(remaining===0)queue.push(to);
   }
