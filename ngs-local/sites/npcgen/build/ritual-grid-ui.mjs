@@ -83,7 +83,7 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
  const body=el('div');
  root.append(el('h3','울림 퍼즐 배치'),status,body);detail.replaceChildren(root);
  const say=t=>{status.textContent=t;};
- let start,portals,head,headChecked=false,meta,state,grids,compiled,result,packageState,composed,currentPuzzle,selected=null,mode=null,focus=null,showField=true,slice=1;
+ let start,portals,head,headChecked=false,meta,state,grids,compiled,result,packageState,composed,currentPuzzle,selected=null,mode=null,focus=null,showField=true,showBlueprint=false,slice=1;
  try{
   const path='/api/map-start?';
   [{startMap:start},{mapPortals:portals}]=await Promise.all([

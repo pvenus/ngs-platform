@@ -1261,7 +1261,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 34107,
-      "sha256": "1d6b3faf3109ccd1dd2ae7ce66a6701b21e93692bb205795226b4a3fb52e1a84"
+      "sha256": "3168dafaa2a192a1ca3636000e20aee3b4dd306e92edb53aa452cbd42e811421"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1840,8 +1840,8 @@
       "sha256": "a6eba4b779d784c8ea7621ae48aa712f58bfdf35c49eb95970f5f65c5e2447a8"
     },
     "ngs-local/sites/npcgen/build/ritual-grid-ui.mjs": {
-      "bytes": 32811,
-      "sha256": "2a77b29e13c8c4e81aa0d3b97bb0abc0d0295352cf667e18c718aaf92e6600c1"
+      "bytes": 32831,
+      "sha256": "7c9cdcf4dae66f516f2b510a85f82505d6939359d2b61a76c90b18c342b29901"
     },
     "ngs-local/sites/npcgen/build/ritual-grid.mjs": {
       "bytes": 17777,
