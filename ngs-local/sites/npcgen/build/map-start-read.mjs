@@ -1,3 +1,5 @@
+import {puzzleRecipeSchema,validPuzzleRecipes} from './puzzle-production-contract.mjs';
+import {ritualAssemblySchema,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {mapStartPath,mapStartSchema,mapStartExpected,validMapStartContent,mapPortalSchema,validMapPortalContent} from './map-start-contract.mjs';
 import {projectMapLayerSnapshot} from './map-layer-source.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
@@ -8,12 +10,51 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 
 export async function mapStartRead({query,openProject,authorize}){
- const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals');
+ const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals'),ritual=query.get('ritual'),puzzles=query.get('puzzles');
  if(query.get('projectId')!=='binari'||new Set(keys).size!==keys.length||
-  keys.some(k=>!['projectId','image','portals'].includes(k))||asset!==null&&!sha(asset)||portals!==null&&(portals!=='1'||asset!==null))throw fail(400,'MAP_START_QUERY_INVALID');
+  keys.some(k=>!['projectId','image','portals','ritual','puzzles'].includes(k))||asset!==null&&!sha(asset)||portals!==null&&(portals!=='1'||asset!==null)||ritual!==null&&(ritual!=='1'||portals!==null)||puzzles!==null&&(puzzles!=='1'||ritual!==null||portals!==null||asset!==null))throw fail(400,'MAP_START_QUERY_INVALID');
  await authorize('binari');
  const project=await openProject('binari');
  if(!project)throw replicaUnavailable();
+ if(puzzles!==null){
+  const state=await readReplicaObject(project,base+'/puzzle-recipes.json',64*1024);
+  if(state!==null&&(state.schemaVersion!==puzzleRecipeSchema||state.projectId!=='binari'||
+   state.revision<1||!mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||
+   !validPuzzleRecipes(state.content)))throw replicaUnavailable();
+  return {json:{puzzleRecipes:state}};
+ }
+ if(ritual!==null){
+  const state=await readReplicaObject(project,base+'/ritual-assembly.json',512*1024);
+  if(state===null){
+   if(asset!==null)throw fail(404,'RITUAL_ASSEMBLY_IMAGE_NOT_FOUND');
+   return {json:{ritualAssembly:null}};
+  }
+  if(state.schemaVersion!==ritualAssemblySchema||state.projectId!=='binari'||state.revision===0||
+   !state.route?.start||!state.route.portals||
+   !mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||
+   !validRitualAssembly(state.content,state.route.start,state.route.portals))throw replicaUnavailable();
+  const pins=new Map(),images=new Map();
+  for(const puzzle of state.content.puzzles)for(const pin of puzzle.placement?.maps??[]){
+   const previous=pins.get(pin.bundleId);
+   if(previous&&previous.placementOfficialRequestId!==pin.placementOfficialRequestId)throw replicaUnavailable();
+   pins.set(pin.bundleId,pin);
+  }
+  if(!state.snapshots||Object.keys(state.snapshots).length!==pins.size)throw replicaUnavailable();
+  for(const [id,pin] of pins){
+   const source=projectMapLayerSnapshot(state.snapshots[id],pin);
+   if(!source)throw replicaUnavailable();
+   for(const row of source.plan.layers){
+    if(images.has(row.sha256)&&images.get(row.sha256)!==row.bytes)throw replicaUnavailable();
+    images.set(row.sha256,row.bytes);
+   }
+  }
+  if(asset===null)return {json:{ritualAssembly:state}};
+  const size=images.get(asset);
+  if(!size)throw fail(404,'RITUAL_ASSEMBLY_IMAGE_NOT_FOUND');
+  const bytes=await project.readBytes(base+'/images/'+asset+'.png',size);
+  if(!(bytes instanceof Uint8Array)||bytes.length!==size||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
+  return {mime:'image/png',bytes};
+ }
  if(portals!==null){
   const state=await readReplicaObject(project,base+'/portals.json',64*1024);
   if(state!==null&&(state.schemaVersion!==mapPortalSchema||state.projectId!=='binari'||state.revision===0||

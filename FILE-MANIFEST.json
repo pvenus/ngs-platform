@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 453,
+  "fileCountIncludingManifest": 465,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1260,8 +1260,8 @@
       "sha256": "c844286625b11d5a655f9dd7de979aeddb1c4269338263e859280d050fbfafb9"
     },
     "ngs-local/source-manifest.json": {
-      "bytes": 33056,
-      "sha256": "afe61f48e6054d0c3367fca8738ed50e5a0268419263c4b83998d23cb75b5eb0"
+      "bytes": 34107,
+      "sha256": "1d6b3faf3109ccd1dd2ae7ce66a6701b21e93692bb205795226b4a3fb52e1a84"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1492,16 +1492,16 @@
       "sha256": "ce2662759e3b07195a963a86979e048cb82a2ada2e9a5ee12beb2160f74221db"
     },
     "ngs-local/sites/npcgen/build/local-project-page.js": {
-      "bytes": 65142,
-      "sha256": "e578ca67971c559f432c8393d143e1e19a9f6d25f0194c4a1141686c491d6173"
+      "bytes": 65998,
+      "sha256": "7cd217d02b871d7eab46f34de165c1151d157212acf1be309aebd843bcd092ad"
     },
     "ngs-local/sites/npcgen/build/prop-folder-delete-contract.mjs": {
       "bytes": 17723,
       "sha256": "99d69c421e98c80ec4945b5ec91a02d06928902081f70b2b2ee889c5c632d7a1"
     },
     "ngs-local/sites/npcgen/build/workspace-map-assembly-admission.mjs": {
-      "bytes": 4454,
-      "sha256": "941aba85d6358614923d56b2294fbb944fe5dbba98b61f0ba614da727732bc83"
+      "bytes": 10549,
+      "sha256": "15da58cb0a6b4153fe680fe80b545c349f763afe9be9c3937a5ef634bf618d94"
     },
     "ngs-local/sites/npcgen/tests/space-project-catalog-browser.mjs": {
       "bytes": 30854,
@@ -1588,8 +1588,8 @@
       "sha256": "b22ccc0fcf11ba657c19d2eb30f16da3ec3ba1f07ce1a57032fe4572973abb97"
     },
     "ngs-local/sites/npcgen/build/assembly-catalog-ui.mjs": {
-      "bytes": 11792,
-      "sha256": "561bb6ecf44ca3ce7996bb3109e7828c016cab5a05c71ff28b6b1c7b8b267297"
+      "bytes": 12203,
+      "sha256": "fdbdd45b124d2180f32cc0e074b5228360c5cc999dc8f6762ace7746b612857e"
     },
     "ngs-local/sites/npcgen/build/local-npc-one-stop-ui.mjs": {
       "bytes": 23944,
@@ -1716,8 +1716,8 @@
       "sha256": "4802adacdd0272cdbd71a247c1a88bcd49f115845098534bebe9cd072b756807"
     },
     "ngs-local/sites/npcgen/build/file-update-envelope.mjs": {
-      "bytes": 5578,
-      "sha256": "d8f6e9a841012f5ed727c73c25ee21d2dec24e1a9747aec5da0f928e721cb27a"
+      "bytes": 7036,
+      "sha256": "e8c7d8653835ba760f0fa1b5f73fffad7f568b2c68ed9898d74f8cca0bafcc23"
     },
     "ngs-local/sites/npcgen/build/map-warp.mjs": {
       "bytes": 2831,
@@ -1810,6 +1810,54 @@
     "ngs-local/sites/npcgen/tests/space-home-capability-parity.mjs": {
       "bytes": 1536,
       "sha256": "1c5c7d70cf11e34d3b242c3af29b1f0c3df80aba129cdd1cda22eb439c685bfc"
+    },
+    "ngs-local/docs/ritual-grid-assembly.md": {
+      "bytes": 2513,
+      "sha256": "b630a4d845ba3cd237024fa641d927872824fe3fc2b09697ef384af2197430cb"
+    },
+    "ngs-local/sites/npcgen/build/binari-resonance-prologue.mjs": {
+      "bytes": 4540,
+      "sha256": "70bd54f77b827be394bf28561a64b2fb48abd7932a0e9465003eec0d6b11a6c4"
+    },
+    "ngs-local/sites/npcgen/build/browser-assets.generated.mjs": {
+      "bytes": 8591,
+      "sha256": "b460e63d9c80808e2784a41207cd0039abfb24cc098887a7f82bcf1dc3fbbf59"
+    },
+    "ngs-local/sites/npcgen/build/map-start-read.mjs": {
+      "bytes": 5286,
+      "sha256": "2408d1bc221a28c8a6e36cbf710ec406bebff48c37aeb7629f7a5cb487593e32"
+    },
+    "ngs-local/sites/npcgen/build/puzzle-production-contract.mjs": {
+      "bytes": 3695,
+      "sha256": "847ae554eaecd324c76bcb3c94dae68a5eaf037a108a1b76881016ed9594fb1f"
+    },
+    "ngs-local/sites/npcgen/build/puzzle-production-ui.mjs": {
+      "bytes": 8268,
+      "sha256": "339d1edc3e92843c229baea9b5bdee8789d498147ce73e5f91670b2035d59a69"
+    },
+    "ngs-local/sites/npcgen/build/ritual-assembly-contract.mjs": {
+      "bytes": 6963,
+      "sha256": "a6eba4b779d784c8ea7621ae48aa712f58bfdf35c49eb95970f5f65c5e2447a8"
+    },
+    "ngs-local/sites/npcgen/build/ritual-grid-ui.mjs": {
+      "bytes": 32811,
+      "sha256": "2a77b29e13c8c4e81aa0d3b97bb0abc0d0295352cf667e18c718aaf92e6600c1"
+    },
+    "ngs-local/sites/npcgen/build/ritual-grid.mjs": {
+      "bytes": 17777,
+      "sha256": "d580bad41eb937d9664d785aa7b14dccba438d309557258f80ce385dd63b7c1c"
+    },
+    "ngs-local/sites/npcgen/tests/ritual-grid-live-browser.mjs": {
+      "bytes": 8254,
+      "sha256": "be001f2fe20a377d8e5213452dd34cc55a42949f9701bc3d7d7c86a93770a940"
+    },
+    "ngs-local/sites/npcgen/tests/ritual-grid.mjs": {
+      "bytes": 9128,
+      "sha256": "f025d23d1f1e3f52521a4eb667414959f71809dae23869d87a72fa3e57a29329"
+    },
+    "space-hosting/overlay/tests/shared-workspace-read-parity.mjs": {
+      "bytes": 16780,
+      "sha256": "cbfd4398c59cb08fd975c4663cebd7811afdb4eaadf02dc33504d1593ac175f0"
     }
   }
 }

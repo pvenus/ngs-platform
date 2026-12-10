@@ -121,6 +121,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/binari-resonance-prologue.mjs",
+  "binari-resonance-prologue.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/browser-request-id.mjs",
   "browser-request-id.mjs",
   "text/javascript; charset=utf-8"
@@ -331,8 +336,33 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/puzzle-production-contract.mjs",
+  "puzzle-production-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/puzzle-production-ui.mjs",
+  "puzzle-production-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/puzzle-state-runtime.mjs",
   "puzzle-state-runtime.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-assembly-contract.mjs",
+  "ritual-assembly-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-grid-ui.mjs",
+  "ritual-grid-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-grid.mjs",
+  "ritual-grid.mjs",
   "text/javascript; charset=utf-8"
  ],
  [

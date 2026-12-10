@@ -1,3 +1,5 @@
+import {puzzleRecipeTarget,puzzleRecipeRef,validPuzzleRecipes} from './puzzle-production-contract.mjs';
+import {ritualAssemblyTarget,ritualAssemblyRef,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {mapStartRoot,mapStartRef,mapStartTarget,mapStartExpected,validMapStartContent,mapPortalTarget,mapPortalRef,validMapPortalContent} from './map-start-contract.mjs';
 import {backgroundPlacementRoot,backgroundPlacementBundleId,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {validCinematicTransitions} from "./assembly-contract.mjs";
@@ -29,7 +31,7 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 
 // Adapters own content validation. Never accept arbitrary filesystem paths or partial patches.
 const targets=Object.freeze({
- [mapStartRoot]:{id:id=>id===mapStartTarget||id===mapPortalTarget,content:(v,id)=>id===mapPortalTarget?validMapPortalContent(v):validMapStartContent(v),ref:id=>id===mapPortalTarget?mapPortalRef:mapStartRef},
+ [mapStartRoot]:{id:id=>id===mapStartTarget||id===mapPortalTarget||id===ritualAssemblyTarget||id===puzzleRecipeTarget,content:(v,id)=>id===mapPortalTarget?validMapPortalContent(v):id===ritualAssemblyTarget?Boolean(v?.production&&validRitualAssembly(v)):id===puzzleRecipeTarget?validPuzzleRecipes(v):validMapStartContent(v),ref:id=>id===mapPortalTarget?mapPortalRef:id===ritualAssemblyTarget?ritualAssemblyRef:id===puzzleRecipeTarget?puzzleRecipeRef:mapStartRef},
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
   ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placement.json',

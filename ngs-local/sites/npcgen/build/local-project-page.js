@@ -455,11 +455,11 @@ async function load(){
 
 const areaGroups=[
  ['making','제작',[
-  ['assembly','조립 플레이',true],['maps','맵 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
+  ['assembly','조립 플레이',true],['maps','맵 제작',true],['puzzle-production','퍼즐 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
  ]],
  ['assets','리소스',[
   ['concept','마스터 컨셉',true],['story','스토리 설계',true],['npcs','NPC 설계',true],['motion-presets','모션 프리셋',true],
-  ['production','퍼즐 설계',['puzzleWorkspace','wellPuzzleDemo'].some(key=>document.documentElement?.dataset[key]==='enabled')],
+  ['production','퍼즐 설계',true],
   ['cinematic','시네마틱 영상',true],['ui','UI 제작',true],['resources','배경 설계',true],['background-layers','배경 레이어',true],['props','프랍 설계',true],['assembly-props','조립 프랍',true],
   ...[['bgm','BGM'],['effect','효과음'],['tts','TTS']].map(([id,title])=>[id,title,document.documentElement?.dataset.audioWorkspace==='enabled']),
  ]],
@@ -934,7 +934,13 @@ async function loadWorkspace(search){
   if(tab==='assembly'){
    const {mountAssemblyCatalog}=await import('./assembly-catalog-ui.mjs');
    const deleteItem=session.assemblyDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,assemblyFolderDeletePayload(row)):undefined;
-   if(!signal.aborted)await mountAssemblyCatalog({items,detail,tools:listToolbar,request,projectId,item,panel:search.get('assemblyTab'),navigate:next,signal,deleteItem,submit:session.assemblyEnabled?submit:undefined,updateEnabled:session.fileUpdateEnabled===true,puzzleCoreVersion:session.puzzleCoreVersion,onPlayLoading:showAssemblyPreload});
+   if(!signal.aborted)await mountAssemblyCatalog({items,detail,tools:listToolbar,request,projectId,item,panel:search.get('assemblyTab'),navigate:next,signal,deleteItem,submit:session.assemblyEnabled?submit:undefined,submitRitual:session.fileUpdateEnabled===true?submit:undefined,updateEnabled:session.fileUpdateEnabled===true,puzzleCoreVersion:session.puzzleCoreVersion,onPlayLoading:showAssemblyPreload});
+   if(!signal.aborted)note('');
+   return;
+  }
+  if(tab==='puzzle-production'){
+   const {mountPuzzleProduction}=await import('./puzzle-production-ui.mjs');
+   if(!signal.aborted)await mountPuzzleProduction({items,tools:listToolbar,detail,projectId,request,signal,submit:session.fileUpdateEnabled===true?submit:undefined});
    if(!signal.aborted)note('');
    return;
   }
@@ -944,7 +950,7 @@ async function loadWorkspace(search){
    const demo=document.documentElement.dataset.wellPuzzleDemo==='enabled'?await import('./well-puzzle-demo.mjs'):null;
    if(signal.aborted)return;
    const wellDemoId=demo?.wellDemoId,wellDemoTitle=demo?.wellDemoTitle,spiritDemoId=demo?.spiritDemoId;
-   const choices=[];
+   const choices=[['binari.resonance-prologue','폐가 · 울림 길','제작용 설계도']];
    if(document.documentElement.dataset.puzzleWorkspace==='enabled')choices.push([id,title,'독립 시나리오']);
    if(demo)choices.push([wellDemoId,wellDemoTitle,'상태 전환 · 플레이테스트'],[spiritDemoId,demo.spiritDemoTitle,'단방향 스위치 · 플레이테스트']);
    items.parentElement.classList.add('npc-roster-list');
@@ -967,7 +973,10 @@ async function loadWorkspace(search){
    const panel=nodeOf('section','npc-tab-panel');
    detail.replaceChildren(header,panel);
    if(!current)panel.append(nodeOf('p','meta','왼쪽 목록에서 퍼즐을 선택하세요.'));
-   else{
+   else if(item==='binari.resonance-prologue'){
+    panel.append(nodeOf('p','meta','방울·초·변환·방해·집결점의 입출력과 프랍 역할을 정의한 설계도입니다. 그래픽은 퍼즐 제작에서 연결하고, 맵 좌표는 조립 플레이에서 정합니다.'));
+    const link=nodeOf('a','prop-control','퍼즐 제작으로 가기');link.href=navigation({projectId,catalogArea:'puzzle-production'});panel.append(link);
+   }else{
     const surface=nodeOf('section','prop-surface puzzle-play-surface');
     const subheading=nodeOf('h4','npc-media-heading','플레이테스트');
     surface.append(subheading);panel.append(surface);

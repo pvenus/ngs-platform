@@ -1,3 +1,5 @@
+import {puzzleProductionMatches,puzzleRecipeTarget,stablePuzzleData} from './puzzle-production-contract.mjs';
+import {ritualAssemblyTarget,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand} from './background-layer-request-contract.mjs';
 import {mapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart} from './map-start-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
@@ -52,7 +54,30 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
  if(type===fileUpdateType&&p.target.root===mapStartRoot){
+  if(p.target.path===puzzleRecipeTarget){
+   const {puzzleRecipes}=await read(mapStartPath,new URLSearchParams({projectId:p.projectId,puzzles:'1'}));
+   need((puzzleRecipes?.revision??0)===p.expected.revision&&(puzzleRecipes?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+   return;
+  }
   const {startMap}=await read(mapStartPath,query);
+  if(p.target.path===ritualAssemblyTarget){
+   const [{mapPortals},{ritualAssembly},{puzzleRecipes}]=await Promise.all([
+    read(mapStartPath,new URLSearchParams({projectId:p.projectId,portals:'1'})),
+    read(mapStartPath,new URLSearchParams({projectId:p.projectId,ritual:'1'})),
+    read(mapStartPath,new URLSearchParams({projectId:p.projectId,puzzles:'1'})),
+   ]);
+   need((ritualAssembly?.revision??0)===p.expected.revision&&(ritualAssembly?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+   need(validRitualAssembly(p.content,startMap,mapPortals),409,'RITUAL_MAP_OR_PORTAL_CHANGED');
+   const prior=ritualAssembly?.content?.production;
+   need(prior&&stablePuzzleData(prior)===stablePuzzleData(p.content.production)||puzzleProductionMatches(p.content.production,puzzleRecipes),
+    409,'PUZZLE_PRODUCTION_CHANGED');
+   const pins=new Map();
+   for(const puzzle of p.content.puzzles)for(const pin of puzzle.placement?.maps??[])
+    pins.set(pin.bundleId+':'+pin.placementOfficialRequestId,pin);
+   for(const pin of pins.values())
+    need(await readMapLayer({read,projectId:p.projectId,bundleId:pin.bundleId,binding:pin}),409,'RITUAL_DETAIL_PLACEMENT_CHANGED');
+   return;
+  }
   if(p.target.path===mapPortalTarget){
    const {mapPortals}=await read(mapStartPath,new URLSearchParams({projectId:p.projectId,portals:'1'}));
    need((mapPortals?.revision??0)===p.expected.revision&&(mapPortals?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');

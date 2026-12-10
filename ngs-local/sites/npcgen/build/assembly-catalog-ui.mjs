@@ -4,9 +4,10 @@ import {assemblyPath,assemblyPuzzleType,spiritPuzzleType,validAssemblyRequest} f
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {decorationArt} from './assembly-sprite-layout.mjs';
 import {mountWellAssembly} from './well-assembly-ui.mjs';
+import {mountRitualGrid} from './ritual-grid-ui.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const field=(label,node)=>{const n=el('label',label,'prop-form-field');n.append(node);return n;};
-export async function mountAssemblyCatalog({items,detail,tools,request,projectId,item,panel,navigate,signal,submit,deleteItem,updateEnabled,puzzleCoreVersion,onPlayLoading}){
+export async function mountAssemblyCatalog({items,detail,tools,request,projectId,item,panel,navigate,signal,submit,submitRitual,deleteItem,updateEnabled,puzzleCoreVersion,onPlayLoading}){
  const q=new URLSearchParams({projectId}),api=assemblyPath+'?'+q;
  const [catalog,{maps}]=await Promise.all([request(api),request('/api/map-workspace?'+q)]);
  let {assemblies}=catalog;
@@ -132,15 +133,22 @@ export async function mountAssemblyCatalog({items,detail,tools,request,projectId
   const timer=setInterval(()=>{if(pending.size)void refreshRoster();},3000);
   signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
  }
+ if(panel==='ritual'){
+  const back=el('a','← 조립 목록');back.href=navigate({item,assemblyTab:''});
+  const body=el('div');detail.replaceChildren(back,body);
+  await mountRitualGrid({detail:body,request,projectId,signal,submit:submitRitual});
+  return;
+ }
  if(!item){
-  detail.replaceChildren(el('h3','조립·플레이'),el('p',submit?'왼쪽 목록에서 게시된 조립본을 열거나 +로 새 조립을 요청하세요.':'정식 조립 요청 기능의 연결을 확인하는 중이에요.','meta'),info);
+  const ritual=el('a','울림 퍼즐 그리드 배치');ritual.href=navigate({item:'',assemblyTab:'ritual'});
+  detail.replaceChildren(el('h3','조립·플레이'),el('p',submit?'왼쪽 목록에서 게시된 조립본을 열거나 +로 새 조립을 요청하세요.':'정식 조립 요청 기능의 연결을 확인하는 중이에요.','meta'),ritual,info);
   return;
  }
  const {assembly}=await request(api+'&item='+encodeURIComponent(item));if(signal.aborted)return;
  const active=panel==='story'?'story':'puzzles';
  const tabs=el('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','조립 편집 영역');
- for(const [id,title] of [['puzzles','퍼즐 배치'],['story','스토리·연출 연결']]){
-  const tab=el('a',title);tab.href=navigate({item,assemblyTab:id==='story'?'story':''});tab.setAttribute('role','tab');
+ for(const [id,title] of [['puzzles','퍼즐 배치'],['story','스토리·연출 연결'],['ritual','울림 그리드']]){
+  const tab=el('a',title);tab.href=navigate({item,assemblyTab:id==='puzzles'?'':id});tab.setAttribute('role','tab');
   tab.id='assembly-tab-'+id;tab.setAttribute('aria-selected',String(active===id));tab.setAttribute('aria-controls','assembly-tab-panel');tabs.append(tab);
  }
  const body=el('section',null,'npc-tab-panel');body.id='assembly-tab-panel';body.setAttribute('role','tabpanel');body.setAttribute('aria-labelledby','assembly-tab-'+active);

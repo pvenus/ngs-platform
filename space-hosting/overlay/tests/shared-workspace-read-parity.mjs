@@ -96,7 +96,7 @@ test('ungranted visitors cannot run storage reads, and files outside selected as
  ])assert.equal((await spaceWorkspaceReadResponse(request(string),space,{authorize:async()=>true})).status,404);
 });
 test('one registry declares workspace routes and the view cannot import either storage engine',()=>{
- assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/map-start':'map-start','/api/background-layers':'background-layers','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor','/api/story-workspace':'story'});
+ assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/map-start':'map-start','/api/background-layers':'background-layers','/api/assembly-props':'assembly-props','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor','/api/story-workspace':'story'});
  for(const path of ['project-workspace-view','workspace-read-storage','workspace-read-registry']){
   const source=readFileSync(new URL('../ngs-local/sites/npcgen/build/'+path+'.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(source,/(?:from ['"](?:node:fs|node:path|cloudflare:workers)|\b(?:process\.env|R2Bucket|D1Database)\b)/);
@@ -222,4 +222,16 @@ test('published Story metadata and the byte-accurate speech pin match on Local a
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),local.json);
  assert.deepEqual(local.json,{story:row,sha256:hash(body)});
+});
+
+// Ritual assembly stays under the same existing cinematics grant as map start.
+test('ritual assembly uses the same Local and Space authorization and empty result',async t=>{
+ const {root,space}=fixture(t);
+ const url='/api/map-start?projectId=binari&ritual=1';
+ const r=new Request('https://fixture.invalid'+url,{headers:{'oai-authenticated-user-id':'fixture','oai-authenticated-user-email':'fixture@example.invalid'}});
+ const local=await dispatchWorkspaceRead({pathname:'/api/map-start',openProject:id=>openLocalWorkspaceProject(root,id),query:new URL(r.url).searchParams,authorize:async()=>true});
+ const hosted=await spaceWorkspaceReadResponse(r,space,{authorize:async()=>true});
+ assert.equal(hosted.status,200);
+ assert.deepEqual(await hosted.json(),{ritualAssembly:null});
+ assert.deepEqual(local.json,{ritualAssembly:null});
 });
