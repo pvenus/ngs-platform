@@ -975,15 +975,13 @@ async function loadWorkspace(search){
    detail.replaceChildren(header,panel);
    if(!current)panel.append(nodeOf('p','meta','왼쪽 목록에서 퍼즐을 선택하세요.'));
    else if(puzzleDesigns.some(spec=>spec.id===item)){
-    const spec=puzzleDesigns.find(d=>d.id===item),surface=nodeOf('section','prop-surface'),ports=nodeOf('dl','');
-    ports.append(nodeOf('dt','','입력'),nodeOf('dd','',spec.inputs),nodeOf('dt','','출력'),nodeOf('dd','',spec.outputs));
-    surface.append(ports,nodeOf('p','meta','여기서는 동작만 정의해요. 퍼즐 제작에서 이 설계에 서로 다른 그래픽을 연결하고, 조립 플레이에서 필요한 제작본을 배치해요.'));
+    const spec=puzzleDesigns.find(d=>d.id===item);
     const play=nodeOf('section','prop-surface puzzle-play-surface');
     play.append(nodeOf('h4','npc-media-heading','플레이테스트'));
     const {mountRitualElementPlaytest}=await import('./ritual-element-play.mjs');
     if(signal.aborted)return;
     mountRitualElementPlaytest(play,{role:spec.role,signal});
-    const link=nodeOf('a','prop-control','이 설계로 퍼즐 제작');link.href=navigation({projectId,catalogArea:'puzzle-production',design:spec.id});surface.append(link);panel.append(surface,play);
+    panel.append(play);
    }else{
     const surface=nodeOf('section','prop-surface puzzle-play-surface');
     const subheading=nodeOf('h4','npc-media-heading','플레이테스트');
