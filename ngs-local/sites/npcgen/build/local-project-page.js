@@ -503,7 +503,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','actors','story','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','assembly-props','bgm','effect','tts'].includes(tab);
+ const hasSharedRoster=['concept','npcs','actors','story','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','assembly-props','puzzle-production','bgm','effect','tts'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -940,7 +940,7 @@ async function loadWorkspace(search){
   }
   if(tab==='puzzle-production'){
    const {mountPuzzleProduction}=await import('./puzzle-production-ui.mjs');
-   if(!signal.aborted)await mountPuzzleProduction({items,tools:listToolbar,detail,projectId,request,signal,submit:session.fileUpdateEnabled===true?submit:undefined});
+   if(!signal.aborted)await mountPuzzleProduction({items,tools:listToolbar,detail,projectId,request,signal,item,navigate:next,submit:session.fileUpdateEnabled===true?submit:undefined});
    if(!signal.aborted)note('');
    return;
   }

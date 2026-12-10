@@ -67,7 +67,7 @@ try{
  const ac=new AbortController(),items=document.querySelector('ul'),tools=document.querySelector('aside');
  await mountPuzzleProduction({items,tools,detail,request,projectId:'binari',signal:ac.signal,submit});
  const title='폐가 울림 브라우저 검증';
- [...tools.querySelectorAll('button')].find(x=>x.textContent==='새 퍼즐 제작').click();
+ [...tools.querySelectorAll('button')].find(x=>x.getAttribute('aria-label')==='퍼즐 추가').click();
  const name=detail.querySelector('input');name.value=title;name.dispatchEvent(new Event('input'));
  const assets=[...(await request('/api/prop-workspace?projectId=binari')).props];
  const find=pattern=>assets.find(x=>pattern.test(x.propId)).propId;
