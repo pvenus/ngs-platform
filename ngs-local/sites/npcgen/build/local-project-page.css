@@ -1079,3 +1079,14 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .ritual-play-fields input[type=number],.ritual-play-fields select{width:5.5rem;max-width:45%}
 .ritual-play-effects,.ritual-play-status{font-variant-numeric:tabular-nums;font-size:.88rem}
 @media(max-width:900px){.ritual-play-split{grid-template-columns:1fr}}
+
+.ritual-bell-views{margin-top:1rem;border-top:1px solid var(--border);padding-top:.85rem}
+.ritual-bell-view-toolbar,.ritual-bell-legend{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.ritual-bell-view-toolbar{justify-content:space-between}
+.ritual-bell-view-toolbar h5{margin:0;font-size:1rem}.ritual-bell-view-toolbar input{width:4.5rem;margin:0 .2rem}
+.ritual-bell-readout,.ritual-bell-legend,.ritual-bell-view-toolbar label{font-size:.85rem;font-variant-numeric:tabular-nums}
+.ritual-bell-view-panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.ritual-bell-view-panes figure{margin:0;min-width:0}.ritual-bell-view-panes figcaption{font-size:.85rem;font-weight:600;margin-bottom:.4rem}
+.ritual-bell-view-panes canvas{display:block;width:100%;border-radius:8px;cursor:crosshair}
+.ritual-bell-scale-bar{width:min(10rem,30vw);height:.65rem;border-radius:4px;background:linear-gradient(90deg,#13251f,#9d7c51,#fbc671)}
+@media(max-width:650px){.ritual-bell-view-panes{grid-template-columns:1fr}}

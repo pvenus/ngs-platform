@@ -41,6 +41,23 @@ try{
 
   run.abort();
  }
+ host.replaceChildren();
+ const viewRun=new AbortController();
+ mountRitualElementPlaytest(host,{role:'bell',signal:viewRun.signal});
+ const views=[...host.querySelectorAll('.ritual-bell-views canvas')];
+ const readout=host.querySelector('.ritual-bell-readout');
+ const wait=async f=>{for(let n=0;n<100;n++){if(f())return;await new Promise(r=>setTimeout(r,20));}throw Error('chart did not render');};
+ if(views.length!==2)throw Error('two sections required');
+ await wait(()=>readout.textContent.includes('10u'));
+ const before=views[0].toDataURL();
+ const input=[...host.querySelectorAll('.ritual-play-fields label')].find(n=>n.textContent.includes('기본 사거리')).querySelector('input');
+ input.value='4';input.dispatchEvent(new Event('input'));
+ await wait(()=>readout.textContent.includes('4u'));
+ if(before===views[0].toDataURL())throw Error('field did not change on range edit');
+ const bound=views[1].getBoundingClientRect();
+ views[1].dispatchEvent(new PointerEvent('pointerdown',{clientX:bound.left+bound.width*.6,clientY:bound.top+bound.height*.45}));
+ await wait(()=>host.querySelector('.ritual-bell-views .meta').textContent.includes('XY 지점'));
+ viewRun.abort();
  results.textContent='ELEMENT_BOARDS_PASS';
 }catch(e){results.textContent='ELEMENT_BOARDS_FAIL '+e.message;}
 `;

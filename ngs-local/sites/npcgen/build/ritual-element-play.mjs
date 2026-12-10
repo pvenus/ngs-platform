@@ -1,3 +1,4 @@
+import {mountRitualBellViews} from './ritual-bell-views.mjs';
 import {puzzleDesigns} from './puzzle-production-contract.mjs';
 import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,setRitualPieceInput} from './ritual-grid.mjs';
 import {ritualExternalType} from './ritual-assembly-contract.mjs';
@@ -154,9 +155,11 @@ export function mountRitualElementPlaytest(host,{role,signal}){
   input.addEventListener('blur',()=>draw(),{signal});
   controls.set(key,input);fields.append(wrap);
  }
- actions.append(button('처음부터',()=>{game=createRitualElementPlaytest(role);message='';draw(true);board.focus();}));
+ actions.append(button('처음부터',()=>{game=createRitualElementPlaytest(role);message='';views?.reset();draw(true);board.focus();}));
  stage.append(legend,board,prompt,status);tuning.append(el('h5','요소 설정'),fields,effects);
- split.append(stage,tuning);host.append(el('p',game.definition.hint),split,actions);
+ split.append(stage,tuning);host.append(el('p',game.definition.hint),split);
+ const views=role==='bell'?mountRitualBellViews(host,{signal}):null;
+ host.append(actions);
  // Listen within this mounted detail, not just a focused board. Physical codes
  // work under Korean (or other) keyboard layouts; editing fields keep their keys.
  const doc=host.ownerDocument;
@@ -171,6 +174,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  },{signal});
  function draw(force=false){
   const {flow,nodes,player,signal:sent,result}=game.read();
+  views?.redraw(nodes.get('bell'),flow,nodes);
   const scene=svg('g',{});
   for(let y=1;y<=ROWS;y++)for(let x=1;x<=COLS;x++){
    const [cx,cy]=xy(x,y);scene.append(svg('rect',{x:cx-unit/2+1,y:cy-unit/2+1,width:unit-2,height:unit-2,rx:4,
