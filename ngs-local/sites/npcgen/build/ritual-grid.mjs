@@ -200,13 +200,16 @@ function directionOK(a,b,d){
  const forward=(b.x-a.at.x)*Math.cos(heading)+(b.z-a.at.z)*Math.sin(heading);
  return forward/d>=Math.cos(rad(a.spread/2))-1e-9;
 }
-export const candleDistanceProfile=Object.freeze({hold:2,peakAt:4,cutoff:7,peak:1.2});
-export function candleTransferAt(distance){
- const {hold,peakAt,cutoff,peak}=candleDistanceProfile;
- if(!Number.isFinite(distance)||distance>=cutoff)return {phase:'lost',ratio:0};
- if(distance<=hold)return {phase:'hold',ratio:1};
- if(distance<=peakAt)return {phase:'boost',ratio:between(1,peak,(distance-hold)/(peakAt-hold))};
- return {phase:'fade',ratio:between(peak,0,(distance-peakAt)/(cutoff-peakAt))};
+// Shared by the bell's spatial field and the candle's straight path.
+export function ritualDistanceFalloff(rules,distance,range){
+ if(!Number.isFinite(distance)||distance>=range||range<=0)return 0;
+ const d=Math.max(0,distance);
+ return loss(rules,d)*(1-d/range);
+}
+export const candleRange=7;
+export function candleTransferAt(distance,rules=ritualDefaults){
+ const ratio=ritualDistanceFalloff(rules,distance,candleRange);
+ return {phase:ratio>0?'fade':'lost',ratio};
 }
 export const candleInputDefaults=Object.freeze({minimum:20,amplification:20});
 export function ritualEffects(input,previewSeed=null,previewCandleTuning=null){
@@ -237,7 +240,7 @@ export function ritualEffects(input,previewSeed=null,previewCandleTuning=null){
    if(a.kind==='bell'&&!directionOK(a,b.at,d))edge=reason(d>reach(a.spread,a.range)?'사거리 밖':'방향 밖');
    else {
     const hit=intersect(a.map,a.at,b.at);
-    const transfer=a.kind==='candle'?candleTransferAt(d):null;
+    const transfer=a.kind==='candle'?candleTransferAt(d,rules):null;
     edge=hit.at>=0?reason('프랍·장애물에 차단',hit.at):transfer?.ratio===0?reason('울림 소실'):
      {range:d,pass:(transfer?transfer.ratio:loss(rules,d))*hit.factor,wave:unitMix()};
     if(transfer)edge.transfer=transfer;
@@ -299,7 +302,7 @@ export function ritualEffects(input,previewSeed=null,previewCandleTuning=null){
    const d=dist(b.at,p);
    if(directionOK(b,p,d)){
     const hit=intersect(map,b.at,p);
-    if(hit.at<0)carry(m,b.strength*bellFactor(b.id)*hit.factor*loss(rules,d)*(1-d/reach(b.spread,b.range)),d,rules.wavelength);
+    if(hit.at<0)carry(m,b.strength*bellFactor(b.id)*hit.factor*ritualDistanceFalloff(rules,d,reach(b.spread,b.range)),d,rules.wavelength);
    }
   }
   return finish(m);

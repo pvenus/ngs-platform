@@ -43,31 +43,42 @@ try{
     const field=[...host.querySelectorAll('.ritual-play-fields label')].find(n=>n.querySelector('span').textContent===label).querySelector('input');
     field.value=String(v);field.dispatchEvent(new Event('input'));
    };
-   adjust('시작 초 입력 세기',50);adjust('중간 초 가로 위치 (칸)',4);adjust('중간 초 최소 감지 세기',51);
+   adjust('시작 초 입력 세기',100);adjust('중간 초 가로 위치 (칸)',4);adjust('중간 초 최소 감지 세기',69);
    const details=host.querySelector('.ritual-candle-transfers');
    if(!details.textContent.includes('감지 기준 미달')||host.querySelector('.ritual-candle-graph').textContent.includes('방울'))throw Error('candle threshold or stage');
-   adjust('중간 초 최소 감지 세기',50);
-   if(!details.textContent.includes('시작 증폭 +20% → 60')||!details.textContent.includes('60 → 72'))throw Error('candle transfer order');
+   adjust('중간 초 최소 감지 세기',68);
+   if(!details.textContent.includes('시작 증폭 +20% → 81.7')||!details.textContent.includes('81.7 → 28.9'))throw Error('candle transfer order');
    const probe=host.querySelector('.ritual-candle-probe input'),path=host.querySelector('.ritual-candle-probe select');
    const readout=host.querySelector('.ritual-candle-probe-readout');
    const markers=()=>[...host.querySelectorAll('.ritual-candle-probe-marker')];
    const check=(text,value)=>{
-    if(!readout.textContent.includes(text)||markers().length!==2||markers().some(n=>Math.abs(Number(n.dataset.strength)-value)>1e-6))
+    if(!readout.textContent.includes(text)||markers().length!==2||markers().some(n=>Math.abs(Number(n.dataset.strength)-value)>.051))
      throw Error('candle probe mismatch '+readout.textContent);
    };
-   check('도착점 2 / 2u · 유지 · 감지 세기 50',50);
+   check('도착점 2 / 2u · 감쇠 · 감지 세기 68.1',68.1);
    path.value='candle';path.dispatchEvent(new Event('change'));
-   check('도착점 4 / 4u · 증폭 · 감지 세기 72',72);
+   check('도착점 4 / 4u · 감쇠 · 감지 세기 28.9',28.9);
+   probe.value=0;probe.dispatchEvent(new Event('input'));
+   check('출발점 0 / 4u · 출발 세기 · 감지 세기 81.7',81.7);
+   probe.value=250;probe.dispatchEvent(new Event('input'));
+   check('측정점 1 / 4u · 감쇠 · 감지 세기 69.2',69.2);
    const beforeProbe=markers().map(n=>n.getAttribute('transform'));
    probe.value=500;probe.dispatchEvent(new Event('input'));
-   check('측정점 2 / 4u · 유지 · 감지 세기 60',60);
+   check('측정점 2 / 4u · 감쇠 · 감지 세기 55.6',55.6);
    if(markers().some((n,i)=>n.getAttribute('transform')===beforeProbe[i]))throw Error('both probes should move');
    adjust('집결점 높이',4);
    probe.value=1000;probe.dispatchEvent(new Event('input'));
-   check('도착점 5 / 5u · 감소 · 감지 세기 48',48);
+   check('도착점 5 / 5u · 감쇠 · 감지 세기 17.3',17.3);
    adjust('중간 초 가로 위치 (칸)',7);adjust('중간 초 높이',6);
    path.value='origin';path.dispatchEvent(new Event('change'));
    check('소실 · 감지 세기 0',0);
+   const alive=[...host.querySelectorAll('.ritual-candle-beam[data-source=origin]')];
+   if(alive.length!==2||alive.some(n=>Math.abs(Number(n.dataset.visibleDistance)-7)>1e-9||
+      Number(n.closest('svg').querySelector('linearGradient stop:last-child').getAttribute('stop-opacity'))!==0))
+    throw Error('both luminous paths must end at a transparent 7u cutoff');
+   probe.value=970;probe.dispatchEvent(new Event('input'));
+   if(!markers().every(m=>Number(m.dataset.strength)>0&&Number(m.dataset.strength)<3))throw Error('tail should fade before it disappears');
+   if(host.querySelector('.ritual-candle-beam[data-source=candle]'))throw Error('a zero-input candle must have no beam');
    if(!details.textContent.includes('소실 0%'))throw Error('candle height did not extinguish the path');
   }
 

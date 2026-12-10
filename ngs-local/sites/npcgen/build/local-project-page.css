@@ -1099,10 +1099,7 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .ritual-bell-receivers th:first-child{text-align:left}
 
 .ritual-candle-view h5{margin:.25rem 0;font-size:1rem}.ritual-candle-graph{display:block;background:#172c25;border-radius:8px}
-.ritual-candle-scale{display:flex;gap:.4rem;flex-wrap:wrap;font-size:.82rem}
-.ritual-candle-scale span{padding:.26rem .45rem;border-radius:6px;background:#edf1ee;border-left:4px solid #81968d}
-.ritual-candle-scale [data-phase=hold]{border-color:#54a88d}.ritual-candle-scale [data-phase=boost]{border-color:#ab7c21}
-.ritual-candle-scale [data-phase=fade]{border-color:#bc673e}.ritual-candle-transfers{font-size:.86rem;font-variant-numeric:tabular-nums}
+.ritual-candle-transfers{font-size:.86rem;font-variant-numeric:tabular-nums}
 
 .ritual-candle-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
 .ritual-candle-views figure{margin:0;min-width:0}.ritual-candle-views figcaption{margin:0 0 .3rem;font-size:.85rem;font-weight:650}

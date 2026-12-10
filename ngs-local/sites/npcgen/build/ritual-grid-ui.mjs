@@ -504,7 +504,7 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
    if(io?.candle)controls.append(el('p','최소 감지 '+nf(io.candle.minimum)+' · 시작 증폭 +'+nf(io.candle.amplification)+'% · '+(io.candle.detected?'감지':'미감지')));
    const edge=result.segments.get(n.id);
    if(edge){
-    const transfer=edge.transfer,phases={hold:'유지',boost:'증폭',fade:'감소',lost:'소실'};
+    const transfer=edge.transfer,phases={fade:'감쇠',lost:'소실'};
     controls.append(el('p','거리 '+nf(edge.range)+'u · '+(edge.reason??(transfer?
      phases[transfer.phase]+' · 초 전달 '+nf(100*edge.pass)+'%':'감쇠 '+nf(100*(1-edge.pass))+'%'))+
      ' · 순수합 '+nf(edge.wave.raw)+' · 중첩 '+nf(edge.wave.delta)+' · 도달 '+nf(edge.wave.net)));

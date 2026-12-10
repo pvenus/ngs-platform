@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRitualElementPlaytest} from '../build/ritual-element-play.mjs';
+import {candleTransferAt,ritualDistanceFalloff,ritualDefaults} from '../build/ritual-grid.mjs';
 import {puzzleDesigns} from '../build/puzzle-production-contract.mjs';
 
 const actions={bell:2,candle:1,relay:2,blocker:1,goal:1};
@@ -38,10 +39,9 @@ test('the candle test uses a seeded start candle, no bell, and fades in real 3D 
  play.configure('active',true);
  play.configure('column',4);
  let flow=play.read().flow;
- assert.equal(flow.segments.get('origin').transfer.phase,'hold');
- assert.ok(Math.abs(flow.segments.get('origin').wave.net-130)<1e-9);
- assert.equal(flow.segments.get('candle').transfer.phase,'boost');
- assert.ok(Math.abs(flow.segments.get('candle').wave.net-187.2)<1e-9);
+ assert.equal(flow.segments.get('origin').transfer.phase,'fade');
+ assert.ok(Math.abs(flow.segments.get('origin').wave.net-350*candleTransferAt(2).ratio)<1e-9);
+ assert.ok(Math.abs(flow.segments.get('candle').wave.net-350*candleTransferAt(2).ratio*1.2*candleTransferAt(4).ratio)<1e-9);
  play.configure('column',6);
  play.configure('h',4);
  flow=play.read().flow;
@@ -60,13 +60,28 @@ test('the candle test uses a seeded start candle, no bell, and fades in real 3D 
 
 test('the middle candle first detects, then amplifies, then applies distance transfer',()=>{
  const p=createRitualElementPlaytest('candle');
- p.configure('active',true);p.configure('column',4);p.configure('source',50);
- p.configure('minimum',51);p.configure('amplification',20);
+ p.configure('active',true);p.configure('column',4);p.configure('source',100);
+ p.configure('minimum',69);p.configure('amplification',20);
  let flow=p.read().flow;
- assert.equal(flow.io.get('candle').input.net,50);
+ const input=100*candleTransferAt(2).ratio;
+ assert.ok(Math.abs(flow.io.get('candle').input.net-input)<1e-9);
  assert.equal(flow.io.get('candle').output.net,0);
- p.configure('minimum',50);flow=p.read().flow;
- assert.equal(flow.io.get('candle').output.net,60);
- assert.equal(flow.segments.get('candle').wave.net,72);
- p.configure('amplification',0);assert.equal(p.read().flow.io.get('candle').output.net,50);
+ p.configure('minimum',68);flow=p.read().flow;
+ assert.ok(Math.abs(flow.io.get('candle').output.net-input*1.2)<1e-9);
+ assert.ok(Math.abs(flow.segments.get('candle').wave.net-input*1.2*candleTransferAt(4).ratio)<1e-9);
+ p.configure('amplification',0);assert.ok(Math.abs(p.read().flow.io.get('candle').output.net-input)<1e-9);
+});
+
+test('candle uses the bell field falloff from the first unit and softly reaches zero',()=>{
+ let previous=Infinity;
+ const rules={...ritualDefaults,loss:.02};
+ for(let i=0;i<=800;i++){
+  const d=i/100,{ratio,phase}=candleTransferAt(d,rules);
+  assert.equal(ratio,ritualDistanceFalloff(rules,d,7));
+  assert.equal(phase,d<7?'fade':'lost');
+  assert.ok(i>700?ratio===0:ratio<previous);
+  previous=ratio;
+ }
+ assert.ok(candleTransferAt(6.99).ratio>0&&candleTransferAt(6.99).ratio<.001);
+ assert.equal(candleTransferAt(7).ratio,0);
 });

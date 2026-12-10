@@ -1,6 +1,6 @@
 import {mountRitualBellViews} from './ritual-bell-views.mjs';
 import {puzzleDesigns} from './puzzle-production-contract.mjs';
-import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,ritualUnitPixels,setRitualPieceInput,candleDistanceProfile,candleTransferAt,candleInputDefaults} from './ritual-grid.mjs';
+import {assembleRitualDraft,composeRitualAssembly,makeRitualPlacement,ritualGrid,ritualUnitPixels,setRitualPieceInput,candleRange,candleTransferAt,candleInputDefaults} from './ritual-grid.mjs';
 import {ritualExternalType} from './ritual-assembly-contract.mjs';
 
 const MAP='background.layers.'+'a'.repeat(64),rid=c=>'request.official.'+c.repeat(64);
@@ -64,7 +64,7 @@ export function createRitualElementPlaytest(role){
   assembly.effects.push({sources:[{puzzle:'signal-test',goal:null}],mode:'all',targetPuzzle:P,target:'blocker',active:false});
  }
  const inputs=new Map();
- let source=130;const candleTuning={...candleInputDefaults};
+ let source=350;const candleTuning={...candleInputDefaults};
  // assembleRitualDraft clones placement; play the copy that the evaluator reads.
  const live=assembly.puzzles[0].placement;
  const stateOf=id=>live.pieces.find(row=>row.id===id);
@@ -128,8 +128,10 @@ const directions={arrowleft:[-1,0],keya:[-1,0],a:[-1,0],arrowright:[1,0],keyd:[1
 const typing='input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
 const nf=value=>value.toLocaleString('ko-KR',{maximumFractionDigits:1});
 
-const candlePhases={hold:['유지','#93edd0'],boost:['증폭','#f4ca71'],fade:['감소','#f4a176'],lost:['소실','#81968d']};
+const candlePhases={fade:'감쇠',lost:'소실'};
+let candleViewId=0;
 function mountCandleSection(host,{signal}){
+ const viewId=++candleViewId;
  const panel=el('section');panel.className='ritual-bell-views ritual-candle-view';
  const title=el('h5','직선 울림 · 거리별 세기');
  const help=el('p','슬라이더로 소리 길을 훑어보세요. 같은 측정점이 두 화면에서 움직여요. 초와 집결점의 위치는 그대로예요.');
@@ -149,14 +151,9 @@ function mountCandleSection(host,{signal}){
   figure.append(el('figcaption',plane+' '+caption),graph);charts.append(figure);
   return {graph,axis};
  });
- const scale=el('p');scale.className='ritual-candle-scale';
- const {hold,peakAt,cutoff,peak}=candleDistanceProfile;
- for(const [phase,text] of Object.entries({hold:'0~'+hold+'u · 100%',boost:hold+'~'+peakAt+'u · '+Math.round(peak*100)+'%까지 증가',
-  fade:peakAt+'~'+cutoff+'u · 점차 감소',lost:cutoff+'u부터 · 0%'})){
-  const item=el('span',candlePhases[phase][0]+' '+text);item.dataset.phase=phase;scale.append(item);
- }
+ const formula=el('p');formula.className='meta';
  const rows=el('ul');rows.className='ritual-candle-transfers';
- panel.append(title,help,controls,readout,charts,scale,rows);host.append(panel);
+ panel.append(title,help,controls,readout,charts,formula,rows);host.append(panel);
  const lerp=(a,b,t)=>a+(b-a)*t;
  const line=(a,b,stroke,width,dash='none',opacity=1)=>svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke,'stroke-width':width,'stroke-dasharray':dash,'stroke-linecap':'round',opacity});
  const caption=(x,y,text,style={})=>{const n=svg('text',{x,y,fill:'#d4e6dc','font-size':11,...style});n.textContent=text;return n;};
@@ -164,7 +161,7 @@ function mountCandleSection(host,{signal}){
  function probe(){
   const path=segments.find(p=>p.from===select.value);
   if(!path)return;
-  const t=Number(range.value)/1000,d=path.d*t,transfer=candleTransferAt(d),strength=path.strength(t);
+  const t=Number(range.value)/1000,d=path.d*t,transfer=path.transferAt(d),strength=path.strength(t);
   const phase=path.phase(t,transfer);
   const where=t===1?'도착점':t===0?'출발점':'측정점';
   readout.textContent=where+' '+nf(d)+' / '+nf(path.d)+'u · '+phase+' · 감지 세기 '+nf(strength);
@@ -179,20 +176,22 @@ function mountCandleSection(host,{signal}){
  }
  range.addEventListener('input',probe,{signal});
  select.addEventListener('change',()=>{range.value=1000;probe();},{signal});
- return (nodes,flow,reset)=>{
+ return (nodes,flow,rules,reset)=>{
+  const transferAt=d=>candleTransferAt(d,rules);
+  formula.textContent='증폭 직후의 세기 × e^(−'+rules.loss+'·d²) × max(0, 1−d/'+candleRange+') · d = 실제 3D 거리(u)';
   if(reset){range.value=1000;select.value='origin';}
   segments=segmentLabels.map(([from,to,name])=>{
    const a=nodes.get(from),b=nodes.get(to),edge=flow.segments.get(from),input=flow.io.get(from).output.net;
-   const d=Math.hypot(a.at.x-b.at.x,a.at.z-b.at.z,a.at.h-b.at.h),transfer=candleTransferAt(d);
+   const d=Math.hypot(a.at.x-b.at.x,a.at.z-b.at.z,a.at.h-b.at.h),transfer=transferAt(d);
    const visible=input>0&&a.active&&b.active;
    const stop=edge.reason==='프랍·장애물에 차단'?edge.at:null;
    // The endpoint uses the delivered wave. In the open demo, all interior
    // samples use the very same distance response as the shared evaluator.
-   const strength=t=>t===1?edge.wave.net:!visible||stop!==null&&t>=stop?0:input*candleTransferAt(t*d).ratio;
-   const phase=(t,part)=>!a.active||!b.active?'미설치':!input?'입력 없음':stop!==null&&t>=stop?'차단':candlePhases[part.phase][0];
-   return {from,to,name,a,b,edge,input,d,transfer,strength,phase,stop};
+   const strength=t=>t===1?edge.wave.net:!visible||stop!==null&&t>=stop?0:input*transferAt(t*d).ratio;
+   const phase=(t,part)=>!a.active||!b.active?'미설치':!input?'입력 없음':stop!==null&&t>=stop?'차단':t===0?'출발 세기':candlePhases[part.phase];
+   return {from,to,name,a,b,edge,input,d,transfer,transferAt,strength,phase,stop};
   });
-  const reference=Math.max(1,...segments.map(p=>p.input))*peak;
+  const reference=Math.max(1,...segments.map(p=>p.input));
   markers=views.map(({graph,axis})=>{
    const grid='#8aaf9e',layer=svg('g',{}),at=({a,b},t)=>[272+lerp(a.at.x,b.at.x,t)*48,
     axis==='h'?302-lerp(a.at.h,b.at.h,t)*48:14+lerp(a.at.z,b.at.z,t)*48];
@@ -204,21 +203,30 @@ function mountCandleSection(host,{signal}){
     const py=axis==='h'?302-y*48:14+y*48;
     layer.append(line([32,py],[512,py],grid,1,'none',.28),caption(6,py+4,y+'u'));
    }
+   const defs=svg('defs',{});
+   layer.append(defs);
    for(const path of segments){
-    layer.append(line(at(path,0),at(path,1),'#81968d',2,'4 6'));
-    const cuts=[0,...[hold,peakAt,cutoff].filter(d=>d<path.d).map(d=>d/path.d),1];
-    if(path.stop>0&&path.stop<1)cuts.push(path.stop);
-    cuts.sort((a,b)=>a-b);
-    for(let i=1;i<cuts.length;i++){
-     const lo=cuts[i-1],hi=cuts[i],count=Math.max(1,Math.ceil((hi-lo)*path.d*12));
-     for(let n=0;n<count;n++){
-      const a=lerp(lo,hi,n/count),b=lerp(lo,hi,(n+1)/count),t=(a+b)/2;
-      const level=path.strength(t)/reference;
-      if(level<.005)continue;
-      const [,tone]=candlePhases[candleTransferAt(t*path.d).phase];
-      layer.append(line(at(path,a),at(path,b),tone,2+level*14,'none',.18+level*.82));
-     }
+    if(path.strength(0)<=0||path.d<=0)continue;
+    const end=Math.min(1,candleRange/path.d,path.stop??1);
+    if(end<=0)continue;
+    const a=at(path,0),b=at(path,end);
+    if(Math.hypot(a[0]-b[0],a[1]-b[1])<1e-6)continue;
+    const id='candle-beam-'+viewId+'-'+axis+'-'+path.from;
+    const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:a[0],y1:a[1],x2:b[0],y2:b[1]});
+    // Sample the same curve as the probe; draw nothing beyond its zero.
+    const steps=Math.max(8,Math.ceil(end*path.d*6));
+    for(let i=0;i<=steps;i++){
+     const t=end*i/steps;
+     const transparentEnd=t===end&&(end===candleRange/path.d||end===path.stop);
+     const level=transparentEnd?0:Math.min(1,path.strength(t)/reference);
+     gradient.append(svg('stop',{offset:t/end,'stop-color':'#ffdb91','stop-opacity':level}));
     }
+    defs.append(gradient);
+    const beam=svg('g',{'class':'ritual-candle-beam','data-source':path.from,'data-visible-distance':end*path.d});
+    for(const [width,opacity] of [[17,.18],[10,.35],[4,1]]){
+     beam.append(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'url(#'+id+')','stroke-width':width,opacity}));
+    }
+    layer.append(beam);
    }
    for(const [id,text] of [['origin','시작 초'],['candle','중간 초'],['goal','집결점']]){
     const node=nodes.get(id),[x,y]=at({a:node,b:node},0);
@@ -236,7 +244,7 @@ function mountCandleSection(host,{signal}){
    (mid.candle.detected?' · 시작 증폭 +'+nf(mid.candle.amplification)+'% → '+nf(mid.output.net):
     ' · '+(mid.active?'감지 기준 미달':'꺼짐')+' → 0');
   rows.replaceChildren(el('li',step),...segments.map(p=>el('li',p.name+' · '+nf(p.d)+'u · '+p.phase(1,p.transfer)+
-   (!p.edge.reason||p.edge.reason==='울림 소실'?' '+nf(p.transfer.ratio*100)+'%':'')+' · '+nf(p.input)+' → '+nf(p.edge.wave.net))));
+   ((!p.edge.reason&&p.input>0)||p.edge.reason==='울림 소실'?' '+nf(p.transfer.ratio*100)+'%':'')+' · '+nf(p.input)+' → '+nf(p.edge.wave.net))));
   probe();
  };
 }
@@ -296,7 +304,7 @@ export function mountRitualElementPlaytest(host,{role,signal}){
  function draw(force=false){
   const {flow,nodes,player,signal:sent,result}=game.read();
   views?.redraw(nodes.get('bell'),flow,nodes,result.instances.get(P).rules);
-  candleSection?.(nodes,flow,force);
+  candleSection?.(nodes,flow,result.instances.get(P).rules,force);
   const scene=svg('g',{});
   for(let y=1;y<=ROWS;y++)for(let x=1;x<=COLS;x++){
    const [cx,cy]=xy(x,y);scene.append(svg('rect',{x:cx-unit/2+1,y:cy-unit/2+1,width:unit-2,height:unit-2,rx:4,
