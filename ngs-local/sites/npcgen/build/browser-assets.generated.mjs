@@ -101,8 +101,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/background-spatial-placement.mjs",
-  "background-spatial-placement.mjs",
   "/background-layer-placement-ui.mjs",
   "background-layer-placement-ui.mjs",
   "text/javascript; charset=utf-8"
