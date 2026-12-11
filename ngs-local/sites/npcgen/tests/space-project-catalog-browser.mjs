@@ -25,7 +25,7 @@ function dom(){
   insertBefore(node,existing){const i=this.children.indexOf(node);if(i!==-1)this.children.splice(i,1);
    const at=this.children.indexOf(existing);if(at===-1)this.children.push(node);else this.children.splice(at,0,node);},
   setAttribute(key,value){this.attrs[key]=value;},removeAttribute(key){delete this.attrs[key];},
-  querySelector(key){if(!selectors.has(key))selectors.set(key,dom());return selectors.get(key);},
+  querySelector(key){if(!selectors.has(key))selectors.set(key,dom());return selectors.get(key);},closest(){return null;},
   addEventListener(name,handler){events.set(name,handler);},fire(name,...args){events.get(name)?.(...args);},remove(){},
  };
 }
@@ -540,30 +540,41 @@ test('motion catalog deletion uses canonical pins through common authenticated q
  }
 });
 
-test('category rail switches menus in place and deep links select the matching group',async()=>{
- const app=browser(url=>Response.json(url==='/__npcgen_session'?{state:'authenticated',contextId:'local',csrfToken:'owned'}:{projects:[],items:[]}));
- const show=route=>app.context.loadWorkspace(new URLSearchParams('?projectId=binari&catalogArea='+route));
+test('four category groups preserve menu order, enabled routes and deep-link selection',async()=>{
+ const groups=[
+  ['제작',[['assembly','조립 플레이'],['maps','맵 제작'],['puzzle-production','퍼즐 제작'],['title','타이틀 제작'],['actors','Actor 제작'],['story-assembly','스토리 조립']]],
+  ['문서',[['concept','마스터 컨셉'],['story','스토리 설계'],['production','퍼즐 설계']]],
+  ['오디오',[['bgm','BGM'],['effect','효과음'],['tts','TTS']]],
+  ['이미지',[['npcs','NPC 설계'],['motion-presets','모션 프리셋'],['cinematic','시네마틱 영상'],['ui','UI 제작'],['resources','배경 설계'],['background-layers','배경 레이어'],['props','프랍 설계'],['assembly-props','조립 프랍']]],
+ ];
+ const legacyAudio=[['audio&audioKind=effect','effect'],['audio&audioKind=tts','tts'],['audio','bgm']];
+ const app=browser(url=>Response.json(url==='/__npcgen_session'?{...projectAuth,backend:'local'}:{projects:[],items:[]}));
+ const show=route=>app.context.loadWorkspace(new URLSearchParams('projectId=binari'+(route?'&catalogArea='+route:'')));
  const rail=app.node('#project-category-groups'), nav=app.node('#project-categories');
- const labels=()=>nav.children.map(link=>link.children[1].textContent);
  const selected=()=>rail.children.find(x=>x.attrs['aria-pressed']==='true').attrs['aria-label'];
- await show('concept');
- assert.equal(selected(),'리소스');
- const resources=['마스터 컨셉','스토리 설계','NPC 설계','모션 프리셋','퍼즐 설계','시네마틱 영상','UI 제작','배경 설계','배경 레이어','프랍 설계','BGM','효과음','TTS'];
- assert.deepEqual(labels(),resources);
- const n=app.calls.length;
- rail.children[0].fire('click');
- assert.equal(selected(),'제작');
- assert.deepEqual(labels(),['조립 플레이','맵 제작','타이틀 제작','Actor 제작','스토리 조립']);
- assert.equal(app.calls.length,n);
- rail.children[1].fire('click');
- assert.deepEqual(labels(),resources);
- assert.equal(nav.children[0].attrs['aria-current'],'page');
- await show('title');
- assert.equal(selected(),'제작');
- assert.equal(nav.children[2].attrs['aria-current'],'page');
- await show('tts');
- assert.equal(selected(),'리소스');
- assert.equal(nav.children.at(-1).attrs['aria-current'],'page');
+ const check=(group,entries,active)=>{
+  assert.equal(selected(),group);
+  assert.equal(nav.attrs['aria-label'],group+' 메뉴');
+  assert.deepEqual(nav.children.map(link=>[new URL(link.href,'http://localhost').searchParams.get('catalogArea'),link.children[1].textContent]),entries);
+  assert.deepEqual(nav.children.filter(x=>x.attrs['aria-current']==='page').map(x=>new URL(x.href,'http://localhost').searchParams.get('catalogArea')),active?[active]:[]);
+ };
+ await show();
+ assert.deepEqual(rail.children.map(b=>b.attrs['aria-label']),groups.map(([label])=>label));
+ check(...groups[1],'concept');
+ const initialCalls=app.calls.length;
+ for(const [index,[group,entries]] of groups.entries()){
+  rail.children[index].fire('click');
+  check(group,entries,group==='문서'?'concept':undefined);
+ }
+ assert.equal(app.calls.length,initialCalls);
+ for(const [group,entries] of groups)for(const [route] of entries){
+  await show(route);
+  check(group,entries,route);
+ }
+ for(const [route,entry] of legacyAudio){
+  await show(route);
+  check(...groups[2],entry);
+ }
 });
 
 test('every workspace shows its own shell and loading status before the session or catalog responds',async()=>{

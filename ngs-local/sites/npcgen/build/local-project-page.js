@@ -457,17 +457,22 @@ const areaGroups=[
  ['making','제작',[
   ['assembly','조립 플레이',true],['maps','맵 제작',true],['puzzle-production','퍼즐 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
  ]],
- ['assets','리소스',[
-  ['concept','마스터 컨셉',true],['story','스토리 설계',true],['npcs','NPC 설계',true],['motion-presets','모션 프리셋',true],
-  ['production','퍼즐 설계',true],
-  ['cinematic','시네마틱 영상',true],['ui','UI 제작',true],['resources','배경 설계',true],['background-layers','배경 레이어',true],['props','프랍 설계',true],['assembly-props','조립 프랍',true],
+ ['documents','문서',[
+  ['concept','마스터 컨셉',true],['story','스토리 설계',true],['production','퍼즐 설계',true],
+ ]],
+ ['audio','오디오',[
   ...[['bgm','BGM'],['effect','효과음'],['tts','TTS']].map(([id,title])=>[id,title,document.documentElement?.dataset.audioWorkspace==='enabled']),
+ ]],
+ ['images','이미지',[
+  ['npcs','NPC 설계',true],['motion-presets','모션 프리셋',true],['cinematic','시네마틱 영상',true],['ui','UI 제작',true],
+  ['resources','배경 설계',true],['background-layers','배경 레이어',true],['props','프랍 설계',true],['assembly-props','조립 프랍',true],
  ]],
 ];
 const areas=areaGroups.flatMap(([, , entries])=>entries);
 const iconPaths={
  making:'M4 8h16v12H4z M8 8V5h8v3 M4 13h16 M10 13v3h4v-3',
- assets:'M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+ documents:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6',
+ images:'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 5 M15 9h.01',
 
  concept:'M4 19V5a1 1 0 0 1 1-1h7v16H5a1 1 0 0 1-1-1Zm8-15h7a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-7M7 8h2m6 0h2m-10 4h2m6 0h2',
  npcs:'M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3-4m-7-3a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-1a4 4 0 0 0 0-7',
@@ -534,7 +539,7 @@ async function loadWorkspace(search){
  document.querySelector('#workspace-icon').textContent=projectId.slice(0,2);
  document.querySelector('#area-title').textContent=label;
  const rail=document.querySelector('#project-category-groups');
- let selectedGroup=areaGroups.find(([, , entries])=>entries.some(([id])=>id===tab))?.[0]??'assets';
+ let selectedGroup=areaGroups.find(([, , entries])=>entries.some(([id])=>id===tab))?.[0]??'documents';
  let navFilter=()=>true;
  const groupButtons=new Map();
  const renderNav=(filter=navFilter)=>{

@@ -1,6 +1,6 @@
 # Assembly prop workspace (Local NGS)
 
-Use **리소스 → 조립 프랍**. The common catalog roster supplies creation,
+Use **이미지 → 조립 프랍**. The common catalog roster supplies creation,
 edit/selection, confirmed deletion, refresh, search and pagination. A formal
 generation request creates one roof, pillar, wall or house; it never treats
 the four types as axes of a single request. A selected published background
