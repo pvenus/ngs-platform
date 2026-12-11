@@ -62,7 +62,8 @@ export function localAudioResults({root,query,authorize}){
    if(!sha.test(idx?.entries?.[id]?.sha256??''))return null;
    const meta=fs.readBytes(project,'tts/'+id+'/metadata.json',64*1024);
    if(!meta||hash(meta)!==idx.entries[id].sha256)return null;
-   return audioTtsVoiceSummary(JSON.parse(meta),id);
+   const row=audioTtsVoiceSummary(JSON.parse(meta),id);
+   return row?{...row,deleteExpected:{sha256:idx.entries[id].sha256}}:null;
   };
   if(id!==null){
    const row=read(id);if(!row||row.sha256!==digest)throw missing();

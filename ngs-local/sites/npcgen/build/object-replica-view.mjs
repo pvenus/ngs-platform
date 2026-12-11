@@ -147,7 +147,7 @@ async function ttsVoiceRecord(replica,id,catalog){
  const head=await replica.head(meta);
  if(head?.customMetadata?.sha256!==entry.sha256)return null;
  const a=audioTtsVoiceSummary(await recordObject(replica,meta),id);
- return a&&(await replica.head(meta))?.etag===head.etag?{a,wav:folder+'/audio.wav'}:null;
+ return a&&(await replica.head(meta))?.etag===head.etag?{a:{...a,deleteExpected:{sha256:entry.sha256}},wav:folder+'/audio.wav'}:null;
 }
 export async function playlist(replica,query){
  const kind=query.get('kind');

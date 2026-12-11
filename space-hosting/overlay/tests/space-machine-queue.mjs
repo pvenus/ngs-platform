@@ -596,11 +596,11 @@ test('Space browser and Viewer MCP share background vision and animation admissi
  const motionSession=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:4})).json();
  assert.equal(motionSession.result.structuredContent.data.puzzleCoreVersion,'c'.repeat(64));
  assert.equal(motionSession.result.structuredContent.data.motionFolderDeleteEnabled,true);
- for(const [group,cap] of [['assets','uiFolderDeleteEnabled'],['titles','titleFolderDeleteEnabled']]){
-  assert.equal(versioned.result.structuredContent.data[cap],undefined);
+ for(const [group,cap] of [['assets','uiFolderDeleteEnabled'],['titles','titleFolderDeleteEnabled'],['tts','ttsFolderDeleteEnabled']]){
+  if(group!=='tts')assert.equal(versioned.result.structuredContent.data[cap],undefined);
   assert.equal(motionSession.result.structuredContent.data[cap],true);
   const command={requestType:'file.delete',idempotencyKey:'viewer-delete-'+group,payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',
-   target:{root:'canonical-files/binari/ui/'+group,path:'request.official.'+'c'.repeat(64),kind:'directory'},expected:{sha256:'b'.repeat(64)}}};
+   target:{root:'canonical-files/binari/'+(group==='tts'?'tts':'ui/'+group),path:'request.official.'+'c'.repeat(64),kind:'directory'},expected:{sha256:'b'.repeat(64)}}};
   const read=async cmd=>(await (await macMcp('ngs_viewer_request_submit',{command:cmd})).json()).result.structuredContent.status;
   assert.equal(await read(command),202);
   assert.equal(await read({...command,payload:{...command.payload,expected:{sha256:'BAD'}}}),400);

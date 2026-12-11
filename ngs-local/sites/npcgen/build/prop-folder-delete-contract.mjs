@@ -74,6 +74,7 @@ export const backgroundDeleteRoot='canonical-files/binari/cinematics/backgrounds
 const officialId=id=>typeof id==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(id);
 export const uiDeleteRoot='canonical-files/binari/ui/assets';
 export const titleDeleteRoot='canonical-files/binari/ui/titles';
+export const ttsDeleteRoot='canonical-files/binari/tts';
 export const effectDeleteRoot='canonical-files/binari/effect';
 function validPublishedFolderDelete(p,root){
  const t=p?.target,e=p?.expected;
@@ -83,6 +84,7 @@ function validPublishedFolderDelete(p,root){
 }
 export const validUiFolderDelete=p=>validPublishedFolderDelete(p,uiDeleteRoot);
 export const validTitleFolderDelete=p=>validPublishedFolderDelete(p,titleDeleteRoot);
+export const validTtsFolderDelete=p=>validPublishedFolderDelete(p,ttsDeleteRoot);
 export const validEffectFolderDelete=p=>validPublishedFolderDelete(p,effectDeleteRoot);
 function publishedFolderDelete({id,expected},root,validate,message){
  const payload={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root,path:id,kind:'directory'},expected};
@@ -91,6 +93,7 @@ function publishedFolderDelete({id,expected},root,validate,message){
 }
 export const uiFolderDeletePayload=row=>publishedFolderDelete(row,uiDeleteRoot,validUiFolderDelete,'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID');
 export const titleFolderDeletePayload=row=>publishedFolderDelete(row,titleDeleteRoot,validTitleFolderDelete,'NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID');
+export const ttsFolderDeletePayload=row=>publishedFolderDelete(row,ttsDeleteRoot,validTtsFolderDelete,'NGS_TTS_FOLDER_DELETE_PAYLOAD_INVALID');
 export const effectFolderDeletePayload=row=>publishedFolderDelete(row,effectDeleteRoot,validEffectFolderDelete,'NGS_EFFECT_FOLDER_DELETE_PAYLOAD_INVALID');
 export function validBackgroundFolderDelete(p){
  const t=p?.target,e=p?.expected;
@@ -201,7 +204,7 @@ export function actorFolderDeletePayload({actorId,revision,officialRequestId}){
 }
 
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFolderDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p);
+export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFolderDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p)||validTtsFolderDelete(p);
 
 
 // Use the same protected target and payload classification for each intake.
@@ -209,6 +212,7 @@ export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortrai
 const deleteFamilies=new Map([
  [propAssemblyDeleteRoot,{action:'propAssemblyDeleteEnabled',valid:validPropAssemblyFolderDelete,unavailable:'PROP_ASSEMBLY_DELETE_UNAVAILABLE',invalid:'NGS_PROP_ASSEMBLY_DELETE_PAYLOAD_INVALID'}],
  [backgroundLayerDeleteRoot,{action:'backgroundLayerDeleteEnabled',valid:validBackgroundLayerFolderDelete,unavailable:'BACKGROUND_LAYER_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_LAYER_DELETE_PAYLOAD_INVALID'}],
+ [ttsDeleteRoot,{action:'ttsFolderDeleteEnabled',valid:validTtsFolderDelete,unavailable:'TTS_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_TTS_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [effectDeleteRoot,{action:'effectFolderDeleteEnabled',valid:validEffectFolderDelete,unavailable:'EFFECT_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_EFFECT_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [uiDeleteRoot,{action:'uiFolderDeleteEnabled',valid:validUiFolderDelete,unavailable:'UI_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [titleDeleteRoot,{action:'titleFolderDeleteEnabled',valid:validTitleFolderDelete,unavailable:'TITLE_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID'}],
