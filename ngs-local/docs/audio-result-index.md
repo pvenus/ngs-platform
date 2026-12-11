@@ -36,3 +36,13 @@ derived index tables and corresponding schema pin is needed; do not fall
 back to an old writer on an indexed running store. Space D1 leaves its
 additive schema on code rollback; re-run a bounded backfill before reactivating
 the projection if an old writer synchronized while it was inactive.
+
+The shared Local/Space/Viewer TTS catalog shows reference voices as parent
+entries. Published story and direct-dialogue outputs belong below a voice
+only when both its official result ID and WAV SHA match the dialogue’s stored
+reference. Unmatched results remain discoverable and playable at their
+existing links. Create voices from the catalog toolbar and create dialogue
+from its voice family; the dialogue request needs an existing published Actor
+that already points to that exact voice. Neither request replaces an Actor
+binding. Deletion still submits one protected common file request per
+selected published result, with no cascade implied by the visual hierarchy.

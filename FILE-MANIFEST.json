@@ -1268,8 +1268,8 @@
       "sha256": "2d32f024874ec4a4b664d8cbf9d5a53946ba31d1a3750d18bc886820a0617710"
     },
     "ngs-local/sites/npcgen/build/local-project-page.css": {
-      "bytes": 104259,
-      "sha256": "46f90d636f2a04c34e5e19141c8dbc5ad0f3902d3687252b0697774591e63720"
+      "bytes": 104579,
+      "sha256": "2b335634fd300f1cca3f82d7dac0ecd4d6e31ee188cd9c10f9300d74ab3cf25a"
     },
     "ngs-local/sites/npcgen/build/map-contract.mjs": {
       "bytes": 14773,
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 36362,
-      "sha256": "d01607b7cbd77684a1360b603baaa2f5ce215810aa559c25b7a18c58e66e6f55"
+      "sha256": "99135aaa0bc835446d74b9f8c9f2c3fe82082cbed84e69bd5549143fb28a6c48"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1580,8 +1580,8 @@
       "sha256": "f8fb28888b58b7bb45ed39468254b0c94706e06444db13c84974d4ae81988a53"
     },
     "ngs-local/sites/npcgen/tests/local-audio-workspace.mjs": {
-      "bytes": 46015,
-      "sha256": "1590e2a69bc00bb96c26a41e2201415efbfd5b6f6c6dbe382f1e63d01c6b39fe"
+      "bytes": 46351,
+      "sha256": "d889702d8d6604d3a53d242ea045bec796dc502c4b667036cf5cc9e7a18d0e29"
     },
     "ngs-local/sites/npcgen/tests/local-project-page.mjs": {
       "bytes": 9109,

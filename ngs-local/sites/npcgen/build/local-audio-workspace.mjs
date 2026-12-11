@@ -742,14 +742,17 @@ function effectCreate({detail,signal,submit,status,onAccepted}){
  return add;
 }
 
+function validTtsActor(row){
+ const settings=row?.settings;
+ return isString(row?.actorId,ttsId)&&typeof settings?.name==='string'&&settings.name.trim()&&
+  isString(settings.npcId,/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u);
+}
 export function filterTtsActors(actors,voices){
  const usable=new Set(voices.filter(row=>row.ttsKind==='voice')
   .map(row=>JSON.stringify([row.id,row.sha256])));
  return actors.filter(row=>{
-  const settings=row?.settings,voice=settings?.tts;
-  return isString(row?.actorId,ttsId)&&typeof settings?.name==='string'&&settings.name.trim()&&
-   isString(settings.npcId,/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u)&&ttsPin(voice)&&
-   usable.has(JSON.stringify([voice.id,voice.sha256]));
+  const voice=row?.settings?.tts;
+  return validTtsActor(row)&&ttsPin(voice)&&usable.has(JSON.stringify([voice.id,voice.sha256]));
  });
 }
 async function readTtsActors({request,signal}){
@@ -758,43 +761,34 @@ async function readTtsActors({request,signal}){
  return filterTtsActors(index.actors,voices);
 }
 
-function ttsCreate({detail,signal,submit,status,onAccepted,request,voiceEnabled}){
- const add=node('button');add.type='button';add.disabled=typeof submit!=='function'||typeof request!=='function';
- if(add.disabled){add.title='정식 요청 연결이 필요합니다.';return add;}
+function ttsCreate({detail,signal,submit,status,onAccepted,request,voiceEnabled,parentVoice}){
+ const dialogue=Boolean(parentVoice),label=dialogue?'대사 음성 생성':'Actor 기준 목소리 생성';
+ const add=node('button',dialogue?'prop-control':'',dialogue?label:'');
+ add.type='button';add.disabled=typeof submit!=='function'||typeof request!=='function'||!dialogue&&!voiceEnabled;
+ if(add.disabled){
+  add.title=!submit||!request?'정식 요청 연결이 필요합니다.':'기준 목소리 생성 기능이 준비되지 않았습니다.';
+  return add;
+ }
  let opened;
  add.addEventListener('click',()=>{
   if(opened?.open||signal.aborted)return;
   const dialog=opened=node('dialog','prop-workspace-dialog');
   const controller=new AbortController(),life=AbortSignal.any([signal,controller.signal]);
-  const choices=node('div','prop-actions'),title=node('h3','','TTS 생성 요청');
-  const voice=node('button','prop-control','새 목소리 생성'),dialogue=node('button','prop-control','스토리 대사 음성 생성'),
-   close=node('button','prop-control','닫기');
-  dialog.setAttribute('aria-label',title.textContent);
-  voice.type=dialogue.type=close.type='button';
-  voice.disabled=!voiceEnabled;
-  if(voice.disabled)voice.title='기준 목소리 생성 기능이 준비되지 않았습니다.';
-  choices.append(voice,dialogue,close);
-  dialog.append(title,choices);detail.append(dialog);
+  dialog.setAttribute('aria-label',label);detail.append(dialog);
   dialog.addEventListener('close',()=>{
-   controller.abort();
-   if(opened===dialog)opened=null;
-   dialog.remove();
-   if(!signal.aborted&&add.isConnected&&!opened?.open)add.focus();
+   controller.abort();opened=null;dialog.remove();
+   if(!signal.aborted&&add.isConnected)add.focus();
   },{once:true});
   signal.addEventListener('abort',()=>dialog.close(),{once:true,signal:controller.signal});
-  close.addEventListener('click',()=>dialog.close(),{signal:life});
-  let choice;
-  const choose=(label,make)=>{
-   if(choice||life.aborted||!dialog.open)return;
-   choice=label;dialog.setAttribute('aria-label',label);
-   dialog.replaceChildren();
-   void make({dialog,signal:life,submit,status,onAccepted,request});
-  };
-  voice.addEventListener('click',()=>{if(voiceEnabled)choose('Actor 기준 목소리 생성',ttsVoiceForm);},{signal:life});
-  dialogue.addEventListener('click',()=>choose('스토리 대사 음성 생성',ttsDialogueForm),{signal:life});
   dialog.showModal();
+  const make=dialogue?ttsDialogueForm:ttsVoiceForm;
+  void make({dialog,signal:life,submit,status,onAccepted,request,parentVoice});
  },{signal});
  return add;
+}
+
+function sameTtsVoice(pin,voice){
+ return pin?.id===voice?.id&&pin?.sha256===voice?.sha256;
 }
 
 async function ttsVoiceForm({dialog,signal,submit,status,onAccepted,request}){
@@ -824,17 +818,19 @@ async function ttsVoiceForm({dialog,signal,submit,status,onAccepted,request}){
    finally{create.disabled=close.disabled=false;}
   },{signal});
   try{
-   rows=await readTtsActors({request,signal});
+   const index=await request('/api/actor-workspace?projectId=binari');
+   if(!Array.isArray(index?.actors))throw Error('TTS_ACTOR_LIST_INVALID');
+   rows=index.actors.filter(validTtsActor);
    if(signal.aborted||!dialog.open)return;
    const first=node('option','','Actor를 선택하세요.');first.value='';actors.append(first);
    for(const row of rows){const option=node('option','',row.settings.name);option.value=row.actorId;actors.append(option);}
    actors.addEventListener('change',()=>{const row=rows.find(x=>x.actorId===actors.value);
     if(row&&!label.value.trim())label.value=row.settings.name+' · 기준 목소리';},{signal});
-   create.disabled=!rows.length;if(!rows.length)notice.textContent='게시된 기준 목소리가 연결된 Actor가 없습니다.';actors.focus();
+   create.disabled=!rows.length;if(!rows.length)notice.textContent='게시된 Actor가 없습니다.';actors.focus();
   }catch{if(!signal.aborted&&dialog.open)notice.textContent='Actor 또는 기준 목소리 목록을 읽지 못했습니다.';}
 }
 
-async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted}){
+async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted,parentVoice}){
   const form=node('form'),notice=node('p','meta');
   const actor=node('select'),directText=node('textarea'),directDirection=node('textarea'),story=node('select'),line=node('select'),speech=node('blockquote'),direction=node('p','meta'),performanceRequest=node('textarea'),
    send=node('button','prop-control','대사 음성 요청'),close=node('button','prop-control','닫기');
@@ -860,11 +856,11 @@ async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted})
   directText.rows=3;directText.maxLength=3200;directDirection.rows=4;directDirection.maxLength=16384;
   directPane.append(field('실제로 발화할 대사',directText),field('별도 연기 요청 사항 (선택)',directDirection),
    node('p','meta','일반 연기 지시를 쓰거나, 같은 대사에 태그를 붙여 ‘큐시트: 그리고, [thoughtful pause] 다시 왔지.’처럼 입력하세요. 태그를 뺀 문장은 실제 대사와 같아야 해요.'));
-  form.append(node('h3','','대사 음성 생성'),field('발화 Actor',actor),modes,storyPane,directPane,notice,send,close);
+  form.append(node('h3','','대사 음성 생성'),node('p','meta','기준 목소리: '+parentVoice.title),field('발화 Actor',actor),modes,storyPane,directPane,notice,send,close);
   dialog.append(form);close.focus();
   close.addEventListener('click',()=>dialog.close(),{signal});
   const intakes={story:createAudioIntake(submit,{requestType:ttsDialogueType}),direct:createAudioIntake(submit,{requestType:ttsDialogueType})};
-  let actors=[],stories=[],record,sha256,sequence=0,mode='story',posting=false,storyReady=false,storyFailed=false,detailState='';
+  let actors=[],stories=[],record,sha256,sequence=0,mode='story',posting=false,storyReady=false,storyFailed=false,detailState='',actorState='loading';
   const selectedActor=()=>actors.find(row=>row.actorId===actor.value);
   const directPayload=()=>ttsDirectPayload(selectedActor(),directText.value,directDirection.value);
   function paintMode(){
@@ -882,14 +878,20 @@ async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted})
   };
   function noticeForMode(){
    assembly.hidden=true;assembly.removeAttribute('href');
-   if(mode!=='story'){if(actors.length)notice.textContent='';return;}
+   if(actorState==='loading'){notice.textContent='게시 Actor 목록을 읽는 중입니다.';return;}
+   if(actorState==='failed'){notice.textContent='게시 Actor 또는 기준 목소리 목록을 읽지 못했습니다.';return;}
+   if(!actors.length){
+    const actorLink=node('a','prop-control','Actor 제작에서 연결하기');
+    actorLink.href='?projectId=binari&catalogArea=actors';
+    notice.replaceChildren('이 기준 목소리가 연결된 게시 Actor가 없습니다. ',actorLink);return;
+   }
+   if(mode!=='story'){notice.textContent='';return;}
    const total=stories.length,linked=stories.filter(row=>dialogueRows(row).length).length;
    if(storyFailed){notice.textContent='스토리 목록을 읽지 못했습니다.';return;}
    if(!storyReady){notice.textContent='스토리 목록을 읽는 중입니다.';return;}
    if(!total){notice.textContent='아직 게시된 스토리가 없습니다.';return;}
    if(detailState==='loading'){notice.textContent='선택한 스토리의 대사를 읽는 중입니다.';return;}
    if(detailState==='failed'){notice.textContent='선택한 스토리의 대사를 읽지 못했습니다.';return;}
-   if(!actors.length){notice.textContent='기준 목소리가 연결된 게시 Actor가 없습니다.';return;}
    if(!actor.value){notice.textContent='스토리 '+total+'개가 있습니다. 발화 Actor를 선택하면 연결된 대사를 확인할 수 있어요.';return;}
    if(record&&!dialogueRows(record).length){
     notice.textContent='선택한 스토리에 이 Actor와 연결된 대사가 없습니다. 스토리 조립에서 해당 배역에 Actor를 연결해 주세요.';
@@ -958,12 +960,12 @@ async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted})
    storyFailed=true;noticeForMode();
   });
   try{
-   actors=await readTtsActors({request,signal});
+   actors=(await readTtsActors({request,signal})).filter(row=>sameTtsVoice(row.settings.tts,parentVoice));
    if(!dialog.open||signal.aborted)return;
    options(actor,placeholder,actors.map(row=>[row.actorId,row.settings.name]));
-   if(!actors.length)notice.textContent='기준 목소리가 연결된 게시 Actor가 없습니다.';
-   else{noticeForMode();actor.focus();}
-  }catch{if(dialog.open&&!signal.aborted)notice.textContent='게시 Actor 또는 기준 목소리 목록을 읽지 못했습니다.';}
+   actorState='ready';noticeForMode();
+   if(actors.length)actor.focus();
+  }catch{if(dialog.open&&!signal.aborted){actorState='failed';noticeForMode();}}
 }
 
 const libraryLabels={bgm:'BGM',effect:'효과음',tts:'TTS'};
@@ -1012,7 +1014,7 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
  allowFullLength,allowSeparation,deleteFolder,onAccepted,ttsVoiceEnabled=false,autoRefreshSeconds=60}){
  const name=libraryLabels[kind],state=node('p','meta'),surface=node('section','audio-catalog-detail');
  state.setAttribute('role','status');detail.replaceChildren(surface,state);
- const accepted=new Set(),deleteIntakes=new Map();let rows=[],reading=null,rendered=null,selected=item;
+ const accepted=new Set(),deleteIntakes=new Map();let rows=[],voiceById=new Map(),reading=null,rendered=null,selected=item;
  const createButton=kind==='bgm'
   ?mountAudioWorkspace({items,detail,signal,submit,loadConcepts,allowFullLength,onAccepted,rosterCreate:true})
   :kind==='effect'?effectCreate({detail,signal,submit,status:state,onAccepted}):ttsCreate({detail,signal,submit,status:state,onAccepted,request,voiceEnabled:ttsVoiceEnabled});
@@ -1030,26 +1032,63 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
   accepted.add(row.id);
   // The row remains visible until the next replica read confirms deletion.
  }
- const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:name+' 검색',createLabel:name+' 생성 요청',
+ const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:name+' 검색',createLabel:kind==='tts'?'TTS 기준 목소리 생성 요청':name+' 생성 요청',
   create:()=>createButton,onChange:render,refresh:()=>refresh(true),
-  deleteItem:deleteFolder||kind==='bgm'&&submit?remove:undefined,canDelete,confirmDelete:true});
+  deleteItem:deleteFolder||kind==='bgm'&&submit?remove:undefined,canDelete,confirmDelete:true,
+  ...(kind==='tts'?{deleteMessage:'선택한 TTS 결과만 공용 삭제 요청으로 접수합니다. 연결된 결과는 함께 삭제되지 않습니다.'}:{})});
+ function ttsParent(row){
+  if(row?.ttsKind==='voice')return row;
+  const parent=voiceById.get(row?.voice?.id);
+  return parent&&sameTtsVoice(row.voice,parent)?parent:undefined;
+ }
+ function rosterRow(row,subtitle,children){
+  const href=navigate({item:row.id});
+  const {entry,link}=layout.row({id:row.id,title:row.title,subtitle,expected:row.deleteExpected,href,current:selected===row.id});
+  link.dataset.audioRosterItem=row.id;
+  link.addEventListener('click',event=>{
+   if(event.button!==0||event.ctrlKey||event.altKey||event.shiftKey||event.metaKey)return;
+   event.preventDefault();
+   if(selected!==row.id)window.history.pushState(null,'',href);
+   select(row.id);
+  },{signal});
+  if(children?.length){
+   entry.classList.add('audio-tts-family');
+   const list=node('ul','audio-tts-dialogue-roster');list.setAttribute('aria-label',row.title+' 대사');
+   list.append(...children.map(child=>rosterRow(child,formatter.format(child.durationSeconds)+'초')));
+   entry.append(list);
+  }
+  return entry;
+ }
  function render(){
-  const matching=searchCatalogRoster(rows,layout.query,['title']);
-  const page=layout.page(matching,selected);
-  layout.replace(page.length?page.map(row=>{
-   const href=navigate({item:row.id});
-   const {entry,link}=layout.row({id:row.id,title:row.title,
-    subtitle:formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':''),
-    expected:row.deleteExpected,href,current:selected===row.id});
-   link.dataset.audioRosterItem=row.id;
-   link.addEventListener('click',event=>{
-    if(event.button!==0||event.ctrlKey||event.altKey||event.shiftKey||event.metaKey)return;
-    event.preventDefault();
-    if(selected!==row.id)window.history.pushState(null,'',href);
-    select(row.id);
-   },{signal});
-   return entry;
-  }):[node('li','meta','게시된 '+name+' 항목이 없습니다.')]);
+  const seconds=row=>formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':'');
+  if(kind!=='tts'){
+   const page=layout.page(searchCatalogRoster(rows,layout.query,['title']),selected);
+   layout.replace(page.length?page.map(row=>rosterRow(row,seconds(row))):[node('li','meta','게시된 '+name+' 항목이 없습니다.')]);
+   return;
+  }
+  const voices=rows.filter(row=>row.ttsKind==='voice'),dialogues=rows.filter(row=>row.ttsKind!=='voice');
+  const matches=new Set(searchCatalogRoster(rows,layout.query,['title']).map(row=>row.id));
+  const groups=new Map(),unlinked=[];
+  for(const row of dialogues){
+   const parent=ttsParent(row);
+   if(!parent){if(matches.has(row.id))unlinked.push(row);continue;}
+   if(!groups.has(parent.id))groups.set(parent.id,[]);
+   groups.get(parent.id).push(row);
+  }
+  const families=voices.filter(voice=>matches.has(voice.id)||groups.get(voice.id)?.some(row=>matches.has(row.id)));
+  const selectedParent=ttsParent(rows.find(row=>row.id===selected));
+  const view=layout.page(families,selectedParent?.id).map(row=>{
+   const children=groups.get(row.id)??[];
+   const shown=matches.has(row.id)?children:children.filter(child=>matches.has(child.id));
+   return rosterRow(row,seconds(row)+' · 대사 '+children.length+'개',shown);
+  });
+  if(unlinked.length){
+   const group=node('li','meta','기준 목소리를 확인할 수 없는 대사');
+   const list=node('ul','audio-tts-dialogue-roster');
+   list.append(...unlinked.map(row=>rosterRow(row,seconds(row))));
+   group.append(list);view.push(group);
+  }
+  layout.replace(view.length?view:[node('li','meta','게시된 TTS 항목이 없습니다.')]);
  }
  function select(id){
   selected=id;
@@ -1062,7 +1101,8 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
  },{signal});
  function detailForSelection(){
   const row=rows.find(row=>row.id===selected);
-  const identity=row?.url??null;
+  const parent=kind==='tts'?ttsParent(row):null;
+  const identity=kind==='tts'?JSON.stringify([row?.url,parent?.id,parent?.sha256,parent?.title]):row?.url??null;
   // Preserve an active audio element when refreshing unchanged metadata.
   if(identity===rendered&&surface.childNodes.length)return;
   rendered=identity;
@@ -1074,6 +1114,15 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
   player.setAttribute('aria-label',row.title+' 재생');
   const download=node('a','prop-control','WAV 다운로드');download.href=row.url;download.download=row.title+'.wav';
   surface.replaceChildren(node('h3','',row.title),node('p','meta',formatter.format(row.durationSeconds)+'초'+(row.bpm?' · '+row.bpm+' BPM':'')),player,download);
+  if(parent){
+   const actions=node('div','prop-actions');
+   if(parent!==row){
+    const voiceLink=node('a','prop-control','기준 목소리: '+parent.title);
+    voiceLink.href=navigate({item:parent.id});actions.append(voiceLink);
+   }
+   actions.append(ttsCreate({detail,signal,submit,status:state,onAccepted,request,parentVoice:parent}));
+   surface.append(actions);
+  }
   if(kind==='tts'&&typeof row.referenceText==='string')surface.append(node('blockquote','',row.referenceText));
   if(kind==='tts'&&['dialogue','dialogue-direct'].includes(row.ttsKind)){
    surface.append(node('h4','','실제 발화 대사'),node('blockquote','',row.spokenText));
@@ -1102,7 +1151,11 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
     const fresh=await readAudioCatalogRows({kind,request,signal});
     if(signal.aborted)return;
     const unchanged=JSON.stringify(fresh)===JSON.stringify(rows);
-    rows=fresh;if(!unchanged||manual||!items.childNodes.length){render();detailForSelection();}
+    rows=fresh;
+    if(!unchanged||manual||!items.childNodes.length){
+     if(kind==='tts')voiceById=new Map(rows.filter(row=>row.ttsKind==='voice').map(row=>[row.id,row]));
+     render();detailForSelection();
+    }
     if(manual)state.textContent='';
    }catch{if(!signal.aborted)state.textContent=name+' 목록을 갱신하지 못했습니다.';}
    finally{reading=null;}
