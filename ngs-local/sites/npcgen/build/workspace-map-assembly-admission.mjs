@@ -132,10 +132,15 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   return;
  }
  if(storyTypes.includes(type)){
-  if(type!==storyTypes[0]){
+  if(type===storyTypes[1]||type===storyTypes[2]){
    query.set('item',p.storyId);
    const {story}=await read(storyPath,query);
    need(story.revision===p.expectedRevision&&story.officialRequestId===p.expectedOfficialRequestId,409,'STORY_REVISION_CONFLICT');
+   if(p.characterReferences){
+    need(!story.design,409,'STORY_REVISION_CONFLICT');
+    const combined=(story.references??[]).filter(r=>!r.kind.startsWith('character-')).length+p.characterReferences.length;
+    need(combined<=16,400,'NGS_STORY_PAYLOAD_INVALID');
+   }
   }
   return;
  }

@@ -73,3 +73,20 @@ test('Character Design admission uses no source for create, and the exact overvi
  assert.equal(reads,6);
  await assert.rejects(submit({...base,source},()=>assert.fail('invalid create never reads')),{status:400,message:'NGS_STORY_PAYLOAD_INVALID'});
 });
+
+
+test('Character reference patch accepts only character pins and keeps story revision admission',async()=>{
+ const payload=storyUpdatePayload(story,script,emptyStoryBindings());
+ const ref={kind:'character-overview',id:oid,revision:1,officialRequestId:oid};
+ assert.equal(validStoryRequest({...payload,characterReferences:[ref]},'story.update'),true);
+ assert.equal(validStoryRequest({...payload,characterReferences:[]},'story.update'),true);
+ assert.equal(validStoryRequest({...payload,characterReferences:[{...ref,kind:'story'}]},'story.update'),false);
+ assert.equal(validStoryRequest({...payload,characterReferences:[ref,ref]},'story.update'),false);
+ assert.equal(validStoryRequest({...payload,characterReferences:[{...ref,id}]},'story.update'),false);
+ await admitWorkspaceMapAssembly({command:{requestType:'story.update',payload:{...payload,characterReferences:[ref]}},read:async()=>({story})});
+ await assert.rejects(admitWorkspaceMapAssembly({command:{requestType:'story.update',payload:{...payload,characterReferences:[ref]}},
+  read:async()=>({story:{...story,revision:3}})}),{status:409,message:'STORY_REVISION_CONFLICT'});
+ const derive={schemaVersion:'ngs.story-derive',projectId:'binari',title:'다음 장',intent:'분위기 참고',
+  design:{kind:'chapter',story:{id,revision:story.revision,officialRequestId:oid},chapter:null},cast:[],references:[ref]};
+ await admitWorkspaceMapAssembly({command:{requestType:'story.derive',payload:derive},read:()=>assert.fail('derive pins use canonical PDS')});
+});

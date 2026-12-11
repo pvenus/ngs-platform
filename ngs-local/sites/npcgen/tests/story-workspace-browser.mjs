@@ -10,7 +10,7 @@ import {execFile} from 'node:child_process';
 
 const chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
-test('Story UI handles ordered references, four tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
+test('Story UI handles ordered references, five tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'story-workspace-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
  <script type="module">
@@ -34,11 +34,15 @@ test('Story UI handles ordered references, four tabs, versioned casts, uncast im
  const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId,officialRequestId:actorId,revision:1,
   settings:{name:'서진',npcId:'npc.seojin',tts:null,motions:[]},intent:'입장',characterNotes:'모자와 도포'};
  const lineTextSha256=await sha256Hex(new TextEncoder().encode(script.beats[1].text));
+ const charId='request.official.'+'6'.repeat(64);
+ const character={...row,storyId:charId,officialRequestId:charId,title:'명선',character:{kind:'overview',category:null,base:null,sourceNpcId:null}};
+ const characterPin={...pin(character),kind:'character-overview'};
+ const continuityPin={...pin(another),kind:'story'};
  const sent=[];
  let handle;
  const mount=async assembly=>{handle?.abort();handle=new AbortController();await mountStoryWorkspace({
   items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:({item})=>'#'+item,
-  request:async path=>path.startsWith('/api/story-workspace')?{stories:[row,another],variants:[chapter,line]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
+  request:async path=>path.includes('view=characters')?{characters:[character],plans:[]}:path.startsWith('/api/story-workspace')?{stories:[row,another],variants:[chapter,line]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
    path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
    {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256,actorId,direction:'차분하게'}]},
   submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
@@ -49,7 +53,7 @@ test('Story UI handles ordered references, four tabs, versioned casts, uncast im
  try {
   await mount(false);
   const detail=get('detail');
-  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/챕터/대사/연출','four detail tabs missing');
+  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/등장인물/챕터/대사/연출','detail tabs missing');
   check(!get('items').textContent.includes(chapter.title),'chapter leaked into main story roster');
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
   set(dialog().querySelector('input'),'후속 이야기');set(dialog().querySelector('textarea'),'선행 이야기의 마지막 다음부터');
@@ -107,6 +111,29 @@ test('Story UI handles ordered references, four tabs, versioned casts, uncast im
   check(await wait(()=>sent.length===7),'BGM update not submitted');
   const picked=sent[6].payload.content;
   check(picked.bgm.id===bgmId&&picked.bgm.sha256===sha&&!Object.hasOwn(picked,'storyFlow'),'BGM did not preserve story trigger bindings');
+  await mount(false);tab('등장인물');
+  click(detail,'캐릭터 참조 편집');
+  check(dialog().querySelectorAll('select').length===1,'character picker must not ask for role mapping');
+  set(dialog().querySelector('select'),charId,'change');
+  click(dialog(),'선택한 참조 추가');click(dialog(),'수정 요청 보내기');
+  check(await wait(()=>sent.length===8&&!dialog()),'character reference save missing');
+  const patch=sent[7];
+  check(patch.requestType==='story.update'&&patch.payload.characterReferences.length===1&&Object.entries(characterPin).every(([k,v])=>patch.payload.characterReferences[0][k]===v),'exact character reference missing');
+  check(JSON.stringify(patch.payload.script)===JSON.stringify(script)&&patch.payload.expectedRevision===1,'reference edit changed original');
+  row.references=[continuityPin,characterPin];
+  await mount(false);tab('등장인물');
+  check(detail.textContent.includes('명선 · 개요 r1'),'published character not visible');
+  click(detail,'캐릭터 참조 편집');click(dialog(),'참조 제거');click(dialog(),'수정 요청 보내기');
+  check(await wait(()=>sent.length===9&&!dialog())&&sent[8].payload.characterReferences.length===0,'clear character reference missing');
+  tab('챕터');detail.querySelector('[aria-label="챕터 버전 생성"]').click();
+  set(dialog().querySelector('input'),'새 챕터');set(dialog().querySelector('textarea'),'기본 등장인물 사용');
+  click(dialog(),'생성 요청 보내기');
+  check(await wait(()=>sent.length===10&&!dialog())&&sent[9].payload.references[0].id===charId,'chapter did not inherit character documents');
+  tab('대사');set(detail.querySelector('select'),chapterId,'change');
+  detail.querySelector('[aria-label="대사 버전 생성"]').click();
+  set(dialog().querySelector('input'),'새 대사');set(dialog().querySelector('textarea'),'기본 등장인물 사용');
+  click(dialog(),'생성 요청 보내기');
+  check(await wait(()=>sent.length===11&&!dialog())&&sent[10].payload.references[0].id===charId,'dialogue did not inherit character documents');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
  </script>`;

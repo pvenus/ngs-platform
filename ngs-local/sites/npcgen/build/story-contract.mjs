@@ -43,6 +43,12 @@ export function validStoryBindings(v,s){
 }
 export function validStoryRequest(v,type){
  if(type===storyTypes[4])return characterRequest(v);
+ if(v&&Object.hasOwn(v,'characterReferences')){
+  const {characterReferences,...rest}=v;
+  return type===storyTypes[1]&&Array.isArray(characterReferences)&&(!characterReferences.length||
+   validStoryReferences(characterReferences)&&characterReferences.every(x=>x.id!==rest.storyId&&x.kind.startsWith('character-')))&&
+   size(v,44*1024)&&validStoryRequest(rest,type);
+ }
  if(v&&Object.hasOwn(v,'references')){
   const {references,...rest}=v;
   return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId)&&
