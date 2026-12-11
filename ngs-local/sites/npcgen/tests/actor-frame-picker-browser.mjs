@@ -64,7 +64,11 @@ test('Actor request popup loops media, submits approved folders, and edits publi
 
   const editor=document.querySelector('dialog.actor-editor[open]'),slot=()=>editor.querySelector('[data-actor-frame-slot=nw]');
   check(await wait(()=>slot()&&!slot().disabled),'slot not ready');
-  check([...editor.querySelectorAll('option')].some(option=>option.textContent==='서진 목소리'),'standalone voice missing from Actor editor');
+  const newVoice=[...editor.querySelectorAll('option')].find(option=>option.textContent==='서진 목소리');
+  check(newVoice,'standalone voice missing from Actor editor');
+  const voiceSelect=newVoice.parentElement;
+  voiceSelect.value=newVoice.value;voiceSelect.dispatchEvent(new Event('change'));
+  check(editor.querySelector('audio')?.getAttribute('src')===voiceUrl,'standalone voice did not preview its pinned WAV');
   slot().click();
   const dialog=document.querySelector('dialog[open]:not(.actor-editor)'),buttons=text=>[...dialog.querySelectorAll('button')].find(e=>e.textContent===text);
   const first=()=>dialog.querySelector('.actor-frame-choices button');
@@ -100,7 +104,8 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   check(await wait(()=>sent.length===1&&!editor.open),'create not admitted');
   check(sent[0].requestType==='actor.generate'&&sent[0].payload.intent==='침착하고 짧게 반응.'&&
    JSON.stringify(sent[0].payload.settings.motions[0].variants.pixel.nw)===JSON.stringify({folderPath:path})&&
-   sent[0].payload.settings.motions[0].variants.quarter.nw.folderPath===normal,'creation payload is wrong');
+   sent[0].payload.settings.motions[0].variants.quarter.nw.folderPath===normal&&
+   sent[0].payload.settings.tts.id===voiceId&&sent[0].payload.settings.tts.sha256===voiceHash,'creation payload is wrong');
   check(!JSON.parse(localStorage.getItem(key))[0].motions[0].slots.nw,'request overwrote legacy draft');
   [...get('detail').querySelectorAll('button')].find(e=>e.textContent==='메타 수정').click();
   check(await wait(()=>document.querySelector('dialog.actor-editor[open]')),'Actor edit popup not opened');
