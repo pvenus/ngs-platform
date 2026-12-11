@@ -9,12 +9,13 @@ export function validAudioEffectPayload(v){
   v.schemaVersion===audioEffectSchema&&v.projectId==='binari'&&validText(v.title,120,/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u)&&validText(v.prompt,2000,/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u)&&
   Number.isFinite(v.durationSeconds)&&v.durationSeconds>=.25&&v.durationSeconds<=8;
 }
+const ttsVoiceModelNames=Object.freeze({'qwen3-tts':'Qwen3-TTS',voxcpm2:'VoxCPM2'});
 export const ttsVoiceType='audio.tts.voice.generate',ttsVoiceSchema='ngs.audio-tts-voice.v1';
 export const ttsVoiceSample='쉿, 잠깐. 저 문 너머에서 들었느냐? … 괜찮다. 내 손을 잡아라. 내가 먼저 가마.';
 export function validTtsVoicePayload(v){
  const text=(x,n)=>typeof x==='string'&&x.isWellFormed()&&x.trim()===x&&x.normalize('NFC')===x&&x.length>0&&
   !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(x)&&new TextEncoder().encode(x).length<=n;
- return !!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='label,projectId,referenceText,schemaVersion,voiceDirection'&&
+ return !!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='label,model,projectId,referenceText,schemaVersion,voiceDirection'&&typeof v.model==='string'&&Object.hasOwn(ttsVoiceModelNames,v.model)&&
   v.projectId==='binari'&&v.schemaVersion===ttsVoiceSchema&&
   text(v.label,160)&&text(v.voiceDirection,3200)&&text(v.referenceText,1100)&&/[가-힣]/u.test(v.referenceText);
 }
@@ -792,38 +793,39 @@ function sameTtsVoice(pin,voice){
 }
 
 function ttsVoiceForm({dialog,signal,submit,status,onAccepted}){
-  const form=node('form'),notice=node('p','meta'),label=node('input'),speech=node('textarea'),texture=node('textarea'),delivery=node('textarea'),
+  const form=node('form'),notice=node('p','meta'),model=node('select'),label=node('input'),speech=node('textarea'),texture=node('textarea'),delivery=node('textarea'),
    mandatory=node('fieldset'),optional=node('fieldset'),
    create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
   const field=(text,input)=>{const l=node('label','prop-form-field',text);l.append(input);return l;};
-  label.required=speech.required=texture.required=true;label.maxLength=160;speech.rows=3;texture.rows=3;delivery.rows=2;
+  model.required=label.required=speech.required=texture.required=true;
+  for(const [value,title] of [['','모델을 선택하세요'],...Object.entries(ttsVoiceModelNames)]){const option=node('option','',title);option.value=value;model.append(option);}label.maxLength=160;speech.rows=3;texture.rows=3;delivery.rows=2;
   create.type='submit';close.type='button';notice.setAttribute('role','status');
   label.placeholder='예: 명선 · 쇤 중저음';
   speech.placeholder='예: 그래, 왔구나. 손이 왜 이리 차냐? 이리 앉거라.';
   texture.placeholder='예: 여든 후반의 한국 여성. 중저음에 살짝 쇤 결이 있지만 발음은 또렷하다.';
   delivery.placeholder='예: 다정한 말에서 음이 살짝 올라갔다가 부드럽게 내려온다. 귓속말은 하지 않는다.';
-  mandatory.append(node('legend','','필수'),field('음성 이름',label),field('샘플 대사',speech),
-   node('p','meta','적은 문장과 문장부호를 그대로 읽어요. 음색을 비교할 땐 같은 대사를 쓰세요. 짧은 대사 1~3문장을 권장해요.'),
+  mandatory.append(node('legend','','필수'),field('생성 모델',model),field('음성 이름',label),field('샘플 대사',speech),
+   node('p','meta','적은 문장과 문장부호를 모델에 그대로 보내요. 음색을 비교할 땐 같은 대사를 쓰세요. 짧은 대사 1~3문장을 권장해요.'),
    field('기본 음색',texture),node('p','meta','나이대, 음높이, 소리의 결처럼 귀로 구별되는 특징을 적어 주세요.'));
   optional.append(node('legend','','선택'),field('말투·억양',delivery));
   form.append(node('h3','','기준 목소리 생성'),mandatory,optional,
-   node('p','meta','기본 음색과 말투·억양은 하나의 지시로 합쳐요. 생성된 목소리는 나중에 Actor에 연결할 수 있어요.'),notice,create,close);
+   node('p','meta','요청마다 선택한 모델 하나만 사용해요. VoxCPM2는 음색 지시를 짧고 구체적으로 적는 편이 좋아요. 생성된 목소리는 나중에 Actor에 연결할 수 있어요.'),notice,create,close);
   dialog.append(form);label.focus();
   close.addEventListener('click',()=>dialog.close(),{signal});
   const intake=createAudioIntake(submit,{requestType:ttsVoiceType});
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(create.disabled)return;
    const basic=texture.value.trim().normalize('NFC'),style=delivery.value.trim().normalize('NFC');
-   const payload={label:label.value.trim().normalize('NFC'),referenceText:speech.value,
+   const payload={model:model.value,label:label.value.trim().normalize('NFC'),referenceText:speech.value,
     voiceDirection:style?basic+'\n\n'+style:basic,
     schemaVersion:ttsVoiceSchema,projectId:'binari'};
    if(!intake.uncertain&&(!basic||!validTtsVoicePayload(payload))){
-    notice.textContent='이름·기본 음색과 짧은 한국어 샘플 대사를 확인해 주세요. 대사의 앞뒤 공백은 빼고 입력해 주세요.';return;
+    notice.textContent='모델·이름·기본 음색과 짧은 한국어 샘플 대사를 확인해 주세요. 대사의 앞뒤 공백은 빼고 입력해 주세요.';return;
    }
    create.disabled=close.disabled=true;
    try{const receipt=await intake.send(()=>payload);
     if(receipt&&!signal.aborted){status.textContent=receipt.status==='queued'?'요청을 전송 대기열에 저장했습니다. 정식 접수 상태는 요청 목록에서 확인해 주세요.':'기준 목소리 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}}
-   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';label.disabled=speech.disabled=texture.disabled=delivery.disabled=intake.uncertain;}}
+   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';model.disabled=label.disabled=speech.disabled=texture.disabled=delivery.disabled=intake.uncertain;}}
    finally{create.disabled=close.disabled=false;}
   },{signal});
 
@@ -1122,6 +1124,7 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
    actions.append(ttsCreate({detail,signal,submit,status:state,onAccepted,request,parentVoice:parent}));
    surface.append(actions);
   }
+  if(kind==='tts'&&typeof row.model==='string'&&Object.hasOwn(ttsVoiceModelNames,row.model))surface.append(node('p','meta','생성 모델: '+ttsVoiceModelNames[row.model]));
   if(kind==='tts'&&typeof row.referenceText==='string')surface.append(node('blockquote','',row.referenceText));
   if(kind==='tts'&&['dialogue','dialogue-direct'].includes(row.ttsKind)){
    surface.append(node('h4','','실제 발화 대사'),node('blockquote','',row.spokenText));

@@ -16,9 +16,9 @@ const query=new URLSearchParams({projectId:'binari',kind:'tts'});
 const json=x=>Buffer.from(JSON.stringify(x));
 
 test('TTS authoring accepts a standalone voice brief with exact sample text but without Actor, NPC or model',()=>{
- const v={schemaVersion:ttsVoiceSchema,projectId:'binari',label:'서진 목소리',referenceText:'그래, 왔구나?\n여기 앉거라!',voiceDirection:'단호하다가 부드러워짐'};
+ const v={schemaVersion:ttsVoiceSchema,projectId:'binari',model:'qwen3-tts',label:'서진 목소리',referenceText:'그래, 왔구나?\n여기 앉거라!',voiceDirection:'단호하다가 부드러워짐'};
  assert.equal(validTtsVoicePayload(v),true);
- for(const bad of [{npcId:'npc.seojin-b09'},{actorId:id},{referenceText:''},{referenceText:' English only '},{model:'other'},{voiceDirection:'ㅏ'.repeat(1100)}])
+ for(const bad of [{npcId:'npc.seojin-b09'},{actorId:id},{referenceText:''},{referenceText:' English only '},{model:'other'},{model:undefined},{model:['qwen3-tts','voxcpm2']},{voiceDirection:'ㅏ'.repeat(1100)}])
   assert.equal(validTtsVoicePayload({...v,...bad}),false);
 });
 test('TTS finds only canonically indexed, hash-bound current replica output with range playback',async()=>{
@@ -152,6 +152,9 @@ test('reference-only voices omit legacy NPC planning fields without losing playb
  const {audioTtsVoiceSummary}=await import('../build/audio-result-index.mjs');
  const standalone={...meta};delete standalone.npcId;delete standalone.planningSha256;
  const projected=audioTtsVoiceSummary(standalone,id);
+ assert.equal(audioTtsVoiceSummary({...standalone,model:'voxcpm2'},id)?.model,'voxcpm2');
+ assert.equal(audioTtsVoiceSummary({...standalone,model:['voxcpm2']},id),null);
+ assert.equal(projected.model,undefined);
  assert.equal(projected?.ttsKind,'voice');
  assert.equal(projected.sha256,sha256);
  assert.equal(Object.hasOwn(projected,'npcId'),false);

@@ -244,7 +244,8 @@ export function audioTtsVoiceSummary(meta,id,voiceId){
  if(voice){
   const legacy=Object.hasOwn(meta,'npcId')||Object.hasOwn(meta,'planningSha256');
   if((legacy&&(!sourceId.test(meta.npcId??'')||!hash(meta.planningSha256)))||!bounded(meta.referenceText,3200))return null;
-  record={referenceText:meta.referenceText};
+  if(Object.hasOwn(meta,'model')&&!['qwen3-tts','voxcpm2'].includes(meta.model))return null;
+  record={referenceText:meta.referenceText,...(meta.model?{model:meta.model}:{})};
  }else{
   if(!audioOfficialId.test(meta.actorId??'')||!pin(meta.voice)||!bounded(meta.spokenText,3200)||!bounded(meta.cue,96))return null;
   if(direct){

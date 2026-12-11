@@ -75,20 +75,26 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
   check([...dialog.querySelectorAll('legend')].map(x=>x.textContent).join('/')==='필수/선택'&&
     [label,speech,texture,delivery].every(x=>x.placeholder.startsWith('예:')&&x.value==='')&&
     label.required&&speech.required&&texture.required&&!delivery.required,'missing required/optional labels or example placeholders');
-  check(!dialog.querySelector('select')&&actorReads===0,'voice creation must not load or require an Actor');
+  const model=dialog.querySelector('select');
+  check(actorReads===0&&dialog.querySelectorAll('select').length===1&&model.required&&!model.multiple&&model.value===''&&
+   [...model.options].map(x=>x.value).join(',')===',qwen3-tts,voxcpm2','must select exactly one model and no Actor');
   label.value='깊고 잔잔한 목소리';
   speech.value='아가, 왔구나?\\n내 손을 잡아라!';
   texture.value='낮고 쇤 중저음';
   const form=dialog.querySelector('form');
   form.requestSubmit();
+  check(submitted.length===0,'a model is required');
+  model.value='qwen3-tts';
+  form.requestSubmit();
   for(let i=0;i<30&&!dialog.textContent.includes('서비스가 준비되지 않았습니다');i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(!label.disabled&&!speech.disabled&&!texture.disabled&&!delivery.disabled,'explicit rejection treated as uncertain');
-  check(submitted[0].payload.voiceDirection===texture.value&&submitted[0].payload.referenceText===speech.value,'empty optional field changed the brief');
+  check(submitted[0].payload.model==='qwen3-tts'&&submitted[0].payload.voiceDirection===texture.value&&submitted[0].payload.referenceText===speech.value,'empty optional field changed the brief');
+  model.value='voxcpm2';
   delivery.value='다정한 말에서 음이 올라온다.';
   form.requestSubmit();
   for(let i=0;i<30&&!accepted.length;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(accepted.length===1&&submitted.length===2,'missing acknowledgment');
-  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.label===label.value&&Object.keys(submitted[1].payload).sort().join(',')==='label,projectId,referenceText,schemaVersion,voiceDirection'&&
+  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.label===label.value&&Object.keys(submitted[1].payload).sort().join(',')==='label,model,projectId,referenceText,schemaVersion,voiceDirection'&&submitted[1].payload.model==='voxcpm2'&&
     submitted[1].payload.voiceDirection===texture.value+'\\n\\n'+delivery.value&&submitted[1].payload.referenceText===speech.value,'wrong formal payload');
   check(el('detail').textContent.includes('전송 대기열')&&!document.querySelector('dialog[open]'),'false registration or dialog still open');
   startDialogue();
@@ -162,7 +168,7 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
    'common deletion must send the child’s metadata digest only');
   hasTTS=false;await catalog.refresh();
   const firstVoice=startVoice();
-  check(!firstVoice.querySelector('select')&&!firstVoice.querySelector('button[type=submit]').disabled,
+  check(firstVoice.querySelectorAll('select').length===1&&firstVoice.querySelector('select').required&&!firstVoice.querySelector('button[type=submit]').disabled,
    'the separate voice request must still work when no voices are published');
   firstVoice.close();
   const noQwenItems=document.createElement('ul'),noQwenTools=document.createElement('div'),noQwenDetail=document.createElement('main');
