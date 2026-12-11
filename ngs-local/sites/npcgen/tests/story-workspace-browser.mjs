@@ -59,7 +59,9 @@ test('Story UI handles ordered references, four tabs, versioned casts, uncast im
   click(dialog(),'생성 요청 보내기');
   check(await wait(()=>sent.length===1&&!dialog()),'main story not submitted');
   check(sent[0].payload.references.map(r=>r.id).join(',')===[lineId,other].join(','),'ordered references not preserved');
-  click(detail,'스토리 재생성');click(dialog(),'재생성 요청 보내기');
+  const regenButton=detail.querySelector('header .category-roster-actions [aria-label="스토리 재생성"]');
+  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='스토리 재생성','story regeneration icon');
+  regenButton.click();click(dialog(),'재생성 요청 보내기');
   check(await wait(()=>sent.length===2&&!dialog()),'regeneration not submitted');
   check(sent[1].payload.storyId===id&&sent[1].payload.expectedRevision===1,'regeneration changed target');
   const tab=name=>[...detail.querySelectorAll('[role=tab]')].find(b=>b.textContent===name).click();

@@ -43,6 +43,12 @@ export function styleCategoryRefresh(control){
  control.classList.add('category-roster-button','category-roster-icon');
  return decorateIcon(control,'목록 새로고침',icons.refresh);
 }
+export function createCatalogRegenerateButton(doc,label,onClick,signal){
+ const control=el(doc,'button','category-roster-button category-roster-icon');
+ control.type='button';
+ control.addEventListener('click',onClick,{signal});
+ return decorateIcon(control,label,icons.refresh);
+}
 export function appendCategoryRefresh(tools,href,{refresh,signal}={}){
  const control=el(tools.ownerDocument,refresh?'button':'a');
  if(refresh){
@@ -122,9 +128,12 @@ export function mountCategoryRosterToolbar(tools){
 }
 
 /** Standard catalog heading, accessible detail tabs and their content panel. */
-export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,label,signal}){
+export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,label,signal,headingAction}){
  const doc=owner.ownerDocument,header=el(doc,'header','npc-detail-heading prop-detail-heading');
  header.append(el(doc,'h3',null,title));
+ if(headingAction){
+  const actions=el(doc,'span','category-roster-actions');actions.append(headingAction);header.append(actions);
+ }
  const tabs=el(doc,'nav','npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',label);
  const content=el(doc,'section','npc-tab-panel prop-tab-panel');content.id=idPrefix+'-tab-panel';content.tabIndex=0;
  content.setAttribute('role','tabpanel');content.setAttribute('aria-labelledby',idPrefix+'-tab-'+active);

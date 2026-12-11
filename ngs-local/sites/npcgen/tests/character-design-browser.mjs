@@ -36,7 +36,9 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   await mountCharacterDesign(args());
   check([...get('detail').querySelectorAll('[role=tab]')].map(x=>x.textContent).join('/')==='개요/기획','tabs');
   check(get('detail').textContent.includes('마크다운 원문'),'markdown view');
-  click(get('detail'),'개요 재생성');dialog().querySelector('textarea').value='노년의 목소리 설명만 보완';
+  const regenButton=get('detail').querySelector('header .category-roster-actions [aria-label="개요 재생성"]');
+  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='개요 재생성','overview regeneration icon');
+  regenButton.click();dialog().querySelector('textarea').value='노년의 목소리 설명만 보완';
   click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===1&&!dialog()),'regen');
   check(sent[0].payload.source.id===id&&sent[0].payload.source.revision===1&&sent[0].payload.action==='regenerate','one overview pin');
   get('detail').querySelector('#character-design-tab-plan').click();

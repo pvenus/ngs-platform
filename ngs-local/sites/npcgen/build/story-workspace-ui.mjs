@@ -4,7 +4,7 @@ import {actorPath,validActorRecord} from './actor-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
-import {mountCatalogRosterLayout,mountCatalogDetailTabs,mountCatalogMediaSplit,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {createCatalogRegenerateButton,mountCatalogRosterLayout,mountCatalogDetailTabs,mountCatalogMediaSplit,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {cinematicPath} from './cinematic-contract.mjs';
 import {cinematicSourceGenerateType,cinematicSourceGenerateSchema,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
 import {readAudioCatalogRows} from './local-audio-workspace.mjs';
@@ -321,14 +321,14 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  function designView(row,life){
   const chapters=variants.filter(x=>x.design.kind==='chapter'&&x.design.story.id===row.storyId);
   const chapter=chapters.find(x=>x.storyId===chapterPick)??null;
-  const panel=mountCatalogDetailTabs(content,{title:row.title,pages,active:page,
+  const headingAction=submit&&page==='story'?createCatalogRegenerateButton(doc,'스토리 재생성',()=>revise(row),life):null;
+  const panel=mountCatalogDetailTabs(content,{headingAction,title:row.title,pages,active:page,
     href:key=>address(row.storyId,key,key==='story'?'':chapterPick),idPrefix:'story-design',label:'스토리 설계 상세',signal:life});
   for(const link of content.querySelectorAll('[role=tab]')){
    const key=pages.find(([id])=>link.id.endsWith('-'+id))?.[0];
    if(key)linkTo(link,()=>{pick(row.storyId,key,key==='story'?'':chapterPick);content.querySelector('[aria-selected=true]')?.focus();},life);
   }
   if(page==='story'){
-   if(submit){const b=btn('스토리 재생성');b.addEventListener('click',()=>revise(row),{signal:life});panel.append(b);}
    panel.append(el('p','메인 스토리 원문 · 리비전 '+row.revision,'meta'));
    renderCopy(panel,row);panel.append(el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));return;
   }
