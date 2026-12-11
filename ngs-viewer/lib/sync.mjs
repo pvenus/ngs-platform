@@ -10,7 +10,7 @@ export const viewerFolderPaused=Symbol('viewerFolderPaused');
 const scope='binari', oneMiB=mirrorChunkBytes;
 const folderName=value=>typeof value==='string'&&(value==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
-const readable=(resources,folder)=>['projectMeta','info'].includes(folder)&&resources.includes('project')||(folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly')||
+const readable=(resources,folder)=>folder==='character-plans'&&resources.includes('cinematics')||['projectMeta','info'].includes(folder)&&resources.includes('project')||(folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly')||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));

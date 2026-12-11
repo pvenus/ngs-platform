@@ -75,7 +75,7 @@ const scopedLayout=search=>{
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const canList=(resources,folder)=>['info','projectMeta'].includes(folder)&&resources.includes('project')||
+const canList=(resources,folder)=>folder==='character-plans'&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
@@ -83,6 +83,7 @@ const headerFolder=async replica=>await replica.head('projectMeta/project.json')
 
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
+ if(/^character-plans\/request\.official\.[a-f0-9]{64}\/(?:overview|plans\/request\.official\.[a-f0-9]{64})\/metadata\.json$/u.test(path))return 'cinematics';
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  const parts=path.split('/');
  if(parts.length<2||parts.length>64||parts.some(part=>!part||part.startsWith('.')||encoder.encode(part).length>255||

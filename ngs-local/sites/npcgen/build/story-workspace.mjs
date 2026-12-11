@@ -4,13 +4,12 @@ import {readReplicaObject,replicaUnavailable,hashReplicaBytes} from './workspace
 const error=(message,status)=>Object.assign(Error(message),{status});
 export async function storyWorkspaceRead({query,openProject,authorize}){
  const projectId=query.get('projectId'),item=query.get('item'),view=query.get('view'),keys=[...query.keys()];
- const isCharacter=view==='characters',root=isCharacter?characterRoot:storyRoot;
+ const isCharacter=view==='characters',root=isCharacter?'cinematics/character-designs':storyRoot;
  if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view'].includes(k))||view!==null&&!isCharacter||item!==null&&!actorOfficialId(item))throw error('STORY_QUERY_INVALID',400);
  await authorize(projectId,'cinematics');
  const project=await openProject(projectId);
  if(!project)throw replicaUnavailable();
- async function latest(id,pinned=false){
-  const path=root+'/'+id+'/metadata.json';
+ async function latest(id,pinned=false,path=root+'/'+id+'/metadata.json'){
   const bytes=pinned?await project.readBytes(path,64*1024):null;
   let story;
   if(pinned){
@@ -22,6 +21,44 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   if(!validStoryRecord(story)||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
   return pinned?{story,sha256:await hashReplicaBytes(bytes)}:story;
  }
+ if(isCharacter){
+  const ids=async path=>{
+   const dirs=await project.listChildren(path);
+   if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
+   return dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name);
+  };
+  const parents=await ids(characterRoot);
+  if(item!==null){
+   const head=await latest(item,true,characterRoot+'/'+item+'/overview/metadata.json');
+   if(head)return {json:head};
+   for(const parent of parents){
+    if(parent===item)continue;
+    const row=await latest(item,true,characterRoot+'/'+parent+'/plans/'+item+'/metadata.json');
+    if(row){if(row.story.character.base?.id!==parent)throw replicaUnavailable();return {json:row};}
+   }
+   const legacy=await latest(item,true);
+   if(!legacy)throw error('STORY_NOT_FOUND',404);
+   return {json:legacy};
+  }
+  const byId=new Map(),legacy=await ids(root);
+  for(let i=0;i<legacy.length;i+=12)for(const row of await Promise.all(legacy.slice(i,i+12).map(id=>latest(id))))if(row)byId.set(row.storyId,row);
+  for(let i=0;i<parents.length;i+=12)await Promise.all(parents.slice(i,i+12).map(async parent=>{
+   const folder=characterRoot+'/'+parent;
+   const head=await latest(parent,false,folder+'/overview/metadata.json');
+   if(head){
+    if(head.character.kind!=='overview')throw replicaUnavailable();
+    byId.set(parent,head);
+   }
+   const kids=await ids(folder+'/plans');
+   for(let j=0;j<kids.length;j+=12)for(const plan of await Promise.all(kids.slice(j,j+12).map(id=>latest(id,false,folder+'/plans/'+id+'/metadata.json')))){
+    if(!plan)continue;
+    if(plan.character.kind!=='plan'||plan.character.base.id!==parent)throw replicaUnavailable();
+    byId.set(plan.storyId,plan);
+   }
+  }));
+  const sorted=[...byId.values()].sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId));
+  return {json:{characters:sorted.filter(row=>row.character.kind==='overview'),plans:sorted.filter(row=>row.character.kind==='plan')}};
+ }
  if(item!==null){
   const pinned=await latest(item,true);if(!pinned)throw error('STORY_NOT_FOUND',404);
   return {json:pinned};
@@ -31,7 +68,6 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
  const ids=dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name),stories=[];
  for(let i=0;i<ids.length;i+=12)stories.push(...(await Promise.all(ids.slice(i,i+12).map(id=>latest(id)))).filter(Boolean));
  const sorted=stories.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId));
- if(isCharacter)return {json:{characters:sorted.filter(row=>row.character.kind==='overview'),plans:sorted.filter(row=>row.character.kind==='plan')}};
  const variants=sorted.filter(row=>row.design);
  return {json:{stories:sorted.filter(row=>!row.design),...(variants.length?{variants}:{})}};
 }

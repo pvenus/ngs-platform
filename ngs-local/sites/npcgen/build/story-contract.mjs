@@ -81,7 +81,7 @@ export const validStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&ref
  new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>ex(r,['id','revision','officialRequestId','kind'])&&
   ['story','chapter','dialogue','character-overview','character-plan'].includes(r.kind)&&designPin({id:r.id,revision:r.revision,officialRequestId:r.officialRequestId}));
 
-export const characterRoot='cinematics/character-designs';
+export const characterRoot='character-plans';
 export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId'])&&
  (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
  (v.kind==='overview'?v.category===null&&v.base===null:v.kind==='plan'&&(v.category===null||text(v.category,100))&&designPin(v.base));

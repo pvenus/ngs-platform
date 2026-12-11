@@ -90,3 +90,26 @@ test('Character reference patch accepts only character pins and keeps story revi
   design:{kind:'chapter',story:{id,revision:story.revision,officialRequestId:oid},chapter:null},cast:[],references:[ref]};
  await admitWorkspaceMapAssembly({command:{requestType:'story.derive',payload:derive},read:()=>assert.fail('derive pins use canonical PDS')});
 });
+
+
+test('Character workspace prefers the authoritative nested head and finds plans under their parent',async()=>{
+ const pin={id,revision:2,officialRequestId:oid};
+ const pid='request.official.'+'c'.repeat(64);
+ const root='character-plans';
+ const current={...story,character:{kind:'overview',category:null,base:null,sourceNpcId:null}};
+ const legacy={...current,revision:1,officialRequestId:id};
+ const plan={...current,storyId:pid,officialRequestId:pid,revision:1,character:{kind:'plan',category:null,base:pin,sourceNpcId:null}};
+ const paths={
+  [root+'/'+id+'/overview/metadata.json']:current,
+  [root+'/'+id+'/plans/'+pid+'/metadata.json']:plan,
+  ['cinematics/character-designs/'+id+'/metadata.json']:legacy,
+ };
+ const children={[root]:[id],[root+'/'+id+'/plans']:[pid],'cinematics/character-designs':[id]};
+ const read=extra=>storyWorkspaceRead({query:new URLSearchParams({projectId:'binari',view:'characters',...extra}),
+  authorize:async(project,resource)=>assert.deepEqual([project,resource],['binari','cinematics']),
+  openProject:async()=>({listChildren:async path=>(children[path]??[]).map(name=>({name,kind:'directory'})),
+   readBytes:async path=>paths[path]?Buffer.from(JSON.stringify(paths[path])):null})});
+ assert.deepEqual((await read({})).json,{characters:[current],plans:[plan]});
+ assert.deepEqual((await read({item:pid})).json.story,plan);
+ assert.deepEqual((await read({item:id})).json.story,current);
+});
