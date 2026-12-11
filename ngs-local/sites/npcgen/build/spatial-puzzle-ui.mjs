@@ -1,4 +1,4 @@
-import {spatialPuzzleCamera} from './spatial-puzzle-camera.mjs';
+import {spatialPuzzleCamera,spatialObstacleFootprint} from './spatial-puzzle-camera.mjs';
 import {spatialPuzzleTarget,spatialPuzzleBinding,spatialPuzzleMatchesMap,validSpatialPosition,snapSpatial,spatialStep} from './spatial-puzzle-contract.mjs';
 import {recipeDesign} from './puzzle-production-contract.mjs';
 import {mapStartPath,mapStartRoot} from './map-start-contract.mjs';
@@ -17,6 +17,10 @@ const svg=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000
 const bar=n=>{n.style.cssText='display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;margin:.6rem 0';return n;};
 const eq=(a,b)=>mapCanonical(a)===mapCanonical(b);
 const center={x:0,y:0,z:0};
+const propLabels={'scene-props':'장면 프랍','left-foreground-props':'왼쪽 전경 프랍','right-foreground-props':'오른쪽 전경 프랍'};
+const shapeLabel=shape=>shape==='ellipse'?'타원':'박스';
+const footprint=(points,attrs={})=>svg('polygon',{points:points.map(({x,y})=>x+','+y).join(' '),
+ fill:'#ff694b40',stroke:'#ff886c','stroke-width':2,'vector-effect':'non-scaling-stroke','pointer-events':'none',...attrs});
 export function spatialProject(pos,focus,scale){
  const dx=pos.x-focus.x,dz=pos.z-focus.z,dy=pos.y-focus.y;
  return {x:320+(dx+.52*dz)*scale,y:158-(.64*dz+dy)*scale};
@@ -50,7 +54,10 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
  let layer=map.graph.layers[0].bundleId,recipeId='',selected=null,focus={...center},scale=26,recipes=[],sceneSerial=0;
  const art=decorationsLoader(request,projectId);
  const scene=el('div'), controls=bar(el('div')), workspace=el('div'), status=el('p'), pins=el('div'), canvas=el('div');
- const layerSelect=el('select'),recipeSelect=el('select'),list=el('select'), details=el('div');
+ const layerSelect=el('select'),zoneName=el('span'),recipeSelect=el('select'),list=el('select'), details=el('div');
+ const multiZone=map.graph.layers.length>1;
+ const collisionToggle=el('input'),propToggle=el('input');
+ for(const n of [collisionToggle,propToggle]){n.type='checkbox';n.checked=true;}
  layerSelect.setAttribute('aria-label','배치 구역');recipeSelect.setAttribute('aria-label','제작 퍼즐 선택');
  list.setAttribute('aria-label','배치된 퍼즐 선택');status.setAttribute('role','status');
  const say=t=>{status.textContent=t;};
@@ -110,6 +117,12 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
   line(o,{...o,x:o.x+2},'#f49494',2);line(o,{...o,z:o.z+2},'#8ec9fc',2);line(o,{...o,y:o.y+2},'#82e7aa',2);
   for(const [label,pos] of [['X',{...o,x:o.x+2}],['Y',{...o,y:o.y+2}],['Z',{...o,z:o.z+2}]]){
    const at=xy(pos),text=svg('text',{x:at.x+5,y:at.y-4,fill:'#fff','font-size':12});text.textContent=label;paper.append(text);
+  }
+   if(collisionToggle.checked&&cameraPreview){
+   for(const obstacle of cameraPreview.obstacles){
+    const ground=obstacle.outline.map(({x,y})=>cameraPreview.camera.atHeight(x,y,0));
+    if(ground.every(Boolean))paper.append(footprint(ground.map(xy),{'data-obstacle-grid':obstacle.index}));
+   }
   }
   for(const row of draft.pieces.filter(x=>x.bundleId===layer).sort((a,b)=>b.position.z-a.position.z)){
    const {x,y}=xy(row.position);
@@ -184,6 +197,8 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
    for(let i=x0;i<=x1;i+=stride)line({x:i*.5,y,z:z0*.5},{x:i*.5,y,z:z1*.5},'#adc8e94b');
    for(let i=z0;i<=z1;i+=stride)line({x:x0*.5,y,z:i*.5},{x:x1*.5,y,z:i*.5},'#adc8e94b');
   }
+  if(collisionToggle.checked)for(const obstacle of model.obstacles)
+   model.overlay.append(footprint(obstacle.outline,{'data-map-obstacle':obstacle.index}));
   for(const row of draft.pieces.filter(x=>x.bundleId===layer).sort((a,b)=>b.position.z-a.position.z)){
    const position=project(row.position);if(!position||position.x<0||position.x>w||position.y<0||position.y>h)continue;
    const size=row.id===selected?16:11,group=svg('g',{});
@@ -228,8 +243,13 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
  });
  list.onchange=()=>select(list.value);
  recipeSelect.onchange=()=>{recipeId=recipeSelect.value;draw();};
- layerSelect.onchange=()=>{layer=layerSelect.value;selected=null;focus={...center};draw();void showMap();};
- controls.append(field('구역',layerSelect),field('제작 퍼즐',recipeSelect),add,replace);
+ layerSelect.onchange=()=>{
+  if(!multiZone||layer===layerSelect.value||!map.graph.layers.some(pin=>pin.bundleId===layerSelect.value))return;
+  layer=layerSelect.value;selected=null;focus={...center};void showMap();draw();
+ };
+ collisionToggle.onchange=()=>{grid();paintCamera();};
+ propToggle.onchange=()=>{for(const img of cameraPreview?.propImages??[])img.hidden=!propToggle.checked;};
+ controls.append(multiZone?field('이 맵의 배치 구역',layerSelect):zoneName,field('제작 퍼즐',recipeSelect),add,replace);
  const items=bar(el('div'));items.append(field('배치',list),remove,button('선택 위치 중심',()=>{focus={...(chosen()?.position??center)};grid();}),
   button('격자 확대',()=>{scale=Math.min(104,scale*1.3);grid();}),button('격자 축소',()=>{scale=Math.max(10,scale/1.3);grid();}));
  workspace.append(controls,bar(pins),items,canvas,details);
@@ -239,23 +259,42 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
  async function showMap(){
   const seq=++sceneSerial;
   cameraPreview=null;
-  const files=el('details');files.append(el('summary','맵 카메라 기준 3D 배치'));scene.replaceChildren(files);
+  const files=el('details');files.open=true;
+  files.append(el('summary','맵 카메라 기준 3D 배치'));scene.replaceChildren(files);
   try{
    let spatial;
    const read=async(path,q)=>{const result=await load(path,q);spatial=result?.placementMeta?.spatial;return result;};
    const ref=await readMapLayer({read,projectId,bundleId:layer,binding:map.graph.layers.find(p=>p.bundleId===layer)});
    if(signal?.aborted||seq!==sceneSerial)return;
    if(!ref)throw Error();
-   titles.set(layer,ref.set.title);layerSelect.selectedOptions[0].textContent=ref.set.title;
+   titles.set(layer,ref.set.title);
+   if(multiZone)layerSelect.selectedOptions[0].textContent=ref.set.title;
+   else {zoneName.textContent='이 맵의 구역 · '+ref.set.title;zoneName.title='이 게시 맵에는 연결된 상세 레이어가 1개입니다.';}
    const image=preview(ref.plan,sha=>'/api/background-layers?'+params({assetSha256:sha}));
    files.append(image);
    const camera=spatialPuzzleCamera(spatial,ref.plan);
    if(camera){
+    const obstacles=(spatial.obstacles??[]).map((row,index)=>({row,index:index+1,
+     outline:spatialObstacleFootprint(row,spatial,camera)})).filter(r=>r.outline.length);
+    const propRows=(spatial.props??[]).filter(prop=>Number.isFinite(prop.height)&&
+     ref.plan.layers.some(l=>l.id===prop.id&&l.visible));
+    const propIds=new Set(propRows.map(r=>r.id));
+    const propImages=[...image.children].filter((_,i)=>propIds.has(ref.plan.layers.filter(l=>l.visible)[i]?.id));
+    for(const img of propImages){img.dataset.existingProp='';img.hidden=!propToggle.checked;}
+    const tools=bar(el('div'));
+    tools.append(field('충돌 표시 · '+obstacles.length+'개',collisionToggle),
+     field('기존 프랍 · '+propRows.length+'개',propToggle));
+    files.insertBefore(tools,image);
+    const legend=el('div');legend.className='meta';legend.setAttribute('aria-label','이 구역의 3D 정보');
+    if(propRows.length)legend.append(el('p',propRows.map(p=>(propLabels[p.id]??p.id)+': '+p.height+'u').join(' · ')));
+    if(obstacles.length)legend.append(el('p','충돌 영역: '+obstacles.map(o=>shapeLabel(o.row.shape)+' '+o.index).join(', ')));
+    if(!propRows.length&&!obstacles.length)legend.append(el('p','이 구역에는 저장된 3D 프랍이나 충돌 영역이 없어요.'));
+    files.append(legend);
     const {width,height}=ref.plan.canvas,overlay=svg('svg',{viewBox:'0 0 '+width+' '+height,
      'aria-label':'맵 카메라 위의 3D 퍼즐 배치'});
     overlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:100;cursor:crosshair';
-    image.append(overlay);cameraPreview={camera,width,height,overlay};paintCamera();
-   }
+    image.append(overlay);cameraPreview={camera,width,height,overlay,obstacles,propImages};grid();paintCamera();
+   }else files.append(el('p','이 구역의 3D 프랍·충돌 메타를 확인할 수 없어요.'));
   }catch{if(!signal?.aborted&&seq===sceneSerial)files.append(el('p','고정된 상세 배경은 지금 미리 볼 수 없어요. 배치 좌표는 그대로입니다.'));}
  }
  async function check(){

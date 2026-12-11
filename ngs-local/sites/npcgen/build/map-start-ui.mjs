@@ -77,7 +77,7 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
  }
  function presentationEditor(){
   const box=el('fieldset',undefined,'background-placement-coordinates');
-  box.append(el('legend','Unity 배치 방식'));
+  box.append(el('legend','프로젝트 공통 Unity 배치 방식'));
   const modes=el('select');modes.setAttribute('aria-label','Unity 배치 방식');
   for(const [value,label] of [['2d','2D 배치'],['3d','3D 공간 배치']]){const o=el('option',label);o.value=value;modes.append(o);}
   const enabled=Boolean(submit&&!settingsBusy&&head);
@@ -208,7 +208,7 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   tools.append(el('h3','시작 맵'),saveButton);
   if(pending)tools.append(btn('저장 반영 확인',refresh));
   if(roster){roster.tools.hidden=false;roster.tools.replaceChildren(addButton);}
-  else side.append(el('h4','맵 목록'),addButton,list);
+  else side.append(el('h4','시작 맵 플레이 경로 · '+draft.layers.length+'개'),addButton,list);
   const rows=[];
   if(!draft.layers.length)rows.push(el('li','추가한 맵이 없어요.','meta'));
   for(const pin of draft.layers){

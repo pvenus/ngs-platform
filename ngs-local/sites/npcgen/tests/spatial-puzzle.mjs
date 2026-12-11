@@ -60,3 +60,16 @@ test('camera projection and pointer picking use the same world plane and half-un
  const world={x:-1.5,y:.5,z:3.5},at=camera.project(world);
  assert.deepEqual(camera.ground(at.x,at.y,world.y),world);
 });
+
+test('published rotated 3D obstacles clip to the walking boundary and ignore a crossed metadata revision',async()=>{
+ const {spatialObstacleFootprint,spatialPuzzleCamera}=await import('../build/spatial-puzzle-camera.mjs');
+ const {backgroundSpatialPlacement}=await import('../build/background-spatial-placement.mjs');
+ const plan={bundleId:layer.bundleId,revision:2,officialRequestId:layer.placementOfficialRequestId,canvas:{width:2560,height:1440},layers:[]};
+ const meta=backgroundSpatialPlacement(plan);const camera=spatialPuzzleCamera(meta,plan);
+ const rect={shape:'box',x:45,y:800,width:260,height:160,angle:25};
+ const clipped=spatialObstacleFootprint(rect,meta,camera);
+ assert.ok(clipped.length>=3&&clipped.every(p=>p.x>=camera.frame.left-.01&&p.y>=camera.frame.far-.01));
+ assert.ok(clipped.every(p=>camera.atHeight(p.x,p.y,0)));
+ assert.deepEqual(spatialObstacleFootprint({...rect,x:900,y:100},meta,camera),[]);
+ assert.equal(spatialPuzzleCamera({...meta,revision:3},plan),null);
+});

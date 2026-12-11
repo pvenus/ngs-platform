@@ -13,7 +13,10 @@ import {renderPublishedMapLayout} from '/map-layout-ui.mjs';
 import {hashBrowserMap} from '/map-contract.mjs';
 import {spatialPuzzleSchema} from '/spatial-puzzle-contract.mjs';
 import {validFileUpdate} from '/file-update-envelope.mjs';
-import {catalog,map,recipe,pin} from '/spatial-puzzle-fixture.mjs';
+import {catalog,map,recipe,pin,bid,oid} from '/spatial-puzzle-fixture.mjs';
+import {backgroundPlacementIds} from '/background-layer-placement-contract.mjs';
+import {backgroundSpatialPlacement} from '/background-spatial-placement.mjs';
+import {mapLayerProjection} from '/map-layer-source.mjs';
 const root=document.querySelector('main');
 const qs=q=>document.querySelector(q);
 const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text);
@@ -23,7 +26,23 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
 const queueId='ngs.local.00000000-0000-4000-8000-000000000000';
 const png={mediaType:'image/png',width:64,height:64,url:'/api/prop-workspace?fixture=1'};
 let current=null,submissions=0;
+const testZone=(binding,title,obstacles)=>{
+ const assetRows=backgroundPlacementIds.map((id,i)=>({id,sha256:String(i+1).repeat(64),width:2560,height:1440,bytes:100}));
+ const set={id:binding.bundleId,title,revision:1,officialRequestId:oid('b'),depthGroup:'detail-prop-sheet',
+  assets:assetRows.slice(0,2),placementAssets:assetRows.slice(2)};
+ const placement={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:set.id,revision:binding.placementRevision,
+  officialRequestId:binding.placementOfficialRequestId,updatedAt:2,source:{bundleId:set.id,revision:1,officialRequestId:set.officialRequestId,sha256:'c'.repeat(64)},
+  content:{canvas:{width:2560,height:1440},assets:assetRows.map(a=>({id:a.id,sourceBundleId:set.id,sha256:a.sha256,x:0,y:0,scale:100,visible:true}))}};
+ return {set,placement,placementMeta:{spatial:backgroundSpatialPlacement(mapLayerProjection(set,placement,binding).plan,{obstacles})}};
+};
+const l1=map.graph.layers[0],l2={bundleId:bid('c'),placementRevision:2,placementOfficialRequestId:oid('f')};
+const zones={
+ [l1.bundleId]:testZone(l1,'동굴 상세 레이어',[{shape:'ellipse',x:500,y:940,width:400,height:250,angle:20},
+   {shape:'box',x:940,y:970,width:300,height:200,angle:0}]),
+ [l2.bundleId]:testZone(l2,'마당 상세 레이어',[{shape:'box',x:940,y:970,width:300,height:200,angle:-15}]),
+};
 const request=async path=>{
+ if(path.includes('placementBundleId='))return zones[new URL(path,location.origin).searchParams.get('placementBundleId')];
  if(path.includes('spatialPuzzleMap='))return {spatialPuzzles:current};
  if(path.includes('puzzles=1'))return {puzzleRecipes:catalog};
  if(path.includes('portals=1'))return {mapPortals:null};
@@ -59,6 +78,12 @@ try{
  assert(qs('#published-map-panel-start').hidden&&!qs('#published-map-panel-links').hidden&&qs('#published-map-tab-links').getAttribute('aria-selected')==='true','tab controls or keyboard incorrect');
  button('3D 퍼즐 배치').click();
  await wait(()=>qs('select[aria-label="제작 퍼즐 선택"] option[value="recipe-candle"]'),'missing recipe');
+ await wait(()=>root.querySelectorAll('[data-map-obstacle]').length===2,'two 3D footprints missing');
+ assert(root.querySelectorAll('[data-existing-prop]').length===3&&!qs('select[aria-label="배치 구역"]'),'no exact props, or selectable single zone');
+ assert(root.textContent.includes('이 맵의 구역 · 동굴 상세 레이어'),'single zone name missing');
+ const collision=[...root.querySelectorAll('label')].find(l=>l.textContent.includes('충돌 표시')).querySelector('input');
+ collision.click();assert(root.querySelectorAll('[data-map-obstacle]').length===0,'collision toggle did not clear');
+ collision.click();assert(root.querySelectorAll('[data-map-obstacle]').length===2,'collision toggle did not restore');
  change(qs('select[aria-label="제작 퍼즐 선택"]'),recipe.id);
  button('퍼즐 배치 추가').click();
  qs('button[aria-label="X +0.5"]').click();
@@ -76,6 +101,12 @@ try{
  await wait(()=>qs('select[aria-label="배치된 퍼즐 선택"] option:nth-child(2)'),'published head did not reopen');
  const list=qs('select[aria-label="배치된 퍼즐 선택"]');change(list,list.options[1].value);
  assert(qs('input[aria-label="X"]').value==='0.5'&&qs('input[aria-label="Y"]').value==='1.5'&&button('3D 퍼즐 배치 저장').disabled,'read-only published values');
+ renderPublishedMapLayout(root,{...map,graph:{...map.graph,layers:[l1,l2]}},{request,signal:new AbortController().signal,initialTab:'puzzles'});
+ await wait(()=>root.querySelectorAll('[data-map-obstacle]').length===2,'multi-zone first overlay missing');
+ const choose=qs('select[aria-label="배치 구역"]');assert(choose?.options.length===2,'multi-zone must be selectable');
+ change(choose,l2.bundleId);
+ await wait(()=>root.querySelectorAll('[data-map-obstacle]').length===1,'multi-zone did not refresh obstacle metadata');
+ assert(choose.selectedOptions[0].textContent==='마당 상세 레이어','wrong selected zone');
  qs('#result').textContent='SPATIAL_PUZZLE_PASS';
 }catch(e){qs('#result').textContent='SPATIAL_PUZZLE_FAIL '+e.message;}
 `;

@@ -40,28 +40,28 @@
       "sha256": "e950c33e088d0df349131bc0fceff4e7573add96c414da75df1eaf0cd0bf0ec1"
     },
     "ngs-local/sites/npcgen/build/spatial-puzzle-camera.mjs": {
-      "bytes": 1965,
-      "sha256": "66eb1400b0b13d44a9acf56c9f8f0aca248d82508e358e96fae17f9ba9a97e25"
+      "bytes": 3339,
+      "sha256": "86d51ae5504ec50b79ab5dc9914630e8ca744405a631590af8a199e2edbb6ce5"
     },
     "ngs-local/sites/npcgen/build/spatial-puzzle-contract.mjs": {
       "bytes": 2983,
       "sha256": "8618f54d6a51fcfd1bd4e521f6d25821ecb9f1125bae779492c23a7a71bd96d8"
     },
     "ngs-local/sites/npcgen/build/spatial-puzzle-ui.mjs": {
-      "bytes": 20920,
-      "sha256": "14492cd23151628353142b09ab14cf0a90714bb0b3c86a9065377a76f57c17f8"
+      "bytes": 23991,
+      "sha256": "65c35ca6ae2af6283a9d167d3c22630368d3db337d89e72c5683582d43702aa3"
     },
     "ngs-local/sites/npcgen/tests/spatial-puzzle-browser.mjs": {
-      "bytes": 7418,
-      "sha256": "16e116974748ccc86b9cf345b6afe2720471e11499e3cd534e85435ef7af1293"
+      "bytes": 10475,
+      "sha256": "ebe52a3b0682a4f19b2c6e3d0010152480c373f986b80514428d432f799e29d8"
     },
     "ngs-local/sites/npcgen/tests/spatial-puzzle-fixture.mjs": {
       "bytes": 936,
       "sha256": "f8018c847dbd9b2b7d0c52d277af4e22747a78b54b78c03d122fb38163eb0e57"
     },
     "ngs-local/sites/npcgen/tests/spatial-puzzle.mjs": {
-      "bytes": 4708,
-      "sha256": "2e55260be74f91c84eb098b3b90537f05fe6482c62dad3b9932a0425768e6730"
+      "bytes": 5704,
+      "sha256": "cd9e927759ddd8d238edaeea4ff13d7d7edad3ffd3a418729c5f1213b4e78590"
     },
     "sites/npcgen/app/attachment-picker.tsx": {
       "bytes": 4236,
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 36362,
-      "sha256": "14f16b2d138deb2253394be6a70d2def580183dc4ac5b841c28cb953f00be1b2"
+      "sha256": "820410a19079c852a732bcc850fc7e15141f30282266626302cf8f4cef7430df"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1916,8 +1916,8 @@
       "sha256": "ed10f541b5e9ebaaa74343ecddfd86babe6ca23a15e960aa6322d8beb711b2c8"
     },
     "ngs-local/sites/npcgen/build/map-start-ui.mjs": {
-      "bytes": 15338,
-      "sha256": "37ba9fb53a14e539720e83b59b8a2b782692a870a7300db19e06203a55c98f63"
+      "bytes": 15405,
+      "sha256": "8b129af2e68665a0c5da7c2bc477461726f5bea4f13881606c24e341851aad4d"
     }
   }
 }
