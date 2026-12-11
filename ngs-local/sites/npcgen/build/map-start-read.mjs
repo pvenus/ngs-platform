@@ -1,3 +1,4 @@
+import {spatialPuzzleSchema,spatialPuzzleTarget,validSpatialPuzzles} from './spatial-puzzle-contract.mjs';
 import {puzzleRecipeSchema,validPuzzleRecipes} from './puzzle-production-contract.mjs';
 import {ritualAssemblySchema,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {mapStartPath,mapStartSchema,mapStartExpected,validMapStartContent,mapPortalSchema,validMapPortalContent,mapPresentationSchema,validMapPresentation} from './map-start-contract.mjs';
@@ -18,12 +19,20 @@ export async function readMapPresentation(project){
 }
 
 export async function mapStartRead({query,openProject,authorize}){
- const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals'),ritual=query.get('ritual'),puzzles=query.get('puzzles'),presentation=query.get('presentation');
+ const keys=[...query.keys()],asset=query.get('image'),portals=query.get('portals'),ritual=query.get('ritual'),puzzles=query.get('puzzles'),presentation=query.get('presentation'),spatial=query.get('spatialPuzzleMap');
  if(query.get('projectId')!=='binari'||new Set(keys).size!==keys.length||
-  keys.some(k=>!['projectId','image','portals','ritual','puzzles','presentation'].includes(k))||asset!==null&&!sha(asset)||portals!==null&&(portals!=='1'||asset!==null)||ritual!==null&&(ritual!=='1'||portals!==null)||puzzles!==null&&(puzzles!=='1'||ritual!==null||portals!==null||asset!==null)||presentation!==null&&(presentation!=='1'||asset!==null||portals!==null||ritual!==null||puzzles!==null))throw fail(400,'MAP_START_QUERY_INVALID');
+  keys.some(k=>!['projectId','image','portals','ritual','puzzles','presentation','spatialPuzzleMap'].includes(k))||asset!==null&&!sha(asset)||portals!==null&&(portals!=='1'||asset!==null)||ritual!==null&&(ritual!=='1'||portals!==null)||puzzles!==null&&(puzzles!=='1'||ritual!==null||portals!==null||asset!==null)||presentation!==null&&(presentation!=='1'||asset!==null||portals!==null||ritual!==null||puzzles!==null))throw fail(400,'MAP_START_QUERY_INVALID');
+ if(spatial!==null&&(!spatialPuzzleTarget(spatial)||keys.length!==2))throw fail(400,'MAP_START_QUERY_INVALID');
  await authorize('binari');
  const project=await openProject('binari');
  if(!project)throw replicaUnavailable();
+ if(spatial!==null){
+  const target=spatialPuzzleTarget(spatial);
+  const state=await readReplicaObject(project,base+'/'+target+'.json',64*1024);
+  if(state!==null&&(state.schemaVersion!==spatialPuzzleSchema||state.projectId!=='binari'||!state.revision||
+   !mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||!validSpatialPuzzles(state.content,target)))throw replicaUnavailable();
+  return {json:{spatialPuzzles:state}};
+ }
  if(puzzles!==null){
   const state=await readReplicaObject(project,base+'/puzzle-recipes.json',64*1024);
   if(state!==null&&(state.schemaVersion!==puzzleRecipeSchema||state.projectId!=='binari'||

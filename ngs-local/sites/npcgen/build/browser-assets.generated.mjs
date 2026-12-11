@@ -386,6 +386,21 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/spatial-puzzle-camera.mjs",
+  "spatial-puzzle-camera.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/spatial-puzzle-contract.mjs",
+  "spatial-puzzle-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/spatial-puzzle-ui.mjs",
+  "spatial-puzzle-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/story-contract.mjs",
   "story-contract.mjs",
   "text/javascript; charset=utf-8"

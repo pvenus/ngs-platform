@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+
+test('NGS published 3D map tab connects exact prop resources and reopens saved placements', {skip:!process.env.CHROME_BIN}, async t=>{
+ const script=String.raw`
+import {renderPublishedMapLayout} from '/map-layout-ui.mjs';
+import {hashBrowserMap} from '/map-contract.mjs';
+import {spatialPuzzleSchema} from '/spatial-puzzle-contract.mjs';
+import {validFileUpdate} from '/file-update-envelope.mjs';
+import {catalog,map,recipe,pin} from '/spatial-puzzle-fixture.mjs';
+const root=document.querySelector('main');
+const qs=q=>document.querySelector(q);
+const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text);
+const change=(node,value)=>{node.value=value;node.dispatchEvent(new Event('change'));};
+const wait=async (yes,msg)=>{for(let n=0;n<150;n++){if(yes())return;await new Promise(r=>setTimeout(r,25));}throw Error(msg);};
+const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
+const queueId='ngs.local.00000000-0000-4000-8000-000000000000';
+const png={mediaType:'image/png',width:64,height:64,url:'/api/prop-workspace?fixture=1'};
+let current=null,submissions=0;
+const request=async path=>{
+ if(path.includes('spatialPuzzleMap='))return {spatialPuzzles:current};
+ if(path.includes('puzzles=1'))return {puzzleRecipes:catalog};
+ if(path.includes('propId='))return {prop:{propId:pin.propId,source:{revision:pin.revision,sha256:pin.sha256},media:{pixel:png,detail:png}}};
+ return {sets:[]};
+};
+const submit=async cmd=>{
+ const f=cmd.payload;
+ assert(validFileUpdate(f),'invalid payload');
+ assert(f.target.path==='spatial-puzzles.'+map.mapId.slice(-64)&&!f.content.start&&!f.content.portals,'wrong meta target');
+ assert(f.content.pieces[0].position.x===.5&&f.content.pieces[0].position.y===1.5&&f.content.pieces[0].position.z===0,'incorrect snap');
+ assert(f.content.pieces[0].resources.on.sha256===pin.sha256&&f.content.pieces[0].recipeId===recipe.id,'resource pin not retained');
+ current={schemaVersion:spatialPuzzleSchema,projectId:'binari',revision:1,officialRequestId:await hashBrowserMap('binari',queueId),content:f.content};
+ submissions++;
+ return Response.json({queueId,status:'queued'},{status:202});
+};
+try{
+ const ctrl=new AbortController();
+ renderPublishedMapLayout(root,{...map,graph:{...map.graph,mode:'2d'}},{request,submit,signal:ctrl.signal});
+ assert(!button('3D 퍼즐 배치'),'3D tab exposed on 2D');
+ const editor=renderPublishedMapLayout(root,map,{request,submit,signal:ctrl.signal});
+ button('3D 퍼즐 배치').click();
+ await wait(()=>qs('select[aria-label="제작 퍼즐 선택"] option[value="recipe-candle"]'),'missing recipe');
+ change(qs('select[aria-label="제작 퍼즐 선택"]'),recipe.id);
+ button('퍼즐 배치 추가').click();
+ qs('button[aria-label="X +0.5"]').click();
+ change(qs('input[aria-label="Y"]'),'1.6');
+ assert(qs('input[aria-label="Y"]').value==='1.5'&&!editor.canRefresh(),'position/draft not retained');
+ await wait(()=>qs('img[alt="저장할 ON 리소스"]')&&qs('svg image'),'missing linked sprite preview');
+ button('맵 정보').click();button('3D 퍼즐 배치').click();
+ assert(qs('input[aria-label="X"]').value==='0.5','tab lost draft');
+ button('3D 퍼즐 배치 저장').click();
+ await wait(()=>root.textContent.includes('r1 게시를 확인했어요'),'settled revision not shown');
+ assert(submissions===1&&editor.canRefresh(),'save did not settle');
+ ctrl.abort();
+ renderPublishedMapLayout(root,map,{request,signal:new AbortController().signal});
+ button('3D 퍼즐 배치').click();
+ await wait(()=>qs('select[aria-label="배치된 퍼즐 선택"] option:nth-child(2)'),'published head did not reopen');
+ const list=qs('select[aria-label="배치된 퍼즐 선택"]');change(list,list.options[1].value);
+ assert(qs('input[aria-label="X"]').value==='0.5'&&qs('input[aria-label="Y"]').value==='1.5'&&button('3D 퍼즐 배치 저장').disabled,'read-only published values');
+ qs('#result').textContent='SPATIAL_PUZZLE_PASS';
+}catch(e){qs('#result').textContent='SPATIAL_PUZZLE_FAIL '+e.message;}
+`;
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.setHeader('content-type','text/html; charset=utf-8');res.end('<!doctype html><main></main><output id="result"></output><script type="module" src="/run.mjs"></script>');return;}
+  if(path==='/run.mjs'){res.setHeader('content-type','text/javascript');res.end(script);return;}
+  if(path==='/spatial-puzzle-fixture.mjs'){res.setHeader('content-type','text/javascript');res.end((await readFile(new URL('./spatial-puzzle-fixture.mjs',import.meta.url),'utf8')).replaceAll('../build/','/'));return;}
+  if(!/^\/[a-z0-9-]+\.mjs$/.test(path)){res.writeHead(404).end();return;}
+  try{const bytes=await readFile(new URL('../build'+path,import.meta.url));res.setHeader('content-type','text/javascript');res.end(bytes);}
+  catch{res.writeHead(404).end();}
+ });
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(()=>server.close());
+ const profile=await mkdtemp(join(tmpdir(),'ngs-roster-chrome-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const {stdout}=await promisify(execFile)(process.env.CHROME_BIN,['--headless','--disable-gpu','--no-first-run','--no-default-browser-check',
+  '--user-data-dir='+profile,'--dump-dom','--virtual-time-budget=10000','http://127.0.0.1:'+server.address().port+'/']);
+ assert.match(stdout,/<output id="result">SPATIAL_PUZZLE_PASS<\/output>/,stdout.match(/<output id="result">([^<]*)<\/output>/)?.[1]??stdout);
+});

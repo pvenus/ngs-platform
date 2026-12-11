@@ -1,3 +1,4 @@
+import {isSpatialPuzzleTarget,spatialPuzzleMatchesMap,spatialPuzzleBindingsMatch} from './spatial-puzzle-contract.mjs';
 import {puzzleProductionMatches,puzzleRecipeTarget,stablePuzzleData} from './puzzle-production-contract.mjs';
 import {ritualAssemblyTarget,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand} from './background-layer-request-contract.mjs';
@@ -54,6 +55,17 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
  if(type===fileUpdateType&&p.target.root===mapStartRoot){
+  if(isSpatialPuzzleTarget(p.target.path)){
+   const [{map},{spatialPuzzles},{puzzleRecipes}]=await Promise.all([
+    read('/api/map-workspace',new URLSearchParams({projectId:p.projectId,item:p.content.mapId})),
+    read(mapStartPath,new URLSearchParams({projectId:p.projectId,spatialPuzzleMap:p.content.mapId})),
+    read(mapStartPath,new URLSearchParams({projectId:p.projectId,puzzles:'1'})),
+   ]);
+   need((spatialPuzzles?.revision??0)===p.expected.revision&&(spatialPuzzles?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
+   need(spatialPuzzleMatchesMap(p.content,map),409,'SPATIAL_PUZZLE_MAP_CHANGED');
+   need(spatialPuzzleBindingsMatch(p.content,spatialPuzzles,puzzleRecipes),409,'SPATIAL_PUZZLE_RECIPE_CHANGED');
+   return;
+  }
   if(p.target.path===puzzleRecipeTarget){
    const {puzzleRecipes}=await read(mapStartPath,new URLSearchParams({projectId:p.projectId,puzzles:'1'}));
    need((puzzleRecipes?.revision??0)===p.expected.revision&&(puzzleRecipes?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');

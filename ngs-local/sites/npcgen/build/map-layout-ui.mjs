@@ -1,3 +1,4 @@
+import {mountSpatialPuzzleEditor} from './spatial-puzzle-ui.mjs';
 import {mapCreateSchema,mapTypes,validMapRequest,mapCanonical,hashBrowserMap} from './map-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -6,7 +7,7 @@ const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 const label=(name,control)=>{const node=el('label',name);node.append(control);return node;};
 const modes=mode=>mode==='3d'?'3D 공간 배치':'2D 배치';
-export function renderPublishedMapLayout(detail,map){
+export function renderPublishedMapLayout(detail,map,options={}){
  const {graph}=map;
  const header=el('header');header.className='concept-category-heading';
  header.append(el('h3',graph.title));
@@ -21,7 +22,19 @@ export function renderPublishedMapLayout(detail,map){
   row.append(a);list.append(row);
  }
  content.append(list);
- return {canRefresh:()=>true};
+ if(graph.mode!=='3d')return {canRefresh:()=>true};
+ const tabs=el('nav'),placement=el('section');tabs.className='map-tabs';
+ tabs.setAttribute('aria-label','3D 맵 제작');
+ let editor;
+ function select(tab){
+  content.hidden=tab!=='info';placement.hidden=tab!=='3d';
+  info.setAttribute('aria-pressed',String(tab==='info'));space.setAttribute('aria-pressed',String(tab==='3d'));
+  if(tab==='3d'&&!editor)editor=mountSpatialPuzzleEditor({owner:placement,map,...options});
+ }
+ const info=button('맵 정보',()=>select('info')),space=button('3D 퍼즐 배치',()=>select('3d'));
+ info.className=space.className='prop-control';
+ tabs.append(info,space);content.before(tabs);detail.append(placement);select('info');
+ return {canRefresh:()=>editor?.canRefresh()??true};
 }
 export function mountMapLayoutCreation({owner,maps,request,projectId,navigate,signal,storage,submit,onClose}){
  const storageKey='ngs:map-layout-draft:'+projectId;
