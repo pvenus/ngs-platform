@@ -21,7 +21,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  const character={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,title:'명선',intent:'무당 할머니',
   character:{kind:'overview',category:null,base:null,sourceNpcId:'npc.myeongseon'},
   script:{roles:[{id:'myeongseon',label:'명선',description:'할머니'}],beats:[{id:'identity',kind:'direction',roleId:null,text:'',direction:'## 말투\\n단단하고 따스하다.'}]},bindings:{actors:[],cinematics:[],tts:[]}};
- const plan=(id,title)=>({...character,storyId:id,officialRequestId:id,title,character:{kind:'plan',category:'말투',base:source,sourceNpcId:null}});
+ const plan=(id,title)=>({...character,storyId:id,officialRequestId:id,title,character:{kind:'plan',category:id===p1?'말투':null,base:source,sourceNpcId:null}});
  const docs={characters:[character],plans:[plan(p1,'1안 · 단단하게'),plan(p2,'2안 · 끊어 읽기')]};
  let h=new AbortController(),sent=[];
  const args=()=>({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:h.signal,
@@ -41,18 +41,27 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   check(sent[0].payload.source.id===id&&sent[0].payload.source.revision===1&&sent[0].payload.action==='regenerate','one overview pin');
   get('detail').querySelector('#character-design-tab-plan').click();
   check(get('detail').textContent.includes('1안')&&get('detail').textContent.includes('2안'),'versions');
-  get('detail').querySelector('[aria-label="기획 버전 생성"]').click();
-  const [title,category]=dialog().querySelectorAll('input');title.value='3안';category.value='말투';dialog().querySelector('textarea').value='격정을 절제';
+  check(!get('detail').textContent.includes('기획 버전 목록')&&!get('detail').textContent.includes('카테고리'),'flat list');
+  get('detail').querySelector('[aria-label="기획 추가"]').click();
+  check(dialog().querySelectorAll('input').length===1,'no category field');
+  const title=dialog().querySelector('input');title.value='3안';dialog().querySelector('textarea').value='격정을 절제';
   click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===2&&!dialog()),'plan');
-  check(sent[1].payload.action==='plan'&&sent[1].payload.category==='말투'&&sent[1].payload.source.id===id,'plan parent and category');
+  check(sent[1].payload.action==='plan'&&!Object.hasOwn(sent[1].payload,'category')&&sent[1].payload.source.id===id,'plan parent without category');
   h.abort();h=new AbortController();await mountStoryWorkspace(args());
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
   dialog().querySelector('input').value='새 이야기';dialog().querySelector('textarea').value='프롤로그';
   set(dialog().querySelectorAll('select')[1],id);
-  [...dialog().querySelectorAll('[type=checkbox]')].forEach(x=>x.click());
-  click(dialog(),'개요와 선택한 기획 추가');click(dialog(),'생성 요청 보내기');
+  [...dialog().querySelectorAll('[type=checkbox]')].slice(1).forEach(x=>x.click());
+  click(dialog(),'선택한 참조 추가');click(dialog(),'생성 요청 보내기');
   check(await will(()=>sent.length===3&&!dialog()),'story composition');
   check(sent[2].payload.references.map(r=>r.kind).join(',')==='character-overview,character-plan,character-plan','reference grouping');
+  get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
+  dialog().querySelector('input').value='기획만 참조';dialog().querySelector('textarea').value='다음 장면';
+  set(dialog().querySelectorAll('select')[1],id);
+  const [overview,one]=dialog().querySelectorAll('[type=checkbox]');
+  overview.click();one.click();click(dialog(),'선택한 참조 추가');click(dialog(),'생성 요청 보내기');
+  check(await will(()=>sent.length===4&&!dialog()),'one plan can be referenced alone');
+  check(sent[3].payload.references.length===1&&sent[3].payload.references[0].id===p1,'single exact plan pin');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{h.abort();}
  </script>`;

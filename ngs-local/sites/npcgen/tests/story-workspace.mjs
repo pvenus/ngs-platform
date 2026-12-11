@@ -52,7 +52,7 @@ test('multiple published stories all use the roster DTO, never the item hash wra
 
 test('Character Design admission uses no source for create, and the exact overview pin for regenerate and plan',async()=>{
  const base={schemaVersion:'ngs.character-design',projectId:'binari',title:'명선',intent:'선대 무당 개요',
-  action:'generate',category:null,source:null,sourceNpcId:null};
+  action:'generate',source:null,sourceNpcId:null};
  const submit=(payload,read)=>admitWorkspaceMapAssembly({command:{requestType:'character.design',payload},read});
  await submit(base,()=>assert.fail('new character must not look up a published story'));
  const overview={...story,character:{kind:'overview',category:null,base:null,sourceNpcId:null}};
@@ -64,7 +64,7 @@ test('Character Design admission uses no source for create, and the exact overvi
   assert.deepEqual(Object.fromEntries(query),{projectId:'binari',view:'characters',item:id});
   return {story:overview};
  };
- for(const payload of [{...base,action:'regenerate',source},{...base,action:'plan',category:'과거사',source}]){
+ for(const payload of [{...base,action:'regenerate',source},{...base,action:'plan',source}]){
   await submit(payload,read);
   await assert.rejects(submit({...payload,source:{...source,revision:1}},read),{status:409,message:'STORY_REVISION_CONFLICT'});
   await assert.rejects(submit({...payload,source:{...source,officialRequestId:id}},read),{status:409,message:'STORY_REVISION_CONFLICT'});

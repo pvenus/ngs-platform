@@ -39,7 +39,11 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // This relay runs from a separately installed release. Do not start with a
 // mismatched shared contract that would silently reject Character Design rows.
 const characterDesignRequest='character.design';
-if(!storyTypes.includes(characterDesignRequest))throw Error('NGS_RS_CHARACTER_DESIGN_CONTRACT_MISSING');
+const characterContractProbe={schemaVersion:'ngs.character-design',projectId:'binari',action:'generate',
+ title:'Contract probe',intent:'Validate the active character request shape',source:null,sourceNpcId:null};
+if(!storyTypes.includes(characterDesignRequest)||!validStoryRequest(characterContractProbe,characterDesignRequest)||
+ validStoryRequest({...characterContractProbe,category:null},characterDesignRequest))
+ throw Error('NGS_RS_CHARACTER_DESIGN_CONTRACT_MISSING');
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
 const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,npcSpriteUpscaleType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));

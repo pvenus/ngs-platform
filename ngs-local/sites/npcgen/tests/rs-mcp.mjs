@@ -670,7 +670,7 @@ test('Space forwards pinned I2V, portrait, effect and assembly-prop deletes with
 test('Character Design uses the exact shared typed contract on the relay',async()=>{
  const first=makeQueue(),bad=makeQueue();
  const payload={schemaVersion:'ngs.character-design',projectId:'binari',action:'generate',
-  title:'명선',intent:'선대 무당의 인물을 정의한다.',category:null,source:null,sourceNpcId:null};
+  title:'명선',intent:'선대 무당의 인물을 정의한다.',source:null,sourceNpcId:null};
  const good={...first,requestType:'character.design',payload};
  const broken={...bad,requestType:'character.design',payload:{...payload,action:'plan'}};
  const writes=[];

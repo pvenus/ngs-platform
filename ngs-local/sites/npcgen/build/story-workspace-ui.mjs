@@ -189,27 +189,36 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   box.append(el('h4','이전 스토리 참조 (선택)'),el('p','위에서 아래 순서로 이어집니다. 스토리 참조는 위에서 아래로 이어지고, 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
    field('스토리·챕터·대사',selector),add);
   const character=select([['','캐릭터 선택'],...characterDocs.filter(x=>x.character.kind==='overview').map(x=>[x.storyId,x.title])]);
-  const planChoices=el('div'),addCharacter=btn('개요와 선택한 기획 추가');
+  const planChoices=el('div'),includeOverview=el('input'),addCharacter=btn('선택한 참조 추가');
+  includeOverview.type='checkbox';includeOverview.checked=true;
   const available=()=>characterDocs.filter(x=>x.character.kind==='plan'&&x.character.base.id===character.value);
   const checked=new Set();
   if(characterDocs.length){
-   box.append(el('h5','캐릭터 개요 + 기획'),field('캐릭터',character),planChoices,addCharacter);
-   character.addEventListener('change',()=>{checked.clear();paintCharacter();});
+   box.append(el('h5','캐릭터 개요 + 기획'),field('캐릭터',character),field('개요도 참조',includeOverview),planChoices,addCharacter);
+   character.addEventListener('change',()=>{checked.clear();includeOverview.checked=true;paintCharacter();});
+   includeOverview.addEventListener('change',updateCharacterAction);
   }
   box.append(list);
   function paintCharacter(){
    planChoices.replaceChildren(...available().map(row=>{
     const input=el('input');input.type='checkbox';input.checked=checked.has(row.storyId)||ordered.some(x=>x.id===row.storyId);
     input.disabled=ordered.some(x=>x.id===row.storyId);
-    input.addEventListener('change',()=>input.checked?checked.add(row.storyId):checked.delete(row.storyId));
-    return field(row.character.category+' · '+row.title+(row.character.base.revision!==characterDocs.find(x=>x.storyId===character.value)?.revision?' (이전 개요 기준)':''),input);
+    input.addEventListener('change',()=>{if(input.checked)checked.add(row.storyId);else checked.delete(row.storyId);updateCharacterAction();});
+    return field(row.title+(row.character.base.revision!==characterDocs.find(x=>x.storyId===character.value)?.revision?' (이전 개요 기준)':''),input);
    }));
-   addCharacter.disabled=!character.value||ordered.length>=16;
+   updateCharacterAction();
+  }
+  function selectedCharacter(){
+   const base=pool.find(x=>x.storyId===character.value);
+   return base?[...(includeOverview.checked?[base]:[]),...available().filter(x=>checked.has(x.storyId))]
+    .filter(x=>!ordered.some(r=>r.id===x.storyId)):[];
+  }
+  function updateCharacterAction(){
+   const count=selectedCharacter().length;
+   addCharacter.disabled=!count||ordered.length+count>16;
   }
   addCharacter.addEventListener('click',()=>{
-   const base=pool.find(x=>x.storyId===character.value);
-   if(!base)return;
-   const selected=[base,...available().filter(x=>checked.has(x.storyId))].filter(x=>!ordered.some(r=>r.id===x.storyId));
+   const selected=selectedCharacter();
    if(ordered.length+selected.length>16)return;
    ordered.push(...selected.map(x=>({...pin(x),kind:referenceKind(x)})));
    checked.clear();paint();

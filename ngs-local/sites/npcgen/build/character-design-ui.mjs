@@ -6,9 +6,9 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
 const pages=[['overview','개요'],['plan','기획']];
 const pin=row=>({id:row.storyId,revision:row.revision,officialRequestId:row.officialRequestId});
-export function characterDesignCommand({mode,projectId,source=null,title,intent,category=null,sourceNpcId=null}){
+export function characterDesignCommand({mode,projectId,source=null,title,intent,sourceNpcId=null}){
  const payload={schemaVersion:storySchemas[4],projectId,action:mode,title:title.trim(),intent:intent.trim(),
-  category:category?.trim()??null,source:source?pin(source):null,sourceNpcId};
+  source:source?pin(source):null,sourceNpcId};
  if(!validStoryRequest(payload,storyTypes[4]))return null;
  return payload;
 }
@@ -73,43 +73,34 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
    document(row,panel);return;
   }
   const children=plans.filter(x=>x.character.base.id===row.storyId);
-  const {viewer,tools,rows:entries}=mountCatalogMediaSplit(panel,{title:'기획 버전 목록',kind:'character-plans'});
-  const groups=[...new Set(children.map(x=>x.character.category))].sort((a,b)=>a.localeCompare(b,'ko'));
-  const filter=el('select');filter.append(option('','전체 카테고리'),...groups.map(x=>option(x,x)));
-  filter.value=children.find(x=>x.storyId===plan)?.character.category??'';
-  panel.prepend(label('기획 카테고리',filter));
-  const nested=mountCatalogRosterLayout({items:entries,tools,signal:life,create:submit?()=>action('+',()=>open('plan',row,filter.value)):undefined,
-   createLabel:'기획 버전 생성',refresh:load,searchLabel:'기획 검색',searchKey:'ngs:character-plans:'+row.storyId,onChange:drawPlans});
-  filter.addEventListener('change',drawPlans,{signal:life});
+  const {viewer,tools,rows:entries}=mountCatalogMediaSplit(panel,{kind:'character-plans'});
+  const nested=mountCatalogRosterLayout({items:entries,tools,signal:life,create:submit?()=>action('+',()=>open('plan',row)):undefined,
+   createLabel:'기획 추가',refresh:load,searchLabel:'기획 검색',searchKey:'ngs:character-plans:'+row.storyId,onChange:drawPlans});
   function drawPlans(){
-   const visible=children.filter(x=>!filter.value||x.character.category===filter.value);
-   const found=visible.find(x=>x.storyId===plan);
-   const matches=searchCatalogRoster(visible.map(x=>({...x,id:x.storyId,category:x.character.category})),nested.query,['title','intent','category']);
+   const found=children.find(x=>x.storyId===plan);
+   const matches=searchCatalogRoster(children.map(x=>({...x,id:x.storyId})),nested.query,['title','intent']);
    nested.replace(nested.page(matches,plan).map(x=>{
-    const link=nested.row({id:x.id,title:x.title,subtitle:x.category+' · 개요 r'+x.character.base.revision,
+    const link=nested.row({id:x.id,title:x.title,subtitle:'개요 r'+x.character.base.revision,
      href:url(row.storyId,'plan',x.id),current:x.id===plan});
     follow(link.link,()=>select(row.storyId,'plan',x.id));return link.entry;
    }));
    viewer.replaceChildren();
-   if(!found){viewer.append(el('p',visible.length?'기획 버전을 선택해 주세요.':'이 카테고리에 게시된 기획 버전이 없습니다.','meta'));return;}
-   viewer.append(el('p',found.character.category+' · 기준 개요 r'+found.character.base.revision+(found.character.base.revision!==row.revision?' (이전 리비전)':''),'meta'));
+   if(!found){viewer.append(el('p',children.length?'기획을 선택해 주세요.':'게시된 기획이 없습니다.','meta'));return;}
+   viewer.append(el('p','기준 개요 r'+found.character.base.revision+(found.character.base.revision!==row.revision?' (이전 리비전)':''),'meta'));
    document(found,viewer);
   }
   drawPlans();
  }
- function open(mode,row=null,prefill=''){
+ function open(mode,row=null){
   if(!submit||modal||signal.aborted)return;
   const dlg=el('dialog',undefined,'npc-one-stop-dialog story-editor'),form=el('form'),note=el('p',undefined,'meta');
-  const caption={generate:'캐릭터 설계 추가',regenerate:'개요 재생성',plan:'기획 버전 생성'}[mode];
+  const caption={generate:'캐릭터 설계 추가',regenerate:'개요 재생성',plan:'기획 추가'}[mode];
   dlg.setAttribute('aria-label',caption);dlg.append(el('h3',caption),form,note);note.setAttribute('role','status');
   const title=Object.assign(el('input'),{value:mode==='regenerate'?row.title:'',maxLength:100,required:true,readOnly:mode==='regenerate'});
   const intent=Object.assign(el('textarea'),{maxLength:4000,required:true,rows:6});
   intent.placeholder=mode==='plan'?'예: 궁지에 몰렸을 때의 행동과 어휘를 구체화.':'예: 마을 아이들을 받아 온 무당 할머니. 말은 짧고, 앞에서는 엄격하지만 뒤에서 챙긴다.';
-  const category=Object.assign(el('input'),{value:prefill,maxLength:100,required:mode==='plan'});
-  category.placeholder='예: 말투, 인물 관계, 외형 연출, 과거사';
   const seed=el('select');seed.append(option('','NPC 기획을 참조하지 않음'));
-  form.append(label(mode==='plan'?'버전 이름':'인물 이름',title));
-  if(mode==='plan')form.append(label('기획 카테고리',category));
+  form.append(label(mode==='plan'?'기획 이름':'인물 이름',title));
   if(mode==='generate'){
    form.append(label('기존 NPC 개요 참조 (선택)',seed));
    void request('/api/npc-workspace?'+new URLSearchParams({projectId})).then(value=>{
@@ -126,8 +117,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   dlg.addEventListener('cancel',e=>{e.preventDefault();leave();});
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(pending)return;
-   const p=characterDesignCommand({mode,projectId,source:row,title:title.value,intent:intent.value,
-    category:mode==='plan'?category.value:null,sourceNpcId:seed.value||null});
+   const p=characterDesignCommand({mode,projectId,source:row,title:title.value,intent:intent.value,sourceNpcId:seed.value||null});
    if(!p){note.textContent='필수 입력을 확인해 주세요.';return;}
    if(fingerprint!==JSON.stringify(p)){key=browserRequestId();fingerprint=JSON.stringify(p);}
    send.disabled=close.disabled=pending=true;

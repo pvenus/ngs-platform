@@ -140,7 +140,7 @@ test('Local Character Design create reaches the queue without Story or NPC recor
  const s=await r.json(),cookie=r.headers.get('set-cookie').split(';')[0];
  assert.equal(s.storyEnabled,true);
  const p={schemaVersion:'ngs.character-design',projectId:'binari',action:'generate',title:'명선',
-  intent:'선대 무당 개요',category:null,source:null,sourceNpcId:null};
+  intent:'선대 무당 개요',source:null,sourceNpcId:null};
  const response=await fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
   'x-npcgen-csrf':s.csrfToken,'x-npcgen-frontend-context':s.contextId},
   body:JSON.stringify({requestType:'character.design',idempotencyKey:'character-intake-fixture',payload:p})});
