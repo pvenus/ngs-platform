@@ -36,8 +36,8 @@
       "sha256": "2e5cd26a5f21f82948a6cb2a8ec9cc6f17575f692dc28873083a1ad39a19c7ea"
     },
     "ngs-local/sites/npcgen/build/map-layout-ui.mjs": {
-      "bytes": 6975,
-      "sha256": "5894a0a42da200f465fe2b5d7537e5f443ccba719fddc2abeaed3455a1269373"
+      "bytes": 8648,
+      "sha256": "14dd6ada8111fb605f8dc0e87b88e0d2aad7e86417fd7a0fb9903f57b51fd83a"
     },
     "ngs-local/sites/npcgen/build/spatial-puzzle-camera.mjs": {
       "bytes": 1965,
@@ -52,8 +52,8 @@
       "sha256": "14492cd23151628353142b09ab14cf0a90714bb0b3c86a9065377a76f57c17f8"
     },
     "ngs-local/sites/npcgen/tests/spatial-puzzle-browser.mjs": {
-      "bytes": 5791,
-      "sha256": "d03a01c561b0c799ce06be320ba37b0eb6f5186f0322e66696bf6287e6fa5b53"
+      "bytes": 7089,
+      "sha256": "d75d0161e6f317f806bb36593043550f275187947c68affeaf4c628281c6a26a"
     },
     "ngs-local/sites/npcgen/tests/spatial-puzzle-fixture.mjs": {
       "bytes": 936,
@@ -1268,16 +1268,16 @@
       "sha256": "2d32f024874ec4a4b664d8cbf9d5a53946ba31d1a3750d18bc886820a0617710"
     },
     "ngs-local/sites/npcgen/build/local-project-page.css": {
-      "bytes": 102048,
-      "sha256": "5dfa251f6a2f34b1fdad8847aa547cd04087086f385a37b43d820a7c3a180351"
+      "bytes": 104259,
+      "sha256": "46f90d636f2a04c34e5e19141c8dbc5ad0f3902d3687252b0697774591e63720"
     },
     "ngs-local/sites/npcgen/build/map-contract.mjs": {
       "bytes": 14773,
       "sha256": "8e057587138489268583f31be3b4d4e0b13a04ff402274ed9ffa5508044094df"
     },
     "ngs-local/sites/npcgen/build/map-workspace-ui.mjs": {
-      "bytes": 88813,
-      "sha256": "c385cdca7701d373b90c534b898e98aeed93e9412e4c19345861f1355a050e3f"
+      "bytes": 88653,
+      "sha256": "35bb9001cb11ddd3405bf56ef1ffee46bf0114ac46a7dbac91efd44f02fa65ef"
     },
     "ngs-local/sites/npcgen/build/well-puzzle-demo.mjs": {
       "bytes": 32083,
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 36362,
-      "sha256": "91089f5a197bd75eda710038fc1c9ad6a9a57a6ebf5f8146e267766994635afa"
+      "sha256": "b26416a5300e4a8e267004461193b9734d7c7dd392aa177923a49a854ba26da3"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1524,8 +1524,8 @@
       "sha256": "ce2662759e3b07195a963a86979e048cb82a2ada2e9a5ee12beb2160f74221db"
     },
     "ngs-local/sites/npcgen/build/local-project-page.js": {
-      "bytes": 66110,
-      "sha256": "1106a8765de2ed4688f738384d67c6dd9e9bfca5657d0b517aef7e673ac4eee3"
+      "bytes": 65631,
+      "sha256": "af92cd0f79e5c5e21ed21f2217418ecae8427694c532370a255a3e14164abfcf"
     },
     "ngs-local/sites/npcgen/build/prop-folder-delete-contract.mjs": {
       "bytes": 17723,
@@ -1914,6 +1914,10 @@
     "ngs-local/sites/npcgen/tests/ritual-bell-views.mjs": {
       "bytes": 3018,
       "sha256": "ed10f541b5e9ebaaa74343ecddfd86babe6ca23a15e960aa6322d8beb711b2c8"
+    },
+    "ngs-local/sites/npcgen/build/map-start-ui.mjs": {
+      "bytes": 15338,
+      "sha256": "37ba9fb53a14e539720e83b59b8a2b782692a870a7300db19e06203a55c98f63"
     }
   }
 }

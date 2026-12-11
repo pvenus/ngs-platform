@@ -118,7 +118,7 @@ export function parseMapRoutes(text,regions){
  return result;
 }
 
-export async function mountMapWorkspace({items,detail,tools,request,submit,projectId,item,enabled,updateEnabled=enabled,navigate,signal,deleteItem,storage=globalThis.sessionStorage}){
+export async function mountMapWorkspace({items,detail,tools,request,submit,projectId,item,initialTab,enabled,updateEnabled=enabled,navigate,signal,deleteItem,storage=globalThis.sessionStorage}){
  const q=new URLSearchParams({projectId}), mapUrl='/api/map-workspace?'+q;
  const itemUrl=item&&item!=='new'?mapUrl+'&item='+encodeURIComponent(item):null;
  const [{maps:listed},{backgrounds},record]=await Promise.all([request(mapUrl),request('/api/background-workspace?'+q),itemUrl?
@@ -152,9 +152,11 @@ export async function mountMapWorkspace({items,detail,tools,request,submit,proje
  renderRoster(rosterState.top);
  function showDetail(){
   editorAbort?.abort();editorAbort=new AbortController();
-  if(published&&validMapLayout(published.graph)){editor=renderPublishedMapLayout(detail,published,{request,submit:updateEnabled?submit:null,signal:editorAbort.signal,storage});return;}
-  if(published)editor=mountMapEditor({detail,maps,assets,request,projectId,navigate,signal:editorAbort.signal,storage,published,submit,enabled:updateEnabled});
-  else detail.replaceChildren(el('p',maps.length?'왼쪽에서 게시된 맵을 선택하세요.':'게시된 맵이 없습니다. + 버튼으로 새 맵을 만들 수 있습니다.','meta'));
+  if(!published||validMapLayout(published.graph)){
+   editor=renderPublishedMapLayout(detail,published,{projectId,request,submit:updateEnabled?submit:null,
+    signal:editorAbort.signal,storage,initialTab});return;
+  }
+  editor=mountMapEditor({detail,maps,assets,request,projectId,navigate,signal:editorAbort.signal,storage,published,submit,enabled:updateEnabled});
  }
  showDetail();
  let refreshing=false,timer=null;

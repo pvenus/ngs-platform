@@ -1,3 +1,5 @@
+import {mountStartMap} from './map-start-ui.mjs';
+import {mountMapPortals} from './map-portal-ui.mjs';
 import {mountSpatialPuzzleEditor} from './spatial-puzzle-ui.mjs';
 import {mapCreateSchema,mapTypes,validMapRequest,mapCanonical,hashBrowserMap} from './map-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
@@ -8,33 +10,67 @@ const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;
 const label=(name,control)=>{const node=el('label',name);node.append(control);return node;};
 const modes=mode=>mode==='3d'?'3D 공간 배치':'2D 배치';
 export function renderPublishedMapLayout(detail,map,options={}){
- const {graph}=map;
+ const {projectId=map?.projectId,request,submit,signal,storage=globalThis.sessionStorage,
+  initialTab}=options;
  const header=el('header');header.className='concept-category-heading';
- header.append(el('h3',graph.title));
- const caption=el('p',modes(graph.mode)+' · 게시 버전 '+map.revision);caption.className='meta';
- const content=el('div');content.className='detail-file-body';
- content.append(el('p','배치가 저장됐어요. 시작점과 포털을 추가하기 전에는 플레이 경로로 사용하지 않아요.'));
- detail.replaceChildren(header,caption,content);
- const list=el('ol');list.className='map-published-layout-list';
- for(const pin of graph.layers){
-  const row=el('li', '배치 리비전 '+pin.placementRevision+' · ');
-  const a=el('a','상세 레이어 열기');a.href='/?'+new URLSearchParams({projectId:map.projectId,catalogArea:'background-layers',layerTab:'detail',item:pin.bundleId});
-  row.append(a);list.append(row);
+ header.append(el('h3',map?.graph.title??'맵 제작'));
+ const caption=map?el('p',modes(map.graph.mode)+' · 게시 버전 '+map.revision):null;
+ if(caption)caption.className='meta';
+
+ // The roster stays mounted while each editor keeps its own draft and
+ // official save target. No read-only summary or second editing route.
+ const specs=[
+  ['start','시작 맵',panel=>mountStartMap({detail:panel,projectId,request,submit,signal,
+   preferredBundleIds:map?.graph.layers.map(x=>x.bundleId)})],
+  ['links','이동 연결',panel=>mountMapPortals({detail:panel,projectId,request,submit,signal})],
+  ...(map?.graph.mode==='3d'?[['puzzles','3D 퍼즐 배치',panel=>mountSpatialPuzzleEditor({
+   owner:panel,map,request,submit,signal,storage})]]:[]),
+ ];
+ const tabs=el('nav');tabs.className='npc-detail-tabs map-layout-tabs';
+ tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','맵 상세 영역');
+ const key='ngs:map-detail-tab:'+projectId+':'+(map?.mapId??'route');
+ const entries=[];
+ let active=initialTab;
+ if(!active)try{active=storage?.getItem(key);}catch{}
+ if(!specs.some(([id])=>id===active))active='start';
+ async function open(entry){
+  if(entry.editor||entry.loading||signal?.aborted)return;
+  entry.loading=true;
+  entry.panel.replaceChildren(el('p',entry.label+'을(를) 불러오는 중…'));
+  try{
+   entry.editor=await entry.mount(entry.panel);
+  }catch{
+   if(!signal?.aborted)entry.panel.replaceChildren(el('p',entry.label+'을(를) 불러오지 못했어요.'),
+    button('다시 불러오기',()=>void open(entry)));
+  }finally{entry.loading=false;}
  }
- content.append(list);
- if(graph.mode!=='3d')return {canRefresh:()=>true};
- const tabs=el('nav'),placement=el('section');tabs.className='map-tabs';
- tabs.setAttribute('aria-label','3D 맵 제작');
- let editor;
- function select(tab){
-  content.hidden=tab!=='info';placement.hidden=tab!=='3d';
-  info.setAttribute('aria-pressed',String(tab==='info'));space.setAttribute('aria-pressed',String(tab==='3d'));
-  if(tab==='3d'&&!editor)editor=mountSpatialPuzzleEditor({owner:placement,map,...options});
+ function select(id,{focus=false}={}){
+  const entry=entries.find(row=>row.id===id);if(!entry)return;
+  active=id;try{storage?.setItem(key,id);}catch{}
+  for(const row of entries){
+   const on=row.id===id;row.panel.hidden=!on;row.tab.tabIndex=on?0:-1;
+   row.tab.setAttribute('aria-selected',String(on));
+  }
+  if(focus)entry.tab.focus({preventScroll:true});
+  if(entry.editor?.refreshStart)void entry.editor.refreshStart();
+  else void open(entry);
  }
- const info=button('맵 정보',()=>select('info')),space=button('3D 퍼즐 배치',()=>select('3d'));
- info.className=space.className='prop-control';
- tabs.append(info,space);content.before(tabs);detail.append(placement);select('info');
- return {canRefresh:()=>editor?.canRefresh()??true};
+ for(const [index,[id,label,mount]] of specs.entries()){
+  const panel=el('section');panel.id='published-map-panel-'+id;panel.className='map-tab-panel';
+  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','published-map-tab-'+id);
+  const tab=button(label,()=>select(id));tab.id='published-map-tab-'+id;
+  tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id);
+  tab.onkeydown=event=>{
+   const length=specs.length;
+   const next=event.key==='Home'?0:event.key==='End'?length-1:event.key==='ArrowLeft'?
+    (index+length-1)%length:event.key==='ArrowRight'?(index+1)%length:null;
+   if(next!==null){event.preventDefault();select(specs[next][0],{focus:true});}
+  };
+  tabs.append(tab);entries.push({id,label,mount,tab,panel,loading:false,editor:null});
+ }
+ detail.replaceChildren(header,...(caption?[caption]:[]),tabs,...entries.map(x=>x.panel));
+ select(active);
+ return {canRefresh:()=>entries.every(e=>!e.loading&&(e.editor?.canRefresh()??true))};
 }
 export function mountMapLayoutCreation({owner,maps,request,projectId,navigate,signal,storage,submit,onClose}){
  const storageKey='ngs:map-layout-draft:'+projectId;

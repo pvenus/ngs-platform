@@ -35,7 +35,7 @@ export function preview(plan,url,point,onPoint){
  return view;
 }
 
-export async function mountStartMap({detail,roster,request,submit,projectId,signal}){
+export async function mountStartMap({detail,roster,request,submit,projectId,signal,preferredBundleIds=[]}){
  const query=qstr(projectId), url=mapStartPath+'?'+query;
  const snapshotImage=hash=>mapStartPath+'?'+qstr(projectId,{image:hash});
  const layerImage=hash=>'/api/background-layers?'+qstr(projectId,{assetSha256:hash});
@@ -87,7 +87,7 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   box.append(save);if(settingsStatus)box.append(el('p',settingsStatus,'meta'));return box;
  }
 
- let selected=roster?null:(draft.start?.bundleId??draft.layers[0]?.bundleId??null);
+ let selected=roster?null:(preferredBundleIds.find(id=>draft.layers.some(pin=>pin.bundleId===id))??draft.start?.bundleId??draft.layers[0]?.bundleId??null);
  let pending=null, sending=false, conflict=false, modal=null, status='', key=null;
  const picked=new Map();
  let interval=null;

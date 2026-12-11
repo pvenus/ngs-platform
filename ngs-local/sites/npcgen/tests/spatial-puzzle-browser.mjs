@@ -26,6 +26,8 @@ let current=null,submissions=0;
 const request=async path=>{
  if(path.includes('spatialPuzzleMap='))return {spatialPuzzles:current};
  if(path.includes('puzzles=1'))return {puzzleRecipes:catalog};
+ if(path.includes('portals=1'))return {mapPortals:null};
+ if(path.includes('/api/map-start?'))return {startMap:null,mapPresentation:null};
  if(path.includes('propId='))return {prop:{propId:pin.propId,source:{revision:pin.revision,sha256:pin.sha256},media:{pixel:png,detail:png}}};
  return {sets:[]};
 };
@@ -42,8 +44,17 @@ const submit=async cmd=>{
 try{
  const ctrl=new AbortController();
  renderPublishedMapLayout(root,{...map,graph:{...map.graph,mode:'2d'}},{request,submit,signal:ctrl.signal});
- assert(!button('3D 퍼즐 배치'),'3D tab exposed on 2D');
+ assert(!button('3D 퍼즐 배치')&&button('시작 맵')&&button('이동 연결'),'2D route tabs or 3D gating wrong');
+ renderPublishedMapLayout(root,null,{projectId:'binari',initialTab:'start',request,submit,signal:ctrl.signal});
+ assert(qs('[role=tab][aria-selected=true]').textContent==='시작 맵'&&!root.querySelector('a[href*="item=start"]'),'legacy bookmark did not open inline Start Map');
+
  const editor=renderPublishedMapLayout(root,map,{request,submit,signal:ctrl.signal});
+ assert([...root.querySelectorAll('[role=tab]')].map(n=>n.textContent).join('|')==='시작 맵|이동 연결|3D 퍼즐 배치','published map editor tabs missing');
+ assert(!root.textContent.includes('상세 레이어 열기')&&!root.textContent.includes('배치가 저장됐어요'),'published info links leaked back in');
+ await wait(()=>qs('#published-map-panel-start button'),'inline Start Map did not mount');
+ qs('#published-map-tab-start').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+ await wait(()=>qs('#published-map-panel-links button'),'portal editor did not mount inline');
+ assert(qs('#published-map-panel-start').hidden&&!qs('#published-map-panel-links').hidden&&qs('#published-map-tab-links').getAttribute('aria-selected')==='true','tab controls or keyboard incorrect');
  button('3D 퍼즐 배치').click();
  await wait(()=>qs('select[aria-label="제작 퍼즐 선택"] option[value="recipe-candle"]'),'missing recipe');
  change(qs('select[aria-label="제작 퍼즐 선택"]'),recipe.id);
@@ -52,7 +63,7 @@ try{
  change(qs('input[aria-label="Y"]'),'1.6');
  assert(qs('input[aria-label="Y"]').value==='1.5'&&!editor.canRefresh(),'position/draft not retained');
  await wait(()=>qs('img[alt="저장할 ON 리소스"]')&&qs('svg image'),'missing linked sprite preview');
- button('맵 정보').click();button('3D 퍼즐 배치').click();
+ button('시작 맵').click();button('3D 퍼즐 배치').click();
  assert(qs('input[aria-label="X"]').value==='0.5','tab lost draft');
  button('3D 퍼즐 배치 저장').click();
  await wait(()=>root.textContent.includes('r1 게시를 확인했어요'),'settled revision not shown');
