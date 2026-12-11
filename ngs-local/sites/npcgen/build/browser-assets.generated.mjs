@@ -126,6 +126,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/background-spatial-placement.mjs",
+  "background-spatial-placement.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/binari-resonance-prologue.mjs",
   "binari-resonance-prologue.mjs",
   "text/javascript; charset=utf-8"
