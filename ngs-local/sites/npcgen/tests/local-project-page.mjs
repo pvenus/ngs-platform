@@ -126,3 +126,25 @@ test('Local NPC animation only publishes a generation entry point',async t=>{
  }
  assert.deepEqual(received,[]);
 });
+
+test('Local Character Design create reaches the queue without Story or NPC records',async t=>{
+ const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-character-admission-'));
+ t.after(()=>rmSync(parent,{recursive:true,force:true}));
+ const received=[];
+ const queueId='ngs.local.00000000-0000-4000-8000-000000000000';
+ const origin=await listen(t,createLocalProjectPageServer({root:join(parent,'projects'),
+  releaseCapabilities:{storyEnabled:true},
+  requestQueue:{enqueue:row=>{received.push(row);return {status:'queued',queueId};}},
+ }));
+ const r=await fetch(origin+'/__npcgen_session');
+ const s=await r.json(),cookie=r.headers.get('set-cookie').split(';')[0];
+ assert.equal(s.storyEnabled,true);
+ const p={schemaVersion:'ngs.character-design',projectId:'binari',action:'generate',title:'명선',
+  intent:'선대 무당 개요',category:null,source:null,sourceNpcId:null};
+ const response=await fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
+  'x-npcgen-csrf':s.csrfToken,'x-npcgen-frontend-context':s.contextId},
+  body:JSON.stringify({requestType:'character.design',idempotencyKey:'character-intake-fixture',payload:p})});
+ assert.equal(response.status,202,await response.clone().text());
+ assert.deepEqual(await response.json(),{status:'queued',queueId});
+ assert.deepEqual(received.map(x=>x.payload),[p]);
+});

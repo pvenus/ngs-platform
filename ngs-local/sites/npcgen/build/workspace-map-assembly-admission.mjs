@@ -122,6 +122,15 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   need(p.content.assets.every(a=>a.sourceBundleId===set.id&&a.sha256===byId.get(a.id)),409,'BACKGROUND_PLACEMENT_ASSET_CHANGED');
   return;
  }
+ if(type===storyTypes[4]){
+  if(p.action==='generate')return;
+  query.set('view','characters');
+  query.set('item',p.source.id);
+  const {story}=await read(storyPath,query);
+  need(story?.character?.kind==='overview'&&story.storyId===p.source.id&&
+   story.revision===p.source.revision&&story.officialRequestId===p.source.officialRequestId,409,'STORY_REVISION_CONFLICT');
+  return;
+ }
  if(storyTypes.includes(type)){
   if(type!==storyTypes[0]){
    query.set('item',p.storyId);
