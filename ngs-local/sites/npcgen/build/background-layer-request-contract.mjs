@@ -81,6 +81,17 @@ const schema=backgroundLayerCreateSchema,editSchema=backgroundLayerUpdateSchema;
 export const id=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v);
 export const text=(v,n)=>typeof v==='string'&&v===v.trim()&&v.isWellFormed()&&[...v].length>=1&&[...v].length<=n&&!/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(v);
 export const isSceneReferenceSource=row=>isSplitSixSource(row)||Boolean(groundPropPublishedSpec(row)&&validLayerPin(ownLayerPin(row)));
+// Match the request's exact 3-plane shape to the current source shape.
+export function isCurrentBackgroundLayerReference(payload,source){
+ const wanted=payload.sceneReference??payload.reference,known=ownLayerPin(source);
+ if(!wanted||!known||['bundleId','officialRequestId','sha256'].some(k=>known[k]!==wanted[k]))return false;
+ if(payload.sceneReference)return isSceneReferenceSource(source);
+ if(payload.depthGroup===detailPropSheetGroup)return isPropSheetSource(source);
+ if(payload.depthGroup===regenerationGroup&&hasOrderedLayerMembers(payload.layers,groundPropSlots))
+  return isPropSheetSource(source)&&hasOrderedLayerMembers(source.assets?.slice(1),groundPropSlots)&&
+   source.assets.slice(1).every(a=>typeof a.sha256==='string'&&/^[a-f0-9]{64}$/u.test(a.sha256));
+ return isSplitSixSource(source);
+}
 export function validSceneReference(v){
  return v&&Object.keys(v).length===4&&text(v.viewpoint,650)&&
   validLayerPin({bundleId:v.bundleId,officialRequestId:v.officialRequestId,sha256:v.sha256});

@@ -1,7 +1,7 @@
 import {browserAssets} from './browser-assets.generated.mjs';
 import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,isDetailSectionReplacement,validLayerRequest,isSplitSixSource,ownLayerPin,isGroundPropRequest,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,isDetailSectionReplacement,validLayerRequest,isGroundPropRequest,isCurrentBackgroundLayerReference,regenerationGroup,detailDepthGroup,detailPropSheetGroup} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
@@ -463,14 +463,14 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      if(payload.reference||payload.sceneReference){
       const current=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:payload.projectId}),
        openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
-      const wanted=payload.sceneReference??payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId),known=ownLayerPin(source);
+      const wanted=payload.sceneReference??payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId);
       if(replacing){
        const target=current.json.sets.find(row=>row.id===payload.targetId);
        if(!target||target.depthGroup!==detailPropSheetGroup||target.revision!==payload.expectedRevision||
           !target.placementAssets||!target.reference||['bundleId','officialRequestId','sha256'].some(k=>target.reference[k]!==payload.reference[k]))
         throw failure('BACKGROUND_LAYER_REVISION_CONFLICT',409);
       }
-      if(!(group===detailPropSheetGroup?isPropSheetSource(source):payload.sceneReference?isSceneReferenceSource(source):isSplitSixSource(source))||!known||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
+      if(!isCurrentBackgroundLayerReference(payload,source))
        throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
