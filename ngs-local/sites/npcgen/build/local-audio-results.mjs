@@ -1,5 +1,5 @@
 /** Read the active PDS replica only. No request, worker, or archive access. */
-import {audioTtsVoiceSummary,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
+import {audioTtsResultLocation,audioTtsVoiceSummary,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 import {createHash} from 'node:crypto';
 import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
@@ -58,21 +58,30 @@ export function localAudioResults({root,query,authorize}){
      id!==null&&(!audioOfficialId.test(id)||!sha.test(digest??'')))throw invalid();
   authorize(projectId);
   const project=fs.safeDirectory(root,projectId),idx=project&&fs.readObject(project,'tts/meta/content.json');
+  const items=idx?.schemaVersion==='ngs.audio-folder-catalog.v1'&&idx.kind==='tts'&&Array.isArray(idx.itemIds)?idx.itemIds:[];
+  const ids=new Set(items);
   const read=id=>{
-   if(!sha.test(idx?.entries?.[id]?.sha256??''))return null;
-   const meta=fs.readBytes(project,'tts/'+id+'/metadata.json',64*1024);
-   if(!meta||hash(meta)!==idx.entries[id].sha256)return null;
-   const row=audioTtsVoiceSummary(JSON.parse(meta),id);
-   return row?{...row,deleteExpected:{sha256:idx.entries[id].sha256}}:null;
+   const loc=audioTtsResultLocation(idx,ids,id);
+   if(!loc)return null;
+   const folder='tts/'+loc.folder,meta=fs.readBytes(project,folder+'/metadata.json',64*1024);
+   if(!meta||hash(meta)!==loc.sha256)return null;
+   let row;
+   try{row=audioTtsVoiceSummary(JSON.parse(meta),id,loc.voiceId);}catch{return null;}
+   return row?{row:{...row,deleteExpected:{sha256:loc.sha256}},folder}:null;
   };
   if(id!==null){
-   const row=read(id);if(!row||row.sha256!==digest)throw missing();
-   const bytes=fs.readBytes(project,'tts/'+id+'/audio.wav',row.bytes);
+   const match=read(id);if(!match||match.row.sha256!==digest)throw missing();
+   const {row,folder}=match,bytes=fs.readBytes(project,folder+'/audio.wav',row.bytes);
    if(!bytes||bytes.length!==row.bytes||hash(bytes)!==digest)throw unavailable();
    return {bytes,mime:'audio/wav'};
   }
-  const items=idx?.schemaVersion==='ngs.audio-folder-catalog.v1'&&idx.kind==='tts'&&Array.isArray(idx.itemIds)?idx.itemIds:[];
-  const results=items.filter(id=>typeof id==='string'&&audioOfficialId.test(id)).map(read).filter(Boolean);
+  const results=items.filter(id=>typeof id==='string'&&audioOfficialId.test(id)).map(read).filter(match=>{
+   if(!match)return false;
+   const folder=fs.safeDirectory(project,match.folder);
+   if(!folder)return false;
+   try{const info=lstatSync(join(folder,'audio.wav'));return info.isFile()&&info.size===match.row.bytes;}
+   catch(error){if(error.code==='ENOENT')return false;throw error;}
+  }).map(match=>match.row);
   return {json:{projectId,results:results.sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))}};
  }
  if(!projectId||keys!==(effect?(id===null?'kind,projectId':'id,kind,projectId,sha256'):(id===null?'projectId':'id,projectId,sha256'))||

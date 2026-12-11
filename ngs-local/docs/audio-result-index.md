@@ -44,5 +44,11 @@ reference. Unmatched results remain discoverable and playable at their
 existing links. Create voices from the catalog toolbar and create dialogue
 from its voice family; the dialogue request needs an existing published Actor
 that already points to that exact voice. Neither request replaces an Actor
-binding. Deletion still submits one protected common file request per
-selected published result, with no cascade implied by the visual hierarchy.
+binding. New dialogues are saved at `tts/<voiceId>/dialogues/<dialogueId>`;
+their canonical index entries carry `voiceId` alongside the metadata SHA.
+Earlier flat dialogue folders are still readable. Both kinds of deletion
+use the logical result ID and exact metadata SHA in the common file request:
+deleting a dialogue targets only that result, while deleting a reference
+voice includes its dialogue family, including matching legacy children.
+An active Actor or Story binding can protect a result; a protected member
+blocks deletion of the voice family.

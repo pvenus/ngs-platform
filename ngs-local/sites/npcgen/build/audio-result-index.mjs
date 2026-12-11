@@ -211,11 +211,26 @@ export function createAudioResultIndex(db){
  return {publish,remove,backfill,read};
 }
 
-export function audioTtsVoiceSummary(meta,id){
+// Keep the public result ID independent of the physical folder. Flat entries
+// remain valid for results published before dialogue folders were nested.
+export function audioTtsResultLocation(index,ids,id){
+ if(typeof id!=='string'||!audioOfficialId.test(id)||!ids.has(id))return null;
+ const entry=index.entries?.[id],sha256=entry?.sha256;
+ if(typeof sha256!=='string'||!sha.test(sha256))return null;
+ if(!Object.hasOwn(entry,'voiceId'))return {folder:id,sha256};
+ const voiceId=entry.voiceId;
+ if(typeof voiceId!=='string'||!audioOfficialId.test(voiceId)||id===voiceId||!ids.has(voiceId))return null;
+ const parent=index.entries?.[voiceId];
+ if(typeof parent?.sha256!=='string'||!sha.test(parent.sha256)||Object.hasOwn(parent,'voiceId'))return null;
+ return {folder:voiceId+'/dialogues/'+id,sha256,voiceId};
+}
+
+export function audioTtsVoiceSummary(meta,id,voiceId){
  const a=meta?.audio,hash=v=>typeof v==='string'&&sha.test(v);
  const voice=meta?.schemaVersion==='ngs.audio-tts-voice-result.v1'&&meta.ttsKind==='voice',
        dialogue=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue'&&!Object.hasOwn(meta,'mode'),
        direct=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue-direct'&&meta.mode==='direct';
+ if(voiceId!==undefined&&(voice||meta?.voice?.id!==voiceId))return null;
  if(!audioOfficialId.test(id)||!(voice||dialogue||direct)||meta.projectId!=='binari'||meta.kind!=='tts'||
   meta.officialRequestId!==id||meta.language!=='ko'||!sourceId.test(meta.npcId??'')||
   !hash(meta.payloadSha256)||meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,voice?'tts_voice_generate':'tts_dialogue_generate']))||

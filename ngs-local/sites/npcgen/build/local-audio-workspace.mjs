@@ -1035,7 +1035,7 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
  const layout=mountCatalogRosterLayout({items,tools,signal,searchLabel:name+' 검색',createLabel:kind==='tts'?'TTS 기준 목소리 생성 요청':name+' 생성 요청',
   create:()=>createButton,onChange:render,refresh:()=>refresh(true),
   deleteItem:deleteFolder||kind==='bgm'&&submit?remove:undefined,canDelete,confirmDelete:true,
-  ...(kind==='tts'?{deleteMessage:'선택한 TTS 결과만 공용 삭제 요청으로 접수합니다. 연결된 결과는 함께 삭제되지 않습니다.'}:{})});
+  ...(kind==='tts'?{deleteMessage:'대사만 선택하면 그 대사만 공용 삭제 요청으로 처리합니다. 기준 목소리를 선택하면 그 목소리와 연결된 대사 전부를 함께 삭제합니다. 사용 중으로 보호된 목소리 또는 대사가 있으면 보호된 묶음은 삭제되지 않습니다.'}:{})});
  function ttsParent(row){
   if(row?.ttsKind==='voice')return row;
   const parent=voiceById.get(row?.voice?.id);
@@ -1043,7 +1043,7 @@ export async function mountAudioCatalog({kind,items,detail,tools,item,request,su
  }
  function rosterRow(row,subtitle,children){
   const href=navigate({item:row.id});
-  const {entry,link}=layout.row({id:row.id,title:row.title,subtitle,expected:row.deleteExpected,href,current:selected===row.id});
+  const {entry,link}=layout.row({id:row.id,title:row.title,deleteTitle:kind==='tts'&&row.ttsKind==='voice'?row.title+' (기준 목소리와 연결 대사 전체)':row.title,subtitle,expected:row.deleteExpected,href,current:selected===row.id});
   link.dataset.audioRosterItem=row.id;
   link.addEventListener('click',event=>{
    if(event.button!==0||event.ctrlKey||event.altKey||event.shiftKey||event.metaKey)return;

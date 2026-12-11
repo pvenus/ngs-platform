@@ -28,7 +28,7 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
  const audioRow=(id,ttsKind)=>({id,sha256:hash,npcId,ttsKind,title:'서진 목소리',durationSeconds:1,
    url:'/api/audio-workspace?projectId=binari&kind=tts&id='+id+'&sha256='+hash});
  const deletePin={sha256:'7'.repeat(64)};
- const voiceRows=[audioRow(voiceId,'voice'),{...audioRow(oid('6'),'voice'),title:'다른 기준 음성'},
+ const voiceRows=[{...audioRow(voiceId,'voice'),deleteExpected:deletePin},{...audioRow(oid('6'),'voice'),title:'다른 기준 음성'},
   {...audioRow(oid('5'),'dialogue'),title:'구버전 기준 대사',voice:{...voice,sha256:'d'.repeat(64)}},
   {...audioRow(oid('3'),'dialogue'),title:'서진 대사 한 줄',voice,deleteExpected:deletePin,spokenText:'아직 들려요.',
   direction:'아직 뒤에 짧게 쉰다.',cue:'long breath',performanceText:'아직 [long breath] 들려요.',guideSha256:hash,performanceRequest:'한층 더 조용하게'}];
@@ -150,7 +150,10 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
   checkNested.click();
   [...el('tools').querySelectorAll('button')].find(button=>button.textContent.startsWith('선택 삭제')).click();
   const confirm=document.querySelector('dialog[open]');
-  check(confirm.textContent.includes('공용 삭제 요청')&&confirm.textContent.includes('서진 대사 한 줄'),'nested deletion confirmation missing');
+  check(confirm.textContent.includes('공용 삭제 요청')&&confirm.textContent.includes('서진 대사 한 줄')&&
+    confirm.textContent.includes('연결된 대사 전부를 함께 삭제')&&confirm.textContent.includes('보호된 묶음은 삭제되지 않습니다')&&
+    roster(voiceId).parentElement.querySelector('input[type=checkbox]').getAttribute('aria-label').includes('기준 목소리와 연결 대사 전체'),
+   'the common confirmation must describe both child-only and protected voice-family deletion');
   [...confirm.querySelectorAll('button')].find(button=>button.textContent==='삭제 요청').click();
   for(let i=0;i<30&&!deleted.length;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(deleted.length===1&&deleted[0].id===oid('3')&&deleted[0].expected.sha256===deletePin.sha256,

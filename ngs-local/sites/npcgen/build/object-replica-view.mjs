@@ -1,4 +1,4 @@
-import {audioTtsVoiceSummary,audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
+import {audioTtsResultLocation,audioTtsVoiceSummary,audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
 const projectId='binari',icon='/api/project-folders/icon',audio='/api/audio-workspace';
@@ -143,11 +143,13 @@ async function ttsVoiceIndex(replica){
 }
 async function ttsVoiceRecord(replica,id,catalog){
  if(!catalog?.ids.has(id))return null;
- const folder=catalog.root+'/'+id,meta=folder+'/metadata.json',entry=catalog.index.entries[id];
+ const loc=audioTtsResultLocation(catalog.index,catalog.ids,id);
+ if(!loc)return null;
+ const folder=catalog.root+'/'+loc.folder,meta=folder+'/metadata.json';
  const head=await replica.head(meta);
- if(head?.customMetadata?.sha256!==entry.sha256)return null;
- const a=audioTtsVoiceSummary(await recordObject(replica,meta),id);
- return a&&(await replica.head(meta))?.etag===head.etag?{a:{...a,deleteExpected:{sha256:entry.sha256}},wav:folder+'/audio.wav'}:null;
+ if(head?.customMetadata?.sha256!==loc.sha256)return null;
+ const a=audioTtsVoiceSummary(await recordObject(replica,meta),id,loc.voiceId);
+ return a&&(await replica.head(meta))?.etag===head.etag?{a:{...a,deleteExpected:{sha256:loc.sha256}},wav:folder+'/audio.wav'}:null;
 }
 export async function playlist(replica,query){
  const kind=query.get('kind');
