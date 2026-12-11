@@ -666,3 +666,22 @@ test('Space forwards pinned I2V, portrait, effect and assembly-prop deletes with
  assert.equal((await relay.pollOnce()).acknowledged,rows.length);
  assert.deepEqual(forwarded,rows.map(row=>row.queueId));
 });
+
+test('Character Design uses the exact shared typed contract on the relay',async()=>{
+ const first=makeQueue(),bad=makeQueue();
+ const payload={schemaVersion:'ngs.character-design',projectId:'binari',action:'generate',
+  title:'명선',intent:'선대 무당의 인물을 정의한다.',category:null,source:null,sourceNpcId:null};
+ const good={...first,requestType:'character.design',payload};
+ const broken={...bad,requestType:'character.design',payload:{...payload,action:'plan'}};
+ const writes=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>{
+  if(name===list)return {requests:[good,broken]};
+  writes.push(args.queueId);return {queueId:args.queueId,status:'acknowledged'};
+ },callRS:async(name,args)=>{
+  assert.equal(args.requestType,'character.design');assert.deepEqual(args.payload,payload);return receipt(good);
+ }});
+ const result=await consumer.pollOnce();
+ assert.equal(result.acknowledged,1);
+ assert.equal(result.rejected,1);
+ assert.deepEqual(writes,[good.queueId]);
+});
