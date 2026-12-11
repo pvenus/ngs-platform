@@ -234,7 +234,7 @@ export function audioTtsVoiceSummary(meta,id){
   if(direct){
    if(['story','lineId','lineTextSha256'].some(key=>Object.hasOwn(meta,key))||
       !/\p{Script=Hangul}/u.test(meta.spokenText)||/[\[\]\x00-\x1f\x7f]/u.test(meta.spokenText)||
-      !(meta.direction===''||bounded(meta.direction,3200)))return null;
+      !(meta.direction===''||bounded(meta.direction,typeof meta.direction==='string'&&meta.direction.startsWith('큐시트: ')?16384:3200)))return null;
    record={actorId:meta.actorId,voice:meta.voice,spokenText:meta.spokenText,direction:meta.direction,cue:meta.cue};
   }else{
    if(!pin(meta.story)||!sourceId.test(meta.lineId??'')||!hash(meta.lineTextSha256)||
@@ -244,10 +244,11 @@ export function audioTtsVoiceSummary(meta,id){
   }
  }
  if(!voice&&(Object.hasOwn(meta,'performanceText')||Object.hasOwn(meta,'guideSha256'))){
-  const tag=/\[([A-Za-z]+(?:[ -][A-Za-z]+){0,3})\] /gu, input=meta.performanceText;
-  if(!bounded(input,3400)||!hash(meta.guideSha256))return null;
+  const tag=/(?<!\S)\[([A-Za-z]+(?:[ -][A-Za-z]+){0,3})\] /gu, input=meta.performanceText;
+  if(!bounded(input,16384)||!hash(meta.guideSha256))return null;
   const tags=[...input.matchAll(tag)].map(m=>m[1]);
-  if(tags.length<1||tags.length>4||tags.some(t=>t.length>32)||tags[0]!==meta.cue||input.replace(tag,'')!==meta.spokenText)return null;
+  if(tags.length<1||tags.some(t=>t.length>32)||tags[0]!==meta.cue||input.replace(tag,'')!==meta.spokenText||
+     meta.ttsKind==='dialogue-direct'&&meta.direction.startsWith('큐시트: ')&&meta.direction.slice('큐시트: '.length)!==input)return null;
   record={...record,performanceText:input,guideSha256:meta.guideSha256};
  }
  return {id,title:meta.title,npcId:meta.npcId,ttsKind:meta.ttsKind,...record,sha256:a.sha256,bytes:a.bytes,

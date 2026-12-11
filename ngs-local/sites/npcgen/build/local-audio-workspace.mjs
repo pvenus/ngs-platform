@@ -34,12 +34,19 @@ export function validTtsDialoguePayload(v){
 }
 const dialogueSpeech=x=>typeof x==='string'&&x.isWellFormed()&&x.length>0&&x===x.trim()&&x.normalize('NFC')===x&&
  !/[\[\]\x00-\x1f\x7f]/u.test(x)&&new TextEncoder().encode(x).length<=3200;
+const inlineDirectionPrefix='큐시트: ', inlineDirectionTag=/(?<!\S)\[([A-Za-z]+(?:[ -][A-Za-z]+){0,3})\] /gu;
+function validDirectDirection(direction,spoken){
+ if(typeof direction!=='string'||!direction.isWellFormed()||direction!==direction.trim()||
+    direction.normalize('NFC')!==direction||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(direction))return false;
+ if(!direction.startsWith(inlineDirectionPrefix))return new TextEncoder().encode(direction).length<=3200;
+ if(new TextEncoder().encode(direction).length>16384)return false;
+ const tagged=direction.slice(inlineDirectionPrefix.length),tags=[...tagged.matchAll(inlineDirectionTag)];
+ return tags.length>0&&tags.every(x=>x[1].length<=32)&&tagged.replace(inlineDirectionTag,'')===spoken;
+}
 export function validTtsDirectPayload(v){
  return fields(v,'actorId,direction,mode,npcId,projectId,schemaVersion,text,voice')&&
   v.projectId==='binari'&&v.mode==='direct'&&v.schemaVersion===ttsDialogueSchema&&isString(v.actorId,ttsId)&&ttsPin(v.voice)&&
-  isString(v.npcId,/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u)&&dialogueSpeech(v.text)&&/\p{Script=Hangul}/u.test(v.text)&&typeof v.direction==='string'&&
-  v.direction.isWellFormed()&&v.direction===v.direction.trim()&&v.direction.normalize('NFC')===v.direction&&
-  !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v.direction)&&new TextEncoder().encode(v.direction).length<=3200;
+  isString(v.npcId,/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u)&&dialogueSpeech(v.text)&&/\p{Script=Hangul}/u.test(v.text)&&validDirectDirection(v.direction,v.text);
 }
 const validPerformanceRequest=v=>typeof v==='string'&&v.length>0&&v.isWellFormed()&&v===v.trim()&&v.normalize('NFC')===v&&
  !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v)&&new TextEncoder().encode(v).length<=3200;
@@ -850,9 +857,9 @@ async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted})
    node('h4','','실제로 발화할 대사'),speech,node('h4','','감정·상황·연기 지시'),direction,
    field('별도 연기 요청 사항 (선택)',performanceRequest),
    node('p','meta','스토리 조립에 연결된 액터와 대사를 선택하세요. Codex가 스토리 전문과 선택한 대사·지문을 참고해 감정과 말투를 정리해요. 실제 대사는 바꾸지 않습니다.'),assembly);
-  directText.rows=3;directText.maxLength=3200;directDirection.rows=3;directDirection.maxLength=3200;
+  directText.rows=3;directText.maxLength=3200;directDirection.rows=4;directDirection.maxLength=16384;
   directPane.append(field('실제로 발화할 대사',directText),field('별도 연기 요청 사항 (선택)',directDirection),
-   node('p','meta','입력한 대사는 그대로 발화합니다. 감정과 연기 지시는 말투에만 반영돼요.'));
+   node('p','meta','일반 연기 지시를 쓰거나, 같은 대사에 태그를 붙여 ‘큐시트: 그리고, [thoughtful pause] 다시 왔지.’처럼 입력하세요. 태그를 뺀 문장은 실제 대사와 같아야 해요.'));
   form.append(node('h3','','대사 음성 생성'),field('발화 Actor',actor),modes,storyPane,directPane,notice,send,close);
   dialog.append(form);close.focus();
   close.addEventListener('click',()=>dialog.close(),{signal});

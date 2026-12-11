@@ -68,3 +68,19 @@ test('direct dialogue result reads indexed exact WAV without becoming a voice ch
  map.delete(path+'audio.wav');
  assert.deepEqual((await playlist(replica,query)).results,[]);
 });
+
+
+test('exact dialogue score admits more than four word cues and rejects changed speech', async()=>{
+ const {validTtsDirectPayload,ttsDialogueSchema}=await import('../build/local-audio-workspace.mjs');
+ const {audioTtsVoiceSummary}=await import('../build/audio-result-index.mjs');
+ const spokenText='그리고, 지금은 내가 먼저 간다.';
+ const performanceText='[low] 그리고, [thoughtful pause] [higher] 지금은 [warmly rising] 내가 [quick and low] 먼저 [short and falling] 간다.';
+ const voice={id,sha256}, actorId='request.official.'+'b'.repeat(64),direction='큐시트: '+performanceText;
+ const payload={schemaVersion:ttsDialogueSchema,mode:'direct',projectId:'binari',actorId,npcId,voice,direction,text:spokenText};
+ assert.equal(validTtsDirectPayload(payload),true);
+ assert.equal(validTtsDirectPayload({...payload,direction:direction.replace('간다.','간다고.')}),false);
+ const record={...meta,schemaVersion:'ngs.audio-tts-dialogue-result.v1',ttsKind:'dialogue-direct',mode:'direct',actorId,voice,
+  spokenText,direction,cue:'low',performanceText,guideSha256:'c'.repeat(64),taskId:'workflow.task.'+hash(JSON.stringify([id,'tts_dialogue_generate']))};
+ assert.equal(audioTtsVoiceSummary(record,id)?.performanceText,performanceText);
+ assert.equal(audioTtsVoiceSummary({...record,direction:direction.replace('[low]','[high]')},id),null);
+});
