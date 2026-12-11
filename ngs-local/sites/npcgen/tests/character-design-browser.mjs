@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {accessSync,createReadStream} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+
+const chrome=process.env.CHROME_BIN;
+function available(){try{accessSync(chrome);return true;}catch{return false;}}
+test('Character Design browser edits one overview, creates plans, and gives the Story form multiple exact pins',{skip:!available()},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'story-workspace-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset="utf-8"><aside id="tools"></aside><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
+ <script type="module">
+ import {mountCharacterDesign} from '/character-design-ui.mjs';
+ import {mountStoryWorkspace} from '/story-workspace-ui.mjs';
+ const get=id=>document.getElementById(id),oid=n=>'request.official.'+n.repeat(64);
+ const [id,p1,p2]=['a','b','c'].map(oid), source={id,revision:1,officialRequestId:id};
+ const character={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,title:'명선',intent:'무당 할머니',
+  character:{kind:'overview',category:null,base:null,sourceNpcId:'npc.myeongseon'},
+  script:{roles:[{id:'myeongseon',label:'명선',description:'할머니'}],beats:[{id:'identity',kind:'direction',roleId:null,text:'',direction:'## 말투\\n단단하고 따스하다.'}]},bindings:{actors:[],cinematics:[],tts:[]}};
+ const plan=(id,title)=>({...character,storyId:id,officialRequestId:id,title,character:{kind:'plan',category:'말투',base:source,sourceNpcId:null}});
+ const docs={characters:[character],plans:[plan(p1,'1안 · 단단하게'),plan(p2,'2안 · 끊어 읽기')]};
+ let h=new AbortController(),sent=[];
+ const args=()=>({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:h.signal,
+  request:async path=>path.includes('view=characters')?docs:path.includes('npc-workspace')?{npcs:[{id:'npc.myeongseon',name:'명선'}]}:{stories:[]},
+  navigate:({item})=>'#'+item,submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
+ const dialog=()=>document.querySelector('dialog[open]');
+ const will=async f=>{for(let i=0;i<60;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
+ const click=(root,name)=>[...root.querySelectorAll('button')].find(x=>x.textContent===name).click();
+ const check=(x,message)=>{if(!x)throw Error(message);};
+ const set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));};
+ try{
+  await mountCharacterDesign(args());
+  check([...get('detail').querySelectorAll('[role=tab]')].map(x=>x.textContent).join('/')==='개요/기획','tabs');
+  check(get('detail').textContent.includes('마크다운 원문'),'markdown view');
+  click(get('detail'),'개요 재생성');dialog().querySelector('textarea').value='노년의 목소리 설명만 보완';
+  click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===1&&!dialog()),'regen');
+  check(sent[0].payload.source.id===id&&sent[0].payload.source.revision===1&&sent[0].payload.action==='regenerate','one overview pin');
+  get('detail').querySelector('#character-design-tab-plan').click();
+  check(get('detail').textContent.includes('1안')&&get('detail').textContent.includes('2안'),'versions');
+  get('detail').querySelector('[aria-label="기획 버전 생성"]').click();
+  const [title,category]=dialog().querySelectorAll('input');title.value='3안';category.value='말투';dialog().querySelector('textarea').value='격정을 절제';
+  click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===2&&!dialog()),'plan');
+  check(sent[1].payload.action==='plan'&&sent[1].payload.category==='말투'&&sent[1].payload.source.id===id,'plan parent and category');
+  h.abort();h=new AbortController();await mountStoryWorkspace(args());
+  get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
+  dialog().querySelector('input').value='새 이야기';dialog().querySelector('textarea').value='프롤로그';
+  set(dialog().querySelectorAll('select')[1],id);
+  [...dialog().querySelectorAll('[type=checkbox]')].forEach(x=>x.click());
+  click(dialog(),'개요와 선택한 기획 추가');click(dialog(),'생성 요청 보내기');
+  check(await will(()=>sent.length===3&&!dialog()),'story composition');
+  check(sent[2].payload.references.map(r=>r.kind).join(',')==='character-overview,character-plan,character-plan','reference grouping');
+  get('result').textContent='PASS';
+ }catch(e){get('result').textContent=e.message;}finally{h.abort();}
+ </script>`;
+ const server=createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+  if(!/^\/[a-z0-9-]+\.mjs$/.test(path))return res.writeHead(404).end();
+  res.setHeader('Content-Type','text/javascript; charset=utf-8');
+  createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const {stdout}=await promisify(execFile)(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run',
+  '--user-data-dir='+profile,'--virtual-time-budget=6000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:25000});
+ assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+});

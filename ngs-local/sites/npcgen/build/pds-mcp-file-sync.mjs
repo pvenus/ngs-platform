@@ -171,7 +171,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   projectMeta=stagedHeader?'legacy-held':sourceFolders.includes('projectMeta')?'acknowledged':'not-in-plan';
   const audioScopes=['bgm','effect','tts'];
   const stagedAudio=sourceFolders.some(path=>audioScopes.includes(path))&&destination.catalogScopes!==3;
-  const actorScopes=['cinematics/actors','cinematics/stories'],receiverFolders=folderNames(destination,scope);
+  const actorScopes=['cinematics/actors','cinematics/stories','cinematics/character-designs'],receiverFolders=folderNames(destination,scope);
   const actorsReady=destination.actorScopes===true&&source.actorScopes===true;
   const propRoot='cinematics/assembly-props';
   const propReady=propAssemblyScopes&&(source.propAssemblyScopes===true||sourceFolders.includes(propRoot+'/meta'));

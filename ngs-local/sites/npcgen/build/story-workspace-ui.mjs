@@ -27,7 +27,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  detail.replaceChildren(content,message);
  const pages=[['story','스토리'],['chapter','챕터'],['dialogue','대사'],['direction','연출']];
  let page=pages.some(([key])=>key===storyTab)?storyTab:'story',chapterPick=storyChapter??'',variantPick=storyVariant??'';
- let rows=[],variants=[],current=item??null,closing,readError=false,viewLife;
+ let rows=[],variants=[],characterDocs=[],current=item??null,closing,readError=false,viewLife;
  const pin=r=>({id:r.storyId,revision:r.revision,officialRequestId:r.officialRequestId});
  const same=(a,b)=>a?.id===b?.id&&a?.revision===b?.revision&&a?.officialRequestId===b?.officialRequestId;
  function address(id,key='story',chapter='',variant=''){
@@ -113,6 +113,12 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    if(!Array.isArray(value?.stories)||value.stories.some(r=>!validStoryRecord(r)))throw Error('STORY_LIST_INVALID');
    if(value.variants!==undefined&&(!Array.isArray(value.variants)||value.variants.some(r=>!validStoryRecord(r)||!r.design)))throw Error('STORY_VARIANTS_INVALID');
    rows=value.stories;variants=value.variants??[];readError=false;
+   if(!assembly){
+    try{
+     const docs=await request(q(storyPath,{view:'characters'}));
+     characterDocs=[...(docs?.characters??[]),...(docs?.plans??[])].filter(x=>x.character&&validStoryRecord(x));
+    }catch{characterDocs=[];}
+   }
   }catch{readError=true;}
   if(signal.aborted)return;
   if(!rows.some(r=>r.storyId===current))current=rows[0]?.storyId??null;
@@ -175,18 +181,46 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  }
  function referenceEditor(d,initial=[],...excluded){
   const ordered=structuredClone(initial),box=el('section'),list=el('ol');
-  const descriptions={story:'스토리',chapter:'챕터',dialogue:'대사'};
-  const pool=[...rows,...variants].filter(x=>!excluded.includes(x.storyId));
+  const descriptions={story:'스토리',chapter:'챕터',dialogue:'대사','character-overview':'캐릭터 개요','character-plan':'캐릭터 기획'};
+  const referenceKind=x=>x.character?'character-'+x.character.kind:x.design?.kind??'story';
+  const pool=[...rows,...variants,...characterDocs].filter(x=>!excluded.includes(x.storyId));
   const selector=select([['','참조할 게시본 선택']]);
   const add=btn('참조 추가');
-  box.append(el('h4','이전 스토리 참조 (선택)'),el('p','위에서 아래 순서로 이어집니다. 마지막 참조의 다음 장면부터 계속하도록 요청할 수 있어요.','meta'),
-   field('스토리·챕터·대사',selector),add,list);
+  box.append(el('h4','이전 스토리 참조 (선택)'),el('p','위에서 아래 순서로 이어집니다. 스토리 참조는 위에서 아래로 이어지고, 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
+   field('스토리·챕터·대사',selector),add);
+  const character=select([['','캐릭터 선택'],...characterDocs.filter(x=>x.character.kind==='overview').map(x=>[x.storyId,x.title])]);
+  const planChoices=el('div'),addCharacter=btn('개요와 선택한 기획 추가');
+  const available=()=>characterDocs.filter(x=>x.character.kind==='plan'&&x.character.base.id===character.value);
+  const checked=new Set();
+  if(characterDocs.length){
+   box.append(el('h5','캐릭터 개요 + 기획'),field('캐릭터',character),planChoices,addCharacter);
+   character.addEventListener('change',()=>{checked.clear();paintCharacter();});
+  }
+  box.append(list);
+  function paintCharacter(){
+   planChoices.replaceChildren(...available().map(row=>{
+    const input=el('input');input.type='checkbox';input.checked=checked.has(row.storyId)||ordered.some(x=>x.id===row.storyId);
+    input.disabled=ordered.some(x=>x.id===row.storyId);
+    input.addEventListener('change',()=>input.checked?checked.add(row.storyId):checked.delete(row.storyId));
+    return field(row.character.category+' · '+row.title+(row.character.base.revision!==characterDocs.find(x=>x.storyId===character.value)?.revision?' (이전 개요 기준)':''),input);
+   }));
+   addCharacter.disabled=!character.value||ordered.length>=16;
+  }
+  addCharacter.addEventListener('click',()=>{
+   const base=pool.find(x=>x.storyId===character.value);
+   if(!base)return;
+   const selected=[base,...available().filter(x=>checked.has(x.storyId))].filter(x=>!ordered.some(r=>r.id===x.storyId));
+   if(ordered.length+selected.length>16)return;
+   ordered.push(...selected.map(x=>({...pin(x),kind:referenceKind(x)})));
+   checked.clear();paint();
+  });
   function paint(){
    const selected=selector.value;
-   selector.replaceChildren(option('참조할 게시본 선택',''),...pool.filter(x=>!ordered.some(r=>r.id===x.storyId))
-    .map(x=>option(descriptions[x.design?.kind??'story']+' · '+x.title+' r'+x.revision,x.storyId)));
+   selector.replaceChildren(option('참조할 게시본 선택',''),...pool.filter(x=>!x.character&&!ordered.some(r=>r.id===x.storyId))
+    .map(x=>option(descriptions[referenceKind(x)]+' · '+x.title+' r'+x.revision,x.storyId)));
    selector.value=Array.from(selector.options).some(o=>o.value===selected)?selected:'';
    add.disabled=!selector.value||ordered.length>=16;
+   paintCharacter();
    list.replaceChildren(...ordered.map((ref,i)=>{
     const current=pool.find(x=>x.storyId===ref.id),row=el('li');
     const up=btn('위로'),down=btn('아래로'),remove=btn('참조 제거');
@@ -202,7 +236,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   add.addEventListener('click',()=>{
    const chosen=pool.find(x=>x.storyId===selector.value);
    if(chosen&&ordered.length<16&&!ordered.some(r=>r.id===chosen.storyId)){
-    ordered.push({...pin(chosen),kind:chosen.design?.kind??'story'});paint();
+    ordered.push({...pin(chosen),kind:referenceKind(chosen)});paint();
    }
   });
   paint();d.body.append(box);
@@ -210,8 +244,8 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  }
  function renderCopy(owner,row,{showDialogue=false}={}){
   if(row.references?.length){
-   const all=[...rows,...variants],list=el('ol');
-   const labels={story:'스토리',chapter:'챕터',dialogue:'대사'};
+   const all=[...rows,...variants,...characterDocs],list=el('ol');
+   const labels={story:'스토리',chapter:'챕터',dialogue:'대사','character-overview':'캐릭터 개요','character-plan':'캐릭터 기획'};
    for(const ref of row.references){
     const source=all.find(x=>x.storyId===ref.id);
     list.append(el('li',labels[ref.kind]+' · '+(source?.title??'게시본 없음')+' r'+ref.revision+(!source||!same(ref,pin(source))?' · 이전 기준':'')));

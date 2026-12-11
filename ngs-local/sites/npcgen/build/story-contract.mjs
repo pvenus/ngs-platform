@@ -1,6 +1,6 @@
 import {actorOfficialId,actorRevision} from './actor-contract.mjs';
-export const storyTypes=['story.generate','story.update','story.revise','story.derive'];
-export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1','ngs.story-derive'];
+export const storyTypes=['story.generate','story.update','story.revise','story.derive','character.design'];
+export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1','ngs.story-derive','ngs.character-design'];
 export const storyRecordSchema='ngs.story-metadata.v1';
 export const storyPath='/api/story-workspace',storyRoot='cinematics/stories';
 export const emptyStoryBindings=()=>({actors:[],cinematics:[],tts:[]});
@@ -42,6 +42,7 @@ export function validStoryBindings(v,s){
  });
 }
 export function validStoryRequest(v,type){
+ if(type===storyTypes[4])return characterRequest(v);
  if(v&&Object.hasOwn(v,'references')){
   const {references,...rest}=v;
   return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId)&&
@@ -57,7 +58,7 @@ export function validStoryRequest(v,type){
   ex(v,[...base,...pin,'instructions','cast'])&&text(v.instructions,4000)&&validStoryCast(v.cast);
 }
 export function validStoryRecord(r){
- return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&(!Object.hasOwn(r,'design')||validStoryDesign(r.design)&&r.design.story.id!==r.storyId)&&(!Object.hasOwn(r,'references')||validStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
+ return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&(!Object.hasOwn(r,'design')||validStoryDesign(r.design)&&r.design.story.id!==r.storyId)&&(!Object.hasOwn(r,'references')||validStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&(!Object.hasOwn(r,'character')||!r.design&&validCharacterRecord(r.character))&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
 }
 
 const designId=actorOfficialId;
@@ -72,4 +73,16 @@ const derivedStory=v=>ex(v,['schemaVersion','projectId','title','intent','design
 
 export const validStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs.length<=16&&
  new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>ex(r,['id','revision','officialRequestId','kind'])&&
-  ['story','chapter','dialogue'].includes(r.kind)&&designPin({id:r.id,revision:r.revision,officialRequestId:r.officialRequestId}));
+  ['story','chapter','dialogue','character-overview','character-plan'].includes(r.kind)&&designPin({id:r.id,revision:r.revision,officialRequestId:r.officialRequestId}));
+
+export const characterRoot='cinematics/character-designs';
+export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId'])&&
+ (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
+ (v.kind==='overview'?v.category===null&&v.base===null:v.kind==='plan'&&text(v.category,100)&&designPin(v.base));
+function characterRequest(v){
+ return ex(v,['schemaVersion','projectId','action','title','intent','category','source','sourceNpcId'])&&
+ v.schemaVersion===storySchemas[4]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&
+ (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
+ (v.action==='generate'?v.source===null&&v.category===null:v.action==='regenerate'?
+  designPin(v.source)&&v.category===null:v.action==='plan'&&designPin(v.source)&&text(v.category,100)&&v.sourceNpcId===null);
+}

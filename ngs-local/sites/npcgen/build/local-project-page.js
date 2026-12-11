@@ -459,7 +459,7 @@ const areaGroups=[
   ['assembly','조립 플레이',true],['maps','맵 제작',true],['puzzle-production','퍼즐 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
  ]],
  ['documents','문서',[
-  ['concept','마스터 컨셉',true],['story','스토리 설계',true],['production','퍼즐 설계',true],
+  ['concept','마스터 컨셉',true],['story','스토리 설계',true],['character-design','캐릭터 설계',true],['production','퍼즐 설계',true],
  ]],
  ['audio','오디오',[
   ...[['bgm','BGM'],['effect','효과음'],['tts','TTS']].map(([id,title])=>[id,title,document.documentElement?.dataset.audioWorkspace==='enabled']),
@@ -509,7 +509,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','actors','story','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','assembly-props','maps','puzzle-production','bgm','effect','tts'].includes(tab);
+ const hasSharedRoster=['concept','npcs','actors','story','character-design','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','assembly-props','maps','puzzle-production','bgm','effect','tts'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -522,7 +522,7 @@ async function loadWorkspace(search){
  detail.className='surface catalog-detail';
  detail.removeAttribute('aria-busy');
  let conceptActions=null,motionSubmit,motionDelete;
- const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','story-assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
+ const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','character-design','story-assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
@@ -910,6 +910,13 @@ async function loadWorkspace(search){
    const deleteItem=session.propFolderDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,propFolderDeletePayload(row)):undefined;
    await mountPropWorkspace({items,detail,tools:listToolbar,item,propTab:search.get('propTab'),propAnimation:search.get('propAnimation'),navigate:next,request,submit,removeAnimations,deleteItem,actions:session.propActions??[],signal});
+   if(!signal.aborted)note('');
+   return;
+  }
+  if(tab==='character-design'){
+   const {mountCharacterDesign}=await import('./character-design-ui.mjs');
+   if(!signal.aborted)await mountCharacterDesign({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,
+    characterTab:search.get('characterTab'),characterPlan:search.get('characterPlan')});
    if(!signal.aborted)note('');
    return;
   }

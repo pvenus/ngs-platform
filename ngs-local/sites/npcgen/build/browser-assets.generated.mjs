@@ -151,6 +151,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/character-design-ui.mjs",
+  "character-design-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/cinematic-contract.mjs",
   "cinematic-contract.mjs",
   "text/javascript; charset=utf-8"
