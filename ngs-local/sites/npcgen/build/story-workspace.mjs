@@ -29,5 +29,7 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
  if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
  const ids=dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name),stories=[];
  for(let i=0;i<ids.length;i+=12)stories.push(...(await Promise.all(ids.slice(i,i+12).map(id=>latest(id)))).filter(Boolean));
- return {json:{stories:stories.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId))}};
+ const sorted=stories.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId));
+ const variants=sorted.filter(row=>row.design);
+ return {json:{stories:sorted.filter(row=>!row.design),...(variants.length?{variants}:{})}};
 }

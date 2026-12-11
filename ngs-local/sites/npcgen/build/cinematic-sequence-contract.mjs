@@ -120,7 +120,8 @@ export function validCinematicSourceGenerate(p){
   p.schemaVersion===cinematicSourceGenerateSchema&&p.projectId==='binari'&&boundedText(p.title,480,120)&&cinematicMotion(p.prompt)&&
   (!selected||validCinematicSourceReferences(p.references));
 }
-export const validCinematicSourceResult=p=>exact(p,['schemaVersion','projectId','officialRequestId','title','sha256','bytes','width','height'])&&
+export const validCinematicSourceResult=p=>exact(p,['schemaVersion','projectId','officialRequestId','title','sha256','bytes','width','height',...(p&&Object.hasOwn(p,'storyDirection')?['storyDirection']:[])])&&
+ (!Object.hasOwn(p,'storyDirection')||p.storyDirection!==null&&validCinematicSourceReferences({backgroundSha256:null,characters:[],story:p.storyDirection})&&p.storyDirection.beatIds.length===1)&&
  p.schemaVersion===cinematicSourceResultSchema&&p.projectId==='binari'&&cinematicId(p.officialRequestId)&&boundedText(p.title,480,120)&&
  cinematicHash(p.sha256)&&Number.isSafeInteger(p.bytes)&&p.bytes>=57&&p.bytes<=8*1024*1024&&
  validCinematicGeometry(p.width,p.height);

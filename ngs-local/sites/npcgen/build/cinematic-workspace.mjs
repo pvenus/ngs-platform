@@ -152,7 +152,10 @@ async function sceneList(p,sources,clips,sequences,sequenceTimes,details,catalog
    const info=await readReplicaObject(p,path,4096);
    sourceTimes.set(id,stamp(sourceHead));
    if(info!==null&&(!validCinematicSourceResult(info)||info.sha256!==id))throw replicaUnavailable();
-   if(info)bySource.get(id).title=info.title;
+   if(info){
+    bySource.get(id).title=info.title;
+    if(info.storyDirection)bySource.get(id).storyDirection=info.storyDirection;
+   }
    if(path===sourceRoot(id)+'/source.json')bySource.get(id).sceneFolder=true;
   }),
   ...sequences.map(id=>async()=>{

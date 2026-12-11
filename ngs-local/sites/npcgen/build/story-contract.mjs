@@ -1,6 +1,6 @@
 import {actorOfficialId,actorRevision} from './actor-contract.mjs';
-export const storyTypes=['story.generate','story.update','story.revise'];
-export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1'];
+export const storyTypes=['story.generate','story.update','story.revise','story.derive'];
+export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1','ngs.story-derive'];
 export const storyRecordSchema='ngs.story-metadata.v1';
 export const storyPath='/api/story-workspace',storyRoot='cinematics/stories';
 export const emptyStoryBindings=()=>({actors:[],cinematics:[],tts:[]});
@@ -42,6 +42,12 @@ export function validStoryBindings(v,s){
  });
 }
 export function validStoryRequest(v,type){
+ if(v&&Object.hasOwn(v,'references')){
+  const {references,...rest}=v;
+  return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId)&&
+   size(v,44*1024)&&validStoryRequest(rest,type);
+ }
+ if(type===storyTypes[3])return derivedStory(v)&&size(v,44*1024);
  if(!v||v.projectId!=='binari'||!size(v,44*1024))return false;
  const i=storyTypes.indexOf(type),base=['schemaVersion','projectId'],pin=['storyId','expectedRevision','expectedOfficialRequestId'];
  if(i<0||v.schemaVersion!==storySchemas[i])return false;
@@ -51,5 +57,19 @@ export function validStoryRequest(v,type){
   ex(v,[...base,...pin,'instructions','cast'])&&text(v.instructions,4000)&&validStoryCast(v.cast);
 }
 export function validStoryRecord(r){
- return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
+ return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&(!Object.hasOwn(r,'design')||validStoryDesign(r.design)&&r.design.story.id!==r.storyId)&&(!Object.hasOwn(r,'references')||validStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
 }
+
+const designId=actorOfficialId;
+const designPin=p=>ex(p,['id','revision','officialRequestId'])&&designId(p.id)&&designId(p.officialRequestId)&&Number.isSafeInteger(p.revision)&&p.revision>=1;
+export function validStoryDesign(v){
+ return ex(v,['kind','story','chapter'])&&designPin(v.story)&&
+ (v.kind==='chapter'?v.chapter===null:v.kind==='dialogue'&&designPin(v.chapter)&&v.chapter.id!==v.story.id);
+}
+const derivedStory=v=>ex(v,['schemaVersion','projectId','title','intent','design','cast'])&&v.schemaVersion===storySchemas[3]&&
+ v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&validStoryDesign(v.design)&&validStoryCast(v.cast)&&
+ (v.design.kind==='chapter'||v.cast.length>0)&&new Set(v.cast.map(x=>x.npcId).filter(Boolean)).size===v.cast.filter(x=>x.npcId!==null).length;
+
+export const validStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs.length<=16&&
+ new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>ex(r,['id','revision','officialRequestId','kind'])&&
+  ['story','chapter','dialogue'].includes(r.kind)&&designPin({id:r.id,revision:r.revision,officialRequestId:r.officialRequestId}));

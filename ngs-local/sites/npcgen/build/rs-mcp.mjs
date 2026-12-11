@@ -131,7 +131,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    }
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
       (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||
-       incomingOutro!==undefined&&(!incomingFlow?.finishAfterTriggerId||!validAssemblyOutro(incomingOutro))||!validFileUpdate(row.payload)||
+       incomingOutro!==undefined&&incomingOutro!==null&&(!incomingFlow?.finishAfterTriggerId||!validAssemblyOutro(incomingOutro))||!validFileUpdate(row.payload)||
        incomingFlow&&!validAssemblyTrailLinks(row.payload.content.puzzles,incomingFlow))){
     result.rejected++;continue;
    }

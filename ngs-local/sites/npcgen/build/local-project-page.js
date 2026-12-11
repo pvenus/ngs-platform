@@ -1,3 +1,4 @@
+import {storyFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {searchCatalogRoster,mountCatalogRosterLayout,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
@@ -914,7 +915,7 @@ async function loadWorkspace(search){
   }
   if(tab==='story'||tab==='story-assembly'){
    const {mountStoryWorkspace}=await import('./story-workspace-ui.mjs');
-   if(!signal.aborted)await mountStoryWorkspace({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,assembly:tab==='story-assembly'});
+   if(!signal.aborted)await mountStoryWorkspace({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,assembly:tab==='story-assembly',storyTab:search.get('storyTab'),storyChapter:search.get('storyChapter'),storyVariant:search.get('storyVariant'),deleteStory:tab==='story'&&session.storyDeleteEnabled&&submit?row=>submitFolderDelete(submit,storyFolderDeletePayload(row)):undefined});
    if(!signal.aborted)note('');
    return;
   }
