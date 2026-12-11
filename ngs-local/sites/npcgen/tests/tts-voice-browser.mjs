@@ -16,7 +16,7 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
  <script type="module">
  import {mountAudioCatalog,ttsVoiceSample} from '/local-audio-workspace.mjs';
  const el=id=>document.getElementById(id),check=(value,label)=>{if(!value)throw Error(label);};
- const submitted=[],accepted=[],deleted=[];
+ const submitted=[],accepted=[],deleted=[];let actorReads=0;
  const controller=new AbortController();
  const npcId='npc.seojin-b09',oid=ch=>'request.official.'+ch.repeat(64),actorId=oid('a'),voiceId=oid('b');
  const hash='c'.repeat(64),voice={id:voiceId,sha256:hash},base={name:'서진 Actor',npcId,tts:voice};
@@ -40,7 +40,7 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
  try{
   const catalog=await mountAudioCatalog({kind:'tts',item:oid('3'),items:el('items'),tools:el('tools'),detail:el('detail'),signal:controller.signal,
    request:async path=>{
-    if(path.startsWith('/api/actor-workspace'))return {actors};
+    if(path.startsWith('/api/actor-workspace')){actorReads++;return {actors};}
     if(path.startsWith('/api/story-workspace')){
      const id=new URL(path,location.origin).searchParams.get('item');
      return id?{story:id===unbound.storyId?unbound:story,sha256:hash}:{stories:[story,unbound]};
@@ -70,23 +70,20 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
    return dialog;
   };
   const startDialogue=()=>openChoice('대사 음성 생성',[...el('detail').querySelectorAll('button')].find(button=>button.textContent==='대사 음성 생성'));
-  const startVoice=()=>openChoice('Actor 기준 목소리 생성',add);
-  startVoice();
-  for(let i=0;i<30&&!document.querySelector('dialog[open] option[value="'+actorId+'"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
-  const dialog=document.querySelector('dialog[open]'),npc=dialog.querySelector('select'),label=dialog.querySelector('input'),brief=dialog.querySelector('textarea');
-  check(dialog.textContent.includes(ttsVoiceSample)&&dialog.textContent.includes('다듬을 수'),'starting draft missing');
-  check(npc.options.length===6&&npc.querySelector('[value="'+oid('e')+'"]'),'first voice creation must not require an existing voice');
-  npc.value=actorId;npc.dispatchEvent(new Event('change'));
-  check(label.value==='서진 Actor · 기준 목소리','Actor label missing');
+  const startVoice=()=>openChoice('기준 목소리 생성',add);
+  const dialog=startVoice(),label=dialog.querySelector('input'),brief=dialog.querySelector('textarea');
+  check(dialog.textContent.includes(ttsVoiceSample)&&dialog.textContent.includes('Actor 선택 없이'),'starting draft missing');
+  check(!dialog.querySelector('select')&&actorReads===0,'voice creation must not load or require an Actor');
+  label.value='깊고 잔잔한 목소리';
   brief.value='낮고 침착하게 말하다가 마지막은 부드럽게.';
   const form=dialog.querySelector('form');
   form.requestSubmit();
   for(let i=0;i<30&&!dialog.textContent.includes('서비스가 준비되지 않았습니다');i++)await new Promise(resolve=>setTimeout(resolve,5));
-  check(!npc.disabled&&!brief.disabled,'explicit rejection treated as uncertain');
+  check(!label.disabled&&!brief.disabled,'explicit rejection treated as uncertain');
   form.requestSubmit();
   for(let i=0;i<30&&!accepted.length;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(accepted.length===1&&submitted.length===2,'missing acknowledgment');
-  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.npcId===npcId&&!('actorId' in submitted[1].payload)&&
+  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.label===label.value&&Object.keys(submitted[1].payload).sort().join(',')==='label,projectId,schemaVersion,voiceDirection'&&
     submitted[1].payload.voiceDirection===brief.value&&!('referenceText' in submitted[1].payload),'wrong formal payload');
   check(el('detail').textContent.includes('전송 대기열')&&!document.querySelector('dialog[open]'),'false registration or dialog still open');
   startDialogue();
@@ -160,8 +157,7 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
    'common deletion must send the child’s metadata digest only');
   hasTTS=false;await catalog.refresh();
   const firstVoice=startVoice();
-  for(let i=0;i<30&&!firstVoice.querySelector('option[value="'+actorId+'"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
-  check(firstVoice.querySelector('select').options.length===6&&!firstVoice.querySelector('button[type=submit]').disabled,
+  check(!firstVoice.querySelector('select')&&!firstVoice.querySelector('button[type=submit]').disabled,
    'the separate voice request must still work when no voices are published');
   firstVoice.close();
   const noQwenItems=document.createElement('ul'),noQwenTools=document.createElement('div'),noQwenDetail=document.createElement('main');

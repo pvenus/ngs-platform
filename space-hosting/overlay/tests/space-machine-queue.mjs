@@ -771,12 +771,12 @@ test('Space browser and Viewer accept the exact formal background upscale payloa
  }
 });
 
-test('formal TTS has one shared payload, is offered to authorized team users, and is not routed without NPC access',async t=>{
+test('formal TTS has one shared payload, is offered to authorized team users, without requiring NPC resource access',async t=>{
  const db=store(t),options={db,secret:token,authorize:async()=>true,authorizeWrite:async u=>u.userId!=='guest',
-  replicaReads:true,workspaceReady:true,ttsVoiceAvailable:async u=>u.userId==='a'};
+  replicaReads:true,workspaceReady:true,ttsVoiceAvailable:async u=>u.userId!=='tts-unavailable'};
  const cmd={requestType:'audio.tts.voice.generate',idempotencyKey:'tts:once',payload:{
-  schemaVersion:'ngs.audio-tts-voice.v1',projectId:'binari',npcId:'npc.seojin',label:'서진 · 낮은 경계',voiceDirection:'낮고 침착하게.'}};
- for(const [id,allowed,status] of [['a',true,202],['missing-npc',false,403],['guest',false,403]]){
+  schemaVersion:'ngs.audio-tts-voice.v1',projectId:'binari',label:'서진 · 낮은 경계',voiceDirection:'낮고 침착하게.'}};
+ for(const [id,allowed,status] of [['a',true,202],['missing-npc',true,202],['tts-unavailable',false,403],['guest',false,403]]){
   const actor=headers(id);
   const res=await browserQueueResponse(request('/__npcgen_session','GET',actor),options);
   const session=await res.json();assert.equal(session.ttsVoiceEnabled,allowed?true:undefined);

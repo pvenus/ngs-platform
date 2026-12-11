@@ -476,7 +476,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   }
   let voiceOptions=new Map();
   function refreshVoice(){
-   voiceOptions=new Map(voices.filter(row=>row.ttsKind==='voice'&&(row.npcId===npc.value||wantedTts&&voiceKey(row)===voiceKey(wantedTts))).map(row=>[voiceKey(row),row]));
+   voiceOptions=new Map(voices.filter(row=>row.ttsKind==='voice'&&(!row.npcId||row.npcId===npc.value||wantedTts&&voiceKey(row)===voiceKey(wantedTts))).map(row=>[voiceKey(row),row]));
    tts.replaceChildren(option('TTS 없음'),...Array.from(voiceOptions,([key,row])=>option(row.title,key)));
    const value=wantedTts?voiceKey(wantedTts):'';
    if(value&&!voiceOptions.has(value)){

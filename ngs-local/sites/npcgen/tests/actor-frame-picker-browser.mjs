@@ -42,7 +42,7 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   localStorage.setItem(key,JSON.stringify([{id:'actor.test',name:'서진',npcId,tts:null,motions:[{key:'walk',slots:{}}]}]));
   await mountActorWorkspace({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:controller.signal,deleteActor:async row=>{deleted.push(row);},
    request:async p=>p.startsWith('/api/actor-workspace')?{actors:[published]}:
-    p.includes('kind=tts')?{results:[{id:voiceId,sha256:voiceHash,npcId,ttsKind:'voice',title:'서진 목소리',durationSeconds:1,url:voiceUrl}]}:p.includes('npcId=')?workspace:{npcs:[{id:npcId,name:'서진'}]},
+    p.includes('kind=tts')?{results:[{id:voiceId,sha256:voiceHash,ttsKind:'voice',title:'서진 목소리',durationSeconds:1,url:voiceUrl}]}:p.includes('npcId=')?workspace:{npcs:[{id:npcId,name:'서진'}]},
    submit:async cmd=>{sent.push(cmd);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
   check(!document.querySelector('dialog[open]')&&get('detail').textContent.includes('현재 메타'),'published metadata not displayed');
   const summary=get('detail');
@@ -63,7 +63,9 @@ test('Actor request popup loops media, submits approved folders, and edits publi
   check(await wait(()=>document.querySelector('dialog.actor-editor[open]')),'Actor creation popup not opened');
 
   const editor=document.querySelector('dialog.actor-editor[open]'),slot=()=>editor.querySelector('[data-actor-frame-slot=nw]');
-  check(await wait(()=>slot()&&!slot().disabled),'slot not ready');slot().click();
+  check(await wait(()=>slot()&&!slot().disabled),'slot not ready');
+  check([...editor.querySelectorAll('option')].some(option=>option.textContent==='서진 목소리'),'standalone voice missing from Actor editor');
+  slot().click();
   const dialog=document.querySelector('dialog[open]:not(.actor-editor)'),buttons=text=>[...dialog.querySelectorAll('button')].find(e=>e.textContent===text);
   const first=()=>dialog.querySelector('.actor-frame-choices button');
   const confirm=buttons('프레임 폴더 사용');

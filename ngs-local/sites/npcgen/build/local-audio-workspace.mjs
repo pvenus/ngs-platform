@@ -14,8 +14,8 @@ export const ttsVoiceSample='쉿, 잠깐. 저 문 너머에서 들었느냐? …
 export function validTtsVoicePayload(v){
  const text=(x,n)=>typeof x==='string'&&x.isWellFormed()&&x.trim()===x&&x.normalize('NFC')===x&&x.length>0&&
   !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(x)&&new TextEncoder().encode(x).length<=n;
- return !!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='label,npcId,projectId,schemaVersion,voiceDirection'&&
-  v.projectId==='binari'&&v.schemaVersion===ttsVoiceSchema&&typeof v.npcId==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u.test(v.npcId)&&
+ return !!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='label,projectId,schemaVersion,voiceDirection'&&
+  v.projectId==='binari'&&v.schemaVersion===ttsVoiceSchema&&
   text(v.label,160)&&text(v.voiceDirection,3200);
 }
 export const ttsDialogueType='audio.tts.dialogue.generate',ttsDialogueSchema='ngs.audio-tts-dialogue.v1';
@@ -762,7 +762,7 @@ async function readTtsActors({request,signal}){
 }
 
 function ttsCreate({detail,signal,submit,status,onAccepted,request,voiceEnabled,parentVoice}){
- const dialogue=Boolean(parentVoice),label=dialogue?'대사 음성 생성':'Actor 기준 목소리 생성';
+ const dialogue=Boolean(parentVoice),label=dialogue?'대사 음성 생성':'기준 목소리 생성';
  const add=node('button',dialogue?'prop-control':'',dialogue?label:'');
  add.type='button';add.disabled=typeof submit!=='function'||typeof request!=='function'||!dialogue&&!voiceEnabled;
  if(add.disabled){
@@ -791,43 +791,31 @@ function sameTtsVoice(pin,voice){
  return pin?.id===voice?.id&&pin?.sha256===voice?.sha256;
 }
 
-async function ttsVoiceForm({dialog,signal,submit,status,onAccepted,request}){
-  const form=node('form'),notice=node('p','meta'),actors=node('select'),label=node('input'),intent=node('textarea'),
+function ttsVoiceForm({dialog,signal,submit,status,onAccepted}){
+  const form=node('form'),notice=node('p','meta'),label=node('input'),intent=node('textarea'),
    create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
   const field=(text,input)=>{const l=node('label','prop-form-field',text);l.append(input);return l;};
-  actors.required=label.required=intent.required=true;label.maxLength=160;intent.maxLength=2000;intent.rows=5;
-  create.type='submit';create.disabled=true;close.type='button';notice.setAttribute('role','status');
+  label.required=intent.required=true;label.maxLength=160;intent.maxLength=2000;intent.rows=5;
+  create.type='submit';close.type='button';notice.setAttribute('role','status');
   intent.placeholder='예: 낮고 단호하게 시작, 질문 뒤에 한 박자 쉬고, 끝은 따뜻하게.';
-  form.append(node('h3','','Actor 기준 목소리 생성'),field('Actor',actors),field('음성 이름',label),field('목소리·감정 연기 요청',intent),
-   node('p','meta','선택한 Actor에 연결된 NPC의 최신 기획을 기본으로 읽습니다. 아래는 공통 시작 대본입니다. 생성할 때 Codex가 연기 지시를 붙이고 대사를 다듬을 수 있습니다.'),
+  form.append(node('h3','','기준 목소리 생성'),field('음성 이름',label),field('목소리·감정 연기 요청',intent),
+   node('p','meta','Actor 선택 없이 목소리를 만듭니다. 음색과 말투를 적어 주세요. 생성된 목소리는 나중에 Actor에 연결할 수 있습니다.'),
    node('blockquote','',ttsVoiceSample),notice,create,close);
-  dialog.append(form);close.focus();
+  dialog.append(form);label.focus();
   close.addEventListener('click',()=>dialog.close(),{signal});
-  let rows=[];
   const intake=createAudioIntake(submit,{requestType:ttsVoiceType});
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(create.disabled)return;
-   const selected=rows.find(row=>row.actorId===actors.value);
-   const payload={npcId:selected?.settings.npcId,label:label.value.trim().normalize('NFC'),voiceDirection:intent.value.trim().normalize('NFC'),
+   const payload={label:label.value.trim().normalize('NFC'),voiceDirection:intent.value.trim().normalize('NFC'),
     schemaVersion:ttsVoiceSchema,projectId:'binari'};
-   if(!intake.uncertain&&!validTtsVoicePayload(payload)){notice.textContent='Actor를 선택하고 이름과 목소리 요청을 입력해 주세요.';return;}
+   if(!intake.uncertain&&!validTtsVoicePayload(payload)){notice.textContent='이름과 목소리 요청을 입력해 주세요.';return;}
    create.disabled=close.disabled=true;
    try{const receipt=await intake.send(()=>payload);
     if(receipt&&!signal.aborted){status.textContent=receipt.status==='queued'?'요청을 전송 대기열에 저장했습니다. 정식 접수 상태는 요청 목록에서 확인해 주세요.':'기준 목소리 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}}
-   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';actors.disabled=label.disabled=intent.disabled=intake.uncertain;}}
+   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';label.disabled=intent.disabled=intake.uncertain;}}
    finally{create.disabled=close.disabled=false;}
   },{signal});
-  try{
-   const index=await request('/api/actor-workspace?projectId=binari');
-   if(!Array.isArray(index?.actors))throw Error('TTS_ACTOR_LIST_INVALID');
-   rows=index.actors.filter(validTtsActor);
-   if(signal.aborted||!dialog.open)return;
-   const first=node('option','','Actor를 선택하세요.');first.value='';actors.append(first);
-   for(const row of rows){const option=node('option','',row.settings.name);option.value=row.actorId;actors.append(option);}
-   actors.addEventListener('change',()=>{const row=rows.find(x=>x.actorId===actors.value);
-    if(row&&!label.value.trim())label.value=row.settings.name+' · 기준 목소리';},{signal});
-   create.disabled=!rows.length;if(!rows.length)notice.textContent='게시된 Actor가 없습니다.';actors.focus();
-  }catch{if(!signal.aborted&&dialog.open)notice.textContent='Actor 또는 기준 목소리 목록을 읽지 못했습니다.';}
+
 }
 
 async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted,parentVoice}){

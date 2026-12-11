@@ -15,10 +15,10 @@ const meta={schemaVersion:'ngs.audio-tts-voice-result.v1',kind:'tts',ttsKind:'vo
 const query=new URLSearchParams({projectId:'binari',kind:'tts'});
 const json=x=>Buffer.from(JSON.stringify(x));
 
-test('TTS authoring accepts one NPC, one brief and no caller-supplied speech/model',()=>{
- const v={schemaVersion:ttsVoiceSchema,projectId:'binari',npcId,label:'서진 목소리',voiceDirection:'단호하다가 부드러워짐'};
+test('TTS authoring accepts a standalone voice brief without a caller-supplied Actor, NPC, speech or model',()=>{
+ const v={schemaVersion:ttsVoiceSchema,projectId:'binari',label:'서진 목소리',voiceDirection:'단호하다가 부드러워짐'};
  assert.equal(validTtsVoicePayload(v),true);
- for(const bad of [{npcId:'../bad'},{npcId:null},{referenceText:'변조'},{model:'other'},{voiceDirection:'ㅏ'.repeat(1100)}])
+ for(const bad of [{npcId:'npc.seojin-b09'},{actorId:id},{referenceText:'변조'},{model:'other'},{voiceDirection:'ㅏ'.repeat(1100)}])
   assert.equal(validTtsVoicePayload({...v,...bad}),false);
 });
 test('TTS finds only canonically indexed, hash-bound current replica output with range playback',async()=>{
@@ -146,4 +146,15 @@ test('nested dialogue replica and Local playback use the indexed voice folder, p
  write('tts/meta/content.json',json(index));
  assert.deepEqual((await playlist(replica,query)).results.map(row=>row.id),[id]);
  assert.deepEqual(local(query).json.results.map(row=>row.id),[id]);
+});
+
+test('reference-only voices omit legacy NPC planning fields without losing playback pins',async()=>{
+ const {audioTtsVoiceSummary}=await import('../build/audio-result-index.mjs');
+ const standalone={...meta};delete standalone.npcId;delete standalone.planningSha256;
+ const projected=audioTtsVoiceSummary(standalone,id);
+ assert.equal(projected?.ttsKind,'voice');
+ assert.equal(projected.sha256,sha256);
+ assert.equal(Object.hasOwn(projected,'npcId'),false);
+ assert.equal(audioTtsVoiceSummary({...standalone,npcId},id),null);
+ assert.equal(audioTtsVoiceSummary(meta,id)?.npcId,npcId);
 });

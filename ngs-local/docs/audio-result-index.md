@@ -41,7 +41,10 @@ The shared Local/Space/Viewer TTS catalog shows reference voices as parent
 entries. Published story and direct-dialogue outputs belong below a voice
 only when both its official result ID and WAV SHA match the dialogue’s stored
 reference. Unmatched results remain discoverable and playable at their
-existing links. Create voices from the catalog toolbar and create dialogue
+existing links. Create independent reference voices from the catalog toolbar using only a
+label and a voice brief. The initial voice has no NPC or Actor binding and
+can later be selected in the Actor editor. Existing NPC-scoped voices
+remain readable. Create dialogue
 from its voice family; the dialogue request needs an existing published Actor
 that already points to that exact voice. Neither request replaces an Actor
 binding. New dialogues are saved at `tts/<voiceId>/dialogues/<dialogueId>`;

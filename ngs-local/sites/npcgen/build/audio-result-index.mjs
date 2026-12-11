@@ -232,7 +232,7 @@ export function audioTtsVoiceSummary(meta,id,voiceId){
        direct=meta?.schemaVersion==='ngs.audio-tts-dialogue-result.v1'&&meta.ttsKind==='dialogue-direct'&&meta.mode==='direct';
  if(voiceId!==undefined&&(voice||meta?.voice?.id!==voiceId))return null;
  if(!audioOfficialId.test(id)||!(voice||dialogue||direct)||meta.projectId!=='binari'||meta.kind!=='tts'||
-  meta.officialRequestId!==id||meta.language!=='ko'||!sourceId.test(meta.npcId??'')||
+  meta.officialRequestId!==id||meta.language!=='ko'||(!voice&&!sourceId.test(meta.npcId??''))||
   !hash(meta.payloadSha256)||meta.taskId!=='workflow.task.'+digest(JSON.stringify([id,voice?'tts_voice_generate':'tts_dialogue_generate']))||
   !fits(meta.generatedAt,1,Number.MAX_SAFE_INTEGER)||typeof meta.title!=='string'||!meta.title.trim()||new TextEncoder().encode(meta.title).length>160||
   a?.path!=='audio.wav'||a.mimeType!=='audio/wav'||a.channels!==1||a.bitsPerSample!==16||
@@ -242,7 +242,8 @@ export function audioTtsVoiceSummary(meta,id,voiceId){
  const pin=p=>p&&Object.keys(p).sort().join(',')==='id,sha256'&&audioOfficialId.test(p.id??'')&&hash(p.sha256);
  let record;
  if(voice){
-  if(!hash(meta.planningSha256)||!bounded(meta.referenceText,3200))return null;
+  const legacy=Object.hasOwn(meta,'npcId')||Object.hasOwn(meta,'planningSha256');
+  if((legacy&&(!sourceId.test(meta.npcId??'')||!hash(meta.planningSha256)))||!bounded(meta.referenceText,3200))return null;
   record={referenceText:meta.referenceText};
  }else{
   if(!audioOfficialId.test(meta.actorId??'')||!pin(meta.voice)||!bounded(meta.spokenText,3200)||!bounded(meta.cue,96))return null;
@@ -266,7 +267,7 @@ export function audioTtsVoiceSummary(meta,id,voiceId){
      meta.ttsKind==='dialogue-direct'&&meta.direction.startsWith('큐시트: ')&&meta.direction.slice('큐시트: '.length)!==input)return null;
   record={...record,performanceText:input,guideSha256:meta.guideSha256};
  }
- return {id,title:meta.title,npcId:meta.npcId,ttsKind:meta.ttsKind,...record,sha256:a.sha256,bytes:a.bytes,
+ return {id,title:meta.title,...(meta.npcId?{npcId:meta.npcId}:{}),ttsKind:meta.ttsKind,...record,sha256:a.sha256,bytes:a.bytes,
   durationSeconds:a.durationSeconds,generatedAt:meta.generatedAt,
   url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',kind:'tts',id,sha256:a.sha256})};
 }
