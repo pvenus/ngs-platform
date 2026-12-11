@@ -995,6 +995,7 @@ async function loadWorkspace(search){
   }
   if(['bgm','effect','tts'].includes(tab)){
    await mountAudioCatalog({kind:tab,items,detail,tools:listToolbar,item,request,submit,signal,navigate:next,
+    ttsTab:search.get('ttsTab'),ttsDialogue:search.get('dialogue'),
     allowFullLength:session.audioFullLengthEnabled===true,allowSeparation:session.audioSeparationEnabled===true,
     deleteFolder:tab==='effect'&&session.effectFolderDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,effectFolderDeletePayload(row)):tab==='tts'&&session.ttsFolderDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,ttsFolderDeletePayload(row)):undefined,
     autoRefreshSeconds:tab==='bgm'?60:15,

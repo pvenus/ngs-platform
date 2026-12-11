@@ -37,18 +37,22 @@ back to an old writer on an indexed running store. Space D1 leaves its
 additive schema on code rollback; re-run a bounded backfill before reactivating
 the projection if an old writer synchronized while it was inactive.
 
-The shared Local/Space/Viewer TTS catalog shows reference voices as parent
-entries. Published story and direct-dialogue outputs belong below a voice
-only when both its official result ID and WAV SHA match the dialogue’s stored
-reference. Unmatched results remain discoverable and playable at their
-existing links. Create independent reference voices from the catalog toolbar using only a
-label and a voice brief. The initial voice has no NPC or Actor binding and
-can later be selected in the Actor editor. Existing NPC-scoped voices
-remain readable. Create dialogue
-from its voice family; the dialogue request needs an existing published Actor
-that already points to that exact voice. Neither request replaces an Actor
-binding. New dialogues are saved at `tts/<voiceId>/dialogues/<dialogueId>`;
-their canonical index entries carry `voiceId` alongside the metadata SHA.
+The shared Local/Space/Viewer TTS outer roster lists only reference voices.
+Its detail shows a voice tab and a dialogue tab. The dialogue tab uses the
+common searchable, paginated roster and presents the selected dialogue
+beside it. Published story and direct-dialogue outputs belong under a voice
+only when both its official result ID and WAV SHA match the dialogue's
+stored reference. Older direct links still resolve to their exact result;
+unmatched dialogue cannot appear in another voice's roster.
+
+Create independent reference voices using one selected model, a name,
+literal Korean sample text and a voice direction. The new voice has no NPC
+or Actor binding; connect it later in the Actor editor. Use the dialogue tab
+to generate from an existing published Actor already connected to the exact
+voice. Editing a published dialogue prefills its script and submits a new
+formal generation; the old audio and source Story are preserved. Published
+dialogues live at `tts/<voiceId>/dialogues/<dialogueId>`. Their canonical
+index entries carry `voiceId` alongside the metadata SHA.
 Earlier flat dialogue folders are still readable. Both kinds of deletion
 use the logical result ID and exact metadata SHA in the common file request:
 deleting a dialogue targets only that result, while deleting a reference

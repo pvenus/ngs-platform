@@ -31,12 +31,15 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
  const voiceRows=[{...audioRow(voiceId,'voice'),deleteExpected:deletePin},{...audioRow(oid('6'),'voice'),title:'다른 기준 음성'},
   {...audioRow(oid('5'),'dialogue'),title:'구버전 기준 대사',voice:{...voice,sha256:'d'.repeat(64)}},
   {...audioRow(oid('3'),'dialogue'),title:'서진 대사 한 줄',voice,deleteExpected:deletePin,spokenText:'아직 들려요.',
-  direction:'아직 뒤에 짧게 쉰다.',cue:'long breath',performanceText:'아직 [long breath] 들려요.',guideSha256:hash,performanceRequest:'한층 더 조용하게'}];
+  direction:'아직 뒤에 짧게 쉰다.',cue:'long breath',performanceText:'아직 [long breath] 들려요.',guideSha256:hash,performanceRequest:'한층 더 조용하게',actorId},
+  ...Array.from({length:25},(_,n)=>({...audioRow(oid('0').slice(0,-2)+(n+61).toString(16),'dialogue-direct'),
+   title:'추가 대사 '+(n+1),voice,deleteExpected:deletePin,spokenText:(n===24?'문장으로만 찾는 문구':'샘플 대사 '+n)})),
+  {...audioRow(oid('7'),'dialogue-direct'),title:'다른 음색 아래 대사',voice:{id:oid('6'),sha256:hash},deleteExpected:deletePin}];
  const storyId=oid('9'),story={storyId,title:'첫 장면',bindings:{actors:[{roleId:'hero',actorId}]},
   script:{beats:[{id:'intro',kind:'direction',roleId:null,text:'밤의 굿터',direction:''},
    {id:'line',kind:'dialogue',roleId:'hero',text:'문을 열어 보자.',direction:'두려움을 누르며 낮게 말한다.'}]}};
  const unbound={...story,storyId:oid('8'),title:'미연결 시안',bindings:{actors:[]}};
- let hasTTS=true;
+ let hasTTS=true,reads=0;
  try{
   const catalog=await mountAudioCatalog({kind:'tts',item:oid('3'),items:el('items'),tools:el('tools'),detail:el('detail'),signal:controller.signal,
    request:async path=>{
@@ -45,8 +48,8 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
      const id=new URL(path,location.origin).searchParams.get('item');
      return id?{story:id===unbound.storyId?unbound:story,sha256:hash}:{stories:[story,unbound]};
     }
-    check(path.includes('kind=tts'),'wrong catalog');return {results:hasTTS?voiceRows:[]};
-   },navigate:({item})=>'/?projectId=binari&catalogArea=tts&item='+item,deleteFolder:async row=>{deleted.push(row);},
+    check(path.includes('kind=tts'),'wrong catalog');reads++;return {results:hasTTS?voiceRows:[]};
+   },navigate:route=>'/?'+new URLSearchParams({projectId:'binari',catalogArea:'tts',...route}),deleteFolder:async row=>{deleted.push(row);},
    ttsVoiceEnabled:true,autoRefreshSeconds:0,
    submit:async command=>{submitted.push(command);return submitted.length===1?
     Response.json({error:'NGS_AUDIO_TTS_UNAVAILABLE'},{status:503}):
@@ -59,17 +62,36 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
     'saved exact synthesis input is missing or conflated with the source direction');
   check(![...el('tools').querySelectorAll('button')].some(button=>['대사 음성 생성','스토리 대사 음성 생성'].includes(button.textContent)),'dialogue button leaked into toolbar');
   const roster=id=>el('items').querySelector('[data-audio-roster-item="'+id+'"]');
-  check(roster(oid('3')).closest('ul').parentElement.contains(roster(voiceId))&&
-    roster(oid('3')).getAttribute('aria-current')==='page'&&roster(oid('3')).href.includes(oid('3')),
-    'the original dialogue deep link did not remain under its exact voice');
-  check(!roster(oid('5')).closest('ul').parentElement.contains(roster(voiceId)),'a stale WAV digest was grouped with the current voice');
+  const pane=()=>el('detail').querySelector('[role=tabpanel]');
+  const tabs=()=>[...el('detail').querySelectorAll('[role=tab]')];
+  const child=id=>pane().querySelector('[data-tts-dialogue-item="'+id+'"]');
+  check(tabs().map(x=>x.textContent).join('/')==='음색/대사'&&tabs()[1].getAttribute('aria-selected')==='true'&&
+    roster(voiceId).getAttribute('aria-current')==='page'&&child(oid('3'))?.getAttribute('aria-current')==='page'&&child(oid('3')).href.includes('dialogue='),
+    'old link must open the exact child in its parent dialogue tab');
+  check(!roster(oid('3'))&&!roster(oid('5'))&&!roster(oid('7'))&&!child(oid('5'))&&!child(oid('7')),'child appeared in the wrong roster');
+  check(pane().querySelectorAll('[data-tts-dialogue-item]').length===25&&pane().querySelector('nav[aria-label="목록 페이지"] output').textContent==='1 / 2','dialogue pagination is not the shared 25-row pager');
+  pane().querySelector('[aria-label="다음 페이지"]').click();
+  check(pane().querySelectorAll('[data-tts-dialogue-item]').length===1,'the next page contains the wrong scope');
+  const search=pane().querySelector('input[type=search]');
+  search.value='문장으로만 찾는 문구';search.dispatchEvent(new Event('input'));
+  check(pane().querySelectorAll('[data-tts-dialogue-item]').length===1&&pane().textContent.includes('추가 대사 25'),'dialogue search did not match the transcript');
+  search.value='';search.dispatchEvent(new Event('input'));
+  const readsBefore=reads;pane().querySelector('[aria-label="목록 새로고침"]').click();
+  for(let i=0;i<30&&pane().querySelector('[aria-label="목록 새로고침"]').disabled;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(reads>readsBefore&&pane().querySelector('audio'),'refresh lost the selected dialogue');
+  tabs()[0].click();
+  check(tabs()[0].getAttribute('aria-selected')==='true'&&pane().querySelector('audio')&&!pane().querySelector('input[type=search]'),'tone tab should only show voice detail');
+  tabs()[1].click();
+  check(new URL(location.href).searchParams.get('ttsTab')==='dialogue','dialogue tab is not linkable');
+  child(oid('3')).click();
+  check(child(oid('3')).getAttribute('aria-current')==='page'&&pane().querySelector('audio'),'child row did not open its detail');
   const openChoice=(name,trigger)=>{
    trigger.click();
    const dialog=document.querySelector('dialog[open]');
    check(dialog?.getAttribute('aria-label')===name&&dialog.querySelector('form'),'wrong formal generation dialog');
    return dialog;
   };
-  const startDialogue=()=>openChoice('대사 음성 생성',[...el('detail').querySelectorAll('button')].find(button=>button.textContent==='대사 음성 생성'));
+  const startDialogue=()=>openChoice('대사 음성 생성',pane().querySelector('[aria-label="대사 음성 생성"]'));
   const startVoice=()=>openChoice('기준 목소리 생성',add);
   const dialog=startVoice(),label=dialog.querySelector('input'),[speech,texture,delivery]=dialog.querySelectorAll('textarea');
   check([...dialog.querySelectorAll('legend')].map(x=>x.textContent).join('/')==='필수/선택'&&
@@ -144,24 +166,36 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
     direct.payload.actorId===actorId&&direct.payload.voice.sha256===hash&&direct.payload.text===directLine.value&&
     direct.payload.direction===directDirection.value&&!('story' in direct.payload)&&!('performanceRequest' in direct.payload),'direct request was not pinned or was blended with story');
   for(let i=0;i<30&&dialog3.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
-  roster(oid('6')).click();
+  const revision=openChoice('대사 수정 요청',[...pane().querySelectorAll('button')].find(x=>x.textContent==='대사 수정 요청'));
+  for(let i=0;i<30&&!revision.querySelector('select').value;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  const [,draft,score]=revision.querySelectorAll('textarea');
+  check(draft.value==='아직 들려요.'&&score.value==='큐시트: 아직 [long breath] 들려요.'&&revision.querySelector('select').value===actorId,
+   'revision failed to preserve the selected source and Actor');
+  const revisedText='이제 들려요.';draft.value=revisedText;draft.dispatchEvent(new Event('input'));
+  score.value='큐시트: 이제 [long breath] 들려요.';score.dispatchEvent(new Event('input'));
+  revision.querySelector('form').requestSubmit();
+  for(let i=0;i<30&&accepted.length<4;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(submitted[4].payload.text===revisedText&&submitted[4].payload.direction===score.value&&
+   submitted[4].payload.voice.id===voiceId&&deleted.length===0,'revision did not use the existing formal generation without replacing the source');
+  roster(oid('6')).click();tabs()[1].click();
+  check(!child(oid('3'))&&child(oid('7')),'voice navigation leaked dialogue detail');
   const noActor=startDialogue();
   for(let i=0;i<30&&!noActor.textContent.includes('Actor 제작');i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(noActor.textContent.includes('다른 기준 음성')&&noActor.textContent.includes('Actor 제작')&&noActor.querySelector('button[type=submit]').disabled,
    'the dialogue request must not silently switch to a different published voice or Actor');
   noActor.close();
   for(let i=0;i<30&&noActor.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,5));
-  const edit=el('tools').querySelector('.catalog-roster-edit-trigger');
-  edit.click();
-  const checkNested=roster(oid('3')).parentElement.querySelector('input[type=checkbox]');
+  roster(voiceId).click();tabs()[1].click();
+  pane().querySelector('.catalog-roster-edit-trigger').click();
+  const checkNested=child(oid('3')).parentElement.querySelector('input[type=checkbox]');
   check(checkNested&&!checkNested.disabled,'published child dialogue cannot be selected for common deletion');
   checkNested.click();
-  [...el('tools').querySelectorAll('button')].find(button=>button.textContent.startsWith('선택 삭제')).click();
+  [...pane().querySelectorAll('button')].find(button=>button.textContent.startsWith('선택 삭제')).click();
   const confirm=document.querySelector('dialog[open]');
   check(confirm.textContent.includes('공용 삭제 요청')&&confirm.textContent.includes('서진 대사 한 줄')&&
-    confirm.textContent.includes('연결된 대사 전부를 함께 삭제')&&confirm.textContent.includes('보호된 묶음은 삭제되지 않습니다')&&
-    roster(voiceId).parentElement.querySelector('input[type=checkbox]').getAttribute('aria-label').includes('기준 목소리와 연결 대사 전체'),
-   'the common confirmation must describe both child-only and protected voice-family deletion');
+    confirm.textContent.includes('음색과 선택하지 않은 대사는 유지')&&
+    roster(voiceId).parentElement.querySelector('input[type=checkbox]').getAttribute('aria-label').includes('음색과 연결 대사 전체'),
+   'the common confirmation must describe child-only and voice-family deletion separately');
   [...confirm.querySelectorAll('button')].find(button=>button.textContent==='삭제 요청').click();
   for(let i=0;i<30&&!deleted.length;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(deleted.length===1&&deleted[0].id===oid('3')&&deleted[0].expected.sha256===deletePin.sha256,
@@ -173,10 +207,10 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
   firstVoice.close();
   const noQwenItems=document.createElement('ul'),noQwenTools=document.createElement('div'),noQwenDetail=document.createElement('main');
   document.body.append(noQwenItems,noQwenTools,noQwenDetail);
-  await mountAudioCatalog({kind:'tts',item:voiceId,items:noQwenItems,tools:noQwenTools,detail:noQwenDetail,signal:controller.signal,
+  await mountAudioCatalog({kind:'tts',item:voiceId,ttsTab:'dialogue',items:noQwenItems,tools:noQwenTools,detail:noQwenDetail,signal:controller.signal,
    navigate:()=>location.href,request:async()=>({results:voiceRows}),submit:async()=>{throw Error('not submitted');},
    ttsVoiceEnabled:false,autoRefreshSeconds:0});
-  const noQwenDialogue=[...noQwenDetail.querySelectorAll('button')].find(button=>button.textContent==='대사 음성 생성');
+  const noQwenDialogue=noQwenDetail.querySelector('[aria-label="대사 음성 생성"]');
   check(noQwenTools.querySelector('.category-roster-create').disabled&&noQwenDialogue&&!noQwenDialogue.disabled,
    'Qwen availability must not gate Drama dialogue creation for published voices');
   el('result').textContent='PASS';
