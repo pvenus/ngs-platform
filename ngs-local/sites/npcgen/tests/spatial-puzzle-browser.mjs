@@ -47,10 +47,12 @@ try{
  assert(!button('3D 퍼즐 배치')&&button('시작 맵')&&button('이동 연결'),'2D route tabs or 3D gating wrong');
  renderPublishedMapLayout(root,null,{projectId:'binari',initialTab:'start',request,submit,signal:ctrl.signal});
  assert(qs('[role=tab][aria-selected=true]').textContent==='시작 맵'&&!root.querySelector('a[href*="item=start"]'),'legacy bookmark did not open inline Start Map');
+ assert(!root.querySelector('.concept-category-heading')&&!root.textContent.includes('왼쪽에서 게시된 맵을 선택하세요'),'old unselected placeholder remains');
 
  const editor=renderPublishedMapLayout(root,map,{request,submit,signal:ctrl.signal});
  assert([...root.querySelectorAll('[role=tab]')].map(n=>n.textContent).join('|')==='시작 맵|이동 연결|3D 퍼즐 배치','published map editor tabs missing');
  assert(!root.textContent.includes('상세 레이어 열기')&&!root.textContent.includes('배치가 저장됐어요'),'published info links leaked back in');
+ assert(root.querySelector('h3').textContent===map.graph.title&&!root.querySelector('a[href*="item=start"]'),'selected map title or start tab link wrong');
  await wait(()=>qs('#published-map-panel-start button'),'inline Start Map did not mount');
  qs('#published-map-tab-start').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
  await wait(()=>qs('#published-map-panel-links button'),'portal editor did not mount inline');

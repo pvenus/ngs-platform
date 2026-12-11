@@ -36,8 +36,8 @@
       "sha256": "2e5cd26a5f21f82948a6cb2a8ec9cc6f17575f692dc28873083a1ad39a19c7ea"
     },
     "ngs-local/sites/npcgen/build/map-layout-ui.mjs": {
-      "bytes": 8648,
-      "sha256": "14dd6ada8111fb605f8dc0e87b88e0d2aad7e86417fd7a0fb9903f57b51fd83a"
+      "bytes": 8643,
+      "sha256": "e950c33e088d0df349131bc0fceff4e7573add96c414da75df1eaf0cd0bf0ec1"
     },
     "ngs-local/sites/npcgen/build/spatial-puzzle-camera.mjs": {
       "bytes": 1965,
@@ -52,8 +52,8 @@
       "sha256": "14492cd23151628353142b09ab14cf0a90714bb0b3c86a9065377a76f57c17f8"
     },
     "ngs-local/sites/npcgen/tests/spatial-puzzle-browser.mjs": {
-      "bytes": 7089,
-      "sha256": "d75d0161e6f317f806bb36593043550f275187947c68affeaf4c628281c6a26a"
+      "bytes": 7418,
+      "sha256": "16e116974748ccc86b9cf345b6afe2720471e11499e3cd534e85435ef7af1293"
     },
     "ngs-local/sites/npcgen/tests/spatial-puzzle-fixture.mjs": {
       "bytes": 936,
@@ -1260,8 +1260,8 @@
       "sha256": "c47693527a11833803edf9227343bc3a24bf59034a15d29a6e92fbf4a27e3e56"
     },
     "ngs-local/docs/map-workspace.md": {
-      "bytes": 8282,
-      "sha256": "0e6ae3dde4e045b3496dd43a7449b8759f39c18036a2f1c1ce6a384dd896f866"
+      "bytes": 12944,
+      "sha256": "091312d2b07215276ec9ea762ccbfd6bc969ece8e492955f455008ae0eecdd03"
     },
     "ngs-local/sites/npcgen/build/assembly-actor.mjs": {
       "bytes": 16190,
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 36362,
-      "sha256": "b26416a5300e4a8e267004461193b9734d7c7dd392aa177923a49a854ba26da3"
+      "sha256": "14f16b2d138deb2253394be6a70d2def580183dc4ac5b841c28cb953f00be1b2"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,

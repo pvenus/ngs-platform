@@ -12,10 +12,13 @@ const modes=mode=>mode==='3d'?'3D 공간 배치':'2D 배치';
 export function renderPublishedMapLayout(detail,map,options={}){
  const {projectId=map?.projectId,request,submit,signal,storage=globalThis.sessionStorage,
   initialTab}=options;
- const header=el('header');header.className='concept-category-heading';
- header.append(el('h3',map?.graph.title??'맵 제작'));
- const caption=map?el('p',modes(map.graph.mode)+' · 게시 버전 '+map.revision):null;
- if(caption)caption.className='meta';
+ const header=map?el('header'):null;
+ if(header){
+  header.className='concept-category-heading';
+  const caption=el('p',modes(map.graph.mode)+' · 게시 버전 '+map.revision);
+  caption.className='meta';
+  header.append(el('h3',map.graph.title),caption);
+ }
 
  // The roster stays mounted while each editor keeps its own draft and
  // official save target. No read-only summary or second editing route.
@@ -68,7 +71,7 @@ export function renderPublishedMapLayout(detail,map,options={}){
   };
   tabs.append(tab);entries.push({id,label,mount,tab,panel,loading:false,editor:null});
  }
- detail.replaceChildren(header,...(caption?[caption]:[]),tabs,...entries.map(x=>x.panel));
+ detail.replaceChildren(...(header?[header]:[]),tabs,...entries.map(x=>x.panel));
  select(active);
  return {canRefresh:()=>entries.every(e=>!e.loading&&(e.editor?.canRefresh()??true))};
 }
