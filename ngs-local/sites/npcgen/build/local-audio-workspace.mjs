@@ -14,9 +14,9 @@ export const ttsVoiceSample='쉿, 잠깐. 저 문 너머에서 들었느냐? …
 export function validTtsVoicePayload(v){
  const text=(x,n)=>typeof x==='string'&&x.isWellFormed()&&x.trim()===x&&x.normalize('NFC')===x&&x.length>0&&
   !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(x)&&new TextEncoder().encode(x).length<=n;
- return !!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='label,projectId,schemaVersion,voiceDirection'&&
+ return !!v&&typeof v==='object'&&Object.keys(v).sort().join(',')==='label,projectId,referenceText,schemaVersion,voiceDirection'&&
   v.projectId==='binari'&&v.schemaVersion===ttsVoiceSchema&&
-  text(v.label,160)&&text(v.voiceDirection,3200);
+  text(v.label,160)&&text(v.voiceDirection,3200)&&text(v.referenceText,1100)&&/[가-힣]/u.test(v.referenceText);
 }
 export const ttsDialogueType='audio.tts.dialogue.generate',ttsDialogueSchema='ngs.audio-tts-dialogue.v1';
 const ttsId=/^request\.official\.[a-f0-9]{64}$/u;
@@ -792,27 +792,38 @@ function sameTtsVoice(pin,voice){
 }
 
 function ttsVoiceForm({dialog,signal,submit,status,onAccepted}){
-  const form=node('form'),notice=node('p','meta'),label=node('input'),intent=node('textarea'),
+  const form=node('form'),notice=node('p','meta'),label=node('input'),speech=node('textarea'),texture=node('textarea'),delivery=node('textarea'),
+   mandatory=node('fieldset'),optional=node('fieldset'),
    create=node('button','prop-control','정식 생성 요청'),close=node('button','prop-control','닫기');
   const field=(text,input)=>{const l=node('label','prop-form-field',text);l.append(input);return l;};
-  label.required=intent.required=true;label.maxLength=160;intent.maxLength=2000;intent.rows=5;
+  label.required=speech.required=texture.required=true;label.maxLength=160;speech.rows=3;texture.rows=3;delivery.rows=2;
   create.type='submit';close.type='button';notice.setAttribute('role','status');
-  intent.placeholder='예: 낮고 단호하게 시작, 질문 뒤에 한 박자 쉬고, 끝은 따뜻하게.';
-  form.append(node('h3','','기준 목소리 생성'),field('음성 이름',label),field('목소리·감정 연기 요청',intent),
-   node('p','meta','Actor 선택 없이 목소리를 만듭니다. 음색과 말투를 적어 주세요. 생성된 목소리는 나중에 Actor에 연결할 수 있습니다.'),
-   node('blockquote','',ttsVoiceSample),notice,create,close);
+  label.placeholder='예: 명선 · 쇤 중저음';
+  speech.placeholder='예: 그래, 왔구나. 손이 왜 이리 차냐? 이리 앉거라.';
+  texture.placeholder='예: 여든 후반의 한국 여성. 중저음에 살짝 쇤 결이 있지만 발음은 또렷하다.';
+  delivery.placeholder='예: 다정한 말에서 음이 살짝 올라갔다가 부드럽게 내려온다. 귓속말은 하지 않는다.';
+  mandatory.append(node('legend','','필수'),field('음성 이름',label),field('샘플 대사',speech),
+   node('p','meta','적은 문장과 문장부호를 그대로 읽어요. 음색을 비교할 땐 같은 대사를 쓰세요. 짧은 대사 1~3문장을 권장해요.'),
+   field('기본 음색',texture),node('p','meta','나이대, 음높이, 소리의 결처럼 귀로 구별되는 특징을 적어 주세요.'));
+  optional.append(node('legend','','선택'),field('말투·억양',delivery));
+  form.append(node('h3','','기준 목소리 생성'),mandatory,optional,
+   node('p','meta','기본 음색과 말투·억양은 하나의 지시로 합쳐요. 생성된 목소리는 나중에 Actor에 연결할 수 있어요.'),notice,create,close);
   dialog.append(form);label.focus();
   close.addEventListener('click',()=>dialog.close(),{signal});
   const intake=createAudioIntake(submit,{requestType:ttsVoiceType});
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(create.disabled)return;
-   const payload={label:label.value.trim().normalize('NFC'),voiceDirection:intent.value.trim().normalize('NFC'),
+   const basic=texture.value.trim().normalize('NFC'),style=delivery.value.trim().normalize('NFC');
+   const payload={label:label.value.trim().normalize('NFC'),referenceText:speech.value,
+    voiceDirection:style?basic+'\n\n'+style:basic,
     schemaVersion:ttsVoiceSchema,projectId:'binari'};
-   if(!intake.uncertain&&!validTtsVoicePayload(payload)){notice.textContent='이름과 목소리 요청을 입력해 주세요.';return;}
+   if(!intake.uncertain&&(!basic||!validTtsVoicePayload(payload))){
+    notice.textContent='이름·기본 음색과 짧은 한국어 샘플 대사를 확인해 주세요. 대사의 앞뒤 공백은 빼고 입력해 주세요.';return;
+   }
    create.disabled=close.disabled=true;
    try{const receipt=await intake.send(()=>payload);
     if(receipt&&!signal.aborted){status.textContent=receipt.status==='queued'?'요청을 전송 대기열에 저장했습니다. 정식 접수 상태는 요청 목록에서 확인해 주세요.':'기준 목소리 정식 요청을 접수했어요.';dialog.close();onAccepted?.(receipt);}}
-   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';label.disabled=intent.disabled=intake.uncertain;}}
+   catch(error){if(!signal.aborted){notice.textContent=error.message==='NGS_AUDIO_TTS_UNAVAILABLE'?'로컬 TTS 서비스가 준비되지 않았습니다.':error.definitive?'요청을 접수하지 못했습니다.':'같은 요청의 접수 상태를 다시 확인해 주세요.';label.disabled=speech.disabled=texture.disabled=delivery.disabled=intake.uncertain;}}
    finally{create.disabled=close.disabled=false;}
   },{signal});
 

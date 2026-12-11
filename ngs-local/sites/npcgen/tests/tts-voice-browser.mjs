@@ -14,7 +14,7 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
  const profile=await mkdtemp(join(tmpdir(),'tts-browser-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
  <script type="module">
- import {mountAudioCatalog,ttsVoiceSample} from '/local-audio-workspace.mjs';
+ import {mountAudioCatalog} from '/local-audio-workspace.mjs';
  const el=id=>document.getElementById(id),check=(value,label)=>{if(!value)throw Error(label);};
  const submitted=[],accepted=[],deleted=[];let actorReads=0;
  const controller=new AbortController();
@@ -71,20 +71,25 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
   };
   const startDialogue=()=>openChoice('대사 음성 생성',[...el('detail').querySelectorAll('button')].find(button=>button.textContent==='대사 음성 생성'));
   const startVoice=()=>openChoice('기준 목소리 생성',add);
-  const dialog=startVoice(),label=dialog.querySelector('input'),brief=dialog.querySelector('textarea');
-  check(dialog.textContent.includes(ttsVoiceSample)&&dialog.textContent.includes('Actor 선택 없이'),'starting draft missing');
+  const dialog=startVoice(),label=dialog.querySelector('input'),[speech,texture,delivery]=dialog.querySelectorAll('textarea');
+  check([...dialog.querySelectorAll('legend')].map(x=>x.textContent).join('/')==='필수/선택'&&
+    [label,speech,texture,delivery].every(x=>x.placeholder.startsWith('예:')&&x.value==='')&&
+    label.required&&speech.required&&texture.required&&!delivery.required,'missing required/optional labels or example placeholders');
   check(!dialog.querySelector('select')&&actorReads===0,'voice creation must not load or require an Actor');
   label.value='깊고 잔잔한 목소리';
-  brief.value='낮고 침착하게 말하다가 마지막은 부드럽게.';
+  speech.value='아가, 왔구나?\\n내 손을 잡아라!';
+  texture.value='낮고 쇤 중저음';
   const form=dialog.querySelector('form');
   form.requestSubmit();
   for(let i=0;i<30&&!dialog.textContent.includes('서비스가 준비되지 않았습니다');i++)await new Promise(resolve=>setTimeout(resolve,5));
-  check(!label.disabled&&!brief.disabled,'explicit rejection treated as uncertain');
+  check(!label.disabled&&!speech.disabled&&!texture.disabled&&!delivery.disabled,'explicit rejection treated as uncertain');
+  check(submitted[0].payload.voiceDirection===texture.value&&submitted[0].payload.referenceText===speech.value,'empty optional field changed the brief');
+  delivery.value='다정한 말에서 음이 올라온다.';
   form.requestSubmit();
   for(let i=0;i<30&&!accepted.length;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(accepted.length===1&&submitted.length===2,'missing acknowledgment');
-  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.label===label.value&&Object.keys(submitted[1].payload).sort().join(',')==='label,projectId,schemaVersion,voiceDirection'&&
-    submitted[1].payload.voiceDirection===brief.value&&!('referenceText' in submitted[1].payload),'wrong formal payload');
+  check(submitted[1].requestType==='audio.tts.voice.generate'&&submitted[1].payload.label===label.value&&Object.keys(submitted[1].payload).sort().join(',')==='label,projectId,referenceText,schemaVersion,voiceDirection'&&
+    submitted[1].payload.voiceDirection===texture.value+'\\n\\n'+delivery.value&&submitted[1].payload.referenceText===speech.value,'wrong formal payload');
   check(el('detail').textContent.includes('전송 대기열')&&!document.querySelector('dialog[open]'),'false registration or dialog still open');
   startDialogue();
   for(let i=0;i<30&&!document.querySelector('dialog[open] option[value="'+actorId+'"]');i++)await new Promise(resolve=>setTimeout(resolve,5));
