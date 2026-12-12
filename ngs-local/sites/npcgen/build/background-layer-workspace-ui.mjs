@@ -4,7 +4,7 @@ import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
 import {mapCanonical} from './map-contract.mjs';
 import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,validLayerPin,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
 export {validLayerRequest,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
@@ -91,6 +91,8 @@ const detailedDirections={
  'near-props':'원본에서 건축물만 분리해 주세요.',
 };
 const detailSource=row=>isSplitSixSource(row)||isPropSheetSource(row);
+const protectedBaseline=row=>Boolean(row&&!row.depthGroup&&!row.reference&&!row.decomposition&&!row.aspectRatio&&
+ validLayerPin(ownLayerPin(row))&&baseDepthAssets(row));
 export function splitDetailPayload(projectId,source,notes,name){
  if(isPropSheetSource(source))return {schemaVersion:schema,projectId,
   title:name?.trim()||titleWithSuffix(source.title,' · 프랍 시트'),
@@ -278,12 +280,12 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
- const deleteMessage='선택한 세트의 폴더만 삭제합니다. 이미 생성된 다른 결과는 그대로 남습니다.';
+ const deleteMessage='선택한 세트의 폴더만 삭제합니다. 최초 3단 분리본과 선택하지 않은 결과는 그대로 남습니다.';
  const deletePin=row=>({revision:row.revision,officialRequestId:row.officialRequestId});
  function canDelete(candidate){
   if(!deleteReady||!deleteItem)return false;
   const target=rows.find(row=>row.id===candidate.id);
-  if(!target||target.revision!==candidate.expected?.revision||
+  if(!target||protectedBaseline(target)||target.revision!==candidate.expected?.revision||
     target.officialRequestId!==candidate.expected?.officialRequestId)return false;
   try{backgroundLayerFolderDeletePayload(candidate);return true;}catch{return false;}
  }
@@ -365,7 +367,8 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
    const childSignal=AbortSignal.any([renderSignal,preview.signal]),entry=entries.find(x=>x.id===current);
    viewer.replaceChildren();
    if(!entry){viewer.append(make('p','표시할 레이어가 없습니다.','meta'));return;}
-   if(base&&entry.id===family.source?.id)viewer.append(make('p','생성 기준','meta'));
+   if(base&&protectedBaseline(entry.set))viewer.append(make('p','최초 3단 분리본 · 삭제할 수 없습니다.','meta'));
+   else if(base&&entry.id===family.source?.id)viewer.append(make('p','생성 기준','meta'));
    if(base){
     const next=detail.querySelector('#background-layer-tab-detail');
     if(next)next.href=go(entry.id,'detail');

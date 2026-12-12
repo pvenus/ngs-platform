@@ -89,7 +89,7 @@ test('background tabs share the left roster and submit only their own formal wor
    ok(left.getBoundingClientRect().right<right.getBoundingClientRect().left,'inner list not left of preview');
    if(panel==='base'){
     ok(all('li a',left).length===2&&right.querySelector('canvas'),'base sources missing');
-    ok(right.textContent.includes('생성 기준')&&!right.textContent.includes('삭제할 수 없습니다'),'baseline label incorrectly implies a lock');
+    ok(right.textContent.includes('최초 3단 분리본')&&right.textContent.includes('삭제할 수 없습니다'),'baseline lock is not shown');
    }else{
     ok(all('li a',left).length===0&&!right.querySelector('canvas'),'source rendered as a detail result');
     ok(right.textContent.includes('표시할 레이어가 없습니다.'),'empty detail result not shown');
@@ -113,18 +113,23 @@ test('background tabs share the left roster and submit only their own formal wor
    officialRequestId:'request.official.'+sha(7),depthGroup:'detail-three',assets:assets.slice(0,1),
    reference:{bundleId:rows[1].id,officialRequestId:rows[1].officialRequestId,sha256:assets[0].sha256}};
   rows.push(detailed);
+  await mount('image',undefined,true);
+  const mainRoster=$('#view aside');
+  mainRoster.querySelector('[aria-label="목록 편집"]').click();
+  const lockedOriginals=all('li input.catalog-roster-checkbox',mainRoster);
+  ok(lockedOriginals.length===2&&lockedOriginals.every(x=>x.disabled),'initial splits can be selected through main roster');
   for(const [panel,target,selector] of [
-   ['image',rows[0],'#view aside'],['base',rows[1],'#detail .cinematic-animation-list'],
+   ['base',variant,'#detail .cinematic-animation-list'],
    ['detail',detailed,'#detail .cinematic-animation-list'],
   ]){
-   await mount(panel,undefined,panel==='image');
+   await mount(panel);
    const container=$(selector),modify=container.querySelector('[aria-label="목록 편집"]');
    ok(modify&&!modify.disabled,'shared Modify missing in '+panel);
    modify.click();
    const boxes=all('li input.catalog-roster-checkbox',container);
    const baseline=boxes.find(x=>x.getAttribute('aria-label').includes(rows[1].title));
    const selected=boxes.find(x=>x.getAttribute('aria-label')===target.title+' 선택');
-   ok((panel==='detail'?!baseline:baseline&&!baseline.disabled)&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
+   ok((panel==='detail'?!baseline:baseline&&baseline.disabled)&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
    selected.click();container.querySelector('button.prop-animation-delete').click();
    const dialog=$('dialog[open]');
    ok(all('li',dialog).map(x=>x.textContent).join()===target.title,'confirmation scopes the wrong folder in '+panel);
