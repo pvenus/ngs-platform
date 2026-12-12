@@ -1143,3 +1143,5 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .map-catalog-detail .map-tab-panel[hidden]{display:none}
 
 .catalog-detail-panel-actions{display:flex;justify-content:flex-end;margin:0 0 .5rem}
+
+.catalog-reference-scope{display:flex;align-items:center;gap:6px}

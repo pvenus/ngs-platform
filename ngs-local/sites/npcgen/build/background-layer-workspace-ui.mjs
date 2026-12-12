@@ -4,8 +4,8 @@ import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
 import {mapCanonical} from './map-contract.mjs';
 import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec} from './background-layer-request-contract.mjs';
-export {validLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
+export {validLayerRequest,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
@@ -175,7 +175,6 @@ export function backgroundLayerPanelRows(rows,panel){
 }
 // The left roster is always the set of main backgrounds, not the rows of
 // whichever sub-list the user is currently inspecting.
-export const backgroundLayerMainRows=rows=>rows.filter(row=>!row.depthGroup&&!row.reference);
 const boundLayer=(target,source)=>{
  const a=target?.reference,b=ownLayerPin(source);
  return a&&b&&a.bundleId===b.bundleId&&a.officialRequestId===b.officialRequestId&&a.sha256===b.sha256;

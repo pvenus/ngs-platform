@@ -233,7 +233,7 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   const mainTabList=detail.querySelector('[data-catalog-tab-row="main"]');
   check([tabList,mainTabList].every(row=>row.scrollWidth>row.clientWidth&&getComputedStyle(row.lastElementChild).flexShrink==='0')&&tabList.scrollLeft>0,'each row must scroll independently without squeezing tabs');
   detail.querySelector('[aria-label="프랍 설계 참조 추가"]').click();
-  check(await wait(()=>dialog()?.querySelectorAll('fieldset input').length===3),'prop picker missing options');
+  check(await wait(()=>dialog()?.querySelectorAll('fieldset .story-character-picker-list input').length===3),'prop picker missing options');
   addChoice('태항아리').click();addChoice('방울 무구').click();
   click(dialog(),'추가 요청 보내기');
   check(await wait(()=>sent.length===15&&!dialog()),'batch prop request not sent');
@@ -251,7 +251,7 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   const backgroundArea=()=>detail.querySelector('[data-catalog-media="story-backgrounds"]');
   check(backgroundArea()?.querySelector('[aria-label="목록 편집"]'),'empty background list lacks edit');
   backgroundArea().querySelector('[aria-label="배경 레이어 참조 추가"]').click();
-  check(await wait(()=>dialog()?.querySelectorAll('fieldset input').length===3),'background picker missing published sets');
+  check(await wait(()=>dialog()?.querySelectorAll('fieldset .story-character-picker-list input').length===3),'background picker missing published sets');
   const bgSearch=dialog().querySelector('input[type=search]');
   set(bgSearch,'굿판');addChoice('굿판').click();
   set(bgSearch,'출산');addChoice('출산 집').click();
@@ -270,11 +270,11 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   const startReads=backgroundReads;
   const showBackgroundPicker=()=>detail.querySelector('[aria-label="배경 레이어 참조 추가"]').click();
   showBackgroundPicker();
-  check(await wait(()=>dialog()?.querySelectorAll('fieldset input').length===25),'reference chooser must page at 25');
+  check(await wait(()=>dialog()?.querySelectorAll('fieldset .story-character-picker-list input').length===25),'reference chooser must page at 25');
   check(backgroundReads===startReads+1&&dialog().textContent.includes('전체 30개'),'first page must report all candidates and fetch live');
   addChoice('새 배경 1').click();
   dialog().querySelector('[aria-label="다음 페이지"]').click();
-  check(dialog().querySelectorAll('fieldset input').length===5&&dialog().textContent.includes('2 / 2'),'all remaining candidates must be reachable');
+  check(dialog().querySelectorAll('fieldset .story-character-picker-list input').length===5&&dialog().textContent.includes('2 / 2'),'all remaining candidates must be reachable');
   addChoice('새 배경 30').click();
   check(dialog().textContent.includes('2개 선택'),'paging discarded previous checks');
   dialog().querySelector('[aria-label="이전 페이지"]').click();
@@ -284,6 +284,17 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   showBackgroundPicker();
   check(await wait(()=>dialog()?.textContent.includes('전체 29개')),'reopening reused the previous catalog');
   check(backgroundReads===startReads+2&&![...dialog().querySelectorAll('fieldset label')].some(x=>x.textContent==='새 배경 1'),'a deleted background leaked from the open workspace cache');
+  click(dialog(),'닫기');
+  backgroundRows=Array.from({length:8},(_,i)=>{const digest=(i+101).toString(16).padStart(64,'0');return {
+   id:'background.layers.'+digest,title:'명선 배경 '+(i+1),assets:[{sha256:digest}],...(i>=3?{depthGroup:'regenerate-three',reference:{}}:{})};});
+  showBackgroundPicker();
+  check(await wait(()=>dialog()?.textContent.includes('전체 3개')),'picker default must show only the same three representative sets');
+  const scopeToggle=dialog().querySelector('.catalog-reference-scope input');
+  scopeToggle.click();
+  check(dialog().querySelectorAll('.story-character-picker-list input').length===8&&dialog().textContent.includes('전체 8개'),'alternate scope should explicitly show derived sets');
+  addChoice('명선 배경 7').click();
+  scopeToggle.click();
+  check(dialog().textContent.includes('전체 3개')&&dialog().textContent.includes('현재 범위 밖 1개 포함'),'default scope should not silently discard the selected variant');
   click(dialog(),'닫기');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}

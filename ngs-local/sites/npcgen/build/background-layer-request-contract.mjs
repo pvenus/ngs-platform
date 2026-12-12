@@ -153,3 +153,7 @@ export function validBackgroundLayerCommand(requestType,payload){
  if((visionGroup(group)||group===sharedFarGroup)&&!create)return false;
  return Boolean(splitSpec(group)||payload.aspectRatio);
 }
+
+// Shared main catalog: derived versions are visible in their parent detail, not as base rows.
+export const isBackgroundLayerMainRow=row=>!row.depthGroup&&!row.reference;
+export const backgroundLayerMainRows=rows=>rows.filter(isBackgroundLayerMainRow);
