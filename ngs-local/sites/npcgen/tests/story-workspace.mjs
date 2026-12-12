@@ -173,3 +173,18 @@ test('initial Story creation permits timeline references but not character desig
  assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'story'}]},'story.generate'),true);
  assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'character-overview'}]},'story.generate'),false);
 });
+
+
+test('Story prop links accept exact stable IDs and require a current main Markdown pin',async()=>{
+ const {characterReferences,...base}=storyCharacterRefsPayload(story,[]);
+ const payload={...base,propReferences:['ritual-jar','bell-tool']};
+ assert.equal(validStoryRequest(payload,'story.update'),true);
+ assert.equal(validStoryRequest({...payload,propReferences:[]},'story.update'),true);
+ for(const propReferences of [['ritual-jar','ritual-jar'],['../outside'],['ritual-jar\n'],[{propId:'ritual-jar'}]])
+  assert.equal(validStoryRequest({...payload,propReferences},'story.update'),false);
+ assert.equal(validStoryRequest({...payload,characterReferences:[]},'story.update'),false);
+ const {script,bindings,...head}=story,mdStory={...head,markdown:'# 프랍 연결 전 원문'};
+ const command={requestType:'story.update',payload};
+ await admitWorkspaceMapAssembly({command,read:async()=>({story:mdStory})});
+ await assert.rejects(admitWorkspaceMapAssembly({command,read:async()=>({story:{...mdStory,revision:mdStory.revision+1}})}),{status:409,message:'STORY_REVISION_CONFLICT'});
+});

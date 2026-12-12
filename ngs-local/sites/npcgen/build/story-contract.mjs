@@ -44,7 +44,14 @@ export function validStoryBindings(v,s){
 const characterLink=r=>ex(r,['id','kind'])&&['character-overview','character-plan'].includes(r.kind)&&actorOfficialId(r.id);
 const characterLinks=v=>Array.isArray(v)&&v.length<=16&&new Set(v.map(r=>r?.id)).size===v.length&&v.every(characterLink);
 
+const propIds=v=>Array.isArray(v)&&v.length<=128&&new Set(v).size===v.length&&v.every(id=>typeof id==='string'&&id.length>=2&&id.length<=80&&id===id.trim()&&/^[a-z0-9]+(?:[-._][a-z0-9]+)*$/u.test(id));
+
 export function validStoryRequest(v,type){
+ if(v&&Object.hasOwn(v,'propReferences')){
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','propReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&(actorOfficialId)(v.storyId)&&(actorOfficialId)(v.expectedOfficialRequestId)&&
+   Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&propIds(v.propReferences);
+ }
  if(type===storyTypes[4])return characterRequest(v);
  if(v&&Object.hasOwn(v,'characterReferences')){
   const {characterReferences}=v;
@@ -74,9 +81,10 @@ export function validStoryMarkdown(value){
 export function validStoryMarkdownMetadata(r,stored=false){
  const key=stored?'markdownSha256':'markdown';
  return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent',key,
-   ...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
+   ...(r&&Object.hasOwn(r,'propReferences')?['propReferences']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
    r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&
    actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&
+   (!Object.hasOwn(r,'propReferences')||!r.character&&!r.design&&propIds(r.propReferences))&&
    (!Object.hasOwn(r,'references')||!Object.hasOwn(r,'character')&&validStoredStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&
    (!Object.hasOwn(r,'character')||validCharacterRecord(r.character))&&
    (!Object.hasOwn(r,'design')||r.design?.kind==='chapter'&&validStoryDesign(r.design)&&r.design.story.id!==r.storyId&&!r.character&&!r.references)&&

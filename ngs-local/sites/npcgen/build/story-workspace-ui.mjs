@@ -1,3 +1,4 @@
+import {propSlug,propWorkspacePath} from './prop-workspace-contract.mjs';
 import {characterDocumentMarkdown} from './character-design-ui.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
 import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,storyNpcId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
@@ -30,9 +31,9 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  const q=(path,other={})=>path+'?'+new URLSearchParams({projectId,...other});
  const content=el('section'),message=el('p',undefined,'meta');message.setAttribute('role','status');
  detail.replaceChildren(content,message);
- const pages=[['story','스토리'],['characters','등장인물'],['chapter','챕터'],['dialogue','대사'],['direction','연출']];
+ const pages=[['story','스토리'],['characters','등장인물'],['chapter','챕터'],['dialogue','대사'],['direction','연출'],['props','프랍']];
  let page=pages.some(([key])=>key===storyTab)?storyTab:'story',chapterPick=storyChapter??'',variantPick=storyVariant??'';
- let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife;
+ let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife,tabScroll=0,propCatalog;
  const pin=r=>({id:r.storyId,revision:r.revision,officialRequestId:r.officialRequestId});
  const characterRefs=row=>(row?.references??[]).filter(r=>r.kind.startsWith('character-'));
  const requestPins=(refs=[])=>refs.flatMap(ref=>{
@@ -132,6 +133,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   content.replaceChildren(heading,revision,action,ai,el('h4','등장 역할'),roles,synopsis,el('h4','대사'),beats,el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));
  }
  async function load(){
+  propCatalog=null;
   try{
    const value=await request(q(storyPath));
    if(!Array.isArray(value?.stories)||value.stories.some(r=>!validStoryRecord(r)))throw Error('STORY_LIST_INVALID');
@@ -458,21 +460,118 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   header.append(createCatalogLinkIcon(doc,'캐릭터 설계 열기',url.href));
   viewer.append(header,conceptMarkdown(characterDocumentMarkdown(selected.overview)));
  }
+ async function propView(panel,row,life){
+  const ids=row.propReferences??[],loading=el('p','프랍 설계를 읽는 중입니다.','meta');
+  panel.append(loading);
+  let docs=[],catalogError=false;
+  try{
+   propCatalog??=request(q(propWorkspacePath)).then(result=>{
+    if(!Array.isArray(result?.props))throw Error('STORY_PROP_CATALOG_INVALID');
+    return result.props.filter(p=>propSlug(p.propId)&&typeof p.title==='string');
+   }).catch(error=>{propCatalog=null;throw error;});
+   docs=await propCatalog;
+  }catch{catalogError=true;}
+  if(life.aborted)return;
+  loading.remove();
+  const published=new Map(docs.map(x=>[x.propId,x]));
+  const entries=ids.map(id=>({id,title:published.get(id)?.title??id}));
+  const payload=propReferences=>({schemaVersion:storySchemas[1],projectId,storyId:row.storyId,
+   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,propReferences});
+  const editable=submit&&typeof row.markdown==='string';
+  const create=editable?()=>{
+   const add=btn('+');
+   add.addEventListener('click',()=>{
+    const d=dialog('프랍 설계 참조 추가',storyTypes[1]);if(!d)return;
+    d.send.textContent='추가 요청 보내기';d.send.disabled=true;
+    const linked=new Set(ids),checked=new Set(),search=el('input'),choices=el('div',undefined,'story-character-picker-list'),count=el('p',undefined,'meta');
+    const group=el('fieldset');group.append(el('legend','추가할 프랍 설계 선택'),choices,count);
+    search.type='search';search.placeholder='프랍 설계 이름으로 검색';count.setAttribute('aria-live','polite');
+    const options=docs.filter(x=>!linked.has(x.propId)),remaining=128-ids.length;
+    const fields=new Map(options.map(x=>{
+     const input=el('input',null,'catalog-roster-checkbox');input.type='checkbox';
+     const label=el('label');label.append(input,el('span',x.title));
+     input.addEventListener('change',()=>{
+      if(input.checked&&checked.size<remaining)checked.add(x.propId);
+      else if(!input.checked)checked.delete(x.propId);
+      update();
+     },{signal:life});
+     return [x.propId,{input,label}];
+    }));
+    function update(){
+     for(const [id,{input}] of fields){input.checked=checked.has(id);input.disabled=!input.checked&&checked.size>=remaining;}
+     count.textContent=checked.size+'개 선택';d.send.disabled=!checked.size;
+    }
+    function filter(){
+     const matches=searchCatalogRoster(options,search.value,['title','propId']);
+     choices.replaceChildren(...(matches.length?matches.map(x=>fields.get(x.propId).label):[el('p',catalogError?'프랍 설계 목록을 읽지 못했습니다.':search.value?'검색 결과가 없습니다.':'추가할 프랍 설계가 없습니다.','meta')]));
+    }
+    search.addEventListener('input',filter,{signal:life});
+    d.body.append(field('프랍 설계 검색',search),group);
+    d.submitWith(()=>checked.size?payload([...ids,...checked]):null);
+    filter();update();search.focus();
+   },{signal:life});
+   return add;
+  }:undefined;
+  const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{kind:'story-props'});
+  let lastBody,lastKey;
+  const deleteSelection=editable&&ids.length?async selection=>{
+   const removing=new Set(selection.map(x=>x.id)),body=payload(ids.filter(id=>!removing.has(id)));
+   if(body.propReferences.length===ids.length||!validStoryRequest(body,storyTypes[1]))throw Error('STORY_PROP_UPDATE_INVALID');
+   const fingerprint=JSON.stringify(body);
+   if(fingerprint!==lastBody){lastBody=fingerprint;lastKey=browserRequestId();}
+   const result=await submit({requestType:storyTypes[1],idempotencyKey:lastKey,payload:body});
+   if(result.status===409)throw Object.assign(Error('STORY_UPDATE_CONFLICT'),{code:'CATALOG_SELECTION_STALE'});
+   if(!isQueuedRequest(result,await result.json().catch(()=>null)))throw Error('STORY_UPDATE_NOT_QUEUED');
+  }:undefined;
+  const roster=mountCatalogRosterLayout({items,tools,signal:life,create,createLabel:'프랍 설계 참조 추가',
+   deleteSelection,confirmDelete:true,hideUnavailableEdit:true,searchLabel:'프랍 설계 검색',
+   searchKey:'ngs:story-props:'+row.storyId,refresh:load,onChange:draw,
+   deleteMessage:'스토리의 참조만 끊습니다. 프랍 설계 원본은 삭제되지 않습니다.',
+   selectionLabels:{action:'선택 연결 해제',selectAll:'이 페이지의 연결만 선택',heading:'선택한 프랍 설계 연결 해제',
+    confirm:'연결 해제 요청',accepted:'메타 수정 요청을 접수했습니다. 게시된 뒤 목록을 갱신해 주세요.'}});
+  function draw(){
+   const shown=roster.page(searchCatalogRoster(entries,roster.query,['title','id']),variantPick);
+   roster.replace(shown.length?shown.map(x=>{
+    const e=roster.row({id:x.id,title:x.title,href:address(row.storyId,'props','',x.id),current:x.id===variantPick});
+    linkTo(e.link,()=>pick(row.storyId,'props','',x.id),life);return e.entry;
+   }):[el('li',roster.query.trim()?'검색 결과가 없습니다.':catalogError?'프랍 설계 목록을 읽지 못했습니다.':'연결된 프랍 설계가 없습니다.','meta')]);
+  }
+  draw();
+  const selected=entries.find(x=>x.id===variantPick);
+  if(!published.has(selected?.id)){
+   viewer.append(el('p',selected?'현재 게시된 프랍 설계를 찾을 수 없습니다.':'목록에서 프랍 설계를 선택해 주세요.','meta'));return;
+  }
+  const header=el('header',undefined,'npc-detail-heading prop-detail-heading');header.style.justifyContent='flex-end';
+  const url=new URL(navigate({catalogArea:'props',item:selected.id}),doc.baseURI);
+  header.append(createCatalogLinkIcon(doc,'프랍 설계 열기',url.href));viewer.append(header);
+  try{
+   const {prop}=await request(q(propWorkspacePath,{propId:selected.id}),{signal:life});
+   if(life.aborted)return;
+   const media=prop.media?.detail;
+   if(media?.mediaType!=='image/png'||typeof media.url!=='string'||!media.url.startsWith(propWorkspacePath+'?'))throw Error('STORY_PROP_MEDIA_UNAVAILABLE');
+   const image=el('img');image.src=media.url;image.alt=selected.title;image.style.maxWidth='100%';viewer.append(image);
+  }catch{if(!life.aborted)viewer.append(el('p','게시된 프랍 이미지를 읽지 못했습니다.','meta'));}
+ }
  function designView(row,life){
   const chapters=variants.filter(x=>x.design.kind==='chapter'&&x.design.story.id===row.storyId);
   const chapter=chapters.find(x=>x.storyId===chapterPick)??null;
   const headingAction=submit&&page==='story'?createCatalogRegenerateButton(doc,'스토리 재생성',()=>revise(row),life):null;
   const panel=mountCatalogDetailTabs(content,{pages,active:page,
-    href:key=>address(row.storyId,key,key==='story'?'':chapterPick),idPrefix:'story-design',label:'스토리 설계 상세',signal:life});
-  for(const link of content.querySelectorAll('[role=tab]')){
+    href:key=>address(row.storyId,key,['story','props'].includes(key)?'':chapterPick),idPrefix:'story-design',label:'스토리 설계 상세',signal:life});
+  const tablist=content.querySelector('[role=tablist]');tablist.classList.add('story-detail-tabs');
+  tablist.scrollLeft=tabScroll;
+  tablist.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest',container:'nearest'});
+  tablist.addEventListener('scroll',()=>{tabScroll=tablist.scrollLeft;},{signal:life});
+  for(const link of tablist.querySelectorAll('[role=tab]')){
    const key=pages.find(([id])=>link.id.endsWith('-'+id))?.[0];
-   if(key)linkTo(link,()=>{pick(row.storyId,key,key==='story'?'':chapterPick);content.querySelector('[aria-selected=true]')?.focus();},life);
+   if(key)linkTo(link,()=>{tabScroll=tablist.scrollLeft;pick(row.storyId,key,['story','props'].includes(key)?'':chapterPick);content.querySelector('[aria-selected=true]')?.focus({preventScroll:true});},life);
   }
   if(page==='story'){
    appendCatalogDetailAction(panel,headingAction);
    renderCopy(panel,row);return;
   }
   if(page==='characters'){characterView(panel,row,life);return;}
+  if(page==='props'){void propView(panel,row,life);return;}
   if(page!=='chapter'){
    const names=chapters.map(x=>[x.storyId,x.title+' · r'+x.revision]);
    const chooser=select([['','챕터 선택'],...names],chapter?.storyId??'');

@@ -53,6 +53,10 @@ const storyPatchProbe={schemaVersion:'ngs.story-update.v1',projectId:'binari',st
  expectedRevision:1,expectedOfficialRequestId:'request.official.'+'7'.repeat(64),characterReferences:[]};
 if(!validStoryRequest(storyPatchProbe,'story.update')||validStoryRequest({...storyPatchProbe,script:{}},'story.update'))
  throw Error('NGS_RS_STORY_REFERENCE_CONTRACT_MISSING');
+const {characterReferences:_characterProbe,...storyPropBase}=storyPatchProbe;
+if(!validStoryRequest({...storyPropBase,propReferences:['ritual-jar']},'story.update')||
+ validStoryRequest({...storyPropBase,propReferences:['../outside']},'story.update'))
+ throw Error('NGS_RS_STORY_PROP_REFERENCE_CONTRACT_MISSING');
 // A stale admitted relay silently defers new chapter packets. Test both bare
 // creation and pinned in-place regeneration before starting the polling loop.
 const parentChapterId='request.official.'+'1'.repeat(64),childChapterId='request.official.'+'2'.repeat(64);

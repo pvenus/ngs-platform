@@ -10,9 +10,9 @@ import {execFile} from 'node:child_process';
 
 const chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
-test('Story UI handles ordered references, five tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
+test('Story UI handles ordered references, six tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'story-workspace-'));t.after(()=>rm(profile,{recursive:true,force:true}));
- const html=`<!doctype html><meta charset="utf-8"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
+ const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
  <script type="module">
  import {sha256Hex} from '/browser-sha256.mjs';
  import {mountAssemblyStoryEditor} from '/assembly-story-play.mjs';
@@ -48,10 +48,13 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
  const thirdId='request.official.'+'3'.repeat(64);
  const third={kind:'character-overview',id:thirdId};
  const thirdCharacter={...character,storyId:thirdId,officialRequestId:thirdId,title:'아이의 어머니'};
- let handle,characterLatest=character,characterPlans=[];
+ const propRows=[{propId:'ritual-jar',title:'태항아리'},{propId:'bell-tool',title:'방울 무구'},{propId:'oil-lamp',title:'등잔'}];
+ const {script:noScript,bindings:noBindings,...plain}=row;
+ const propStory={...plain,markdown:'# 프랍 검증'};
+ let fixtureRows=[row,another],handle,characterLatest=character,characterPlans=[];
  const mount=async (assembly,initial={})=>{handle?.abort();handle=new AbortController();await mountStoryWorkspace({
   items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:values=>'/?'+new URLSearchParams({catalogArea:'story',...values}),...initial,
-  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.startsWith('/api/story-workspace')?{stories:[row,another],variants:[chapter,line,mdChapter]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
+  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.startsWith('/api/story-workspace')?{stories:fixtureRows,variants:[chapter,line,mdChapter]}:path.startsWith('/api/prop-workspace')?new URL(path,location.href).searchParams.has('propId')?{prop:{media:{detail:{url:'/api/prop-workspace?asset=detail',mediaType:'image/png'}}}}:{props:propRows}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
    path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
    {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256,actorId,direction:'차분하게'}]},
   submit:async command=>{sent.push(command);if(unlinkStatus!==202)return Response.json({},{status:unlinkStatus});return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
@@ -62,7 +65,7 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
  try {
   await mount(false);
   const detail=get('detail');
-  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/등장인물/챕터/대사/연출','detail tabs missing');
+  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/등장인물/챕터/대사/연출/프랍','detail tabs missing');
   check(!get('items').textContent.includes(chapter.title),'chapter leaked into main story roster');
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
   set(dialog().querySelector('input'),'후속 이야기');set(dialog().querySelector('textarea'),'선행 이야기의 마지막 다음부터');
@@ -210,12 +213,35 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   row.references=[continuityPin,third];row.revision=2;row.officialRequestId='request.official.'+'1'.repeat(64);
   await mount(false,{storyTab:'characters',item:id});
   check(!detail.querySelector('[data-catalog-media="story-characters"] ul').textContent.includes('명선'),'published unlink not reflected on refresh');
+  fixtureRows=[propStory,another];detail.style.width='315px';
+  await mount(false,{storyTab:'props',item:id});
+  check(await wait(()=>detail.querySelector('[data-catalog-media="story-props"]')),'props detail route missing');
+  const tabList=detail.querySelector('[role=tablist]');
+  check(tabList.scrollWidth>tabList.clientWidth&&tabList.scrollLeft>0&&getComputedStyle(tabList.lastElementChild).flexShrink==='0','tabs must overflow horizontally and reveal current tab without squeezing');
+  detail.querySelector('[aria-label="프랍 설계 참조 추가"]').click();
+  addChoice('태항아리').click();addChoice('방울 무구').click();
+  click(dialog(),'추가 요청 보내기');
+  check(await wait(()=>sent.length===15&&!dialog()),'batch prop request not sent');
+  const linkProps=sent[14];
+  check(linkProps.requestType==='story.update'&&JSON.stringify(linkProps.payload.propReferences)===JSON.stringify(['ritual-jar','bell-tool'])&&!('script' in linkProps.payload),'prop add must be one metadata-only request');
+  propStory.propReferences=['ritual-jar','bell-tool','oil-lamp'];
+  await mount(false,{storyTab:'props',storyVariant:'ritual-jar',item:id});
+  check(await wait(()=>detail.querySelector('img[alt="태항아리"]')),'linked prop preview missing');
+  check(new URL(detail.querySelector('[aria-label="프랍 설계 열기"]').href).searchParams.get('catalogArea')==='props','must link to prop design');
+  detail.querySelector('[aria-label="목록 편집"]').click();
+  selectRow('태항아리');selectRow('방울 무구');click(detail,'선택 연결 해제 (2)');
+  click(dialog(),'연결 해제 요청');
+  check(await wait(()=>sent.length===16&&!dialog())&&JSON.stringify(sent[15].payload.propReferences)===JSON.stringify(['oil-lamp']),'batch unlink must preserve untouched prop');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
  </script>`;
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+  if(path==='/local-project-page.css'){
+   res.setHeader('Content-Type','text/css; charset=utf-8');
+   return createReadStream(new URL('../build'+path,import.meta.url)).pipe(res);
+  }
   if(!/^\/[a-z0-9-]+\.mjs$/.test(path))return res.writeHead(404).end();
   res.setHeader('Content-Type','text/javascript; charset=utf-8');
   createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
