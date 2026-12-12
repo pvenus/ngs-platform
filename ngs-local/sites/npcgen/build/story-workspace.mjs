@@ -2,6 +2,34 @@ import {actorOfficialId} from './actor-contract.mjs';
 import {validCinematicSourceResult} from './cinematic-sequence-contract.mjs';
 import {storyRoot,characterRoot,validStoryRecord,validStoryMarkdownMetadata,storyMarkdownLimit} from './story-contract.mjs';
 import {readReplicaObject,replicaUnavailable,hashReplicaBytes} from './workspace-read-storage.mjs';
+const utf8=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+function readScriptMarkdown(source,metadata){
+ const raw=Buffer.from(source);
+ const prefix=Buffer.from('<!-- ngs:story-source -->\n# '+metadata.title+'\n\n');
+ if(!raw.subarray(0,prefix.length).equals(prefix))throw replicaUnavailable();
+ const roles=[],beats=[];let pos=prefix.length,seenBeat=false;
+ while(pos<raw.length){
+  const end=raw.indexOf(10,pos);
+  if(end<0||end-pos>168)throw replicaUnavailable();
+  const match=/^<!-- ngs:(role|direction|cinematic|dialogue) ([a-z][a-z0-9_-]{0,63}) (-|[a-z][a-z0-9_-]{0,63}) (0|[1-9][0-9]{0,4}) (0|[1-9][0-9]{0,4}) -->$/u.exec(utf8.decode(raw.subarray(pos,end)));
+  if(!match)throw replicaUnavailable();
+  const [,kind,id,role,...lengths]=match;
+  pos=end+1;
+  const [first,second]=lengths.map(n=>{
+   const to=pos+Number(n);
+   if(raw[to]!==10||raw[to+1]!==10)throw replicaUnavailable();
+   const text=utf8.decode(raw.subarray(pos,to));pos=to+2;return text;
+  });
+  if(kind==='role'){
+   if(seenBeat||role!=='-')throw replicaUnavailable();
+   roles.push({id,label:first,description:second});
+  }else{
+   seenBeat=true;
+   beats.push({id,kind,roleId:role==='-'?null:role,direction:first,text:second});
+  }
+ }
+ return {roles,beats};
+}
 const error=(message,status)=>Object.assign(Error(message),{status});
 export async function storyWorkspaceRead({query,openProject,authorize}){
  const projectId=query.get('projectId'),item=query.get('item'),view=query.get('view'),keys=[...query.keys()];
@@ -23,42 +51,47 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   }else story=await readReplicaObject(project,path,64*1024);
   if(story===null)return null;
   if(Object.hasOwn(story,'markdownSha256')){
-   if(!validStoryMarkdownMetadata(story,true)||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
+   const structured=Object.hasOwn(story,'bindings');
+   if((structured?Object.hasOwn(story,'script')||Object.hasOwn(story,'markdown'):!validStoryMarkdownMetadata(story,true))||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
    const {markdownSha256,...metadata}=story;
-   const filename=isCharacter?(story.character.kind==='plan'?'plan.md':'overview.md'):'story.md';
-   const source=await project.readBytes(path.replace(/metadata\.json$/u,filename),storyMarkdownLimit);
+   const filename=isCharacter?(story.character.kind==='plan'?'plan.md':'overview.md'):story.design?story.design.kind+'.md':'story.md';
+   const source=await project.readBytes(path.replace(/metadata\.json$/u,filename),structured?80*1024:storyMarkdownLimit);
    if(!(source instanceof Uint8Array)||!source.length||await hashReplicaBytes(source)!==markdownSha256)throw replicaUnavailable();
-   try{story={...metadata,markdown:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(source)};}catch{throw replicaUnavailable();}
+   try{story={...metadata,...(structured?{script:readScriptMarkdown(source,metadata)}:{markdown:utf8.decode(source)})};}catch{throw replicaUnavailable();}
   }
   if(!validStoryRecord(story)||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
   return pinned?{story,sha256:await hashReplicaBytes(bytes)}:story;
  }
+ const ids=async path=>{
+  const dirs=await project.listChildren(path);
+  if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
+  return dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name);
+ };
  if(isDirection){
-  const folder=storyRoot+'/directions';
-  const record=async id=>{
-   const shape=await readReplicaObject(project,folder+'/'+id+'/metadata.json',8192);
-   if(!shape)return null;
-   if(!validCinematicSourceResult(shape)||shape.officialRequestId!==id||!shape.storyDirection)throw replicaUnavailable();
-   return item===null||shape.storyOwnerId===item?shape:null;
-  };
+  const folders=[storyRoot+'/directions'];
+  if(item!==null)folders.push(storyRoot+'/'+item+'/directions');
+  else for(const owner of await ids(storyRoot))folders.push(storyRoot+'/'+owner+'/directions');
+  const records=new Map();
+  for(const folder of folders){
+   const keys=direction===null?await ids(folder):[direction];
+   for(let i=0;i<keys.length;i+=12){
+    for(const [id,shape] of await Promise.all(keys.slice(i,i+12).map(async id=>[id,await readReplicaObject(project,folder+'/'+id+'/metadata.json',8192)]))){
+     if(!shape)continue;
+     if(!validCinematicSourceResult(shape)||shape.officialRequestId!==id||!shape.storyDirection||
+       folder!==storyRoot+'/directions'&&folder!==storyRoot+'/'+shape.storyOwnerId+'/directions')throw replicaUnavailable();
+     if(item===null||shape.storyOwnerId===item)records.set(id,{shape,folder});
+    }
+   }
+  }
   if(direction!==null){
-   const selected=await record(direction);if(!selected)throw error('STORY_NOT_FOUND',404);
-   const bytes=await project.readBytes(folder+'/'+direction+'/source.png',selected.bytes);
-   if(!bytes||bytes.length!==selected.bytes||await hashReplicaBytes(bytes)!==selected.sha256)throw replicaUnavailable();
+   const selected=records.get(direction);if(!selected)throw error('STORY_NOT_FOUND',404);
+   const bytes=await project.readBytes(selected.folder+'/'+direction+'/source.png',selected.shape.bytes);
+   if(!bytes||bytes.length!==selected.shape.bytes||await hashReplicaBytes(bytes)!==selected.shape.sha256)throw replicaUnavailable();
    return {bytes,mime:'image/png'};
   }
-  const dirs=await project.listChildren(folder), directions=[];
-  if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
-  const ids=dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name);
-  for(let i=0;i<ids.length;i+=12)directions.push(...(await Promise.all(ids.slice(i,i+12).map(record))).filter(Boolean));
-  return {json:{directions:directions.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.officialRequestId.localeCompare(b.officialRequestId))}};
+  return {json:{directions:[...records.values()].map(x=>x.shape).sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.officialRequestId.localeCompare(b.officialRequestId))}};
  }
  if(isCharacter){
-  const ids=async path=>{
-   const dirs=await project.listChildren(path);
-   if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
-   return dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name);
-  };
   const parents=await ids(characterRoot);
   if(item!==null){
    const head=await latest(item,true,characterRoot+'/'+item+'/overview/metadata.json');
@@ -91,14 +124,36 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   const sorted=[...byId.values()].sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId));
   return {json:{characters:sorted.filter(row=>row.character.kind==='overview'),plans:sorted.filter(row=>row.character.kind==='plan')}};
  }
+ const parents=await ids(root);
+ const readChild=async (owner,kind,id,pinned=false)=>{
+  const row=await latest(id,pinned,root+'/'+owner+'/'+kind+'s/'+id+'/metadata.json');
+  const content=pinned?row?.story:row;
+  if(content&&(content.design?.kind!==kind||content.design?.story.id!==owner))throw replicaUnavailable();
+  return row;
+ };
  if(item!==null){
-  const pinned=await latest(item,true);if(!pinned)throw error('STORY_NOT_FOUND',404);
-  return {json:pinned};
+  const overview=await latest(item,true,root+'/'+item+'/overview/metadata.json');
+  if(overview){
+   if(overview.story.design)throw replicaUnavailable();
+   return {json:overview};
+  }
+  for(const owner of parents)for(const kind of ['chapter','dialogue']){
+   const row=await readChild(owner,kind,item,true);if(row)return {json:row};
+  }
+  const legacy=await latest(item,true);if(!legacy)throw error('STORY_NOT_FOUND',404);
+  return {json:legacy};
  }
- const dirs=await project.listChildren(root);
- if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
- const ids=dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name),stories=[];
- for(let i=0;i<ids.length;i+=12)stories.push(...(await Promise.all(ids.slice(i,i+12).map(id=>latest(id)))).filter(Boolean));
+ const byId=new Map();
+ for(let i=0;i<parents.length;i+=12)for(const row of await Promise.all(parents.slice(i,i+12).map(id=>latest(id))))if(row)byId.set(row.storyId,row);
+ for(let i=0;i<parents.length;i+=12)await Promise.all(parents.slice(i,i+12).map(async owner=>{
+  const head=await latest(owner,false,root+'/'+owner+'/overview/metadata.json');
+  if(head){if(head.design)throw replicaUnavailable();byId.set(owner,head);}
+  for(const kind of ['chapter','dialogue']){
+   const children=await ids(root+'/'+owner+'/'+kind+'s');
+   for(let j=0;j<children.length;j+=12)for(const row of await Promise.all(children.slice(j,j+12).map(id=>readChild(owner,kind,id))))if(row)byId.set(row.storyId,row);
+  }
+ }));
+ const stories=[...byId.values()];
  const sorted=stories.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId));
  const variants=sorted.filter(row=>row.design);
  return {json:{stories:sorted.filter(row=>!row.design),...(variants.length?{variants}:{})}};

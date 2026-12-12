@@ -31,7 +31,7 @@ test('Story draft needs no pre-existing Actor. Dialogue and direction are indepe
 test('Story read checks project grant, returns exact raw bytes pin, and pins updates to current revision.',async()=>{
  const body=Buffer.from(JSON.stringify(story,null,2)+'\n'),sha256=createHash('sha256').update(body).digest('hex');
  const service=query=>storyWorkspaceRead({query,authorize:(project,resource)=>assert.deepEqual([project,resource],['binari','cinematics']),
-  openProject:async()=>({listChildren:async path=>{assert.equal(path,storyRoot);return [{name:id,kind:'directory'}];},readBytes:async path=>{assert.equal(path,storyRoot+'/'+id+'/metadata.json');return body;}})});
+  openProject:async()=>({listChildren:async path=>path===storyRoot?[{name:id,kind:'directory'}]:[],readBytes:async path=>path===storyRoot+'/'+id+'/metadata.json'?body:null})});
  assert.deepEqual((await service(new URLSearchParams({projectId:'binari'}))).json,{stories:[story]});
  assert.deepEqual((await service(new URLSearchParams({projectId:'binari',item:id}))).json,{story,sha256});
  await assert.rejects(service(new URLSearchParams({projectId:'binari',item:'x/../y'})),{status:400});
@@ -88,7 +88,9 @@ test('Character reference patch accepts only character pins and keeps story revi
  await assert.rejects(admitWorkspaceMapAssembly({command:{requestType:'story.update',payload:{...payload,characterReferences:[ref]}},
   read:async()=>({story:{...story,revision:3}})}),{status:409,message:'STORY_REVISION_CONFLICT'});
  const derive={schemaVersion:'ngs.story-derive',projectId:'binari',title:'다음 장',intent:'분위기 참고',
-  design:{kind:'chapter',story:{id,revision:story.revision,officialRequestId:oid},chapter:null},cast:[],references:[{...ref,revision:1,officialRequestId:oid}]};
+  design:{kind:'chapter',story:{id,revision:story.revision,officialRequestId:oid},chapter:null}};
+ assert.equal(validStoryRequest({...derive,cast:[]},'story.derive'),false);
+ assert.equal(validStoryRequest({...derive,references:[{...ref,revision:1,officialRequestId:oid}]},'story.derive'),false);
  await admitWorkspaceMapAssembly({command:{requestType:'story.derive',payload:derive},read:()=>assert.fail('derive pins use canonical PDS')});
 });
 
@@ -123,8 +125,8 @@ test('generation provenance does not gate delivery of an independently saved dir
   storyOwnerId:id,storyDirection:{storyId:oid,revision:3,beatIds:['before']}};
  const base='stories/directions',root=base+'/'+requestId;
  const get=(input,allow=true)=>storyWorkspaceRead({query:new URLSearchParams({projectId:'binari',view:'directions',...input}),authorize:()=>allow,
-  openProject:async()=>({listChildren:async path=>{assert.equal(path,base);return [{name:requestId,kind:'directory'}];},
-   readBytes:async path=>{assert.ok(path.startsWith(root+'/'));return path.endsWith('metadata.json')?Buffer.from(JSON.stringify(result)):image;}})});
+  openProject:async()=>({listChildren:async path=>path===base?[{name:requestId,kind:'directory'}]:[],
+   readBytes:async path=>!path.startsWith(root+'/')?null:path.endsWith('metadata.json')?Buffer.from(JSON.stringify(result)):image})});
  assert.deepEqual((await get({})).json,{directions:[result]});
  assert.deepEqual((await get({direction:requestId})).bytes,image);
  assert.deepEqual((await get({item:requestId})).json,{directions:[]});
@@ -140,7 +142,7 @@ test('Markdown story reads exact verified source bytes and never requires a stru
  const meta=Buffer.from(JSON.stringify({...metadata,markdownSha256:sha}));
  const data=new Map([[storyRoot+'/'+id+'/metadata.json',meta],[storyRoot+'/'+id+'/story.md',source]]);
  const service=()=>storyWorkspaceRead({query:new URLSearchParams({projectId:'binari',item:id}),authorize:()=>true,
-  openProject:async()=>({readBytes:async path=>data.get(path)??null})});
+  openProject:async()=>({listChildren:async()=>[],readBytes:async path=>data.get(path)??null})});
  const output=(await service()).json;
  assert.deepEqual(output.story,{...metadata,markdown});
  assert.equal(output.sha256,createHash('sha256').update(meta).digest('hex'));

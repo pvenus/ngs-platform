@@ -83,6 +83,7 @@ function atomicJson(path,value){
 export function replicaPathResource(path){
  const [part,child]=path.split('/');
  if(/^stories\/(?:request\.official\.[a-f0-9]{64}\/(?:metadata\.json|story\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
+ if(/^stories\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|story\.md)|chapters\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|chapter\.md)|dialogues\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|dialogue\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  if(part==='cinematics'&&child==='assemblies')return 'assembly';
  if(part==='character-plans'&&/^character-plans\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|overview\.md)|plans\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|plan\.md))$/u.test(path))return 'cinematics';

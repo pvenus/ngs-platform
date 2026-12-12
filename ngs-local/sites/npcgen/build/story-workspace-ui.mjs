@@ -324,15 +324,23 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   }
   owner.append(beats);
  }
- function derive(row,chapter=null){
+ function derive(row,chapter=null,reviseChapter=null){
   const label=chapter?'대사':'챕터';
-  const d=dialog(label+' 버전 생성',storyTypes[3]);if(!d)return;
+  const d=dialog(reviseChapter?'챕터 재생성':label+' 버전 생성',storyTypes[3]);if(!d)return;
+  if(reviseChapter)d.send.textContent='재생성 요청 보내기';
   const title=text('',100),intent=text('',4000,true);intent.rows=5;
   title.placeholder=chapter?'예: 명선 오프닝 · 고백 버전':'예: 프롤로그 · 여섯 방울';
   intent.placeholder=chapter?'예: 후반의 고백은 짧게, 침묵을 남겨 주세요.':'예: 마마의 첫 징후부터 손목의 무구를 물려받는 장면까지.';
   d.body.append(el('p','기준: '+row.title+' r'+row.revision+(chapter?' / '+chapter.title+' r'+chapter.revision:''),'meta'),
-   field('버전 이름',title),field('생성 요청 사항',intent));
-  const basis=chapter??row;
+   ...(reviseChapter?[el('p','현재 챕터 원문을 바탕으로 같은 챕터를 수정합니다.','meta')]:[field('버전 이름',title)]),
+   field(reviseChapter?'수정 요청 사항':'생성 요청 사항',intent));
+  if(!chapter){
+   d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:reviseChapter?.title??title.value.trim(),intent:intent.value.trim(),
+    design:{kind:'chapter',story:pin(row),chapter:null},...(reviseChapter?{
+     storyId:reviseChapter.storyId,expectedRevision:reviseChapter.revision,expectedOfficialRequestId:reviseChapter.officialRequestId}:{} )}));
+   (reviseChapter?intent:title).focus();return;
+  }
+  const basis=chapter;
   const existing=(basis.script?.roles??[]).slice(0,16).map(role=>({...role,description:role.description.slice(0,300),
    npcId:basis.cast?.find(r=>r.id===role.id)?.npcId??null}));
   const cast=castEditor(d,existing);
@@ -346,7 +354,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  function storyboard(chapter){
   const d=dialog('연출 이미지 생성',cinematicSourceGenerateType);if(!d)return;
   const title=text('',120),brief=text('',1000,true);
-  const shot=select([['','핵심 장면 선택'],...chapter.script.beats.map((b,i)=>[b.id,(i+1)+'. '+b.direction.split('\n')[0].slice(0,95)])]);
+  const shot=select([['','핵심 장면 선택'],...(chapter.script?.beats??[{id:'chapter-source',direction:'챕터 원문에서 요청한 장면'}]).map((b,i)=>[b.id,(i+1)+'. '+b.direction.split('\n')[0].slice(0,95)])]);
   shot.required=true;
   d.body.append(el('p','기준: '+chapter.title+' r'+chapter.revision+' · 캐스팅 전 연출 보드입니다. NPC 초상은 참조하지 않습니다.','meta'),
    field('이미지 이름',title),field('핵심 장면',shot),field('촬영·연출 요청 사항',brief));
@@ -494,7 +502,8 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }):[el('li',nested.query.trim()?'검색 결과가 없습니다.':'게시된 '+label+'가 없습니다.','meta')]);
    viewer.replaceChildren();
    if(!selected){viewer.append(el('p','목록에서 '+label+'를 선택해 주세요.','meta'));return;}
-   viewer.append(el('h4',selected.title));
+   if(page==='chapter'&&submit)appendCatalogDetailAction(viewer,createCatalogRegenerateButton(doc,'챕터 재생성',()=>derive(row,null,selected),life));
+   if(!selected.markdown)viewer.append(el('h4',selected.title));
    if(page==='direction'){
     const img=el('img');img.alt=selected.title;img.src=q(storyPath,{view:'directions',direction:selected.id});img.style.maxWidth='100%';
     viewer.append(img);return;

@@ -54,7 +54,7 @@ export function validStoryRequest(v,type){
  }
  if(v&&Object.hasOwn(v,'references')){
   const {references,...rest}=v;
-  return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId&&(type!==storyTypes[0]||!x.kind.startsWith('character-')))&&
+  return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId&&(type!==storyTypes[0]||!x.kind.startsWith('character-'))&&rest.design?.kind!=='chapter')&&
    size(v,44*1024)&&validStoryRequest(rest,type);
  }
  if(type===storyTypes[3])return derivedStory(v)&&size(v,44*1024);
@@ -74,11 +74,12 @@ export function validStoryMarkdown(value){
 export function validStoryMarkdownMetadata(r,stored=false){
  const key=stored?'markdownSha256':'markdown';
  return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent',key,
-   ...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[])])&&
+   ...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
    r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&
    actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&
    (!Object.hasOwn(r,'references')||!Object.hasOwn(r,'character')&&validStoredStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&
    (!Object.hasOwn(r,'character')||validCharacterRecord(r.character))&&
+   (!Object.hasOwn(r,'design')||r.design?.kind==='chapter'&&validStoryDesign(r.design)&&r.design.story.id!==r.storyId&&!r.character&&!r.references)&&
    (stored?hash(r[key]):validStoryMarkdown(r[key]));
 }
 export function validStoryRecord(r){
@@ -92,9 +93,13 @@ export function validStoryDesign(v){
  return ex(v,['kind','story','chapter'])&&designPin(v.story)&&
  (v.kind==='chapter'?v.chapter===null:v.kind==='dialogue'&&designPin(v.chapter)&&v.chapter.id!==v.story.id);
 }
-const derivedStory=v=>ex(v,['schemaVersion','projectId','title','intent','design','cast'])&&v.schemaVersion===storySchemas[3]&&
+const derivedStory=v=>v?.design?.kind==='chapter'?
+ ex(v,['schemaVersion','projectId','title','intent','design',...(Object.hasOwn(v,'storyId')?['storyId','expectedRevision','expectedOfficialRequestId']:[])])&&
+ v.schemaVersion===storySchemas[3]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&validStoryDesign(v.design)&&
+ (!Object.hasOwn(v,'storyId')||v.storyId!==v.design.story.id&&designPin({id:v.storyId,revision:v.expectedRevision,officialRequestId:v.expectedOfficialRequestId})&&v.expectedRevision<Number.MAX_SAFE_INTEGER):
+ ex(v,['schemaVersion','projectId','title','intent','design','cast'])&&v.schemaVersion===storySchemas[3]&&
  v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&validStoryDesign(v.design)&&validStoryCast(v.cast)&&
- (v.design.kind==='chapter'||v.cast.length>0)&&new Set(v.cast.map(x=>x.npcId).filter(Boolean)).size===v.cast.filter(x=>x.npcId!==null).length;
+ v.cast.length>0&&new Set(v.cast.map(x=>x.npcId).filter(Boolean)).size===v.cast.filter(x=>x.npcId!==null).length;
 
 export const validStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs.length<=16&&
  new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>ex(r,['id','revision','officialRequestId','kind'])&&

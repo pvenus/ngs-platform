@@ -133,10 +133,11 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   return;
  }
  if(storyTypes.includes(type)){
-  if(type===storyTypes[1]||type===storyTypes[2]){
+  if(type===storyTypes[1]||type===storyTypes[2]||type===storyTypes[3]&&p.storyId){
    query.set('item',p.storyId);
    const {story}=await read(storyPath,query);
    need(story.revision===p.expectedRevision&&story.officialRequestId===p.expectedOfficialRequestId,409,'STORY_REVISION_CONFLICT');
+   if(type===storyTypes[3])need(story.design?.kind==='chapter'&&story.design.story.id===p.design.story.id&&story.title===p.title,409,'STORY_REVISION_CONFLICT');
    if(p.characterReferences){
     need(!story.design,409,'STORY_REVISION_CONFLICT');
     const combined=(story.references??[]).filter(r=>!r.kind.startsWith('character-')).length+p.characterReferences.length;
