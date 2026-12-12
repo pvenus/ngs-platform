@@ -37,7 +37,10 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   await mountCharacterDesign(args());
   check([...get('detail').querySelectorAll('[role=tab]')].map(x=>x.textContent).join('/')==='개요/기획','tabs');
   check(get('detail').querySelector('.concept-markdown').textContent.includes('단단하고 따스하다.')&&!get('detail').querySelector('details'),'markdown view must render directly');
-  const regenButton=get('detail').querySelector('header .category-roster-actions [aria-label="개요 재생성"]');
+  check(!get('detail').querySelector('.npc-detail-heading h3')&&get('items').textContent.includes('명선'),'duplicate character heading still visible or title lost from list');
+  const overviewPanel=get('detail').querySelector('[role=tabpanel]');
+  check(!overviewPanel.textContent.includes('개요 원문 · 리비전')&&overviewPanel.childElementCount===2,'overview should show only its action and Markdown');
+  const regenButton=get('detail').querySelector('[role=tabpanel] .catalog-detail-panel-actions [aria-label="개요 재생성"]');
   check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='개요 재생성','overview regeneration icon');
   regenButton.click();dialog().querySelector('textarea').value='노년의 목소리 설명만 보완';
   click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===1&&!dialog()),'regen');

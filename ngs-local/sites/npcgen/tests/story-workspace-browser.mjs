@@ -67,7 +67,7 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   check(await wait(()=>sent.length===1&&!dialog()),'main story not submitted');
   check(sent[0].payload.references.map(r=>r.id).join(',')===[lineId,other].join(','),'ordered references not preserved');
   check(!detail.querySelector('.npc-detail-heading h3')&&get('items').textContent.includes(row.title),'duplicate story header remains or roster lost its title');
-  const regenButton=detail.querySelector('header .category-roster-actions [aria-label="스토리 재생성"]');
+  const regenButton=detail.querySelector('[role=tabpanel] .catalog-detail-panel-actions [aria-label="스토리 재생성"]');
   check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='스토리 재생성','story regeneration icon');
   regenButton.click();click(dialog(),'재생성 요청 보내기');
   check(await wait(()=>sent.length===2&&!dialog()),'regeneration not submitted');
@@ -147,7 +147,7 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   check(await wait(()=>sent.length===10&&!dialog())&&sent[9].payload.references[0].id===charId,'dialogue did not inherit character documents');
   tab('스토리');
   const mainPanel=detail.querySelector('[role=tabpanel]');
-  check(mainPanel.textContent.includes('굿터의 깃발')&&mainPanel.childElementCount===1&&mainPanel.firstElementChild.classList.contains('concept-markdown'),'story tab must contain only rendered Markdown');
+  check(mainPanel.textContent.includes('굿터의 깃발')&&mainPanel.childElementCount===2&&mainPanel.lastElementChild.classList.contains('concept-markdown'),'story tab must contain only rendered Markdown');
   check(!/마크다운 원문|참조 순서|생성 요청|메인 스토리 원문/.test(mainPanel.textContent),'story tab leaked controls or metadata into reading area');
   characterLatest={...character,markdown:'최신 개요 본문',revision:2,officialRequestId:'request.official.'+'5'.repeat(64)};
   await mount(false,{storyTab:'characters',storyVariant:charId,item:id});

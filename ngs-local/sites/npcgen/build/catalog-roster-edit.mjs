@@ -54,6 +54,11 @@ export function createCatalogLinkIcon(doc,label,href){
  control.href=href;
  return decorateIcon(control,label,'M13 5h6v6m0-6-9 9m1-7H5v12h12v-6');
 }
+export function appendCatalogDetailAction(panel,button){
+ if(!button)return;
+ const actions=el(panel.ownerDocument,'div','category-roster-actions catalog-detail-panel-actions');
+ actions.append(button);panel.append(actions);
+}
 export function appendCategoryRefresh(tools,href,{refresh,signal}={}){
  const control=el(tools.ownerDocument,refresh?'button':'a');
  if(refresh){

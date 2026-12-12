@@ -1135,3 +1135,5 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .map-layout-tabs button{border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:var(--card);color:var(--primary);font:inherit;font-size:.85rem;line-height:1.4;cursor:pointer}
 .map-layout-tabs button[aria-selected=true]{background:var(--primary);border-color:var(--primary);color:var(--card)}
 .map-catalog-detail .map-tab-panel[hidden]{display:none}
+
+.catalog-detail-panel-actions{display:flex;justify-content:flex-end;margin:0 0 .5rem}

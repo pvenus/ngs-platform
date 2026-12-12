@@ -1,5 +1,5 @@
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
-import {createCatalogRegenerateButton,mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {appendCatalogDetailAction,createCatalogRegenerateButton,mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {validStoryRequest,validStoryRecord,storyTypes,storySchemas,storyPath} from './story-contract.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -64,10 +64,10 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   draw();const row=rows.find(x=>x.storyId===current);
   if(!row){surface.replaceChildren(el('h3','캐릭터 설계'),el('p','스토리에 사용할 인물의 개요와 세부 기획을 작성합니다. NPC 리소스는 생성하지 않습니다.','meta'));return;}
   const headingAction=submit&&tab==='overview'?createCatalogRegenerateButton(doc,'개요 재생성',()=>open('regenerate',row),life):null;
-  const panel=mountCatalogDetailTabs(surface,{headingAction,title:row.title,pages,active:tab,href:k=>url(row.storyId,k),idPrefix:'character-design',label:'캐릭터 설계 상세',signal:life});
+  const panel=mountCatalogDetailTabs(surface,{pages,active:tab,href:k=>url(row.storyId,k),idPrefix:'character-design',label:'캐릭터 설계 상세',signal:life});
   for(const a of surface.querySelectorAll('[role=tab]'))follow(a,()=>select(row.storyId,a.id.endsWith('-plan')?'plan':'overview'));
   if(tab==='overview'){
-   panel.append(el('p','개요 원문 · 리비전 '+row.revision,'meta'));
+   appendCatalogDetailAction(panel,headingAction);
    document(row,panel);return;
   }
   const children=plans.filter(x=>x.character.base.id===row.storyId);
