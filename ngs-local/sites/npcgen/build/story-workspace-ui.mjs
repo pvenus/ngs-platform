@@ -1,6 +1,7 @@
+import {backgroundLayerFamily} from './background-layer-workspace-ui.mjs';
 import {baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {splitSpec,isBackgroundLayerMainRow} from './background-layer-request-contract.mjs';
-import {readPropDocumentCatalog} from './prop-document-ui.mjs';
+import {splitSpec,isBackgroundLayerMainRow,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
+import {readPropDocumentCatalog,readPropDesignCatalog} from './prop-document-ui.mjs';
 import {characterDocumentMarkdown} from './character-design-ui.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
 import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,storyNpcId,storyBackgroundId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
@@ -9,7 +10,7 @@ import {sha256Hex} from './browser-sha256.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {appendCatalogDetailAction,createCatalogLinkIcon,createCatalogRegenerateButton,mountCatalogRosterLayout,mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogReferenceRoster,mountCatalogReferencePicker,searchCatalogRoster} from './catalog-roster-edit.mjs';
-import {cinematicSourceGenerateType,cinematicSourceGenerateSchema,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
+import {cinematicSourceGenerateType,cinematicSourceGenerateSchema,validCinematicSourceGenerate,validCinematicImagePin,cinematicReferenceImageLimit} from './cinematic-sequence-contract.mjs';
 import {readAudioCatalogRows} from './local-audio-workspace.mjs';
 
 export function storyUpdatePayload(row,script,bindings){
@@ -168,6 +169,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const dialog=el('dialog',undefined,'actor-frame-picker actor-editor story-editor'),form=el('form'),body=el('div'),status=el('p',undefined,'meta');
   dialog.setAttribute('aria-label',title);status.setAttribute('role','status');
   const send=btn(requestType===storyTypes[2]?'재생성 요청 보내기':requestType===storyTypes[1]?'수정 요청 보내기':'생성 요청 보내기','submit'),cancel=btn('닫기');
+  const dialogLife=new AbortController();
   let pending=false,closed=false,commandKey,commandBody,make;
   const returnFocus=doc.activeElement;
   const close=()=>{
@@ -194,7 +196,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    finally{pending=false;send.disabled=cancel.disabled=false;}
   });
   form.append(el('h3',title),body,status,send,cancel);dialog.append(form);doc.body.append(dialog);dialog.showModal();
-  return {body,status,send,submitWith:fn=>{make=fn;}};
+  return {body,status,send,signal:dialogLife.signal,submitWith:fn=>{make=fn;}};
  }
  function create(){
   const d=dialog('스토리 생성 요청',storyTypes[0]);if(!d)return;
@@ -356,17 +358,149 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    design:{kind:chapter?'dialogue':'chapter',story:pin(row),chapter:chapter?pin(chapter):null}}));
   title.focus();
  }
- function storyboard(chapter){
+ function storyboard(chapters,preferred){
   const d=dialog('연출 이미지 생성',cinematicSourceGenerateType);if(!d)return;
   const title=text('',120),brief=text('',1000,true);
-  const shot=select([['','핵심 장면 선택'],...(chapter.script?.beats??[{id:'chapter-source',direction:'챕터 원문에서 요청한 장면'}]).map((b,i)=>[b.id,(i+1)+'. '+b.direction.split('\n')[0].slice(0,95)])]);
-  shot.required=true;
-  d.body.append(el('p','기준: '+chapter.title+' r'+chapter.revision+' · 캐스팅 전 연출 보드입니다. NPC 초상은 참조하지 않습니다.','meta'),
-   field('이미지 이름',title),field('핵심 장면',shot),field('촬영·연출 요청 사항',brief));
-  brief.placeholder='예: 뒤에서 본 두 사람의 거리와 문턱을 강조. 왼쪽은 비워 두기.';
-  d.submitWith(()=>({schemaVersion:cinematicSourceGenerateSchema,projectId,title:title.value.trim(),prompt:brief.value.trim(),
-   references:{backgroundSha256:null,characters:[],story:{storyId:chapter.storyId,revision:chapter.revision,beatIds:[shot.value]}}}));
+  const chapterChoices=chapters.map(x=>[x.storyId,x.title+' · r'+x.revision]);
+  const chapter=select([['','챕터 선택'],...chapterChoices],preferred?.storyId??(chapters.length===1?chapters[0].storyId:''));
+  chapter.required=true;
+  const shot=select([['','핵심 장면 선택']]);shot.required=true;
+  const selectedChapter=()=>chapters.find(x=>x.storyId===chapter.value);
+  const refreshShot=()=>{
+   const beats=selectedChapter()?.script?.beats??(selectedChapter()?[{id:'chapter-source',direction:'챕터 원문에서 요청한 장면'}]:[]);
+   shot.replaceChildren(option('핵심 장면 선택',''),...beats.map((b,i)=>option((i+1)+'. '+b.direction.split('\n')[0].slice(0,95),b.id)));
+   if(beats.length===1)shot.value=beats[0].id;
+  };
+  chapter.addEventListener('change',refreshShot,{signal:d.signal});refreshShot();
+  brief.placeholder='예: [이미지 1]의 창가 구도를 유지하고, [이미지 2] 프랍은 화면 오른쪽에 배치.';
+  d.body.append(field('이미지 이름',title),field('참조 챕터',chapter),field('핵심 장면',shot));
+  const references=directionImages(d,brief);
+  d.body.append(field('연출 이미지 요청 사항',brief));
+  d.submitWith(()=>{
+   const c=selectedChapter(),images=references();
+   const prompt=brief.value.trim().replace(/[\r\n]+/gu,' ');
+   const uses=[...prompt.matchAll(/\[이미지\s*(\d+)\]/gu)].map(m=>Number(m[1]));
+   if(!c||!shot.value||uses.some(n=>n<1||n>images.length)||prompt.includes('[삭제된 이미지]'))return null;
+   return {schemaVersion:cinematicSourceGenerateSchema,projectId,title:title.value.trim(),prompt,
+    references:{backgroundSha256:null,characters:[],story:{storyId:c.storyId,revision:c.revision,beatIds:[shot.value]},...(images.length?{images}:{})}};
+  });
   title.focus();
+ }
+ function directionImages(d,brief){
+  const life=d.signal,chosen=[];
+  const section=el('section',undefined,'story-direction-image-references'),groups=el('div',undefined,'story-direction-image-groups');
+  section.append(el('h4','참조 이미지'),el('p','고른 순서대로 번호가 붙어요. 번호 버튼을 누르면 요청 사항에 [이미지 1]처럼 넣을 수 있습니다.','meta'));
+  const selected=el('ol'),notice=el('p',undefined,'meta');notice.setAttribute('role','status');
+  const chooseAsset=entry=>{
+   const digest=entry.pin.assetSha256??entry.pin.sha256;
+   if(chosen.some(x=>(x.pin.assetSha256??x.pin.sha256)===digest))return;
+   if(chosen.length>=cinematicReferenceImageLimit){notice.textContent='한 요청에 최대 '+cinematicReferenceImageLimit+'장의 참조 이미지를 사용할 수 있습니다.';return;}
+   chosen.push(entry);notice.textContent='';paint();
+  };
+  function paint(){
+   selected.replaceChildren(...chosen.map((entry,i)=>{
+    const li=el('li'),tag='[이미지 '+(i+1)+']',insert=btn(tag),remove=btn('제거');
+    insert.setAttribute('aria-label',tag+' 프롬프트에 넣기');
+    insert.onclick=()=>{brief.setRangeText(tag,brief.selectionStart,brief.selectionEnd,'end');brief.focus();};
+    remove.setAttribute('aria-label',tag+' 제거');
+    remove.onclick=()=>{
+     chosen.splice(i,1);
+     brief.value=brief.value.replace(/\[이미지\s*(\d+)\]/gu,(token,n)=>Number(n)===i+1?'[삭제된 이미지]':Number(n)>i+1?'[이미지 '+(Number(n)-1)+']':token);
+     notice.textContent=brief.value.includes('[삭제된 이미지]')?'요청 사항에서 삭제된 이미지 지시를 지우거나 바꿔 주세요.':'';
+     paint();
+    };
+    li.append(insert,el('span',' '+entry.title+' '),remove);return li;
+   }));
+   if(!chosen.length)selected.append(el('li','선택된 이미지 없음','meta'));
+  }
+  function group(parentLabel,itemLabel){
+   const box=el('fieldset'),parent=select([['','불러오는 중']]),stage=el('div'),status=el('p',undefined,'meta');
+   parent.disabled=true;box.append(el('legend',parentLabel),field(parentLabel,parent),stage,status);groups.append(box);
+   let serial=0;
+   const fill=(rows,id,title,load)=>{
+    parent.disabled=!rows.length;
+    parent.replaceChildren(option(rows.length?'선택':'선택 가능한 항목이 없습니다.',''),...rows.map(x=>option(title(x),id(x))));
+    parent.addEventListener('change',async()=>{
+     const n=++serial;stage.replaceChildren();status.textContent='';
+     const row=rows.find(x=>id(x)===parent.value);if(!row)return;
+     status.textContent='이미지를 불러오는 중입니다.';
+     try{
+      const result=await load(row);if(life.aborted||n!==serial)return;status.textContent='';
+      if(Array.isArray(result)){showItems(result,stage,itemLabel);return;}
+      const version=select([['','선택'],...result.versions.map(x=>[x.id,x.title])]),assets=el('div');
+      stage.append(field(result.label,version),assets);
+      version.addEventListener('change',()=>{
+       const v=result.versions.find(x=>x.id===version.value);
+       if(v)showItems(v.images,assets,itemLabel,true);else assets.replaceChildren();
+      },{signal:life});
+      if(result.versions.length===1){version.value=result.versions[0].id;showItems(result.versions[0].images,assets,itemLabel,true);}
+     }catch{if(!life.aborted&&n===serial)status.textContent='참조 이미지 목록을 읽지 못했습니다.';}
+    },{signal:life});
+   };
+   return {fill,fail:()=>{parent.replaceChildren(option('목록을 읽지 못했습니다.',''));}};
+  }
+  function showItems(entries,host,label,all=false){
+   const valid=entries.filter(x=>validCinematicImagePin(x.pin));
+   host.replaceChildren();
+   if(!valid.length){host.append(el('p','게시된 '+label+'가 없습니다.','meta'));return;}
+   const list=el('ul',undefined,'story-direction-image-options');
+   for(const x of valid){
+    const li=el('li'),button=btn(x.title+' 추가');
+    button.setAttribute('aria-label',x.title+' 추가');
+    button.onclick=()=>chooseAsset(x);
+    if(x.preview){
+     const thumb=el('img');thumb.src=x.preview;thumb.alt='';thumb.loading='lazy';thumb.width=56;thumb.height=42;
+     thumb.addEventListener('error',()=>thumb.remove(),{once:true,signal:life});button.prepend(thumb);
+    }
+    li.append(button);list.append(li);
+   }
+   if(all&&valid.length>1){
+    const addAll=btn('3단 레이어 전체 추가');addAll.onclick=()=>valid.forEach(chooseAsset);host.append(addAll);
+   }
+   host.append(list);
+  }
+  const background=group('배경 선택','레이어 이미지'),prop=group('프랍 선택','변형 이미지'),npc=group('캐릭터 이미지 선택','기준 포트레이트');
+  const loadProp=id=>request(q('/api/prop-workspace',{propId:id}),{signal:life}).then(x=>x.prop);
+  const urlQuery=(value,path)=>{try{const u=new URL(value,doc.baseURI);return u.pathname===path&&u.origin===new URL(doc.baseURI).origin?u.searchParams:null;}catch{return null;}};
+  const propImage=(meta,media,title)=>{
+   const params=urlQuery(media?.url,'/api/prop-workspace');
+   if(!params||params.get('propId')!==meta.propId||media?.mediaType!=='image/png')return null;
+   return {title,preview:media.url,pin:{kind:'prop',propId:meta.propId,revision:meta.source.revision,sha256:meta.source.sha256,assetSha256:params.get('asset')}};
+  };
+  void request(q('/api/background-layers'),{signal:life}).then(({sets})=>{
+   if(life.aborted)return;
+   background.fill(backgroundLayerMainRows(sets),x=>x.id,x=>x.title,async root=>({label:'3단 레이어 선택',
+    versions:backgroundLayerFamily(sets,root,'base').rows.filter(x=>baseDepthAssets(x)).map(set=>({id:set.id,title:set.title,
+     images:baseDepthAssets(set).map((asset,i)=>({title:set.title+' · '+(asset.id==='far'?'원경':asset.id==='whole-ground'?'통바닥':asset.id==='whole-props'?'전체 프랍':i===1?'중경':'근경'),
+      preview:q('/api/background-layers',{assetSha256:asset.sha256}),pin:{kind:'background-layer',bundleId:set.id,revision:set.revision,officialRequestId:set.officialRequestId,sha256:asset.sha256}}))}))}));
+  }).catch(()=>{if(!life.aborted)background.fail();});
+  void readPropDesignCatalog(request,projectId,life).then(rows=>{
+   if(life.aborted)return;
+   prop.fill(rows.filter(x=>!x.sourceProp),x=>x.propId,x=>x.title,async root=>{
+    const family=[root,...rows.filter(x=>x.sourceProp?.propId===root.propId)];
+    const result=await Promise.allSettled(family.map(x=>loadProp(x.propId)));
+    return result.flatMap((item,i)=>{
+     const x=item.value;if(!x?.source||x.propId!==family[i].propId)return [];
+     if(i>0)return [propImage(x,x.media?.detail,x.title)].filter(Boolean);
+     return [propImage(x,x.renderOriginal??x.media?.detail,x.title+' · 원본'),
+      x.renderOriginal?propImage(x,x.media?.detail,x.title+' · 1024 후처리본'):null].filter(Boolean);
+    });
+   });
+  }).catch(()=>{if(!life.aborted)prop.fail();});
+  void request(q('/api/npc-workspace'),{signal:life}).then(({npcs})=>{
+   if(life.aborted)return;
+   npc.fill(npcs.filter(x=>!['deleted','archived'].includes(x.status)),x=>x.id,x=>x.name??x.id,async root=>{
+    const res=await request(q('/api/npc-workspace',{npcId:root.id}),{signal:life});
+    return (res.portraits??[]).filter(x=>x.referenceType==='portrait'&&(!x.direction||x.direction==='center')&&
+     /^(?:portrait\/(?:representative|idle|combat)\/portrait|named-portrait\/[A-Za-z0-9_-]+)$/u.test(x.id??'')).map(x=>{
+     const meta=urlQuery(x.url,'/api/npc-workspace');
+     return meta?.get('npcId')===root.id?{preview:x.url,title:(root.name??root.id)+' · '+(x.label??x.posePreset),
+      pin:{kind:'portrait',npcId:root.id,posePreset:x.posePreset,sha256:meta.get('sha256')}}:null;
+    }).filter(Boolean);
+   });
+  }).catch(()=>{if(!life.aborted)npc.fail();});
+  section.append(groups,selected,notice);d.body.append(section);paint();
+  return ()=>chosen.map(x=>x.pin);
  }
  function characterView(panel,row,life){
   const refs=characterRefs(row),otherCount=(row.references?.length??0)-refs.length,limit=16-otherCount;
@@ -523,7 +657,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   }
   if(page==='characters'){characterView(panel,row,life);return;}
   if(page==='props'||page==='backgrounds'){void resourceView(panel,row,life,page);return;}
-  if(page!=='chapter'){
+  if(page==='dialogue'){
    const names=chapters.map(x=>[x.storyId,x.title+' · r'+x.revision]);
    const chooser=select([['','챕터 선택'],...names],chapter?.storyId??'');
    chooser.addEventListener('change',()=>pick(row.storyId,page,chooser.value),{signal:life});
@@ -531,21 +665,21 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    if(!chapter)panel.append(el('p','새 '+(page==='dialogue'?'대사':'연출 이미지')+'를 생성할 때만 챕터를 선택해 주세요.','meta'));
   }
   const label={chapter:'챕터',dialogue:'대사',direction:'연출 이미지'}[page];
-  const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{title:label+' 목록',kind:'story-'+page});
-  const create=submit&&(page==='chapter'||chapter)?()=>{
-   const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(chapter):derive(row,page==='dialogue'?chapter:null),{signal:life});return b;
+  const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{...(page==='direction'?{}:{title:label+' 목록'}),kind:'story-'+page});
+  const create=submit&&(page==='chapter'||chapter||page==='direction'&&chapters.length)?()=>{
+   const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(chapters,chapter):derive(row,page==='dialogue'?chapter:null),{signal:life});return b;
   }:undefined;
   let choices=page==='chapter'?chapters:page==='dialogue'?variants.filter(x=>x.design.kind==='dialogue'&&x.design.story.id===row.storyId):
    directions.filter(x=>x.storyOwnerId===row.storyId).map(x=>({...x,id:x.officialRequestId}));
-  const nested=mountCatalogRosterLayout({items,tools,signal:life,create,createLabel:label+' 버전 생성',
-   searchLabel:label+' 검색',searchKey:'ngs:story-design:'+row.storyId+':'+page+':'+(chapter?.storyId??''),refresh:load,onChange:drawChoices,deleteItem:page!=='direction'&&deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true});
+  const nested=mountCatalogRosterLayout({items,tools,signal:life,create,paged:page!=='direction',createLabel:label+' 버전 생성',
+   searchLabel:label+' 검색',searchKey:'ngs:story-design:'+row.storyId+':'+page+(page==='dialogue'?':'+(chapter?.storyId??''):''),refresh:load,onChange:drawChoices,deleteItem:page!=='direction'&&deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true});
   function drawChoices(){
    const selectedId=page==='chapter'?chapterPick:variantPick;
    const selected=choices.find(x=>x.id===selectedId||x.storyId===selectedId);
    const matches=searchCatalogRoster(choices.map(x=>({...x,id:x.storyId??x.id})),nested.query,['title','intent']);
    const subset=nested.page(matches,selectedId);
    nested.replace(subset.length?subset.map(x=>{
-    const nextChapter=page==='chapter'?x.id:chapterPick,nextVariant=page==='chapter'?'':x.id;
+    const nextChapter=page==='chapter'?x.id:page==='direction'?'':chapterPick,nextVariant=page==='chapter'?'':x.id;
     const link=nested.row({id:x.id,title:x.title,expected:x.revision?pin(x):undefined,subtitle:x.revision?'리비전 '+x.revision:undefined,
      href:address(row.storyId,page,nextChapter,nextVariant),current:x.id===selectedId});
     linkTo(link.link,()=>pick(row.storyId,page,nextChapter,nextVariant),life);

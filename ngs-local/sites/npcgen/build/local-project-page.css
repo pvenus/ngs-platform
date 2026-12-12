@@ -1143,3 +1143,10 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .map-catalog-detail .map-tab-panel[hidden]{display:none}
 
 .catalog-detail-panel-actions{display:flex;justify-content:flex-end;margin:0 0 .5rem}
+
+.story-direction-image-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.55rem}
+.story-direction-image-groups fieldset{min-width:0;margin:0;padding:.55rem;border:1px solid var(--npc-line,#49434c);border-radius:.4rem}
+.story-direction-image-options{padding:0;margin:.4rem 0;list-style:none;display:grid;gap:.3rem;max-height:15rem;overflow:auto}
+.story-direction-image-options button{display:flex;align-items:center;gap:.5rem;text-align:left;width:100%}
+.story-direction-image-options button img{flex:none;object-fit:contain}
+.story-direction-image-references ol li{margin:.25rem 0;overflow-wrap:anywhere}
