@@ -27,7 +27,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  const docs={characters:[{...charIdentity,markdown:'## 말투\\n단단하고 따스하다.'}],plans:[plan(p1,'1안 · 단단하게'),plan(p2,'2안 · 끊어 읽기')]};
  let h=new AbortController(),sent=[],deleted=[];
  const args=()=>({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:h.signal,
-  request:async path=>path.includes('view=characters')?docs:path.includes('npc-workspace')?{npcs:[{id:'npc.myeongseon',name:'명선',representativePortraitSha256:'a'.repeat(64)},{id:'npc.stage2',name:'2단계 명선'}]}:{stories:[]},
+  request:async path=>path.includes('view=characters')?docs:path.includes('npc-workspace')?{npcs:[{id:'npc.myeongseon',name:'명선',representativePortraitSha256:'a'.repeat(64)},{id:'npc.stage2',name:'2단계 명선',representativePortraitSha256:'b'.repeat(64)}]}:{stories:[]},
   navigate:({item})=>'#'+item,submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
  const dialog=()=>document.querySelector('dialog[open]');
  const will=async f=>{for(let i=0;i<60;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
@@ -90,7 +90,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   h.abort();h=new AbortController();
   await mountCharacterDesign({...args(),characterTab:'image'});
   check(get('detail').textContent.includes('연결된 NPC가 없습니다.'),'legacy source NPC became an image link');
-  click(get('detail'),'NPC 연결');
+  get('detail').querySelector('[aria-label="NPC 설계 연결 추가"]').click();
   check(await will(()=>dialog().querySelectorAll('input[type=checkbox]').length===2),'NPC selection is not multiple');
   for(const pick of dialog().querySelectorAll('input[type=checkbox]'))pick.click();
   set(dialog().querySelector('select'),'npc.stage2');
@@ -104,6 +104,24 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   check(get('detail').querySelectorAll('img').length===1&&get('detail').querySelector('img').src.includes('portrait%2Frepresentative%2Fportrait'),'more than one or wrong portrait');
   const action=get('detail').querySelector('[role=tabpanel] .catalog-detail-panel-actions a[aria-label="NPC 설계 열기"]');
   check(action?.href.includes('catalogArea=npcs')&&action.href.includes('item=npc.myeongseon'),'NPC detail icon route missing');
+  const imageList=get('detail').querySelector('[data-catalog-media="character-images"] .cinematic-animation-list');
+  check(imageList.textContent.includes('명선')&&imageList.textContent.includes('2단계 명선')&&imageList.textContent.includes('대표'),'all linked NPCs and representative badge must appear in the list');
+  const other=[...imageList.querySelectorAll('ul a')].find(a=>a.textContent==='2단계 명선');
+  check(new URL(other.href).searchParams.get('characterImage')==='npc.stage2','individual image links need a reproducible selection');
+  other.click();
+  check(await will(()=>get('detail').querySelector('img')?.alt==='2단계 명선 대표 포트레이트'),'click must show the selected NPC portrait in the detail pane');
+  check(get('detail').querySelector('[aria-label="NPC 설계 열기"]').href.includes('item=npc.stage2'),'selected NPC detail link did not change');
+  click(get('detail'),'대표로 지정');
+  check(await will(()=>sent.length===7)&&sent[6].payload.imageNpcIds.join(',')==='npc.stage2,npc.myeongseon','representative change should keep every linked NPC');
+  const images=get('detail').querySelector('[data-catalog-media="character-images"]');
+  images.querySelector('.catalog-roster-edit-trigger').click();
+  images.querySelectorAll('.catalog-roster-checkbox').forEach(box=>box.click());
+  click(images,'선택 연결 해제 (2)');
+  check(dialog()?.textContent.includes('포트레이트는 삭제되지 않습니다.'),'confirmation must say what is preserved');
+  click(dialog(),'연결 해제 요청');
+  check(await will(()=>sent.length===8&&!dialog())&&sent[7].payload.action==='link-npc'&&!sent[7].payload.imageNpcIds.length,'must unlink both in one metadata request');
+  check(docs.characters[0].character.imageNpcIds.length===2,'client must not mutate canonical data before publication');
+
   h.abort();h=new AbortController();
   await mountCharacterDesign({...args(),characterTab:'plan',deletePlan:async row=>deleted.push(characterPlanFolderDeletePayload(row))});
   const tab=get('detail').querySelector('[role=tabpanel]');

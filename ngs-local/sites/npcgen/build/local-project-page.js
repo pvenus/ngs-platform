@@ -916,7 +916,7 @@ async function loadWorkspace(search){
   if(tab==='character-design'){
    const {mountCharacterDesign}=await import('./character-design-ui.mjs');
    if(!signal.aborted)await mountCharacterDesign({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,
-    characterTab:search.get('characterTab'),characterPlan:search.get('characterPlan'),
+    characterTab:search.get('characterTab'),characterPlan:search.get('characterPlan'),characterImage:search.get('characterImage'),
     deletePlan:submit&&session.characterPlanDeleteEnabled===true?row=>submitFolderDelete(submit,characterPlanFolderDeletePayload(row)):undefined});
    if(!signal.aborted)note('');
    return;
