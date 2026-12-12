@@ -59,9 +59,13 @@ test('background tabs share the left roster and submit only their own formal wor
   await mount('image');
   ok(all('#detail fieldset input').length===3,'expected three toggles');
   ok($('#detail canvas')&&$('#detail figure img')&&!!($('#detail canvas').compareDocumentPosition($('#detail figure'))&Node.DOCUMENT_POSITION_FOLLOWING),'original should follow the composite');
-  ok(!all('#detail button').length,'old request or switch buttons still shown');
+  const quick=all('#detail button');
+  ok(quick.length===1&&quick[0].textContent==='3단 레이어 변형','missing direct variation action');
+  quick[0].click();
+  ok($('dialog[open] select')?.value===rows[1].id,'quick variation does not use the selected set');
+  $('dialog[open]').close();
   await mount('image',undefined,true,true);
-  const add=$('#tools button[aria-label="배경 레이어 생성"]');
+  const add=$('#tools button[aria-label="새 장면 배경 생성"]');
   ok(add&&!add.disabled,'catalog failure blocked unreferenced Space creation');
   add.click();
   const createForm=$('dialog[open] form'),inputs=all('label:not([hidden]) textarea',createForm);
@@ -80,7 +84,7 @@ test('background tabs share the left roster and submit only their own formal wor
   ok($('#detail header h3').textContent==='폐가 1','existing detail should update in place');
   await mount('image',rows[0].id);
   ok($('#detail header h3').textContent==='폐가 1'&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
-  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-middle-three']]){
+  for(const [panel,caption,group] of [['base','3단 레이어 변형','regenerate-three'],['detail','상세 레이어 분리 생성','detail-middle-three']]){
    await mount(panel);
    const split=$('#detail .cinematic-animation-split'),left=split?.querySelector('.cinematic-animation-list'),right=split?.querySelector('.cinematic-animation-preview');
    ok(left&&right&&split.children[0]===left&&split.children[1]===right,'not the animation tab split');
@@ -146,13 +150,17 @@ test('background tabs share the left roster and submit only their own formal wor
    officialRequestId:'request.official.'+sha(5),depthGroup:'regenerate-three',
    reference:{bundleId:whole.id,officialRequestId:whole.officialRequestId,sha256:assets[0].sha256}};
   rows.push(whole,wholeVariant);
-  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-prop-sheet']]){
+  for(const [panel,caption,group] of [['base','3단 레이어 변형','regenerate-three'],['detail','상세 레이어 분리 생성','detail-prop-sheet']]){
    await mount(panel,panel==='base'?whole.id:wholeVariant.id);
    const button=$('#detail .cinematic-animation-list button[aria-label="'+caption+'"]');ok(button,'whole-ground action missing');
    button.click();
    const ref=$('dialog[open] select'),send=$('dialog[open] button[type=submit]');
    ok(ref.value===(panel==='base'?whole.id:wholeVariant.id),'wrong default source');
    ok(ref.options.length===3&&[...ref.options].some(o=>o.value===wholeVariant.id),'selector does not match 3-step family');
+   if(panel==='base'){
+    ok($('dialog[open]').textContent.includes('통바닥 요청 사항')&&$('dialog[open]').textContent.includes('전체 프랍 요청 사항'),'plate-specific labels missing');
+    ok(!$('dialog[open]').textContent.includes('중경 요청 사항'),'old depth labels leaked into current plate form');
+   }
    ref.value=wholeVariant.id;ref.dispatchEvent(new Event('change',{bubbles:true}));send.click();await sleep();await sleep();
    const result=sent.at(-1)?.payload;
    ok(result?.depthGroup===group&&result.reference.bundleId===wholeVariant.id,'did not submit chosen whole-ground variation');
