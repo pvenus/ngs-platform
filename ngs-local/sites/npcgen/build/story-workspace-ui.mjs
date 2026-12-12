@@ -13,6 +13,11 @@ export function storyUpdatePayload(row,script,bindings){
   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,script,bindings};
 }
 
+export function storyCharacterRefsPayload(row,characterReferences){
+ return {schemaVersion:storySchemas[1],projectId:row.projectId,storyId:row.storyId,
+  expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,characterReferences};
+}
+
 export async function mountStoryWorkspace({items,detail,tools,projectId,request,submit,navigate,item,signal,assembly=false,storyTab,storyChapter,storyVariant,deleteStory,contained=false}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -54,7 +59,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const standalone=assembly?[]:variants.filter(r=>r.design.kind==='dialogue'&&!rows.some(x=>x.storyId===r.design.story.id));
   const orphanDirections=assembly?[]:directions.filter(r=>!rows.some(x=>x.storyId===r.storyOwnerId));
   const standaloneDirections=orphanDirections.map(r=>({...r,independentDirection:true,storyId:r.officialRequestId}));
-  const sliced=layout.page(searchCatalogRoster([...rows,...standalone,...standaloneDirections].map(r=>({...r,id:r.storyId})),layout.query,['title']),current);
+  const sliced=layout.page(searchCatalogRoster([...(assembly?rows.filter(x=>x.script):rows),...standalone,...standaloneDirections].map(r=>({...r,id:r.storyId})),layout.query,['title']),current);
   layout.replace(sliced.length?sliced.map(r=>{
    const row=layout.row({id:r.id,expected:r.independentDirection?undefined:pin(r),title:r.title,subtitle:r.independentDirection?'독립 연출 이미지':(r.design?.kind==='dialogue'?'독립 대사 · ':'')+'리비전 '+r.revision,href:navigate({item:r.id}),current:r.id===current});
    row.link.addEventListener('click',event=>{
@@ -67,7 +72,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  function show(){
   viewLife?.abort();viewLife=new AbortController();
   const life=AbortSignal.any([signal,viewLife.signal]);
-  const row=rows.find(r=>r.storyId===current);
+  const row=rows.find(r=>r.storyId===current&&(!assembly||r.script));
   draw();
   const standalone=!row&&!assembly&&variants.find(r=>r.storyId===current&&r.design.kind==='dialogue');
   if(standalone){
@@ -142,9 +147,9 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }catch{directions=[];}
   }
   if(signal.aborted)return;
-  if(!rows.some(r=>r.storyId===current)&&
+  if(!rows.some(r=>r.storyId===current&&(!assembly||r.script))&&
      (assembly||!variants.some(r=>r.storyId===current&&r.design.kind==='dialogue')&&!directions.some(r=>r.officialRequestId===current)))
-   current=rows[0]?.storyId??(!assembly?(variants.find(r=>r.design.kind==='dialogue')?.storyId??directions[0]?.officialRequestId):null)??null;
+   current=rows.find(r=>!assembly||r.script)?.storyId??(!assembly?(variants.find(r=>r.design.kind==='dialogue')?.storyId??directions[0]?.officialRequestId):null)??null;
   show();
  }
  function dialog(title,requestType){
@@ -295,6 +300,11 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }
    owner.append(el('h4','참조 순서'),list);
   }
+  if(typeof row.markdown==='string'){
+   owner.append(conceptMarkdown(row.markdown));
+   const original=el('details');original.append(el('summary','마크다운 원문'),el('pre',row.markdown,'story-copy'));
+   owner.append(original);return;
+  }
   if(!row.design&&!showDialogue){
    const sections=['# '+row.title];
    if(row.script.roles.length)sections.push('## 등장인물\n'+row.script.roles.map(role=>'- '+role.label+': '+role.description.replace(/\n+/gu,' ')).join('\n'));
@@ -332,7 +342,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   d.body.append(el('p','기준: '+row.title+' r'+row.revision+(chapter?' / '+chapter.title+' r'+chapter.revision:''),'meta'),
    field('버전 이름',title),field('생성 요청 사항',intent));
   const basis=chapter??row;
-  const existing=basis.script.roles.slice(0,16).map(role=>({...role,description:role.description.slice(0,300),
+  const existing=(basis.script?.roles??[]).slice(0,16).map(role=>({...role,description:role.description.slice(0,300),
    npcId:basis.cast?.find(r=>r.id===role.id)?.npcId??null}));
   const cast=castEditor(d,existing);
   const inherited=new Map(characterRefs(row).map(ref=>[ref.id,ref]));
@@ -371,7 +381,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     const choose=referenceEditor({...d,addOnly:true,limit},refs,row.storyId);
     d.submitWith(()=>{
      const {references}=choose();if(!references)return null;
-     return {...storyUpdatePayload(row,row.script,row.bindings),characterReferences:references};
+     return storyCharacterRefsPayload(row,references);
     });
    },{signal:life});
    return add;
@@ -428,7 +438,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    cancel.addEventListener('click',()=>{form.remove();edit.hidden=false;edit.focus();},{signal:life});
    form.addEventListener('submit',async event=>{
     event.preventDefault();if(save.disabled)return;
-    const payload={...storyUpdatePayload(row,row.script,row.bindings),characterReferences:draft};
+    const payload=storyCharacterRefsPayload(row,draft);
     if(!validStoryRequest(payload,storyTypes[1])){notice.textContent='참조를 확인해 주세요.';return;}
     const fingerprint=JSON.stringify(payload);
     if(lastBody!==fingerprint){lastBody=fingerprint;key=browserRequestId();}

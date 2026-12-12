@@ -122,7 +122,7 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   check(await wait(()=>sent.length===8&&!dialog()),'character reference save missing');
   const patch=sent[7];
   check(patch.requestType==='story.update'&&patch.payload.characterReferences.length===1&&Object.entries(characterPin).every(([k,v])=>patch.payload.characterReferences[0][k]===v),'exact character reference missing');
-  check(JSON.stringify(patch.payload.script)===JSON.stringify(script)&&patch.payload.expectedRevision===1,'reference edit changed original');
+  check(!Object.hasOwn(patch.payload,'script')&&!Object.hasOwn(patch.payload,'bindings')&&patch.payload.expectedRevision===1,'reference edit changed original');
   row.references=[continuityPin,characterPin];
   await mount(false);tab('등장인물');
   const refRow=[...detail.querySelectorAll('[data-catalog-media="story-characters"] ul a')].find(a=>a.textContent.includes('명선'));

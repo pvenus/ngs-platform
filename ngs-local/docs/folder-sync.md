@@ -51,3 +51,9 @@ retiring the old root files. Do not retire an existing root copy if any
 deployed reader still depends on it. No other content folder needs to move.
 
 Legacy `info/` and root header files remain readable during a staged change. A negotiated Viewer receives the canonical scope; older viewers only receive projected aliases.
+
+### 메인 스토리 원문
+
+메인 스토리의 기준 파일은 `stories/<스토리 ID>/story.md` 한 개다. 같은 폴더의 `metadata.json`은 제목, 요청 사항, 리비전, 공식 요청 ID, 명시적으로 연결한 참조, 원문 무결성 해시만 가진다. 본문, 배역 또는 대본 데이터는 복제하지 않는다. 목록과 상세는 원문 해시를 검사하고 내용이 맞지 않으면 노출하지 않는다.
+
+기존의 조립용 대본 문서는 마크다운 기획 문서로 바꾸지 않는다. 순수 메인 스토리 원본은 쓰기 없는 Filex 이관 사전 검증 후에, 원문이 화면에 보이던 내용과 동일하고 참조 및 리비전이 보존되는 경우에만 이관한다. 마크다운 생성·재생성의 공식 요청은 서비스, 문서 워커 및 Local 요청 릴레이를 함께 교체해야 한다.

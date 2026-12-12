@@ -5,6 +5,8 @@ import {sha256Hex} from './browser-sha256.mjs';
 import {mountStoryWorkspace} from './story-workspace-ui.mjs';
 import {mountCharacterDesign} from './character-design-ui.mjs';
 
+const storyContentTabs=[['chapter','챕터'],['dialogue','대사'],['direction','연출']];
+const characterContentTabs=[['plan','기획']];
 const groupsOrder=['참조·원본','생성 당시 참조','하위 콘텐츠','독립 생성 결과','이 항목을 쓰는 곳'];
 const labels={story:'스토리',chapter:'챕터',dialogue:'대사',direction:'연출 이미지',character:'캐릭터 개요',plan:'캐릭터 기획'};
 const formalTypes={
@@ -26,12 +28,44 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  const hint=el('p','flow-canvas-hint','끌어서 이동 · 휠 또는 두 손가락으로 확대·축소 · 100%로 원위치');
  hint.id='flow-canvas-hint';board.setAttribute('aria-describedby',hint.id);
  const graphArea=el('div','flow-world');board.append(graphArea);
+ const workspace=el('div','flow-workspace'),left=el('section','flow-workspace-overview');
+ const inspector=el('aside','flow-inspector');inspector.id='flow-inspector';inspector.tabIndex=-1;
+ inspector.setAttribute('aria-label','선택한 콘텐츠 상세');
+ const divider=el('div','flow-divider');divider.tabIndex=0;divider.setAttribute('role','separator');
+ divider.setAttribute('aria-orientation','vertical');divider.setAttribute('aria-label','상세 보기 너비 조절');
+ divider.setAttribute('aria-controls',inspector.id);divider.setAttribute('aria-valuemin','35');divider.setAttribute('aria-valuemax','78');
+ let paneWidth=64,dividerPointer=null;
+ function setPaneWidth(value){
+  paneWidth=Math.round(Math.max(35,Math.min(78,value)));
+  workspace.style.setProperty('--flow-overview-share',paneWidth+'%');divider.setAttribute('aria-valuenow',String(paneWidth));
+ }
+ function measurePane(event){
+  const rect=workspace.getBoundingClientRect();
+  if(rect.width>0)setPaneWidth((event.clientX-rect.left)*100/rect.width);
+ }
+ divider.addEventListener('pointerdown',event=>{
+  if(event.button!==0)return;
+  event.preventDefault();divider.focus({preventScroll:true});dividerPointer=event.pointerId;
+  try{divider.setPointerCapture(event.pointerId);}catch{}
+  measurePane(event);
+ },{signal});
+ divider.addEventListener('pointermove',event=>{if(dividerPointer===event.pointerId)measurePane(event);},{signal});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])divider.addEventListener(type,event=>{
+  if(dividerPointer===event.pointerId)dividerPointer=null;
+ },{signal});
+ divider.addEventListener('dblclick',()=>setPaneWidth(64),{signal});
+ divider.addEventListener('keydown',event=>{
+  const delta={ArrowLeft:-4,ArrowRight:4}[event.key];
+  if(delta){event.preventDefault();setPaneWidth(paneWidth+delta);}
+  else if(['Home','End'].includes(event.key)){event.preventDefault();setPaneWidth(event.key==='Home'?35:78);}
+ },{signal});
+ setPaneWidth(64);left.append(hint,board,actions);workspace.append(left,divider,inspector);
  const pendingArea=el('div','flow-pending');pendingArea.setAttribute('aria-live','polite');
  const label=el('label','flow-selector');label.append(el('span','','스토리 선택'),chooser);
- head.append(label,tools);shell.append(head,summary,pendingArea,status,hint,board,actions);detail.replaceChildren(shell);
+ head.append(label,tools);shell.append(head,summary,pendingArea,status,workspace);detail.replaceChildren(shell);
  const state={},failures=new Set();
  const storageKey='ngs-flow-pending:'+projectId;
- let graph=composeContentFlow(state),selected=item??null,zoom=1,loading=false,timer,readAgain=false,drawer=null,stopWire=null,expanded=null;
+ let graph=composeContentFlow(state),selected=item??null,zoom=1,loading=false,timer,readAgain=false,drawer=null,stopWire=null,selectedDetail=null,detailTrigger=null,storyContentTab='chapter';
  let pending=[];
  try{pending=JSON.parse(win.sessionStorage.getItem(storageKey)??'[]').filter(x=>typeof x?.id==='string'&&Number.isFinite(x?.since));}catch{}
  const putPending=()=>{try{win.sessionStorage.setItem(storageKey,JSON.stringify(pending));}catch{}};
@@ -49,7 +83,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  }
  function home(){panX=0;panY=0;zoom=1;paintCamera();}
  function selectStory(id,changeUrl=false){
-  selected=id;
+  selected=id;storyContentTab='chapter';clearInspector();
   if(changeUrl){
    const url=navigate(id?{item:id}:{});
    win.history.replaceState(win.history.state,'',url);
@@ -57,10 +91,18 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   render();home();
  }
  
+ function iconButton(label,pathData){
+  const b=btn('',label),ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),path=doc.createElementNS(ns,'path');
+  b.classList.add('flow-icon-button');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.6');
+  svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+  path.setAttribute('d',pathData);svg.append(path);b.append(svg);return b;
+ }
  function showDetail(node){
-  const b=btn('상세 펼치기',node.title+' 상세 펼치기');
-  b.addEventListener('click',()=>openExpanded(node,b),{signal});
-  return b;
+  const b=iconButton(node.title+' 상세 보기','M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M9 12h6');
+  b.setAttribute('aria-controls',inspector.id);b.dataset.flowDetail=node.key;
+  b.setAttribute('aria-pressed',String(selectedDetail===node.key));
+  b.addEventListener('click',()=>openExpanded(node,b),{signal});return b;
  }
  function card(node,{relation='',pins=''}={}){
   const box=el('article','flow-card');
@@ -70,7 +112,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   title.addEventListener('click',()=>openExpanded(node,title),{signal});box.append(title);
   if(relation)box.append(el('span','flow-card-meta',relation));
   if(pins)box.append(el('span','flow-card-pin',pins));
-  return box;
+  box.append(showDetail(node));return box;
  }
  function addButton(kind,context){
   const b=btn('+ '+labels[kind]+' 추가',labels[kind]+' 추가');
@@ -98,7 +140,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    actions.append(addButton('story',null));
    if(root){
     const context={root,current:root,chapters};
-    actions.append(addButton('chapter',context),addButton('dialogue',context),addButton('direction',context),addButton('character',context));
+    actions.append(addButton('character',context));
    }
   }
   if(root){
@@ -110,7 +152,6 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  function appendPublishedContent(copy,node){
   const row=node.raw,roles=row.script?.roles??[],beats=row.script?.beats??[];
   if(typeof row.markdown==='string'&&row.markdown.trim())copy.append(conceptMarkdown(row.markdown));
-  if(row.intent)copy.append(el('h4','','제작 요청'),el('p','story-copy',row.intent));
   if(roles.length){
    copy.append(el('h4','','등장인물'));
    const roster=el('ul');for(const role of roles)roster.append(el('li','',role.label+(role.description?' · '+role.description:'')));
@@ -139,16 +180,28 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    if(typeof value==='string'&&value.trim())copy.append(el('h4','',label),el('p','story-copy',value));
   }
   if(!copy.childElementCount)copy.append(el('p','flow-card-meta','이 항목에서 공개된 본문은 없습니다.'));
+  if(row.intent){
+   const brief=el('details','flow-expanded-brief');brief.append(el('summary','','제작 요청'),el('p','story-copy',row.intent));copy.append(brief);
+  }
+ }
+ function clearInspector(restoreFocus=false){
+  const trigger=detailTrigger;selectedDetail=null;detailTrigger=null;
+  for(const b of graphArea.querySelectorAll('[data-flow-detail]'))b.setAttribute('aria-pressed','false');
+  inspector.replaceChildren(el('h3','','상세 보기'),el('p','flow-card-meta','왼쪽에서 콘텐츠의 상세 아이콘을 누르세요.'));
+  inspector.scrollTop=0;
+  if(restoreFocus&&trigger?.isConnected)trigger.focus({preventScroll:true});
  }
  function openExpanded(clicked,trigger){
   if(signal.aborted)return;
   const node=graph.nodes.get(clicked.key)??clicked;
-  if(expanded?.open){expanded.focus();return;}
-  const panel=el('dialog','flow-expanded'),header=el('header','flow-expanded-head'),title=el('h3','',node.title),close=btn('닫기','상세 닫기');
+  selectedDetail=node.key;detailTrigger=trigger;
+  for(const b of graphArea.querySelectorAll('[data-flow-detail]'))b.setAttribute('aria-pressed',String(b.dataset.flowDetail===node.key));
+  const header=el('header','flow-expanded-head'),title=el('h3','',node.title);
+  const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18');
   const body=el('div','flow-expanded-body'),copy=el('section','flow-expanded-copy'),related=el('aside','flow-expanded-relations');
-  title.id='flow-expanded-title';panel.setAttribute('aria-labelledby',title.id);
+  title.id='flow-expanded-title';
   const headText=el('div');headText.append(el('p','flow-tag',node.type+(node.revision?' · r'+node.revision:'')),title);
-  header.append(headText,close);body.append(copy,related);panel.append(header,body);
+  header.append(headText,close);body.append(copy,related);
   appendPublishedContent(copy,node);
   related.append(el('h4','','연결된 콘텐츠'));
   // Relationships stay in this single enlarged view, without changing canvas focus.
@@ -174,27 +227,32 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    related.append(rows);
   }
   if(related.childElementCount===1)related.append(el('p','flow-card-meta','확인된 연결이 없습니다.'));
-  const root=graph.nodes.get(flowKey('story',selected));
-  if(root&&submit&&session?.storyEnabled===true){
-   const context={root,current:node,chapters:ownChapters(scope)};
-   const controls=el('div','flow-expanded-actions');
-   if(node.kind==='story')controls.append(addButton('chapter',context),addButton('dialogue',context),addButton('direction',context));
-   if(node.kind==='chapter')controls.append(addButton('dialogue',context),addButton('direction',context));
-   if(node.kind==='character')controls.append(addButton('plan',context));
-   if(controls.childElementCount)copy.append(controls);
+  inspector.replaceChildren(header,body);inspector.scrollTop=0;
+  close.addEventListener('click',()=>clearInspector(true),{once:true});
+ }
+ function frameTabs({id,heading,definitions,active,onSelect,rowsByKind}){
+  const inner=el('div','flow-story-content'),tabs=el('div','flow-story-tabs'),panel=el('section','flow-story-subframe');
+  tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',heading);
+  panel.id=id+'-panel';panel.setAttribute('role','tabpanel');panel.tabIndex=0;
+  inner.append(tabs,panel);
+  const buttons=new Map();
+  for(const [kind,label] of definitions){
+   const tab=btn(label+' '+(rowsByKind.get(kind)?.length??0),label);
+   tab.id=id+'-'+kind;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id);
+   tab.addEventListener('click',()=>activate(kind),{signal});
+   tab.addEventListener('keydown',event=>{
+    const order=definitions.map(([key])=>key),i=order.indexOf(kind);
+    const next={ArrowLeft:order[(i+order.length-1)%order.length],ArrowRight:order[(i+1)%order.length],Home:order[0],End:order.at(-1)}[event.key];
+    if(next){event.preventDefault();activate(next);buttons.get(next).focus();}
+   },{signal});
+   buttons.set(kind,tab);tabs.append(tab);
   }
-  expanded=panel;shell.append(panel);
-  const dismiss=()=>{
-   if(expanded!==panel)return;
-   expanded=null;signal.removeEventListener('abort',dismiss);
-   if(panel.open)panel.close();panel.remove();
-   if(!signal.aborted&&trigger.isConnected)trigger.focus();
-  };
-  signal.addEventListener('abort',dismiss,{once:true});
-  close.addEventListener('click',dismiss);
-  panel.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
-  panel.addEventListener('close',dismiss,{once:true});
-  panel.showModal();
+  function activate(kind){
+   for(const [key,button] of buttons){button.setAttribute('aria-selected',String(key===kind));button.tabIndex=key===kind?0:-1;}
+   panel.setAttribute('aria-labelledby',buttons.get(kind).id);
+   onSelect(kind,panel);
+  }
+  activate(active);return inner;
  }
  function renderStoryFrame(story,scope){
   const full=el('div','flow-story-frame-board'),frame=el('section','flow-peer-frame flow-story-frame');
@@ -202,31 +260,30 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   const fields=el('div');fields.append(el('span','flow-tag','스토리 · r'+story.revision),el('h3','',story.title));
   const headActions=el('div','flow-story-heading-actions');
   headActions.append(showDetail(story));head.append(fields,headActions);frame.append(head);
-  const inner=el('div','flow-story-subframes');
-  function sub(label,kind){
-   const g=el('section','flow-story-subframe flow-story-'+kind+'-group'),header=el('header','flow-group-heading');
-   header.append(el('h4','',label));g.append(header);inner.append(g);return {g,header};
-  }
   const scoped=[...scope].map(k=>graph.nodes.get(k)).filter(Boolean);
-  const byStory=(node,kind)=>node.kind===kind&&(kind==='direction'?node.raw.storyOwnerId===story.id:node.raw.design?.story?.id===story.id);
-  for(const [label,kind] of [['챕터','chapter'],['대사','dialogue'],['연출','direction']]){
-   const rows=scoped.filter(node=>byStory(node,kind)),{g,header}=sub(label,kind);
-   if(kind==='chapter')g.dataset.relationship='하위 콘텐츠';
-   header.append(el('span','',String(rows.length)));
+  const records=new Map(storyContentTabs.map(([kind])=>[kind,scoped.filter(node=>node.kind===kind&&
+    (kind==='direction'?node.raw.storyOwnerId===story.id:node.raw.design?.story?.id===story.id))]));
+  function paintStoryTab(kind,panel){
+   storyContentTab=kind;panel.dataset.storyContent=kind;
+   if(kind==='chapter')panel.dataset.relationship='하위 콘텐츠';else delete panel.dataset.relationship;
+   const rows=records.get(kind),label=labels[kind];
+   const header=el('header','flow-group-heading');
+   header.append(el('h4','',label+' 목록'));
+   if(submit&&session?.storyEnabled===true)header.append(addButton(kind,{root:story,current:story,chapters:ownChapters(scope)}));
+   panel.replaceChildren(header);
    if(rows.length){
     const stack=el('div','flow-story-card-list');
-    for(const n of rows)stack.append(card(n));
-    g.append(stack);
-   }else g.append(el('p','flow-card-meta','게시된 '+(kind==='direction'?'연출 이미지가':label+'가')+' 없습니다.'));
+    for(const node of rows)stack.append(card(node));panel.append(stack);
+   }else panel.append(el('p','flow-card-meta','게시된 '+label+'가 없습니다.'));
   }
-  const {g:cast,header:castHeader}=sub('등장인물','cast');
+  const inner=frameTabs({id:'flow-story-content',heading:'스토리 콘텐츠',definitions:storyContentTabs,
+   active:storyContentTab,rowsByKind:records,onSelect:paintStoryTab});
   const pins=[...groupedFlowLinks(graph,story.key,scope).get('참조·원본')?.values()??[]]
    .filter(r=>['character','plan'].includes(r.node?.kind)||[...r.labels].some(label=>label.startsWith('캐릭터')));
-  const names=el('div','flow-story-role-list'),pairs=[],characters=new Map();
-  let unavailable=0;
+  const pairs=[],characters=new Map();
   for(const ref of pins){
    const node=ref.node,parent=node?.kind==='plan'?graph.nodes.get(flowKey('character',node.raw.character?.base?.id)):node;
-   if(!parent){unavailable++;continue;}
+   if(!parent)continue;
    const entry=characters.get(parent.key)??{node:parent,overview:null,plans:[]};
    if(node.kind==='plan')entry.plans.push(ref);else entry.overview=ref;
    characters.set(parent.key,entry);
@@ -240,22 +297,29 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    heading.append(label,showDetail(node));target.append(heading);
    if(!overview)target.append(el('p','flow-card-meta','기획만 참조됨'));
    else if(overview.pins.size)target.append(el('p','flow-card-pin',[...overview.pins].join(' · ')));
-   if(plans.length){
-    const group=el('section','flow-story-subframe flow-character-plan-group'),bar=el('header','flow-group-heading'),stack=el('div','flow-story-card-list');
-    bar.append(el('h4','','참조 기획'),el('span','',String(plans.length)));
-    for(const ref of plans)stack.append(card(ref.node,{pins:[...ref.pins].join(' · ')}));
-    group.append(bar,stack);target.append(group);
-   }
+   const ownedPlans=scoped.filter(plan=>plan.kind==='plan'&&plan.raw.character?.base?.id===node.id);
+   const pinnedPlans=new Map(plans.map(ref=>[ref.node.id,ref]));
+   const context={root:story,current:node,chapters:ownChapters(scope)};
+   target.append(frameTabs({id:'flow-char-'+node.id,heading:node.title+' 콘텐츠',definitions:characterContentTabs,
+    active:'plan',rowsByKind:new Map([['plan',ownedPlans]]),onSelect:(kind,panel)=>{
+     if(kind!=='plan')return;
+     panel.classList.add('flow-character-plan-group');
+     const bar=el('header','flow-group-heading');
+     bar.append(el('h4','','기획 목록'));
+     if(submit&&session?.storyEnabled===true)bar.append(addButton('plan',context));
+     panel.replaceChildren(bar);
+     if(!ownedPlans.length){panel.append(el('p','flow-card-meta','게시된 기획이 없습니다.'));return;}
+     const stack=el('div','flow-story-card-list');
+     for(const plan of ownedPlans){
+      const pin=pinnedPlans.get(plan.id);
+      stack.append(card(plan,{relation:pin?'이 스토리에 참조됨':'',pins:pin?[...pin.pins].join(' · '):''}));
+     }
+     panel.append(stack);
+    }}));
    target.dataset.relationship='참조·원본';target.dataset.characterTarget=node.key;full.append(target);
-   // This edge is based on a stored overview pin or the pinned plan's exact parent ID.
-   const source=el('button','flow-role flow-linked-role',node.title);
-   source.type='button';source.dataset.characterSource=node.key;source.addEventListener('click',()=>openExpanded(node,source),{signal});
-   names.append(source);pairs.push({key:node.key,source,target});
+   // Each edge is based on a stored overview pin or the pinned plan's exact parent ID.
+   pairs.push({key:node.key,target});
   }
-  if(unavailable)cast.append(el('p','flow-card-meta','게시본을 찾을 수 없는 캐릭터 참조 '+unavailable+'개'));
-  castHeader.append(el('span','',String(characters.size)));
-  if(pairs.length)cast.append(names);
-  else cast.append(el('p','flow-card-meta','연결된 등장인물이 없습니다.'));
   frame.append(inner);
   graphArea.append(full);
   if(!pairs.length)return;
@@ -264,12 +328,12 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   for(const pair of pairs){
    pair.path=doc.createElementNS(ns,'path');pair.path.dataset.characterReference=pair.key;
    svg.append(pair.path);
-   for(const anchor of [pair.source,pair.target]){
-    anchor.addEventListener('pointerenter',()=>pair.path.classList.add('is-highlighted'),{signal});
-    anchor.addEventListener('pointerleave',()=>pair.path.classList.remove('is-highlighted'),{signal});
-    anchor.addEventListener('focusin',()=>pair.path.classList.add('is-highlighted'),{signal});
-    anchor.addEventListener('focusout',()=>pair.path.classList.remove('is-highlighted'),{signal});
-   }
+   const highlight=()=>pair.path.classList.add('is-highlighted');
+   const clear=()=>pair.path.classList.remove('is-highlighted');
+   pair.target.addEventListener('pointerenter',highlight,{signal});
+   pair.target.addEventListener('pointerleave',clear,{signal});
+   pair.target.addEventListener('focusin',highlight,{signal});
+   pair.target.addEventListener('focusout',clear,{signal});
   }
   full.append(svg);
   function redraw(){
@@ -277,22 +341,23 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    const base=full.getBoundingClientRect(),storyBox=frame.getBoundingClientRect();
    if(!base.width||!base.height)return;
    svg.setAttribute('viewBox','0 0 '+base.width+' '+base.height);
-   pairs.forEach(({path,source,target},i)=>{
-    const left=source.getBoundingClientRect(),right=target.getBoundingClientRect();
-    const x=left.right-base.left,y=left.top+left.height/2-base.top,ey=right.top+right.height/2-base.top;
+   pairs.forEach(({path,target},i)=>{
+    const right=target.getBoundingClientRect();
+    const x=storyBox.right-base.left,y=storyBox.top+storyBox.height*(i+1)/(pairs.length+1)-base.top;
+    const ey=right.top+right.height/2-base.top;
     if(right.left<storyBox.right){
      const ex=right.right-base.left,edge=Math.max(storyBox.right,right.right)-base.left;
      const lane=edge+(base.width-edge)*(i+1)/(pairs.length+1);
      path.setAttribute('d',`M${x} ${y} H${lane} V${ey} H${ex}`);
     }else{
-     const ex=right.left-base.left,start=storyBox.right-base.left,mid=(start+ex)/2;
-     path.setAttribute('d',`M${x} ${y} H${start} C${mid} ${y} ${mid} ${ey} ${ex} ${ey}`);
+     const ex=right.left-base.left,mid=(x+ex)/2;
+     path.setAttribute('d',`M${x} ${y} C${mid} ${y} ${mid} ${ey} ${ex} ${ey}`);
     }
    });
   }
   const observer=typeof win.ResizeObserver==='function'?new win.ResizeObserver(redraw):null;
-  observer?.observe(full);observer?.observe(frame);observer?.observe(cast);
-  for(const {source,target} of pairs){observer?.observe(source);observer?.observe(target);}
+  observer?.observe(full);observer?.observe(frame);
+  for(const {target} of pairs)observer?.observe(target);
   win.addEventListener('resize',redraw);
   const raf=win.requestAnimationFrame(redraw);
   stopWire=()=>{observer?.disconnect();win.removeEventListener('resize',redraw);win.cancelAnimationFrame(raf);};
@@ -323,7 +388,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   graph=composeContentFlow(state);
   const priorSelection=selected;
   if(!graph.stories.some(n=>n.id===selected)){
-   selected=graph.stories[0]?.id??null;
+   selected=graph.stories[0]?.id??null;if(selected!==priorSelection)clearInspector();
   }
   const found=new Set([...graph.nodes.values()].flatMap(n=>[n.requestId,n.id]).filter(Boolean));
   const unresolved=pending.filter(r=>!found.has(r.id));if(unresolved.length!==pending.length){pending=unresolved;putPending();}
@@ -448,5 +513,5 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  board.addEventListener('focusout',()=>{space=false;},{signal});
  doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible'&&pending.length)void refreshData(true);else clearTimeout(timer);},{signal});
  signal.addEventListener('abort',()=>{clearTimeout(timer);stopWire?.();closeDrawer();},{once:true});
- home();render();await refreshData();
+ home();clearInspector();render();await refreshData();
 }

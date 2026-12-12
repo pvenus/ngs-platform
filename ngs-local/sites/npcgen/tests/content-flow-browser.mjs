@@ -11,7 +11,7 @@ const exec=promisify(execFile),chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
 test('one-story canvas, in-place expanded content, formal chapter request and published refresh',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'flow-chrome-'));t.after(()=>rm(profile,{recursive:true,force:true}));
- const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><link rel="stylesheet" href="/content-flow-page.css"><section id="view"></section><p id="result">working</p><script type="module">
+ const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><link rel="stylesheet" href="/content-flow-page.css"><main class="content-flow-standalone"><section id="content-flow-view"></section></main><p id="result">working</p><script type="module">
  import {mountContentFlow} from '/content-flow-ui.mjs';
  import {sha256Hex} from '/browser-sha256.mjs';
  const id=x=>'request.official.'+x.repeat(64),a=id('a'),b=id('b'),c=id('c'),d=id('d'),e=id('e'),f=id('f'),g=id('1');
@@ -39,7 +39,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const select=(s,v)=>{s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));};
  const btn=(s,root=document)=>[...root.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===s||b.textContent===s);
  const until=async fn=>{for(let i=0;i<60&&!fn();i++)await new Promise(r=>setTimeout(r,15));return fn();};
- const view=document.querySelector('#view'),flag=document.querySelector('#result'),ctrl=new AbortController();
+ const view=document.querySelector('#content-flow-view'),flag=document.querySelector('#result'),ctrl=new AbortController();
  try{
   await mountContentFlow({detail:view,projectId:'binari',request,item:a,signal:ctrl.signal,
    navigate:p=>'/?'+new URLSearchParams({catalogArea:'content-flow',...p}),session:{storyEnabled:true},pollMs:50,
@@ -47,38 +47,47 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
     return Response.json({status:'queued',queueId},{status:202});}});
   check(view.querySelector('.flow-center h3').textContent==='초반 이야기','wrong starting story');
   check(view.querySelector('[data-relationship="참조·원본"]').textContent.includes('명선'),'exact character link absent');
-  check([...view.querySelectorAll('.flow-story-frame .flow-story-subframe h4')].map(x=>x.textContent).join('/')==='챕터/대사/연출/등장인물','four groups must sit inside the story frame');
+  const tabs=[...view.querySelectorAll('.flow-story-frame [role=tab]')];
+  check(tabs.map(x=>x.getAttribute('aria-label')).join('/')==='챕터/대사/연출','story tabs missing');
+  const only=kind=>view.querySelectorAll('.flow-story-frame [role=tabpanel]').length===1&&view.querySelector('.flow-story-frame [role=tabpanel]').dataset.storyContent===kind;
+  check(only('chapter')&&btn('챕터 추가',view.querySelector('[role=tabpanel]')),'chapter tab did not contain its own action');
+  tabs[1].click();
+  check(only('dialogue')&&btn('대사 추가').disabled&&!btn('챕터 추가'),'dialogue tab did not hide the other lists or enforce prerequisite');
+  tabs[2].click();
+  check(only('direction')&&btn('연출 이미지 추가').disabled&&!btn('대사 추가'),'direction tab did not isolate its request');
+  tabs[0].click();
   const peers=[...view.querySelectorAll('.flow-story-frame-board > .flow-peer-frame')];
   check(peers.map(x=>x.querySelector(':scope > header h3').textContent).join('/')==='초반 이야기/명선/서진','story and individual characters must be sibling frames');
   check(!view.querySelector('.flow-story-frame .flow-character-frame'),'character frame must stay outside the story');
-  check(peers[1].querySelector('.flow-character-plan-group').textContent.includes('명선의 말투')&&!peers[2].querySelector('.flow-character-plan-group'),'plan belongs under the exact character only');
+  const [firstPlan,secondPlan]=peers.slice(1).map(frame=>frame.querySelector('.flow-character-plan-group'));
+  check(peers[1].querySelector('[role=tab][aria-selected=true]').textContent==='기획 1'&&peers[2].querySelector('[role=tab][aria-selected=true]').textContent==='기획 0','character plans must have their own tabs');
+  check(firstPlan.textContent.includes('명선의 말투')&&firstPlan.textContent.includes('이 스토리에 참조됨')&&!secondPlan.textContent.includes('명선의 말투'),'plan belongs under the exact character only');
+  check(btn('캐릭터 기획 추가',firstPlan)&&btn('캐릭터 기획 추가',secondPlan),'formal plan add not scoped to character plan tabs');
   const rank=el=>[el.getBoundingClientRect().width,getComputedStyle(el).borderRadius,getComputedStyle(el).borderTopWidth,getComputedStyle(el.querySelector('header h3')).fontSize].join('/');
   check(peers.every(x=>rank(x)===rank(peers[0])),'peer frame hierarchy or width differs');
   check(await until(()=>view.querySelector('.flow-story-reference-wire path')?.hasAttribute('d')),'external character reference wire missing');
   const wires=[...view.querySelectorAll('.flow-story-reference-wire path')];
   check(wires.length===2&&new Set(wires.map(p=>p.getAttribute('d'))).size===2,'expected two distinct character paths only');
   const near=(x,y)=>Math.abs(x-y)<1;
-  for(const [x,caption] of [[c,'명선'],[d,'서진']]){
+  for(const [i,[x,caption]] of [[c,'명선'],[d,'서진']].entries()){
    const key='character:'+x;
-   const source=[...view.querySelectorAll('[data-character-source]')].find(n=>n.dataset.characterSource===key);
+   const source=peers[0];
    const target=[...view.querySelectorAll('[data-character-target]')].find(n=>n.dataset.characterTarget===key);
    const path=wires.find(n=>n.dataset.characterReference===key);
-   check(source?.textContent===caption&&target?.querySelector('header h3')?.textContent===caption&&path,'character id mismatched');
+   check(target?.querySelector('header h3')?.textContent===caption&&path,'character id mismatched');
    const a=source.getBoundingClientRect(),b=target.getBoundingClientRect(),matrix=path.getScreenCTM();
    const start=path.getPointAtLength(0).matrixTransform(matrix),end=path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
    const stacked=matchMedia('(max-width:690px)').matches;
-   check(near(start.x,a.right)&&near(start.y,a.top+a.height/2)&&near(end.x,stacked?b.right:b.left)&&near(end.y,b.top+b.height/2),'wire endpoints missed their individual cards');
+   check(near(start.x,a.right)&&near(start.y,a.top+a.height*(i+1)/3)&&near(end.x,stacked?b.right:b.left)&&near(end.y,b.top+b.height/2),'wire endpoints missed their individual cards');
   }
-  const cast=view.querySelector('.flow-story-cast-group');
-  check(cast.querySelector('header span').textContent==='2'&&!cast.textContent.includes('서진의 딸'),'unreferenced story names must not appear as roster entries');
+  check(!view.querySelector('.flow-story-cast-group')&&!peers[0].textContent.includes('서진의 딸'),'unreferenced story names must not appear as frames');
   const family=s=>getComputedStyle(view.querySelector(s)).getPropertyValue('--flow-family').trim();
   const fill=s=>getComputedStyle(view.querySelector(s)).backgroundColor;
   check(family('.flow-story-frame')!==family('.flow-character-frame'),'frames share the same color family');
   check(family('.flow-story-frame')===family('.flow-story-subframe')&&family('.flow-character-frame')===family('.flow-character-frame .flow-character-plan-group'),'descendants lost the frame color family');
   check(fill('.flow-story-frame')!==fill('.flow-story-subframe')&&fill('.flow-character-frame')!==fill('.flow-character-frame .flow-character-plan-group'),'same fill masks the hierarchy');
-  check(btn('대사 추가').disabled&&btn('연출 이미지 추가').disabled,'chapter prerequisite was not enforced');
   const canvas=view.querySelector('.flow-board'),footer=view.querySelector('footer.flow-actions'),world=canvas.firstElementChild;
-  check(footer.contains(btn('챕터 추가'))&&canvas.nextElementSibling===footer&&footer.getBoundingClientRect().top>=canvas.getBoundingClientRect().bottom,'formal add controls are not below the canvas');
+  check(footer.contains(btn('스토리 추가'))&&footer.contains(btn('캐릭터 개요 추가'))&&!footer.contains(btn('챕터 추가'))&&canvas.nextElementSibling===footer&&footer.getBoundingClientRect().top>=canvas.getBoundingClientRect().bottom,'formal add controls are not below the canvas');
   const point=(type,x,y,id=3,kind='mouse')=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:kind,button:0,bubbles:true,clientX:x,clientY:y}));
   point('pointerdown',20,20);point('pointermove',560,-200);point('pointerup',560,-200);
   let camera=new DOMMatrix(getComputedStyle(world).transform);
@@ -94,23 +103,37 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(new DOMMatrix(getComputedStyle(world).transform).a>1,'pinch did not zoom');
   btn('캔버스 위치와 확대 초기화').click();
   const originalFrame=view.querySelector('.flow-story-frame'),originalPath=location.href;
-  btn('명선 상세 펼치기',peers[1]).click();
-  const expanded=view.querySelector('dialog.flow-expanded[open]');
-  check(expanded?.querySelector('h3').textContent==='명선'&&expanded.textContent.includes('태항아리'),'expanded character published content missing');
-  check(view.querySelector('.flow-story-frame')===originalFrame&&location.href===originalPath,'expanded detail navigated away or replaced the canvas');
-  const nested=expanded.querySelector('details');
+  const workspace=view.querySelector('.flow-workspace'),inspector=view.querySelector('.flow-inspector'),divider=view.querySelector('.flow-divider');
+  if(!matchMedia('(max-width:760px)').matches){
+   check(inspector.getBoundingClientRect().left>=canvas.getBoundingClientRect().right,'detail is not to the right of the canvas');
+   check(workspace.getBoundingClientRect().width>innerWidth*.90,'workspace does not fill the browser width');
+   check(workspace.getBoundingClientRect().height>innerHeight*.70,'workspace does not fill the browser height');
+   const w=canvas.getBoundingClientRect().width,rect=workspace.getBoundingClientRect(),change=rect.left+rect.width*.45;
+   divider.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerId:8,clientX:rect.left+w}));
+   divider.dispatchEvent(new PointerEvent('pointermove',{button:0,pointerId:8,clientX:change}));
+   divider.dispatchEvent(new PointerEvent('pointerup',{button:0,pointerId:8,clientX:change}));
+   check(canvas.getBoundingClientRect().width<w&&divider.getAttribute('aria-valuenow')==='45','divider did not resize both panes');
+   divider.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+  }
+  const detailsButton=btn('명선 상세 보기',peers[1]);
+  check(!detailsButton.textContent&&detailsButton.querySelector('svg'),'details button must be an icon');
+  const beforeDetail=world.style.transform;
+  detailsButton.click();
+  check(inspector.querySelector('h3').textContent==='명선'&&inspector.textContent.includes('태항아리'),'character published content missing from inspector');
+  check(!view.querySelector('dialog[open]')&&detailsButton.getAttribute('aria-pressed')==='true','detail must not be a modal');
+  check(view.querySelector('.flow-story-frame')===originalFrame&&location.href===originalPath&&world.style.transform===beforeDetail,'detail changed the canvas camera or navigated away');
+  const nested=inspector.querySelector('.flow-expanded-related-item');
   check(nested,'inline related content missing');
   nested.open=true;
-  check(await until(()=>nested.querySelector('.flow-expanded-related-copy'))&&view.querySelectorAll('dialog[open]').length===1,'related content opened a deeper screen');
-  btn('상세 닫기',expanded).click();
-  check(await until(()=>!view.querySelector('.flow-expanded'))&&view.querySelector('.flow-story-frame')===originalFrame,'closing detail did not return to the same canvas');
-  btn('초반 이야기 상세 펼치기',view).click();
-  check(view.querySelector('.flow-expanded[open]').textContent.includes('게시 원문'),'story original not visible in the expanded view');
-  btn('상세 닫기',view.querySelector('.flow-expanded')).click();
-  check(await until(()=>!view.querySelector('.flow-expanded')),'story detail did not close');
+  check(await until(()=>nested.querySelector('.flow-expanded-related-copy'))&&!view.querySelector('dialog[open]'),'related content opened a deeper screen');
+  btn('상세 닫기',inspector).click();
+  check(inspector.querySelector('h3').textContent==='상세 보기'&&view.querySelector('.flow-story-frame')===originalFrame,'closing detail did not return to the same canvas');
+  btn('초반 이야기 상세 보기',view).click();
+  check(inspector.textContent.includes('게시 원문'),'story original not visible in the inspector');
+  btn('상세 닫기',inspector).click();
   select(view.querySelector('.flow-select'),b);
   check(!view.querySelector('[data-relationship="참조·원본"]')&&!view.querySelector('.flow-story-reference-wire'),'other story inherited character wires');
-  check(view.querySelector('.flow-story-cast-group header span').textContent==='0','unlinked story must show zero characters even when the source names some');
+  check(view.querySelectorAll('.flow-character-frame').length===0,'unlinked story must show zero character frames even when the source names some');
   select(view.querySelector('.flow-select'),a);
   btn('챕터 추가').click();
   check(await until(()=>document.querySelector('dialog.story-editor[open]')),'formal editor not opened');
@@ -137,7 +160,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   const stream=createReadStream(file);stream.on('error',()=>res.end(''));stream.pipe(res);
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(resolve=>server.close(resolve)));
- for(const size of ['1280,900','500,815']){
+ for(const size of ['1920,1050','1280,900','500,815']){
  const {stdout}=await exec(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,
   '--window-size='+size,'--dump-dom','--virtual-time-budget=10000','http://127.0.0.1:'+server.address().port+'/?catalogArea=content-flow'],{timeout:25000,maxBuffer:2*1024*1024});
  assert.match(stdout,/<p id="result">PASS<\/p>/u,size+' '+stdout.match(/<p id="result">[^<]*<\/p>/u)?.[0]);

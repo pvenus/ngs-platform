@@ -44,10 +44,11 @@ export function validStoryBindings(v,s){
 export function validStoryRequest(v,type){
  if(type===storyTypes[4])return characterRequest(v);
  if(v&&Object.hasOwn(v,'characterReferences')){
-  const {characterReferences,...rest}=v;
-  return type===storyTypes[1]&&Array.isArray(characterReferences)&&(!characterReferences.length||
-   validStoryReferences(characterReferences)&&characterReferences.every(x=>x.id!==rest.storyId&&x.kind.startsWith('character-')))&&
-   size(v,44*1024)&&validStoryRequest(rest,type);
+  const {characterReferences}=v;
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','characterReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&actorOfficialId(v.storyId)&&actorOfficialId(v.expectedOfficialRequestId)&&
+   actorRevision(v.expectedRevision)&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&Array.isArray(characterReferences)&&(!characterReferences.length||
+   validStoryReferences(characterReferences)&&characterReferences.every(x=>x.id!==v.storyId&&x.kind.startsWith('character-')));
  }
  if(v&&Object.hasOwn(v,'references')){
   const {references,...rest}=v;
@@ -63,7 +64,22 @@ export function validStoryRequest(v,type){
  return i===1?ex(v,[...base,...pin,'script','bindings'])&&validStoryScript(v.script)&&validStoryBindings(v.bindings,v.script):
   ex(v,[...base,...pin,'instructions','cast'])&&text(v.instructions,4000)&&validStoryCast(v.cast);
 }
+export const storyMarkdownLimit=40*1024;
+export function validStoryMarkdown(value){
+ return typeof value==='string'&&Boolean(value.trim())&&value.isWellFormed()&&
+  !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)&&new TextEncoder().encode(value).length<=storyMarkdownLimit;
+}
+export function validStoryMarkdownMetadata(r,stored=false){
+ const key=stored?'markdownSha256':'markdown';
+ return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent',key,
+   ...(r&&Object.hasOwn(r,'references')?['references']:[])])&&
+   r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&
+   actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&
+   (!Object.hasOwn(r,'references')||validStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&
+   (stored?hash(r[key]):validStoryMarkdown(r[key]));
+}
 export function validStoryRecord(r){
+ if(r&&Object.hasOwn(r,'markdown'))return validStoryMarkdownMetadata(r);
  return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&(!Object.hasOwn(r,'design')||validStoryDesign(r.design)&&r.design.story.id!==r.storyId)&&(!Object.hasOwn(r,'references')||validStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&(!Object.hasOwn(r,'character')||!r.design&&validCharacterRecord(r.character))&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
 }
 

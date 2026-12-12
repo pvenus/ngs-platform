@@ -45,9 +45,9 @@ if(!storyTypes.includes(characterDesignRequest)||!validStoryRequest(characterCon
  validStoryRequest({...characterContractProbe,category:null},characterDesignRequest))
  throw Error('NGS_RS_CHARACTER_DESIGN_CONTRACT_MISSING');
 const storyPatchProbe={schemaVersion:'ngs.story-update.v1',projectId:'binari',storyId:'request.official.'+'7'.repeat(64),
- expectedRevision:1,expectedOfficialRequestId:'request.official.'+'7'.repeat(64),characterReferences:[],
- script:{roles:[],beats:[{id:'opening',kind:'direction',roleId:null,text:'',direction:'Probe'}]},bindings:{actors:[],cinematics:[],tts:[]}};
-if(!validStoryRequest(storyPatchProbe,'story.update'))throw Error('NGS_RS_STORY_REFERENCE_CONTRACT_MISSING');
+ expectedRevision:1,expectedOfficialRequestId:'request.official.'+'7'.repeat(64),characterReferences:[]};
+if(!validStoryRequest(storyPatchProbe,'story.update')||validStoryRequest({...storyPatchProbe,script:{}},'story.update'))
+ throw Error('NGS_RS_STORY_REFERENCE_CONTRACT_MISSING');
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
 const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,npcSpriteUpscaleType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));

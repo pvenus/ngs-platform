@@ -84,7 +84,7 @@ const headerFolder=async replica=>await replica.head('projectMeta/project.json')
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
  if(/^character-plans\/request\.official\.[a-f0-9]{64}\/(?:overview|plans\/request\.official\.[a-f0-9]{64})\/metadata\.json$/u.test(path))return 'cinematics';
- if(/^stories\/(?:request\.official\.[a-f0-9]{64}\/metadata\.json|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
+ if(/^stories\/(?:request\.official\.[a-f0-9]{64}\/(?:metadata\.json|story\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  const parts=path.split('/');
  if(parts.length<2||parts.length>64||parts.some(part=>!part||part.startsWith('.')||encoder.encode(part).length>255||

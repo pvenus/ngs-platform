@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {emptyStoryBindings,validStoryRequest,validStoryRecord,storyPath,storyRoot} from '../build/story-contract.mjs';
 import {storyWorkspaceRead} from '../build/story-workspace.mjs';
 import {admitWorkspaceMapAssembly,mapAssemblyAction} from '../build/workspace-map-assembly-admission.mjs';
-import {storyUpdatePayload} from '../build/story-workspace-ui.mjs';
+import {storyUpdatePayload,storyCharacterRefsPayload} from '../build/story-workspace-ui.mjs';
 
 const id='request.official.'+'a'.repeat(64),oid='request.official.'+'b'.repeat(64);
 const script={
@@ -76,7 +76,7 @@ test('Character Design admission uses no source for create, and the exact overvi
 
 
 test('Character reference patch accepts only character pins and keeps story revision admission',async()=>{
- const payload=storyUpdatePayload(story,script,emptyStoryBindings());
+ const payload=storyCharacterRefsPayload(story,[]);
  const ref={kind:'character-overview',id:oid,revision:1,officialRequestId:oid};
  assert.equal(validStoryRequest({...payload,characterReferences:[ref]},'story.update'),true);
  assert.equal(validStoryRequest({...payload,characterReferences:[]},'story.update'),true);
@@ -129,4 +129,20 @@ test('generation provenance does not gate delivery of an independently saved dir
  assert.deepEqual((await get({item:requestId})).json,{directions:[]});
  await assert.rejects(get({direction:'../secrets'}),{status:400});
  await assert.rejects(get({direction:requestId},false),{status:403});
+});
+
+test('Markdown story reads exact verified source bytes and never requires a structured roster',async()=>{
+ const {script,bindings,...metadata}=story;
+ const markdown='# 굿판\n\n## 등장인물\n- 명선\n\n첫 장면.\n';
+ const source=Buffer.from(markdown);
+ const sha=createHash('sha256').update(source).digest('hex');
+ const meta=Buffer.from(JSON.stringify({...metadata,markdownSha256:sha}));
+ const data=new Map([[storyRoot+'/'+id+'/metadata.json',meta],[storyRoot+'/'+id+'/story.md',source]]);
+ const service=()=>storyWorkspaceRead({query:new URLSearchParams({projectId:'binari',item:id}),authorize:()=>true,
+  openProject:async()=>({readBytes:async path=>data.get(path)??null})});
+ const output=(await service()).json;
+ assert.deepEqual(output.story,{...metadata,markdown});
+ assert.equal(output.sha256,createHash('sha256').update(meta).digest('hex'));
+ data.set(storyRoot+'/'+id+'/story.md',Buffer.from(markdown+'무단 변경'));
+ await assert.rejects(service(),{status:503});
 });
