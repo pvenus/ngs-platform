@@ -34,3 +34,13 @@ test('orphaned published dialogue and direction preserve provenance without infe
  assert.equal([...groups.get('생성 당시 참조').values()].every(r=>!r.node),true);
  assert.equal(graph.stories.length,0);
 });
+
+
+test('Story background connections use only explicit stable catalog IDs',()=>{
+ const a=oid('a'),b=oid('b'),yard='background.layers.'+'1'.repeat(64),other='background.layers.'+'2'.repeat(64);
+ const graph=composeContentFlow({stories:{stories:[doc(a,'굿 이야기',{backgroundReferences:[yard,yard]}),doc(b,'뒤 이야기')]},
+  layer:{sets:[{id:yard,title:'굿마당'},{id:other,title:'굿마당'}]}});
+ const root=flowKey('story',a),linked=flowKey('layer',yard),unlinked=flowKey('layer',other),scope=scopeStoryFlow(graph,[root]);
+ assert.equal(graph.edges.filter(e=>e.from===linked&&e.to===root).length,1);
+ assert.ok(scope.has(linked)&&!scope.has(unlinked)&&!scopeStoryFlow(graph,[flowKey('story',b)]).has(linked));
+});

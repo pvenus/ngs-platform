@@ -73,6 +73,7 @@ export function composeContentFlow(catalogs){
   const route=kind==='plan'?{item:r.character?.base?.id,characterTab:'plan',characterPlan:id}:
    kind==='character'?{item:id}:storyRoute(r,kind);
   add(kind,id,r.title,r,route);
+  if(kind==='story')for(const layerId of array(r.backgroundReferences))edge('layer',layerId,kind,id,'배경 참조','reference',{id:layerId});
   if(kind==='chapter')edge('story',r.design.story?.id,kind,id,'챕터','child',r.design.story);
   if(kind==='dialogue'){
    edge('chapter',r.design.chapter?.id,kind,id,'대사 생성','provenance',r.design.chapter);

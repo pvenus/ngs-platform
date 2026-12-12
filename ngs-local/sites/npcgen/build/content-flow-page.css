@@ -148,3 +148,24 @@
  .flow-story-frame-board.flow-with-images{grid-template-columns:minmax(0,var(--flow-peer-width))}
  .flow-character-frame,.flow-character-image-column{grid-column:1;grid-row:auto}
 }
+
+
+.flow-story-frame-board.flow-with-backgrounds{grid-template-columns:repeat(3,var(--flow-peer-width))}
+.flow-story-frame-board.flow-story-only.flow-with-backgrounds{grid-template-columns:repeat(2,var(--flow-peer-width))}
+.flow-story-frame-board.flow-with-images.flow-with-backgrounds{grid-template-columns:repeat(4,var(--flow-peer-width))}
+.flow-background-column{grid-column:3;grid-row:1/span var(--flow-character-count,1);display:grid;gap:14px;min-width:0}
+.flow-story-only .flow-background-column{grid-column:2}
+.flow-with-images .flow-background-column{grid-column:4}
+.flow-background-frame{--flow-family:#2a7869;--flow-frame-tint:10%;--flow-band-tint:17%;--flow-node-tint:7%}
+.flow-background-frame>.flow-peer-heading{margin-bottom:12px}
+.flow-background-original{margin:0 0 12px}
+.flow-background-original img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
+.flow-background-layer-group h4{font-size:.84rem;margin:0 0 .35rem}
+.flow-background-layer-group+.flow-background-layer-group{margin-top:.65rem}
+.flow-background-inspection{padding:12px}
+.flow-story-reference-wire path[data-background-reference]{color:#2a7869}
+@media(max-width:690px){
+ .flow-story-frame-board.flow-with-backgrounds,.flow-story-frame-board.flow-story-only.flow-with-backgrounds,
+ .flow-story-frame-board.flow-with-images.flow-with-backgrounds{grid-template-columns:minmax(0,var(--flow-peer-width))}
+ .flow-story-frame-board .flow-background-column{grid-column:1;grid-row:auto}
+}

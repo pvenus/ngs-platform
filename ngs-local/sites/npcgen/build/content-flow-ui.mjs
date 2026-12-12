@@ -1,3 +1,6 @@
+import {backgroundLayerFamily} from './background-layer-workspace-ui.mjs';
+import {baseDepthAssets} from './background-layer-comparison-ui.mjs';
+import {finalLayerLabel} from './background-layer-request-contract.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
 import {composeContentFlow,flowCatalogs,flowReadUrl,groupedFlowLinks,scopeStoryFlow,flowKey} from './content-flow-model.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -172,6 +175,10 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     copy.append(block);
    }
   }
+  if(node.kind==='layer'){
+   const image=backgroundPicture(row.assets?.find(a=>a.id==='original'),node.title+' 원본');
+   if(image)copy.append(image);
+  }
   if(node.kind==='direction'){
    const img=el('img','flow-expanded-image');img.alt=node.title;
    img.src='/api/story-workspace?'+new URLSearchParams({projectId,view:'directions',direction:node.id});
@@ -187,6 +194,47 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   if(!copy.childElementCount)copy.append(el('p','flow-card-meta','이 항목에서 공개된 본문은 없습니다.'));
   if(row.intent){
    const brief=el('details','flow-expanded-brief');brief.append(el('summary','','제작 요청'),el('p','story-copy',row.intent));copy.append(brief);
+  }
+ }
+ const backgroundAssetUrl=asset=>typeof asset?.sha256==='string'&&/^[a-f0-9]{64}$/u.test(asset.sha256)?
+  '/api/background-layers?'+new URLSearchParams({projectId,assetSha256:asset.sha256}):null;
+ function backgroundPicture(asset,title){
+  const url=backgroundAssetUrl(asset);if(!url)return null;
+  const image=el('img','flow-expanded-image');image.alt=title;image.loading='lazy';image.src=url;
+  return image;
+ }
+ function inspectBackground(node,set,asset,label,trigger){
+  if(signal.aborted)return;
+  clearInspector();
+  detailTrigger=trigger;
+  const header=el('header','flow-expanded-head'),meta=el('div'),actions=el('div','flow-story-heading-actions');
+  meta.append(el('p','flow-tag',label==='원본'?'배경 원본':'3단 레이어 · '+label),el('h3','',set.title??node.title));
+  const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18');
+  actions.append(createCatalogLinkIcon(doc,'배경 레이어 열기',q('background-layers',{item:node.id,layerTab:label==='원본'?'image':'base'})),close);
+  header.append(meta,actions);
+  const body=el('section','flow-background-inspection'),image=backgroundPicture(asset,(set.title??node.title)+' · '+label);
+  body.append(image??el('p','flow-card-meta','게시된 이미지를 찾을 수 없습니다.'));
+  inspector.replaceChildren(header,body);inspector.scrollTop=0;
+  close.addEventListener('click',()=>clearInspector(true),{once:true});
+ }
+ function layerLabel(asset){
+  return finalLayerLabel(asset.id)??({'whole-ground':'통바닥','whole-props':'전체 프랍'}[asset.id]??{far:'원경',middle:'중경',near:'근경',occluder:'가림'}[asset.role]??asset.id);
+ }
+ function backgroundLayerList(node,panel){
+  const family=backgroundLayerFamily(state.layer?.sets??[],node.raw,'base');
+  const versions=family.rows.map(set=>({set,assets:(baseDepthAssets(set)??[]).filter(backgroundAssetUrl)})).filter(v=>v.assets.length);
+  panel.replaceChildren();
+  if(!versions.length){panel.append(el('p','flow-card-meta','게시된 3단 레이어가 없습니다.'));return;}
+  for(const {set,assets} of versions){
+   const group=el('section','flow-background-layer-group'),list=el('ul','flow-portrait-list');
+   group.append(el('h4','',set.id===node.id?'기본 3단 레이어':set.title),list);
+   for(const asset of assets){
+    const label=layerLabel(asset),item=el('li'),control=el('button','flow-card-title',label);
+    control.type='button';control.setAttribute('aria-controls',inspector.id);
+    control.addEventListener('click',()=>inspectBackground(node,set,asset,label,control),{signal});
+    item.append(control);list.append(item);
+   }
+   panel.append(group);
   }
  }
  function clearInspector(restoreFocus=false){
@@ -451,6 +499,32 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     full.append(column);
    }
   }
+  const backgrounds=[...new Set(story.raw.backgroundReferences??[])].map(id=>graph.nodes.get(flowKey('layer',id))).filter(Boolean);
+  if(backgrounds.length){
+   full.classList.add('flow-with-backgrounds');
+   const column=el('div','flow-background-column');
+   full.append(column);
+   for(const [index,node] of backgrounds.entries()){
+    const target=el('section','flow-peer-frame flow-background-frame'),header=el('header','flow-peer-heading'),meta=el('div');
+    target.dataset.backgroundTarget=node.key;
+    meta.append(el('span','flow-tag','배경'+(node.revision?' · r'+node.revision:'')),el('h3','',node.title));
+    const controls=el('div','flow-story-heading-actions');
+    const original=node.raw.assets?.find(asset=>asset.id==='original');
+    const open=iconButton(node.title+' 원본 상세 보기','M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M9 12h6');
+    open.setAttribute('aria-controls',inspector.id);
+    open.addEventListener('click',()=>inspectBackground(node,node.raw,original,'원본',open),{signal});
+    controls.append(moveGrip({node,frame:target,positions,story,redraw:()=>redrawConnected()}),open);
+    header.append(meta,controls);target.append(header);
+    const picture=backgroundPicture(original,node.title+' 원본');
+    const figure=el('figure','flow-background-original');
+    figure.append(picture??el('p','flow-card-meta','게시된 원본 이미지가 없습니다.'));
+    target.append(figure,frameTabs({id:'flow-background-'+node.id,heading:node.title+' 레이어',
+     definitions:[['three-layers','3단 레이어']],active:'three-layers',rowsByKind:new Map(),
+     onSelect:(_,panel)=>backgroundLayerList(node,panel)}));
+    column.append(target);
+    pairs.push({key:node.key,source:frame,target,index,total:backgrounds.length,background:true});
+   }
+  }
   frame.append(inner);
   graphArea.append(full);
   if(!pairs.length)return;
@@ -459,6 +533,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   for(const pair of pairs){
    pair.path=doc.createElementNS(ns,'path');
    if(pair.image)pair.path.dataset.characterImageReference=pair.key;
+   else if(pair.background)pair.path.dataset.backgroundReference=pair.key;
    else pair.path.dataset.characterReference=pair.key;
    svg.append(pair.path);
    const highlight=()=>pair.path.classList.add('is-highlighted');

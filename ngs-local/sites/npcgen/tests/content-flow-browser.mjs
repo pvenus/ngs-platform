@@ -19,7 +19,16 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const doc=(storyId,title,extra={})=>({schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId,title,officialRequestId:storyId,revision:1,intent:'문서를 생성',script,bindings:{actors:[],cinematics:[],tts:[]},...extra});
  const pin=(x)=>({id:x,officialRequestId:x,revision:1});
  const castPin=x=>({...pin(x),kind:'character-overview'});
- const stories=[doc(a,'초반 이야기',{references:[castPin(c),{...pin(g),kind:'character-plan'},castPin(d),castPin(f)]}),doc(b,'후반 이야기')];
+ const makeBackground=(x,title,series)=>{const ids=['original','far','middle','near'];return {
+  id:'background.layers.'+x.repeat(64),officialRequestId:id(x),title,revision:1,
+  layers:ids.slice(1).map(role=>({id:role,role})),
+  assets:ids.map((role,i)=>({id:role,role,sha256:series[i].repeat(64)}))};};
+ const yard=makeBackground('1','굿마당','1234'),hall=makeBackground('2','아이의 집','5678'),otherLayer=makeBackground('3','다른 배경','9abc');
+ const yardVariant={...makeBackground('4','장례 저녁','def0'),depthGroup:'regenerate-three',reference:{bundleId:yard.id,officialRequestId:yard.officialRequestId,sha256:yard.assets[0].sha256}};
+ const unrelatedVariant={...makeBackground('5','다른 파생본','1122'),depthGroup:'regenerate-three',reference:{bundleId:otherLayer.id,officialRequestId:otherLayer.officialRequestId,sha256:otherLayer.assets[0].sha256}};
+ const {script:oldScript,bindings:oldBindings,...modernStory}=doc(a,'초반 이야기');
+ const stories=[{...modernStory,markdown:'# 태항아리 이야기',references:[castPin(c),{...pin(g),kind:'character-plan'},castPin(d),castPin(f)],
+  backgroundReferences:[yard.id,hall.id]},doc(b,'후반 이야기')];
  const character=(x,name)=>doc(x,name,{character:{kind:'overview',category:null,base:null,sourceNpcId:null,...(x===c?{imageNpcIds:['npc.stage1','npc.stage2']}: {})}});
  const characters=[character(c,'명선'),character(d,'서진'),character(e,'서진')];
  const plans=[doc(g,'명선의 말투',{character:{kind:'plan',category:null,base:pin(c),sourceNpcId:null}})];
@@ -33,6 +42,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    if(u.searchParams.get('view')==='directions')return {directions:[]};
    return {stories,variants:showResult&&created?[created]:[]};
   }
+  if(u.pathname==='/api/background-layers')return {sets:[yard,hall,otherLayer,yardVariant,unrelatedVariant]};
   if(u.pathname==='/api/npc-workspace'){
    const npcs=['npc.stage1','npc.stage2'].map((id,i)=>({id,name:'명선 '+(i+1)+'단계',representativePortraitSha256:'a'.repeat(64)}));
    const npc=npcs.find(n=>n.id===u.searchParams.get('npcId'));
@@ -97,6 +107,23 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   btn('아이들',imageFrames[1]).click();
   check(portraitInspector.querySelector('h3').textContent==='아이들'&&portraitInspector.querySelector('img[src*="npc.stage2"]')&&!portraitInspector.querySelector('.cinematic-animation-list'),'selected image must use the same NPC portrait detail renderer at right, without a nested roster');
   btn('상세 닫기',portraitInspector).click();
+  const backgrounds=[...view.querySelectorAll('.flow-background-frame')],paths=[...view.querySelectorAll('[data-background-reference]')];
+  check(backgrounds.map(n=>n.dataset.backgroundTarget).join(',')===[yard,hall].map(n=>'layer:'+n.id).join(',')&&paths.length===2,'only directly linked backgrounds must get individual frames and wires');
+  check(backgrounds.every(n=>n.querySelectorAll('[role=tab]').length===1&&n.querySelector('[role=tab]').textContent==='3단 레이어'&&
+   n.querySelector('.flow-background-original').nextElementSibling.classList.contains('flow-story-content')),'original must be above one 3-layer tab');
+  check(backgrounds[0].querySelector('.flow-background-original img').src.includes(yard.assets[0].sha256)&&
+   backgrounds[1].querySelector('.flow-background-original img').src.includes(hall.assets[0].sha256),'background original image used an incorrect hash');
+  const layerList=backgrounds[0].querySelectorAll('.flow-background-layer-group');
+  check(layerList.length===2&&layerList[1].textContent.includes('장례 저녁')&&!backgrounds[0].textContent.includes('다른 파생본'),'only the exact family may show variants inside the frame');
+  const beforePath=paths[0].getAttribute('d'),beforeOther=paths[1].getAttribute('d');
+  const bgGrip=btn('굿마당 프레임 이동',backgrounds[0]);bgGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+  check(paths[0].getAttribute('d')!==beforePath&&paths[1].getAttribute('d')===beforeOther,'background frame must move independently with its wire');
+  bgGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
+  btn('중경',layerList[1]).click();
+  check(portraitInspector.querySelector('h3').textContent==='장례 저녁'&&portraitInspector.querySelector('img').src.includes(yardVariant.assets[2].sha256)&&
+   !view.querySelector('dialog[open]'),'click must show the selected layer PNG in the right pane, not a dialog or the original');
+  btn('상세 닫기',portraitInspector).click();
+
   check(!view.querySelector('.flow-story-cast-group')&&!peers[0].textContent.includes('서진의 딸'),'unreferenced story names must not appear as frames');
   const family=s=>getComputedStyle(view.querySelector(s)).getPropertyValue('--flow-family').trim();
   const fill=s=>getComputedStyle(view.querySelector(s)).backgroundColor;
@@ -159,7 +186,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   btn('상세 닫기',inspector).click();
   check(inspector.querySelector('h3').textContent==='상세 보기'&&view.querySelector('.flow-story-frame')===originalFrame,'closing detail did not return to the same canvas');
   btn('초반 이야기 상세 보기',view).click();
-  check(inspector.textContent.includes('게시 원문'),'story original not visible in the inspector');
+  check(inspector.textContent.includes('태항아리 이야기'),'story original not visible in the inspector');
   btn('상세 닫기',inspector).click();
   select(view.querySelector('.flow-select'),b);
   check(!view.querySelector('[data-relationship="참조·원본"]')&&!view.querySelector('.flow-story-reference-wire'),'other story inherited character wires');
@@ -184,7 +211,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
-  if(path==='/api/npc-workspace'){res.setHeader('content-type','image/png');return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b1uoAAAAASUVORK5CYII=','base64'));}
+  if(path==='/api/npc-workspace'||path==='/api/background-layers'){res.setHeader('content-type','image/png');return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b1uoAAAAASUVORK5CYII=','base64'));}
   if(!/^\/[a-z0-9.-]+\.(?:mjs|css)$/u.test(path)){res.writeHead(404).end();return;}
   const file=new URL('../build'+path,import.meta.url);
   res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript');
