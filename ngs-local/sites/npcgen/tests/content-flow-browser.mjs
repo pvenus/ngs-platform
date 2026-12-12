@@ -9,7 +9,7 @@ import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 const exec=promisify(execFile),chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
-test('one-story focus, accurate grouping, formal chapter request and published refresh without leaving the flow',{skip:!available()},async t=>{
+test('one-story canvas, in-place expanded content, formal chapter request and published refresh',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'flow-chrome-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><link rel="stylesheet" href="/content-flow-page.css"><section id="view"></section><p id="result">working</p><script type="module">
  import {mountContentFlow} from '/content-flow-ui.mjs';
@@ -70,9 +70,37 @@ test('one-story focus, accurate grouping, formal chapter request and published r
   check(family('.flow-story-frame')===family('.flow-story-subframe')&&family('.flow-character-frame')===family('.flow-character-frame .flow-card'),'descendants lost the frame color family');
   check(fill('.flow-story-frame')!==fill('.flow-story-subframe')&&fill('.flow-character-frame')!==fill('.flow-character-frame .flow-card'),'same fill masks the hierarchy');
   check(btn('대사 추가').disabled&&btn('연출 이미지 추가').disabled,'chapter prerequisite was not enforced');
+  const canvas=view.querySelector('.flow-board'),footer=view.querySelector('footer.flow-actions'),world=canvas.firstElementChild;
+  check(footer.contains(btn('챕터 추가'))&&canvas.nextElementSibling===footer&&footer.getBoundingClientRect().top>=canvas.getBoundingClientRect().bottom,'formal add controls are not below the canvas');
+  const point=(type,x,y,id=3,kind='mouse')=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:kind,button:0,bubbles:true,clientX:x,clientY:y}));
+  point('pointerdown',20,20);point('pointermove',560,-200);point('pointerup',560,-200);
+  let camera=new DOMMatrix(getComputedStyle(world).transform);
+  check(camera.e===540&&camera.f===-220,'free drag did not move on both axes past the viewport');
+  canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-160,clientX:280,clientY:130,cancelable:true}));
+  camera=new DOMMatrix(getComputedStyle(world).transform);
+  check(camera.a>1,'wheel did not zoom');
+  btn('캔버스 위치와 확대 초기화').click();
+  camera=new DOMMatrix(getComputedStyle(world).transform);
+  check(camera.a===1&&camera.e===0&&camera.f===0,'camera reset did not restore pan and scale');
+  point('pointerdown',40,40,5,'touch');point('pointerdown',100,40,6,'touch');
+  point('pointermove',145,40,6,'touch');point('pointerup',145,40,6,'touch');point('pointerup',40,40,5,'touch');
+  check(new DOMMatrix(getComputedStyle(world).transform).a>1,'pinch did not zoom');
+  btn('캔버스 위치와 확대 초기화').click();
+  const originalFrame=view.querySelector('.flow-story-frame'),originalPath=location.href;
   view.querySelector('.flow-card-title').click();
-  check(view.querySelector('.flow-center h3').textContent==='명선','focus did not change');
-  btn('스토리로 돌아가기').click();
+  const expanded=view.querySelector('dialog.flow-expanded[open]');
+  check(expanded?.querySelector('h3').textContent==='명선'&&expanded.textContent.includes('태항아리'),'expanded character published content missing');
+  check(view.querySelector('.flow-story-frame')===originalFrame&&location.href===originalPath,'expanded detail navigated away or replaced the canvas');
+  const nested=expanded.querySelector('details');
+  check(nested,'inline related content missing');
+  nested.open=true;
+  check(await until(()=>nested.querySelector('.flow-expanded-related-copy'))&&view.querySelectorAll('dialog[open]').length===1,'related content opened a deeper screen');
+  btn('상세 닫기',expanded).click();
+  check(await until(()=>!view.querySelector('.flow-expanded'))&&view.querySelector('.flow-story-frame')===originalFrame,'closing detail did not return to the same canvas');
+  btn('초반 이야기 상세 펼치기',view).click();
+  check(view.querySelector('.flow-expanded[open]').textContent.includes('게시 원문'),'story original not visible in the expanded view');
+  btn('상세 닫기',view.querySelector('.flow-expanded')).click();
+  check(await until(()=>!view.querySelector('.flow-expanded')),'story detail did not close');
   select(view.querySelector('.flow-select'),b);
   check(!view.querySelector('[data-relationship="참조·원본"]')&&!view.querySelector('.flow-story-reference-wire'),'other story inherited character wires');
   select(view.querySelector('.flow-select'),a);

@@ -1,3 +1,4 @@
+import {conceptMarkdown} from './local-concept-category-ui.mjs';
 import {composeContentFlow,flowCatalogs,flowReadUrl,groupedFlowLinks,scopeStoryFlow,flowKey} from './content-flow-model.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
@@ -14,56 +15,61 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  const el=(tag,cls,text)=>{const x=doc.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;};
  const btn=(s,title=s)=>{const b=el('button','flow-control',s);b.type='button';b.title=title;b.setAttribute('aria-label',title);return b;};
  const q=(area,params={})=>{const p=new URLSearchParams({projectId,catalogArea:area});for(const [k,v] of Object.entries(params))if(v)p.set(k,v);return '/?'+p;};
- const link=(area,props,text)=>{const a=el('a','flow-link',text);a.href=q(area,props);return a;};
  const shell=el('div','flow-page'),head=el('header','flow-toolbar'),status=el('p','flow-status');
  status.setAttribute('role','status');
  const chooser=el('select','flow-select');chooser.setAttribute('aria-label','보기 기준 스토리');
- const refresh=btn('새로고침'),back=btn('스토리로 돌아가기'),zoomOut=btn('−','축소'),zoomIn=btn('+','확대'),reset=btn('100%','확대 비율 초기화');
- const tools=el('div','flow-tools');tools.append(refresh,back,zoomOut,reset,zoomIn);
- const actions=el('div','flow-actions'),summary=el('div','flow-summary');
+ const refresh=btn('새로고침'),zoomOut=btn('−','축소'),zoomIn=btn('+','확대'),reset=btn('100%','캔버스 위치와 확대 초기화');
+ const tools=el('div','flow-tools');tools.append(refresh,zoomOut,reset,zoomIn);
+ const actions=el('footer','flow-actions'),summary=el('div','flow-summary');
+ actions.setAttribute('aria-label','콘텐츠 추가');
  const board=el('div','flow-board');board.tabIndex=0;board.setAttribute('aria-label','콘텐츠 연결 캔버스');
+ const hint=el('p','flow-canvas-hint','끌어서 이동 · 휠 또는 두 손가락으로 확대·축소 · 100%로 원위치');
+ hint.id='flow-canvas-hint';board.setAttribute('aria-describedby',hint.id);
  const graphArea=el('div','flow-world');board.append(graphArea);
  const pendingArea=el('div','flow-pending');pendingArea.setAttribute('aria-live','polite');
  const label=el('label','flow-selector');label.append(el('span','','스토리 선택'),chooser);
- head.append(label,tools);shell.append(head,summary,actions,pendingArea,status,board);detail.replaceChildren(shell);
+ head.append(label,tools);shell.append(head,summary,pendingArea,status,hint,board,actions);detail.replaceChildren(shell);
  const state={},failures=new Set();
  const storageKey='ngs-flow-pending:'+projectId;
- let graph=composeContentFlow(state),selected=item??null,focus=null,zoom=1,loading=false,timer,readAgain=false,drawer=null,stopWire=null,relationsOnly=false;
+ let graph=composeContentFlow(state),selected=item??null,zoom=1,loading=false,timer,readAgain=false,drawer=null,stopWire=null,expanded=null;
  let pending=[];
  try{pending=JSON.parse(win.sessionStorage.getItem(storageKey)??'[]').filter(x=>typeof x?.id==='string'&&Number.isFinite(x?.since));}catch{}
  const putPending=()=>{try{win.sessionStorage.setItem(storageKey,JSON.stringify(pending));}catch{}};
  function statusText(text){status.textContent=text;}
- function updateZoom(value){zoom=Math.max(.65,Math.min(1.45,value));graphArea.style.zoom=String(zoom);reset.textContent=Math.round(zoom*100)+'%';}
- const scrollHome=()=>{board.scrollLeft=Math.max(0,(board.scrollWidth-board.clientWidth)/2);board.scrollTop=0;};
- const pickNode=node=>{focus=node.key;relationsOnly=false;render();scrollHome();};
+ let panX=0,panY=0;
+ function paintCamera(){
+  graphArea.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;
+  board.style.backgroundPosition=`${panX}px ${panY}px`;
+  board.style.backgroundSize=`${16*zoom}px ${16*zoom}px`;
+  reset.textContent=Math.round(zoom*100)+'%';
+ }
+ function updateZoom(value,x=board.clientWidth/2,y=board.clientHeight/2,toX=x,toY=y){
+  const next=Math.max(.35,Math.min(2.5,value)),ratio=next/zoom;
+  panX=toX-(x-panX)*ratio;panY=toY-(y-panY)*ratio;zoom=next;paintCamera();
+ }
+ function home(){panX=0;panY=0;zoom=1;paintCamera();}
  function selectStory(id,changeUrl=false){
-  selected=id;relationsOnly=false;
-  focus=id?flowKey('story',id):null;
+  selected=id;
   if(changeUrl){
    const url=navigate(id?{item:id}:{});
    win.history.replaceState(win.history.state,'',url);
   }
-  render();scrollHome();
+  render();home();
  }
  
- function openLink(node){
-  // Lost dialogue/illustration provenance is not a reason to orphan a published result.
-  if((node.kind==='dialogue'||node.kind==='direction')&&!graph.nodes.has(flowKey('story',node.route.item)))
-   return link(node.area,{item:node.id},'상세 열기 ↗');
-  return link(node.area,node.route,'상세 열기 ↗');
+ function showDetail(node){
+  const b=btn('상세 펼치기',node.title+' 상세 펼치기');
+  b.addEventListener('click',()=>openExpanded(node,b),{signal});
+  return b;
  }
- function card(node,{relation='',pins='',center=false}={}){
-  const box=el('article','flow-card'+(center?' flow-center':''));
+ function card(node,{relation='',pins=''}={}){
+  const box=el('article','flow-card');
   if(!node){box.append(el('span','flow-tag','게시본 없음'),el('strong','',relation),el('span','flow-card-meta','원본 자료를 확인할 수 없음'));return box;}
   box.append(el('span','flow-tag',node.type+(node.revision?' · r'+node.revision:'')));
-  if(center)box.append(el('h3','',node.title));
-  else{
-   const title=el('button','flow-card-title',node.title);title.type='button';title.title='이 항목 중심으로 보기';
-   title.addEventListener('click',()=>pickNode(node),{signal});box.append(title);
-  }
+  const title=el('button','flow-card-title',node.title);title.type='button';title.title='이 카드 상세 펼치기';
+  title.addEventListener('click',()=>openExpanded(node,title),{signal});box.append(title);
   if(relation)box.append(el('span','flow-card-meta',relation));
   if(pins)box.append(el('span','flow-card-pin',pins));
-  box.append(openLink(node));
   return box;
  }
  function addButton(kind,context){
@@ -78,72 +84,124 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    pendingArea.append(el('p','flow-pending-chip',row.label+' · '+time));
   }
  }
+ const storyScope=()=>scopeStoryFlow(graph,selected?[flowKey('story',selected)]:[]);
+ const ownChapters=(scope)=>[...scope].filter(k=>{const row=graph.nodes.get(k);return row?.kind==='chapter'&&row.raw.design?.story?.id===selected;});
  function render(){
   stopWire?.();stopWire=null;
-  const scope=scopeStoryFlow(graph,selected?[flowKey('story',selected)]:[]);
-  const root=selected?graph.nodes.get(flowKey('story',selected)):null;
-  const current=focus&&scope.has(focus)?graph.nodes.get(focus):root;
-  focus=current?.key??null;
+  const root=selected?graph.nodes.get(flowKey('story',selected)):null,scope=storyScope(),chapters=ownChapters(scope);
   chooser.replaceChildren();
   const empty=el('option','','스토리 선택');empty.value='';chooser.append(empty);
   for(const node of graph.stories){const option=el('option','',node.title);option.value=node.id;chooser.append(option);}
   chooser.value=selected??'';
-  back.disabled=!root||current?.key===root.key;
   summary.replaceChildren();actions.replaceChildren();graphArea.replaceChildren();
-  const ownChapters=[...scope].filter(k=>{const r=graph.nodes.get(k);return r?.kind==='chapter'&&r.raw.design?.story?.id===selected;});
   if(submit&&session?.storyEnabled===true){
    actions.append(addButton('story',null));
    if(root){
-    actions.append(addButton('chapter',{root,current}),addButton('dialogue',{root,current,chapters:ownChapters}),addButton('direction',{root,current,chapters:ownChapters}));
-    if(current?.kind==='character')actions.append(addButton('plan',{root,current}));
-    else actions.append(addButton('character',{root,current}));
+    const context={root,current:root,chapters};
+    actions.append(addButton('chapter',context),addButton('dialogue',context),addButton('direction',context),addButton('character',context));
    }
   }
-  if(!current){
-   graphArea.append(el('p','flow-empty',loading?'게시된 콘텐츠를 읽고 있습니다.':'선택할 스토리가 없습니다.'));
-   renderPending();return;
+  if(root){
+   summary.append(el('span','',root.title),el('span','','챕터 '+chapters.length+'개'),el('span','','연결 콘텐츠 '+Math.max(0,scope.size-1)+'개'));
+   renderStoryFrame(root,scope);
+  }else graphArea.append(el('p','flow-empty',loading?'게시된 콘텐츠를 읽고 있습니다.':'선택할 스토리가 없습니다.'));
+  renderPending();
+ }
+ function appendPublishedContent(copy,node){
+  const row=node.raw,roles=row.script?.roles??[],beats=row.script?.beats??[];
+  if(typeof row.markdown==='string'&&row.markdown.trim())copy.append(conceptMarkdown(row.markdown));
+  if(row.intent)copy.append(el('h4','','제작 요청'),el('p','story-copy',row.intent));
+  if(roles.length){
+   copy.append(el('h4','','등장인물'));
+   const roster=el('ul');for(const role of roles)roster.append(el('li','',role.label+(role.description?' · '+role.description:'')));
+   copy.append(roster);
   }
-  summary.append(el('span','',root.title),el('span','','챕터 '+ownChapters.length+'개'),el('span','','연결 콘텐츠 '+Math.max(0,scope.size-1)+'개'));
-  if(current.kind==='story'&&!relationsOnly){renderStoryFrame(current,scope);renderPending();return;}
-  const stage=el('div','flow-map'),center=el('div','flow-anchor');center.append(card(current,{center:true}));
-  stage.append(center);
-  if(current.kind==='story'||current.kind==='chapter'||current.kind==='dialogue'){
-   const roles=current.raw.script?.roles;
-   if(roles?.length){
-    const roster=el('div','flow-cast');roster.append(el('span','','등장인물'));
-    for(const row of roles)roster.append(el('span','flow-role',row.label));
-    center.append(roster);
+  if(beats.length){
+   const roleNames=new Map(roles.map(x=>[x.id,x.label]));
+   copy.append(el('h4','',node.kind==='dialogue'?'대사와 지문':'게시 원문'));
+   for(const beat of beats){
+    const block=el('div','flow-expanded-beat');
+    if(beat.kind==='dialogue')block.append(el('strong','',roleNames.get(beat.roleId)??'대사'),el('p','story-copy',beat.text));
+    if(beat.direction)block.append(conceptMarkdown(beat.direction));
+    copy.append(block);
    }
   }
-  const groups=groupedFlowLinks(graph,current.key,scope),lane=el('div','flow-groups');
-  let groupRendered=0;
+  if(node.kind==='direction'){
+   const img=el('img','flow-expanded-image');img.alt=node.title;
+   img.src='/api/story-workspace?'+new URLSearchParams({projectId,view:'directions',direction:node.id});
+   copy.append(img);
+  }
+  if(['bgm','effect','voice','speech'].includes(node.kind)&&typeof row.url==='string'&&row.url.startsWith('/api/audio-workspace?')){
+   const audio=el('audio','flow-expanded-audio');audio.controls=true;audio.preload='none';audio.src=row.url;copy.append(audio);
+  }
+  for(const [label,value] of [['설명',row.description],['설정',row.characterNotes],['프롬프트',row.prompt],
+   ['구성',row.summary],['길이',Number.isFinite(row.durationSeconds)?row.durationSeconds+'초':null]]){
+   if(typeof value==='string'&&value.trim())copy.append(el('h4','',label),el('p','story-copy',value));
+  }
+  if(!copy.childElementCount)copy.append(el('p','flow-card-meta','이 항목에서 공개된 본문은 없습니다.'));
+ }
+ function openExpanded(clicked,trigger){
+  if(signal.aborted)return;
+  const node=graph.nodes.get(clicked.key)??clicked;
+  if(expanded?.open){expanded.focus();return;}
+  const panel=el('dialog','flow-expanded'),header=el('header','flow-expanded-head'),title=el('h3','',node.title),close=btn('닫기','상세 닫기');
+  const body=el('div','flow-expanded-body'),copy=el('section','flow-expanded-copy'),related=el('aside','flow-expanded-relations');
+  title.id='flow-expanded-title';panel.setAttribute('aria-labelledby',title.id);
+  const headText=el('div');headText.append(el('p','flow-tag',node.type+(node.revision?' · r'+node.revision:'')),title);
+  header.append(headText,close);body.append(copy,related);panel.append(header,body);
+  appendPublishedContent(copy,node);
+  related.append(el('h4','','연결된 콘텐츠'));
+  // Relationships stay in this single enlarged view, without changing canvas focus.
+  const scope=storyScope(),groups=groupedFlowLinks(graph,node.key,scope);
   for(const name of groupsOrder){
-   const list=groups.get(name);if(!list?.size)continue;
-   groupRendered++;
-   const group=el('section','flow-group');group.dataset.relationship=name;
-   const bar=el('header','flow-group-heading');bar.append(el('h4','',name),el('span','',String(list.size)));group.append(bar);
-   const cards=el('div','flow-group-cards');
-   for(const value of list.values())cards.append(card(value.node,{relation:[...value.labels].join(' · '),pins:[...value.pins].join(' · ')}));
-   group.append(cards);lane.append(group);
+   const group=groups.get(name);if(!group?.size)continue;
+   related.append(el('h5','',name));const rows=el('ul');
+   for(const link of group.values()){
+    const label=[...link.labels].join(' · '),title=link.node?.title??'게시본 없음';
+    const text=title+(label?' · '+label:'')+(link.pins.size?' · '+[...link.pins].join(' · '):'');
+    const item=el('li');
+    if(link.node){
+     const disclosure=el('details','flow-expanded-related-item');
+     disclosure.append(el('summary','',text));item.append(disclosure);
+     disclosure.addEventListener('toggle',()=>{
+      if(disclosure.open&&disclosure.childElementCount===1){
+       const content=el('section','flow-expanded-related-copy');appendPublishedContent(content,link.node);disclosure.append(content);
+      }
+     });
+    }else item.textContent=text;
+    rows.append(item);
+   }
+   related.append(rows);
   }
-  if(current.kind==='story'&&ownChapters.length===0){
-   groupRendered++;
-   const group=el('section','flow-group flow-empty-group');group.dataset.relationship='하위 콘텐츠';
-   group.append(el('h4','','챕터'),el('p','','게시된 챕터가 없습니다.'));
-   if(submit&&session?.storyEnabled===true)group.append(addButton('chapter',{root,current}));
-   lane.append(group);
+  if(related.childElementCount===1)related.append(el('p','flow-card-meta','확인된 연결이 없습니다.'));
+  const root=graph.nodes.get(flowKey('story',selected));
+  if(root&&submit&&session?.storyEnabled===true){
+   const context={root,current:node,chapters:ownChapters(scope)};
+   const controls=el('div','flow-expanded-actions');
+   if(node.kind==='story')controls.append(addButton('chapter',context),addButton('dialogue',context),addButton('direction',context));
+   if(node.kind==='chapter')controls.append(addButton('dialogue',context),addButton('direction',context));
+   if(node.kind==='character')controls.append(addButton('plan',context));
+   if(controls.childElementCount)copy.append(controls);
   }
-  if(groupRendered){lane.style.setProperty('--flow-columns',String(groupRendered));stage.append(lane);}
-  else stage.append(el('p','flow-empty','확인된 연결이 없습니다.'));
-  graphArea.append(stage);renderPending();
+  expanded=panel;shell.append(panel);
+  const dismiss=()=>{
+   if(expanded!==panel)return;
+   expanded=null;signal.removeEventListener('abort',dismiss);
+   if(panel.open)panel.close();panel.remove();
+   if(!signal.aborted&&trigger.isConnected)trigger.focus();
+  };
+  signal.addEventListener('abort',dismiss,{once:true});
+  close.addEventListener('click',dismiss);
+  panel.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
+  panel.addEventListener('close',dismiss,{once:true});
+  panel.showModal();
  }
  function renderStoryFrame(story,scope){
   const full=el('div','flow-story-frame-board'),frame=el('section','flow-story-frame');
   const head=el('header','flow-story-frame-heading flow-center');
   const fields=el('div');fields.append(el('span','flow-tag','스토리 · r'+story.revision),el('h3','',story.title));
-  const headActions=el('div','flow-story-heading-actions'),more=btn('관계 목록');
-  more.addEventListener('click',()=>{relationsOnly=true;render();scrollHome();},{signal});
-  headActions.append(openLink(story),more);head.append(fields,headActions);frame.append(head);
+  const headActions=el('div','flow-story-heading-actions');
+  headActions.append(showDetail(story));head.append(fields,headActions);frame.append(head);
   const inner=el('div','flow-story-subframes');
   function sub(label,kind){
    const g=el('section','flow-story-subframe flow-story-'+kind+'-group'),header=el('header','flow-group-heading');
@@ -183,7 +241,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     // Both ends are projected from the same published reference, never matched by display name.
     const key=row.node.key;
     const source=el('button','flow-role flow-linked-role',row.node.title);
-    source.type='button';source.dataset.characterSource=key;source.addEventListener('click',()=>pickNode(row.node),{signal});
+    source.type='button';source.dataset.characterSource=key;source.addEventListener('click',()=>openExpanded(row.node,source),{signal});
     target.dataset.characterTarget=key;
     names.append(source);pairs.push({key,source,target});
     matchingTitles.set(row.node.title,(matchingTitles.get(row.node.title)??0)+1);
@@ -267,11 +325,11 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   graph=composeContentFlow(state);
   const priorSelection=selected;
   if(!graph.stories.some(n=>n.id===selected)){
-   selected=graph.stories[0]?.id??null;focus=selected?flowKey('story',selected):null;
+   selected=graph.stories[0]?.id??null;
   }
   const found=new Set([...graph.nodes.values()].flatMap(n=>[n.requestId,n.id]).filter(Boolean));
   const unresolved=pending.filter(r=>!found.has(r.id));if(unresolved.length!==pending.length){pending=unresolved;putPending();}
-  render();if(priorSelection!==selected)scrollHome();
+  render();if(priorSelection!==selected)home();
  }
  function planRefresh(){
   clearTimeout(timer);
@@ -350,18 +408,47 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  }
  chooser.addEventListener('change',()=>selectStory(chooser.value||null,true),{signal});
  refresh.addEventListener('click',()=>void refreshData(),{signal});
- back.addEventListener('click',()=>selectStory(selected),{signal});
- zoomIn.addEventListener('click',()=>updateZoom(zoom+.15),{signal});zoomOut.addEventListener('click',()=>updateZoom(zoom-.15),{signal});
- reset.addEventListener('click',()=>updateZoom(1),{signal});
- let drag;
+ zoomIn.addEventListener('click',()=>updateZoom(zoom*1.18),{signal});zoomOut.addEventListener('click',()=>updateZoom(zoom/1.18),{signal});
+ reset.addEventListener('click',home,{signal});
+ const pointers=new Map();let space=false;
+ function localPoint(e){const rect=board.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
+ function metrics(){
+  const [a,b]=pointers.values();if(!a)return null;
+  return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y)}:{...a,span:0};
+ }
  board.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='mouse'||e.button!==0||e.target.closest('a,button,input,select,label'))return;
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:board.scrollLeft,top:board.scrollTop};
-  board.setPointerCapture(e.pointerId);board.classList.add('flow-drag');
+  const interactive=e.target.closest('a,button,input,select,label');
+  if((e.pointerType==='mouse'&&e.button!==0&&e.button!==1)||(interactive&&!space&&e.button!==1)||pointers.size>=2)return;
+  if(e.pointerType==='mouse')e.preventDefault();
+  pointers.set(e.pointerId,localPoint(e));board.classList.add('flow-drag');
+  try{board.setPointerCapture(e.pointerId);}catch{}
  },{signal});
- board.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId){board.scrollLeft=drag.left+drag.x-e.clientX;board.scrollTop=drag.top+drag.y-e.clientY;}},{signal});
- board.addEventListener('lostpointercapture',()=>{drag=null;board.classList.remove('flow-drag');},{signal});
+ board.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  const before=metrics();pointers.set(e.pointerId,localPoint(e));const after=metrics();
+  if(before.span>0&&after.span>0)updateZoom(zoom*after.span/before.span,before.x,before.y,after.x,after.y);
+  else {panX+=after.x-before.x;panY+=after.y-before.y;paintCamera();}
+ },{signal});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])board.addEventListener(type,e=>{
+  pointers.delete(e.pointerId);if(!pointers.size)board.classList.remove('flow-drag');
+ },{signal});
+ board.addEventListener('wheel',e=>{
+  e.preventDefault();const {x,y}=localPoint(e),unit=e.deltaMode===1?16:e.deltaMode===2?board.clientHeight:1;
+  updateZoom(zoom*Math.exp(-Math.max(-300,Math.min(300,e.deltaY*unit))*.0025),x,y);
+ },{signal,passive:false});
+ board.addEventListener('keydown',e=>{
+  if(e.target!==board)return;
+  const step=e.shiftKey?96:32;
+  const delta={ArrowLeft:[step,0],ArrowRight:[-step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
+  if(delta){e.preventDefault();panX+=delta[0];panY+=delta[1];paintCamera();}
+  else if(e.key===' '){e.preventDefault();space=true;}
+  else if(e.key==='Home'||e.key==='0'){e.preventDefault();home();}
+  else if(e.key==='+'||e.key==='='){e.preventDefault();updateZoom(zoom*1.18);}
+  else if(e.key==='-'){e.preventDefault();updateZoom(zoom/1.18);}
+ },{signal});
+ board.addEventListener('keyup',e=>{if(e.key===' ')space=false;},{signal});
+ board.addEventListener('focusout',()=>{space=false;},{signal});
  doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible'&&pending.length)void refreshData(true);else clearTimeout(timer);},{signal});
  signal.addEventListener('abort',()=>{clearTimeout(timer);stopWire?.();closeDrawer();},{once:true});
- updateZoom(1);render();await refreshData();
+ home();render();await refreshData();
 }
