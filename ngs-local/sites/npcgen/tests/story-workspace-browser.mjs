@@ -39,12 +39,12 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
  const lineTextSha256=await sha256Hex(new TextEncoder().encode(script.beats[1].text));
  const charId='request.official.'+'6'.repeat(64);
  const {script:ignoredScript,bindings:ignoredBindings,...identity}=row;
- const character={...identity,storyId:charId,officialRequestId:charId,title:'명선',markdown:'## 개요\\n\\n선대 무당의 이야기.',character:{kind:'overview',category:null,base:null,sourceNpcId:null}};
+ const character={...identity,storyId:charId,officialRequestId:charId,title:'명선',markdown:'## 개요\\n\\n선대 무당의 이야기.',character:{kind:'overview',category:null,base:null,sourceNpcId:null,imageNpcIds:['npc.seojin']}};
  const characterLink={id:charId,kind:'character-overview'};
  const continuityPin={...pin(another),kind:'story'};
  const sent=[];let unlinkStatus=202;
  const extraId='request.official.'+'2'.repeat(64);
- const extraCharacter={...character,storyId:extraId,officialRequestId:extraId,title:'서진의 딸'};
+ const extraCharacter={...character,storyId:extraId,officialRequestId:extraId,title:'서진의 딸',character:{...character.character,imageNpcIds:['npc.unlinked']}};
  const thirdId='request.official.'+'3'.repeat(64);
  const third={kind:'character-overview',id:thirdId};
  const thirdCharacter={...character,storyId:thirdId,officialRequestId:thirdId,title:'아이의 어머니'};
@@ -54,6 +54,7 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   assets:[{id:'original',sha256:hash('1')},...['far','whole-ground','whole-props'].map((id,i)=>({id,role:['far','middle','near'][i],sha256:hash(['2','3','4'][i])}))],
   layers:['far','whole-ground','whole-props'].map((id,i)=>({id,role:['far','middle','near'][i],direction:'기준'}))};
  const propRoot={propId:'jar-base',title:'태항아리 기준',revision:1,sha256:hash('5')};
+ const unlinkedProp={...propRoot,propId:'unlinked-bell',title:'연결하지 않은 방울'};
  const propVariant={propId:'jar-cracked',title:'금 간 항아리',revision:2,sha256:hash('6'),sourceProp:{propId:'jar-base',revision:1,sha256:hash('5')}};
  const propAsset=(x,h)=>({url:'/api/prop-workspace?projectId=binari&propId='+x.propId+'&asset='+hash(h),mediaType:'image/png'});
  const directionRows=[{officialRequestId:cinematicId,title:'1장 원본 연출',storyOwnerId:id,storyDirection:{storyId:chapterId}},
@@ -61,18 +62,18 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
  const {script:noScript,bindings:noBindings,...plain}=row;
  const propRows=['태항아리','방울 무구','등잔'].map((title,i)=>{
   const docId='request.official.'+['c','d','e'][i].repeat(64);
-  return {...plain,storyId:docId,officialRequestId:docId,title,markdown:'# '+title+' 개요',propDocument:{imagePropIds:[]}};
+  return {...plain,storyId:docId,officialRequestId:docId,title,markdown:'# '+title+' 개요',propDocument:{imagePropIds:i===0?['jar-base']:i===1?['unlinked-bell']:[]}};
  });
  const propStory={...plain,markdown:'# 프랍 검증',propReferences:['legacy-image']};
  let fixtureRows=[row,another],handle,characterLatest=character,characterPlans=[];
  const mount=async (assembly,initial={})=>{handle?.abort();handle=new AbortController();await mountStoryWorkspace({
   items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:values=>'/?'+new URLSearchParams({catalogArea:'story',...values}),...initial,
-  request:async path=>path.includes('view=prop-documents')?{rows:propRows}:path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.includes('view=directions')?{directions:directionRows}:path.startsWith('/api/story-workspace')?{stories:fixtureRows,variants:[chapter,line,mdChapter]}:path.startsWith('/api/background-layers')?(backgroundReads++,{sets:backgroundRows}):path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/prop-workspace')?(()=>{const prop=[propRoot,propVariant].find(x=>path.includes('propId='+x.propId));return prop?{prop:{...prop,source:{revision:prop.revision,sha256:prop.sha256},media:{detail:propAsset(prop,prop===propRoot?'7':'8')}}}:{props:[propRoot,propVariant]};})():
+  request:async path=>path.includes('view=prop-documents')?{rows:propRows}:path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.includes('view=directions')?{directions:directionRows}:path.startsWith('/api/story-workspace')?{stories:fixtureRows,variants:[chapter,line,mdChapter]}:path.startsWith('/api/background-layers')?(backgroundReads++,{sets:backgroundRows}):path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/prop-workspace')?(()=>{const prop=[propRoot,propVariant].find(x=>path.includes('propId='+x.propId));return prop?{prop:{...prop,source:{revision:prop.revision,sha256:prop.sha256},media:{detail:propAsset(prop,prop===propRoot?'7':'8')}}}:{props:[propRoot,propVariant,unlinkedProp]};})():
    path.startsWith('/api/npc-workspace')?path.includes('npcId=')?{portraits:[
     {id:'portrait/representative/portrait',posePreset:'representative',referenceType:'portrait',label:'대표 원본',url:'/api/npc-workspace?npcId=npc.seojin&sha256='+hash('9')},
     {id:'portrait/idle/portrait',posePreset:'idle',referenceType:'portrait',label:'아이들 원본',url:'/api/npc-workspace?npcId=npc.seojin&sha256='+hash('a')},
     {id:'eight-way/standard-representative/n',posePreset:'representative',referenceType:'portrait',direction:'n',label:'6웨이 북쪽',url:'/api/npc-workspace?npcId=npc.seojin&sha256='+hash('b')}]}
-    :{npcs:[{id:'npc.seojin',name:'서진'}]}:
+    :{npcs:[{id:'npc.seojin',name:'서진'},{id:'npc.unlinked',name:'연결하지 않은 캐릭터'}]}:
    path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
    {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256,actorId,direction:'차분하게'}]},
   submit:async command=>{sent.push(command);if(unlinkStatus!==202)return Response.json({},{status:unlinkStatus});return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
@@ -125,12 +126,18 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   check(detail.textContent.includes(line.title),'chapter dialogue missing');
   detail.querySelector('[aria-label="대사 버전 생성"]').click();
   set(dialog().querySelector('input'),'숨 내쉬는 대사');set(dialog().querySelector('textarea'),'짧게');
-  check(await wait(()=>dialog().querySelector('select').options.length===2),'NPC selector missing');
+  check(await wait(()=>dialog().querySelector('select').options.length===3),'NPC selector missing');
   set(dialog().querySelector('select'),'npc.seojin','change');
   click(dialog(),'생성 요청 보내기');
   check(await wait(()=>sent.length===4&&!dialog()),'dialogue not submitted');
   check(sent[3].payload.design.chapter.id===chapterId&&sent[3].payload.cast[0].id==='hero'&&sent[3].payload.cast[0].npcId==='npc.seojin','dialogue did not preserve chapter and NPC pins');
-  tab('연출');
+  const directionPlanId='request.official.'+hash('0');
+  const directionPlan={...character,storyId:directionPlanId,officialRequestId:directionPlanId,title:'연결한 기획',
+   character:{kind:'plan',category:null,base:pin(character),sourceNpcId:null}};
+  characterPlans=[directionPlan];
+  fixtureRows=[{...plain,markdown:'# 스토리',backgroundReferences:[rootLayer],propDocumentReferences:[propRows[0].storyId],
+   references:[{id:directionPlanId,kind:'character-plan'}]},another];
+  await mount(false,{storyTab:'direction',item:id});
   check(!detail.querySelector('select')&&!detail.textContent.includes('연출 이미지 목록')&&
    detail.textContent.includes('1장 원본 연출')&&detail.textContent.includes('2장 원본 연출'),'direction shows all story chapters without filter/header');
   detail.querySelector('[aria-label="연출 이미지 버전 생성"]').click();
@@ -139,6 +146,10 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   set(selectBy('참조 챕터'),mdChapterId,'change');
   check(selectBy('핵심 장면').value==='chapter-source','Markdown chapter reference missing');
   check(await wait(()=>!selectBy('배경 선택').disabled&&!selectBy('프랍 선택').disabled&&!selectBy('캐릭터 이미지 선택').disabled),'visual root catalogs not available');
+  const values=label=>[...selectBy(label).options].map(o=>o.value).filter(Boolean);
+  check(values('배경 선택').join()===rootLayer,'unlinked project backgrounds leaked into direction');
+  check(values('프랍 선택').join()==='jar-base','prop must belong to a document linked to this story');
+  check(values('캐릭터 이미지 선택').join()==='npc.seojin','portrait must belong to a linked character, including via its plan');
   set(selectBy('배경 선택'),rootLayer,'change');
   check(await wait(()=>dialog().textContent.includes('굿판 · 통바닥 추가')),'3-layer set did not expose exact planes');
   click(dialog(),'3단 레이어 전체 추가');
@@ -159,6 +170,13 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
    directionReq.references.images.map(r=>r.kind).join(',')==='background-layer,background-layer,prop,prop,portrait,portrait'&&
    directionReq.references.images[3].propId==='jar-cracked'&&directionReq.references.images[5].posePreset==='idle'&&
    directionReq.prompt.includes('[이미지 6]')&&directionReq.references.characters.length===0,'exact ordered cinematic reference pins or prompt placeholders lost');
+  fixtureRows=[row,another];characterPlans=[];
+  await mount(false,{storyTab:'direction',item:id});
+  detail.querySelector('[aria-label="연출 이미지 버전 생성"]').click();
+  for(const key of ['배경 선택','프랍 선택','캐릭터 이미지 선택'])
+   check(await wait(()=>selectBy(key)?.disabled&&selectBy(key).options[0].textContent.includes('연결된 이미지가 없습니다.')),
+    'story without references must not fall back to project catalog: '+key);
+  click(dialog(),'닫기');
   tab('대사');set(detail.querySelector('select'),chapterId,'change');
   tab('챕터');
   detail.querySelector('[aria-label="챕터 재생성"]').click();

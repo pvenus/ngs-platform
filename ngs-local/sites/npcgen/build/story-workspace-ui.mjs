@@ -1,7 +1,7 @@
 import {backgroundLayerFamily} from './background-layer-workspace-ui.mjs';
 import {baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {splitSpec,isBackgroundLayerMainRow,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
-import {readPropDocumentCatalog,readPropDesignCatalog} from './prop-document-ui.mjs';
+import {splitSpec,isBackgroundLayerMainRow} from './background-layer-request-contract.mjs';
+import {readPropDocumentCatalog,readPropDesignCatalog,originalPropId} from './prop-document-ui.mjs';
 import {characterDocumentMarkdown} from './character-design-ui.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
 import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,storyNpcId,storyBackgroundId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
@@ -358,7 +358,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    design:{kind:chapter?'dialogue':'chapter',story:pin(row),chapter:chapter?pin(chapter):null}}));
   title.focus();
  }
- function storyboard(chapters,preferred){
+ function storyboard(story,chapters,preferred){
   const d=dialog('연출 이미지 생성',cinematicSourceGenerateType);if(!d)return;
   const title=text('',120),brief=text('',1000,true);
   const chapterChoices=chapters.map(x=>[x.storyId,x.title+' · r'+x.revision]);
@@ -374,7 +374,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   chapter.addEventListener('change',refreshShot,{signal:d.signal});refreshShot();
   brief.placeholder='예: [이미지 1]의 창가 구도를 유지하고, [이미지 2] 프랍은 화면 오른쪽에 배치.';
   d.body.append(field('이미지 이름',title),field('참조 챕터',chapter),field('핵심 장면',shot));
-  const references=directionImages(d,brief);
+  const references=directionImages(d,brief,story);
   d.body.append(field('연출 이미지 요청 사항',brief));
   d.submitWith(()=>{
    const c=selectedChapter(),images=references();
@@ -386,10 +386,10 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   });
   title.focus();
  }
- function directionImages(d,brief){
+ function directionImages(d,brief,story){
   const life=d.signal,chosen=[];
   const section=el('section',undefined,'story-direction-image-references'),groups=el('div',undefined,'story-direction-image-groups');
-  section.append(el('h4','참조 이미지'),el('p','고른 순서대로 번호가 붙어요. 번호 버튼을 누르면 요청 사항에 [이미지 1]처럼 넣을 수 있습니다.','meta'));
+  section.append(el('h4','참조 이미지'),el('p','이 스토리에 연결한 자료만 표시됩니다. 고른 순서대로 번호가 붙어요. 번호 버튼을 누르면 요청 사항에 [이미지 1]처럼 넣을 수 있습니다.','meta'));
   const selected=el('ol'),notice=el('p',undefined,'meta');notice.setAttribute('role','status');
   const chooseAsset=entry=>{
    const digest=entry.pin.assetSha256??entry.pin.sha256;
@@ -419,7 +419,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    let serial=0;
    const fill=(rows,id,title,load)=>{
     parent.disabled=!rows.length;
-    parent.replaceChildren(option(rows.length?'선택':'선택 가능한 항목이 없습니다.',''),...rows.map(x=>option(title(x),id(x))));
+    parent.replaceChildren(option(rows.length?'선택':'스토리에 연결된 이미지가 없습니다.',''),...rows.map(x=>option(title(x),id(x))));
     parent.addEventListener('change',async()=>{
      const n=++serial;stage.replaceChildren();status.textContent='';
      const row=rows.find(x=>id(x)===parent.value);if(!row)return;
@@ -467,17 +467,31 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    if(!params||params.get('propId')!==meta.propId||media?.mediaType!=='image/png')return null;
    return {title,preview:media.url,pin:{kind:'prop',propId:meta.propId,revision:meta.source.revision,sha256:meta.source.sha256,assetSha256:params.get('asset')}};
   };
-  void request(q('/api/background-layers'),{signal:life}).then(({sets})=>{
+  const linkedRows=(ids,rows,key)=>{
+   const byId=new Map(rows.map(x=>[key(x),x]));
+   return [...new Set(ids)].map(id=>byId.get(id)).filter(Boolean);
+  };
+  const backgroundIds=story.backgroundReferences??[],propDocIds=story.propDocumentReferences??[];
+  const npcIds=linkedStoryCharacters(story).flatMap(x=>x.overview?.character?.imageNpcIds??[]);
+  const backgrounds=backgroundIds.length?request(q('/api/background-layers'),{signal:life}):Promise.resolve({sets:[]});
+  void backgrounds.then(({sets})=>{
    if(life.aborted)return;
-   background.fill(backgroundLayerMainRows(sets),x=>x.id,x=>x.title,async root=>({label:'3단 레이어 선택',
+   background.fill(linkedRows(backgroundIds,sets,x=>x.id),x=>x.id,x=>x.title,async root=>({label:'3단 레이어 선택',
     versions:backgroundLayerFamily(sets,root,'base').rows.filter(x=>baseDepthAssets(x)).map(set=>({id:set.id,title:set.title,
      images:baseDepthAssets(set).map((asset,i)=>({title:set.title+' · '+(asset.id==='far'?'원경':asset.id==='whole-ground'?'통바닥':asset.id==='whole-props'?'전체 프랍':i===1?'중경':'근경'),
       preview:q('/api/background-layers',{assetSha256:asset.sha256}),pin:{kind:'background-layer',bundleId:set.id,revision:set.revision,officialRequestId:set.officialRequestId,sha256:asset.sha256}}))}))}));
   }).catch(()=>{if(!life.aborted)background.fail();});
-  void readPropDesignCatalog(request,projectId,life).then(rows=>{
+  const props=async()=>{
+   if(!propDocIds.length)return {ids:[],rows:[]};
+   const docs=await readPropDocumentCatalog(request,projectId,life);
+   const ids=linkedRows(propDocIds,docs,x=>x.storyId).flatMap(x=>x.propDocument.imagePropIds??[]);
+   return {ids,rows:ids.length?await readPropDesignCatalog(request,projectId,life):[]};
+  };
+  void props().then(({ids,rows})=>{
    if(life.aborted)return;
-   prop.fill(rows.filter(x=>!x.sourceProp),x=>x.propId,x=>x.title,async root=>{
-    const family=[root,...rows.filter(x=>x.sourceProp?.propId===root.propId)];
+   const byId=new Map(rows.map(x=>[x.propId,x])),originals=ids.map(id=>originalPropId(id,byId));
+   prop.fill(linkedRows(originals,rows.filter(x=>!x.sourceProp),x=>x.propId),x=>x.propId,x=>x.title,async root=>{
+    const family=[root,...rows.filter(x=>x.propId!==root.propId&&originalPropId(x.propId,byId)===root.propId)];
     const result=await Promise.allSettled(family.map(x=>loadProp(x.propId)));
     return result.flatMap((item,i)=>{
      const x=item.value;if(!x?.source||x.propId!==family[i].propId)return [];
@@ -487,9 +501,10 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     });
    });
   }).catch(()=>{if(!life.aborted)prop.fail();});
-  void request(q('/api/npc-workspace'),{signal:life}).then(({npcs})=>{
+  const portraits=npcIds.length?request(q('/api/npc-workspace'),{signal:life}):Promise.resolve({npcs:[]});
+  void portraits.then(({npcs})=>{
    if(life.aborted)return;
-   npc.fill(npcs.filter(x=>!['deleted','archived'].includes(x.status)),x=>x.id,x=>x.name??x.id,async root=>{
+   npc.fill(linkedRows(npcIds,npcs.filter(x=>!['deleted','archived'].includes(x.status)),x=>x.id),x=>x.id,x=>x.name??x.id,async root=>{
     const res=await request(q('/api/npc-workspace',{npcId:root.id}),{signal:life});
     return (res.portraits??[]).filter(x=>x.referenceType==='portrait'&&(!x.direction||x.direction==='center')&&
      /^(?:portrait\/(?:representative|idle|combat)\/portrait|named-portrait\/[A-Za-z0-9_-]+)$/u.test(x.id??'')).map(x=>{
@@ -502,8 +517,8 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   section.append(groups,selected,notice);d.body.append(section);paint();
   return ()=>chosen.map(x=>x.pin);
  }
- function characterView(panel,row,life){
-  const refs=characterRefs(row),otherCount=(row.references?.length??0)-refs.length,limit=16-otherCount;
+ function linkedStoryCharacters(row){
+  const refs=characterRefs(row);
   const published=new Map(characterDocs.map(x=>[x.storyId,x]));
   const byCharacter=new Map();
   for(const ref of refs){
@@ -512,7 +527,12 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    if(!byCharacter.has(id))byCharacter.set(id,{id,title:overview?.title??'게시본을 찾을 수 없음',overview,referenceIds:[]});
    byCharacter.get(id).referenceIds.push(ref.id);
   }
-  const entries=[...byCharacter.values()];
+  return [...byCharacter.values()];
+ }
+ function characterView(panel,row,life){
+  const refs=characterRefs(row),otherCount=(row.references?.length??0)-refs.length,limit=16-otherCount;
+  const entries=linkedStoryCharacters(row);
+  const byCharacter=new Map(entries.map(x=>[x.id,x]));
   const create=submit?()=>{
    const add=btn('+');
    add.addEventListener('click',()=>{
@@ -667,7 +687,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const label={chapter:'챕터',dialogue:'대사',direction:'연출 이미지'}[page];
   const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{...(page==='direction'?{}:{title:label+' 목록'}),kind:'story-'+page});
   const create=submit&&(page==='chapter'||chapter||page==='direction'&&chapters.length)?()=>{
-   const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(chapters,chapter):derive(row,page==='dialogue'?chapter:null),{signal:life});return b;
+   const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(row,chapters,chapter):derive(row,page==='dialogue'?chapter:null),{signal:life});return b;
   }:undefined;
   let choices=page==='chapter'?chapters:page==='dialogue'?variants.filter(x=>x.design.kind==='dialogue'&&x.design.story.id===row.storyId):
    directions.filter(x=>x.storyOwnerId===row.storyId).map(x=>({...x,id:x.officialRequestId}));

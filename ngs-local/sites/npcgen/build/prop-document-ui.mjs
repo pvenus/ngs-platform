@@ -17,7 +17,7 @@ export const readPropDesignCatalog=async(request,projectId,signal)=>{
  if(!Array.isArray(props))throw Error('PROP_DESIGN_CATALOG_UNAVAILABLE');
  return props.filter(row=>propSlug(row?.propId)&&typeof row.title==='string').map(row=>({...row,id:row.propId}));
 };
-function originalPropId(id,byId){
+export function originalPropId(id,byId){
  const seen=new Set();
  let current=id;
  while(propSlug(byId.get(current)?.sourceProp?.propId)){
