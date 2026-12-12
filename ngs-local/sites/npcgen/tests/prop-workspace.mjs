@@ -254,9 +254,10 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   walk(document.body,n=>n.tag==='dialog')[0].close();
   switcher.onclick();
   assert.deepEqual(visionImages.map(n=>n.src),[newMedia.detail.url,newMedia.pixel.url]);
+  const layerPin={bundleId:'background.layers.'+'b'.repeat(64),revision:3,officialRequestId:'request.official.'+'c'.repeat(64),sha256:'d'.repeat(64)};
   const submissions=[];
   const modalFixture=await mount({
-   request:async path=>path.includes('background-workspace')?{backgrounds:[{title:'달빛굿',sha256:'d'.repeat(64)}]}:path.includes('view=design')?{designContextSha256:pin}:path.includes('propId=')?{prop:body.json.prop}:{props:[pointer]},
+   request:async path=>path.includes('/api/background-layers?')?{sets:[{id:layerPin.bundleId,title:'달빛굿 세트',revision:3,officialRequestId:layerPin.officialRequestId,assets:[{id:'original',role:'original',sha256:layerPin.sha256,bytes:240}]}]}:path.includes('view=design')?{designContextSha256:pin}:path.includes('propId=')?{prop:body.json.prop}:{props:[pointer]},
    submit:async request=>{submissions.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});},
   });
   walk(modalFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
@@ -282,12 +283,12 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   await new Promise(resolve=>setImmediate(resolve));
   const [propPicker,backgroundPicker]=walk(modal,x=>x.tag==='select');
   propPicker.value=propId;
-  backgroundPicker.value='background:'+'d'.repeat(64);
+  backgroundPicker.value=layerPin.bundleId;
   assert.ok(backgroundPicker.children.some(x=>x.value===backgroundPicker.value));
   walk(modal,x=>x.tag==='input')[0].value='matched-lid';
   walk(modal,x=>x.tag==='textarea')[0].value='장소의 톤을 따르는 맞춤 뚜껑';
   await modal.children[0].events.submit({preventDefault(){}});
-  assert.deepEqual(submissions[2].payload.reference,{backgroundSha256:'d'.repeat(64),prop:{propId,revision:pointer.revision,sha256:pointer.sha256}});
+  assert.deepEqual(submissions[2].payload.reference,{backgroundLayer:layerPin,prop:{propId,revision:pointer.revision,sha256:pointer.sha256}});
 
   assert.equal(walk(modalFixture.detail,x=>x.textContent==='재생성 요청').length,0);
   const scaleRequests=[];let publishedScales=[20];

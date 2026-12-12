@@ -1,6 +1,6 @@
 import {browserRequestId} from './browser-request-id.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent,styleCategoryEdit} from './catalog-roster-edit.mjs';
-import {propPayload,propTypes,propWorkspacePath,propSlug,propScalePercents,validPropGenerateReference,validPropPayload} from './prop-workspace-contract.mjs';
+import {propPayload,propTypes,propWorkspacePath,propSlug,propScalePercents,propBackgroundLayerPin,validPropGenerateReference,validPropPayload} from './prop-workspace-contract.mjs';
 import {mountCinematicPlayer} from './cinematic-player.mjs';
 import {decodePropFrames} from './prop-apng-frames.mjs';
 import {propPackageMediaLimit} from './prop-package-contract.mjs';
@@ -514,27 +514,23 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     referenceSelect.append(option);
    }
    if(variantBase){referenceSelect.value=variantBase.propId;referenceSelect.disabled=true;}
-   const note=node('p','두 레퍼런스를 함께 선택할 수 있어요. 배경은 시점과 빛, 프랍은 형태와 맞물릴 부분의 기준입니다.','meta');
-   form.append(field('레퍼런스 프랍 (선택)',referenceSelect),field('레퍼런스 배경 (선택)',environmentSelect),note);
+   const note=node('p','두 레퍼런스를 함께 선택할 수 있어요. 배경 레이어 세트의 원본 이미지로 시점과 빛을 맞추고, 프랍으로 형태를 맞춥니다.','meta');
+   form.append(field('레퍼런스 프랍 (선택)',referenceSelect),field('레퍼런스 배경 레이어 (선택)',environmentSelect),note);
    const bgLoad=new AbortController();
    modal.addEventListener('close',()=>bgLoad.abort(),{once:true});
    const projectQuery=new URLSearchParams({projectId:'binari'});
-   void Promise.resolve().then(()=>request('/api/background-workspace?'+projectQuery,{signal:bgLoad.signal})).then(({backgrounds})=>{
-    if(bgLoad.signal.aborted||!Array.isArray(backgrounds))return;
-    const add=(sha,title)=>{
-     const pin={backgroundSha256:sha},key='background:'+sha;
-     if(!validPropGenerateReference(pin)||environmentOptions.has(key))return;
-     environmentOptions.set(key,pin);const option=node('option',title);option.value=key;environmentSelect.append(option);
-    };
-    for(const row of backgrounds){
-     const title=row?.displayTitle??row?.title;
-     if(typeof title!=='string')continue;
-     if(row.variants){
-      add(row.variants.original?.sha256,title+' · 원본');
-      add((row.variants.normal??row.variants.pixel)?.sha256,title+' · 비영안');
-      add(row.variants.spiritual?.sha256,title+' · 영안');
-     }else{add(row.cinematic?.sha256,title+' · 원본');add(row.sha256,title);}
+   void Promise.resolve().then(()=>request('/api/background-layers?'+projectQuery,{signal:bgLoad.signal})).then(({sets})=>{
+    if(bgLoad.signal.aborted||!Array.isArray(sets))return;
+    let unavailable=0;
+    for(const row of sets){
+     const backgroundLayer=propBackgroundLayerPin(row),title=row?.title;
+     if(!backgroundLayer||typeof title!=='string'){unavailable++;continue;}
+     const key=backgroundLayer.bundleId;
+     if(environmentOptions.has(key))continue;
+     environmentOptions.set(key,{backgroundLayer});
+     const option=node('option',title+' · r'+backgroundLayer.revision);option.value=key;environmentSelect.append(option);
     }
+    if(unavailable)note.textContent+=' 원본이 없거나 참조 용량을 초과한 세트는 제외됩니다.';
    }).catch(()=>{if(!bgLoad.signal.aborted)note.textContent+=' 배경 목록을 불러오지 못했어요.';});
   }
   const useScales=action==='scale';

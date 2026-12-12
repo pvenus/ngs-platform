@@ -24,9 +24,17 @@ const text=(v,max)=>typeof v==='string'&&v.isWellFormed()&&v===v.trim()&&v.lengt
 const source=v=>exactPropKeys(v,['revision','sha256'])&&propRevision(v.revision)&&propSha(v.sha256);
 const validPropReferencePin=(v,target)=>exactPropKeys(v,['propId','revision','sha256'])&&
  propSlug(v.propId)&&v.propId!==target&&source({revision:v.revision,sha256:v.sha256});
+export const validPropBackgroundLayerPin=v=>exactPropKeys(v,['bundleId','revision','officialRequestId','sha256'])&&
+ typeof v.bundleId==='string'&&/^background[.]layers[.][a-f0-9]{64}$/u.test(v.bundleId??'')&&propRevision(v.revision)&&
+ typeof v.officialRequestId==='string'&&/^request[.]official[.][a-f0-9]{64}$/u.test(v.officialRequestId??'')&&propSha(v.sha256);
+export const propBackgroundLayerPin=row=>{
+ const original=row?.assets?.find?.(a=>a?.id==='original'&&a?.role==='original');
+ const pin={bundleId:row?.id,revision:row?.revision,officialRequestId:row?.officialRequestId,sha256:original?.sha256};
+ return validPropBackgroundLayerPin(pin)&&Number.isSafeInteger(original.bytes)&&original.bytes>0&&original.bytes<=8*1024*1024?pin:null;
+};
 export const validPropGenerateReference=(v,target)=>validPropReferencePin(v,target)||
- exactPropKeys(v,['backgroundSha256'])&&propSha(v.backgroundSha256)||
- exactPropKeys(v,['backgroundSha256','prop'])&&propSha(v.backgroundSha256)&&validPropReferencePin(v.prop,target);
+ exactPropKeys(v,['backgroundLayer'])&&validPropBackgroundLayerPin(v.backgroundLayer)||
+ exactPropKeys(v,['backgroundLayer','prop'])&&validPropBackgroundLayerPin(v.backgroundLayer)&&validPropReferencePin(v.prop,target);
 export const propAction=type=>names.find(k=>propTypes[k]===type);
 export function validPropActions(v){
  return Array.isArray(v)&&v.length>0&&v.length<=knownCapabilityNames.length&&v.every((name,i)=>knownCapabilityNames.includes(name)&&v.indexOf(name)===i);

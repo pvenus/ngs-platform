@@ -1,7 +1,7 @@
 /** Folder identity, latest pointer and immutable package; never a generic file browser. */
-import {propWorkspacePath,propSlug,propRevision,propSha,propAction,validPropPayload,validPropAnimationRemove} from './prop-workspace-contract.mjs';
+import {propWorkspacePath,propSlug,propRevision,propSha,propAction,propBackgroundLayerPin,validPropPayload,validPropAnimationRemove} from './prop-workspace-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,workspaceItemIds} from './workspace-read-storage.mjs';
-import {admitBackgroundSceneReference} from './background-workspace.mjs';
+import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {propDesignPin} from './prop-design-pin.mjs';
 import {parsePropPointer,parsePropPackage,propManifestPath,propPointerPath,propAssetPath,propPackageMediaLimit} from './prop-package-contract.mjs';
 
@@ -67,10 +67,13 @@ export async function admitPropRequest({openProject,command,actions=[],authorize
  if(!project)throw unavailable();
  if(k==='generate'){
   if(await pointer(project,p.propId))throw fail('PROP_WORKSPACE_TARGET_EXISTS',409);
-  if(p.reference?.backgroundSha256){
-   if(await authorize?.(p.projectId,'backgrounds')===false)throw fail('PROJECT_OR_RESOURCE_DENIED',403);
-   try{await admitBackgroundSceneReference(project,p.reference.backgroundSha256);}
-   catch(error){if(error?.status===404)throw fail('PROP_WORKSPACE_BACKGROUND_STALE',409);throw error;}
+  if(p.reference?.backgroundLayer){
+   if(await authorize?.(p.projectId,'cinematics')===false)throw fail('PROJECT_OR_RESOURCE_DENIED',403);
+   const pin=p.reference.backgroundLayer;
+   const {json}=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:p.projectId}),
+    openProject:async()=>project,authorize:async()=>{}});
+   const current=propBackgroundLayerPin(json.sets.find(s=>s.id===pin.bundleId));
+   if(!current||Object.keys(pin).some(k=>current[k]!==pin[k]))throw fail('PROP_WORKSPACE_BACKGROUND_STALE',409);
   }
   const propRef=p.reference?.prop??(p.reference?.propId?p.reference:null);
   if(propRef){
