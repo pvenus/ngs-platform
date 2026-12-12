@@ -901,7 +901,7 @@ async function loadWorkspace(search){
    }:undefined;
    const deleteItem=session.propFolderDeleteEnabled===true&&submit?
     row=>submitFolderDelete(submit,propFolderDeletePayload(row)):undefined;
-   await mountPropWorkspace({items,detail,tools:listToolbar,item,propTab:search.get('propTab'),propAnimation:search.get('propAnimation'),navigate:next,request,submit,removeAnimations,deleteItem,actions:session.propActions??[],signal});
+   await mountPropWorkspace({items,detail,tools:listToolbar,item,propTab:search.get('propTab'),propAnimation:search.get('propAnimation'),propVariant:search.get('propVariant'),navigate:next,request,submit,removeAnimations,deleteItem,actions:session.propActions??[],signal});
    if(!signal.aborted)note('');
    return;
   }

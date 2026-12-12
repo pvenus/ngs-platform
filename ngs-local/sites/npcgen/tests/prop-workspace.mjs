@@ -282,6 +282,28 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   assert.equal(walk(list,x=>x.textContent==='깨진 등롱').length,1);
   assert.equal(walk(list,x=>x.textContent==='다른 원본의 결과').length,0);
   assert.equal(walk(variants.detail,x=>x.tag==='img')[0].src,'/api/prop-workspace?asset=cracked');
+  assert.equal(walk(variantPreview,x=>x.tag==='a').length,0);
+  assert.equal(walk(variantPreview,x=>x.attributes['aria-label']==='원본 이미지 확대').length,1);
+  const variantRowLink=walk(list,x=>x.tag==='a')[0];
+  const variantQuery=new URL(variantRowLink.href,'https://fixture').searchParams;
+  assert.equal(variantQuery.get('item'),propId);
+  assert.equal(variantQuery.get('propVariant'),variant.propId);
+  assert.equal(variantQuery.get('propTab'),'variants');
+  const canonicalHistory=[];
+  const windowHistory=Object.getOwnPropertyDescriptor(globalThis,'history');
+  Object.defineProperty(globalThis,'history',{configurable:true,value:{replaceState:(_s,_t,href)=>canonicalHistory.push(href)}});
+  try{
+   const legacy=await mount({item:variant.propId,request,submit});
+   assert.equal(walk(legacy.detail,x=>x.id==='prop-tab-variants')[0].attributes['aria-selected'],'true');
+   assert.equal(walk(legacy.detail,x=>x.tag==='img')[0].src,'/api/prop-workspace?asset=cracked');
+   assert.equal(new URL(canonicalHistory.at(-1),'https://fixture').searchParams.get('item'),propId);
+   const rootSearch=walk(legacy.pane,x=>x.id==='prop-search')[0];
+   rootSearch.value=variant.title;rootSearch.events.input();
+   assert.equal(walk(legacy.items,x=>x.tag==='a').length,0);
+   rootSearch.value='';rootSearch.events.input();
+   legacy.controller.abort();
+  }finally{if(windowHistory)Object.defineProperty(globalThis,'history',windowHistory);else delete globalThis.history;}
+
   const variantAdd=walk(variants.detail,x=>x.attributes['aria-label']==='변형 이미지 생성')[0];
   variantAdd.click();
   let modal=document.body.children[0];

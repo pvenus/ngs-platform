@@ -67,16 +67,17 @@ export function propAnimationVariant(clip,vision){
  return vision?(clip?.media?.spirit??clip?.media?.detail):clip?.media?.pixel;
 }
 
-export async function mountPropWorkspace({items,detail,tools,item,propTab,propAnimation,navigate,request,submit,removeAnimations,actions=[],signal,deleteItem}){
+export async function mountPropWorkspace({items,detail,tools,item,propTab,propAnimation,propVariant,navigate,request,submit,removeAnimations,actions=[],signal,deleteItem}){
  const routeSignal=signal,storageKey='ngs:prop-roster:v1:binari',searchKey=storageKey+':query';
  const can=action=>typeof submit==='function'&&actions.includes(action);
  const tabKey=value=>['animation','placement','variants'].includes(value)?value:'basic';
- const tab=tabKey(propTab);
- const sectionUrl=(id,key=tab,clip)=>navigate({item:id,propTab:key==='basic'?'':key,propAnimation:key==='animation'&&clip?clip:''});
+ let tab=tabKey(propTab);
+ const sectionUrl=(id,key=tab,clip,variant)=>navigate({item:id,propTab:key==='basic'?'':key,
+  propAnimation:key==='animation'&&clip?clip:'',propVariant:key==='variants'&&variant?variant:''});
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
  const rowLinks=new Map(),variantSelections=new Map();
  let pendingPropIds=new Set(),syncTimer;
- let saved,detailAbort,openRequest,pending,selectedItem=item,selectedAnimation=propAnimation;
+ let saved,detailAbort,openRequest,pending,selectedItem=item,selectedAnimation=propAnimation,selectedVariant=propVariant;
  try{
   saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
   if(typeof saved.query==='string'&&globalThis.sessionStorage.getItem(searchKey)==null)globalThis.sessionStorage.setItem(searchKey,saved.query);
@@ -103,6 +104,16 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  }
  let rows=await readRows();
  if(routeSignal.aborted)return;
+ function normalizeVariantRoute(){
+  const variant=rows.find(row=>row.propId===selectedItem&&row.sourceProp);
+  if(variant){
+   selectedItem=variant.sourceProp.propId;selectedVariant=variant.propId;selectedAnimation=null;tab='variants';
+   globalThis.history?.replaceState(globalThis.history.state,'',sectionUrl(selectedItem,'variants',undefined,selectedVariant));
+  }
+  if(tab==='variants'&&rows.some(row=>row.propId===selectedVariant&&row.sourceProp?.propId===selectedItem))
+   variantSelections.set(selectedItem,selectedVariant);
+ }
+ normalizeVariantRoute();
  const layout=mountCatalogRosterLayout({items,tools,signal:routeSignal,modalOwner:detail,searchId:'prop-search',
   searchKey,searchLabel:'프랍 검색',createLabel:'프랍 생성',deleteItem,confirmDelete:true,
   onChange:()=>{renderRows();remember();},refresh,
@@ -123,7 +134,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  function syncSelection(){for(const [id,{link}] of rowLinks)setCatalogRosterCurrent(link,id===selectedItem);}
  function renderRows(restore){
   const words=layout.query.trim().split(/\s+/u).filter(Boolean);
-  const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title','propId']),words.length?rows:rows.filter(row=>!row.sourceProp));
+  const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title','propId']),rows.filter(row=>!row.sourceProp));
   const page=layout.page(matches.map(row=>({...row,id:row.propId})),selectedItem);
   rowLinks.clear();
   const entries=page.map(row=>{
@@ -133,7 +144,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     if(event.defaultPrevented||event.button!==undefined&&event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
     const changed=selectedItem!==row.propId||!!selectedAnimation;
-    selectedItem=row.propId;selectedAnimation=null;syncSelection();
+    if(changed){selectedVariant=null;selectedAnimation=null;}
+    selectedItem=row.propId;syncSelection();
     if(changed)globalThis.history?.pushState(null,'',sectionUrl(selectedItem));
     void renderDetail().catch(showError);remember();
    },{signal:routeSignal});
@@ -150,7 +162,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    try{
     const next=await readRows();
     if(routeSignal.aborted)return;
-    const scroll=state();rows=next;renderRows(scroll);await renderDetail();remember();
+    const scroll=state();rows=next;normalizeVariantRoute();renderRows(scroll);await renderDetail();remember();
    }catch{if(!routeSignal.aborted)pageStatus.textContent='현재 프랍 목록을 갱신하지 못했어요.';}
    finally{pending=null;watchSync();}
   })();
@@ -162,8 +174,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  globalThis.addEventListener?.('popstate',()=>{
   const query=new URLSearchParams(globalThis.location.search);
   if(query.get('projectId')!=='binari'||query.get('catalogArea')!=='props')return;
-  if(tabKey(query.get('propTab'))!==tab)return;
-  selectedItem=query.get('item');selectedAnimation=query.get('propAnimation');syncSelection();void renderDetail().catch(showError);
+  tab=tabKey(query.get('propTab'));selectedItem=query.get('item');selectedAnimation=query.get('propAnimation');selectedVariant=query.get('propVariant');
+  normalizeVariantRoute();syncSelection();void renderDetail().catch(showError);
  },{signal:routeSignal});
  routeSignal.addEventListener('abort',()=>{clearTimeout(syncTimer);detailAbort?.abort();remember();},{once:true});
  renderRows(saved);
@@ -186,7 +198,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   try{({prop}=await request(api({propId:item}),{signal}));}
   catch(error){if(signal.aborted)return;throw error;}
   if(signal.aborted)return;
-  if(prop?.propId!==item)throw Error('PROP_WORKSPACE_INVALID');
+  if(prop?.propId!==item||prop.sourceProp)throw Error('PROP_WORKSPACE_INVALID');
   selected=prop;
  const tabs=node('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','프랍 상세 영역');
  const links=[['basic','원본'],['variants','변형 이미지'],['placement','축소 이미지'],...(prop.media?.pixel||tab==='animation'?[['animation','애니메이션']]:[])].map(([key,label],i,choices)=>{
@@ -212,7 +224,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  else showAnimations(panel,prop);
 
  async function showVariants(panel,prop){
-  const sourceId=prop.sourceProp?.propId??prop.propId;
+  const sourceId=prop.propId;
   const principal=rows.find(r=>r.propId===sourceId&&!r.sourceProp);
   const variants=rows.filter(r=>r.sourceProp?.propId===sourceId);
   const pin=principal&&{propId:principal.propId,revision:principal.revision,sha256:principal.sha256};
@@ -221,7 +233,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   }
   const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(panel,{kind:'prop-variants'});
   mediaRows.setAttribute('aria-label','프랍 변형 이미지 목록');
-  let active=variantSelections.get(sourceId)??(prop.sourceProp?prop.propId:undefined);
+  let active=variantSelections.get(sourceId);
   if(!variants.some(row=>row.propId===active))active=variants[0]?.propId;
   let preview;
   async function paint(){
@@ -232,16 +244,16 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    if(!row){viewer.append(node('p','게시된 변형 이미지가 없습니다.','meta'));return;}
    const status=node('p','이미지를 불러오는 중입니다.','meta');viewer.append(status);
    try{
-    const result=row.propId===prop.propId?prop:(await request(api({propId:row.propId}),{signal:childSignal})).prop;
+    const {prop:result}=await request(api({propId:row.propId}),{signal:childSignal});
     if(childSignal.aborted)return;
     if(result?.propId!==row.propId||result.sourceProp?.propId!==sourceId)throw Error('PROP_WORKSPACE_INVALID');
     status.remove();
-    viewer.append(staticImage(result.media?.detail,row.title));
-    const link=node('a','변형 이미지 상세 열기');link.href=sectionUrl(row.propId,'basic');viewer.append(link);
+    showBasic(viewer,result,false,childSignal);
    }catch{if(!childSignal.aborted)status.textContent='변형 이미지를 열지 못했습니다.';}
   }
   const list=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal,refresh,
    searchLabel:'변형 이미지 검색',searchId:'prop-variant-search',createLabel:'변형 이미지 생성',
+   deleteItem,confirmDelete:true,deleteMessage:'선택한 변형 이미지에만 삭제 요청을 접수합니다. 기준 원본은 그대로 둡니다.',
    create:can('generate')?()=>{
     const add=node('button');add.type='button';
     add.addEventListener('click',()=>open('generate',principal),{signal});return add;
@@ -251,10 +263,13 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title','propId']),variants);
    const links=new Map();
    const page=list.page(matches.map(row=>({...row,id:row.propId})),active).map(row=>{
-    const pair=list.row({id:row.propId,title:row.title,current:row.propId===active,href:sectionUrl(row.propId,'variants')});
+    const href=sectionUrl(sourceId,'variants',undefined,row.propId);
+    const pair=list.row({id:row.propId,title:row.title,current:row.propId===active,href,
+     expected:{revision:row.revision,sha256:row.sha256}});
     pair.link.addEventListener('click',event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-     event.preventDefault();active=row.propId;variantSelections.set(sourceId,active);
+     event.preventDefault();active=row.propId;selectedVariant=active;variantSelections.set(sourceId,active);
+     globalThis.history?.replaceState(globalThis.history.state,'',href);
      for(const [id,link] of links)setCatalogRosterCurrent(link,id===active);
      void paint();
     },{signal});
@@ -315,7 +330,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const button=node('button',actionsLabel[action],'prop-control');button.type='button';
   button.addEventListener('click',()=>open(action),{signal});return button;
  }
- function showBasic(panel,prop,compare){
+ function showBasic(panel,prop,compare,viewSignal=signal){
   const card=node('section',null,'prop-surface');
   if(compare)card.append(node('h4','원본·배치 비교','npc-media-heading'));
   const preview=node('div',null,'prop-preview-pair');
@@ -347,7 +362,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    const enlarge=node('button',null,'npc-media-enlarge-trigger');
    enlarge.type='button';enlarge.setAttribute('aria-label',compare?'큰 원본 확대':'원본 이미지 확대');enlarge.setAttribute('aria-haspopup','dialog');
    enlarge.append(original.image);original.art.append(enlarge);
-   enlarge.onclick=()=>openOriginal(prop,enlarge,compare);
+   enlarge.onclick=()=>openOriginal(prop,enlarge,compare,viewSignal);
   }else original.art.append(original.image);
   placement.art.append(placement.image);
   if(compare&&spiritSize&&verifiedURL(prop.media.spirit)&&placement.image.tagName==='IMG'){
@@ -379,8 +394,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    panel.append(interaction);
   }
  }
- function openOriginal(prop,returnTo,compare){
-  if(signal?.aborted||!verifiedURL(prop.media?.detail))return;
+ function openOriginal(prop,returnTo,compare,viewSignal){
+  if(viewSignal?.aborted||!verifiedURL(prop.media?.detail))return;
   const dialog=node('dialog',null,'prop-workspace-dialog background-media-dialog');
   const header=node('div',null,'prop-panel-heading'),title=node('h3',compare?prop.title+' · 큰 원본':prop.title);
   const close=node('button','닫기','prop-control');close.type='button';
@@ -388,8 +403,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const stage=node('div',null,'npc-media-enlarge-stage'),img=staticImage(prop.media.detail,compare?prop.title+' 큰 원본':prop.title);
   const {width,height}=prop.media.detail;img.width=width;img.height=height;img.loading='eager';
   stage.append(img);dialog.append(header,stage,node('p',width+' × '+height+' px','meta'));
-  const abort=()=>dialog.close();signal?.addEventListener('abort',abort,{once:true});
-  dialog.addEventListener('close',()=>{signal?.removeEventListener('abort',abort);dialog.remove();if(!signal?.aborted)returnTo.focus({preventScroll:true});},{once:true});
+  const abort=()=>dialog.close();viewSignal?.addEventListener('abort',abort,{once:true});
+  dialog.addEventListener('close',()=>{viewSignal?.removeEventListener('abort',abort);dialog.remove();if(!viewSignal?.aborted)returnTo.focus({preventScroll:true});},{once:true});
   close.onclick=abort;document.body.append(dialog);dialog.showModal();close.focus();
  }
  function showAnimations(panel,prop){
