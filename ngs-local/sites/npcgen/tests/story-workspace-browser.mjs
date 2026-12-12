@@ -31,7 +31,7 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
  const chapter={...row,storyId:chapterId,officialRequestId:chapterId,title:'제1장 · 아이의 집',script:{...script,beats:[script.beats[0]]},design:{kind:'chapter',story:pin(row),chapter:null}};
  const mdChapterId='request.official.'+'4'.repeat(64);
  const {script:_discard,bindings:_discardBindings,...chapterBase}=chapter;
- const mdChapter={...chapterBase,storyId:mdChapterId,officialRequestId:mdChapterId,title:'제2장 · 온전한 항아리',markdown:'# 태항아리의 기억\\n\\n## 필수 프랍\\n\\n온전한 항아리가 과거를 연다.'};
+ const mdChapter={...chapterBase,storyId:mdChapterId,officialRequestId:mdChapterId,title:'제2장 · 온전한 항아리',markdown:'# 태항아리의 기억\\n\\n## 필수 프랍\\n\\n- **온전한 항아리** — 과거를 연다.\\n\\n1. **아이가 태어나고 명선이 받아 복을 빈다.** 명선이 아이를 안는다.\\n\\n안전 예시: **<img src=x onerror=alert(1)>**.'};
  const line={...row,storyId:lineId,officialRequestId:lineId,title:'첫 대사안',design:{kind:'dialogue',story:pin(row),chapter:pin(chapter)}};
  const another={...row,storyId:other,officialRequestId:other,title:'먼 옛날'};
  const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId,officialRequestId:actorId,revision:1,
@@ -82,7 +82,10 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   tab('챕터');
   check(detail.textContent.includes(chapter.title),'chapter missing');
   detail.querySelector('a[href*="storyChapter='+mdChapterId+'"]').click();
-  check(detail.querySelector('[data-catalog-media="story-chapter"]').textContent.includes('온전한 항아리가 과거를 연다.'),'Markdown chapter detail is blank');
+  const chapterMarkdown=detail.querySelector('[data-catalog-media="story-chapter"] .concept-markdown');
+  check(chapterMarkdown?.querySelector('ul > li > strong')?.textContent==='온전한 항아리','asset list strong Markdown not rendered');
+  check(chapterMarkdown.querySelector('ol > li > strong')?.textContent==='아이가 태어나고 명선이 받아 복을 빈다.','chapter action strong Markdown not rendered');
+  check(chapterMarkdown.querySelector('p > strong')?.textContent==='<img src=x onerror=alert(1)>'&&!chapterMarkdown.querySelector('img'),'Markdown must never activate raw HTML');
   check(detail.querySelector('[aria-label="챕터 재생성"]'),'Markdown chapter regeneration missing');
   detail.querySelector('a[href*="storyChapter='+chapterId+'"]').click();
 

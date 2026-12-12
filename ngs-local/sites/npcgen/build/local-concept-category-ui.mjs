@@ -173,11 +173,27 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
  return {trigger,submitRemoval};
 }
 
+// Keep inline formatting inert: never interpret Markdown as HTML.
+function markdownInline(element,source){
+ const token=/(?:\\([*_\x60\\])|(?<!\x60)\x60([^\x60\n]+)\x60(?!\x60)|(?<!\*)\*\*(?![\s*])((?:\\[^\n]|[^*\\\n])+?)\*\*(?!\*))/g;
+ let offset=0;
+ for(const match of source.matchAll(token)){
+  if(match.index>offset)element.append(source.slice(offset,match.index));
+  if(match[1]!==undefined)element.append(match[1]);
+  else if(match[2]!==undefined)element.append(node('code','',match[2]));
+  else if(/\s$/.test(match[3]))element.append(match[0]);
+  else element.append(node('strong','',match[3].replace(/\\([*_\x60\\])/g,'$1')));
+  offset=match.index+match[0].length;
+ }
+ if(offset<source.length)element.append(source.slice(offset));
+ return element;
+}
+
 // Render a small inert Markdown subset. HTML, URLs and embeds never become active nodes.
 export function conceptMarkdown(source){
  const article=node('article','concept-markdown');let block=null,paragraph=[],code=null,fence=0;
  const flush=()=>{
-  if(paragraph.length){article.append(node('p','',paragraph.join('\n')));paragraph=[];}
+  if(paragraph.length){article.append(markdownInline(node('p'),paragraph.join('\n')));paragraph=[];}
   block=null;
  };
  for(const line of source.split(/\r?\n/)){
@@ -190,11 +206,11 @@ export function conceptMarkdown(source){
   const begin=/^ {0,3}(`{3,})[^`]*$/.exec(line);
   if(begin){flush();code=[];fence=begin[1].length;continue;}
   const h=/^ {0,3}(#{1,6})\s+(.+)$/.exec(line),item=/^ {0,3}([-+*]|\d+\.)\s+(.+)$/.exec(line);
-  if(h){flush();article.append(node('h'+Math.min(6,h[1].length+3),'',h[2]));continue;}
+  if(h){flush();article.append(markdownInline(node('h'+Math.min(6,h[1].length+3)),h[2]));continue;}
   if(item){
    const kind=/^\d/.test(item[1])?'ol':'ul';
    if(block?.kind!==kind){flush();const children=node(kind);article.append(children);block={kind,children};}
-   block.children.append(node('li','',item[2]));continue;
+   block.children.append(markdownInline(node('li'),item[2]));continue;
   }
   if(!line.trim()){flush();continue;}
   block=null;paragraph.push(line);
