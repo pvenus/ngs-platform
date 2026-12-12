@@ -178,7 +178,9 @@
 .flow-prop-images{display:grid;gap:20px}
 .flow-prop-document-frame{--flow-family:#6c4a90;--flow-frame-tint:11%;--flow-band-tint:17%;--flow-node-tint:8%}
 .flow-prop-image-frame{--flow-family:#9265a6;--flow-frame-tint:10%;--flow-band-tint:15%;--flow-node-tint:7%}
-.flow-prop-image-frame .flow-expanded-image{max-height:230px;margin-top:12px;object-fit:contain}
+.flow-prop-original{margin:12px 0}
+.flow-prop-original .flow-expanded-image{max-height:230px;object-fit:contain}
+.flow-prop-variant-inspection{padding:12px}
 .flow-story-reference-wire path[data-prop-document-reference]{color:#6c4a90}
 .flow-story-reference-wire path[data-prop-image-reference]{color:#9265a6}
 @media(max-width:640px){.flow-prop-lane{grid-template-columns:minmax(210px,1fr);gap:20px}}

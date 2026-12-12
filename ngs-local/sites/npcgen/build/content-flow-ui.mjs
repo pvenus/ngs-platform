@@ -112,7 +112,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   b.setAttribute('aria-pressed',String(selectedDetail===node.key));
   b.addEventListener('click',()=>openExpanded(node,b),{signal});return b;
  }
- function card(node,{relation='',pins=''}={}){
+ function card(node,{relation='',pins='',onOpen=openExpanded}={}){
   if(!node){
    const placeholder=el('article','flow-card');placeholder.append(el('span','flow-tag','게시본 없음'),el('strong','',relation),
     el('span','flow-card-meta','원본 자료를 확인할 수 없음'));return placeholder;
@@ -123,7 +123,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   row.append(el('span','flow-tag',node.type+(node.revision?' · r'+node.revision:'')),el('span','flow-card-title',node.title));
   if(relation)row.append(el('span','flow-card-meta',relation));
   if(pins)row.append(el('span','flow-card-pin',pins));
-  row.addEventListener('click',()=>openExpanded(node,row),{signal});
+  row.addEventListener('click',()=>onOpen(node,row),{signal});
   return row;
  }
  function addButton(kind,context){
@@ -161,13 +161,33 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   }else graphArea.append(el('p','flow-empty',loading?'게시된 콘텐츠를 읽고 있습니다.':'선택할 스토리가 없습니다.'));
   renderPending();
  }
- function appendPropOriginal(container,node){
-  const status=el('p','flow-card-meta','게시된 원본 이미지를 읽고 있습니다.');
+ function appendPropOriginal(container,node,label='원본'){
+  const status=el('p','flow-card-meta','게시된 '+label+' 이미지를 읽고 있습니다.');
   container.append(status);
   void readPropDesignOriginal(request,projectId,node.id,signal).then(({url,title})=>{
    if(signal.aborted||!status.isConnected)return;
-   const picture=el('img','flow-expanded-image');picture.alt=title+' 원본';picture.src=url;status.replaceWith(picture);
-  },()=>{if(!signal.aborted&&status.isConnected)status.textContent='게시된 원본 이미지를 읽지 못했습니다.';});
+   const picture=el('img','flow-expanded-image');picture.alt=title+' '+label;picture.src=url;status.replaceWith(picture);
+  },()=>{if(!signal.aborted&&status.isConnected)status.textContent='게시된 '+label+' 이미지를 읽지 못했습니다.';});
+ }
+ function inspectPropVariant(node,trigger){
+  if(signal.aborted)return;
+  clearInspector();selectedDetail=node.key;detailTrigger=trigger;
+  trigger.setAttribute('aria-pressed','true');
+  const header=el('header','flow-expanded-head'),title=el('h3','',node.title);
+  const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18');
+  const body=el('section','flow-prop-variant-inspection');
+  header.append(title,close);inspector.replaceChildren(header,body);inspector.scrollTop=0;
+  appendPropOriginal(body,node,'변형');
+  close.addEventListener('click',()=>clearInspector(true),{once:true});
+ }
+ function propVariantList(variants,panel){
+  panel.replaceChildren();
+  if(!variants.length){panel.append(el('p','flow-card-meta','게시된 변형 이미지가 없습니다.'));return;}
+  const list=el('ul','flow-portrait-list');
+  for(const variant of variants){
+   const row=el('li');row.append(card(variant,{onOpen:inspectPropVariant}));list.append(row);
+  }
+  panel.append(list);
  }
  function appendPublishedContent(copy,node){
   const row=node.raw,roles=row.script?.roles??[],beats=row.script?.beats??[];
@@ -561,14 +581,25 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    for(const [index,node] of propDocs.entries()){
     const lane=el('div','flow-prop-lane'),target=el('section','flow-peer-frame flow-prop-document-frame');
     target.dataset.propDocumentTarget=node.id;heading(target,node);lane.append(target);
-    const ids=node.raw.propDocument?.imagePropIds??[];
+    // A linked variant belongs to its source frame, not a second top-level frame.
+    const ids=[...new Set((node.raw.propDocument?.imagePropIds??[]).map(id=>{
+     const source=graph.nodes.get(flowKey('prop',id))?.raw.sourceProp?.propId;
+     return source&&graph.nodes.has(flowKey('prop',source))?source:id;
+    }))];
     pairs.push({key:node.key,source:frame,target,index,total:propDocs.length,propDocument:true});
     const images=el('div','flow-prop-images');
     for(const [imageIndex,id] of ids.entries()){
      const design=graph.nodes.get(flowKey('prop',id));
      if(!design)continue;
      const image=el('section','flow-peer-frame flow-prop-image-frame'),key=node.key+':'+design.key;
-     image.dataset.propImageTarget=id;heading(image,design,key);appendPropOriginal(image,design);images.append(image);
+     image.dataset.propImageTarget=id;heading(image,design,key);
+     const original=el('figure','flow-prop-original');appendPropOriginal(original,design);image.append(original);
+     const variants=(state.prop?.props??[]).filter(row=>row.sourceProp?.propId===id)
+      .map(row=>graph.nodes.get(flowKey('prop',row.propId))).filter(Boolean);
+     image.append(frameTabs({id:'flow-prop-image-'+node.id+'-'+id,heading:design.title+' 변형 이미지',
+      definitions:[['variants','변형 이미지']],active:'variants',rowsByKind:new Map(),
+      onSelect:(_,panel)=>propVariantList(variants,panel)}));
+     images.append(image);
      pairs.push({key,source:target,target:image,index:imageIndex,total:ids.length,propImage:true});
     }
     lane.append(images);deck.append(lane);
