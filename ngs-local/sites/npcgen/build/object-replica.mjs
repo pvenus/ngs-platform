@@ -330,7 +330,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(names.has('ui/assets'))await collect('ui/assets/',true);
    if(names.has('ui/titles'))await collect('ui/titles/',true);
   }
-  return {scope:project,folders:[...names].filter(name=>actorScopes||!['cinematics/actors','cinematics/stories','cinematics/character-designs'].includes(name)).sort(),...(actorScopes?{actorScopes:true}:{}),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{}),...(canonical?{projectMeta:true}:{})};
+  return {scope:project,folders:[...names].filter(name=>actorScopes||!['cinematics/actors','cinematics/character-designs'].includes(name)).sort(),...(actorScopes?{actorScopes:true}:{}),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{}),...(canonical?{projectMeta:true}:{})};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&

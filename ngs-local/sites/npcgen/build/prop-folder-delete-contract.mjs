@@ -190,7 +190,7 @@ export function assemblyFolderDeletePayload({id,expected}){
  return payload;
 }
 
-export const storyDeleteRoot='canonical-files/binari/cinematics/stories';
+export const storyDeleteRoot='canonical-files/binari/stories';
 export function validStoryFolderDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&

@@ -2,7 +2,7 @@ import {actorOfficialId,actorRevision} from './actor-contract.mjs';
 export const storyTypes=['story.generate','story.update','story.revise','story.derive','character.design'];
 export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1','ngs.story-derive','ngs.character-design'];
 export const storyRecordSchema='ngs.story-metadata.v1';
-export const storyPath='/api/story-workspace',storyRoot='cinematics/stories';
+export const storyPath='/api/story-workspace',storyRoot='stories';
 export const emptyStoryBindings=()=>({actors:[],cinematics:[],tts:[]});
 export const storyBeatKinds=Object.freeze({dialogue:'대사',direction:'지문',cinematic:'시네마틱 연출'});
 const ex=(r,keys)=>r!==null&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===keys.length&&keys.every(k=>Object.hasOwn(r,k));

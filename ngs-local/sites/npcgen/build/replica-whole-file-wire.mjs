@@ -49,7 +49,7 @@ const versionedCinematic=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.off
 const backgroundLayers=/^cinematics\/background-layer-sets\/(?:meta|background\.layers\.[a-f0-9]{64})$/u;
 const propAssembly=/^cinematics\/assembly-props\/(?:meta|prop\.assembly\.[a-f0-9]{64})$/u;
 export const mapStartScope='cinematics/map-start';
-const cineFolders=['map-start','actors','assemblies','assembly-props','stories','character-designs','backgrounds','background-layer-sets','maps','meta','scene-index','sources','results','sequences'];
+const cineFolders=['map-start','actors','assemblies','assembly-props','character-designs','backgrounds','background-layer-sets','maps','meta','scene-index','sources','results','sequences'];
 export const nestedCatalogScope=v=>typeof v==='string'&&(immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||propAssembly.test(v)||versionedCinematic.test(v)||
  /^ui\/(?:assets|titles)$/u.test(v)||v===cinematicDirectScope||cineFolders.some(id=>v==='cinematics/'+id));
 export const directCatalogRoot=scope=>['concept','npcs',cinematicDirectScope,backgroundDirectScope].includes(scope);

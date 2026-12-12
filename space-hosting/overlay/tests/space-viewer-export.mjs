@@ -294,14 +294,14 @@ test('browser relay accepts narrow folder exports without allowing arbitrary upl
 });
 
 test('Actor and Story catalogs appear only on negotiated Viewer discovery and use the existing cinematics grant',async()=>{
- const replica={call:async()=>({scope:'binari',folders:['cinematics','cinematics/actors','cinematics/stories']})};
+ const replica={call:async()=>({scope:'binari',folders:['cinematics','cinematics/actors','stories']})};
  const endpoint='/api/viewer/manifest?layout=folder-list&projectMeta=1&catalogScopes=3';
  const response=await viewer(endpoint,{replica});
  assert.equal(response.status,200);
  assert.equal((await response.json()).folders.includes('cinematics/actors'),false);
  const modern=await viewer(endpoint+'&actorScopes=1',{replica,authorizeResource:async(_user,_project,r)=>r==='cinematics'});
  assert.equal(modern.status,200);
- assert.deepEqual((await modern.json()).folders,['cinematics','cinematics/actors','cinematics/stories']);
+ assert.deepEqual((await modern.json()).folders,['cinematics','cinematics/actors','stories']);
  const denied=await viewer(endpoint+'&actorScopes=1',{replica,authorizeResource:async()=>false});
  assert.equal((await denied.json()).folders.includes('cinematics/actors'),false);
  assert.equal(checkedRelay({path:endpoint+'&actorScopes=1',method:'GET'},space)?.method,'GET');

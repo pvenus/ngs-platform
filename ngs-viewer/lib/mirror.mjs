@@ -82,6 +82,7 @@ function atomicJson(path,value){
 
 export function replicaPathResource(path){
  const [part,child]=path.split('/');
+ if(/^stories\/request\.official\.[a-f0-9]{64}\/metadata\.json$/u.test(path))return 'cinematics';
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  if(part==='cinematics'&&child==='assemblies')return 'assembly';
  if(part==='character-plans'&&/^character-plans\/request\.official\.[a-f0-9]{64}\/(?:overview|plans\/request\.official\.[a-f0-9]{64})\/metadata\.json$/u.test(path))return 'cinematics';

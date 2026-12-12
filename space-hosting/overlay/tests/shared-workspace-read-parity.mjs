@@ -213,7 +213,7 @@ test('published Story metadata and the byte-accurate speech pin match on Local a
   revision:1,title:'굿터',intent:'첫 장면',script:{roles:[{id:'lead',label:'주인공',description:'처음 온 사람'}],beats:[
    {id:'first',kind:'dialogue',roleId:'lead',text:'보이십니까?',direction:'낮고 침착하게'}]},bindings:{actors:[],cinematics:[],tts:[]}};
  const body=Buffer.from(JSON.stringify(row,null,2)+'\n');
- add('cinematics/stories/'+official+'/metadata.json',body);
+ add('stories/'+official+'/metadata.json',body);
  const pathname='/api/story-workspace',query=new URLSearchParams({projectId:'binari',item:official});
  const local=await dispatchWorkspaceRead({pathname,query,authorize:()=>{},openProject:id=>openLocalWorkspaceProject(root,id)});
  const response=await spaceWorkspaceReadResponse(new Request('https://fixture.invalid'+pathname+'?'+query,{
