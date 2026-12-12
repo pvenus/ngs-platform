@@ -1,12 +1,14 @@
+import {npcImageDesignButton,renderNpcDesignOriginal,renderNpcDesignVariants} from './npc-image-design-ui.mjs';
+import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {mountNpcSpritesheet} from './npc-spritesheet-ui.mjs';
 import {mountNpcI2v} from './npc-i2v-ui.mjs';
 import {createImageFramePresenter} from './animation-frame-player.mjs';
-import {namedPortraitAction,eightWayPortraitAction,directionRepairAction} from './named-portrait-ui.mjs';
+import {eightWayPortraitAction,directionRepairAction} from './named-portrait-ui.mjs';
 import {createCatalogRosterRow,mountCatalogMediaSplit,mountCatalogRosterLayout,mountCategoryRosterToolbar,styleCategoryCreate,setCatalogRosterCurrent,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {createNpcPlanningEditor,editableNpcPlanningDocument,npcPlanningSelection,renderNpcPlanningDocument} from './local-npc-planning-ui.mjs';
 import {mountDesignRecommendation} from './design-recommendation-ui.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
-import {createNpcOneStopIntake,mountNpcOneStop,newNpcBasicRequest,npcBasicFieldDefinitions,npcBasicFormVersion,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
+import {createNpcOneStopIntake,newNpcBasicRequest,npcBasicFieldDefinitions,npcBasicFormVersion,readOneStopMotionPresets} from './local-npc-one-stop-ui.mjs';
 import {animationGenerateType,animationRegenerateType,motionSelectionOf,npcAnimationNamedRequest,npcAnimationRegenerateRequest,
  npcBasicSchema,npcPublishedMotionLabel,validNpcAnimationTarget,portraitRegenerateType,portraitRegenerateSchema,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
@@ -23,7 +25,7 @@ function navigation(values){
  return params.size?'/?'+params:'/';
 }
 
-const npcPanels=[['portraits','포트레이트'],['traits','성향'],['planning','기획'],['animations','V2V'],['i2v','I2V'],['spritesheet','SpriteSheet']];
+const npcPanels=[['original','원본'],['variants','변형 이미지'],['portraits','포트레이트'],['six','6방향 포트레이트'],['traits','성향'],['planning','기획'],['animations','V2V'],['i2v','I2V'],['spritesheet','SpriteSheet']];
 const npcStates={active:'활성',approved:'승인',draft:'초안',published:'게시',archived:'보관',retired:'보관'};
 const npcKinds={player:'플레이어',npc:'NPC',combat:'전투',noncombat:'비전투',nonCombat:'비전투',support:'조연'};
 const directions={n:'북',ne:'북동',e:'동',se:'남동',s:'남',sw:'남서',w:'서',nw:'북서'};
@@ -118,7 +120,7 @@ const portraitPoseLabels={representative:'대표',idle:'아이들',combat:'전�
 const portraitOrder=['representative','idle','combat'];
 const portraitReferenceOrder=['portrait','quarter','pixel-source','pixel','sprite-quarter','sprite-pixel'];
 
-export function groupNpcPortraits(assets){
+export function groupNpcPortraits(assets,{keepRepresentativeFormats=false}={}){
  const folders=new Map();
  for(const asset of assets??[]){
   const pose=asset?.posePreset,reference=asset?.referenceType;
@@ -135,7 +137,7 @@ export function groupNpcPortraits(assets){
  return order.map(pose=>{
   const original=folders.get(pose),name=original.get('portrait')?.get('center')?.portraitName,references=portraitReferenceOrder.filter(ref=>original.has(ref))
    .map(ref=>({type:ref,cells:original.get(ref)}));
-  const visible=pose==='representative'?references.filter(ref=>ref.type==='portrait'):references;
+  const visible=pose==='representative'&&!keepRepresentativeFormats?references.filter(ref=>ref.type==='portrait'):references;
   const production=visible.some(ref=>[...ref.cells.values()].some(asset=>asset.production));
   const pixel=visible.find(ref=>ref.type==='pixel');
   const raw=visible.find(ref=>ref.type==='portrait');
@@ -247,8 +249,20 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,
- deletePortrait,refresh,signal,repairPortrait,detailOnly=false}={}){
- const folders=groupNpcPortraits((data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true)));
+ deletePortrait,refresh,signal,repairPortrait,detailOnly=false,display='all'}={}){
+ const assets=(data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true));
+ const sixNames=['n','ne','se','s','sw','nw'];
+ const eligible=new Set(assets.filter(a=>sixNames.includes(a.direction)).map(a=>a.posePreset));
+ const directionOrder=display==='six'?portraitDiamond.filter(d=>d==='center'||sixNames.includes(d)):portraitDiamond;
+ const exactSha=asset=>{try{return new URL(asset.url,document.baseURI).searchParams.get('sha256');}catch{return null;}};
+ const legacyAlias=data.npc.id.startsWith('npc.design-')?
+  exactSha(assets.find(asset=>asset.posePreset==='representative'&&asset.referenceType==='portrait')):null;
+ const folders=groupNpcPortraits(assets.filter(asset=>{
+  if(display==='center')return (!asset.direction||asset.direction==='center')&&asset.referenceType==='portrait'&&!asset.expansion&&
+   !(legacyAlias&&asset.posePreset.startsWith('named-design-')&&exactSha(asset)===legacyAlias);
+  if(display==='six')return eligible.has(asset.posePreset)&&(!asset.direction||asset.direction==='center'||sixNames.includes(asset.direction));
+  return true;
+ }),{keepRepresentativeFormats:display==='six'});
  const controller=new AbortController();
  const life=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
  const {rows,tools,viewer}=detailOnly?{viewer:panel}:mountCatalogMediaSplit(panel,{kind:'npc-portraits'});
@@ -299,12 +313,12 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   current=pose;poses.set(data.npc.id,pose);
   for(const [id,link] of links)setCatalogRosterCurrent(link,id===pose);
   const {title:folderLabel,references,defaultReference}=folder;
-  const representative=pose==='representative',section=nodeOf('section','npc-portrait-folder'),
+  const representative=display==='center'||display!=='six'&&pose==='representative',section=nodeOf('section','npc-portrait-folder'),
    header=nodeOf('header','npc-portrait-compass-heading');
   section.dataset.posePreset=pose;activePanel.setAttribute('aria-label',folderLabel+' 포트레이트');
   const media=nodeOf('div',representative?'npc-portrait-representative':'npc-portrait-compass');
-  if(!representative){media.setAttribute('role','group');media.setAttribute('aria-label',folderLabel+' 9방향 포트레이트');}
-  const preferenceKey=data.npc.id+':'+pose,formats=['portrait','quarter','pixel','sprite-quarter','sprite-pixel'];
+  if(!representative){media.setAttribute('role','group');media.setAttribute('aria-label',folderLabel+(display==='six'?' 6방향 포트레이트':' 9방향 포트레이트'));}
+  const preferenceKey=data.npc.id+':'+display+':'+pose,formats=['portrait','quarter','pixel','sprite-quarter','sprite-pixel'];
   function show(reference){
    closePreview();
    const choice=references.find(entry=>entry.type===reference)??{type:reference,cells:new Map()};
@@ -338,7 +352,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
     return tile;
    };
    media.classList.toggle('npc-portrait-diamond',!representative);
-   media.replaceChildren(...(representative?['center']:portraitDiamond).map(render));
+   media.replaceChildren(...(representative?['center']:directionOrder).map(render));
   }
   const controls=nodeOf('div','npc-portrait-actions');
   const allowed=type=>(representative?type==='portrait':formats.includes(type))&&references.some(ref=>ref.type===type);
@@ -356,7 +370,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   }
   const sourceId=pose.startsWith('named-')?pose:'standard-'+pose;
   const expansion=data.portraitExpansionStates?.find(row=>row.sourceId===sourceId&&row.complete);
-  if(expansion&&representative){
+  if(expansion&&representative&&display==='all'){
     // The default representative view remains a single intact original.
     // Its derived views can still be reviewed before they become animation input.
     const review=nodeOf('button','catalog-roster-icon','대표 6방향 미리보기');review.type='button';
@@ -394,7 +408,11 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   section.append(media);activePanel.replaceChildren(section);show(selected);
  }
  if(layout)renderRows();select(current);
- return ()=>{controller.abort();closePreview();repairPortrait?.close();portraitActions?.close();portraitActions?.eightWay?.close();};
+ // A new owner can request expansion before any direction files exist.
+ if(display==='six'&&!choices.length&&portraitActions?.eightWay?.button){
+  activePanel.prepend(portraitActions.eightWay.button);
+ }
+ return ()=>{controller.abort();closePreview();repairPortrait?.close();portraitActions?.close?.();portraitActions?.eightWay?.close();};
 }
 
 function npcDetailNavigation(item,npcTab){
@@ -589,11 +607,15 @@ export function npcRecommendationAdapter({submit,loadRoster,get,makeId=browserRe
   },
   async submit(values,{candidateId,batchId}){
    let payload;
-   try{payload=newNpcBasicRequest(values);}
-   catch(error){throw Object.assign(error,{definitive:true});}
+   try{
+    const legacy=newNpcBasicRequest(values);
+    payload={projectId:'binari',schemaVersion:npcImageDesignSchema,kind:'original',
+     intent:['이름: '+legacy.character.name,'역할: '+legacy.character.role,legacy.intent].join('\n')};
+    if(!validNpcImageDesign(payload))throw Error('NPC_DESIGN_INTENT_INVALID');
+   }catch(error){throw Object.assign(error,{definitive:true});}
    const id=JSON.stringify([batchId,candidateId]);
    let intake=intakes.get(id);
-   if(!intake){intake=createNpcOneStopIntake(submit);intakes.set(id,intake);}
+   if(!intake){intake=createNpcOneStopIntake(submit,{requestType:npcImageDesignType});intakes.set(id,intake);}
    return intake.send(()=>payload);
   },
  };
@@ -612,11 +634,13 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
  listPane.querySelector('h3').hidden=true;
  listPane.querySelector('.npc-search-label')?.remove();
  listPane.querySelector('.npc-search')?.remove();
+ const designIntakes=new Map();
  const layout=mountCatalogRosterLayout({
   items,tools:listTools,signal,searchLabel:'이름이나 역할 검색',searchId:'npc-search',searchMaxLength:null,
-  create:projectId==='binari'&&basicPortraitRequests&&typeof submitOneStop==='function'
+  create:projectId==='binari'&&typeof submitOneStop==='function'
    ?actions=>{
-    const add=mountNpcOneStop(listPane,{submit:submitOneStop,request,signal,basic:true,rosterTools:actions});
+    const add=npcImageDesignButton({kind:'original',owner:workspace,submit:submitOneStop,intakes:designIntakes,signal})?.button;
+    if(add)actions.append(add);
     if(recommendationRequest&&add)mountDesignRecommendation(workspace,{before:add,request:recommendationRequest,signal,
      adapter:npcRecommendationAdapter({submit:submitOneStop,loadRoster:live=>base??get('',live,false),get:(...args)=>get(...args)})});
     else if(recommendationViewerUrl&&add){
@@ -782,21 +806,28 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
  function showNpc(data){
   const npc=data.npc;
   const explicit=search.get('npcTab');
-  const tabName=npcPanels.some(([id])=>id===explicit)?explicit:data.portraits?.length?'portraits':'planning';
+  const tabName=npcPanels.some(([id])=>id===explicit)?explicit:'original';
   const shell=npcShell(npc,{tab:tabName});
   if(!shell)return;
   const {tab,panel}=shell;
-  if(tab==='portraits'){
-   const portraitActions=projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
-    {...namedPortraitAction(data,workspace,submitOneStop,portraitIntakes),eightWay:eightWayPortraitAction(data,workspace,submitOneStop,eightWayIntakes)}:projectId==='binari'&&scopedPortraitRequests&&typeof submitOneStop==='function'?
-    scopedPortraitAction(data,workspace,submitOneStop,portraitIntakes,portraitPosePreferences):null;
-   const repairPortrait=projectId==='binari'&&namedPortraitRequests&&typeof submitOneStop==='function'?
+  const makeAction=(kind,preferred)=>npcImageDesignButton({kind,owner:workspace,submit:submitOneStop,intakes:designIntakes,
+   signal,npcId:npc.id,variants:data.design?.variants,preferred});
+  const refresh=async()=>{
+   try{await routeDetail(search);}catch{note('NPC 이미지 목록을 갱신하지 못했습니다.',true);}
+  };
+  if(tab==='original')renderNpcDesignOriginal(data,panel);
+  else if(tab==='variants')disposeMedia=renderNpcDesignVariants(data,panel,{makeAction:id=>makeAction('variant',id),signal,refresh});
+  else if(tab==='portraits'){
+   disposeMedia=renderNpcPortraitPanel(data,panel,{display:'center',variants:portraitVariantPreferences,poses:portraitPosePreferences,
+    portraitActions:makeAction('portrait'),deletePortrait,signal,refresh});
+  }
+  else if(tab==='six'){
+   const portraitActions=typeof submitOneStop==='function'&&(namedPortraitRequests||data.eightWayReferences?.length)?
+    {eightWay:eightWayPortraitAction(data,workspace,submitOneStop,eightWayIntakes)}:null;
+   const repairPortrait=typeof submitOneStop==='function'&&namedPortraitRequests?
     directionRepairAction(data,workspace,submitOneStop,repairIntakes,signal,{onAccepted:()=>note('한 방향 재생성 요청을 접수했어요.',false)}):null;
-   disposeMedia=renderNpcPortraitPanel(data,panel,{repairPortrait,variants:portraitVariantPreferences,poses:portraitPosePreferences,portraitActions,
-    originalOnly:!namedPortraitRequests&&(basicPortraitRequests||scopedPortraitRequests),deletePortrait,signal,
-    refresh:async()=>{
-     try{await routeDetail(search);}catch{note('포트레이트 목록을 갱신하지 못했습니다.',true);}
-    }});
+   disposeMedia=renderNpcPortraitPanel(data,panel,{display:'six',repairPortrait,variants:portraitVariantPreferences,
+    poses:portraitPosePreferences,portraitActions,signal,refresh});
   }
   else if(tab==='traits')traitsPanel(data,panel);
   else if(tab==='animations'){
@@ -880,7 +911,7 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
   detail.setAttribute('aria-busy','true');
   if(selection){
    const npc=base.npcs.find(npc=>npc.id===selection);
-   const {tab}=npcShell(npc,{tab:search.get('npcTab')??'portraits',loading:true});
+   const {tab}=npcShell(npc,{tab:search.get('npcTab')??'original',loading:true});
    const name=npcPanels.find(([id])=>id===tab)?.[1]??'NPC';
    note('목록과 메타데이터를 읽는 중…',false,npc.name+' · '+name);
   }

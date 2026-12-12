@@ -1,3 +1,4 @@
+import {validNpcDesignRows,npcDesignVariantId} from './npc-image-design-contract.mjs';
 import {npcSpriteId,npcSpriteDirections,validNpcSpriteResult,npcSpriteFrameIndex,npcSpriteScaleTiers,npcSpriteScaleMediaLimit} from './npc-spritesheet-contract.mjs';
 import {npcI2vResultId,npcI2vPortraitInfo,npcI2vFps,npcI2vSteps,npcI2vFrameCounts} from './npc-i2v-contract.mjs';
 /** Shared NPC presentation from exact roster, category, and typed media records. */
@@ -5,6 +6,7 @@ import {validAnimationPortraitPin} from './npc-motion-selection.mjs';
 import {readReplicaObject,hashReplicaBytes} from './workspace-read-storage.mjs';
 
 const mediaLimit=8*1024*1024;
+const designMediaLimit=16*1024*1024;
 const npcKeys=['id','name','role','kind','chapters','status','summary','publicFace','actualTruth','arc',
  'behavior','belief','desire','fear','relationships','traits','values','voice','numericProfile','openQuestions'];
 
@@ -655,9 +657,35 @@ async function detail(project,npc,markPartial){
  ]);
  return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits,spriteAnimations};
 }
+async function designManifest(project,owner){
+ const manifest=await readReplicaObject(project,'npcs/'+owner+'/design/metadata.json',256*1024);
+ if(manifest!==null&&!validNpcDesignRows(manifest,owner))throw unavailable();
+ return manifest;
+}
+function designBinding(npc,row,mode){
+ return {asset:row.sha256+'.png',path:'npcs/'+npc.id+'/design/'+(mode==='original'?'original':'variants/'+row.id)+'/image.png',ext:'.png'};
+}
+async function designDetail(project,npc){
+ const m=await designManifest(project,npc.id);
+ if(!m){
+  const older=picture(npc,'representative','portrait');
+  return {original:older?{id:'original',sha256:older.asset.slice(0,64),name:'기존 대표 이미지',url:url(npc.id,'portrait/representative/portrait',older),legacy:true}:null,variants:[],needsMigration:!!older};
+ }
+ const view=(row,mode)=>({id:row.id,sha256:row.sha256,name:row.name,
+  url:url(npc.id,mode==='original'?'design/original':'design/variant/'+row.id,designBinding(npc,row,mode)),
+  ...(row.locked===true?{locked:true}:{}),...(row.source?{source:row.source}:{}),
+  ...(m.legacy||row.legacy?{legacy:true}:{})});
+ return {original:view(m.original,'original'),variants:m.variants.map(row=>view(row,'variant'))};
+}
+
 async function media(project,npc,locator,sha256,mediaCache=false){
  const fields=locator.split('/'),[kind,pos,a,b,c,d]=fields;
  let source;
+ if(kind==='design'&&(pos==='original'&&fields.length===2||pos==='variant'&&fields.length===3&&npcDesignVariantId(a))){
+  const m=await designManifest(project,npc.id);
+  const row=pos==='original'?m?.original:m?.variants.find(x=>x.id===a);
+  if(row)source=designBinding(npc,row,pos);
+ }
  if(kind==='spritesheet'&&fields.length===4){
   const item=await spriteItem(project,npc,pos,a);
   if(item&&b==='source')source=item.artifacts.quarter?.source?.binding;
@@ -696,12 +724,12 @@ async function media(project,npc,locator,sha256,mediaCache=false){
  if(source.asset.slice(0,64)!==sha256)throw fault('NPC_WORKSPACE_MEDIA_CHANGED',409);
  const mime=source.ext==='.png'?'image/png':'video/mp4';
  // Sprite atlases use the normal hash-verified reader; the portrait cache only accepts its own paths.
- if(kind!=='spritesheet'&&kind!=='sprite-frame'&&!scaleFrame&&!scalePreview&&mediaCache&&mime==='image/png'&&typeof project.readVerifiedPng==='function'){
+ if(kind!=='design'&&kind!=='spritesheet'&&kind!=='sprite-frame'&&!scaleFrame&&!scalePreview&&mediaCache&&mime==='image/png'&&typeof project.readVerifiedPng==='function'){
   const verified=await project.readVerifiedPng(source.path,sha256,mediaLimit);
   if(verified===null)throw missing();
   if(verified!==undefined)return {bytes:verified,mime};
  }
- const bytes=await project.readBytes(source.path,scaleFrame?npcSpriteScaleMediaLimit:mediaLimit);
+ const bytes=await project.readBytes(source.path,kind==='design'?designMediaLimit:scaleFrame?npcSpriteScaleMediaLimit:mediaLimit);
  if(!bytes)throw missing();
  if(await hashReplicaBytes(bytes)!==source.asset.slice(0,64)||
     mime==='image/png'&&!bytesMatch(bytes,pngHead)||
@@ -709,6 +737,7 @@ async function media(project,npc,locator,sha256,mediaCache=false){
  return {bytes,mime};
 }
 const mediaFolderParts=Object.freeze({
+ design:['design'],
  portraits:['assets/portraits','pose-views','assets/pose-views'],
  animations:['spritesheets','i2v-animations','animation-frames','assets/animation-frames',
   ...Object.values(nativeFiles).flatMap(([dir])=>[dir,'assets/'+dir])],
@@ -739,7 +768,7 @@ export async function npcWorkspaceRead({openProject,query,authorize,mediaCache=f
     const cached=await cache.read(npcId,generation);
     const hit=cached?.view===(npcId===null?rosterCacheView:detailCacheView)?cached.data:null;
     if(hit?.projectId===projectId&&Array.isArray(hit.npcs)&&
-       (npcId===null?!Object.hasOwn(hit,'npc'):hit.npc?.id===npcId)&&
+       (npcId===null?!Object.hasOwn(hit,'npc'):hit.npc?.id===npcId&&Object.hasOwn(hit,'design'))&&
        await cache.version()===generation)return {json:hit};
    }
   }catch{generation=null;} // Cache is optional; source reads still carry normal errors.
@@ -769,7 +798,7 @@ export async function npcWorkspaceRead({openProject,query,authorize,mediaCache=f
  if(npcId){
   const npc=roster.find(row=>row.id===npcId);
   if(!npc)throw missing();
-  json={...base,...await detail(project,npc,markPartial),mediaScopes:mediaScopes(projectId,npcId)};
+  json={...base,...await detail(project,npc,markPartial),design:await designDetail(project,npc).catch(()=>{markPartial();return {original:null,variants:[],unavailable:true};}),mediaScopes:mediaScopes(projectId,npcId)};
  }
  if(cache&&generation!=null&&full){
   try{await cache.store(npcId,generation,{view:npcId===null?rosterCacheView:detailCacheView,data:json});}catch{/* A cache write must not fail the authorized read. */}

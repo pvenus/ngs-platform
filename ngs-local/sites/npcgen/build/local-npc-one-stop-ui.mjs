@@ -11,7 +11,7 @@ const count=value=>Array.from(value).length;
 const text=(value,max)=>typeof value==='string'&&value.trim()&&count(value)<=max;
 const validId=value=>typeof value==='string'&&value===value.trim()&&identifier.test(value);
 const optionalCode=value=>typeof value==='string'&&/^[A-Z0-9_]{1,100}$/.test(value)?value:null;
-const knownRejections=new Set([
+const knownRejections=new Set(['NPC_DESIGN_INTENT_INVALID','NPC_DESIGN_WORKFLOW_UNAVAILABLE','NPC_DESIGN_SOURCE_CHANGED',
  'ONE_STOP_REQUEST_REQUIRED','ONE_STOP_REQUEST_INVALID','ONE_STOP_CHARACTER_INVALID','ONE_STOP_JSON_INVALID',
  'ONE_STOP_INTENT_INVALID','ONE_STOP_REFERENCES_INVALID','ONE_STOP_TARGET_ALREADY_ACTIVE',
  'ONE_STOP_COMBAT_PRESETS_REQUIRED','ONE_STOP_COMBAT_PRESETS_UNEXPECTED','ONE_STOP_COMBAT_PRESET_INVALID',

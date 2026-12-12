@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import test from 'node:test';
+import {npcImageDesignSchema,npcImageDesignType,validNpcImageDesign,validNpcDesignRows} from '../build/npc-image-design-contract.mjs';
+import {npcWorkspaceRead} from '../build/npc-workspace.mjs';
+import {parseRequestSubmission} from '../build/local-request-submission.mjs';
+const id='npc.sample',d0='0'.repeat(64),d1='1'.repeat(64),d2='2'.repeat(64),d3='3'.repeat(64);
+const raw={id:'original',name:'원형',sha256:d0},cut={id:'cutout-'+d1,name:'고정',locked:true,sha256:d1,source:{id:'original',sha256:d0}};
+const variant={id:'variant-'+d2,name:'변형',sha256:d2,source:{id:cut.id,sha256:cut.sha256}};
+const make=(kind,fields={})=>({schemaVersion:npcImageDesignSchema,projectId:'binari',kind,intent:'표정이 차분한 뒷모습',...fields});
+test('NPC original accepts only authored intent and child stages require exact variation pin',()=>{
+ assert.equal(validNpcImageDesign(make('original')),true);
+ for(const fields of [{source:{id:cut.id,sha256:d1}},{npcId:id},{planningMarkdown:'문서'},{intent:'\0'}])
+  assert.equal(validNpcImageDesign(make('original',fields)),false);
+ for(const kind of ['variant','portrait']){
+  const body=make(kind,{npcId:id,source:{id:variant.id,sha256:d2}});
+  assert.deepEqual(parseRequestSubmission(Buffer.from(JSON.stringify({requestType:npcImageDesignType,idempotencyKey:'key',payload:body}))).payload,body);
+  assert.equal(validNpcImageDesign({...body,source:{id:'original',sha256:d0}}),false);
+  assert.equal(validNpcImageDesign({...body,source:{...body.source,url:'/npc.png'}}),false);
+ }
+});
+test('locked cutout first and no lineage crossing or replacing the locked baseline',()=>{
+ const manifest={npcId:id,original:raw,variants:[cut,variant]};
+ assert.equal(validNpcDesignRows(manifest,id),true);
+ assert.equal(validNpcDesignRows(manifest,'npc.other'),false);
+ assert.equal(validNpcDesignRows({...manifest,variants:[{...cut,locked:false},variant]},id),false);
+ assert.equal(validNpcDesignRows({...manifest,variants:[variant,cut]},id),false);
+ assert.equal(validNpcDesignRows({...manifest,variants:[cut,{...variant,locked:true}]},id),false);
+ assert.equal(validNpcDesignRows({...manifest,variants:[cut,{...variant,source:{id:cut.id,sha256:d3}}]},id),false);
+});
+test('migrated design media are internal fields and preserve old NPC roster and portrait identity',async()=>{
+ const png=Buffer.from([137,80,78,71,13,10,26,10,123]);
+ const hash=createHash('sha256').update(png).digest('hex');
+ const npc={id,name:'NPC',portraitSets:{representative:{portraitAssetId:hash+'.png'}}};
+ const legacy={representativeRequestId:'workflow.task.'+d0,assetId:hash+'.png',sha256:hash};
+ const path='npcs/'+id+'/';
+ const files=new Map([
+  ['npcs/meta/content.json',Buffer.from(JSON.stringify({characterOrder:[id]}))],
+  [path+'metadata.json',Buffer.from(JSON.stringify(npc))],
+  [path+'assets/portraits/representative/portrait.png',png],
+ ]);
+ const project={readBytes:async path=>files.get(path)??null,listFiles:async()=>[]};
+ const read=(extra)=>npcWorkspaceRead({openProject:async()=>project,query:new URLSearchParams({projectId:'binari',npcId:id,...extra}),authorize:()=>{}});
+ const before=(await read()).json;
+ assert.equal(before.design.original.legacy,true);assert.equal(before.design.variants.length,0);
+ const actual={npcId:id,original:{...raw,sha256:hash},variants:[{...cut,sha256:hash,source:{id:'original',sha256:hash}}],legacy};
+ files.set(path+'design/metadata.json',Buffer.from(JSON.stringify(actual)));
+ files.set(path+'design/original/image.png',png);
+ files.set(path+'design/variants/'+cut.id+'/image.png',png);
+ const after=(await read()).json;
+ assert.equal(after.npcs[0].representativePortraitSha256,hash);
+ assert.deepEqual(after.portraits,before.portraits);
+ assert.equal(after.design.variants[0].locked,true);
+ assert.equal(after.design.original.legacy,true);
+ assert.deepEqual((await read({media:'design/variant/'+cut.id,sha256:hash})).bytes,png);
+ await assert.rejects(read({media:'design/variant/'+cut.id,sha256:d3}),e=>e.status===409);
+ files.set(path+'design/metadata.json',Buffer.from(JSON.stringify({...actual,variants:[]})));
+ assert.equal((await read()).json.design.unavailable,true);
+ assert.deepEqual((await read()).json.portraits,before.portraits);
+});

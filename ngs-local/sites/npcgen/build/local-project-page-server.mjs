@@ -1,3 +1,4 @@
+import {npcImageDesignType,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {browserAssets} from './browser-assets.generated.mjs';
 import {propAssemblyPath} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
@@ -530,6 +531,12 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      if(command.payload.schemaVersion!==sixExpansionSchema)throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
      try{validateEight(command.payload);}
      catch{throw failure('NGS_NPC_EIGHT_WAY_INVALID',400);}
+    }
+    if(command.requestType===npcImageDesignType){
+     if(!validNpcImageDesign(command.payload))throw failure('NPC_DESIGN_INTENT_INVALID',400);
+     if(!await readWorkflowCapability('/v1/npcs/ownership/workflow-design/readiness','workflow.npc-design-write'))
+      throw failure('NPC_DESIGN_WORKFLOW_UNAVAILABLE',404);
+     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
     if(command.requestType===namedPortraitType){
      try{validateNamedPortrait(command.payload);}

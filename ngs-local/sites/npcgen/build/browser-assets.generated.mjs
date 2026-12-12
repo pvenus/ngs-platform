@@ -326,6 +326,16 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/npc-image-design-contract.mjs",
+  "npc-image-design-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/npc-image-design-ui.mjs",
+  "npc-image-design-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/npc-motion-selection.mjs",
   "npc-motion-selection.mjs",
   "text/javascript; charset=utf-8"

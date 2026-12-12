@@ -1,3 +1,4 @@
+import {npcImageDesignType,validNpcImageDesign} from '../ngs-local/sites/npcgen/build/npc-image-design-contract.mjs';
 /** Site-owned transit only. The Mac Request Service owns durable official state. */
 import {validSpaceMapAssemblyCommand} from './space-map-assembly.mjs';
 import {uiGenerate,validUiRequest} from '../ngs-local/sites/npcgen/build/ui-asset-contract.mjs';
@@ -68,6 +69,7 @@ function commandOK(cmd){
  case 'npc.planning.update':return validNpcPlanningUpdate(p);
  case uiGenerate:return validUiRequest(uiGenerate,p);
  case 'concept.category.workflow':return validConceptCategoryRequest(p);
+ case npcImageDesignType:return validNpcImageDesign(p);
  case 'npc.workflow':return validNpcWorkflowRequest(p);
  case namedPortraitType:try{return Boolean(validateNamedPortrait(p));}catch{return false;}
  case eightType:try{return p.schemaVersion===sixExpansionSchema&&Boolean(validateEight(p));}catch{return false;}
