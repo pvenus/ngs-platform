@@ -417,16 +417,22 @@ export function mountCatalogReferencePicker(owner,{label,limit=Infinity,signal,o
   group=el(doc,'fieldset'),rows=el(doc,'div','story-character-picker-list'),count=el(doc,'p','meta');
  search.type='search';search.placeholder=label+' 이름으로 검색';count.setAttribute('aria-live','polite');
  wrap.append(search);group.append(el(doc,'legend',null,'추가할 '+label+' 선택'),rows,count);owner.append(wrap,group);
- const selected=new Set();let entries=[],controls=new Map(),message='목록을 불러오는 중입니다.',enabled=false;
+ const selected=new Set();let entries=[],controls=new Map(),message='목록을 불러오는 중입니다.',enabled=false,pageNumber=1;
+ const updatePage=mountCatalogRosterPager(wrap,{label:label+' 선택 페이지',signal,changePage:delta=>{pageNumber+=delta;draw();}});
+ const summary=el(doc,'p','meta catalog-reference-picker-count');summary.setAttribute('aria-live','polite');group.prepend(summary);
  function state(){
   for(const [id,{input}] of controls){input.checked=selected.has(id);input.disabled=!input.checked&&selected.size>=limit;}
   count.textContent=selected.size+'개 선택';onChange?.([...selected]);
  }
  function draw(){
   const found=searchCatalogRoster(entries,search.value,['title','id']);
-  rows.replaceChildren(...(found.length?found.map(x=>controls.get(x.id).row):[el(doc,'p','meta',enabled&&entries.length?'검색 결과가 없습니다.':message)]));
+  const page=paginateCatalogRoster(found,pageNumber);
+  pageNumber=page.number;updatePage(page);
+  summary.textContent=enabled?(search.value.trim()?'검색 결과 '+found.length+'개 · 전체 '+entries.length+'개':'전체 '+entries.length+'개'):'';
+  rows.replaceChildren(...(page.rows.length?page.rows.map(x=>controls.get(x.id).row):[el(doc,'p','meta',enabled&&entries.length?'검색 결과가 없습니다.':message)]));
+  rows.scrollTop=0;
  }
- search.addEventListener('input',draw,{signal});
+ search.addEventListener('input',()=>{pageNumber=1;draw();},{signal});
  draw();state();
  return {focus:()=>search.focus(),selected:()=>[...selected],setDisabled:disabled=>{search.disabled=group.disabled=disabled;},
   setEntries(values,emptyMessage='추가할 항목이 없습니다.'){

@@ -36,7 +36,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  const pages=[['story','스토리'],['chapter','챕터'],['dialogue','대사'],['direction','연출'],['characters','등장인물'],['props','프랍'],['backgrounds','배경']];
  const referenceKeys=['characters','props','backgrounds'];
  let page=pages.some(([key])=>key===storyTab)?storyTab:'story',chapterPick=storyChapter??'',variantPick=storyVariant??'';
- let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife,tabScroll=new Map(),catalogs=new Map();
+ let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife,tabScroll=new Map();
  const pin=r=>({id:r.storyId,revision:r.revision,officialRequestId:r.officialRequestId});
  const characterRefs=row=>(row?.references??[]).filter(r=>r.kind.startsWith('character-'));
  const requestPins=(refs=[])=>refs.flatMap(ref=>{
@@ -136,7 +136,6 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   content.replaceChildren(heading,revision,action,ai,el('h4','등장 역할'),roles,synopsis,el('h4','대사'),beats,el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));
  }
  async function load(){
-  catalogs.clear();
   try{
    const value=await request(q(storyPath));
    if(!Array.isArray(value?.stories)||value.stories.some(r=>!validStoryRecord(r)))throw Error('STORY_LIST_INVALID');
@@ -380,7 +379,6 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    byCharacter.get(id).referenceIds.push(ref.id);
   }
   const entries=[...byCharacter.values()];
-  const available=()=>characterDocs.filter(x=>x.character.kind==='overview'&&!byCharacter.has(x.storyId));
   const create=submit?()=>{
    const add=btn('+');
    add.addEventListener('click',()=>{
@@ -389,7 +387,12 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     d.send.textContent='추가 요청 보내기';
     const picker=mountCatalogReferencePicker(d.body,{label:'캐릭터',limit:remaining,signal:life,
      onChange:values=>{d.send.disabled=!values.length;}});
-    picker.setEntries(available().map(x=>({id:x.storyId,title:x.title})),remaining?'추가할 캐릭터가 없습니다.':'추가 가능한 참조가 없습니다.');
+    void request(q(storyPath,{view:'characters'}),{signal:life}).then(data=>{
+     if(!Array.isArray(data?.characters))throw Error('STORY_CHARACTER_CATALOG_INVALID');
+     if(d.send.isConnected&&!life.aborted)picker.setEntries(data.characters
+      .filter(x=>x.character?.kind==='overview'&&validStoryRecord(x)&&!byCharacter.has(x.storyId))
+      .map(x=>({id:x.storyId,title:x.title})),remaining?'추가할 캐릭터가 없습니다.':'추가 가능한 참조가 없습니다.');
+    }).catch(()=>{if(d.send.isConnected&&!life.aborted)picker.setEntries([],'캐릭터 설계 목록을 읽지 못했습니다.');});
     d.submitWith(()=>{
      const selected=picker.selected();
      if(!selected.length)return null;
@@ -442,16 +445,12 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   let published=new Map(),catalogError=false;
   const payload=references=>({schemaVersion:storySchemas[1],projectId,storyId:row.storyId,
    expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,[resourceField]:references});
-  function catalog(){
-   if(!catalogs.has(mode)){
-    catalogs.set(mode,request(q(resourcePath)).then(result=>{
-     const values=isProp?result?.props:result?.sets;
-     if(!Array.isArray(values))throw Error('STORY_RESOURCE_CATALOG_INVALID');
-     return values.filter(p=>typeof p.title==='string'&&(isProp?propSlug(p.propId):storyBackgroundId(p.id)))
-      .map(x=>({...x,id:isProp?x.propId:x.id}));
-    }).catch(error=>{catalogs.delete(mode);throw error;}));
-   }
-   return catalogs.get(mode);
+  async function catalog(){
+   const result=await request(q(resourcePath),{signal:life});
+   const values=isProp?result?.props:result?.sets;
+   if(!Array.isArray(values))throw Error('STORY_RESOURCE_CATALOG_INVALID');
+   return values.filter(p=>typeof p.title==='string'&&(isProp?propSlug(p.propId):storyBackgroundId(p.id)))
+    .map(x=>({...x,id:isProp?x.propId:x.id}));
   }
   const create=editable?()=>{
    const add=btn('+');
@@ -491,7 +490,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const selected=ids.find(id=>id===variantPick);
   if(selected)viewer.append(el('p',label+' 상세를 읽는 중입니다.','meta'));
   else viewer.append(el('p','목록에서 '+label+'를 선택해 주세요.','meta'));
-  try{published=new Map((await catalog()).map(x=>[x.id,x]));}catch{catalogError=true;}
+  if(ids.length)try{published=new Map((await catalog()).map(x=>[x.id,x]));}catch{catalogError=true;}
   if(life.aborted)return;
   draw();if(!selected)return;
   const entry=published.get(selected);
