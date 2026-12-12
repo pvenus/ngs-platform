@@ -17,6 +17,15 @@ export const readPropDesignCatalog=async(request,projectId,signal)=>{
  if(!Array.isArray(props))throw Error('PROP_DESIGN_CATALOG_UNAVAILABLE');
  return props.filter(row=>propSlug(row?.propId)&&typeof row.title==='string').map(row=>({...row,id:row.propId}));
 };
+function originalPropId(id,byId){
+ const seen=new Set();
+ let current=id;
+ while(propSlug(byId.get(current)?.sourceProp?.propId)){
+  if(seen.has(current))return id;
+  seen.add(current);current=byId.get(current).sourceProp.propId;
+ }
+ return current;
+}
 export async function readPropDesignOriginal(request,projectId,id,signal,{normalized=false}={}){
  const {prop}=await request(propWorkspacePath+'?'+new URLSearchParams({projectId,propId:id}),{signal});
  const media=(!normalized&&prop?.renderOriginal)||prop?.media?.detail;
@@ -101,34 +110,40 @@ export async function mountPropDocuments({items,tools,detail,projectId,request,s
   status.textContent='정식 요청을 접수했습니다. 게시된 뒤 목록을 새로고침해 주세요.';
  }
  async function showImages(row,panel,life){
-  const ids=row.propDocument.imagePropIds,selected=ids.includes(activeImage)?activeImage:ids[0],
-   linked=new Map();
+  const refs=row.propDocument.imagePropIds,byId=new Map();
+  let unavailable=false;
+  try{
+   for(const value of await readPropDesignCatalog(request,projectId,life))byId.set(value.id,value);
+  }catch{unavailable=true;}
+  if(life.aborted)return;
+  const resolve=id=>originalPropId(id,byId);
+  const ids=[...new Set(refs.map(resolve))],wanted=resolve(activeImage);
+  const selected=ids.includes(wanted)?wanted:ids[0];
   const {viewer,list}=mountCatalogReferenceRoster(panel,{kind:'prop-document-images',label:'프랍 설계',
    signal:life,searchKey:'ngs:prop-document-images:'+row.storyId,refresh:load,draw:drawImages,
    create:submit?()=>button('+',()=>open('link-images',row)):undefined,
-   deleteSelection:submit?async entries=>{
+   deleteMessage:'선택한 원본 그룹의 연결만 해제합니다. 함께 묶인 기존 변형 참조도 해제되고, 이미지 파일은 삭제되지 않습니다.',
+   deleteSelection:submit&&!unavailable?async entries=>{
     const remove=new Set(entries.map(e=>e.id));
     const payload=propDocumentPayload({projectId,action:'link-images',title:row.title,intent:row.intent,source:row,
-     imagePropIds:ids.filter(id=>!remove.has(id))});
-    if(!payload||ids.length===payload.imagePropIds.length)throw Error('PROP_DOCUMENT_IMAGES_INVALID');
+     imagePropIds:refs.filter(id=>!remove.has(resolve(id)))});
+    if(!payload||refs.length===payload.imagePropIds.length)throw Error('PROP_DOCUMENT_IMAGES_INVALID');
     await send(payload);
    }:undefined});
   function drawImages(){
-   const candidates=ids.map(id=>({id,title:linked.get(id)?.title??id}));
+   const candidates=unavailable?[]:ids.map(id=>({id,title:byId.get(id)?.title??id}));
    const shown=list.page(searchCatalogRoster(candidates,list.query,['title','id']),selected);
    list.replace(shown.length?shown.map(x=>{
     const pair=list.row({id:x.id,title:x.title,href:url(row.storyId,'image',x.id),current:x.id===selected});
     follow(pair.link,()=>select(row.storyId,'image',x.id),life);return pair.entry;
-   }):[n('li',list.query.trim()?'검색 결과가 없습니다.':'연결된 프랍 설계가 없습니다.','meta')]);
+   }):[n('li',unavailable?'원본 프랍 목록을 읽지 못했습니다.':list.query.trim()?'검색 결과가 없습니다.':'연결된 프랍 설계가 없습니다.','meta')]);
   }
   drawImages();
+  if(unavailable)return;
   if(!selected){viewer.append(n('p','프랍 설계를 연결하면 원본 이미지를 볼 수 있어요.','meta'));return;}
   const bar=createCatalogLinkIcon(doc,'프랍 설계 열기',navigate({item:selected,catalogArea:'props'}));
   appendCatalogDetailAction(viewer,bar);
   const state=n('p','원본을 읽는 중입니다.','meta');viewer.append(state);
-  void readPropDesignCatalog(request,projectId,life).then(listing=>{
-   if(life.aborted)return;for(const value of listing)linked.set(value.id,value);drawImages();
-  }).catch(()=>{});
   try{
    const data=await readPropDesignOriginal(request,projectId,selected,life);
    if(life.aborted)return;
@@ -149,12 +164,17 @@ export async function mountPropDocuments({items,tools,detail,projectId,request,s
   save.type='submit';
   let build,focus;
   if(action==='link-images'){
-   const host=n('div'),prior=row.propDocument.imagePropIds,known=new Set(prior);
+   const host=n('div'),prior=row.propDocument.imagePropIds;
    form.append(host);save.disabled=true;
    const picker=mountCatalogReferencePicker(host,{label:'프랍 설계',limit:128-prior.length,signal:life,
     onChange:values=>{save.disabled=!values.length;}});
    void readPropDesignCatalog(request,projectId,life)
-    .then(list=>{if(!life.aborted)picker.setEntries(list.filter(x=>!known.has(x.id)),'연결할 프랍 설계가 없습니다.');})
+    .then(list=>{
+     if(life.aborted)return;
+     const byId=new Map(list.map(x=>[x.id,x]));
+     const known=new Set(prior.map(id=>originalPropId(id,byId)));
+     picker.setEntries(list.filter(x=>!x.sourceProp&&!known.has(x.id)),'연결할 원본 프랍이 없습니다.');
+    })
     .catch(()=>{if(!life.aborted)picker.setEntries([],'프랍 설계 목록을 읽지 못했습니다.');});
    build=()=>picker.selected().length?propDocumentPayload({projectId,action,title:row.title,intent:row.intent,source:row,
     imagePropIds:[...prior,...picker.selected()]}):null;

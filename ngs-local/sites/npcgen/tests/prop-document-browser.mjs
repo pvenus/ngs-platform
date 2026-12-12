@@ -24,7 +24,9 @@ test('Prop document Markdown, multi-image design links, and Story document links
  const doc={...base(docId,'태항아리 문서','# 태항아리 개요'),propDocument:{imagePropIds:[]}};
  const story={...base(storyId,'스토리','# 한밤의 굿'),propDocumentReferences:[docId],propReferences:['ritual-jar']};
  const rows=[doc,{...base(otherId,'다른 문서','# 다른 개요'),propDocument:{imagePropIds:[]}}];
- const props=[{propId:'ritual-jar',title:'온전한 태항아리'},{propId:'broken-jar',title:'깨진 태항아리'}];
+ const props=[{propId:'ritual-jar',title:'온전한 태항아리'},{propId:'broken-jar',title:'깨진 태항아리'},
+  {propId:'cracked-variant',title:'금 간 변형',sourceProp:{propId:'ritual-jar'}},
+  {propId:'chipped-variant',title:'이 빠진 변형',sourceProp:{propId:'ritual-jar'}}];
  let lifetime=new AbortController();
  const args=()=>({items:get('items'),tools:get('tools'),detail,projectId:'binari',signal:lifetime.signal,
   navigate:x=>'/?'+new URLSearchParams(x),
@@ -61,22 +63,26 @@ test('Prop document Markdown, multi-image design links, and Story document links
   button(dialog(),'재생성 요청 보내기').click();
   check(await will(()=>sent.length===2&&!dialog())&&sent[1].payload.source.officialRequestId===docId,'exact regeneration pin');
   detail.querySelector('#prop-document-tab-image').click();
+  check(await will(()=>button(detail,'프랍 설계 참조 추가')),'image reference actions');
   button(detail,'프랍 설계 참조 추가').click();
-  check(await will(()=>dialog()?.querySelectorAll('[type=checkbox]').length===2),'published image picker '+(dialog()?.textContent??'no dialog'));
+  check(await will(()=>dialog()?.querySelectorAll('[type=checkbox]').length===2),'root-only published image picker '+(dialog()?.textContent??'no dialog'));
   for(const c of dialog().querySelectorAll('[type=checkbox]'))c.click();
   button(dialog(),'추가 요청 보내기').click();
   check(await will(()=>sent.length===3&&!dialog()),'link images');
   check(sent[2].payload.imagePropIds.join(',')==='ritual-jar,broken-jar'&&sent[2].payload.source.id===docId,'exact multiple image IDs');
-  doc.propDocument.imagePropIds=sent[2].payload.imagePropIds;
+  doc.propDocument.imagePropIds=[...sent[2].payload.imagePropIds,'cracked-variant','chipped-variant'];
   lifetime.abort();lifetime=new AbortController();
-  await mountPropDocuments({...args(),item:docId,propDocumentTab:'image',propDocumentImage:'broken-jar'});
-  check(await will(()=>detail.querySelector('img')?.src.endsWith('detail=broken-jar')),'selected broken design uses original');
+  await mountPropDocuments({...args(),item:docId,propDocumentTab:'image',propDocumentImage:'cracked-variant'});
+  check(await will(()=>detail.querySelector('img')?.src.endsWith('detail=ritual-jar')),'legacy variant resolves to the source portrait');
+  check(detail.querySelectorAll('.cinematic-animation-list li a').length===2&&!detail.textContent.includes('금 간 변형')
+   &&sent.length===3&&doc.propDocument.imagePropIds.length===4,'grouping should not migrate or duplicate saved references');
   button(detail,'목록 편집').click();
-  check(await will(()=>detail.querySelector('[aria-label="깨진 태항아리 선택"]:not([hidden])')),'unlink published links');
-  detail.querySelector('[aria-label="깨진 태항아리 선택"]').click();
+  check(await will(()=>detail.querySelector('[aria-label="온전한 태항아리 선택"]:not([hidden])')),'unlink published group');
+  detail.querySelector('[aria-label="온전한 태항아리 선택"]').click();
   button(detail,'선택 연결 해제 (1)').click();
+  check(dialog()?.textContent.includes('기존 변형 참조도 해제'),'confirmation explains grouped unlink');
   if(dialog())button(dialog(),'연결 해제 요청')?.click();
-  check(await will(()=>sent.length===4)&&sent[3].payload.imagePropIds.join(',')==='ritual-jar','unlink uses metadata replacement');
+  check(await will(()=>sent.length===4)&&sent[3].payload.imagePropIds.join(',')==='broken-jar','unlink uses metadata replacement');
   lifetime.abort();lifetime=new AbortController();
   await mountStoryWorkspace({...args(),item:storyId,storyTab:'props',storyVariant:docId});
   check(await will(()=>detail.querySelector('.concept-markdown h4')?.textContent==='태항아리 개요'),'Story links to prop document Markdown');

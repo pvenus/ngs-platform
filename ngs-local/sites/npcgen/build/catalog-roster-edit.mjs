@@ -402,11 +402,11 @@ export function searchCatalogRoster(rows,query,paths,{predicate=()=>true}={}){
  })));
 }
 // Common references are links, never a deletion of the source asset.
-export function mountCatalogReferenceRoster(owner,{kind,label,searchKey,signal,create,deleteSelection,refresh,draw}){
+export function mountCatalogReferenceRoster(owner,{kind,label,searchKey,signal,create,deleteSelection,refresh,draw,deleteMessage}){
  const {viewer,tools,rows:items}=mountCatalogMediaSplit(owner,{kind});
  const list=mountCatalogRosterLayout({items,tools,signal,create,createLabel:label+' 참조 추가',
   deleteSelection,confirmDelete:true,hideUnavailableEdit:true,searchLabel:label+' 검색',searchKey,refresh,onChange:draw,
-  deleteMessage:'선택한 연결만 끊습니다. 원본은 삭제되지 않습니다.',
+  deleteMessage:deleteMessage??'선택한 연결만 끊습니다. 원본은 삭제되지 않습니다.',
   selectionLabels:{action:'선택 연결 해제',selectAll:'이 페이지의 연결만 선택',heading:'선택한 '+label+' 연결 해제',
    confirm:'연결 해제 요청',accepted:'메타 수정 요청을 접수했습니다. 게시된 뒤 목록을 갱신해 주세요.'}});
  return {viewer,list};
