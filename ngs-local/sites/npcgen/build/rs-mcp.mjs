@@ -48,6 +48,15 @@ const storyPatchProbe={schemaVersion:'ngs.story-update.v1',projectId:'binari',st
  expectedRevision:1,expectedOfficialRequestId:'request.official.'+'7'.repeat(64),characterReferences:[]};
 if(!validStoryRequest(storyPatchProbe,'story.update')||validStoryRequest({...storyPatchProbe,script:{}},'story.update'))
  throw Error('NGS_RS_STORY_REFERENCE_CONTRACT_MISSING');
+// A stale admitted relay silently defers new chapter packets. Test both bare
+// creation and pinned in-place regeneration before starting the polling loop.
+const parentChapterId='request.official.'+'1'.repeat(64),childChapterId='request.official.'+'2'.repeat(64);
+const chapterProbe={schemaVersion:'ngs.story-derive',projectId:'binari',title:'Chapter contract probe',
+ intent:'Validate Markdown-only chapter relay',
+ design:{kind:'chapter',story:{id:parentChapterId,revision:1,officialRequestId:parentChapterId},chapter:null}};
+if(!validStoryRequest(chapterProbe,'story.derive')||!validStoryRequest({...chapterProbe,storyId:childChapterId,
+ expectedRevision:1,expectedOfficialRequestId:childChapterId},'story.derive')||
+ validStoryRequest({...chapterProbe,cast:[]},'story.derive'))throw Error('NGS_RS_CHAPTER_MARKDOWN_CONTRACT_MISSING');
 const planRegenerateProbe={...characterContractProbe,action:'regenerate-plan',parentId:'request.official.'+'8'.repeat(64),
  source:{id:'request.official.'+'9'.repeat(64),revision:1,officialRequestId:'request.official.'+'9'.repeat(64)}};
 if(!validStoryRequest(planRegenerateProbe,characterDesignRequest)||
