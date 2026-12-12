@@ -39,16 +39,19 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
  const character={...identity,storyId:charId,officialRequestId:charId,title:'명선',markdown:'## 개요\\n\\n선대 무당의 이야기.',character:{kind:'overview',category:null,base:null,sourceNpcId:null}};
  const characterLink={id:charId,kind:'character-overview'};
  const continuityPin={...pin(another),kind:'story'};
- const sent=[];
+ const sent=[];let unlinkStatus=202;
  const extraId='request.official.'+'2'.repeat(64);
  const extraCharacter={...character,storyId:extraId,officialRequestId:extraId,title:'서진의 딸'};
- let handle,characterLatest=character;
+ const thirdId='request.official.'+'3'.repeat(64);
+ const third={kind:'character-overview',id:thirdId};
+ const thirdCharacter={...character,storyId:thirdId,officialRequestId:thirdId,title:'아이의 어머니'};
+ let handle,characterLatest=character,characterPlans=[];
  const mount=async (assembly,initial={})=>{handle?.abort();handle=new AbortController();await mountStoryWorkspace({
   items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:values=>'/?'+new URLSearchParams({catalogArea:'story',...values}),...initial,
-  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter],plans:[]}:path.startsWith('/api/story-workspace')?{stories:[row,another],variants:[chapter,line]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
+  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.startsWith('/api/story-workspace')?{stories:[row,another],variants:[chapter,line]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
    path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
    {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256,actorId,direction:'차분하게'}]},
-  submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
+  submit:async command=>{sent.push(command);if(unlinkStatus!==202)return Response.json({},{status:unlinkStatus});return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
  });};
  const click=(root,caption)=>[...root.querySelectorAll('button')].find(b=>b.textContent===caption).click();
  const set=(node,value,event='input')=>{node.value=value;node.dispatchEvent(new Event(event,{bubbles:true}));};
@@ -117,9 +120,10 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   check(picked.bgm.id===bgmId&&picked.bgm.sha256===sha&&!Object.hasOwn(picked,'storyFlow'),'BGM did not preserve story trigger bindings');
   await mount(false);tab('등장인물');
   detail.querySelector('[aria-label="캐릭터 참조 추가"]').click();
-  check(dialog().querySelectorAll('select').length===1&&!dialog().querySelector('ol, input[type=checkbox]'),'add popup must show only new reference selection');
+  check(dialog().querySelectorAll('input[type=checkbox]').length===3&&!dialog().querySelector('ol,select'),'add popup must only show available character checkboxes');
   check(dialog().querySelector('button[type=submit]').disabled,'empty character picker allows submitting');
-  set(dialog().querySelector('select'),charId,'change');
+  const addChoice=name=>[...dialog().querySelectorAll('fieldset label')].find(x=>x.textContent===name).querySelector('input');
+  addChoice('명선').click();
   click(dialog(),'추가 요청 보내기');
   check(await wait(()=>sent.length===8&&!dialog()),'character reference save missing');
   const patch=sent[7];
@@ -154,12 +158,40 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   const initialDetail=detail.querySelector('.cinematic-animation-preview');
   check(initialDetail.textContent.includes('최신 개요 본문')&&!initialDetail.textContent.includes('리비전'),'stable link did not show the latest overview text');
   detail.querySelector('[aria-label="캐릭터 참조 추가"]').click();
-  check(![...dialog().querySelector('select').options].some(x=>x.value===charId),'already-linked overview is offered again');
-  set(dialog().querySelector('select'),extraId,'change');
+  check(!dialog().textContent.includes('명선'),'already-linked overview is offered again');
+  const characterSearch=dialog().querySelector('input[type=search]');
+  set(characterSearch,'딸');addChoice('서진의 딸').click();
+  set(characterSearch,'어머니');addChoice('아이의 어머니').click();
+  check(dialog().textContent.includes('2명 선택'),'selection was lost across search');
   click(dialog(),'추가 요청 보내기');
-  check(await wait(()=>sent.length===11&&!dialog()),'second reference not added');
+  check(await wait(()=>sent.length===11&&!dialog()),'batch reference addition not submitted');
   const refs=sent[10].payload.characterReferences;
-  check(refs[0].id===charId&&refs[1].id===extraId&&refs.every(x=>Object.keys(x).length===2),'stable prior link was not preserved');
+  check(sent[10].requestType==='story.update'&&refs.length===3&&refs[0].id===charId&&refs[1].id===extraId&&refs[2].id===thirdId&&refs.every(x=>Object.keys(x).length===2),'one metadata request did not preserve existing link and add both selections');
+  const planId='request.official.'+'4'.repeat(64);
+  const plan={kind:'character-plan',id:planId};
+  const characterPlan={...character,storyId:planId,officialRequestId:planId,character:{kind:'plan',category:null,base:pin(character),sourceNpcId:null}};
+  characterPlans=[characterPlan];
+  row.references=[continuityPin,...refs,plan];
+  await mount(false,{storyTab:'characters',storyVariant:charId,item:id});
+  check(!detail.querySelector('.catalog-roster-checkbox:not([hidden])'),'read mode shows checkboxes');
+  detail.querySelector('[aria-label="목록 편집"]').click();
+  const selectRow=name=>detail.querySelector('.catalog-roster-checkbox[aria-label="'+name+' 선택"]').click();
+  selectRow('명선');selectRow('서진의 딸');
+  click(detail,'선택 연결 해제 (2)');
+  check(dialog().textContent.includes('연결만 끊습니다')&&dialog().textContent.includes('명선')&&dialog().textContent.includes('서진의 딸'),'confirmation must show both selected links and boundary');
+  click(dialog(),'취소');
+  check(await wait(()=>!document.querySelector('dialog'))&&sent.length===11,'cancel submitted a request');
+  click(detail,'선택 연결 해제 (2)');unlinkStatus=409;click(dialog(),'연결 해제 요청');
+  check(await wait(()=>!document.querySelector('dialog')&&detail.textContent.includes('새로고침한 뒤 다시 선택')),'stale response must tell user to refresh');
+  click(detail,'선택 연결 해제 (2)');unlinkStatus=202;click(dialog(),'연결 해제 요청');
+  check(await wait(()=>!dialog()&&sent.length===13&&detail.textContent.includes('메타 수정 요청을 접수했습니다')),'unlink was not queued');
+  const unlink=sent[12];
+  check(unlink.requestType==='story.update'&&JSON.stringify(unlink.payload.characterReferences)===JSON.stringify([third]),'one patch must omit selected links and their grouped plans, retaining unselected links');
+  check(unlink.idempotencyKey===sent[11].idempotencyKey&&unlink.payload.expectedRevision===1&&unlink.payload.expectedOfficialRequestId===id,'missing revision guard or retry identity');
+  check(Object.keys(unlink.payload).length===6&&row.references.length===5&&detail.textContent.includes('명선'),'request changed source or hid unconfirmed rows');
+  row.references=[continuityPin,third];row.revision=2;row.officialRequestId='request.official.'+'1'.repeat(64);
+  await mount(false,{storyTab:'characters',item:id});
+  check(!detail.querySelector('[data-catalog-media="story-characters"] ul').textContent.includes('명선'),'published unlink not reflected on refresh');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
  </script>`;

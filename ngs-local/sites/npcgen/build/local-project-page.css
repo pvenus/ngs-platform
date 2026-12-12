@@ -433,6 +433,8 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 .catalog-roster-edit-row{display:flex;align-items:center;gap:6px}
 .catalog-roster-edit-row>.request-item{flex:1;min-width:0}
 .catalog-roster-checkbox{flex:none;accent-color:var(--primary)}
+.story-character-picker-list{display:grid;gap:4px;max-height:18rem;overflow:auto}
+.story-character-picker-list label{display:flex;align-items:center;gap:8px;padding:5px 2px;cursor:pointer}
 .catalog-roster-edit-tools>[hidden],.catalog-roster-checkbox[hidden],.catalog-roster-edit-status[hidden]{display:none}
 .catalog-roster-delete-targets{max-height:12rem;overflow:auto}
 

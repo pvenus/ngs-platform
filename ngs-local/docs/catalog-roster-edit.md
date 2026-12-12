@@ -21,6 +21,16 @@ authorized request callbacks.
 
 Do not invent delete or create capabilities to make a toolbar look complete. UI and title have no existing selection-delete flow; master concept keeps grouped documents and detail edits; motion presets use detail conversion; the puzzle list comprises built-in demos. Standardize the supported catalog controls without replacing their detail actions. The audio layout keeps generation by category and track actions in the playlist; its selection controls appear only after edit, and the same checkboxes support both selection playback and deletion. Prop animation keeps its existing atomic batch request and shows checkboxes only after edit.
 
+## Relationship-only edits
+
+Story Design's cast tab uses the same edit toggle, row checkboxes and page
+selection as the catalogs. One selection submits a single revision-guarded
+`story.update` metadata request, not a file delete. Only the selected character
+links (including old plan links grouped in the same row) are removed.
+The add popup also supports selecting multiple published overviews in one
+request. Story Markdown, character files and non-character references are kept.
+The roster still shows published data until reloaded after publication.
+
 ## Physical scope
 
 The user selects an entire catalog item, not its currently shown tab or a

@@ -1,4 +1,4 @@
-/** Shared edit-mode UI. The caller supplies an already-authorized single-item intake. */
+/** Shared edit-mode UI. The caller supplies an already-authorized single-item or batch intake. */
 const el=(doc,tag,cls,text)=>{
  const node=doc.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;
  return node;
@@ -179,7 +179,7 @@ export function mountCatalogMediaSplit(owner,{title,kind='cinematic-animation'})
 
 /** Standard list shell. Category adapters supply data and authorized actions only. */
 export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchId,searchKey,searchMaxLength=120,paged=true,
- onChange,create,createLabel,refresh,refreshHref,deleteItem,canDelete,modalOwner,confirmDelete=false,deleteMessage,hideUnavailableEdit=false}){
+ onChange,create,createLabel,refresh,refreshHref,deleteItem,canDelete,modalOwner,confirmDelete=false,deleteMessage,deleteSelection,selectionLabels,hideUnavailableEdit=false}){
  if(paged){
   items.classList.add('category-roster-page-items');
   signal?.addEventListener('abort',()=>items.classList.remove('category-roster-page-items'),{once:true});
@@ -192,7 +192,7 @@ export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchI
   if(disabledReason)add.title=disabledReason;
  }
  const edit=mountCatalogRosterEdit({
-  items,tools:actions,deleteTools:destructive,modalOwner,deleteItem,canDelete,confirmDelete,deleteMessage,signal,
+  items,tools:actions,deleteTools:destructive,modalOwner,deleteItem,canDelete,confirmDelete,deleteMessage,deleteSelection,selectionLabels,signal,
  });
  if(!edit&&!hideUnavailableEdit){
   const unavailable=el(items.ownerDocument,'button','prop-control catalog-roster-edit-trigger');
@@ -235,8 +235,8 @@ export function mountCatalogRosterLayout({items,tools,signal,searchLabel,searchI
  };
 }
 
-export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,canDelete=()=>true,confirmDelete=true,signal,deleteMessage}){
- if(typeof deleteItem!=='function'||!tools||!modalOwner||signal.aborted)return null;
+export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items.parentElement,deleteItem,canDelete=()=>true,confirmDelete=true,signal,deleteMessage,deleteSelection,selectionLabels={}}){
+ if((typeof deleteItem!=='function'&&typeof deleteSelection!=='function')||!tools||!modalOwner||signal.aborted)return null;
  const doc=items.ownerDocument,selected=new Map(),boxes=new Map();
  let active=false,busy=false,opened=null,selectAllControl;
  const create=(...args)=>el(doc,...args);
@@ -254,7 +254,7 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
  function pageSelectAll(){
   if(selectAllControl)return selectAllControl.label;
   const label=create('label','catalog-roster-select-all'),input=create('input');
-  input.type='checkbox';label.title='이 페이지의 삭제 가능한 항목만 선택';
+  input.type='checkbox';label.title=selectionLabels.selectAll??'이 페이지의 삭제 가능한 항목만 선택';
   label.append(input,create('span',null,'전체 선택'));
   selectAllControl={label,input};label.hidden=true;
   input.addEventListener('change',()=>{
@@ -268,7 +268,8 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
  }
  function refresh(){
   toggle.setAttribute('aria-pressed',String(active));toggle.disabled=busy;remove.hidden=!active;remove.disabled=busy||!selected.size;
-  remove.textContent=selected.size?'선택 삭제 ('+selected.size+')':'선택 삭제';
+  const action=selectionLabels.action??'선택 삭제';
+  remove.textContent=selected.size?action+' ('+selected.size+')':action;
   for(const [input,row] of boxes){
    if(!items.contains(input)){boxes.delete(input);continue;}
    input.hidden=!active;input.disabled=busy||!canDelete(row);input.checked=selected.has(row.id)&&!input.disabled;
@@ -298,6 +299,20 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
   if(busy||signal.aborted)return;
   busy=true;refresh();
   try{
+   if(deleteSelection){
+    try{
+     await deleteSelection(list);
+     if(signal.aborted)return;
+     selected.clear();active=false;notice.hidden=false;
+     notice.textContent=selectionLabels.accepted??'수정 요청을 접수했습니다. 게시되면 목록에 반영됩니다.';
+    }catch(error){
+     if(signal.aborted)return;
+     notice.hidden=false;
+     notice.textContent=error?.code==='CATALOG_SELECTION_STALE'?'다른 메타 수정이 게시되었습니다. 목록을 새로고침한 뒤 다시 선택해 주세요.':
+      selectionLabels.failed??'수정 요청을 접수하지 못했습니다. 다시 시도해 주세요.';
+    }
+    return;
+   }
    const {accepted,failed}=await submitCatalogSelections(list,row=>{
     if(signal.aborted)throw Error('CATALOG_VIEW_CHANGED');
     return deleteItem(row);
@@ -313,26 +328,31 @@ export function mountCatalogRosterEdit({items,tools,deleteTools,modalOwner=items
   const list=[...selected.values()];
   if(!confirmDelete){void submitSelections(list);return;}
   const dialog=create('dialog','prop-workspace-dialog');opened=dialog;
-  const h=create('h3',null,'선택한 항목 전체 삭제');h.id='catalog-delete-title';
+  const h=create('h3',null,selectionLabels.heading??'선택한 항목 전체 삭제');h.id='catalog-delete-title';
   dialog.setAttribute('aria-labelledby',h.id);
   const names=create('ul','catalog-roster-delete-targets');
   for(const row of list)names.append(create('li',null,row.title));
   const buttons=create('div','prop-actions'),cancel=create('button','prop-control','취소'),
-   confirm=create('button','prop-control prop-animation-delete','삭제 요청');
+   confirm=create('button','prop-control prop-animation-delete',selectionLabels.confirm??'삭제 요청');
   cancel.type=confirm.type='button';buttons.append(cancel,confirm);
   dialog.append(h,create('p','meta',deleteMessage??'원본과 하위 결과가 삭제됩니다. 파일 또는 폴더마다 별도 삭제 요청을 접수합니다.'),names,buttons);
-  modalOwner.append(dialog);dialog.addEventListener('close',()=>{opened=null;dialog.remove();if(!signal.aborted)(active?remove:toggle).focus();},{once:true});
-  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-  cancel.addEventListener('click',()=>dialog.close(),{signal});
+  const close=()=>{
+   if(opened!==dialog)return;
+   opened=null;if(dialog.open)dialog.close();dialog.remove();
+   if(!signal.aborted)(active?remove:toggle).focus();
+  };
+  modalOwner.append(dialog);dialog.addEventListener('close',close,{once:true});
+  dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)close();});
+  cancel.addEventListener('click',close,{signal});
   confirm.addEventListener('click',async()=>{
    if(busy||signal.aborted)return;
    confirm.disabled=cancel.disabled=true;
    try{await submitSelections(list);}
-   finally{if(!signal.aborted)dialog.close();}
+   finally{close();}
   },{signal});
   dialog.showModal();cancel.focus();
  },{signal});
- signal.addEventListener('abort',()=>{opened?.close();controls.remove();remove.remove();notice.remove();boxes.clear();},{once:true});
+ signal.addEventListener('abort',()=>{opened?.remove();opened=null;controls.remove();remove.remove();notice.remove();boxes.clear();},{once:true});
  return {decorate,refresh,pageSelectAll};
 }
 
