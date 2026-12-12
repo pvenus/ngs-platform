@@ -23,11 +23,14 @@ test('prop preview uses a shared scale on wide and narrow layouts',{skip:!proces
  try{
  let controller=new AbortController(),listReads=0,detailReads=0;
  const rows=[prop,...Array.from({length:40},(_,i)=>({title:'굿터 촛대 '+i,propId:'candle-v'+i}))];
- const mount=()=>mountPropWorkspace({items:el('items'),detail:el('detail'),tools:el('tools'),item,signal:controller.signal,
+ const mount=(propTab)=>mountPropWorkspace({propTab,items:el('items'),detail:el('detail'),tools:el('tools'),item,signal:controller.signal,
   navigate:opts=>'/?'+new URLSearchParams({projectId:'binari',catalogArea:'props',...opts}),request:async url=>{
    if(url.includes('propId=')){detailReads++;return {prop};}listReads++;return {props:rows};
   }});
  await mount();
+ assert(document.querySelectorAll('.prop-preview-pair img').length===1,'default must show only original portrait');
+ controller.abort();controller=new AbortController();listReads=0;detailReads=0;
+ await mount('placement');
  const [detail,pixel]=document.querySelectorAll('.prop-preview-pair img');
  assert(detail&&pixel,'both images render');
  const [d,p]=[detail,pixel].map(img=>img.getBoundingClientRect());

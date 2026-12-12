@@ -78,12 +78,13 @@ export async function admitPropRequest({openProject,command,actions=[],authorize
    if(!reference||reference.revision!==propRef.revision||reference.sha256!==propRef.sha256)
     throw fail('PROP_WORKSPACE_REFERENCE_STALE',409);
    const existing=await packageFrom(project,reference);
-   if(existing.media.detail.bytes>8*1024*1024)throw fail('PROP_WORKSPACE_REFERENCE_UNAVAILABLE',409);
+   if(p.presentationProfile==='original'&&existing.sourceProp||existing.media.detail.bytes>8*1024*1024)throw fail('PROP_WORKSPACE_REFERENCE_UNAVAILABLE',409);
    if(!same(reference,await pointer(project,reference.propId)))throw fail('PROP_WORKSPACE_REFERENCE_STALE',409);
   }
  }else{
   const {p:current,row}=await selected(project,p.propId);
   if(current.revision!==p.source.revision||current.sha256!==p.source.sha256)throw fail('PROP_WORKSPACE_SOURCE_STALE',409);
+  if(k==='animation'&&!row.media.pixel)throw fail('PROP_WORKSPACE_ACTION_UNAVAILABLE',409);
   if(k==='animation'&&row.animations.some(a=>a?.id===p.motionId))throw fail('PROP_WORKSPACE_MOTION_EXISTS',409);
  }
  if(k==='generate'){
@@ -132,7 +133,7 @@ export async function propWorkspaceRead({query,openProject,authorize}){
   const props=[];
   for(let i=0;i<ids.length;i+=8){
    for(const p of await Promise.all(ids.slice(i,i+8).map(id=>pointer(project,id,catalog?.entries[id].sha256)))){
-    if(p)props.push({propId:p.propId,title:p.title,revision:p.revision,sha256:p.sha256});
+    if(p)props.push({propId:p.propId,title:p.title,revision:p.revision,sha256:p.sha256,...(p.sourceProp?{sourceProp:p.sourceProp}:{})});
    }
   }
   return {json:{props}};
@@ -160,7 +161,7 @@ export async function propWorkspaceRead({query,openProject,authorize}){
   return {bytes,mime:first.mediaType};
  }
  return {json:{prop:{propId,title:p.title,source:{revision:p.revision,sha256:p.sha256},
-  media:publicPair(p,row.media),interaction:row.interaction,
+  media:publicPair(p,row.media),interaction:row.interaction,...(row.sourceProp?{sourceProp:row.sourceProp}:{}),
   ...(row.defaultScalePercent===undefined?{}:{defaultScalePercent:row.defaultScalePercent}),
   ...(row.scaleVariants?{scaleVariants:row.scaleVariants.map(v=>({scalePercent:v.scalePercent,pixel:publicMedia(p,v.pixel),spirit:publicMedia(p,v.spirit)}))}:{}),
   animations:row.animations.map(a=>({id:a.id,title:a.title,media:publicPair(p,a.media)}))}}};

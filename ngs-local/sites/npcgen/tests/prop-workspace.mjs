@@ -208,12 +208,15 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
  await refresh.click();
  assert.equal(walk(basic.pane,x=>x.id==='prop-search')[0],listSearch);
   assert.deepEqual(walk(basic.detail,x=>x.attributes.role==='tab').map(x=>[x.textContent,x.attributes['aria-selected']]),
-   [['기본 정보','true'],['애니메이션','false']]);
-  const stills=walk(basic.detail,x=>x.tag==='img');
+   [['원본','true'],['변형 이미지','false'],['축소 이미지','false'],['애니메이션','false']]);
+  const portrait=walk(basic.detail,x=>x.tag==='img');
+  assert.deepEqual(portrait.map(x=>x.src),[body.json.prop.media.detail.url]);
+  const placement=await mount({propTab:'placement'});
+  const stills=walk(placement.detail,x=>x.tag==='img');
   assert.equal(stills.length,2);
-  const ratios=walk(basic.detail,x=>x.className==='prop-preview-pair')[0].styles;
+  const ratios=walk(placement.detail,x=>x.className==='prop-preview-pair')[0].styles;
   assert.deepEqual(ratios,{'--prop-detail-columns':stills[0].width+'fr','--prop-pixel-columns':stills[1].width+'fr'});
-  assert.deepEqual(walk(basic.detail,x=>x.className==='prop-preview-dimensions').map(x=>x.textContent),
+  assert.deepEqual(walk(placement.detail,x=>x.className==='prop-preview-dimensions').map(x=>x.textContent),
    stills.map(x=>x.width+' × '+x.height+' px'));
   assert.equal(walk(basic.detail,x=>x.attributes['aria-label']==='프랍 애니메이션 목록').length,0);
   assert.equal(walk(basic.detail,x=>x.textContent==='재생성 요청').length,0);
@@ -237,7 +240,7 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   basic.controller.abort(); // Removed inputs cannot survive a workspace change.
   assert.equal(walk(basic.pane,x=>x.id==='prop-search').length,0);
   memory.clear();
-  const vision=await mount({request:async path=>path.includes('propId=')?
+  const vision=await mount({propTab:'placement',request:async path=>path.includes('propId=')?
    {prop:{...body.json.prop,media:newMedia}}:{props:[pointer]}});
   const visionImages=walk(vision.detail,n=>n.tag==='img');
   const switcher=walk(vision.detail,n=>n.textContent==='서진 능력 사용')[0];
@@ -266,7 +269,8 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   await modal.children[0].events.submit({preventDefault(){}});
   assert.deepEqual(submissions[0].payload.reference,{propId,revision:pointer.revision,sha256:pointer.sha256});
   assert.equal(submissions[0].payload.propId,'new-bell-prop');
-  assert.equal(submissions[0].payload.presentationProfile,'spirit-v2');
+  assert.equal(submissions[0].payload.presentationProfile,'original');
+  assert.equal(Object.hasOwn(submissions[0].payload,'scalePercents'),false);
   walk(modalFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
   modal=document.body.children[0];
   walk(modal,x=>x.tag==='input')[0].value='unreferenced-prop';
@@ -287,21 +291,18 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
 
   assert.equal(walk(modalFixture.detail,x=>x.textContent==='재생성 요청').length,0);
   const scaleRequests=[];let publishedScales=[20];
-  const scaleFixture=await mount({request:async path=>path.includes('view=design')?{designContextSha256:pin}:
+  const scaleFixture=await mount({propTab:'placement',request:async path=>path.includes('view=design')?{designContextSha256:pin}:
    path.includes('propId=')?{prop:{...body.json.prop,scaleVariants:publishedScales.map(scalePercent=>({scalePercent,pixel:newMedia.pixel,spirit:newMedia.spirit}))}}:{props:[pointer]},
    actions:['generate','scale'],
    submit:async request=>{scaleRequests.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});}});
   walk(scaleFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
   modal=document.body.children[0];
   let scales=walk(modal,el=>el.type==='checkbox');
-  assert.deepEqual(scales.map(x=>Number(x.value)),[100,90,80,70,60,50,40,30,20,10,5]);
-  assert.deepEqual(scales.filter(x=>x.checked).map(x=>Number(x.value)),[20]);
-  scales.find(x=>x.value==='100').checked=true;
-  scales.find(x=>x.value==='5').checked=true;
+  assert.equal(scales.length,0);
   walk(modal,x=>x.tag==='input'&&x.type!=='checkbox')[0].value='scaled-fixture';
   walk(modal,x=>x.tag==='textarea')[0].value='크기 테스트';
   await modal.children[0].events.submit({preventDefault(){}});
-  assert.equal(scaleRequests[0].requestType,'prop.generate');assert.deepEqual(scaleRequests[0].payload.scalePercents,[100,20,5]);
+  assert.equal(scaleRequests[0].requestType,'prop.generate');assert.equal(Object.hasOwn(scaleRequests[0].payload,'scalePercents'),false);
   const repair=walk(scaleFixture.detail,x=>x.textContent==='배율 추가 생성 요청')[0];
   assert.ok(!repair.disabled);repair.click();
   modal=document.body.children[0];scales=walk(modal,el=>el.type==='checkbox');
@@ -319,7 +320,7 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   assert.deepEqual(scaleRequests[1].payload,propPayload('scale',{propId,source,scalePercents:[90,20,5]}));
   // Even with every scale already published, the replacement panel is usable.
   publishedScales=[100,90,80,70,60,50,40,30,20,10,5];
-  const allFixture=await mount({request:async path=>path.includes('propId=')?{prop:{...body.json.prop,
+  const allFixture=await mount({propTab:'placement',request:async path=>path.includes('propId=')?{prop:{...body.json.prop,
    scaleVariants:publishedScales.map(scalePercent=>({scalePercent,pixel:newMedia.pixel,spirit:newMedia.spirit}))}}:{props:[pointer]},
    actions:['scale']});
   const allRepair=walk(allFixture.detail,x=>x.textContent==='배율 추가 생성 요청')[0];

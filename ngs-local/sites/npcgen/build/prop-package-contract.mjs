@@ -64,14 +64,18 @@ function pair(value,motion){
  return {detail,pixel,spirit};
 }
 export function parsePropPackage(v){
- const scaled=v?.schemaVersion===scaledPropPackageSchema;
+ const scaled=v?.schemaVersion===scaledPropPackageSchema,original=keys(v?.media,['detail'])&&!scaled;
  insist(keys(v,['schemaVersion','projectId','propId','revision','officialRequestId','requestSha256','designContextSha256',
-  'title','parentSha256','media','interaction','animations',...(v&&Object.hasOwn(v,'scaleVariants')?['scaleVariants']:[]),...(v&&Object.hasOwn(v,'scaleSourcePixel')?['scaleSourcePixel']:[]),
+  'title','parentSha256','media','interaction','animations',...(Object.hasOwn(v??{},'sourceProp')?['sourceProp']:[]),...(v&&Object.hasOwn(v,'scaleVariants')?['scaleVariants']:[]),...(v&&Object.hasOwn(v,'scaleSourcePixel')?['scaleSourcePixel']:[]),
   ...(scaled?['defaultScalePercent',...(Object.hasOwn(v,'animationPixelSize')?['animationPixelSize']:[])]:[])])&&(scaled||v.schemaVersion===propPackageSchema)&&v.projectId==='binari'&&id(v.propId)&&
   ints(v.revision,1,maxRevision)&&official(v.officialRequestId)&&hex(v.requestSha256)&&hex(v.designContextSha256)&&title(v.title)&&
   (v.revision===1?v.parentSha256===null:hex(v.parentSha256))&&Array.isArray(v.animations)&&v.animations.length<=1024,
   'PROP_PACKAGE_INVALID');
- const media=scaled?(insist(keys(v.media,['detail']),'PROP_PACKAGE_MEDIA'),{detail:parseMedia(v.media.detail,'detail','still')}):pair(v.media,'still');
+ const sourceProp=v.sourceProp;
+ if(Object.hasOwn(v,'sourceProp'))insist(original&&keys(sourceProp,['propId','revision','sha256'])&&id(sourceProp.propId)&&
+   sourceProp.propId!==v.propId&&ints(sourceProp.revision,1,maxRevision)&&hex(sourceProp.sha256),'PROP_PACKAGE_REFERENCE');
+ if(original)insist(!v.animations.length&&v.interaction?.pixelOpen===null&&!Object.hasOwn(v,'scaleSourcePixel'),'PROP_PACKAGE_ORIGINAL');
+ const media=original?{detail:parseMedia(v.media.detail,'detail','still')}:scaled?(insist(keys(v.media,['detail']),'PROP_PACKAGE_MEDIA'),{detail:parseMedia(v.media.detail,'detail','still')}):pair(v.media,'still');
  const scaleSourcePixel=Object.hasOwn(v,'scaleSourcePixel')?parseMedia(v.scaleSourcePixel,'variant','still'):undefined;
  const scales=Object.hasOwn(v,'scaleVariants')?v.scaleVariants:undefined;
  let scaleVariants;
@@ -112,7 +116,7 @@ export function parsePropPackage(v){
  });
  const {schemaVersion,projectId,propId,revision,officialRequestId,requestSha256,designContextSha256,title:label,parentSha256}=v;
  return {schemaVersion,projectId,propId,revision,officialRequestId,requestSha256,designContextSha256,title:label,parentSha256,
-  media,interaction:{pixelOpen,detailTrigger},animations,...(scaleVariants?{scaleVariants}:{}),...(scaleSourcePixel?{scaleSourcePixel}:{}),
+  media,interaction:{pixelOpen,detailTrigger},animations,...(sourceProp?{sourceProp}:{}),...(scaleVariants?{scaleVariants}:{}),...(scaleSourcePixel?{scaleSourcePixel}:{}),
   ...(scaled?{defaultScalePercent:v.defaultScalePercent,...(animationPixelSize?{animationPixelSize}:{})}:{})};
 }
 export function canonicalPropPackage(v){
@@ -133,9 +137,11 @@ export function parsePuzzlePropPlacement(v){
 }
 
 export function parsePropPointer(v,expectedId){
- insist(keys(v,['schemaVersion','projectId','propId','title','revision','sha256'])&&v.schemaVersion==='ngs.prop-pointer.v1'&&
+ insist(keys(v,['schemaVersion','projectId','propId','title','revision','sha256',...(Object.hasOwn(v??{},'sourceProp')?['sourceProp']:[])])&&v.schemaVersion==='ngs.prop-pointer.v1'&&
   v.projectId==='binari'&&title(v.title)&&v.propId===expectedId,'PROP_PACKAGE_POINTER');
- return {schemaVersion:v.schemaVersion,projectId:v.projectId,title:v.title,...parsePropPin({propId:v.propId,revision:v.revision,sha256:v.sha256})};
+ const source=Object.hasOwn(v,'sourceProp')?parsePropPin(v.sourceProp):null;
+ insist(!source||source.propId!==expectedId,'PROP_PACKAGE_POINTER');
+ return {schemaVersion:v.schemaVersion,projectId:v.projectId,title:v.title,...parsePropPin({propId:v.propId,revision:v.revision,sha256:v.sha256}),...(source?{sourceProp:source}:{})};
 }
 export const propFolderPrefix='canonical-files/binari/props/';
 function propFolder(propId){insist(id(propId),'PROP_PACKAGE_PATH');return propFolderPrefix+propId+'/';}
@@ -187,7 +193,7 @@ export async function validatePropSuccessor(previous,next,{operation,animationId
  }else if(operation==='append-scales'){
   const old=a.scaleVariants??[],next=b.scaleVariants??[],byScale=new Map(next.map(row=>[row.scalePercent,row]));
   insist(animationId===undefined&&next.length>old.length&&
-   ['media','title','interaction','designContextSha256','animations','scaleSourcePixel'].every(k=>canonical(a[k])===canonical(b[k]))&&
+   ['media','title','interaction','designContextSha256','animations','scaleSourcePixel','sourceProp'].every(k=>canonical(a[k])===canonical(b[k]))&&
    old.every(row=>canonical(row)===canonical(byScale.get(row.scalePercent))),'PROP_PACKAGE_SCALE_PRESERVATION');
  }else fail('PROP_PACKAGE_OPERATION');
  return b;
