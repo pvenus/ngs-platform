@@ -88,20 +88,24 @@
 .flow-story-card-list{display:grid;gap:6px}
 .flow-story-card-list .flow-card{padding:8px;gap:2px;background:color-mix(in srgb,var(--flow-family) var(--flow-node-tint),var(--card));border-color:color-mix(in srgb,var(--flow-family) 31%,var(--card))}
 .flow-character-frame .flow-card-title,.flow-character-frame .flow-link{color:color-mix(in srgb,var(--flow-family) 75%,var(--foreground))}
-.flow-story-role-list{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}
+.flow-story-role-list{display:grid;gap:5px;margin-bottom:4px}
+.flow-story-unlinked{display:flex;flex-wrap:wrap}
+.flow-linked-role{text-align:left;color:var(--foreground);cursor:pointer;overflow-wrap:anywhere}
+.flow-linked-role:hover,.flow-linked-role:focus-visible{border-color:var(--ring);color:var(--primary)}
 .flow-story-role-list .flow-role{font-size:.78rem;line-height:1.6;background:color-mix(in srgb,var(--flow-family) 8%,var(--card));border-color:color-mix(in srgb,var(--flow-family) 36%,var(--card))}
 .flow-story-cast-group{border-color:color-mix(in srgb,var(--flow-family) 48%,var(--border))}
-.flow-story-reference-wire{position:absolute;inset:0;height:100%;width:100%;overflow:visible;pointer-events:none;color:var(--ring)}
+.flow-story-reference-wire{position:absolute;inset:0;height:100%;width:100%;overflow:visible;pointer-events:none;color:var(--ring);z-index:1}
+.flow-story-reference-wire path{fill:none;stroke:currentColor;stroke-width:1.5;opacity:.83;vector-effect:non-scaling-stroke}
+.flow-story-reference-wire path.is-highlighted{opacity:1;stroke-width:3}
 @media(max-width:840px){
  .flow-story-frame-board{grid-template-columns:minmax(440px,1fr) 195px;gap:37px}
 }
 @media(max-width:690px){
- .flow-story-frame-board{width:min(calc(100vw - 78px),450px);min-width:237px;grid-template-columns:minmax(0,1fr);gap:31px}
+ .flow-story-frame-board{width:min(calc(100vw - 78px),450px);min-width:237px;grid-template-columns:minmax(0,1fr);gap:20px;padding-right:24px}
  .flow-story-frame,.flow-character-frame{padding:9px}
  .flow-story-frame-heading{display:grid}
  .flow-story-heading-actions{justify-content:flex-start}
  .flow-story-subframes{gap:6px}
  .flow-story-subframe{padding:6px}
  .flow-character-frame{width:100%}
- .flow-story-reference-wire{z-index:0}
 }

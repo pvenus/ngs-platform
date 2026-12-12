@@ -14,12 +14,14 @@ test('one-story focus, accurate grouping, formal chapter request and published r
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><link rel="stylesheet" href="/content-flow-page.css"><section id="view"></section><p id="result">working</p><script type="module">
  import {mountContentFlow} from '/content-flow-ui.mjs';
  import {sha256Hex} from '/browser-sha256.mjs';
- const id=x=>'request.official.'+x.repeat(64),a=id('a'),b=id('b'),c=id('c');
- const script={roles:[{id:'character',label:'명선',description:'선대'}],beats:[{id:'opening',kind:'direction',roleId:null,text:'',direction:'태항아리'}]};
+ const id=x=>'request.official.'+x.repeat(64),a=id('a'),b=id('b'),c=id('c'),d=id('d'),e=id('e'),f=id('f');
+ const script={roles:[{id:'character',label:'명선',description:'선대'},{id:'seojin',label:'서진',description:'주인공'},{id:'daughter',label:'서진의 딸',description:'가족'}],beats:[{id:'opening',kind:'direction',roleId:null,text:'',direction:'태항아리'}]};
  const doc=(storyId,title,extra={})=>({schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId,title,officialRequestId:storyId,revision:1,intent:'문서를 생성',script,bindings:{actors:[],cinematics:[],tts:[]},...extra});
  const pin=(x)=>({id:x,officialRequestId:x,revision:1});
- const stories=[doc(a,'초반 이야기',{references:[{...pin(c),kind:'character-overview'}]}),doc(b,'후반 이야기')];
- const characters=[doc(c,'명선',{character:{kind:'overview',category:null,base:null,sourceNpcId:null}})];
+ const castPin=x=>({...pin(x),kind:'character-overview'});
+ const stories=[doc(a,'초반 이야기',{references:[castPin(c),castPin(d),castPin(f)]}),doc(b,'후반 이야기')];
+ const character=(x,name)=>doc(x,name,{character:{kind:'overview',category:null,base:null,sourceNpcId:null}});
+ const characters=[character(c,'명선'),character(d,'서진'),character(e,'서진')];
  const sent=[],queueId='ngs.local.00000000-0000-4000-8000-000000000000';
  const resultId='request.official.'+await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','local','binari',queueId])));
  let created,showResult=false;
@@ -47,6 +49,21 @@ test('one-story focus, accurate grouping, formal chapter request and published r
   check([...view.querySelectorAll('.flow-story-frame .flow-story-subframe h4')].map(x=>x.textContent).join('/')==='챕터/대사/연출/등장인물','four groups must sit inside the story frame');
   check(!view.querySelector('.flow-story-frame .flow-character-frame')&&view.querySelector('.flow-character-frame h4').textContent==='캐릭터 설계','character frame must stay outside');
   check(await until(()=>view.querySelector('.flow-story-reference-wire path')?.hasAttribute('d')),'external character reference wire missing');
+  const wires=[...view.querySelectorAll('.flow-story-reference-wire path')];
+  check(wires.length===2&&new Set(wires.map(p=>p.getAttribute('d'))).size===2,'expected two distinct character paths only');
+  const near=(x,y)=>Math.abs(x-y)<1;
+  for(const [x,caption] of [[c,'명선'],[d,'서진']]){
+   const key='character:'+x;
+   const source=[...view.querySelectorAll('[data-character-source]')].find(n=>n.dataset.characterSource===key);
+   const target=[...view.querySelectorAll('[data-character-target]')].find(n=>n.dataset.characterTarget===key);
+   const path=wires.find(n=>n.dataset.characterReference===key);
+   check(source?.textContent===caption&&target?.querySelector('.flow-card-title')?.textContent===caption&&path,'character id mismatched');
+   const a=source.getBoundingClientRect(),b=target.getBoundingClientRect(),matrix=path.getScreenCTM();
+   const start=path.getPointAtLength(0).matrixTransform(matrix),end=path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
+   const stacked=matchMedia('(max-width:690px)').matches;
+   check(near(start.x,a.right)&&near(start.y,a.top+a.height/2)&&near(end.x,stacked?b.right:b.left)&&near(end.y,b.top+b.height/2),'wire endpoints missed their individual cards');
+  }
+  check(view.querySelector('.flow-story-unlinked').textContent==='서진의 딸','unlinked original character disappeared or gained a false wire');
   const family=s=>getComputedStyle(view.querySelector(s)).getPropertyValue('--flow-family').trim();
   const fill=s=>getComputedStyle(view.querySelector(s)).backgroundColor;
   check(family('.flow-story-frame')!==family('.flow-character-frame'),'frames share the same color family');
@@ -57,7 +74,7 @@ test('one-story focus, accurate grouping, formal chapter request and published r
   check(view.querySelector('.flow-center h3').textContent==='명선','focus did not change');
   btn('스토리로 돌아가기').click();
   select(view.querySelector('.flow-select'),b);
-  check(!view.querySelector('[data-relationship="참조·원본"]'),'other story inherited character');
+  check(!view.querySelector('[data-relationship="참조·원본"]')&&!view.querySelector('.flow-story-reference-wire'),'other story inherited character wires');
   select(view.querySelector('.flow-select'),a);
   btn('챕터 추가').click();
   check(await until(()=>document.querySelector('dialog.story-editor[open]')),'formal editor not opened');
@@ -84,7 +101,9 @@ test('one-story focus, accurate grouping, formal chapter request and published r
   const stream=createReadStream(file);stream.on('error',()=>res.end(''));stream.pipe(res);
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ for(const size of ['1280,900','500,815']){
  const {stdout}=await exec(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,
-  '--dump-dom','--virtual-time-budget=10000','http://127.0.0.1:'+server.address().port+'/?catalogArea=content-flow'],{timeout:25000,maxBuffer:2*1024*1024});
- assert.match(stdout,/<p id="result">PASS<\/p>/u,stdout.match(/<p id="result">[^<]*<\/p>/u)?.[0]);
+  '--window-size='+size,'--dump-dom','--virtual-time-budget=10000','http://127.0.0.1:'+server.address().port+'/?catalogArea=content-flow'],{timeout:25000,maxBuffer:2*1024*1024});
+ assert.match(stdout,/<p id="result">PASS<\/p>/u,size+' '+stdout.match(/<p id="result">[^<]*<\/p>/u)?.[0]);
+ }
 });

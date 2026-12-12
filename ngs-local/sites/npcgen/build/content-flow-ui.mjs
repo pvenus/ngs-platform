@@ -163,48 +163,80 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   }
   const {g:cast,header:castHeader}=sub('등장인물','cast');
   const roles=story.raw.script?.roles??[];
-  castHeader.append(el('span','',String(roles.length)));
-  const names=el('div','flow-story-role-list');
-  for(const role of roles)names.append(el('span','flow-role',role.label));
-  cast.append(roles.length?names:el('p','flow-card-meta','등장인물이 없습니다.'));
-  cast.append(el('p','flow-card-meta','오른쪽은 스토리 전체의 캐릭터 참조입니다.'));
-  frame.append(inner);
   const external=el('section','flow-character-frame');
   const ref=el('header','flow-group-heading');
   external.append(el('span','flow-external-tag','외부 참조'));
   ref.append(el('h4','','캐릭터 설계'));
   const pins=[...groupedFlowLinks(graph,story.key,scope).get('참조·원본')?.values()??[]]
    .filter(r=>['character','plan'].includes(r.node?.kind)||[...r.labels].some(label=>label.startsWith('캐릭터')));
+  const names=el('div','flow-story-role-list'),pairs=[];
+  const loose=el('div','flow-story-role-list flow-story-unlinked');
+  const matchingTitles=new Map();
   if(pins.length)external.dataset.relationship='참조·원본';
   ref.append(el('span','',String(pins.length)));external.append(ref);
   if(pins.length){
    const stack=el('div','flow-story-card-list');
-   for(const row of pins)stack.append(card(row.node,{relation:[...row.labels].join(' · '),pins:[...row.pins].join(' · ')}));
+   for(const row of pins){
+    const target=card(row.node,{relation:[...row.labels].join(' · '),pins:[...row.pins].join(' · ')});
+    stack.append(target);
+    if(row.node?.kind!=='character')continue;
+    // Both ends are projected from the same published reference, never matched by display name.
+    const key=row.node.key;
+    const source=el('button','flow-role flow-linked-role',row.node.title);
+    source.type='button';source.dataset.characterSource=key;source.addEventListener('click',()=>pickNode(row.node),{signal});
+    target.dataset.characterTarget=key;
+    names.append(source);pairs.push({key,source,target});
+    matchingTitles.set(row.node.title,(matchingTitles.get(row.node.title)??0)+1);
+   }
    external.append(stack);
   }else external.append(el('p','flow-card-meta','연결된 캐릭터 설계가 없습니다.'));
+  const roleCounts=new Map();
+  for(const role of roles)roleCounts.set(role.label,(roleCounts.get(role.label)??0)+1);
+  // Only suppress a redundant display label; this does not create a role-to-character binding.
+  for(const role of roles)if(matchingTitles.get(role.label)!==1||roleCounts.get(role.label)!==1)
+   loose.append(el('span','flow-role',role.label));
+  castHeader.append(el('span','',String(roles.length)));
+  if(pairs.length)cast.append(names);
+  if(loose.childElementCount)cast.append(el('p','flow-card-meta','스토리 원문에만 표시된 이름'),loose);
+  if(!pairs.length&&!roles.length)cast.append(el('p','flow-card-meta','등장인물이 없습니다.'));
+  frame.append(inner);
   full.append(frame,external);graphArea.append(full);
-  if(!pins.length)return;
-  const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),wire=doc.createElementNS(ns,'path');
+  if(!pairs.length)return;
+  const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
   svg.classList.add('flow-story-reference-wire');svg.setAttribute('aria-hidden','true');
-  wire.setAttribute('fill','none');wire.setAttribute('stroke','currentColor');wire.setAttribute('stroke-width','2');
-  svg.append(wire);full.append(svg);
+  for(const pair of pairs){
+   pair.path=doc.createElementNS(ns,'path');pair.path.dataset.characterReference=pair.key;
+   svg.append(pair.path);
+   for(const anchor of [pair.source,pair.target]){
+    anchor.addEventListener('pointerenter',()=>pair.path.classList.add('is-highlighted'),{signal});
+    anchor.addEventListener('pointerleave',()=>pair.path.classList.remove('is-highlighted'),{signal});
+    anchor.addEventListener('focusin',()=>pair.path.classList.add('is-highlighted'),{signal});
+    anchor.addEventListener('focusout',()=>pair.path.classList.remove('is-highlighted'),{signal});
+   }
+  }
+  full.append(svg);
   function redraw(){
    if(!full.isConnected)return;
-   const base=full.getBoundingClientRect(),left=cast.getBoundingClientRect(),right=external.getBoundingClientRect();
+   const base=full.getBoundingClientRect(),storyBox=frame.getBoundingClientRect(),characterBox=external.getBoundingClientRect();
+   if(!base.width||!base.height)return;
    svg.setAttribute('viewBox','0 0 '+base.width+' '+base.height);
-   const stacked=right.top>=left.bottom;
-   if(stacked){
-    const x=left.left+left.width/2-base.left,y=left.bottom-base.top;
-    const ex=right.left+right.width/2-base.left,ey=right.top-base.top;
-    const mid=(y+ey)/2;wire.setAttribute('d',`M${x} ${y} V${mid} H${ex} V${ey}`);
-   }else{
-    const x=left.right-base.left,y=left.top+left.height/2-base.top;
-    const ex=right.left-base.left,ey=right.top+right.height/2-base.top;
-    const mid=(x+ex)/2;wire.setAttribute('d',`M${x} ${y} H${mid} V${ey} H${ex}`);
-   }
+   const stacked=characterBox.top>=storyBox.bottom;
+   pairs.forEach(({path,source,target},i)=>{
+    const left=source.getBoundingClientRect(),right=target.getBoundingClientRect();
+    const x=left.right-base.left,y=left.top+left.height/2-base.top,ey=right.top+right.height/2-base.top;
+    if(stacked){
+     const ex=right.right-base.left,edge=Math.max(storyBox.right,characterBox.right)-base.left;
+     const lane=edge+(base.width-edge)*(i+1)/(pairs.length+1);
+     path.setAttribute('d',`M${x} ${y} H${lane} V${ey} H${ex}`);
+    }else{
+     const ex=right.left-base.left,start=storyBox.right-base.left,end=characterBox.left-base.left,mid=(start+end)/2;
+     path.setAttribute('d',`M${x} ${y} H${start} C${mid} ${y} ${mid} ${ey} ${end} ${ey} H${ex}`);
+    }
+   });
   }
   const observer=typeof win.ResizeObserver==='function'?new win.ResizeObserver(redraw):null;
   observer?.observe(full);observer?.observe(cast);observer?.observe(external);
+  for(const {source,target} of pairs){observer?.observe(source);observer?.observe(target);}
   win.addEventListener('resize',redraw);
   const raf=win.requestAnimationFrame(redraw);
   stopWire=()=>{observer?.disconnect();win.removeEventListener('resize',redraw);win.cancelAnimationFrame(raf);};
