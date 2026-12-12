@@ -146,6 +146,10 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   set(dialog().querySelector('input'),'새 대사');set(dialog().querySelector('textarea'),'기본 등장인물 사용');
   click(dialog(),'생성 요청 보내기');
   check(await wait(()=>sent.length===11&&!dialog())&&sent[10].payload.references[0].id===charId,'dialogue did not inherit character documents');
+  tab('스토리');
+  const mainPanel=detail.querySelector('[role=tabpanel]');
+  check(mainPanel.textContent.includes('굿터의 깃발')&&mainPanel.childElementCount===1&&mainPanel.firstElementChild.classList.contains('concept-markdown'),'story tab must contain only rendered Markdown');
+  check(!/마크다운 원문|참조 순서|생성 요청|메인 스토리 원문/.test(mainPanel.textContent),'story tab leaked controls or metadata into reading area');
   characterLatest={...character,revision:2,officialRequestId:'request.official.'+'5'.repeat(64)};
   await mount(false,{storyTab:'characters',storyVariant:charId,item:id});
   const initialDetail=detail.querySelector('.cinematic-animation-preview');

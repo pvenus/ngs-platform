@@ -291,6 +291,12 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   };
  }
  function renderCopy(owner,row,{showDialogue=false}={}){
+  if(!row.design&&!showDialogue){
+   const sections=['# '+row.title];
+   if(row.script?.roles?.length)sections.push('## 등장인물\n'+row.script.roles.map(role=>'- '+role.label+': '+role.description.replace(/\n+/gu,' ')).join('\n'));
+   sections.push(...(row.script?.beats??[]).filter(b=>b.kind!=='dialogue').map(b=>b.direction));
+   owner.append(conceptMarkdown(row.markdown??sections.join('\n\n')));return;
+  }
   if(row.references?.length){
    const all=[...rows,...variants,...characterDocs],list=el('ol');
    const labels={story:'스토리',chapter:'챕터',dialogue:'대사','character-overview':'캐릭터 개요','character-plan':'캐릭터 기획'};
@@ -299,20 +305,6 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     list.append(el('li',labels[ref.kind]+' · '+(source?.title??'게시본 없음')+' r'+ref.revision+(!source||!same(ref,pin(source))?' · 이전 기준':'')));
    }
    owner.append(el('h4','참조 순서'),list);
-  }
-  if(typeof row.markdown==='string'){
-   owner.append(conceptMarkdown(row.markdown));
-   const original=el('details');original.append(el('summary','마크다운 원문'),el('pre',row.markdown,'story-copy'));
-   owner.append(original);return;
-  }
-  if(!row.design&&!showDialogue){
-   const sections=['# '+row.title];
-   if(row.script.roles.length)sections.push('## 등장인물\n'+row.script.roles.map(role=>'- '+role.label+': '+role.description.replace(/\n+/gu,' ')).join('\n'));
-   sections.push(...row.script.beats.filter(b=>b.kind!=='dialogue').map(b=>b.direction));
-   const markdown=sections.join('\n\n');
-   owner.append(conceptMarkdown(markdown));
-   const original=el('details');original.append(el('summary','마크다운 원문'),el('pre',markdown,'story-copy'));
-   owner.append(original);return;
   }
   if(row.script.roles.length){
    const roles=el('ul');
@@ -470,8 +462,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    if(key)linkTo(link,()=>{pick(row.storyId,key,key==='story'?'':chapterPick);content.querySelector('[aria-selected=true]')?.focus();},life);
   }
   if(page==='story'){
-   panel.append(el('p','메인 스토리 원문 · 리비전 '+row.revision,'meta'));
-   renderCopy(panel,row);panel.append(el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));return;
+   renderCopy(panel,row);return;
   }
   if(page==='characters'){characterView(panel,row,life);return;}
   if(page!=='chapter'){
