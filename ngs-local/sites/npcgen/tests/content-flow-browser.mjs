@@ -67,6 +67,11 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  function check(ok,label){if(!ok)throw Error(label);}
  const select=(s,v)=>{s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));};
  const btn=(s,root=document)=>[...root.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===s||b.textContent===s);
+ const edgeOf=frame=>frame.querySelector(':scope > [data-flow-frame-perimeter]');
+ const framePointer=(frame,type,x,y,id=19)=>edgeOf(frame).dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'mouse',button:0,bubbles:true,clientX:x,clientY:y}));
+ const edgeClick=(frame,dx=0,dy=0)=>{const r=frame.getBoundingClientRect(),x=r.left+2,y=r.top+r.height/2;
+  framePointer(frame,'pointerdown',x,y);framePointer(frame,'pointerup',x+dx,y+dy);};
+ const keyFrame=(frame,key)=>frame.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
  const until=async fn=>{for(let i=0;i<60&&!fn();i++)await new Promise(r=>setTimeout(r,15));return fn();};
  const view=document.querySelector('#content-flow-view'),flag=document.querySelector('#result'),ctrl=new AbortController();
  try{
@@ -82,7 +87,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    'prop image links must not duplicate connected frames in a document tab or list');
   check(!propFrame.querySelector('.concept-markdown,.flow-story-subframe'),'prop overview must not appear on the default canvas');
   const propInspector=view.querySelector('.flow-inspector');
-  btn('태항아리 문서 상세 보기',propFrame).click();
+  edgeClick(propFrame);
   check(propInspector.querySelector('.concept-markdown h4')?.textContent==='태항아리 개요','prop overview must be shown only in the inspector');
   check(!propInspector.querySelector('[role=tab],.flow-story-card-list'),'no nested prop tabs or image list in the inspector');
   btn('상세 닫기',propInspector).click();
@@ -156,13 +161,13 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(await until(()=>imageFrames.every(frame=>frame.querySelector('.flow-portrait-list button'))),'portrait text list missing');
   check(imageFrames.every(frame=>frame.querySelectorAll('img').length===1&&frame.querySelector('.flow-character-representative').nextElementSibling.classList.contains('flow-story-content')),'one fixed image must be above the list');
   const portraitInspector=view.querySelector('.flow-inspector'),portraitURL=location.href;
-  const detailButton=btn('명선 2단계 이미지 상세 보기',imageFrames[1]);
-  check(detailButton&&!imageFrames[1].querySelector('header a'),'character image header must open detail rather than navigate');
-  detailButton.click();
+  const imageFrame=imageFrames[1];
+  check(edgeOf(imageFrame)&&!imageFrame.querySelector('header a,header button'),'character frame must not have a header action');
+  imageFrame.focus({preventScroll:true});keyFrame(imageFrame,'Enter');
   check(portraitInspector.querySelector('img')?.src===imageFrames[1].querySelector('img').src&&
    location.href===portraitURL&&!portraitInspector.querySelector('a'),'header must show the exact representative in place');
   btn('상세 닫기',portraitInspector).click();
-  check(document.activeElement===detailButton,'closing representative detail should restore focus');
+  check(document.activeElement===imageFrame,'closing representative detail should restore focus');
   btn('아이들',imageFrames[1]).click();
   check(portraitInspector.querySelector('h3').textContent==='아이들'&&portraitInspector.querySelector('img[src*="npc.stage2"]')&&!portraitInspector.querySelector('.cinematic-animation-list,header a')&&location.href===portraitURL,'selected image must use the same NPC portrait detail renderer at right, without a nested roster');
   btn('상세 닫기',portraitInspector).click();
@@ -174,10 +179,11 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    backgrounds[1].querySelector('.flow-background-original img').src.includes(hall.assets[0].sha256),'background original image used an incorrect hash');
   const layerList=backgrounds[0].querySelectorAll('[data-background-version]');
   check(layerList.length===2&&layerList[1].textContent.includes('장례 저녁')&&!backgrounds[0].textContent.includes('다른 파생본'),'one list row per exact three-layer set, with no unrelated variants');
+  keyFrame(backgrounds[0],'Home');
   const beforePath=paths[0].getAttribute('d'),beforeOther=paths[1].getAttribute('d');
-  const bgGrip=btn('굿마당 프레임 이동',backgrounds[0]);bgGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+  keyFrame(backgrounds[0],'ArrowRight');
   check(paths[0].getAttribute('d')!==beforePath&&paths[1].getAttribute('d')===beforeOther,'background frame must move independently with its wire');
-  bgGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
+  keyFrame(backgrounds[0],'Home');
   layerList[1].click();
   const checks=[...portraitInspector.querySelectorAll('.background-layer-comparison-toggles input[type=checkbox]')];
   check(portraitInspector.querySelector('h3').textContent==='장례 저녁'&&portraitInspector.querySelector('canvas[aria-label="3단 레이어 합성본"]')&&
@@ -211,19 +217,20 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   point('pointermove',145,40,6,'touch');point('pointerup',145,40,6,'touch');point('pointerup',40,40,5,'touch');
   check(new DOMMatrix(getComputedStyle(world).transform).a>1,'pinch did not zoom');
   btn('캔버스 위치와 확대 초기화').click();
-  const grip=btn('명선 프레임 이동',peers[1]),storyGrip=btn('초반 이야기 프레임 이동',peers[0]);
+  check([...view.querySelectorAll('.flow-peer-frame > header')].every(h=>!h.querySelector('button,a')),'outer frames must not have heading action icons');
   const rects=peers.map(frame=>frame.getBoundingClientRect()),oldWires=wires.map(x=>x.getAttribute('d')),stillCamera=world.style.transform;
-  const pull=(type,x,y)=>grip.dispatchEvent(new PointerEvent(type,{pointerId:19,pointerType:'mouse',button:0,bubbles:true,clientX:x,clientY:y}));
+  const pull=(...args)=>framePointer(peers[1],...args);
   pull('pointerdown',40,50);pull('pointermove',115,174);pull('pointerup',115,174);
   const moved=peers[1].getBoundingClientRect();
   check(near(moved.left,rects[1].left+75)&&near(moved.top,rects[1].top+124),'individual character frame could not be moved');
   check(near(peers[0].getBoundingClientRect().left,rects[0].left)&&near(peers[2].getBoundingClientRect().top,rects[2].top)
    &&world.style.transform===stillCamera,'frame drag also moved the canvas or siblings');
   check(wires[0].getAttribute('d')!==oldWires[0]&&wires[1].getAttribute('d')===oldWires[1],'only the moved character wire should follow');
-  grip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
-  storyGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));
+  check(view.querySelector('.flow-inspector h3').textContent==='상세 보기','drag must not open detail');
+  keyFrame(peers[1],'Home');
+  keyFrame(peers[0],'ArrowDown');
   check(near(peers[0].getBoundingClientRect().top,rects[0].top+16)&&near(peers[1].getBoundingClientRect().top,rects[1].top),'keyboard move must affect only its story frame');
-  storyGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
+  keyFrame(peers[0],'Home');
   const originalFrame=view.querySelector('.flow-story-frame'),originalPath=location.href;
   const workspace=view.querySelector('.flow-workspace'),inspector=view.querySelector('.flow-inspector'),divider=view.querySelector('.flow-divider');
   if(!matchMedia('(max-width:760px)').matches){
@@ -237,12 +244,10 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    check(canvas.getBoundingClientRect().width<w&&divider.getAttribute('aria-valuenow')==='45','divider did not resize both panes');
    divider.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
   }
-  const detailsButton=btn('명선 상세 보기',peers[1]);
-  check(!detailsButton.textContent&&detailsButton.querySelector('svg'),'details button must be an icon');
-  const beforeDetail=world.style.transform;
-  detailsButton.click();
+  const beforeDetail=world.style.transform,characterPosition=peers[1].style.transform;
+  edgeClick(peers[1],3,1);
   check(inspector.querySelector('h3').textContent==='명선'&&inspector.textContent.includes('태항아리'),'character published content missing from inspector');
-  check(!view.querySelector('dialog[open]')&&detailsButton.getAttribute('aria-pressed')==='true','detail must not be a modal');
+  check(!view.querySelector('dialog[open]')&&peers[1].style.transform===characterPosition,'sub-threshold jitter must select without moving');
   check(view.querySelector('.flow-story-frame')===originalFrame&&location.href===originalPath&&world.style.transform===beforeDetail,'detail changed the canvas camera or navigated away');
   const nested=inspector.querySelector('.flow-expanded-related-item');
   check(nested,'inline related content missing');
@@ -250,7 +255,12 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(await until(()=>nested.querySelector('.flow-expanded-related-copy'))&&!view.querySelector('dialog[open]'),'related content opened a deeper screen');
   btn('상세 닫기',inspector).click();
   check(inspector.querySelector('h3').textContent==='상세 보기'&&view.querySelector('.flow-story-frame')===originalFrame,'closing detail did not return to the same canvas');
-  btn('초반 이야기 상세 보기',view).click();
+  const r=originalFrame.getBoundingClientRect(),edge=edgeOf(originalFrame),head=originalFrame.querySelector('header h3');
+  for(const [x,y] of [[r.left+2,r.top+70],[r.right-2,r.top+70],[r.left+60,r.top+2]])
+   check(document.elementFromPoint(x,y)===edge,'frame perimeter must be actual target '+[x,y,document.elementFromPoint(x,y)?.className,getComputedStyle(edge).clipPath]);
+  const h=head.getBoundingClientRect();
+  check(document.elementFromPoint(h.left+2,h.top+2)!==edge,'perimeter must not intercept nested content');
+  keyFrame(originalFrame,' ');
   check(inspector.textContent.includes('태항아리 이야기'),'story original not visible in the inspector');
   btn('상세 닫기',inspector).click();
   select(view.querySelector('.flow-select'),b);
