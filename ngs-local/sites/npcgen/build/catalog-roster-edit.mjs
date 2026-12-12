@@ -371,3 +371,43 @@ export function searchCatalogRoster(rows,query,paths,{predicate=()=>true}={}){
   return typeof current==='string'&&normalize(current).includes(needle);
  })));
 }
+// Common references are links, never a deletion of the source asset.
+export function mountCatalogReferenceRoster(owner,{kind,label,searchKey,signal,create,deleteSelection,refresh,draw}){
+ const {viewer,tools,rows:items}=mountCatalogMediaSplit(owner,{kind});
+ const list=mountCatalogRosterLayout({items,tools,signal,create,createLabel:label+' 참조 추가',
+  deleteSelection,confirmDelete:true,hideUnavailableEdit:true,searchLabel:label+' 검색',searchKey,refresh,onChange:draw,
+  deleteMessage:'선택한 연결만 끊습니다. 원본은 삭제되지 않습니다.',
+  selectionLabels:{action:'선택 연결 해제',selectAll:'이 페이지의 연결만 선택',heading:'선택한 '+label+' 연결 해제',
+   confirm:'연결 해제 요청',accepted:'메타 수정 요청을 접수했습니다. 게시된 뒤 목록을 갱신해 주세요.'}});
+ return {viewer,list};
+}
+
+export function mountCatalogReferencePicker(owner,{label,limit=Infinity,signal,onChange}){
+ const doc=owner.ownerDocument,search=el(doc,'input'),wrap=el(doc,'label','prop-form-field',label+' 검색'),
+  group=el(doc,'fieldset'),rows=el(doc,'div','story-character-picker-list'),count=el(doc,'p','meta');
+ search.type='search';search.placeholder=label+' 이름으로 검색';count.setAttribute('aria-live','polite');
+ wrap.append(search);group.append(el(doc,'legend',null,'추가할 '+label+' 선택'),rows,count);owner.append(wrap,group);
+ const selected=new Set();let entries=[],controls=new Map(),message='목록을 불러오는 중입니다.',enabled=false;
+ function state(){
+  for(const [id,{input}] of controls){input.checked=selected.has(id);input.disabled=!input.checked&&selected.size>=limit;}
+  count.textContent=selected.size+'개 선택';onChange?.([...selected]);
+ }
+ function draw(){
+  const found=searchCatalogRoster(entries,search.value,['title','id']);
+  rows.replaceChildren(...(found.length?found.map(x=>controls.get(x.id).row):[el(doc,'p','meta',enabled&&entries.length?'검색 결과가 없습니다.':message)]));
+ }
+ search.addEventListener('input',draw,{signal});
+ draw();state();
+ return {focus:()=>search.focus(),selected:()=>[...selected],setDisabled:disabled=>{search.disabled=group.disabled=disabled;},
+  setEntries(values,emptyMessage='추가할 항목이 없습니다.'){
+   entries=values;message=emptyMessage;enabled=true;
+   controls=new Map(entries.map(entry=>{
+    const input=el(doc,'input','catalog-roster-checkbox'),row=el(doc,'label');input.type='checkbox';
+    row.append(input,el(doc,'span',null,entry.title));
+    input.addEventListener('change',()=>{if(input.checked&&selected.size<limit)selected.add(entry.id);else if(!input.checked)selected.delete(entry.id);state();},{signal});
+    return [entry.id,{input,row}];
+   }));
+   for(const id of selected)if(!controls.has(id))selected.delete(id);
+   draw();state();
+  }};
+}

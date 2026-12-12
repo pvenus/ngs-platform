@@ -1,5 +1,5 @@
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
-import {appendCatalogDetailAction,createCatalogRegenerateButton,createCatalogLinkIcon,mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {appendCatalogDetailAction,createCatalogRegenerateButton,createCatalogLinkIcon,mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogReferenceRoster,mountCatalogReferencePicker,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {validStoryRequest,validStoryRecord,storyTypes,storySchemas,storyPath,storyNpcId} from './story-contract.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -100,7 +100,6 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
  });
  async function showImage(row,panel,life){
   const ids=row.character.imageNpcIds??[],active=ids.includes(plan)?plan:ids[0],editable=submit&&typeof row.markdown==='string';
-  const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{kind:'character-images'});
   let docs=new Map(),readFailed=false,lastPayload,lastKey;
   const updateLinks=async imageNpcIds=>{
    const payload=characterDesignCommand({mode:'link-npc',projectId,source:row,title:row.title,intent:row.intent,imageNpcIds});
@@ -111,14 +110,13 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
    if(response.status===409)throw Object.assign(Error('CHARACTER_REVISION_CONFLICT'),{code:'CATALOG_SELECTION_STALE'});
    if(!isQueuedRequest(response,await response.json().catch(()=>null)))throw Error('NPC_IMAGE_LINK_NOT_QUEUED');
   };
-  const nested=mountCatalogRosterLayout({items,tools,signal:life,create:editable?()=>action('+',()=>openNpcLink(row)):undefined,
-   createLabel:'NPC 설계 연결 추가',searchLabel:'NPC 설계 검색',searchKey:'ngs:character-images:'+row.storyId,refresh:load,onChange:drawImages,
+  const {viewer,list:nested}=mountCatalogReferenceRoster(panel,{kind:'character-images',label:'NPC 설계',signal:life,
+   create:editable?()=>action('+',()=>openNpcLink(row)):undefined,searchKey:'ngs:character-images:'+row.storyId,refresh:load,draw:drawImages,
    deleteSelection:editable?async selection=>{
-    const removed=new Set(selection.map(entry=>entry.id));await updateLinks(ids.filter(id=>!removed.has(id)));
-   }:undefined,confirmDelete:true,hideUnavailableEdit:true,
-   deleteMessage:'캐릭터 설계에서 선택한 이미지 연결만 끊습니다. NPC 설계와 포트레이트는 삭제되지 않습니다.',
-   selectionLabels:{action:'선택 연결 해제',selectAll:'이 페이지의 연결만 선택',heading:'선택한 NPC 설계 연결 해제',
-    confirm:'연결 해제 요청',accepted:'NPC 연결 해제 요청을 접수했습니다. 게시된 뒤 목록을 갱신해 주세요.'}});
+    const removed=new Set(selection.map(entry=>entry.id)),remaining=ids.filter(id=>!removed.has(id));
+    if(remaining.length===ids.length)throw Error('NPC_IMAGE_LINK_INVALID');
+    await updateLinks(remaining);
+   }:undefined});
   function drawImages(){
    const entries=ids.map(id=>({id,title:docs.get(id)?.name??id}));
    const visible=nested.page(searchCatalogRoster(entries,nested.query,['title','id']),active);
@@ -166,37 +164,27 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   if(modal||!submit||signal.aborted)return;
   const controller=new AbortController();
   const dlg=el('dialog',undefined,'npc-one-stop-dialog story-editor'),form=el('form'),note=el('p',undefined,'meta');
-  const previous=row.character.imageNpcIds??[],picked=new Set(previous);
-  let primary=previous[0],names=new Map();
-  const caption='NPC 설계 연결 추가';dlg.setAttribute('aria-label',caption);
-  const choices=el('fieldset',undefined,'story-character-picker-list');
+  const previous=row.character.imageNpcIds??[],linked=new Set(previous);
+  let primary=previous[0],names=new Map(),picked=[],picker;
+  const caption='NPC 설계 참조 추가';dlg.setAttribute('aria-label',caption);
   const representative=el('select');representative.setAttribute('aria-label','대표 NPC');
-  const search=el('input');search.type='search';search.placeholder='NPC 이름으로 검색';search.setAttribute('aria-label','NPC 검색');
-  const confirm=Object.assign(button('연결 요청'),{type:'submit',disabled:true});
-  const close=action('닫기',()=>leave());
-  form.append(search,choices,label('대표 NPC',representative),confirm,close);
-  dlg.append(el('h3',caption),form,note);note.setAttribute('role','status');note.textContent='NPC 설계 목록을 불러오는 중입니다.';
-  let pending=false,ready=false,key,prior,rows=[];
-  const ordered=()=>primary?[primary,...[...picked].filter(id=>id!==primary)]:[];
+  const confirm=Object.assign(button('추가 요청 보내기'),{type:'submit',disabled:true}),close=action('닫기',()=>leave());
+  let pending=false,ready=false,key,prior;
+  const ordered=()=>{
+   const ids=[...previous,...picked];
+   return ids.length?[primary,...ids.filter(id=>id!==primary)]:[];
+  };
   function update(){
-   choices.disabled=representative.disabled=pending||!ready;
-   representative.replaceChildren(...[...picked].map(id=>option(id,names.get(id)??id)));
-   if(!picked.has(primary))primary=picked.values().next().value;
+   picker?.setDisabled(pending||!ready);representative.disabled=pending||!ready;
+   const all=[...previous,...picked];
+   if(!all.includes(primary))primary=all[0];
+   representative.replaceChildren(...all.map(id=>option(id,names.get(id)??id)));
    representative.value=primary??'';
-   confirm.textContent='연결 요청';
-   confirm.disabled=pending||!ready||picked.size===previous.length;
+   confirm.disabled=pending||!ready||!picked.length;
   }
-  function paintChoices(){
-   const visible=searchCatalogRoster(rows.filter(npc=>!previous.includes(npc.id)),search.value,['name','role']);
-   choices.replaceChildren(...(visible.length?visible.map(npc=>{
-    const check=el('input');check.type='checkbox';check.checked=picked.has(npc.id);
-    check.addEventListener('change',()=>{
-     if(check.checked)picked.add(npc.id);else picked.delete(npc.id);
-     update();
-    });
-    return label(npc.name??npc.id,check);
-   }):[el('p',search.value?'검색 결과가 없습니다.':'추가할 NPC 설계가 없습니다.','meta')]));
-  }
+  picker=mountCatalogReferencePicker(form,{label:'NPC 설계',signal:controller.signal,onChange:values=>{picked=values;update();}});
+  form.append(label('대표 NPC',representative),confirm,close);
+  dlg.append(el('h3',caption),form,note);note.setAttribute('role','status');
   function leave(force=false){
    if(!force&&pending)return;
    controller.abort();dlg.close();dlg.remove();modal=null;signal.removeEventListener('abort',abort);
@@ -204,7 +192,6 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   const abort=()=>leave(true);signal.addEventListener('abort',abort,{once:true});
   dlg.addEventListener('cancel',e=>{e.preventDefault();leave();});
   representative.addEventListener('change',()=>{primary=representative.value;update();});
-  search.addEventListener('input',paintChoices);
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(confirm.disabled)return;
    const imageNpcIds=ordered(),fingerprint=JSON.stringify(imageNpcIds);
@@ -225,10 +212,11 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   });
   function showChoices(items,error=false){
    if(controller.signal.aborted)return;
-   rows=[...items,...previous.filter(id=>!items.some(npc=>npc.id===id)).map(id=>({id,name:'기존 NPC · '+id}))];
-   names=new Map(rows.map(npc=>[npc.id,npc.name??npc.id]));
-   ready=true;note.textContent=error?'NPC 목록을 읽지 못했습니다.':'';
-   paintChoices();update();search.focus();
+   names=new Map(items.map(npc=>[npc.id,npc.name??npc.id]));
+   ready=true;
+   picker.setEntries(items.filter(npc=>!linked.has(npc.id)).map(npc=>({id:npc.id,title:npc.name??npc.id})),
+    error?'NPC 설계 목록을 읽지 못했습니다.':'추가할 NPC 설계가 없습니다.');
+   picker.focus();update();
   }
   modal=dlg;doc.body.append(dlg);dlg.showModal();
   void npcCatalog(controller.signal).then(items=>showChoices(items),()=>showChoices([],true));

@@ -10,7 +10,7 @@ import {execFile} from 'node:child_process';
 
 const chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
-test('Story UI handles ordered references, six tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
+test('Story UI handles ordered references, seven tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'story-workspace-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
  <script type="module">
@@ -48,13 +48,14 @@ test('Story UI handles ordered references, six tabs, versioned casts, uncast ima
  const thirdId='request.official.'+'3'.repeat(64);
  const third={kind:'character-overview',id:thirdId};
  const thirdCharacter={...character,storyId:thirdId,officialRequestId:thirdId,title:'아이의 어머니'};
+ const backgroundRows=['1','2','3'].map((n,i)=>({id:'background.layers.'+n.repeat(64),title:['굿판','출산 집','마을'][i],assets:[{sha256:n.repeat(64)}]}));
  const propRows=[{propId:'ritual-jar',title:'태항아리'},{propId:'bell-tool',title:'방울 무구'},{propId:'oil-lamp',title:'등잔'}];
  const {script:noScript,bindings:noBindings,...plain}=row;
  const propStory={...plain,markdown:'# 프랍 검증'};
  let fixtureRows=[row,another],handle,characterLatest=character,characterPlans=[];
  const mount=async (assembly,initial={})=>{handle?.abort();handle=new AbortController();await mountStoryWorkspace({
   items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:values=>'/?'+new URLSearchParams({catalogArea:'story',...values}),...initial,
-  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.startsWith('/api/story-workspace')?{stories:fixtureRows,variants:[chapter,line,mdChapter]}:path.startsWith('/api/prop-workspace')?new URL(path,location.href).searchParams.has('propId')?{prop:{media:{detail:{url:'/api/prop-workspace?asset=detail',mediaType:'image/png'}}}}:{props:propRows}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
+  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.startsWith('/api/story-workspace')?{stories:fixtureRows,variants:[chapter,line,mdChapter]}:path.startsWith('/api/background-layers')?{sets:backgroundRows}:path.startsWith('/api/prop-workspace')?new URL(path,location.href).searchParams.has('propId')?{prop:{media:{detail:{url:'/api/prop-workspace?asset=detail',mediaType:'image/png'}}}}:{props:propRows}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
    path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
    {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256,actorId,direction:'차분하게'}]},
   submit:async command=>{sent.push(command);if(unlinkStatus!==202)return Response.json({},{status:unlinkStatus});return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
@@ -65,7 +66,7 @@ test('Story UI handles ordered references, six tabs, versioned casts, uncast ima
  try {
   await mount(false);
   const detail=get('detail');
-  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/등장인물/챕터/대사/연출/프랍','detail tabs missing');
+  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/등장인물/챕터/대사/연출/프랍/배경','detail tabs missing');
   check(!get('items').textContent.includes(chapter.title),'chapter leaked into main story roster');
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
   set(dialog().querySelector('input'),'후속 이야기');set(dialog().querySelector('textarea'),'선행 이야기의 마지막 다음부터');
@@ -183,7 +184,7 @@ test('Story UI handles ordered references, six tabs, versioned casts, uncast ima
   const characterSearch=dialog().querySelector('input[type=search]');
   set(characterSearch,'딸');addChoice('서진의 딸').click();
   set(characterSearch,'어머니');addChoice('아이의 어머니').click();
-  check(dialog().textContent.includes('2명 선택'),'selection was lost across search');
+  check(dialog().textContent.includes('2개 선택'),'selection was lost across search');
   click(dialog(),'추가 요청 보내기');
   check(await wait(()=>sent.length===12&&!dialog()),'batch reference addition not submitted');
   const refs=sent[11].payload.characterReferences;
@@ -225,6 +226,7 @@ test('Story UI handles ordered references, six tabs, versioned casts, uncast ima
   const tabList=detail.querySelector('[role=tablist]');
   check(tabList.scrollWidth>tabList.clientWidth&&tabList.scrollLeft>0&&getComputedStyle(tabList.lastElementChild).flexShrink==='0','tabs must overflow horizontally and reveal current tab without squeezing');
   detail.querySelector('[aria-label="프랍 설계 참조 추가"]').click();
+  check(await wait(()=>dialog()?.querySelectorAll('fieldset input').length===3),'prop picker missing options');
   addChoice('태항아리').click();addChoice('방울 무구').click();
   click(dialog(),'추가 요청 보내기');
   check(await wait(()=>sent.length===15&&!dialog()),'batch prop request not sent');
@@ -238,6 +240,24 @@ test('Story UI handles ordered references, six tabs, versioned casts, uncast ima
   selectRow('태항아리');selectRow('방울 무구');click(detail,'선택 연결 해제 (2)');
   click(dialog(),'연결 해제 요청');
   check(await wait(()=>sent.length===16&&!dialog())&&JSON.stringify(sent[15].payload.propReferences)===JSON.stringify(['oil-lamp']),'batch unlink must preserve untouched prop');
+  await mount(false,{storyTab:'backgrounds',item:id});
+  const backgroundArea=()=>detail.querySelector('[data-catalog-media="story-backgrounds"]');
+  check(backgroundArea()?.querySelector('[aria-label="목록 편집"]'),'empty background list lacks edit');
+  backgroundArea().querySelector('[aria-label="배경 레이어 참조 추가"]').click();
+  check(await wait(()=>dialog()?.querySelectorAll('fieldset input').length===3),'background picker missing published sets');
+  const bgSearch=dialog().querySelector('input[type=search]');
+  set(bgSearch,'굿판');addChoice('굿판').click();
+  set(bgSearch,'출산');addChoice('출산 집').click();
+  check(dialog().textContent.includes('2개 선택'),'background picker lost the first selection');
+  click(dialog(),'추가 요청 보내기');
+  check(await wait(()=>sent.length===17&&!dialog())&&sent[16].payload.backgroundReferences.join(',')===backgroundRows.slice(0,2).map(x=>x.id).join(','),'background batch metadata submission');
+  propStory.backgroundReferences=backgroundRows.map(x=>x.id);
+  await mount(false,{storyTab:'backgrounds',storyVariant:backgroundRows[0].id,item:id});
+  check(await wait(()=>backgroundArea()?.querySelector('img[alt="굿판"]')),'background preview missing');
+  check(new URL(backgroundArea().querySelector('[aria-label="배경 레이어 열기"]').href).searchParams.get('catalogArea')==='background-layers','background route is not its source workspace');
+  backgroundArea().querySelector('[aria-label="목록 편집"]').click();
+  selectRow('굿판');selectRow('출산 집');click(detail,'선택 연결 해제 (2)');click(dialog(),'연결 해제 요청');
+  check(await wait(()=>sent.length===18&&!dialog())&&sent[17].payload.backgroundReferences.join(',')===backgroundRows[2].id&&!('propReferences' in sent[17].payload),'background unlink must preserve other links');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
  </script>`;

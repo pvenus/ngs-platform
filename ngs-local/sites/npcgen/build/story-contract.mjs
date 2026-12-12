@@ -45,12 +45,19 @@ const characterLink=r=>ex(r,['id','kind'])&&['character-overview','character-pla
 const characterLinks=v=>Array.isArray(v)&&v.length<=16&&new Set(v.map(r=>r?.id)).size===v.length&&v.every(characterLink);
 
 const propIds=v=>Array.isArray(v)&&v.length<=128&&new Set(v).size===v.length&&v.every(id=>typeof id==='string'&&id.length>=2&&id.length<=80&&id===id.trim()&&/^[a-z0-9]+(?:[-._][a-z0-9]+)*$/u.test(id));
+export const storyBackgroundId=id=>typeof id==='string'&&id.length===82&&/^background\.layers\.[a-f0-9]{64}$/u.test(id);
+const backgroundIds=v=>Array.isArray(v)&&v.length<=128&&new Set(v).size===v.length&&v.every(storyBackgroundId);
 
 export function validStoryRequest(v,type){
  if(v&&Object.hasOwn(v,'propReferences')){
   return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','propReferences'])&&
    v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&(actorOfficialId)(v.storyId)&&(actorOfficialId)(v.expectedOfficialRequestId)&&
    Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&propIds(v.propReferences);
+ }
+ if(v&&Object.hasOwn(v,'backgroundReferences')){
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','backgroundReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&(actorOfficialId)(v.storyId)&&(actorOfficialId)(v.expectedOfficialRequestId)&&
+   Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&backgroundIds(v.backgroundReferences);
  }
  if(type===storyTypes[4])return characterRequest(v);
  if(v&&Object.hasOwn(v,'characterReferences')){
@@ -81,9 +88,10 @@ export function validStoryMarkdown(value){
 export function validStoryMarkdownMetadata(r,stored=false){
  const key=stored?'markdownSha256':'markdown';
  return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent',key,
-   ...(r&&Object.hasOwn(r,'propReferences')?['propReferences']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
+   ...(r&&Object.hasOwn(r,'backgroundReferences')?['backgroundReferences']:[]),...(r&&Object.hasOwn(r,'propReferences')?['propReferences']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
    r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&
    actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&
+   (!Object.hasOwn(r,'backgroundReferences')||!r.character&&!r.design&&backgroundIds(r.backgroundReferences))&&
    (!Object.hasOwn(r,'propReferences')||!r.character&&!r.design&&propIds(r.propReferences))&&
    (!Object.hasOwn(r,'references')||!Object.hasOwn(r,'character')&&validStoredStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&
    (!Object.hasOwn(r,'character')||validCharacterRecord(r.character))&&

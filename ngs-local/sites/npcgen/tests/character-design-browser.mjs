@@ -96,11 +96,11 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   const emptyUnlink=[...get('detail').querySelectorAll('button')].find(x=>x.textContent==='선택 연결 해제');
   check(emptyUnlink&&!emptyUnlink.hidden&&emptyUnlink.disabled,'empty edit should disable unlink without hiding its control');
   emptyEdit.click();
-  get('detail').querySelector('[aria-label="NPC 설계 연결 추가"]').click();
+  get('detail').querySelector('[aria-label="NPC 설계 참조 추가"]').click();
   check(await will(()=>dialog().querySelectorAll('input[type=checkbox]').length===2),'NPC selection is not multiple');
   for(const pick of dialog().querySelectorAll('input[type=checkbox]'))pick.click();
   set(dialog().querySelector('select'),'npc.stage2');
-  click(dialog(),'연결 요청');
+  click(dialog(),'추가 요청 보내기');
   check(await will(()=>sent.length===6&&!dialog()),'NPC image request');
   check(sent[5].payload.action==='link-npc'&&sent[5].payload.imageNpcIds.join(',')==='npc.stage2,npc.myeongseon'&&sent[5].payload.source.revision===1,'representative and second NPC did not preserve order or revision');
   docs.characters[0].character={...docs.characters[0].character,imageNpcIds:['npc.myeongseon','npc.stage2']};
@@ -123,7 +123,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   images.querySelector('.catalog-roster-edit-trigger').click();
   images.querySelectorAll('.catalog-roster-checkbox').forEach(box=>box.click());
   click(images,'선택 연결 해제 (2)');
-  check(dialog()?.textContent.includes('포트레이트는 삭제되지 않습니다.'),'confirmation must say what is preserved');
+  check(dialog()?.textContent.includes('원본은 삭제되지 않습니다.'),'confirmation must say what is preserved');
   click(dialog(),'연결 해제 요청');
   check(await will(()=>sent.length===8&&!dialog())&&sent[7].payload.action==='link-npc'&&!sent[7].payload.imageNpcIds.length,'must unlink both in one metadata request');
   check(docs.characters[0].character.imageNpcIds.length===2,'client must not mutate canonical data before publication');
