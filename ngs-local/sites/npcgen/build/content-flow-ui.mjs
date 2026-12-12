@@ -562,17 +562,6 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     const lane=el('div','flow-prop-lane'),target=el('section','flow-peer-frame flow-prop-document-frame');
     target.dataset.propDocumentTarget=node.id;heading(target,node);lane.append(target);
     const ids=node.raw.propDocument?.imagePropIds??[];
-    target.append(frameTabs({id:'flow-prop-doc-'+node.id,heading:node.title+' 콘텐츠',
-     definitions:[['overview','개요'],['image','이미지']],active:'overview',rowsByKind:new Map([['image',ids]]),
-     onSelect:(kind,panel)=>{
-      if(kind==='overview'){panel.replaceChildren(conceptMarkdown(node.raw.markdown??''));return;}
-      const stack=el('div','flow-story-card-list');panel.replaceChildren(stack);
-      for(const id of ids){
-       const design=graph.nodes.get(flowKey('prop',id));
-       stack.append(design?card(design):el('p','flow-card-meta','게시된 프랍 이미지를 찾지 못했습니다. '+id));
-      }
-      if(!ids.length)stack.append(el('p','flow-card-meta','연결된 프랍 이미지가 없습니다.'));
-     }}));
     pairs.push({key:node.key,source:frame,target,index,total:propDocs.length,propDocument:true});
     const images=el('div','flow-prop-images');
     for(const [imageIndex,id] of ids.entries()){

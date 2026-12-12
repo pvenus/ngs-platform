@@ -69,11 +69,18 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    submit:async cmd=>{sent.push(cmd);created=doc(resultId,cmd.payload.title,{design:cmd.payload.design});
     return Response.json({status:'queued',queueId},{status:202});}});
   check(view.querySelector('[data-prop-document-target] h3')?.textContent==='태항아리 문서','prop document frame');
-  check(view.querySelector('[data-prop-document-target] .concept-markdown h4')?.textContent==='태항아리 개요','prop overview tab');
+
   check(view.querySelectorAll('[data-prop-document-reference]').length===1&&view.querySelectorAll('[data-prop-image-reference]').length===2,'distinct prop wires');
   const propFrame=view.querySelector('[data-prop-document-target]');
-  btn('이미지',propFrame).click();
-  check(propFrame.textContent.includes('깨진 태항아리'),'prop image tab');
+  check(!propFrame.querySelector('[role=tablist],[role=tab],.flow-story-card-list'),
+   'prop image links must not duplicate connected frames in a document tab or list');
+  check(!propFrame.querySelector('.concept-markdown,.flow-story-subframe'),'prop overview must not appear on the default canvas');
+  const propInspector=view.querySelector('.flow-inspector');
+  btn('태항아리 문서 상세 보기',propFrame).click();
+  check(propInspector.querySelector('.concept-markdown h4')?.textContent==='태항아리 개요','prop overview must be shown only in the inspector');
+  check(!propInspector.querySelector('[role=tab],.flow-story-card-list'),'no nested prop tabs or image list in the inspector');
+  btn('상세 닫기',propInspector).click();
+  check(!propFrame.textContent.includes('태항아리 개요'),'closing inspector must not restore overview to canvas');
   check(await until(()=>view.querySelector('[data-prop-image-target="broken-jar"] img')?.src.endsWith('detail=broken-jar')),'broken image frame must use exact original');
   check(view.querySelector('.flow-center h3').textContent==='초반 이야기','wrong starting story');
   check(view.querySelector('[data-relationship="참조·원본"]').textContent.includes('명선'),'exact character link absent');
