@@ -160,8 +160,6 @@
 .flow-background-frame>.flow-peer-heading{margin-bottom:12px}
 .flow-background-original{margin:0 0 12px}
 .flow-background-original img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
-.flow-background-layer-group h4{font-size:.84rem;margin:0 0 .35rem}
-.flow-background-layer-group+.flow-background-layer-group{margin-top:.65rem}
 .flow-background-inspection{padding:12px}
 .flow-story-reference-wire path[data-background-reference]{color:#2a7869}
 @media(max-width:690px){

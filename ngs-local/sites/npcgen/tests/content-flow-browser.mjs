@@ -113,15 +113,21 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    n.querySelector('.flow-background-original').nextElementSibling.classList.contains('flow-story-content')),'original must be above one 3-layer tab');
   check(backgrounds[0].querySelector('.flow-background-original img').src.includes(yard.assets[0].sha256)&&
    backgrounds[1].querySelector('.flow-background-original img').src.includes(hall.assets[0].sha256),'background original image used an incorrect hash');
-  const layerList=backgrounds[0].querySelectorAll('.flow-background-layer-group');
-  check(layerList.length===2&&layerList[1].textContent.includes('장례 저녁')&&!backgrounds[0].textContent.includes('다른 파생본'),'only the exact family may show variants inside the frame');
+  const layerList=backgrounds[0].querySelectorAll('[data-background-version]');
+  check(layerList.length===2&&layerList[1].textContent.includes('장례 저녁')&&!backgrounds[0].textContent.includes('다른 파생본'),'one list row per exact three-layer set, with no unrelated variants');
   const beforePath=paths[0].getAttribute('d'),beforeOther=paths[1].getAttribute('d');
   const bgGrip=btn('굿마당 프레임 이동',backgrounds[0]);bgGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
   check(paths[0].getAttribute('d')!==beforePath&&paths[1].getAttribute('d')===beforeOther,'background frame must move independently with its wire');
   bgGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
-  btn('중경',layerList[1]).click();
-  check(portraitInspector.querySelector('h3').textContent==='장례 저녁'&&portraitInspector.querySelector('img').src.includes(yardVariant.assets[2].sha256)&&
-   !view.querySelector('dialog[open]'),'click must show the selected layer PNG in the right pane, not a dialog or the original');
+  layerList[1].click();
+  const checks=[...portraitInspector.querySelectorAll('.background-layer-comparison-toggles input[type=checkbox]')];
+  check(portraitInspector.querySelector('h3').textContent==='장례 저녁'&&portraitInspector.querySelector('canvas[aria-label="3단 레이어 합성본"]')&&
+   checks.length===3&&checks.every(x=>x.checked)&&!view.querySelector('dialog[open]'),'set selection must show the shared composite with all three planes enabled');
+  checks[1].click();
+  check(!checks[1].checked&&checks[0].checked&&checks[2].checked,'layer checkbox must only toggle its own plane');
+  layerList[0].click();
+  check([...portraitInspector.querySelectorAll('.background-layer-comparison-toggles input')].every(x=>x.checked)&&
+   portraitInspector.querySelector('h3').textContent==='굿마당','switching sets must show the selected one with all three enabled again');
   btn('상세 닫기',portraitInspector).click();
 
   check(!view.querySelector('.flow-story-cast-group')&&!peers[0].textContent.includes('서진의 딸'),'unreferenced story names must not appear as frames');
