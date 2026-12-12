@@ -44,7 +44,7 @@ test('prop preview uses a shared scale on wide and narrow layouts',{skip:!proces
  const setSearch=value=>{const s=el('prop-search');s.value=value;s.dispatchEvent(new Event('input',{bubbles:true}));};
  setSearch('촛대 CANDLE');
  assert(el('items').children.length===25,'roster does not match title and ID');
- assert(el('detail').querySelector('h3').textContent==='테스트','filter changed selected detail');
+ assert(!el('detail').querySelector('.prop-detail-heading')&&el('detail').querySelector('#prop-tab-placement').getAttribute('aria-selected')==='true','filter changed selected detail or restored duplicate header');
  const root=document.scrollingElement,items=el('items'),scrollStyle=getComputedStyle(items);
  assert(scrollStyle.maxHeight==='none'&&scrollStyle.overflowY==='visible','roster still uses an inner scrollbar');
  const tail=items.lastElementChild.getBoundingClientRect();

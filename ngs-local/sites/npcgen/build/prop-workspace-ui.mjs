@@ -74,7 +74,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  const tab=tabKey(propTab);
  const sectionUrl=(id,key=tab,clip)=>navigate({item:id,propTab:key==='basic'?'':key,propAnimation:key==='animation'&&clip?clip:''});
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
- const rowLinks=new Map();
+ const rowLinks=new Map(),variantSelections=new Map();
  let saved,detailAbort,openRequest,pending,selectedItem=item,selectedAnimation=propAnimation;
  try{
   saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
@@ -175,11 +175,6 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   if(signal.aborted)return;
   if(prop?.propId!==item)throw Error('PROP_WORKSPACE_INVALID');
   selected=prop;
- const bar=node('header',null,'npc-detail-heading prop-detail-heading');
- const heading=node('div',null,'prop-identity'),badges=node('div',null,'npc-character-badges');
- badges.append(node('span',item),node('span','버전 '+prop.source.revision));
- heading.append(node('h3',prop.title),badges);bar.append(heading);
- if(tab==='placement'&&can('scale'))bar.append(actionButton('scale'));
  const tabs=node('nav',null,'npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','프랍 상세 영역');
  const links=[['basic','원본'],['variants','변형 이미지'],['placement','축소 이미지'],...(prop.media?.pixel||tab==='animation'?[['animation','애니메이션']]:[])].map(([key,label],i,choices)=>{
   const link=node('a',label);link.id='prop-tab-'+key;link.href=sectionUrl(item,key);
@@ -196,55 +191,121 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  const panel=node('section',null,'npc-tab-panel prop-tab-panel');
  panel.id='prop-tab-panel';panel.tabIndex=0;
  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','prop-tab-'+tab);
- detail.replaceChildren(bar,tabs,panel);
+ detail.replaceChildren(tabs,panel);
  panel.append(pageStatus);
- if(tab==='basic')showBasic(panel,prop,false);
- else if(tab==='variants'){
-  const sourceId=prop.sourceProp?.propId??prop.propId;
-  const principal=rows.find(r=>r.propId===sourceId);
-  const variants=rows.filter(r=>r.sourceProp?.propId===sourceId);
-  if(prop.sourceProp&&principal){
-   const link=node('a','메인 원본: '+principal.title);link.href=sectionUrl(sourceId,'basic');panel.append(link);
-  }
-  if(can('generate')&&principal){
-   const add=node('button','메인 원본으로 변형 생성','prop-control');
-   add.type='button';add.onclick=()=>open('generate',principal);panel.append(add);
-  }
-  const list=node('ul',null,'npc-roster-list');
-  for(const row of variants){
-   const li=node('li'),link=node('a',row.title,'request-item npc-roster-entry');
-   link.href=sectionUrl(row.propId,'basic');li.append(link);list.append(li);
-  }
-  panel.append(variants.length?list:node('p','게시된 변형 이미지가 없습니다.','meta'));
+ if(tab==='basic'){
+  showBasic(panel,prop,false);
+  const variations=node('a','변형 이미지 목록','prop-control');
+  variations.href=sectionUrl(item,'variants');panel.append(variations);
  }
- else if(tab==='placement'){
-  if(prop.scaleVariants?.length)showScaleVariants(panel,prop);
-  else if(verifiedURL(prop.media?.pixel))showBasic(panel,prop,true);
-  else panel.append(node('p','게시된 축소 이미지가 없습니다.','meta'));
- }else showAnimations(panel,prop);
+ else if(tab==='variants')await showVariants(panel,prop);
+ else if(tab==='placement')showScaleVariants(panel,prop);
+ else showAnimations(panel,prop);
+
+ async function showVariants(panel,prop){
+  const sourceId=prop.sourceProp?.propId??prop.propId;
+  const principal=rows.find(r=>r.propId===sourceId&&!r.sourceProp);
+  const variants=rows.filter(r=>r.sourceProp?.propId===sourceId);
+  const pin=principal&&{propId:principal.propId,revision:principal.revision,sha256:principal.sha256};
+  if(!validPropGenerateReference(pin)){
+   panel.append(node('p','기준 원본을 찾지 못했습니다.','meta'));return;
+  }
+  const main=node('a','기준 원본: '+principal.title);main.href=sectionUrl(sourceId,'basic');panel.append(main);
+  const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(panel,{kind:'prop-variants'});
+  mediaRows.setAttribute('aria-label','프랍 변형 이미지 목록');
+  let active=variantSelections.get(sourceId)??(prop.sourceProp?prop.propId:undefined);
+  if(!variants.some(row=>row.propId===active))active=variants[0]?.propId;
+  let preview;
+  async function paint(){
+   preview?.abort();preview=new AbortController();
+   const childSignal=AbortSignal.any([signal,preview.signal]);
+   const row=variants.find(r=>r.propId===active);
+   viewer.replaceChildren(node('h4',row?.title??'변형 이미지 미리 보기','npc-media-heading'));
+   if(!row){viewer.append(node('p','게시된 변형 이미지가 없습니다.','meta'));return;}
+   const status=node('p','이미지를 불러오는 중입니다.','meta');viewer.append(status);
+   try{
+    const result=row.propId===prop.propId?prop:(await request(api({propId:row.propId}),{signal:childSignal})).prop;
+    if(childSignal.aborted)return;
+    if(result?.propId!==row.propId||result.sourceProp?.propId!==sourceId)throw Error('PROP_WORKSPACE_INVALID');
+    status.remove();
+    viewer.append(staticImage(result.media?.detail,row.title));
+    const link=node('a','변형 이미지 상세 열기');link.href=sectionUrl(row.propId,'basic');viewer.append(link);
+   }catch{if(!childSignal.aborted)status.textContent='변형 이미지를 열지 못했습니다.';}
+  }
+  const list=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal,refresh,
+   searchLabel:'변형 이미지 검색',searchId:'prop-variant-search',createLabel:'변형 이미지 생성',
+   create:can('generate')?()=>{
+    const add=node('button');add.type='button';
+    add.addEventListener('click',()=>open('generate',principal),{signal});return add;
+   }:undefined,onChange:draw});
+  function draw(){
+   const words=(list.query??'').trim().split(/\s+/u).filter(Boolean);
+   const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title','propId']),variants);
+   const links=new Map();
+   const page=list.page(matches.map(row=>({...row,id:row.propId})),active).map(row=>{
+    const pair=list.row({id:row.propId,title:row.title,current:row.propId===active,href:sectionUrl(row.propId,'variants')});
+    pair.link.addEventListener('click',event=>{
+     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();active=row.propId;variantSelections.set(sourceId,active);
+     for(const [id,link] of links)setCatalogRosterCurrent(link,id===active);
+     void paint();
+    },{signal});
+    links.set(row.propId,pair.link);return pair.entry;
+   });
+   list.replace(page.length?page:[node('li',words.length?'검색 결과가 없습니다.':'게시된 변형 이미지가 없습니다.','meta')]);
+  }
+  draw();await paint();
+ }
 
  function showScaleVariants(panel,prop){
-  const rows=[...(prop.scaleVariants??[])].sort((a,b)=>b.scalePercent-a.scalePercent);
-  if(!rows.length)return;
-  const section=node('section',null,'prop-surface'), select=node('select'), images=node('div',null,'prop-preview-pair');
-  section.append(node('h4','게시된 배율 이미지','npc-media-heading'));
-  for(const row of rows){const option=node('option',row.scalePercent+'%');option.value=String(row.scalePercent);select.append(option);}
-  select.value=String(prop.defaultScalePercent??rows.find(row=>row.scalePercent===20)?.scalePercent??rows[0].scalePercent);
-  function preview(){
-   const row=rows.find(v=>String(v.scalePercent)===select.value);
-   if(!row)return;
+  const scales=[...(prop.scaleVariants??[])].sort((a,b)=>b.scalePercent-a.scalePercent);
+  const rows=scales.map(row=>({...row,id:String(row.scalePercent),title:row.scalePercent+'%'}));
+  if(!rows.length&&verifiedURL(prop.media?.pixel))rows.push({id:'base',title:'기존 배치 이미지'});
+  const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(panel,{kind:'prop-scales'});
+  mediaRows.setAttribute('aria-label','프랍 축소 이미지 목록');
+  let active=String(prop.defaultScalePercent??scales.find(row=>row.scalePercent===20)?.scalePercent??rows[0]?.id??'');
+  if(!rows.some(row=>row.id===active))active=rows[0]?.id;
+  const list=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal,refresh,
+   searchId:'prop-scale-search',searchLabel:'축소 이미지 검색',createLabel:'배율 추가 생성 요청',
+   create:can('scale')?()=>{
+    const add=node('button','배율 추가 생성 요청');add.type='button';
+    add.addEventListener('click',()=>open('scale'),{signal});return add;
+   }:undefined,onChange:draw});
+  function paint(){
+   viewer.replaceChildren();
+   const row=rows.find(v=>v.id===active);
+   if(!row){viewer.append(node('p','게시된 축소 이미지가 없습니다.','meta'));return;}
+   if(row.id==='base'){showBasic(viewer,prop,true);return;}
+   const images=node('div',null,'prop-preview-pair');
    const lanes=prop.media?.pixel?['pixel','spirit']:['spirit'];
-   images.replaceChildren(...lanes.map(lane=>{
+   viewer.append(node('h4',row.title+' 축소 이미지','npc-media-heading'));
+   images.append(...lanes.map(lane=>{
     const asset=row[lane],label=lanes.length===1?'축소 이미지':lane==='pixel'?'픽셀':'시네마틱 배치';
     const figure=node('figure',null,'npc-portrait-card'),caption=node('figcaption',label+' · '+asset.width+' × '+asset.height+' px');
-    figure.append(caption,staticImage(asset,prop.title+' '+row.scalePercent+'% '+label));return figure;
+    figure.append(caption,staticImage(asset,prop.title+' '+row.title+' '+label));return figure;
    }));
+   viewer.append(images);
   }
-  select.addEventListener('change',preview);section.append(field('미리 볼 배율',select),images);panel.append(section);preview();
+  function draw(){
+   const matches=searchCatalogRoster(rows,(list.query??'').trim(),['title']);
+   const links=new Map();
+   const page=list.page(matches,active).map(row=>{
+    const pair=list.row({id:row.id,title:row.title,current:row.id===active,href:sectionUrl(prop.propId,'placement')});
+    pair.link.addEventListener('click',event=>{
+     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();active=row.id;
+     for(const [id,link] of links)setCatalogRosterCurrent(link,id===active);
+     paint();
+    },{signal});
+    links.set(row.id,pair.link);return pair.entry;
+   });
+   list.replace(page.length?page:[node('li',(list.query??'').trim()?'검색 결과가 없습니다.':'게시된 축소 이미지가 없습니다.','meta')]);
+  }
+  draw();paint();
  }
  function actionButton(action){
   const button=node('button',actionsLabel[action],'prop-control');button.type='button';
-  button.addEventListener('click',()=>open(action));return button;
+  button.addEventListener('click',()=>open(action),{signal});return button;
  }
  function showBasic(panel,prop,compare){
   const card=node('section',null,'prop-surface');
@@ -497,25 +558,16 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const id=action==='generate'?input('예: paper-collar-candle',80):null;
   const motionId=action==='animation'?input('예: candle-flicker',80):null;
   const intent=action==='scale'?null:textarea(action==='animation'?'어떻게 움직이는지 적어 주세요.':'용도, 형태, 상태를 적어 주세요.',action==='animation'?2000:4000);
-  let referenceSelect,referenceOptions,environmentSelect,environmentOptions;
+  const variantPin=variantBase&&{propId:variantBase.propId,revision:variantBase.revision,sha256:variantBase.sha256};
+  let environmentSelect,environmentOptions;
   if(id){
    form.append(field('프랍 폴더 이름',id));
-   referenceSelect=node('select');
-   const noReference=node('option','레퍼런스 없음');noReference.value='';referenceSelect.append(noReference);
-   referenceOptions=new Map();
+   if(variantBase)form.append(node('p','기준 원본: '+variantBase.title+' · r'+variantBase.revision,'meta'));
    environmentOptions=new Map();environmentSelect=node('select');
    const noEnvironment=node('option','배경 없음');noEnvironment.value='';environmentSelect.append(noEnvironment);
-   for(const row of rows){
-    if(!row||row.sourceProp)continue;
-    const {propId,revision,sha256}=row,pin={propId,revision,sha256};
-    if(!validPropGenerateReference(pin)||referenceOptions.has(propId))continue;
-    referenceOptions.set(propId,pin);
-    const option=node('option',row.title+' · '+propId+' · v'+revision);option.value=propId;
-    referenceSelect.append(option);
-   }
-   if(variantBase){referenceSelect.value=variantBase.propId;referenceSelect.disabled=true;}
-   const note=node('p','두 레퍼런스를 함께 선택할 수 있어요. 배경 레이어 세트의 원본 이미지로 시점과 빛을 맞추고, 프랍으로 형태를 맞춥니다.','meta');
-   form.append(field('레퍼런스 프랍 (선택)',referenceSelect),field('레퍼런스 배경 레이어 (선택)',environmentSelect),note);
+   const note=node('p',variantBase?'기준 원본은 바뀌지 않고 새 이미지가 변형 목록에 추가됩니다. 배경은 선택 사항입니다.':
+    '배경 레이어 세트의 원본 이미지로 시점과 빛을 맞출 수 있어요. 프랍에서 파생하려면 원본의 변형 이미지 목록을 사용하세요.','meta');
+   form.append(field('레퍼런스 배경 레이어 (선택)',environmentSelect),note);
    const bgLoad=new AbortController();
    modal.addEventListener('close',()=>bgLoad.abort(),{once:true});
    const projectQuery=new URLSearchParams({projectId:'binari'});
@@ -593,9 +645,9 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     const type=propTypes[action],body={propId};
     if(action!=='generate')body.source=original.source;
     else {
-     const chosen=referenceOptions.get(referenceSelect.value),environment=environmentOptions.get(environmentSelect.value);
-     if(referenceSelect.value&&!chosen||environmentSelect.value&&!environment)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
-     if(chosen?.propId===propId){info.textContent='레퍼런스와 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
+     const chosen=variantPin,environment=environmentOptions.get(environmentSelect.value);
+     if(chosen&&!validPropGenerateReference(chosen)||environmentSelect.value&&!environment)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
+     if(chosen?.propId===propId){info.textContent='기준 원본과 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
      if(chosen||environment)body.reference=chosen&&environment?{...environment,prop:chosen}:chosen??environment;
     }
     if(useScales){
