@@ -1203,8 +1203,8 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 }
 .flow-story-frame-board{display:grid;grid-template-columns:minmax(460px,660px) minmax(190px,260px);gap:48px;align-items:end;position:relative;max-width:100%;margin:0 auto}
 .flow-story-frame,.flow-character-frame{position:relative;min-width:0;border-radius:15px;padding:14px}
-.flow-story-frame{border:2px solid var(--primary);background:color-mix(in srgb,var(--primary) 6%,var(--card))}
-.flow-character-frame{border:2px solid var(--ring);background:color-mix(in srgb,var(--ring) 13%,var(--card))}
+.flow-story-frame{--flow-family:var(--primary);--flow-frame-tint:7%;--flow-band-tint:13%;--flow-node-tint:5%;border:2px solid var(--flow-family);background:color-mix(in srgb,var(--flow-family) var(--flow-frame-tint),var(--card))}
+.flow-character-frame{--flow-family:var(--ring);--flow-frame-tint:16%;--flow-node-tint:8%;border:2px solid var(--flow-family);background:color-mix(in srgb,var(--flow-family) var(--flow-frame-tint),var(--card))}
 .flow-character-frame h4{color:color-mix(in srgb,var(--ring) 77%,var(--foreground))!important}
 .flow-external-tag,.flow-story-frame-heading .flow-tag{display:inline-block;border-radius:999px;padding:1px 7px;font-size:.72rem;font-weight:700}
 .flow-external-tag{color:color-mix(in srgb,var(--ring) 76%,var(--foreground));background:color-mix(in srgb,var(--ring) 15%,var(--card));margin-bottom:5px}
@@ -1212,14 +1212,19 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .flow-story-frame-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
 .flow-story-heading-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 .flow-story-subframes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.flow-story-subframe{margin:0!important;padding:10px;min-height:94px;min-width:0;border:1px solid var(--border);border-radius:10px;background:var(--secondary)}
+.flow-story-subframe{margin:0!important;padding:10px;min-height:94px;min-width:0;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--flow-family) var(--flow-band-tint),var(--card))}
+.flow-story-chapter-group{--flow-band-tint:13%}
+.flow-story-dialogue-group{--flow-band-tint:9%}
+.flow-story-direction-group{--flow-band-tint:17%}
+.flow-story-cast-group{--flow-band-tint:21%}
 .flow-story-subframe h4,.flow-character-frame h4{margin:0;color:var(--primary);font-size:.93rem}
 .flow-story-subframe .flow-group-heading span,.flow-character-frame .flow-group-heading span{color:var(--muted-foreground);font-size:.8rem}
 .flow-story-card-list{display:grid;gap:6px}
-.flow-story-card-list .flow-card{padding:8px;gap:2px}
+.flow-story-card-list .flow-card{padding:8px;gap:2px;background:color-mix(in srgb,var(--flow-family) var(--flow-node-tint),var(--card));border-color:color-mix(in srgb,var(--flow-family) 31%,var(--card))}
+.flow-character-frame .flow-card-title,.flow-character-frame .flow-link{color:color-mix(in srgb,var(--flow-family) 75%,var(--foreground))}
 .flow-story-role-list{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}
-.flow-story-role-list .flow-role{font-size:.78rem;line-height:1.6;background:var(--card)}
-.flow-story-cast-group{border-color:color-mix(in srgb,var(--ring) 45%,var(--border))}
+.flow-story-role-list .flow-role{font-size:.78rem;line-height:1.6;background:color-mix(in srgb,var(--flow-family) 8%,var(--card));border-color:color-mix(in srgb,var(--flow-family) 36%,var(--card))}
+.flow-story-cast-group{border-color:color-mix(in srgb,var(--flow-family) 48%,var(--border))}
 .flow-story-reference-wire{position:absolute;inset:0;height:100%;width:100%;overflow:visible;pointer-events:none;color:var(--ring)}
 @media(max-width:840px){
  .flow-story-frame-board{grid-template-columns:minmax(440px,1fr) 195px;gap:37px}

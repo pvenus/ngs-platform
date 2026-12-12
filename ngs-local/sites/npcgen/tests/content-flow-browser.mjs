@@ -47,6 +47,11 @@ test('one-story focus, accurate grouping, formal chapter request and published r
   check([...view.querySelectorAll('.flow-story-frame .flow-story-subframe h4')].map(x=>x.textContent).join('/')==='챕터/대사/연출/등장인물','four groups must sit inside the story frame');
   check(!view.querySelector('.flow-story-frame .flow-character-frame')&&view.querySelector('.flow-character-frame h4').textContent==='캐릭터 설계','character frame must stay outside');
   check(await until(()=>view.querySelector('.flow-story-reference-wire path')?.hasAttribute('d')),'external character reference wire missing');
+  const family=s=>getComputedStyle(view.querySelector(s)).getPropertyValue('--flow-family').trim();
+  const fill=s=>getComputedStyle(view.querySelector(s)).backgroundColor;
+  check(family('.flow-story-frame')!==family('.flow-character-frame'),'frames share the same color family');
+  check(family('.flow-story-frame')===family('.flow-story-subframe')&&family('.flow-character-frame')===family('.flow-character-frame .flow-card'),'descendants lost the frame color family');
+  check(fill('.flow-story-frame')!==fill('.flow-story-subframe')&&fill('.flow-character-frame')!==fill('.flow-character-frame .flow-card'),'same fill masks the hierarchy');
   check(btn('대사 추가').disabled&&btn('연출 이미지 추가').disabled,'chapter prerequisite was not enforced');
   view.querySelector('.flow-card-title').click();
   check(view.querySelector('.flow-center h3').textContent==='명선','focus did not change');
