@@ -127,7 +127,8 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   query.set('view','characters');
   query.set('item',p.source.id);
   const {story}=await read(storyPath,query);
-  need(story?.character?.kind==='overview'&&story.storyId===p.source.id&&
+  need(story?.character?.kind===(p.action==='regenerate-plan'?'plan':'overview')&&
+   (p.action!=='regenerate-plan'||story.character.base?.id===p.parentId)&&story.storyId===p.source.id&&
    story.revision===p.source.revision&&story.officialRequestId===p.source.officialRequestId,409,'STORY_REVISION_CONFLICT');
   return;
  }

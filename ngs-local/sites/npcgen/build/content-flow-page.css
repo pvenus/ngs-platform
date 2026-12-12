@@ -127,3 +127,7 @@
 .flow-expanded-related-copy :is(h1,h2,h3,h4){font-size:1em;margin:.5em 0}
 .flow-expanded-brief{margin-top:16px;color:var(--muted-foreground)}
 .flow-expanded-brief summary{cursor:pointer}
+
+.flow-frame-handle{cursor:grab;touch-action:none}
+.flow-frame-handle:active,.flow-frame-drag .flow-frame-handle{cursor:grabbing}
+.flow-frame-drag{z-index:2;user-select:none}

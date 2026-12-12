@@ -78,7 +78,8 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    const a=source.getBoundingClientRect(),b=target.getBoundingClientRect(),matrix=path.getScreenCTM();
    const start=path.getPointAtLength(0).matrixTransform(matrix),end=path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix);
    const stacked=matchMedia('(max-width:690px)').matches;
-   check(near(start.x,a.right)&&near(start.y,a.top+a.height*(i+1)/3)&&near(end.x,stacked?b.right:b.left)&&near(end.y,b.top+b.height/2),'wire endpoints missed their individual cards');
+   check((stacked?(near(start.x,a.left+a.width*(i+1)/3)&&near(start.y,a.bottom)&&near(end.x,b.left+b.width/2)&&near(end.y,b.top)):
+    (near(start.x,a.right)&&near(start.y,a.top+a.height*(i+1)/3)&&near(end.x,b.left)&&near(end.y,b.top+b.height/2))),'wire endpoints missed their individual cards');
   }
   check(!view.querySelector('.flow-story-cast-group')&&!peers[0].textContent.includes('서진의 딸'),'unreferenced story names must not appear as frames');
   const family=s=>getComputedStyle(view.querySelector(s)).getPropertyValue('--flow-family').trim();
@@ -102,6 +103,19 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   point('pointermove',145,40,6,'touch');point('pointerup',145,40,6,'touch');point('pointerup',40,40,5,'touch');
   check(new DOMMatrix(getComputedStyle(world).transform).a>1,'pinch did not zoom');
   btn('캔버스 위치와 확대 초기화').click();
+  const grip=btn('명선 프레임 이동',peers[1]),storyGrip=btn('초반 이야기 프레임 이동',peers[0]);
+  const rects=peers.map(frame=>frame.getBoundingClientRect()),oldWires=wires.map(x=>x.getAttribute('d')),stillCamera=world.style.transform;
+  const pull=(type,x,y)=>grip.dispatchEvent(new PointerEvent(type,{pointerId:19,pointerType:'mouse',button:0,bubbles:true,clientX:x,clientY:y}));
+  pull('pointerdown',40,50);pull('pointermove',115,174);pull('pointerup',115,174);
+  const moved=peers[1].getBoundingClientRect();
+  check(near(moved.left,rects[1].left+75)&&near(moved.top,rects[1].top+124),'individual character frame could not be moved');
+  check(near(peers[0].getBoundingClientRect().left,rects[0].left)&&near(peers[2].getBoundingClientRect().top,rects[2].top)
+   &&world.style.transform===stillCamera,'frame drag also moved the canvas or siblings');
+  check(wires[0].getAttribute('d')!==oldWires[0]&&wires[1].getAttribute('d')===oldWires[1],'only the moved character wire should follow');
+  grip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
+  storyGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));
+  check(near(peers[0].getBoundingClientRect().top,rects[0].top+16)&&near(peers[1].getBoundingClientRect().top,rects[1].top),'keyboard move must affect only its story frame');
+  storyGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}));
   const originalFrame=view.querySelector('.flow-story-frame'),originalPath=location.href;
   const workspace=view.querySelector('.flow-workspace'),inspector=view.querySelector('.flow-inspector'),divider=view.querySelector('.flow-divider');
   if(!matchMedia('(max-width:760px)').matches){

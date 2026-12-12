@@ -197,7 +197,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const title=text('',100),intent=text('',4000,true);intent.rows=6;
   d.body.append(field('제목',title),field('메인 스토리 요청 사항',intent),
    el('p','세계관, 주요 사건, 주인공의 선택과 결말 방향을 적어 주세요. 세부 챕터와 대사는 나중에 따로 만듭니다.','meta'));
-  const refs=referenceEditor(d);
+  const refs=referenceEditor({...d,storyOnly:true});
   d.submitWith(()=>({schemaVersion:storySchemas[0],projectId,title:title.value.trim(),intent:intent.value.trim(),...refs()}));
 
   title.focus();
@@ -220,14 +220,14 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const pool=[...rows,...variants,...characterDocs].filter(x=>!excluded.includes(x.storyId));
   const selector=select([['','참조할 게시본 선택']]);
   const add=btn('참조 추가');
-  box.append(el('h4','이전 스토리 참조 (선택)'),el('p','위에서 아래 순서로 이어집니다. 스토리 참조는 위에서 아래로 이어지고, 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
+  box.append(el('h4','이전 스토리 참조 (선택)'),el('p',d.storyOnly?'위에서 아래 순서로 이어집니다. 캐릭터는 스토리가 게시된 뒤 등장인물 탭에서 연결합니다.':'위에서 아래 순서로 이어집니다. 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
    field('스토리·챕터·대사',selector),add);
   const character=select([['','캐릭터 선택'],...characterDocs.filter(x=>x.character.kind==='overview').map(x=>[x.storyId,x.title])]);
   const planChoices=el('div'),includeOverview=el('input'),addCharacter=btn('선택한 참조 추가');
   includeOverview.type='checkbox';includeOverview.checked=true;
   const available=()=>characterDocs.filter(x=>x.character.kind==='plan'&&x.character.base.id===character.value);
   const checked=new Set();
-  if(characterDocs.length){
+  if(!d.storyOnly&&characterDocs.length){
    box.append(el('h5','캐릭터 설계 참조'),field('캐릭터',character),field('개요도 참조',includeOverview),planChoices);
    box.append(addCharacter);
    character.addEventListener('change',()=>{checked.clear();includeOverview.checked=true;paintCharacter();});

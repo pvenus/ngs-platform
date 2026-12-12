@@ -8,7 +8,7 @@ const pages=[['overview','개요'],['plan','기획']];
 const pin=row=>({id:row.storyId,revision:row.revision,officialRequestId:row.officialRequestId});
 export function characterDesignCommand({mode,projectId,source=null,title,intent,sourceNpcId=null}){
  const payload={schemaVersion:storySchemas[4],projectId,action:mode,title:title.trim(),intent:intent.trim(),
-  source:source?pin(source):null,sourceNpcId};
+  source:source?pin(source):null,sourceNpcId,...(mode==='regenerate-plan'?{parentId:source?.character?.base?.id}:{})};
  if(!validStoryRequest(payload,storyTypes[4]))return null;
  return payload;
 }
@@ -84,6 +84,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
    }));
    viewer.replaceChildren();
    if(!found){viewer.append(el('p',children.length?'기획을 선택해 주세요.':'게시된 기획이 없습니다.','meta'));return;}
+   appendCatalogDetailAction(viewer,submit?createCatalogRegenerateButton(doc,'기획 재생성',()=>open('regenerate-plan',found),life):null);
    document(found,viewer);
   }
   drawPlans();
@@ -91,13 +92,14 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
  function open(mode,row=null){
   if(!submit||modal||signal.aborted)return;
   const dlg=el('dialog',undefined,'npc-one-stop-dialog story-editor'),form=el('form'),note=el('p',undefined,'meta');
-  const caption={generate:'캐릭터 설계 추가',regenerate:'개요 재생성',plan:'기획 추가'}[mode];
+  const caption={generate:'캐릭터 설계 추가',regenerate:'개요 재생성',plan:'기획 추가','regenerate-plan':'기획 재생성'}[mode];
   dlg.setAttribute('aria-label',caption);dlg.append(el('h3',caption),form,note);note.setAttribute('role','status');
-  const title=Object.assign(el('input'),{value:mode==='regenerate'?row.title:'',maxLength:100,required:true,readOnly:mode==='regenerate'});
+  const regenerating=mode==='regenerate'||mode==='regenerate-plan';
+  const title=Object.assign(el('input'),{value:regenerating?row.title:'',maxLength:100,required:true,readOnly:regenerating});
   const intent=Object.assign(el('textarea'),{maxLength:4000,required:true,rows:6});
   intent.placeholder=mode==='plan'?'예: 궁지에 몰렸을 때의 행동과 어휘를 구체화.':'예: 마을 아이들을 받아 온 무당 할머니. 말은 짧고, 앞에서는 엄격하지만 뒤에서 챙긴다.';
   const seed=el('select');seed.append(option('','NPC 기획을 참조하지 않음'));
-  form.append(label(mode==='plan'?'기획 이름':'인물 이름',title));
+  form.append(label(mode==='plan'||mode==='regenerate-plan'?'기획 이름':'인물 이름',title));
   if(mode==='generate'){
    form.append(label('기존 NPC 개요 참조 (선택)',seed));
    void request('/api/npc-workspace?'+new URLSearchParams({projectId})).then(value=>{
@@ -105,7 +107,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
     for(const x of value.npcs)seed.append(option(x.id,x.name));
    }).catch(()=>{});
   }
-  form.append(label(mode==='regenerate'?'개요 변경 지시':'생성 요청 사항',intent));
+  form.append(label(mode==='regenerate-plan'?'기획 변경 지시':mode==='regenerate'?'개요 변경 지시':'생성 요청 사항',intent));
   const send=Object.assign(button('정식 요청 보내기'),{type:'submit'}),close=action('닫기',()=>leave());
   form.append(send,close);
   let pending=false,key=null,fingerprint;
@@ -127,7 +129,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
    }catch{note.textContent='같은 내용으로 다시 제출하면 접수 상태를 확인합니다.';}
    finally{send.disabled=close.disabled=pending=false;}
   });
-  modal=dlg;doc.body.append(dlg);dlg.showModal();(mode==='regenerate'?intent:title).focus();
+  modal=dlg;doc.body.append(dlg);dlg.showModal();(regenerating?intent:title).focus();
  }
  await load();
 }

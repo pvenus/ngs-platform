@@ -164,3 +164,10 @@ test('overview and plan use verified independent Markdown sources beside metadat
   openProject:async()=>({listChildren:async path=>(path==='character-plans'?[id]:path===root+'/plans'?[pid]:[]).map(name=>({name,kind:'directory'})),readBytes:async path=>data.get(path)??null})});
  assert.deepEqual(result.json,{characters:[{...overview,markdown:'# 명선\n'}],plans:[{...plan,markdown:'## 말투\n'}]});
 });
+
+test('initial Story creation permits timeline references but not character design references',()=>{
+ const initial={schemaVersion:'ngs.story-generate.v1',projectId:'binari',title:'새 원문',intent:'첫 이야기'};
+ const pin={id,officialRequestId:oid,revision:2};
+ assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'story'}]},'story.generate'),true);
+ assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'character-overview'}]},'story.generate'),false);
+});

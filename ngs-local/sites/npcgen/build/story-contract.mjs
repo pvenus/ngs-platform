@@ -54,7 +54,7 @@ export function validStoryRequest(v,type){
  }
  if(v&&Object.hasOwn(v,'references')){
   const {references,...rest}=v;
-  return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId)&&
+  return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId&&(type!==storyTypes[0]||!x.kind.startsWith('character-')))&&
    size(v,44*1024)&&validStoryRequest(rest,type);
  }
  if(type===storyTypes[3])return derivedStory(v)&&size(v,44*1024);
@@ -108,9 +108,11 @@ export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId
  (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
  (v.kind==='overview'?v.category===null&&v.base===null:v.kind==='plan'&&(v.category===null||text(v.category,100))&&designPin(v.base));
 function characterRequest(v){
- return ex(v,['schemaVersion','projectId','action','title','intent','source','sourceNpcId'])&&
+ const mode=v?.action;
+ return ex(v,['schemaVersion','projectId','action','title','intent','source','sourceNpcId',...(mode==='regenerate-plan'?['parentId']:[])])&&
  v.schemaVersion===storySchemas[4]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&
  (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
- (v.action==='generate'?v.source===null:v.action==='regenerate'?
-  designPin(v.source):v.action==='plan'&&designPin(v.source)&&v.sourceNpcId===null);
+ (mode==='generate'?v.source===null:mode==='regenerate'?designPin(v.source):
+  ['plan','regenerate-plan'].includes(mode)&&designPin(v.source)&&v.sourceNpcId===null&&
+  (mode==='plan'||designId(v.parentId)&&v.parentId!==v.source.id));
 }

@@ -50,7 +50,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   check(!get('detail').textContent.includes('기획 버전 목록')&&!get('detail').textContent.includes('카테고리'),'flat list');
   [...get('detail').querySelectorAll('.cinematic-animation-list a')].find(x=>x.textContent.includes('1안')).click();
   const version=get('detail').querySelector('.cinematic-animation-preview');
-  check(version.childElementCount===1&&version.firstElementChild.classList.contains('concept-markdown')&&
+  check(version.childElementCount===2&&version.lastElementChild.classList.contains('concept-markdown')&&
    version.textContent.includes('기획 본문')&&version.textContent.split('1안 · 단단하게').length===2&&!version.textContent.includes('기준 개요'),
    'planning pane duplicated title, showed provenance or did not render the Markdown source');
 
@@ -59,21 +59,33 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   const title=dialog().querySelector('input');title.value='3안';dialog().querySelector('textarea').value='격정을 절제';
   click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===2&&!dialog()),'plan');
   check(sent[1].payload.action==='plan'&&!Object.hasOwn(sent[1].payload,'category')&&sent[1].payload.source.id===id,'plan parent without category');
-  h.abort();h=new AbortController();await mountStoryWorkspace(args());
+  const planRegen=get('detail').querySelector('.cinematic-animation-preview .catalog-detail-panel-actions [aria-label="기획 재생성"]');
+  check(planRegen?.querySelector('svg path').getAttribute('d')===regenButton.querySelector('svg path').getAttribute('d'),'planning regenerated icon must equal overview icon');
+  planRegen.click();
+  check(dialog()?.querySelector('input').readOnly&&dialog().querySelector('input').value.includes('1안'),'plan identity must be read-only');
+  dialog().querySelector('textarea').value='쉬는 부분만 수정';
+  click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===3&&!dialog()),'plan regeneration request');
+  check(sent[2].payload.action==='regenerate-plan'&&sent[2].payload.parentId===id&&sent[2].payload.source.id===p1&&sent[2].payload.source.revision===1,'plan regeneration used the wrong source or parent');
+  h.abort();h=new AbortController();
+  const storyId='request.official.'+'f'.repeat(64);
+  const main={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId,officialRequestId:storyId,
+    revision:1,title:'게시된 이야기',intent:'첫 장면',markdown:'# 이야기'};
+  const inputs=args();
+  await mountStoryWorkspace({...inputs,request:async path=>path.includes('view=characters')?docs:
+    path.includes('view=directions')?{directions:[]}:path.startsWith('/api/story-workspace')?{stories:[main]}:inputs.request(path)});
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
+  check(dialog().querySelectorAll('select').length===1&&!dialog().querySelector('[type=checkbox]'),'new Story should not offer character design references');
   dialog().querySelector('input').value='새 이야기';dialog().querySelector('textarea').value='프롤로그';
-  set(dialog().querySelectorAll('select')[1],id);
-  [...dialog().querySelectorAll('[type=checkbox]')].slice(1).forEach(x=>x.click());
-  click(dialog(),'선택한 참조 추가');click(dialog(),'생성 요청 보내기');
-  check(await will(()=>sent.length===3&&!dialog()),'story composition');
-  check(sent[2].payload.references.map(r=>r.kind).join(',')==='character-overview,character-plan,character-plan','reference grouping');
-  get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
-  dialog().querySelector('input').value='기획만 참조';dialog().querySelector('textarea').value='다음 장면';
+  click(dialog(),'생성 요청 보내기');
+  check(await will(()=>sent.length===4&&!dialog()),'initial story composition');
+  check(sent[3].requestType==='story.generate'&&!Object.hasOwn(sent[3].payload,'references'),'initial story wrote a character ref');
+  get('detail').querySelector('[aria-label="스토리 재생성"]').click();
+  dialog().querySelector('textarea').value='게시된 원문에 기획의 말투를 반영';
   set(dialog().querySelectorAll('select')[1],id);
   const [overview,one]=dialog().querySelectorAll('[type=checkbox]');
-  overview.click();one.click();click(dialog(),'선택한 참조 추가');click(dialog(),'생성 요청 보내기');
-  check(await will(()=>sent.length===4&&!dialog()),'one plan can be referenced alone');
-  check(sent[3].payload.references.length===1&&sent[3].payload.references[0].id===p1,'single exact plan pin');
+  overview.click();one.click();click(dialog(),'선택한 참조 추가');click(dialog(),'재생성 요청 보내기');
+  check(await will(()=>sent.length===5&&!dialog()),'existing story revision lost pinned design inputs');
+  check(sent[4].payload.references.length===1&&sent[4].payload.references[0].id===p1,'revision must retain exact plan pin as a generation input');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{h.abort();}
  </script>`;
