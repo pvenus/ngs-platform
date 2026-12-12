@@ -220,7 +220,11 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check([...view.querySelectorAll('.flow-peer-frame > header')].every(h=>!h.querySelector('button,a')),'outer frames must not have heading action icons');
   const rects=peers.map(frame=>frame.getBoundingClientRect()),oldWires=wires.map(x=>x.getAttribute('d')),stillCamera=world.style.transform;
   const pull=(...args)=>framePointer(peers[1],...args);
-  pull('pointerdown',40,50);pull('pointermove',115,174);pull('pointerup',115,174);
+  pull('pointerdown',40,50);
+  // Real input can leave the thin strip; the new target must not swallow the gesture.
+  const inside=peers[1].querySelector('h3');
+  for(const type of ['pointermove','pointerup'])inside.dispatchEvent(new PointerEvent(type,
+   {pointerId:19,pointerType:'mouse',button:0,bubbles:true,clientX:115,clientY:174}));
   const moved=peers[1].getBoundingClientRect();
   check(near(moved.left,rects[1].left+75)&&near(moved.top,rects[1].top+124),'individual character frame could not be moved');
   check(near(peers[0].getBoundingClientRect().left,rects[0].left)&&near(peers[2].getBoundingClientRect().top,rects[2].top)

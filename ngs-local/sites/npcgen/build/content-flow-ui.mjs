@@ -451,6 +451,12 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    if(drag||e.button!==0||space)return;
    e.stopPropagation();e.preventDefault();frame.focus({preventScroll:true});
    drag={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,start:position(),zoom,moved:false};
+   // The visible border is a narrow hit target, not the drag surface.
+   // Track the gesture even if the browser retargets events to frame content.
+   win.addEventListener('pointermove',track,{capture:true,signal});
+   win.addEventListener('pointerup',finish,{capture:true,signal});
+   win.addEventListener('pointercancel',finish,{capture:true,signal});
+   win.addEventListener('blur',finish,{signal,once:true});
    try{edge.setPointerCapture(e.pointerId);}catch{}
   },{signal});
   function move(e){
@@ -459,17 +465,22 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    drag.moved=true;frame.classList.add('flow-frame-drag');
    set(drag.start.x+dx/drag.zoom,drag.start.y+dy/drag.zoom);
   }
-  edge.addEventListener('pointermove',e=>{
+  function track(e){
    if(drag?.id!==e.pointerId)return;
+   if(!edge.isConnected){finish();return;}
    e.stopPropagation();move(e);
-  },{signal});
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])edge.addEventListener(type,e=>{
-   if(drag?.id!==e.pointerId)return;
-   e.stopPropagation();
-   if(type==='pointerup')move(e);
+  }
+  function finish(e){
+   if(!drag||e?.type!=='blur'&&e&&drag.id!==e.pointerId)return;
+   win.removeEventListener('pointermove',track,true);
+   win.removeEventListener('pointerup',finish,true);
+   win.removeEventListener('pointercancel',finish,true);
+   win.removeEventListener('blur',finish);
+   const released=e?.type==='pointerup'&&edge.isConnected;
+   if(released){e.stopPropagation();move(e);}
    const moved=drag.moved;drag=null;frame.classList.remove('flow-frame-drag');
-   if(moved)persist();else if(type==='pointerup')open();
-  },{signal});
+   if(moved&&edge.isConnected)persist();else if(released&&!moved)open();
+  }
   frame.addEventListener('keydown',e=>{
    if(e.target!==frame)return;
    const direction={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
