@@ -4,6 +4,8 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountStoryWorkspace} from './story-workspace-ui.mjs';
 import {mountCharacterDesign} from './character-design-ui.mjs';
+import {groupNpcPortraits,renderNpcPortraitPanel} from './local-npc-workspace-ui.mjs';
+import {createCatalogLinkIcon} from './catalog-roster-edit.mjs';
 
 const storyContentTabs=[['chapter','챕터'],['dialogue','대사'],['direction','연출']];
 const characterContentTabs=[['plan','기획']];
@@ -68,6 +70,8 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  const storageKey='ngs-flow-pending:'+projectId;
  let graph=composeContentFlow(state),selected=item??null,zoom=1,loading=false,timer,readAgain=false,drawer=null,stopWire=null,selectedDetail=null,detailTrigger=null,storyContentTab='chapter';
  let pending=[];
+ const npcDetails=new Map();
+ let portraitDispose;
  try{pending=JSON.parse(win.sessionStorage.getItem(storageKey)??'[]').filter(x=>typeof x?.id==='string'&&Number.isFinite(x?.since));}catch{}
  const putPending=()=>{try{win.sessionStorage.setItem(storageKey,JSON.stringify(pending));}catch{}};
  function statusText(text){status.textContent=text;}
@@ -186,6 +190,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   }
  }
  function clearInspector(restoreFocus=false){
+  portraitDispose?.();portraitDispose=null;
   const trigger=detailTrigger;selectedDetail=null;detailTrigger=null;
   for(const b of graphArea.querySelectorAll('[data-flow-detail]'))b.setAttribute('aria-pressed','false');
   inspector.replaceChildren(el('h3','','상세 보기'),el('p','flow-card-meta','왼쪽에서 콘텐츠의 상세 아이콘을 누르세요.'));
@@ -194,6 +199,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  }
  function openExpanded(clicked,trigger){
   if(signal.aborted)return;
+  portraitDispose?.();portraitDispose=null;
   const node=graph.nodes.get(clicked.key)??clicked;
   selectedDetail=node.key;detailTrigger=trigger;
   for(const b of graphArea.querySelectorAll('[data-flow-detail]'))b.setAttribute('aria-pressed',String(b.dataset.flowDetail===node.key));
@@ -231,6 +237,58 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   inspector.replaceChildren(header,body);inspector.scrollTop=0;
   close.addEventListener('click',()=>clearInspector(true),{once:true});
  }
+ function readNpcPortraits(npcId){
+  if(!npcDetails.has(npcId)){
+   const job=request('/api/npc-workspace?'+new URLSearchParams({projectId,npcId}),{signal}).then(data=>{
+    if(data?.npc?.id!==npcId||!Array.isArray(data.portraits))throw Error('NPC_PORTRAITS_UNAVAILABLE');
+    return data;
+   }).catch(err=>{if(npcDetails.get(npcId)===job)npcDetails.delete(npcId);throw err;});
+   npcDetails.set(npcId,job);
+  }
+  return npcDetails.get(npcId);
+ }
+ const poseLabels={representative:'대표',idle:'아이들',combat:'전투'};
+ function openPortrait(data,folder,trigger){
+  clearInspector();detailTrigger=trigger;
+  const header=el('header','flow-expanded-head'),caption=el('h3','',folder.name??poseLabels[folder.pose]??folder.pose);
+  const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18'),actions=el('div','flow-story-heading-actions');
+  actions.append(createCatalogLinkIcon(doc,'NPC 설계 열기',q('npcs',{item:data.npc.id,npcTab:'portraits'})),close);
+  header.append(caption,actions);
+  const body=el('section','flow-portrait-detail');
+  inspector.replaceChildren(header,body);inspector.scrollTop=0;
+  portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true});
+  close.addEventListener('click',()=>clearInspector(true),{once:true});
+ }
+ function characterImageList(npcId,panel){
+  panel.replaceChildren();
+  if(!npcId){panel.append(el('p','flow-card-meta','연결된 NPC가 없습니다.'));return;}
+  const list=el('ul','flow-portrait-list');
+  const note=el('p','flow-card-meta','포트레이트를 불러오는 중입니다.');
+  panel.append(note,list);
+  void readNpcPortraits(npcId).then(data=>{
+   if(signal.aborted||!note.isConnected)return;
+   const folders=groupNpcPortraits(data.portraits);
+   if(!folders.length){note.textContent='게시된 포트레이트가 없습니다.';return;}
+   note.remove();
+   for(const folder of folders){
+    const item=el('li'),control=el('button','flow-card-title',folder.name??poseLabels[folder.pose]??folder.pose);
+    control.type='button';control.setAttribute('aria-controls',inspector.id);
+    control.addEventListener('click',()=>openPortrait(data,folder,control),{signal});
+    item.append(control);list.append(item);
+   }
+  }).catch(()=>{if(note.isConnected)note.textContent='포트레이트 목록을 읽지 못했습니다.';});
+ }
+ function fixedRepresentative(npcId){
+  if(!npcId)return null;
+  const npc=(state.npc?.npcs??[]).find(x=>x.id===npcId&&!['deleted','archived'].includes(x.status));
+  const sha256=npc?.representativePortraitSha256;
+  if(typeof sha256!=='string'||! /^[a-f0-9]{64}$/u.test(sha256))return null;
+  const figure=el('figure','flow-character-representative'),image=el('img');
+  image.alt=(npc.name??npcId)+' 대표 포트레이트';image.loading='lazy';
+  image.src='/api/npc-workspace?'+new URLSearchParams({projectId,npcId,media:'portrait/representative/portrait',sha256});
+  image.addEventListener('error',()=>figure.replaceChildren(el('p','flow-card-meta','대표 포트레이트를 읽지 못했습니다.')),{once:true,signal});
+  figure.append(image);return figure;
+ }
  function frameTabs({id,heading,definitions,active,onSelect,rowsByKind}){
   const inner=el('div','flow-story-content'),tabs=el('div','flow-story-tabs'),panel=el('section','flow-story-subframe');
   tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',heading);
@@ -238,7 +296,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   inner.append(tabs,panel);
   const buttons=new Map();
   for(const [kind,label] of definitions){
-   const tab=btn(label+' '+(rowsByKind.get(kind)?.length??0),label);
+   const tab=btn(rowsByKind.has(kind)?label+' '+rowsByKind.get(kind).length:label,label);
    tab.id=id+'-'+kind;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id);
    tab.addEventListener('click',()=>activate(kind),{signal});
    tab.addEventListener('keydown',event=>{
@@ -335,7 +393,9 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   full.append(frame);
   if(characters.size)full.style.setProperty('--flow-character-count',String(characters.size));
   else full.classList.add('flow-story-only');
+  let characterRow=0;
   for(const {node,overview,plans} of characters.values()){
+   characterRow++;
    const target=el('section','flow-peer-frame flow-character-frame'),heading=el('header','flow-peer-heading');
    const label=el('div');label.append(el('span','flow-tag','캐릭터 · r'+node.revision),el('h3','',node.title));
    const controls=el('div','flow-story-heading-actions');
@@ -348,7 +408,6 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    const context={root:story,current:node,chapters:ownChapters(scope)};
    target.append(frameTabs({id:'flow-char-'+node.id,heading:node.title+' 콘텐츠',definitions:characterContentTabs,
     active:'plan',rowsByKind:new Map([['plan',ownedPlans]]),onSelect:(kind,panel)=>{
-     if(kind!=='plan')return;
      panel.classList.add('flow-character-plan-group');
      const bar=el('header','flow-group-heading');
      bar.append(el('h4','','기획 목록'));
@@ -364,7 +423,33 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     }}));
    target.dataset.relationship='참조·원본';target.dataset.characterTarget=node.key;full.append(target);
    // Each edge is based on a stored overview pin or the pinned plan's exact parent ID.
-   pairs.push({key:node.key,target});
+   pairs.push({key:node.key,source:frame,target,index:characterRow-1,total:characters.size});
+   const imageIds=node.raw.character?.imageNpcIds??[];
+   if(imageIds.length){
+    full.classList.add('flow-with-images');
+    const column=el('div','flow-character-image-column');
+    column.style.setProperty('--flow-pair-row',String(characterRow));
+    target.style.setProperty('--flow-pair-row',String(characterRow));
+    for(const [index,npcId] of imageIds.entries()){
+     const npc=graph.nodes.get(flowKey('npc',npcId)),imageKey=node.key+':image:'+npcId;
+     const imageFrame=el('section','flow-peer-frame flow-character-image-frame');
+     imageFrame.dataset.characterImage=npcId;
+     const name=npc?.title??'연결된 NPC를 찾을 수 없음',head=el('header','flow-peer-heading'),meta=el('div');
+     meta.append(el('span','flow-tag',index===0?'캐릭터 이미지 · 대표':'캐릭터 이미지'),el('h3','',name));
+     const actions=el('div','flow-story-heading-actions');
+     actions.append(moveGrip({node:{key:imageKey,title:name+' 이미지'},frame:imageFrame,positions,story,redraw:()=>redrawConnected()}));
+     if(npc)actions.append(createCatalogLinkIcon(doc,'NPC 설계 열기',q('npcs',{item:npcId,npcTab:'portraits'})));
+     head.append(meta,actions);imageFrame.append(head);
+     const representative=fixedRepresentative(npcId);
+     if(representative)imageFrame.append(representative);
+     imageFrame.append(frameTabs({id:'flow-image-'+node.id+'-'+index,heading:name+' 이미지',
+      definitions:[['image','이미지']],active:'image',rowsByKind:new Map(),
+      onSelect:(_,panel)=>characterImageList(npcId,panel)}));
+     column.append(imageFrame);
+     pairs.push({key:imageKey,source:target,target:imageFrame,index,total:imageIds.length,image:true});
+    }
+    full.append(column);
+   }
   }
   frame.append(inner);
   graphArea.append(full);
@@ -372,7 +457,9 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
   svg.classList.add('flow-story-reference-wire');svg.setAttribute('aria-hidden','true');
   for(const pair of pairs){
-   pair.path=doc.createElementNS(ns,'path');pair.path.dataset.characterReference=pair.key;
+   pair.path=doc.createElementNS(ns,'path');
+   if(pair.image)pair.path.dataset.characterImageReference=pair.key;
+   else pair.path.dataset.characterReference=pair.key;
    svg.append(pair.path);
    const highlight=()=>pair.path.classList.add('is-highlighted');
    const clear=()=>pair.path.classList.remove('is-highlighted');
@@ -384,11 +471,11 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   full.append(svg);
   function redraw(){
    if(!full.isConnected)return;
-   const base=full.getBoundingClientRect(),storyBox=frame.getBoundingClientRect();
+   const base=full.getBoundingClientRect();
    if(!base.width||!base.height)return;
    svg.setAttribute('viewBox','0 0 '+base.width+' '+base.height);
-   pairs.forEach(({path,target},i)=>{
-    const b=target.getBoundingClientRect(),a=storyBox,portion=(i+1)/(pairs.length+1);
+   pairs.forEach(({path,source,target,index,total})=>{
+    const b=target.getBoundingClientRect(),a=source.getBoundingClientRect(),portion=(index+1)/(total+1);
     const horizontal=b.left>=a.right||b.right<=a.left||!(b.top>=a.bottom||b.bottom<=a.top);
     if(horizontal){
      const toRight=(b.left+b.right)>=(a.left+a.right);
@@ -452,6 +539,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   if(signal.aborted)return;
   if(loading){readAgain=true;return;}
   loading=true;refresh.disabled=true;
+  if(!onlyPending)npcDetails.clear();
   statusText(onlyPending?'게시된 결과를 확인하는 중…':'스토리와 콘텐츠 연결을 읽는 중…');
   try{
    const specs=onlyPending?flowCatalogs.filter(c=>['stories','characters','directions'].includes(c.key)):flowCatalogs;

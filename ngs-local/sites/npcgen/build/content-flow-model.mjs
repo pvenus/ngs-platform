@@ -83,7 +83,10 @@ export function composeContentFlow(catalogs){
    edge(refKind,ref.id,kind,id,refKind==='story'?'스토리 이어짐':flowKinds[refKind][0]+' 참조',kind==='dialogue'?'provenance':'reference',ref);
   }
   if(kind==='plan')edge('character',r.character?.base?.id,kind,id,'개요 기반 기획','provenance',r.character?.base);
-  if(kind==='character')edge('npc',r.character?.sourceNpcId,kind,id,'개요 생성 참조','provenance');
+  if(kind==='character'){
+   edge('npc',r.character?.sourceNpcId,kind,id,'개요 생성 참조','provenance');
+   for(const npcId of array(r.character?.imageNpcIds))edge('npc',npcId,kind,id,'캐릭터 이미지 연결');
+  }
   for(const a of array(r.bindings?.actors))edge('actor',a.actorId,kind,id,'배역 연결');
   for(const a of array(r.bindings?.tts))edge('speech',a.voiceId,kind,id,'대사 음성');
   for(const a of array(r.bindings?.cinematics))edge('animation',a.cinematicId,kind,id,'시네마틱');

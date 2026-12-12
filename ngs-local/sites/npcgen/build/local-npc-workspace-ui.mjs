@@ -247,11 +247,11 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,
- deletePortrait,refresh,signal,repairPortrait}={}){
+ deletePortrait,refresh,signal,repairPortrait,detailOnly=false}={}){
  const folders=groupNpcPortraits((data.portraits??[]).filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true)));
  const controller=new AbortController();
  const life=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
- const {rows,tools,viewer}=mountCatalogMediaSplit(panel,{kind:'npc-portraits'});
+ const {rows,tools,viewer}=detailOnly?{viewer:panel}:mountCatalogMediaSplit(panel,{kind:'npc-portraits'});
  const activePanel=nodeOf('div','npc-portrait-pose-panel');
  activePanel.id='npc-portrait-pose-panel';activePanel.setAttribute('role','region');activePanel.tabIndex=0;
  viewer.append(activePanel);
@@ -266,7 +266,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
  let current=choices.find(row=>row.pose===poses.get(data.npc.id))?.pose??
   choices.find(row=>row.pose==='representative')?.pose??choices[0]?.pose,preview=null;
  const closePreview=()=>preview?.close({restoreFocus:false});
- const layout=mountCatalogRosterLayout({
+ const layout=detailOnly?null:mountCatalogRosterLayout({
   items:rows,tools,modalOwner:panel,signal:life,searchLabel:'포트레이트 검색',searchId:'npc-portrait-search',
   searchKey:'ngs:npc-portrait-search:'+data.npc.id,create:portraitActions?.button?()=>portraitActions.button:undefined,
   refresh,onChange:renderRows,deleteItem:typeof deletePortrait==='function'&&removals.size?
@@ -393,7 +393,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   if(controls.childElementCount){header.append(controls);section.append(header);}
   section.append(media);activePanel.replaceChildren(section);show(selected);
  }
- renderRows();select(current);
+ if(layout)renderRows();select(current);
  return ()=>{controller.abort();closePreview();repairPortrait?.close();portraitActions?.close();portraitActions?.eightWay?.close();};
 }
 

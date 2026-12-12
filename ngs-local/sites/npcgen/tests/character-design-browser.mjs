@@ -23,10 +23,10 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   script:{roles:[{id:'myeongseon',label:'명선',description:'할머니'}],beats:[{id:'identity',kind:'direction',roleId:null,text:'',direction:'## 말투\\n단단하고 따스하다.'}]},bindings:{actors:[],cinematics:[],tts:[]}};
  const {script:oldScript,bindings:oldBindings,...charIdentity}=character;
  const plan=(id,title)=>({...charIdentity,storyId:id,officialRequestId:id,title,markdown:'# '+title+'\\n\\n기획 본문',character:{kind:'plan',category:id===p1?'말투':null,base:source,sourceNpcId:null}});
- const docs={characters:[character],plans:[plan(p1,'1안 · 단단하게'),plan(p2,'2안 · 끊어 읽기')]};
+ const docs={characters:[{...charIdentity,markdown:'## 말투\\n단단하고 따스하다.'}],plans:[plan(p1,'1안 · 단단하게'),plan(p2,'2안 · 끊어 읽기')]};
  let h=new AbortController(),sent=[];
  const args=()=>({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:h.signal,
-  request:async path=>path.includes('view=characters')?docs:path.includes('npc-workspace')?{npcs:[{id:'npc.myeongseon',name:'명선'}]}:{stories:[]},
+  request:async path=>path.includes('view=characters')?docs:path.includes('npc-workspace')?{npcs:[{id:'npc.myeongseon',name:'명선',representativePortraitSha256:'a'.repeat(64)},{id:'npc.stage2',name:'2단계 명선'}]}:{stories:[]},
   navigate:({item})=>'#'+item,submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
  const dialog=()=>document.querySelector('dialog[open]');
  const will=async f=>{for(let i=0;i<60;i++){if(f())return true;await new Promise(r=>setTimeout(r,17));}return false;};
@@ -35,7 +35,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  const set=(e,v)=>{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));};
  try{
   await mountCharacterDesign(args());
-  check([...get('detail').querySelectorAll('[role=tab]')].map(x=>x.textContent).join('/')==='개요/기획','tabs');
+  check([...get('detail').querySelectorAll('[role=tab]')].map(x=>x.textContent).join('/')==='개요/기획/이미지','tabs');
   check(get('detail').querySelector('.concept-markdown').textContent.includes('단단하고 따스하다.')&&!get('detail').querySelector('details'),'markdown view must render directly');
   check(!get('detail').querySelector('.npc-detail-heading h3')&&get('items').textContent.includes('명선'),'duplicate character heading still visible or title lost from list');
   const overviewPanel=get('detail').querySelector('[role=tabpanel]');
@@ -86,12 +86,30 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   overview.click();one.click();click(dialog(),'선택한 참조 추가');click(dialog(),'재생성 요청 보내기');
   check(await will(()=>sent.length===5&&!dialog()),'existing story revision lost pinned design inputs');
   check(sent[4].payload.references.length===1&&sent[4].payload.references[0].id===p1,'revision must retain exact plan pin as a generation input');
+  h.abort();h=new AbortController();
+  await mountCharacterDesign({...args(),characterTab:'image'});
+  check(get('detail').textContent.includes('연결된 NPC가 없습니다.'),'legacy source NPC became an image link');
+  click(get('detail'),'NPC 연결');
+  check(await will(()=>dialog().querySelectorAll('input[type=checkbox]').length===2),'NPC selection is not multiple');
+  for(const pick of dialog().querySelectorAll('input[type=checkbox]'))pick.click();
+  set(dialog().querySelector('select'),'npc.stage2');
+  click(dialog(),'연결 요청');
+  check(await will(()=>sent.length===6&&!dialog()),'NPC image request');
+  check(sent[5].payload.action==='link-npc'&&sent[5].payload.imageNpcIds.join(',')==='npc.stage2,npc.myeongseon'&&sent[5].payload.source.revision===1,'representative and second NPC did not preserve order or revision');
+  docs.characters[0].character={...docs.characters[0].character,imageNpcIds:['npc.myeongseon','npc.stage2']};
+  h.abort();h=new AbortController();
+  await mountCharacterDesign({...args(),characterTab:'image'});
+  check(await will(()=>get('detail').querySelector('img')),'representative image not shown');
+  check(get('detail').querySelectorAll('img').length===1&&get('detail').querySelector('img').src.includes('portrait%2Frepresentative%2Fportrait'),'more than one or wrong portrait');
+  const action=get('detail').querySelector('[role=tabpanel] .catalog-detail-panel-actions a[aria-label="NPC 설계 열기"]');
+  check(action?.href.includes('catalogArea=npcs')&&action.href.includes('item=npc.myeongseon'),'NPC detail icon route missing');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{h.abort();}
  </script>`;
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+  if(path==='/api/npc-workspace'){res.setHeader('Content-Type','image/png');return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b1uoAAAAASUVORK5CYII=','base64'));}
   if(!/^\/[a-z0-9-]+\.mjs$/.test(path))return res.writeHead(404).end();
   res.setHeader('Content-Type','text/javascript; charset=utf-8');
   createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);

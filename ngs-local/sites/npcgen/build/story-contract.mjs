@@ -109,15 +109,17 @@ const validStoredStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs
  new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>characterLink(r)||validStoryReferences([r]));
 
 export const characterRoot='character-plans';
-export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId'])&&
+export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId',...(v&&Object.hasOwn(v,'imageNpcIds')?['imageNpcIds']:[])])&&
+ (!Object.hasOwn(v,'imageNpcIds')||v.kind==='overview'&&validCharacterImageLinks(v.imageNpcIds)&&v.imageNpcIds.length>0)&&
  (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
  (v.kind==='overview'?v.category===null&&v.base===null:v.kind==='plan'&&(v.category===null||text(v.category,100))&&designPin(v.base));
+const validCharacterImageLinks=ids=>Array.isArray(ids)&&ids.every(storyNpcId)&&new Set(ids).size===ids.length&&JSON.stringify(ids).length<=32*1024;
 function characterRequest(v){
  const mode=v?.action;
- return ex(v,['schemaVersion','projectId','action','title','intent','source','sourceNpcId',...(mode==='regenerate-plan'?['parentId']:[])])&&
+ return ex(v,['schemaVersion','projectId','action','title','intent','source','sourceNpcId',...(mode==='regenerate-plan'?['parentId']:mode==='link-npc'?['imageNpcIds']:[])])&&
  v.schemaVersion===storySchemas[4]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&
  (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
- (mode==='generate'?v.source===null:mode==='regenerate'?designPin(v.source):
+ (mode==='generate'?v.source===null:mode==='link-npc'?designPin(v.source)&&v.sourceNpcId===null&&validCharacterImageLinks(v.imageNpcIds):mode==='regenerate'?designPin(v.source):
   ['plan','regenerate-plan'].includes(mode)&&designPin(v.source)&&v.sourceNpcId===null&&
   (mode==='plan'||designId(v.parentId)&&v.parentId!==v.source.id));
 }
