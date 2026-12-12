@@ -20,7 +20,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const pin=(x)=>({id:x,officialRequestId:x,revision:1});
  const castPin=x=>({...pin(x),kind:'character-overview'});
  const stories=[doc(a,'초반 이야기',{references:[castPin(c),{...pin(g),kind:'character-plan'},castPin(d),castPin(f)]}),doc(b,'후반 이야기')];
- const character=(x,name)=>doc(x,name,{character:{kind:'overview',category:null,base:null,sourceNpcId:null}});
+ const character=(x,name)=>doc(x,name,{character:{kind:'overview',category:null,base:null,sourceNpcId:null,...(x===c?{imageNpcIds:['npc.stage1','npc.stage2']}: {})}});
  const characters=[character(c,'명선'),character(d,'서진'),character(e,'서진')];
  const plans=[doc(g,'명선의 말투',{character:{kind:'plan',category:null,base:pin(c),sourceNpcId:null}})];
  const sent=[],queueId='ngs.local.00000000-0000-4000-8000-000000000000';
@@ -32,6 +32,13 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    if(u.searchParams.get('view')==='characters')return {characters,plans};
    if(u.searchParams.get('view')==='directions')return {directions:[]};
    return {stories,variants:showResult&&created?[created]:[]};
+  }
+  if(u.pathname==='/api/npc-workspace'){
+   const npcs=['npc.stage1','npc.stage2'].map((id,i)=>({id,name:'명선 '+(i+1)+'단계',representativePortraitSha256:'a'.repeat(64)}));
+   const npc=npcs.find(n=>n.id===u.searchParams.get('npcId'));
+   if(!npc)return {npcs};
+   return {npc,portraits:['representative','idle'].map((posePreset)=>({posePreset,referenceType:'portrait',direction:'center',
+    url:'/api/npc-workspace?'+new URLSearchParams({projectId:'binari',npcId:npc.id,media:'portrait/'+posePreset+'/portrait',sha256:'a'.repeat(64)})}))};
   }
   return {items:[],results:[]};
  };
@@ -65,8 +72,8 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(btn('캐릭터 기획 추가',firstPlan)&&btn('캐릭터 기획 추가',secondPlan),'formal plan add not scoped to character plan tabs');
   const rank=el=>[el.getBoundingClientRect().width,getComputedStyle(el).borderRadius,getComputedStyle(el).borderTopWidth,getComputedStyle(el.querySelector('header h3')).fontSize].join('/');
   check(peers.every(x=>rank(x)===rank(peers[0])),'peer frame hierarchy or width differs');
-  check(await until(()=>view.querySelector('.flow-story-reference-wire path')?.hasAttribute('d')),'external character reference wire missing');
-  const wires=[...view.querySelectorAll('.flow-story-reference-wire path')];
+  check(await until(()=>view.querySelector('.flow-story-reference-wire [data-character-reference]')?.hasAttribute('d')),'external character reference wire missing');
+  const wires=[...view.querySelectorAll('.flow-story-reference-wire [data-character-reference]')];
   check(wires.length===2&&new Set(wires.map(p=>p.getAttribute('d'))).size===2,'expected two distinct character paths only');
   const near=(x,y)=>Math.abs(x-y)<1;
   for(const [i,[x,caption]] of [[c,'명선'],[d,'서진']].entries()){
@@ -81,6 +88,15 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    check((stacked?(near(start.x,a.left+a.width*(i+1)/3)&&near(start.y,a.bottom)&&near(end.x,b.left+b.width/2)&&near(end.y,b.top)):
     (near(start.x,a.right)&&near(start.y,a.top+a.height*(i+1)/3)&&near(end.x,b.left)&&near(end.y,b.top+b.height/2))),'wire endpoints missed their individual cards');
   }
+  const imageFrames=[...view.querySelectorAll('.flow-character-image-frame')];
+  check(imageFrames.map(x=>x.dataset.characterImage).join(',')==='npc.stage1,npc.stage2','image frames not independently rendered');
+  check(view.querySelectorAll('[data-character-image-reference]').length===2,'one wire per linked image missing');
+  check(await until(()=>imageFrames.every(frame=>frame.querySelector('.flow-portrait-list button'))),'portrait text list missing');
+  check(imageFrames.every(frame=>frame.querySelectorAll('img').length===1&&frame.querySelector('.flow-character-representative').nextElementSibling.classList.contains('flow-story-content')),'one fixed image must be above the list');
+  const portraitInspector=view.querySelector('.flow-inspector');
+  btn('아이들',imageFrames[1]).click();
+  check(portraitInspector.querySelector('h3').textContent==='아이들'&&portraitInspector.querySelector('img[src*="npc.stage2"]')&&!portraitInspector.querySelector('.cinematic-animation-list'),'selected image must use the same NPC portrait detail renderer at right, without a nested roster');
+  btn('상세 닫기',portraitInspector).click();
   check(!view.querySelector('.flow-story-cast-group')&&!peers[0].textContent.includes('서진의 딸'),'unreferenced story names must not appear as frames');
   const family=s=>getComputedStyle(view.querySelector(s)).getPropertyValue('--flow-family').trim();
   const fill=s=>getComputedStyle(view.querySelector(s)).backgroundColor;
@@ -168,6 +184,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
+  if(path==='/api/npc-workspace'){res.setHeader('content-type','image/png');return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b1uoAAAAASUVORK5CYII=','base64'));}
   if(!/^\/[a-z0-9.-]+\.(?:mjs|css)$/u.test(path)){res.writeHead(404).end();return;}
   const file=new URL('../build'+path,import.meta.url);
   res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript');
