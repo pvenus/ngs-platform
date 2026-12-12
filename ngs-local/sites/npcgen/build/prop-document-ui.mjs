@@ -17,9 +17,9 @@ export const readPropDesignCatalog=async(request,projectId,signal)=>{
  if(!Array.isArray(props))throw Error('PROP_DESIGN_CATALOG_UNAVAILABLE');
  return props.filter(row=>propSlug(row?.propId)&&typeof row.title==='string').map(row=>({...row,id:row.propId}));
 };
-export async function readPropDesignOriginal(request,projectId,id,signal){
+export async function readPropDesignOriginal(request,projectId,id,signal,{normalized=false}={}){
  const {prop}=await request(propWorkspacePath+'?'+new URLSearchParams({projectId,propId:id}),{signal});
- const media=prop?.media?.detail;
+ const media=(!normalized&&prop?.renderOriginal)||prop?.media?.detail;
  if(prop?.propId!==id||media?.mediaType!=='image/png'||typeof media?.url!=='string'||
   !media.url.startsWith(propWorkspacePath+'?'))throw Error('PROP_DESIGN_IMAGE_UNAVAILABLE');
  return {url:media.url,title:prop.title??id};

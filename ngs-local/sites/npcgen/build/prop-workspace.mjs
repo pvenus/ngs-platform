@@ -159,7 +159,7 @@ export async function propWorkspaceRead({query,openProject,authorize}){
  }
  const {p,row}=pinned??await selected(project,propId);
  if(asset){
-  const slots=Object.values(row.media).concat(row.animations.flatMap(a=>Object.values(a.media)),
+  const slots=Object.values(row.media).concat(row.renderOriginal?[row.renderOriginal]:[],row.animations.flatMap(a=>Object.values(a.media)),
    (row.scaleVariants??[]).flatMap(v=>[v.pixel,v.spirit]));
   const matches=slots.filter(m=>m.sha256===asset),first=matches[0];
   if(!first||matches.some(m=>m.bytes!==first.bytes||m.mediaType!==first.mediaType))throw missing();
@@ -169,7 +169,7 @@ export async function propWorkspaceRead({query,openProject,authorize}){
   return {bytes,mime:first.mediaType};
  }
  return {json:{prop:{propId,title:p.title,source:{revision:p.revision,sha256:p.sha256},
-  media:publicPair(p,row.media),interaction:row.interaction,...(row.sourceProp?{sourceProp:row.sourceProp}:{}),
+  media:publicPair(p,row.media),...(row.renderOriginal?{renderOriginal:publicMedia(p,row.renderOriginal)}:{}),interaction:row.interaction,...(row.sourceProp?{sourceProp:row.sourceProp}:{}),
   ...(row.defaultScalePercent===undefined?{}:{defaultScalePercent:row.defaultScalePercent}),
   ...(row.scaleVariants?{scaleVariants:row.scaleVariants.map(v=>({scalePercent:v.scalePercent,pixel:publicMedia(p,v.pixel),spirit:publicMedia(p,v.spirit)}))}:{}),
   animations:row.animations.map(a=>({id:a.id,title:a.title,media:publicPair(p,a.media)}))}}};

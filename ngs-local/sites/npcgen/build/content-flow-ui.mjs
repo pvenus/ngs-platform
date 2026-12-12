@@ -164,7 +164,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  function appendPropOriginal(container,node,label='원본'){
   const status=el('p','flow-card-meta','게시된 '+label+' 이미지를 읽고 있습니다.');
   container.append(status);
-  void readPropDesignOriginal(request,projectId,node.id,signal).then(({url,title})=>{
+  void readPropDesignOriginal(request,projectId,node.id,signal,{normalized:label==='변형'}).then(({url,title})=>{
    if(signal.aborted||!status.isConnected)return;
    const picture=el('img','flow-expanded-image');picture.alt=title+' '+label;picture.src=url;status.replaceWith(picture);
   },()=>{if(!signal.aborted&&status.isConnected)status.textContent='게시된 '+label+' 이미지를 읽지 못했습니다.';});

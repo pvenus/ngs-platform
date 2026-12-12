@@ -218,7 +218,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','prop-tab-'+tab);
  detail.replaceChildren(tabs,panel);
  panel.append(syncStatus,pageStatus);
- if(tab==='basic')showBasic(panel,prop,false);
+ if(tab==='basic')showBasic(panel,prop.renderOriginal?{...prop,media:{...prop.media,detail:prop.renderOriginal}}:prop,false);
  else if(tab==='variants')await showVariants(panel,prop);
  else if(tab==='placement')showScaleVariants(panel,prop);
  else showAnimations(panel,prop);
@@ -226,7 +226,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  async function showVariants(panel,prop){
   const sourceId=prop.propId;
   const principal=rows.find(r=>r.propId===sourceId&&!r.sourceProp);
-  const variants=rows.filter(r=>r.sourceProp?.propId===sourceId);
+  const fixedId='@normalized',fixed=prop.renderOriginal?{propId:fixedId,title:'1024 × 1024 후처리본',fixed:true}:null;
+  const variants=[...(fixed?[fixed]:[]),...rows.filter(r=>r.sourceProp?.propId===sourceId)];
   const pin=principal&&{propId:principal.propId,revision:principal.revision,sha256:principal.sha256};
   if(!validPropGenerateReference(pin)){
    panel.append(node('p','기준 원본을 찾지 못했습니다.','meta'));return;
@@ -242,6 +243,11 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    const row=variants.find(r=>r.propId===active);
    viewer.replaceChildren();
    if(!row){viewer.append(node('p','게시된 변형 이미지가 없습니다.','meta'));return;}
+   if(row.fixed){
+    viewer.append(node('p','기본 후처리본 · 삭제할 수 없음','meta'));
+    showBasic(viewer,{...prop,title:row.title},false,childSignal);
+    return;
+   }
    const status=node('p','이미지를 불러오는 중입니다.','meta');viewer.append(status);
    try{
     const {prop:result}=await request(api({propId:row.propId}),{signal:childSignal});
@@ -253,7 +259,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   }
   const list=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal,refresh,
    searchLabel:'변형 이미지 검색',searchId:'prop-variant-search',createLabel:'변형 이미지 생성',
-   deleteItem,confirmDelete:true,deleteMessage:'선택한 변형 이미지에만 삭제 요청을 접수합니다. 기준 원본은 그대로 둡니다.',
+   deleteItem,canDelete:row=>row.id!==fixedId,confirmDelete:true,deleteMessage:'선택한 변형 이미지에만 삭제 요청을 접수합니다. 기준 원본과 기본 후처리본은 그대로 둡니다.',
    create:can('generate')?()=>{
     const add=node('button');add.type='button';
     add.addEventListener('click',()=>open('generate',principal),{signal});return add;
@@ -263,12 +269,12 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    const matches=words.reduce((all,word)=>searchCatalogRoster(all,word,['title','propId']),variants);
    const links=new Map();
    const page=list.page(matches.map(row=>({...row,id:row.propId})),active).map(row=>{
-    const href=sectionUrl(sourceId,'variants',undefined,row.propId);
+    const href=sectionUrl(sourceId,'variants',undefined,row.fixed?undefined:row.propId);
     const pair=list.row({id:row.propId,title:row.title,current:row.propId===active,href,
-     expected:{revision:row.revision,sha256:row.sha256}});
+     expected:row.fixed?undefined:{revision:row.revision,sha256:row.sha256}});
     pair.link.addEventListener('click',event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-     event.preventDefault();active=row.propId;selectedVariant=active;variantSelections.set(sourceId,active);
+     event.preventDefault();active=row.propId;selectedVariant=row.fixed?null:active;variantSelections.set(sourceId,active);
      globalThis.history?.replaceState(globalThis.history.state,'',href);
      for(const [id,link] of links)setCatalogRosterCurrent(link,id===active);
      void paint();

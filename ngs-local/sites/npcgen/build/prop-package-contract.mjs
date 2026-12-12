@@ -66,7 +66,7 @@ function pair(value,motion){
 export function parsePropPackage(v){
  const scaled=v?.schemaVersion===scaledPropPackageSchema,original=keys(v?.media,['detail'])&&!scaled;
  insist(keys(v,['schemaVersion','projectId','propId','revision','officialRequestId','requestSha256','designContextSha256',
-  'title','parentSha256','media','interaction','animations',...(Object.hasOwn(v??{},'sourceProp')?['sourceProp']:[]),...(v&&Object.hasOwn(v,'scaleVariants')?['scaleVariants']:[]),...(v&&Object.hasOwn(v,'scaleSourcePixel')?['scaleSourcePixel']:[]),
+  'title','parentSha256','media','interaction','animations',...(Object.hasOwn(v??{},'sourceProp')?['sourceProp']:[]),...(v&&Object.hasOwn(v,'scaleVariants')?['scaleVariants']:[]),...(v&&Object.hasOwn(v,'scaleSourcePixel')?['scaleSourcePixel']:[]),...(Object.hasOwn(v??{},'renderOriginal')?['renderOriginal']:[]),
   ...(scaled?['defaultScalePercent',...(Object.hasOwn(v,'animationPixelSize')?['animationPixelSize']:[])]:[])])&&(scaled||v.schemaVersion===propPackageSchema)&&v.projectId==='binari'&&id(v.propId)&&
   ints(v.revision,1,maxRevision)&&official(v.officialRequestId)&&hex(v.requestSha256)&&hex(v.designContextSha256)&&title(v.title)&&
   (v.revision===1?v.parentSha256===null:hex(v.parentSha256))&&Array.isArray(v.animations)&&v.animations.length<=1024,
@@ -76,6 +76,8 @@ export function parsePropPackage(v){
    sourceProp.propId!==v.propId&&ints(sourceProp.revision,1,maxRevision)&&hex(sourceProp.sha256),'PROP_PACKAGE_REFERENCE');
  if(original)insist(!v.animations.length&&v.interaction?.pixelOpen===null&&!Object.hasOwn(v,'scaleSourcePixel'),'PROP_PACKAGE_ORIGINAL');
  const media=original?{detail:parseMedia(v.media.detail,'detail','still')}:scaled?(insist(keys(v.media,['detail']),'PROP_PACKAGE_MEDIA'),{detail:parseMedia(v.media.detail,'detail','still')}):pair(v.media,'still');
+ const renderOriginal=Object.hasOwn(v,'renderOriginal')?parseMedia(v.renderOriginal,'detail','still'):null;
+ if(renderOriginal)insist(original&&Math.min(renderOriginal.width,renderOriginal.height)>=1024&&media.detail.width===1024&&media.detail.height===1024,'PROP_PACKAGE_ORIGINAL');
  const scaleSourcePixel=Object.hasOwn(v,'scaleSourcePixel')?parseMedia(v.scaleSourcePixel,'variant','still'):undefined;
  const scales=Object.hasOwn(v,'scaleVariants')?v.scaleVariants:undefined;
  let scaleVariants;
@@ -116,7 +118,7 @@ export function parsePropPackage(v){
  });
  const {schemaVersion,projectId,propId,revision,officialRequestId,requestSha256,designContextSha256,title:label,parentSha256}=v;
  return {schemaVersion,projectId,propId,revision,officialRequestId,requestSha256,designContextSha256,title:label,parentSha256,
-  media,interaction:{pixelOpen,detailTrigger},animations,...(sourceProp?{sourceProp}:{}),...(scaleVariants?{scaleVariants}:{}),...(scaleSourcePixel?{scaleSourcePixel}:{}),
+  media,interaction:{pixelOpen,detailTrigger},animations,...(sourceProp?{sourceProp}:{}),...(scaleVariants?{scaleVariants}:{}),...(scaleSourcePixel?{scaleSourcePixel}:{}),...(renderOriginal?{renderOriginal}:{}),
   ...(scaled?{defaultScalePercent:v.defaultScalePercent,...(animationPixelSize?{animationPixelSize}:{})}:{})};
 }
 export function canonicalPropPackage(v){
@@ -185,7 +187,7 @@ export async function validatePropSuccessor(previous,next,{operation,animationId
   }
  }else if(operation==='append-animation'){
   insist(id(animationId)&&preserved&&b.animations.length===a.animations.length+1&&
-   ['media','title','interaction','designContextSha256','scaleVariants','scaleSourcePixel'].every(k=>canonical(a[k])===canonical(b[k])),
+   ['media','title','interaction','designContextSha256','scaleVariants','scaleSourcePixel','renderOriginal'].every(k=>canonical(a[k])===canonical(b[k])),
    'PROP_PACKAGE_ANIMATION_PRESERVATION');
   const clip=b.animations[a.animations.length];
   insist(clip.id===animationId&&clip.officialRequestId===b.officialRequestId&&clip.requestSha256===b.requestSha256,
@@ -193,7 +195,7 @@ export async function validatePropSuccessor(previous,next,{operation,animationId
  }else if(operation==='append-scales'){
   const old=a.scaleVariants??[],next=b.scaleVariants??[],byScale=new Map(next.map(row=>[row.scalePercent,row]));
   insist(animationId===undefined&&next.length>old.length&&
-   ['media','title','interaction','designContextSha256','animations','scaleSourcePixel','sourceProp'].every(k=>canonical(a[k])===canonical(b[k]))&&
+   ['media','title','interaction','designContextSha256','animations','scaleSourcePixel','sourceProp','renderOriginal'].every(k=>canonical(a[k])===canonical(b[k]))&&
    old.every(row=>canonical(row)===canonical(byScale.get(row.scalePercent))),'PROP_PACKAGE_SCALE_PRESERVATION');
  }else fail('PROP_PACKAGE_OPERATION');
  return b;
