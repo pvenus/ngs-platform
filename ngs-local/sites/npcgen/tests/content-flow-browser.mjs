@@ -43,7 +43,10 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
     {propId:'jar-crack',title:'태항아리 금 간 변형',sourceProp:{propId:'ritual-jar'}},
     {propId:'other-variation',title:'다른 원본 변형',sourceProp:{propId:'other-source'}}];
    const prop=props.find(row=>row.propId===u.searchParams.get('propId'));
-   return prop?{prop:{...prop,media:{detail:{mediaType:'image/png',url:'/api/prop-workspace?detail='+prop.propId},pixel:{mediaType:'image/png',url:'/api/prop-workspace?pixel='+prop.propId}}}}:{props};
+   return prop?{prop:{...prop,
+    ...(prop.propId==='ritual-jar'?{renderOriginal:{mediaType:'image/png',url:'/api/prop-workspace?raw=ritual-jar',width:1254,height:1254}}:{}),
+    media:{detail:{mediaType:'image/png',url:'/api/prop-workspace?detail='+prop.propId,width:1024,height:1024},
+     pixel:{mediaType:'image/png',url:'/api/prop-workspace?pixel='+prop.propId}}}}:{props};
   }
   if(u.pathname==='/api/story-workspace'){
    if(u.searchParams.get('view')==='prop-documents')return {rows:[{...modernStory,storyId:id('8'),officialRequestId:id('8'),title:'태항아리 문서',markdown:'# 태항아리 개요',propDocument:{imagePropIds:['ritual-jar','broken-jar','jar-chip']}}]};
@@ -87,19 +90,22 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(await until(()=>view.querySelector('[data-prop-image-target="broken-jar"] img')?.src.endsWith('detail=broken-jar')),'broken image frame must use exact original');
   const jarFrame=view.querySelector('[data-prop-image-target="ritual-jar"]');
   const jarOriginal=jarFrame.querySelector('.flow-prop-original img');
-  check(jarOriginal?.src.endsWith('detail=ritual-jar')&&jarFrame.querySelectorAll('img').length===1,'only the original should show in the prop frame');
+  check(jarOriginal?.src.endsWith('raw=ritual-jar')&&jarFrame.querySelectorAll('img').length===1,'only the original should show in the prop frame');
   check(jarFrame.querySelectorAll('[role=tab]').length===1&&btn('변형 이미지',jarFrame),'prop image frame should have one variants tab');
   const variantRows=[...jarFrame.querySelectorAll('[role=tabpanel] li button.flow-selectable-row')];
-  check(variantRows.length===2&&!jarFrame.querySelector('[role=tabpanel] a')&&!view.querySelector('[data-prop-image-target="jar-chip"]'),
+  check(variantRows.length===3&&!jarFrame.querySelector('[role=tabpanel] a')&&!view.querySelector('[data-prop-image-target="jar-chip"]'),
    'only owned variants should show as row buttons, not links or standalone frames');
+  check(!view.querySelector('[data-prop-image-target="broken-jar"]').textContent.includes('1024 × 1024 후처리본'),'historical prop has no fabricated normalized variant');
   const flowUrl=location.href;
   variantRows[0].click();
-  check(await until(()=>propInspector.querySelector('img')?.src.endsWith('detail=jar-chip')),'variant was not rendered in the inspector');
+  check(propInspector.querySelector('img')?.src.endsWith('detail=ritual-jar')&&propInspector.textContent.includes('삭제할 수 없음'),'protected normalized output must open, not the original');
   variantRows[1].click();
+  check(await until(()=>propInspector.querySelector('img')?.src.endsWith('detail=jar-chip')),'variant was not rendered in the inspector');
+  variantRows[2].click();
   check(await until(()=>propInspector.querySelector('img')?.src.endsWith('detail=jar-crack')),'second variant did not replace the first in the inspector');
   check(propInspector.querySelectorAll('img').length===1&&jarFrame.querySelector('img')===jarOriginal&&location.href===flowUrl,'variant selection replaced the original or left the flow');
   btn('상세 닫기',propInspector).click();
-  check(document.activeElement===variantRows[1]&&variantRows[1].getAttribute('aria-pressed')==='false','closing should restore row focus');
+  check(document.activeElement===variantRows[2]&&variantRows[2].getAttribute('aria-pressed')==='false','closing should restore row focus');
   check(view.querySelector('.flow-center h3').textContent==='초반 이야기','wrong starting story');
   check(view.querySelector('[data-relationship="참조·원본"]').textContent.includes('명선'),'exact character link absent');
   const tabs=[...view.querySelectorAll('.flow-story-frame [role=tab]')];

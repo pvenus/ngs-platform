@@ -161,12 +161,13 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   }else graphArea.append(el('p','flow-empty',loading?'게시된 콘텐츠를 읽고 있습니다.':'선택할 스토리가 없습니다.'));
   renderPending();
  }
- function appendPropOriginal(container,node,label='원본'){
+ function appendPropOriginal(container,node,label='원본',onRead){
   const status=el('p','flow-card-meta','게시된 '+label+' 이미지를 읽고 있습니다.');
   container.append(status);
-  void readPropDesignOriginal(request,projectId,node.id,signal,{normalized:label==='변형'}).then(({url,title})=>{
+  void readPropDesignOriginal(request,projectId,node.id,signal,{normalized:label==='변형'}).then(({url,title,normalizedUrl})=>{
    if(signal.aborted||!status.isConnected)return;
    const picture=el('img','flow-expanded-image');picture.alt=title+' '+label;picture.src=url;status.replaceWith(picture);
+   onRead?.(normalizedUrl);
   },()=>{if(!signal.aborted&&status.isConnected)status.textContent='게시된 '+label+' 이미지를 읽지 못했습니다.';});
  }
  function inspectPropVariant(node,trigger){
@@ -177,16 +178,20 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18');
   const body=el('section','flow-prop-variant-inspection');
   header.append(title,close);inspector.replaceChildren(header,body);inspector.scrollTop=0;
-  appendPropOriginal(body,node,'변형');
+  if(node.normalizedUrl){
+   const picture=el('img','flow-expanded-image');picture.alt=node.title;picture.src=node.normalizedUrl;
+   body.append(el('p','flow-card-meta','기본 후처리본 · 삭제할 수 없음'),picture);
+  }else appendPropOriginal(body,node,'변형');
   close.addEventListener('click',()=>clearInspector(true),{once:true});
+ }
+ function propVariantRow(variant){
+  const row=el('li');row.append(card(variant,{onOpen:inspectPropVariant}));return row;
  }
  function propVariantList(variants,panel){
   panel.replaceChildren();
   if(!variants.length){panel.append(el('p','flow-card-meta','게시된 변형 이미지가 없습니다.'));return;}
   const list=el('ul','flow-portrait-list');
-  for(const variant of variants){
-   const row=el('li');row.append(card(variant,{onOpen:inspectPropVariant}));list.append(row);
-  }
+  list.append(...variants.map(propVariantRow));
   panel.append(list);
  }
  function appendPublishedContent(copy,node){
@@ -593,12 +598,20 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
      if(!design)continue;
      const image=el('section','flow-peer-frame flow-prop-image-frame'),key=node.key+':'+design.key;
      image.dataset.propImageTarget=id;heading(image,design,key);
-     const original=el('figure','flow-prop-original');appendPropOriginal(original,design);image.append(original);
+     const original=el('figure','flow-prop-original');image.append(original);
      const variants=(state.prop?.props??[]).filter(row=>row.sourceProp?.propId===id)
       .map(row=>graph.nodes.get(flowKey('prop',row.propId))).filter(Boolean);
+     let variantPanel,fixed;
+     const drawVariants=()=>propVariantList(fixed?[fixed,...variants]:variants,variantPanel);
      image.append(frameTabs({id:'flow-prop-image-'+node.id+'-'+id,heading:design.title+' 변형 이미지',
       definitions:[['variants','변형 이미지']],active:'variants',rowsByKind:new Map(),
-      onSelect:(_,panel)=>propVariantList(variants,panel)}));
+      onSelect:(_,panel)=>{variantPanel=panel;drawVariants();}}));
+     appendPropOriginal(original,design,'원본',normalizedUrl=>{
+      if(!normalizedUrl)return;
+      fixed={key:key+':normalized',type:'기본 후처리본',title:'1024 × 1024 후처리본',normalizedUrl};
+      const list=variantPanel.querySelector('ul.flow-portrait-list');
+      if(list)list.prepend(propVariantRow(fixed));else drawVariants();
+     });
      images.append(image);
      pairs.push({key,source:target,target:image,index:imageIndex,total:ids.length,propImage:true});
     }

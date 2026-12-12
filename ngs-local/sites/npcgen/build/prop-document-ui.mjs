@@ -31,7 +31,10 @@ export async function readPropDesignOriginal(request,projectId,id,signal,{normal
  const media=(!normalized&&prop?.renderOriginal)||prop?.media?.detail;
  if(prop?.propId!==id||media?.mediaType!=='image/png'||typeof media?.url!=='string'||
   !media.url.startsWith(propWorkspacePath+'?'))throw Error('PROP_DESIGN_IMAGE_UNAVAILABLE');
- return {url:media.url,title:prop.title??id};
+ const detail=prop.media?.detail;
+ const normalizedUrl=prop.renderOriginal&&detail?.width===1024&&detail.height===1024&&
+  detail.mediaType==='image/png'&&typeof detail.url==='string'&&detail.url.startsWith(propWorkspacePath+'?')?detail.url:null;
+ return {url:media.url,title:prop.title??id,normalizedUrl};
 }
 const pages=[['overview','개요'],['image','이미지']];
 const pin=row=>({id:row.storyId,revision:row.revision,officialRequestId:row.officialRequestId});
