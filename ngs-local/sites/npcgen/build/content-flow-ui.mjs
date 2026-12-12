@@ -344,16 +344,37 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   return npcDetails.get(npcId);
  }
  const poseLabels={representative:'대표',idle:'아이들',combat:'전투'};
- function openPortrait(data,folder,trigger){
+ function characterImageInspector(title,trigger){
   clearInspector();detailTrigger=trigger;trigger.setAttribute('aria-pressed','true');
-  const header=el('header','flow-expanded-head'),caption=el('h3','',folder.name??poseLabels[folder.pose]??folder.pose);
-  const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18'),actions=el('div','flow-story-heading-actions');
-  actions.append(createCatalogLinkIcon(doc,'NPC 설계 열기',q('npcs',{item:data.npc.id,npcTab:'portraits'})),close);
-  header.append(caption,actions);
+  const header=el('header','flow-expanded-head'),caption=el('h3','',title);
+  const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18');
+  header.append(caption,close);
   const body=el('section','flow-portrait-detail');
   inspector.replaceChildren(header,body);inspector.scrollTop=0;
-  portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true});
   close.addEventListener('click',()=>clearInspector(true),{once:true});
+  return body;
+ }
+ function openPortrait(data,folder,trigger){
+  const body=characterImageInspector(folder.name??poseLabels[folder.pose]??folder.pose,trigger);
+  portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true});
+ }
+ function showCharacterImage(node){
+  const control=iconButton(node.title+' 이미지 상세 보기','M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M9 12h6');
+  control.dataset.flowImageRow='';control.setAttribute('aria-pressed','false');control.setAttribute('aria-controls',inspector.id);
+  control.addEventListener('click',()=>{
+   const body=characterImageInspector(node.title+' 이미지',control);
+   const image=representativeImage(node.id,'flow-expanded-image');
+   if(image){body.append(image);return;}
+   const status=el('p','flow-card-meta','포트레이트를 불러오는 중입니다.');body.append(status);
+   void readNpcPortraits(node.id).then(data=>{
+    if(signal.aborted||!body.isConnected)return;
+    const folders=groupNpcPortraits(data.portraits),folder=folders.find(x=>x.pose==='representative')??folders[0];
+    if(!folder){status.textContent='게시된 포트레이트가 없습니다.';return;}
+    status.remove();
+    portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true});
+   },()=>{if(body.isConnected)status.textContent='포트레이트를 읽지 못했습니다.';});
+  },{signal});
+  return control;
  }
  function characterImageList(npcId,panel){
   panel.replaceChildren();
@@ -375,15 +396,19 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    }
   }).catch(()=>{if(note.isConnected)note.textContent='포트레이트 목록을 읽지 못했습니다.';});
  }
- function fixedRepresentative(npcId){
-  if(!npcId)return null;
+ function representativeImage(npcId,className){
   const npc=(state.npc?.npcs??[]).find(x=>x.id===npcId&&!['deleted','archived'].includes(x.status));
   const sha256=npc?.representativePortraitSha256;
   if(typeof sha256!=='string'||! /^[a-f0-9]{64}$/u.test(sha256))return null;
-  const figure=el('figure','flow-character-representative'),image=el('img');
+  const image=el('img',className);
   image.alt=(npc.name??npcId)+' 대표 포트레이트';image.loading='lazy';
   image.src='/api/npc-workspace?'+new URLSearchParams({projectId,npcId,media:'portrait/representative/portrait',sha256});
-  image.addEventListener('error',()=>figure.replaceChildren(el('p','flow-card-meta','대표 포트레이트를 읽지 못했습니다.')),{once:true,signal});
+  image.addEventListener('error',()=>image.replaceWith(el('p','flow-card-meta','대표 포트레이트를 읽지 못했습니다.')),{once:true,signal});
+  return image;
+ }
+ function fixedRepresentative(npcId){
+  const image=representativeImage(npcId);if(!image)return null;
+  const figure=el('figure','flow-character-representative');
   figure.append(image);return figure;
  }
  function frameTabs({id,heading,definitions,active,onSelect,rowsByKind}){
@@ -535,7 +560,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
      meta.append(el('span','flow-tag',index===0?'캐릭터 이미지 · 대표':'캐릭터 이미지'),el('h3','',name));
      const actions=el('div','flow-story-heading-actions');
      actions.append(moveGrip({node:{key:imageKey,title:name+' 이미지'},frame:imageFrame,positions,story,redraw:()=>redrawConnected()}));
-     if(npc)actions.append(createCatalogLinkIcon(doc,'NPC 설계 열기',q('npcs',{item:npcId,npcTab:'portraits'})));
+     if(npc)actions.append(showCharacterImage(npc));
      head.append(meta,actions);imageFrame.append(head);
      const representative=fixedRepresentative(npcId);
      if(representative)imageFrame.append(representative);

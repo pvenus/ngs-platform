@@ -155,9 +155,16 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(view.querySelectorAll('[data-character-image-reference]').length===2,'one wire per linked image missing');
   check(await until(()=>imageFrames.every(frame=>frame.querySelector('.flow-portrait-list button'))),'portrait text list missing');
   check(imageFrames.every(frame=>frame.querySelectorAll('img').length===1&&frame.querySelector('.flow-character-representative').nextElementSibling.classList.contains('flow-story-content')),'one fixed image must be above the list');
-  const portraitInspector=view.querySelector('.flow-inspector');
+  const portraitInspector=view.querySelector('.flow-inspector'),portraitURL=location.href;
+  const detailButton=btn('명선 2단계 이미지 상세 보기',imageFrames[1]);
+  check(detailButton&&!imageFrames[1].querySelector('header a'),'character image header must open detail rather than navigate');
+  detailButton.click();
+  check(portraitInspector.querySelector('img')?.src===imageFrames[1].querySelector('img').src&&
+   location.href===portraitURL&&!portraitInspector.querySelector('a'),'header must show the exact representative in place');
+  btn('상세 닫기',portraitInspector).click();
+  check(document.activeElement===detailButton,'closing representative detail should restore focus');
   btn('아이들',imageFrames[1]).click();
-  check(portraitInspector.querySelector('h3').textContent==='아이들'&&portraitInspector.querySelector('img[src*="npc.stage2"]')&&!portraitInspector.querySelector('.cinematic-animation-list'),'selected image must use the same NPC portrait detail renderer at right, without a nested roster');
+  check(portraitInspector.querySelector('h3').textContent==='아이들'&&portraitInspector.querySelector('img[src*="npc.stage2"]')&&!portraitInspector.querySelector('.cinematic-animation-list,header a')&&location.href===portraitURL,'selected image must use the same NPC portrait detail renderer at right, without a nested roster');
   btn('상세 닫기',portraitInspector).click();
   const backgrounds=[...view.querySelectorAll('.flow-background-frame')],paths=[...view.querySelectorAll('[data-background-reference]')];
   check(backgrounds.map(n=>n.dataset.backgroundTarget).join(',')===[yard,hall].map(n=>'layer:'+n.id).join(',')&&paths.length===2,'only directly linked backgrounds must get individual frames and wires');
