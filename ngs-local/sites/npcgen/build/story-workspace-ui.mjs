@@ -290,11 +290,12 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   return ()=>ordered.length?{references:structuredClone(ordered)}:{};
  }
  function renderCopy(owner,row,{showDialogue=false}={}){
+  if(typeof row.markdown==='string'){owner.append(conceptMarkdown(row.markdown));return;}
   if(!row.design&&!showDialogue){
    const sections=['# '+row.title];
    if(row.script?.roles?.length)sections.push('## 등장인물\n'+row.script.roles.map(role=>'- '+role.label+': '+role.description.replace(/\n+/gu,' ')).join('\n'));
    sections.push(...(row.script?.beats??[]).filter(b=>b.kind!=='dialogue').map(b=>b.direction));
-   owner.append(conceptMarkdown(row.markdown??sections.join('\n\n')));return;
+   owner.append(conceptMarkdown(sections.join('\n\n')));return;
   }
   if(row.references?.length){
    const all=[...rows,...variants,...characterDocs],list=el('ol');
@@ -508,6 +509,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     const img=el('img');img.alt=selected.title;img.src=q(storyPath,{view:'directions',direction:selected.id});img.style.maxWidth='100%';
     viewer.append(img);return;
    }
+   if(selected.markdown){renderCopy(viewer,selected);return;}
    const base=selected.design.story;
    viewer.append(el('p',(page==='dialogue'?'생성 당시 참조: ':'기준 ' )+'스토리 r'+base.revision+(selected.design.chapter?' · 챕터 r'+selected.design.chapter.revision:'')+
     (page!=='dialogue'&&!same(base,pin(row))?' · 이전 스토리 기준':''),'meta'));

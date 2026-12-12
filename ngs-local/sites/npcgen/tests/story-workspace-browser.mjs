@@ -29,6 +29,9 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
  const chapterId='request.official.'+'8'.repeat(64),lineId='request.official.'+'9'.repeat(64),other='request.official.'+'7'.repeat(64);
  const pin=x=>({id:x.storyId,officialRequestId:x.officialRequestId,revision:x.revision});
  const chapter={...row,storyId:chapterId,officialRequestId:chapterId,title:'제1장 · 아이의 집',script:{...script,beats:[script.beats[0]]},design:{kind:'chapter',story:pin(row),chapter:null}};
+ const mdChapterId='request.official.'+'4'.repeat(64);
+ const {script:_discard,bindings:_discardBindings,...chapterBase}=chapter;
+ const mdChapter={...chapterBase,storyId:mdChapterId,officialRequestId:mdChapterId,title:'제2장 · 온전한 항아리',markdown:'# 태항아리의 기억\\n\\n## 필수 프랍\\n\\n온전한 항아리가 과거를 연다.'};
  const line={...row,storyId:lineId,officialRequestId:lineId,title:'첫 대사안',design:{kind:'dialogue',story:pin(row),chapter:pin(chapter)}};
  const another={...row,storyId:other,officialRequestId:other,title:'먼 옛날'};
  const actor={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId,officialRequestId:actorId,revision:1,
@@ -48,7 +51,7 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
  let handle,characterLatest=character,characterPlans=[];
  const mount=async (assembly,initial={})=>{handle?.abort();handle=new AbortController();await mountStoryWorkspace({
   items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',assembly,signal:handle.signal,navigate:values=>'/?'+new URLSearchParams({catalogArea:'story',...values}),...initial,
-  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.startsWith('/api/story-workspace')?{stories:[row,another],variants:[chapter,line]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
+  request:async path=>path.includes('view=characters')?{characters:[characterLatest,extraCharacter,thirdCharacter],plans:characterPlans}:path.startsWith('/api/story-workspace')?{stories:[row,another],variants:[chapter,line,mdChapter]}:path.startsWith('/api/actor-workspace')?{actors:[actor]}:path.startsWith('/api/npc-workspace')?{npcs:[{id:'npc.seojin',name:'서진'}]}:
    path.startsWith('/api/cinematic-workspace')?{scenes:[{title:'굿 장면',sequences:[cinematicId],clips:[]}]}:
    {results:[{title:'서진 대사',url:'/api/audio-workspace?projectId=binari&kind=tts&id='+voiceId+'&sha256='+sha,durationSeconds:2,ttsKind:'dialogue',story:{id},lineId:'speak',lineTextSha256,actorId,direction:'차분하게'}]},
   submit:async command=>{sent.push(command);if(unlinkStatus!==202)return Response.json({},{status:unlinkStatus});return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}
@@ -78,6 +81,11 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   const tab=name=>[...detail.querySelectorAll('[role=tab]')].find(b=>b.textContent===name).click();
   tab('챕터');
   check(detail.textContent.includes(chapter.title),'chapter missing');
+  detail.querySelector('a[href*="storyChapter='+mdChapterId+'"]').click();
+  check(detail.querySelector('[data-catalog-media="story-chapter"]').textContent.includes('온전한 항아리가 과거를 연다.'),'Markdown chapter detail is blank');
+  check(detail.querySelector('[aria-label="챕터 재생성"]'),'Markdown chapter regeneration missing');
+  detail.querySelector('a[href*="storyChapter='+chapterId+'"]').click();
+
   detail.querySelector('[aria-label="챕터 버전 생성"]').click();
   check(!dialog().querySelector('select')&&!dialog().textContent.includes('등장인물과 NPC 기획')&&!dialog().textContent.includes('참조 캐릭터'),'chapter form still has cast or references');
   set(dialog().querySelector('input'), '장례식');set(dialog().querySelector('textarea'),'마당에서 시작');
