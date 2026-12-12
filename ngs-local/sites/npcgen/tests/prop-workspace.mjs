@@ -265,8 +265,13 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   const submit=async request=>{submissions.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});};
   const modalFixture=await mount({request,submit});
   assert.equal(walk(modalFixture.detail,x=>x.classList.contains('prop-detail-heading')).length,0);
-  const variantLink=walk(modalFixture.detail,x=>x.textContent==='변형 이미지 목록')[0];
-  assert.match(variantLink.href,/propTab=variants/);
+  assert.equal(walk(modalFixture.detail,x=>['프랍 포트레이트','큰 원본','변형 이미지 목록'].includes(x.textContent)).length,0);
+  assert.match(walk(modalFixture.detail,x=>x.id==='prop-tab-variants')[0].href,/propTab=variants/);
+  const enlargeOriginal=walk(modalFixture.detail,x=>x.attributes['aria-label']==='원본 이미지 확대')[0];
+  enlargeOriginal.onclick();
+  const originalDialog=walk(document.body,x=>x.tag==='dialog')[0];
+  assert.equal(walk(originalDialog,x=>x.tag==='h3')[0].textContent,body.json.prop.title);
+  originalDialog.close();
   assert.equal(walk(modalFixture.detail,x=>x.attributes['aria-label']==='변형 이미지 생성').length,0);
   const variants=await mount({propTab:'variants',request,submit});
   const list=walk(variants.detail,x=>x.attributes['aria-label']==='프랍 변형 이미지 목록')[0];

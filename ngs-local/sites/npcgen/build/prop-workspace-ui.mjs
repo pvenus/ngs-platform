@@ -206,11 +206,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','prop-tab-'+tab);
  detail.replaceChildren(tabs,panel);
  panel.append(syncStatus,pageStatus);
- if(tab==='basic'){
-  showBasic(panel,prop,false);
-  const variations=node('a','변형 이미지 목록','prop-control');
-  variations.href=sectionUrl(item,'variants');panel.append(variations);
- }
+ if(tab==='basic')showBasic(panel,prop,false);
  else if(tab==='variants')await showVariants(panel,prop);
  else if(tab==='placement')showScaleVariants(panel,prop);
  else showAnimations(panel,prop);
@@ -322,7 +318,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  }
  function showBasic(panel,prop,compare){
   const card=node('section',null,'prop-surface');
-  card.append(node('h4',compare?'원본·배치 비교':'프랍 포트레이트','npc-media-heading'));
+  if(compare)card.append(node('h4','원본·배치 비교','npc-media-heading'));
   const preview=node('div',null,'prop-preview-pair');
   const dims=lane=>{
    const media=prop.media?.[lane];
@@ -340,18 +336,19 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    block.dataset.lane=lane;
    const caption=node('figcaption',label);
    if(size)caption.append(node('span',size.width+' × '+size.height+' px','prop-preview-dimensions'));
-   const image=staticImage(prop.media?.[lane],prop.title+' '+label);
+   const image=staticImage(prop.media?.[lane],label?prop.title+' '+label:prop.title);
    if(size&&image.tagName==='IMG'){image.width=size.width;image.height=size.height;}
-   block.append(caption,art);return {block,art,image,caption};
+   if(label||size)block.append(caption);
+   block.append(art);return {block,art,image,caption};
   };
   if(!compare)preview.style.gridTemplateColumns='minmax(0,1fr)';
-  const original=figure('detail','큰 원본',detailSize);
+  const original=figure('detail',compare?'큰 원본':'',detailSize);
   const placement=figure('pixel',spiritSize?'배치 미리보기 · 1/5':'픽셀',pixelSize);
   if(original.image.tagName==='IMG'){
    const enlarge=node('button',null,'npc-media-enlarge-trigger');
-   enlarge.type='button';enlarge.setAttribute('aria-label','큰 원본 확대');enlarge.setAttribute('aria-haspopup','dialog');
+   enlarge.type='button';enlarge.setAttribute('aria-label',compare?'큰 원본 확대':'원본 이미지 확대');enlarge.setAttribute('aria-haspopup','dialog');
    enlarge.append(original.image);original.art.append(enlarge);
-   enlarge.onclick=()=>openOriginal(prop,enlarge);
+   enlarge.onclick=()=>openOriginal(prop,enlarge,compare);
   }else original.art.append(original.image);
   placement.art.append(placement.image);
   if(compare&&spiritSize&&verifiedURL(prop.media.spirit)&&placement.image.tagName==='IMG'){
@@ -383,13 +380,13 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    panel.append(interaction);
   }
  }
- function openOriginal(prop,returnTo){
+ function openOriginal(prop,returnTo,compare){
   if(signal?.aborted||!verifiedURL(prop.media?.detail))return;
   const dialog=node('dialog',null,'prop-workspace-dialog background-media-dialog');
-  const header=node('div',null,'prop-panel-heading'),title=node('h3',prop.title+' · 큰 원본');
+  const header=node('div',null,'prop-panel-heading'),title=node('h3',compare?prop.title+' · 큰 원본':prop.title);
   const close=node('button','닫기','prop-control');close.type='button';
   title.id='prop-original-title';dialog.setAttribute('aria-labelledby',title.id);header.append(title,close);
-  const stage=node('div',null,'npc-media-enlarge-stage'),img=staticImage(prop.media.detail,prop.title+' 큰 원본');
+  const stage=node('div',null,'npc-media-enlarge-stage'),img=staticImage(prop.media.detail,compare?prop.title+' 큰 원본':prop.title);
   const {width,height}=prop.media.detail;img.width=width;img.height=height;img.loading='eager';
   stage.append(img);dialog.append(header,stage,node('p',width+' × '+height+' px','meta'));
   const abort=()=>dialog.close();signal?.addEventListener('abort',abort,{once:true});
