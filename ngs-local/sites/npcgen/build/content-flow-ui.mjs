@@ -220,11 +220,9 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    }else g.append(el('p','flow-card-meta','게시된 '+(kind==='direction'?'연출 이미지가':label+'가')+' 없습니다.'));
   }
   const {g:cast,header:castHeader}=sub('등장인물','cast');
-  const roles=story.raw.script?.roles??[];
   const pins=[...groupedFlowLinks(graph,story.key,scope).get('참조·원본')?.values()??[]]
    .filter(r=>['character','plan'].includes(r.node?.kind)||[...r.labels].some(label=>label.startsWith('캐릭터')));
   const names=el('div','flow-story-role-list'),pairs=[],characters=new Map();
-  const loose=el('div','flow-story-role-list flow-story-unlinked'),matchingTitles=new Map();
   let unavailable=0;
   for(const ref of pins){
    const node=ref.node,parent=node?.kind==='plan'?graph.nodes.get(flowKey('character',node.raw.character?.base?.id)):node;
@@ -253,18 +251,11 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    const source=el('button','flow-role flow-linked-role',node.title);
    source.type='button';source.dataset.characterSource=node.key;source.addEventListener('click',()=>openExpanded(node,source),{signal});
    names.append(source);pairs.push({key:node.key,source,target});
-   matchingTitles.set(node.title,(matchingTitles.get(node.title)??0)+1);
   }
   if(unavailable)cast.append(el('p','flow-card-meta','게시본을 찾을 수 없는 캐릭터 참조 '+unavailable+'개'));
-  const roleCounts=new Map();
-  for(const role of roles)roleCounts.set(role.label,(roleCounts.get(role.label)??0)+1);
-  // Only suppress a redundant display label; this does not create a role-to-character binding.
-  for(const role of roles)if(matchingTitles.get(role.label)!==1||roleCounts.get(role.label)!==1)
-   loose.append(el('span','flow-role',role.label));
-  castHeader.append(el('span','',String(roles.length)));
+  castHeader.append(el('span','',String(characters.size)));
   if(pairs.length)cast.append(names);
-  if(loose.childElementCount)cast.append(el('p','flow-card-meta','스토리 원문에만 표시된 이름'),loose);
-  if(!pairs.length&&!roles.length)cast.append(el('p','flow-card-meta','등장인물이 없습니다.'));
+  else cast.append(el('p','flow-card-meta','연결된 등장인물이 없습니다.'));
   frame.append(inner);
   graphArea.append(full);
   if(!pairs.length)return;

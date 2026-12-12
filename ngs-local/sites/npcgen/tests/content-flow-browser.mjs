@@ -69,7 +69,8 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    const stacked=matchMedia('(max-width:690px)').matches;
    check(near(start.x,a.right)&&near(start.y,a.top+a.height/2)&&near(end.x,stacked?b.right:b.left)&&near(end.y,b.top+b.height/2),'wire endpoints missed their individual cards');
   }
-  check(view.querySelector('.flow-story-unlinked').textContent==='서진의 딸','unlinked original character disappeared or gained a false wire');
+  const cast=view.querySelector('.flow-story-cast-group');
+  check(cast.querySelector('header span').textContent==='2'&&!cast.textContent.includes('서진의 딸'),'unreferenced story names must not appear as roster entries');
   const family=s=>getComputedStyle(view.querySelector(s)).getPropertyValue('--flow-family').trim();
   const fill=s=>getComputedStyle(view.querySelector(s)).backgroundColor;
   check(family('.flow-story-frame')!==family('.flow-character-frame'),'frames share the same color family');
@@ -109,6 +110,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(await until(()=>!view.querySelector('.flow-expanded')),'story detail did not close');
   select(view.querySelector('.flow-select'),b);
   check(!view.querySelector('[data-relationship="참조·원본"]')&&!view.querySelector('.flow-story-reference-wire'),'other story inherited character wires');
+  check(view.querySelector('.flow-story-cast-group header span').textContent==='0','unlinked story must show zero characters even when the source names some');
   select(view.querySelector('.flow-select'),a);
   btn('챕터 추가').click();
   check(await until(()=>document.querySelector('dialog.story-editor[open]')),'formal editor not opened');

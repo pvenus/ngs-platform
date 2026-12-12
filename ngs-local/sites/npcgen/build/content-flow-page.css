@@ -74,7 +74,6 @@
 .flow-story-card-list .flow-card{padding:8px;gap:2px;background:color-mix(in srgb,var(--flow-family) var(--flow-node-tint),var(--card));border-color:color-mix(in srgb,var(--flow-family) 31%,var(--card))}
 .flow-character-frame .flow-card-title{color:color-mix(in srgb,var(--flow-family) 75%,var(--foreground))}
 .flow-story-role-list{display:grid;gap:5px;margin-bottom:4px}
-.flow-story-unlinked{display:flex;flex-wrap:wrap}
 .flow-linked-role{text-align:left;color:var(--foreground);cursor:pointer;overflow-wrap:anywhere}
 .flow-linked-role:hover,.flow-linked-role:focus-visible{border-color:var(--ring);color:var(--primary)}
 .flow-story-role-list .flow-role{font-size:.78rem;line-height:1.6;background:color-mix(in srgb,var(--flow-family) 8%,var(--card));border-color:color-mix(in srgb,var(--flow-family) 36%,var(--card))}
