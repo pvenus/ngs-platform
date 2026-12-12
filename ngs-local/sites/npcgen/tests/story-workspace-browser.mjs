@@ -289,12 +289,9 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
    id:'background.layers.'+digest,title:'명선 배경 '+(i+1),assets:[{sha256:digest}],...(i>=3?{depthGroup:'regenerate-three',reference:{}}:{})};});
   showBackgroundPicker();
   check(await wait(()=>dialog()?.textContent.includes('전체 3개')),'picker default must show only the same three representative sets');
-  const scopeToggle=dialog().querySelector('.catalog-reference-scope input');
-  scopeToggle.click();
-  check(dialog().querySelectorAll('.story-character-picker-list input').length===8&&dialog().textContent.includes('전체 8개'),'alternate scope should explicitly show derived sets');
-  addChoice('명선 배경 7').click();
-  scopeToggle.click();
-  check(dialog().textContent.includes('전체 3개')&&dialog().textContent.includes('현재 범위 밖 1개 포함'),'default scope should not silently discard the selected variant');
+  check(!dialog().querySelector('.catalog-reference-scope')&&dialog().querySelectorAll('.story-character-picker-list input').length===3,'derived background versions cannot be offered from the Story picker');
+  set(dialog().querySelector('input[type=search]'),'명선 배경 7');
+  check(dialog().textContent.includes('검색 결과 0개')&&!dialog().querySelector('.story-character-picker-list input'),'search must not expose a derived background');
   click(dialog(),'닫기');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}

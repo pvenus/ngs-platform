@@ -459,9 +459,8 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     d.send.textContent='추가 요청 보내기';
     const links=new Set(ids);
     const picker=mountCatalogReferencePicker(d.body,{label,limit:128-ids.length,signal:life,
-     alternateScope:isProp?undefined:{label:'하위 변형 포함',primary:isBackgroundLayerMainRow},
      onChange:values=>{d.send.disabled=!values.length;}});
-    void catalog().then(values=>{if(d.send.isConnected&&!life.aborted)picker.setEntries(values.filter(x=>!links.has(x.id)), '추가할 '+label+'가 없습니다.');},
+    void catalog().then(values=>{if(d.send.isConnected&&!life.aborted)picker.setEntries(values.filter(x=>!links.has(x.id)&&(isProp||isBackgroundLayerMainRow(x))), '추가할 '+label+'가 없습니다.');},
      ()=>{if(d.send.isConnected&&!life.aborted)picker.setEntries([],label+' 목록을 읽지 못했습니다.');});
     d.submitWith(()=>picker.selected().length?payload([...ids,...picker.selected()]):null);
     picker.focus();

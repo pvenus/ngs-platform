@@ -412,33 +412,24 @@ export function mountCatalogReferenceRoster(owner,{kind,label,searchKey,signal,c
  return {viewer,list};
 }
 
-export function mountCatalogReferencePicker(owner,{label,limit=Infinity,signal,onChange,alternateScope}){
+export function mountCatalogReferencePicker(owner,{label,limit=Infinity,signal,onChange}){
  const doc=owner.ownerDocument,search=el(doc,'input'),wrap=el(doc,'label','prop-form-field',label+' 검색'),
   group=el(doc,'fieldset'),rows=el(doc,'div','story-character-picker-list'),count=el(doc,'p','meta');
  search.type='search';search.placeholder=label+' 이름으로 검색';count.setAttribute('aria-live','polite');
  wrap.append(search);group.append(el(doc,'legend',null,'추가할 '+label+' 선택'),rows,count);owner.append(wrap,group);
  const selected=new Set();let entries=[],controls=new Map(),message='목록을 불러오는 중입니다.',enabled=false,pageNumber=1;
  const updatePage=mountCatalogRosterPager(wrap,{label:label+' 선택 페이지',signal,changePage:delta=>{pageNumber+=delta;draw();}});
- let alternates;
- if(alternateScope){
-  const scope=el(doc,'label','catalog-reference-scope');
-  alternates=el(doc,'input');alternates.type='checkbox';scope.append(alternates,el(doc,'span',null,alternateScope.label));
-  group.insertBefore(scope,rows);
-  alternates.addEventListener('change',()=>{pageNumber=1;draw();state();},{signal});
- }
- const inScope=entry=>!alternateScope||alternates.checked||alternateScope.primary(entry);
- const summary=el(doc,'p','meta catalog-reference-picker-count');summary.setAttribute('aria-live','polite');group.insertBefore(summary,rows);
+ const summary=el(doc,'p','meta catalog-reference-picker-count');summary.setAttribute('aria-live','polite');group.prepend(summary);
  function state(){
   for(const [id,{input}] of controls){input.checked=selected.has(id);input.disabled=!input.checked&&selected.size>=limit;}
-  const hidden=[...selected].filter(id=>!inScope(controls.get(id)?.entry)).length;
-  count.textContent=selected.size+'개 선택'+(hidden?' · 현재 범위 밖 '+hidden+'개 포함':'');onChange?.([...selected]);
+  count.textContent=selected.size+'개 선택';onChange?.([...selected]);
  }
  function draw(){
-  const scoped=entries.filter(inScope),found=searchCatalogRoster(scoped,search.value,['title','id']);
+  const found=searchCatalogRoster(entries,search.value,['title','id']);
   const page=paginateCatalogRoster(found,pageNumber);
   pageNumber=page.number;updatePage(page);
-  summary.textContent=enabled?(search.value.trim()?'검색 결과 '+found.length+'개 · 전체 '+scoped.length+'개':'전체 '+scoped.length+'개'):'';
-  rows.replaceChildren(...(page.rows.length?page.rows.map(x=>controls.get(x.id).row):[el(doc,'p','meta',enabled&&scoped.length?'검색 결과가 없습니다.':message)]));
+  summary.textContent=enabled?(search.value.trim()?'검색 결과 '+found.length+'개 · 전체 '+entries.length+'개':'전체 '+entries.length+'개'):'';
+  rows.replaceChildren(...(page.rows.length?page.rows.map(x=>controls.get(x.id).row):[el(doc,'p','meta',enabled&&entries.length?'검색 결과가 없습니다.':message)]));
   rows.scrollTop=0;
  }
  search.addEventListener('input',()=>{pageNumber=1;draw();},{signal});
@@ -450,7 +441,7 @@ export function mountCatalogReferencePicker(owner,{label,limit=Infinity,signal,o
     const input=el(doc,'input','catalog-roster-checkbox'),row=el(doc,'label');input.type='checkbox';
     row.append(input,el(doc,'span',null,entry.title));
     input.addEventListener('change',()=>{if(input.checked&&selected.size<limit)selected.add(entry.id);else if(!input.checked)selected.delete(entry.id);state();},{signal});
-    return [entry.id,{input,row,entry}];
+    return [entry.id,{input,row}];
    }));
    for(const id of selected)if(!controls.has(id))selected.delete(id);
    draw();state();
