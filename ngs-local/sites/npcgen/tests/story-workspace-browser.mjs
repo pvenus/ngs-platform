@@ -65,6 +65,7 @@ test('Story UI handles ordered references, five tabs, versioned casts, uncast im
   click(dialog(),'생성 요청 보내기');
   check(await wait(()=>sent.length===1&&!dialog()),'main story not submitted');
   check(sent[0].payload.references.map(r=>r.id).join(',')===[lineId,other].join(','),'ordered references not preserved');
+  check(!detail.querySelector('.npc-detail-heading h3')&&get('items').textContent.includes(row.title),'duplicate story header remains or roster lost its title');
   const regenButton=detail.querySelector('header .category-roster-actions [aria-label="스토리 재생성"]');
   check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='스토리 재생성','story regeneration icon');
   regenButton.click();click(dialog(),'재생성 요청 보내기');

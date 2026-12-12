@@ -130,7 +130,8 @@ export function mountCategoryRosterToolbar(tools){
 /** Standard catalog heading, accessible detail tabs and their content panel. */
 export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,label,signal,headingAction}){
  const doc=owner.ownerDocument,header=el(doc,'header','npc-detail-heading prop-detail-heading');
- header.append(el(doc,'h3',null,title));
+ if(title)header.append(el(doc,'h3',null,title));
+ else if(headingAction)header.style.justifyContent='flex-end';
  if(headingAction){
   const actions=el(doc,'span','category-roster-actions');actions.append(headingAction);header.append(actions);
  }
@@ -148,7 +149,7 @@ export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,l
   },{signal});
   return link;
  });
- tabs.append(...links);owner.replaceChildren(header,tabs,content);
+ tabs.append(...links);owner.replaceChildren(...(header.childElementCount?[header]:[]),tabs,content);
  return content;
 }
 

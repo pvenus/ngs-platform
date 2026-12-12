@@ -455,7 +455,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const chapters=variants.filter(x=>x.design.kind==='chapter'&&x.design.story.id===row.storyId);
   const chapter=chapters.find(x=>x.storyId===chapterPick)??null;
   const headingAction=submit&&page==='story'?createCatalogRegenerateButton(doc,'스토리 재생성',()=>revise(row),life):null;
-  const panel=mountCatalogDetailTabs(content,{headingAction,title:row.title,pages,active:page,
+  const panel=mountCatalogDetailTabs(content,{headingAction,pages,active:page,
     href:key=>address(row.storyId,key,key==='story'?'':chapterPick),idPrefix:'story-design',label:'스토리 설계 상세',signal:life});
   for(const link of content.querySelectorAll('[role=tab]')){
    const key=pages.find(([id])=>link.id.endsWith('-'+id))?.[0];
