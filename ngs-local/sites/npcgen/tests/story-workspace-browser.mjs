@@ -216,6 +216,12 @@ test('Story UI handles ordered references, six tabs, versioned casts, uncast ima
   fixtureRows=[propStory,another];detail.style.width='315px';
   await mount(false,{storyTab:'props',item:id});
   check(await wait(()=>detail.querySelector('[data-catalog-media="story-props"]')),'props detail route missing');
+  const emptyEdit=detail.querySelector('[aria-label="목록 편집"]');
+  check(emptyEdit&&!emptyEdit.disabled,'empty references must still expose the standard edit control');
+  emptyEdit.click();
+  const emptyUnlink=[...detail.querySelectorAll('button')].find(x=>x.textContent==='선택 연결 해제');
+  check(emptyUnlink&&!emptyUnlink.hidden&&emptyUnlink.disabled,'empty edit should disable unlink without hiding its control');
+  emptyEdit.click();
   const tabList=detail.querySelector('[role=tablist]');
   check(tabList.scrollWidth>tabList.clientWidth&&tabList.scrollLeft>0&&getComputedStyle(tabList.lastElementChild).flexShrink==='0','tabs must overflow horizontally and reveal current tab without squeezing');
   detail.querySelector('[aria-label="프랍 설계 참조 추가"]').click();

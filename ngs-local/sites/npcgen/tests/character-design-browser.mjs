@@ -90,6 +90,12 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   h.abort();h=new AbortController();
   await mountCharacterDesign({...args(),characterTab:'image'});
   check(get('detail').textContent.includes('연결된 NPC가 없습니다.'),'legacy source NPC became an image link');
+  const emptyEdit=get('detail').querySelector('[aria-label="목록 편집"]');
+  check(emptyEdit&&!emptyEdit.disabled,'empty references must still expose the standard edit control');
+  emptyEdit.click();
+  const emptyUnlink=[...get('detail').querySelectorAll('button')].find(x=>x.textContent==='선택 연결 해제');
+  check(emptyUnlink&&!emptyUnlink.hidden&&emptyUnlink.disabled,'empty edit should disable unlink without hiding its control');
+  emptyEdit.click();
   get('detail').querySelector('[aria-label="NPC 설계 연결 추가"]').click();
   check(await will(()=>dialog().querySelectorAll('input[type=checkbox]').length===2),'NPC selection is not multiple');
   for(const pick of dialog().querySelectorAll('input[type=checkbox]'))pick.click();

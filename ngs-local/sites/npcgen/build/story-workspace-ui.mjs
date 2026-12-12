@@ -514,7 +514,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   }:undefined;
   const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{kind:'story-props'});
   let lastBody,lastKey;
-  const deleteSelection=editable&&ids.length?async selection=>{
+  const deleteSelection=editable?async selection=>{
    const removing=new Set(selection.map(x=>x.id)),body=payload(ids.filter(id=>!removing.has(id)));
    if(body.propReferences.length===ids.length||!validStoryRequest(body,storyTypes[1]))throw Error('STORY_PROP_UPDATE_INVALID');
    const fingerprint=JSON.stringify(body);

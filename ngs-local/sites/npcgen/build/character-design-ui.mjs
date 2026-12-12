@@ -113,7 +113,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   };
   const nested=mountCatalogRosterLayout({items,tools,signal:life,create:editable?()=>action('+',()=>openNpcLink(row)):undefined,
    createLabel:'NPC 설계 연결 추가',searchLabel:'NPC 설계 검색',searchKey:'ngs:character-images:'+row.storyId,refresh:load,onChange:drawImages,
-   deleteSelection:editable&&ids.length?async selection=>{
+   deleteSelection:editable?async selection=>{
     const removed=new Set(selection.map(entry=>entry.id));await updateLinks(ids.filter(id=>!removed.has(id)));
    }:undefined,confirmDelete:true,hideUnavailableEdit:true,
    deleteMessage:'캐릭터 설계에서 선택한 이미지 연결만 끊습니다. NPC 설계와 포트레이트는 삭제되지 않습니다.',
