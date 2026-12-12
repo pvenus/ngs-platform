@@ -64,6 +64,17 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
    need((spatialPuzzles?.revision??0)===p.expected.revision&&(spatialPuzzles?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
    need(spatialPuzzleMatchesMap(p.content,map),409,'SPATIAL_PUZZLE_MAP_CHANGED');
    need(spatialPuzzleBindingsMatch(p.content,spatialPuzzles,puzzleRecipes),409,'SPATIAL_PUZZLE_RECIPE_CHANGED');
+   const selections=new Map(p.content.pieces.filter(row=>row.imageScalePercent!==undefined).map(row=>[
+    JSON.stringify([row.resources.on.propId,row.resources.on.revision,row.resources.on.sha256,row.imageScalePercent]),row]));
+   const pins=[...selections.values()];
+   for(let i=0;i<pins.length;i+=6)await Promise.all(pins.slice(i,i+6).map(async row=>{
+    const source=row.resources.on;
+    const {prop}=await read('/api/prop-workspace',new URLSearchParams({projectId:p.projectId,
+     propId:source.propId,revision:String(source.revision),sha256:source.sha256}));
+    need(prop?.propId===source.propId&&prop.source?.revision===source.revision&&prop.source?.sha256===source.sha256&&
+     prop.media?.detail?.mediaType==='image/png'&&prop.scaleVariants?.some(v=>v.scalePercent===row.imageScalePercent&&v.spirit?.mediaType==='image/png'),
+     409,'SPATIAL_PUZZLE_RESOURCE_UNAVAILABLE');
+   }));
    return;
   }
   if(p.target.path===puzzleRecipeTarget){

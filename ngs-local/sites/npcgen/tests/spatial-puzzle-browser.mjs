@@ -47,7 +47,7 @@ const request=async path=>{
  if(path.includes('puzzles=1'))return {puzzleRecipes:catalog};
  if(path.includes('portals=1'))return {mapPortals:null};
  if(path.includes('/api/map-start?'))return {startMap:null,mapPresentation:null};
- if(path.includes('propId='))return {prop:{propId:pin.propId,source:{revision:pin.revision,sha256:pin.sha256},media:{pixel:png,detail:png}}};
+ if(path.includes('propId='))return {prop:{propId:pin.propId,source:{revision:pin.revision,sha256:pin.sha256},media:{detail:png},scaleVariants:[{scalePercent:20,spirit:{...png,url:'/api/prop-workspace?fixture=scaled'}}]}};
  return {sets:[]};
 };
 const submit=async cmd=>{
@@ -55,6 +55,7 @@ const submit=async cmd=>{
  assert(validFileUpdate(f),'invalid payload');
  assert(f.target.path==='spatial-puzzles.'+map.mapId.slice(-64)&&!f.content.start&&!f.content.portals,'wrong meta target');
  assert(f.content.pieces[0].position.x===.5&&f.content.pieces[0].position.y===1.5&&f.content.pieces[0].position.z===0,'incorrect snap');
+ assert(f.content.pieces[0].inspectPortrait===true&&f.content.pieces[0].imageScalePercent===20,'inspection selection not published');
  assert(f.content.pieces[0].resources.on.sha256===pin.sha256&&f.content.pieces[0].recipeId===recipe.id,'resource pin not retained');
  current={schemaVersion:spatialPuzzleSchema,projectId:'binari',revision:1,officialRequestId:await hashBrowserMap('binari',queueId),content:f.content};
  submissions++;
@@ -90,6 +91,10 @@ try{
  change(qs('input[aria-label="Y"]'),'1.6');
  assert(qs('input[aria-label="Y"]').value==='1.5'&&!editor.canRefresh(),'position/draft not retained');
  await wait(()=>qs('img[alt="저장할 ON 리소스"]')&&qs('svg image'),'missing linked sprite preview');
+ const scale=qs('select[aria-label="3D 배치 이미지 배율"]');
+ assert(scale&&qs('input[aria-label="3D 프랍 원본 조사"]').disabled,'inspection enabled without explicit scale');
+ change(scale,'20');qs('input[aria-label="3D 프랍 원본 조사"]').click();
+ assert([...document.querySelectorAll('svg image')].some(img=>img.getAttribute('href')?.endsWith('fixture=scaled')),'3D preview did not use chosen scale');
  button('시작 맵').click();button('3D 퍼즐 배치').click();
  assert(qs('input[aria-label="X"]').value==='0.5','tab lost draft');
  button('3D 퍼즐 배치 저장').click();
@@ -100,6 +105,8 @@ try{
  button('3D 퍼즐 배치').click();
  await wait(()=>qs('select[aria-label="배치된 퍼즐 선택"] option:nth-child(2)'),'published head did not reopen');
  const list=qs('select[aria-label="배치된 퍼즐 선택"]');change(list,list.options[1].value);
+ await wait(()=>qs('select[aria-label="3D 배치 이미지 배율"]')?.value==='20','saved scale did not reopen');
+ assert(qs('input[aria-label="3D 프랍 원본 조사"]').checked&&qs('input[aria-label="3D 프랍 원본 조사"]').disabled,'saved inspection not presented in read-only mode');
  assert(qs('input[aria-label="X"]').value==='0.5'&&qs('input[aria-label="Y"]').value==='1.5'&&button('3D 퍼즐 배치 저장').disabled,'read-only published values');
  renderPublishedMapLayout(root,{...map,graph:{...map.graph,layers:[l1,l2]}},{request,signal:new AbortController().signal,initialTab:'puzzles'});
  await wait(()=>root.querySelectorAll('[data-map-obstacle]').length===2,'multi-zone first overlay missing');

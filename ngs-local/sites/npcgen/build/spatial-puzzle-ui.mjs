@@ -74,6 +74,43 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
   const pkg=pin&&art.cache.get(mapDecorPinKey(pin));
   return pkg?.detail??propImageVariantArt(pkg)?.pixel;
  };
+ const worldMedia=row=>{
+  const source=art.cache.get(mapDecorPinKey(row.resources.on));
+  if(row.imageScalePercent===undefined)return mediaFor(row.resources.on);
+  return propImageVariantArt(source,row.imageScalePercent)?.cinematic;
+ };
+ function inspectionControls(host,row){
+  const status=el('p','게시된 축소 이미지를 읽는 중이에요.');status.setAttribute('role','status');host.append(status);
+  function paint(source){
+   if(signal?.aborted||!host.isConnected)return;
+   const options=[...source?.variants??[]].filter(([,v])=>v.cinematic).map(([n])=>n).sort((a,b)=>b-a);
+   const select=el('select');select.setAttribute('aria-label','3D 배치 이미지 배율');
+   select.append(option('','축소 이미지 선택'),...options.map(n=>option(String(n),n+'%')));
+   const chosen=options.includes(row.imageScalePercent);
+   if(row.imageScalePercent!==undefined&&!chosen)select.append(option(String(row.imageScalePercent),row.imageScalePercent+'% · 게시된 이미지 없음'));
+   select.value=String(row.imageScalePercent??'');select.disabled=!edit()||!options.length;
+   select.onchange=()=>{
+    if(!edit()||selected!==row.id)return;
+    if(options.includes(Number(select.value)))row.imageScalePercent=Number(select.value);
+    else{delete row.imageScalePercent;delete row.inspectPortrait;}
+    writeLocal();draw();details.querySelector('[aria-label="3D 배치 이미지 배율"]')?.focus({preventScroll:true});
+   };
+   const inspect=el('input');inspect.type='checkbox';inspect.checked=row.inspectPortrait===true;
+   inspect.setAttribute('aria-label','3D 프랍 원본 조사');
+   inspect.disabled=!edit()||!chosen||!source?.detail;
+   inspect.onchange=()=>{
+    if(!edit()||selected!==row.id)return;
+    if(inspect.checked&&chosen&&source.detail)row.inspectPortrait=true;else delete row.inspectPortrait;
+    writeLocal();draw();details.querySelector('[aria-label="3D 프랍 원본 조사"]')?.focus({preventScroll:true});
+   };
+   host.replaceChildren(field('맵에 쓸 축소 이미지',select),field('F로 프랍 원본 조사',inspect),
+    el('p',options.length?'F 조사는 축소본 대신 이 배치에 연결된 ON 원본을 열어요.':
+     '이 리비전에 게시된 축소 이미지가 없어요. 프랍 설계에서 별도 축소 후 새 리비전을 연결하세요.'));
+  }
+  const k=mapDecorPinKey(row.resources.on);
+  if(art.cache.has(k))paint(art.cache.get(k));
+  else void art.load([{prop:row.resources.on}]).then(()=>paint(art.cache.get(k)));
+ }
  const pinText=pin=>pin?pin.propId+' · r'+pin.revision:'연결 없음';
  function figure(name,pin){
   const label=el('span',name+' · '+pinText(pin));
@@ -129,7 +166,7 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
    if(x<0||x>640||y<0||y>320)continue;
    if(row.position.y!==height)line({...row.position,y:height},row.position,'#91a6c0',1,'3 4');
    const marker=svg('g',{});
-   const src=mediaFor(row.resources.on);
+   const src=worldMedia(row);
    if(src){const width=Math.min(64,46*src.width/src.height),h=Math.min(46,width*src.height/src.width);
     marker.append(svg('image',{href:src.url,x:x-width/2,y:y-h,width,height:h}));}
    else if(!art.cache.has(mapDecorPinKey(row.resources.on)))void art.load([{prop:row.resources.on}]).then(()=>{
@@ -174,7 +211,10 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
   }
   details.replaceChildren(...(row?[el('p',(recipeFor(row.recipeId)?.title??row.recipeId)+' · '+recipeDesign(row).title),
    bar(el('div')),axes]:[el('p','제작 퍼즐을 선택해 추가하거나, 배치된 퍼즐을 선택하세요.')]));
-  if(row)details.children[1].append(figure('저장할 ON',row.resources.on),figure('저장할 OFF',row.resources.off));
+  if(row){
+   details.children[1].append(figure('저장할 ON',row.resources.on),figure('저장할 OFF',row.resources.off));
+   const inspectOptions=el('section');details.append(inspectOptions);inspectionControls(inspectOptions,row);
+  }
   grid();paintCamera();
  }
  function paintCamera(){
@@ -202,7 +242,7 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
   for(const row of draft.pieces.filter(x=>x.bundleId===layer).sort((a,b)=>b.position.z-a.position.z)){
    const position=project(row.position);if(!position||position.x<0||position.x>w||position.y<0||position.y>h)continue;
    const size=row.id===selected?16:11,group=svg('g',{});
-   const src=mediaFor(row.resources.on);
+   const src=worldMedia(row);
    if(src){
     const top=project({...row.position,y:row.position.y+.65}),height=top?Math.max(26,position.y-top.y):46;
     const width=height*src.width/src.height;
@@ -227,6 +267,7 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
  const replace=button('선택한 배치에 리소스 연결',()=>{
   const row=chosen(),binding=spatialPuzzleBinding(recipeFor(recipeId));
   if(!edit()||!row||!binding)return;
+  if(!eq(row.resources.on,binding.resources.on)){delete row.imageScalePercent;delete row.inspectPortrait;}
   Object.assign(row,binding);writeLocal();draw();
  });
  const remove=button('선택 배치 제거',()=>{

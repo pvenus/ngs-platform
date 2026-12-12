@@ -6,7 +6,7 @@ import {validFileUpdate,fileUpdateRef} from '../build/file-update-envelope.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {mapStartRead} from '../build/map-start-read.mjs';
 import {mapStartRoot} from '../build/map-start-contract.mjs';
-import {oid,bid,layer,recipe,catalog,map} from './spatial-puzzle-fixture.mjs';
+import {oid,bid,layer,recipe,catalog,map,pin} from './spatial-puzzle-fixture.mjs';
 const target=spatialPuzzleTarget(map.mapId);
 const row={id:'candle-1',bundleId:layer.bundleId,position:{x:-1.5,y:2,z:3.5},...spatialPuzzleBinding(recipe)};
 const content={mapId:map.mapId,pieces:[row]};
@@ -72,4 +72,27 @@ test('published rotated 3D obstacles clip to the walking boundary and ignore a c
  assert.ok(clipped.every(p=>camera.atHeight(p.x,p.y,0)));
  assert.deepEqual(spatialObstacleFootprint({...rect,x:900,y:100},meta,camera),[]);
  assert.equal(spatialPuzzleCamera({...meta,revision:3},plan),null);
+});
+
+test('3D F inspection requires an explicit published scale for the exact placement pin',async()=>{
+ const inspected={...row,imageScalePercent:20,inspectPortrait:true};
+ const cmd={...command,payload:{...payload,content:{...content,pieces:[inspected]}}};
+ assert.equal(validFileUpdate(cmd.payload),true);
+ for(const r of [{...row,inspectPortrait:true},{...inspected,inspectPortrait:false},{...inspected,imageScalePercent:21}])
+  assert.equal(validSpatialPuzzles({...content,pieces:[r]},target),false);
+ const image={mediaType:'image/png'},reads=[];
+ const read=(available,ref=pin)=>async(path,q)=>{
+  if(path==='/api/prop-workspace'){
+   reads.push(q.toString());
+   return {prop:{propId:ref.propId,source:{revision:ref.revision,sha256:ref.sha256},media:{detail:image},
+    scaleVariants:[{scalePercent:available,spirit:image}]}};
+  }
+  if(path==='/api/map-workspace')return {map};
+  return q.has('puzzles')?{puzzleRecipes:catalog}:{spatialPuzzles:null};
+ };
+ await admitWorkspaceMapAssembly({command:cmd,read:read(20)});
+ assert.equal(reads.length,1);
+ assert.equal(new URLSearchParams(reads[0]).get('sha256'),pin.sha256);
+ await assert.rejects(admitWorkspaceMapAssembly({command:cmd,read:read(40)}),/SPATIAL_PUZZLE_RESOURCE_UNAVAILABLE/);
+ await assert.rejects(admitWorkspaceMapAssembly({command:cmd,read:read(20,{...pin,revision:3})}),/SPATIAL_PUZZLE_RESOURCE_UNAVAILABLE/);
 });
