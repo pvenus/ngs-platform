@@ -13,7 +13,7 @@ export function storyUpdatePayload(row,script,bindings){
   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,script,bindings};
 }
 
-export async function mountStoryWorkspace({items,detail,tools,projectId,request,submit,navigate,item,signal,assembly=false,storyTab,storyChapter,storyVariant,deleteStory}){
+export async function mountStoryWorkspace({items,detail,tools,projectId,request,submit,navigate,item,signal,assembly=false,storyTab,storyChapter,storyVariant,deleteStory,contained=false}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const btn=(text,type='button')=>{const b=el('button',text,'prop-control');b.type=type;return b;};
@@ -39,7 +39,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  }
  function pick(id,key='story',chapter='',variant=''){
   current=id;page=key;chapterPick=chapter;variantPick=variant;
-  globalThis.history?.replaceState(null,'',address(id,key,chapter,variant));show();
+  if(!contained)globalThis.history?.replaceState(null,'',address(id,key,chapter,variant));show();
  }
  function linkTo(node,fn,life){node.addEventListener('click',e=>{
   if(e.button||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey)return;

@@ -181,6 +181,16 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/content-flow-model.mjs",
+  "content-flow-model.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/content-flow-ui.mjs",
+  "content-flow-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/design-recommendation-ui.mjs",
   "design-recommendation-ui.mjs",
   "text/javascript; charset=utf-8"

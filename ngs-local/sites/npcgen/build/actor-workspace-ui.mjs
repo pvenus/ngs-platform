@@ -132,7 +132,7 @@ export function publishedActorVoice(settings,rows){
   row.id===settings.tts.id&&row.sha256===settings.tts.sha256)??null:null;
 }
 
-export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,deleteActor,signal,storage}){
+export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,deleteActor,signal,storage,item}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text)=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -559,5 +559,5 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
  add.addEventListener('click',newActor,{signal});
  await loadActors();
  if(signal.aborted)return;
- showActor(published[0]??null);
+ showActor(published.find(row=>row.actorId===item)??published[0]??null);
 }

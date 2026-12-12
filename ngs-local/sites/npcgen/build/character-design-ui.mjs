@@ -12,7 +12,7 @@ export function characterDesignCommand({mode,projectId,source=null,title,intent,
  if(!validStoryRequest(payload,storyTypes[4]))return null;
  return payload;
 }
-export async function mountCharacterDesign({items,detail,tools,projectId,request,submit,signal,item,navigate,characterTab,characterPlan}){
+export async function mountCharacterDesign({items,detail,tools,projectId,request,submit,signal,item,navigate,characterTab,characterPlan,contained=false}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
  const button=text=>Object.assign(el('button',text,'prop-control'),{type:'button'});
@@ -35,7 +35,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   e.preventDefault();select();
  });}
  function select(id,page='overview',child=''){
-  current=id;tab=page;plan=child;globalThis.history?.replaceState(null,'',url(id,page,child));show();
+  current=id;tab=page;plan=child;if(!contained)globalThis.history?.replaceState(null,'',url(id,page,child));show();
  }
  function draw(){
   const matches=searchCatalogRoster(rows.map(x=>({...x,id:x.storyId})),roster.query,['title','intent']);
