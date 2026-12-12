@@ -21,7 +21,8 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  const character={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,title:'명선',intent:'무당 할머니',
   character:{kind:'overview',category:null,base:null,sourceNpcId:'npc.myeongseon'},
   script:{roles:[{id:'myeongseon',label:'명선',description:'할머니'}],beats:[{id:'identity',kind:'direction',roleId:null,text:'',direction:'## 말투\\n단단하고 따스하다.'}]},bindings:{actors:[],cinematics:[],tts:[]}};
- const plan=(id,title)=>({...character,storyId:id,officialRequestId:id,title,character:{kind:'plan',category:id===p1?'말투':null,base:source,sourceNpcId:null}});
+ const {script:oldScript,bindings:oldBindings,...charIdentity}=character;
+ const plan=(id,title)=>({...charIdentity,storyId:id,officialRequestId:id,title,markdown:'# '+title+'\\n\\n기획 본문',character:{kind:'plan',category:id===p1?'말투':null,base:source,sourceNpcId:null}});
  const docs={characters:[character],plans:[plan(p1,'1안 · 단단하게'),plan(p2,'2안 · 끊어 읽기')]};
  let h=new AbortController(),sent=[];
  const args=()=>({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:h.signal,
@@ -35,7 +36,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  try{
   await mountCharacterDesign(args());
   check([...get('detail').querySelectorAll('[role=tab]')].map(x=>x.textContent).join('/')==='개요/기획','tabs');
-  check(get('detail').textContent.includes('마크다운 원문'),'markdown view');
+  check(get('detail').querySelector('.concept-markdown').textContent.includes('단단하고 따스하다.')&&!get('detail').querySelector('details'),'markdown view must render directly');
   const regenButton=get('detail').querySelector('header .category-roster-actions [aria-label="개요 재생성"]');
   check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='개요 재생성','overview regeneration icon');
   regenButton.click();dialog().querySelector('textarea').value='노년의 목소리 설명만 보완';
@@ -44,6 +45,12 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   get('detail').querySelector('#character-design-tab-plan').click();
   check(get('detail').textContent.includes('1안')&&get('detail').textContent.includes('2안'),'versions');
   check(!get('detail').textContent.includes('기획 버전 목록')&&!get('detail').textContent.includes('카테고리'),'flat list');
+  [...get('detail').querySelectorAll('.cinematic-animation-list a')].find(x=>x.textContent.includes('1안')).click();
+  const version=get('detail').querySelector('.cinematic-animation-preview');
+  check(version.childElementCount===1&&version.firstElementChild.classList.contains('concept-markdown')&&
+   version.textContent.includes('기획 본문')&&version.textContent.split('1안 · 단단하게').length===2&&!version.textContent.includes('기준 개요'),
+   'planning pane duplicated title, showed provenance or did not render the Markdown source');
+
   get('detail').querySelector('[aria-label="기획 추가"]').click();
   check(dialog().querySelectorAll('input').length===1,'no category field');
   const title=dialog().querySelector('input');title.value='3안';dialog().querySelector('textarea').value='격정을 절제';

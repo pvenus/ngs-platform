@@ -77,9 +77,10 @@ test('Character Design admission uses no source for create, and the exact overvi
 
 test('Character reference patch accepts only character pins and keeps story revision admission',async()=>{
  const payload=storyCharacterRefsPayload(story,[]);
- const ref={kind:'character-overview',id:oid,revision:1,officialRequestId:oid};
+ const ref={kind:'character-overview',id:oid};
  assert.equal(validStoryRequest({...payload,characterReferences:[ref]},'story.update'),true);
  assert.equal(validStoryRequest({...payload,characterReferences:[]},'story.update'),true);
+ assert.equal(validStoryRequest({...payload,characterReferences:[{...ref,revision:1,officialRequestId:oid}]},'story.update'),false);
  assert.equal(validStoryRequest({...payload,characterReferences:[{...ref,kind:'story'}]},'story.update'),false);
  assert.equal(validStoryRequest({...payload,characterReferences:[ref,ref]},'story.update'),false);
  assert.equal(validStoryRequest({...payload,characterReferences:[{...ref,id}]},'story.update'),false);
@@ -87,7 +88,7 @@ test('Character reference patch accepts only character pins and keeps story revi
  await assert.rejects(admitWorkspaceMapAssembly({command:{requestType:'story.update',payload:{...payload,characterReferences:[ref]}},
   read:async()=>({story:{...story,revision:3}})}),{status:409,message:'STORY_REVISION_CONFLICT'});
  const derive={schemaVersion:'ngs.story-derive',projectId:'binari',title:'다음 장',intent:'분위기 참고',
-  design:{kind:'chapter',story:{id,revision:story.revision,officialRequestId:oid},chapter:null},cast:[],references:[ref]};
+  design:{kind:'chapter',story:{id,revision:story.revision,officialRequestId:oid},chapter:null},cast:[],references:[{...ref,revision:1,officialRequestId:oid}]};
  await admitWorkspaceMapAssembly({command:{requestType:'story.derive',payload:derive},read:()=>assert.fail('derive pins use canonical PDS')});
 });
 
@@ -145,4 +146,21 @@ test('Markdown story reads exact verified source bytes and never requires a stru
  assert.equal(output.sha256,createHash('sha256').update(meta).digest('hex'));
  data.set(storyRoot+'/'+id+'/story.md',Buffer.from(markdown+'무단 변경'));
  await assert.rejects(service(),{status:503});
+});
+
+
+test('overview and plan use verified independent Markdown sources beside metadata',async()=>{
+ const {script,bindings,...identity}=story;
+ const pid='request.official.'+'c'.repeat(64);
+ const overview={...identity,character:{kind:'overview',category:null,base:null,sourceNpcId:null}};
+ const plan={...identity,storyId:pid,officialRequestId:pid,revision:1,character:{kind:'plan',category:null,base:{id,revision:2,officialRequestId:oid},sourceNpcId:null}};
+ const data=new Map(),root='character-plans/'+id;
+ for(const [row,folder,filename,value] of [[overview,root+'/overview','overview.md','# 명선\n'],[plan,root+'/plans/'+pid,'plan.md','## 말투\n']]){
+  const bytes=Buffer.from(value);
+  data.set(folder+'/metadata.json',Buffer.from(JSON.stringify({...row,markdownSha256:createHash('sha256').update(bytes).digest('hex')})));
+  data.set(folder+'/'+filename,bytes);
+ }
+ const result=await storyWorkspaceRead({query:new URLSearchParams({projectId:'binari',view:'characters'}),authorize:()=>true,
+  openProject:async()=>({listChildren:async path=>(path==='character-plans'?[id]:path===root+'/plans'?[pid]:[]).map(name=>({name,kind:'directory'})),readBytes:async path=>data.get(path)??null})});
+ assert.deepEqual(result.json,{characters:[{...overview,markdown:'# 명선\n'}],plans:[{...plan,markdown:'## 말투\n'}]});
 });

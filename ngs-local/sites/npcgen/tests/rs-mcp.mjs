@@ -690,9 +690,9 @@ test('Story reference-only relay rejects duplicated source fields',async()=>{
  const first=makeQueue(),bad=makeQueue();
  const official='request.official.'+'7'.repeat(64);
  const payload={schemaVersion:'ngs.story-update.v1',projectId:'binari',storyId:official,
-  expectedRevision:1,expectedOfficialRequestId:official,characterReferences:[]};
+  expectedRevision:1,expectedOfficialRequestId:official,characterReferences:[{kind:'character-overview',id:'request.official.'+'8'.repeat(64)}]};
  const good={...first,requestType:'story.update',payload};
- const broken={...bad,requestType:'story.update',payload:{...payload,script:{roles:[],beats:[]}}};
+ const broken={...bad,requestType:'story.update',payload:{...payload,characterReferences:[{...payload.characterReferences[0],revision:1,officialRequestId:official}]}};
  const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[good,broken]}:{queueId:args.queueId,status:'acknowledged'},
   callRS:async(_,args)=>{assert.equal(args.requestType,'story.update');assert.deepEqual(args.payload,payload);return receipt(good);}});
  const result=await consumer.pollOnce();

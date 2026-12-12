@@ -23,9 +23,10 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   }else story=await readReplicaObject(project,path,64*1024);
   if(story===null)return null;
   if(Object.hasOwn(story,'markdownSha256')){
-   if(isCharacter||!validStoryMarkdownMetadata(story,true)||story.storyId!==id)throw replicaUnavailable();
+   if(!validStoryMarkdownMetadata(story,true)||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
    const {markdownSha256,...metadata}=story;
-   const source=await project.readBytes(path.replace(/metadata\.json$/u,'story.md'),storyMarkdownLimit);
+   const filename=isCharacter?(story.character.kind==='plan'?'plan.md':'overview.md'):'story.md';
+   const source=await project.readBytes(path.replace(/metadata\.json$/u,filename),storyMarkdownLimit);
    if(!(source instanceof Uint8Array)||!source.length||await hashReplicaBytes(source)!==markdownSha256)throw replicaUnavailable();
    try{story={...metadata,markdown:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(source)};}catch{throw replicaUnavailable();}
   }

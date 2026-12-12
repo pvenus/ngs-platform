@@ -12,6 +12,8 @@ export function characterDesignCommand({mode,projectId,source=null,title,intent,
  if(!validStoryRequest(payload,storyTypes[4]))return null;
  return payload;
 }
+export const characterDocumentMarkdown=row=>row.markdown??(row.script?.beats??[]).map(b=>b.direction).join('\n\n');
+
 export async function mountCharacterDesign({items,detail,tools,projectId,request,submit,signal,item,navigate,characterTab,characterPlan,contained=false}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
@@ -55,11 +57,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   if(!rows.some(x=>x.storyId===current))current=rows[0]?.storyId??null;
   show();
  }
- function document(row,owner){
-  const markdown=['# '+row.title,...row.script.beats.map(b=>b.direction)].join('\n\n');
-  const raw=el('details');raw.append(el('summary','마크다운 원문'),el('pre',markdown,'story-copy'));
-  owner.append(conceptMarkdown(markdown),raw);
- }
+ function document(row,owner){owner.append(conceptMarkdown(characterDocumentMarkdown(row)));}
  function show(){
   lifetime?.abort();lifetime=new AbortController();
   const life=AbortSignal.any([signal,lifetime.signal]);
@@ -86,7 +84,6 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
    }));
    viewer.replaceChildren();
    if(!found){viewer.append(el('p',children.length?'기획을 선택해 주세요.':'게시된 기획이 없습니다.','meta'));return;}
-   viewer.append(el('p','기준 개요 r'+found.character.base.revision+(found.character.base.revision!==row.revision?' (이전 리비전)':''),'meta'));
    document(found,viewer);
   }
   drawPlans();

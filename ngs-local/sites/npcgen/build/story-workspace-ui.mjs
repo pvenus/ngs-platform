@@ -1,10 +1,11 @@
+import {characterDocumentMarkdown} from './character-design-ui.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
 import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,storyNpcId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
 import {actorPath,validActorRecord} from './actor-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
-import {createCatalogRegenerateButton,mountCatalogRosterLayout,mountCatalogDetailTabs,mountCatalogMediaSplit,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {createCatalogLinkIcon,createCatalogRegenerateButton,mountCatalogRosterLayout,mountCatalogDetailTabs,mountCatalogMediaSplit,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {cinematicSourceGenerateType,cinematicSourceGenerateSchema,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
 import {readAudioCatalogRows} from './local-audio-workspace.mjs';
 
@@ -34,6 +35,11 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife;
  const pin=r=>({id:r.storyId,revision:r.revision,officialRequestId:r.officialRequestId});
  const characterRefs=row=>(row?.references??[]).filter(r=>r.kind.startsWith('character-'));
+ const requestPins=(refs=[])=>refs.flatMap(ref=>{
+  if(!ref.kind.startsWith('character-'))return [ref];
+  const current=characterDocs.find(x=>x.storyId===ref.id);
+  return current?[{...pin(current),kind:ref.kind}]:[];
+ });
  const same=(a,b)=>a?.id===b?.id&&a?.revision===b?.revision&&a?.officialRequestId===b?.officialRequestId;
  function address(id,key='story',chapter='',variant=''){
   const url=new URL(navigate({item:id}),doc.baseURI);
@@ -201,21 +207,20 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const d=dialog('스토리 재생성 요청',storyTypes[2]);if(!d)return;
   const instructions=text('',4000,true);instructions.rows=6;
   d.body.append(field('수정 요청 사항',instructions),el('p','현재 메인 스토리를 바탕으로 같은 원문의 리비전을 갱신합니다. 기존 챕터·대사 결과는 바뀌지 않습니다.','meta'));
-  const draft=[],refs=referenceEditor(d,row.references??[],row.storyId);
+  const draft=[],refs=referenceEditor(d,requestPins(row.references),row.storyId);
   instructions.value='주요 사건과 인물의 선택을 간결한 메인 스토리로 다시 구성해 주세요.';
   d.submitWith(()=>({schemaVersion:storySchemas[2],projectId,storyId:row.storyId,
    expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,instructions:instructions.value.trim(),cast:draft,...refs()}));
   instructions.focus();
  }
  function referenceEditor(d,initial=[],...excluded){
-  const addOnly=d.addOnly===true,limit=d.limit??16;
   const ordered=structuredClone(initial),box=el('section'),list=el('ol');
   const descriptions={story:'스토리',chapter:'챕터',dialogue:'대사','character-overview':'캐릭터 개요','character-plan':'캐릭터 기획'};
   const referenceKind=x=>x.character?'character-'+x.character.kind:x.design?.kind??'story';
   const pool=[...rows,...variants,...characterDocs].filter(x=>!excluded.includes(x.storyId));
   const selector=select([['','참조할 게시본 선택']]);
   const add=btn('참조 추가');
-  if(!addOnly)box.append(el('h4','이전 스토리 참조 (선택)'),el('p','위에서 아래 순서로 이어집니다. 스토리 참조는 위에서 아래로 이어지고, 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
+  box.append(el('h4','이전 스토리 참조 (선택)'),el('p','위에서 아래 순서로 이어집니다. 스토리 참조는 위에서 아래로 이어지고, 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
    field('스토리·챕터·대사',selector),add);
   const character=select([['','캐릭터 선택'],...characterDocs.filter(x=>x.character.kind==='overview').map(x=>[x.storyId,x.title])]);
   const planChoices=el('div'),includeOverview=el('input'),addCharacter=btn('선택한 참조 추가');
@@ -224,11 +229,11 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const checked=new Set();
   if(characterDocs.length){
    box.append(el('h5','캐릭터 설계 참조'),field('캐릭터',character),field('개요도 참조',includeOverview),planChoices);
-   if(!addOnly)box.append(addCharacter);
+   box.append(addCharacter);
    character.addEventListener('change',()=>{checked.clear();includeOverview.checked=true;paintCharacter();});
    includeOverview.addEventListener('change',updateCharacterAction);
   }
-  if(!addOnly)box.append(list);
+  box.append(list);
   function paintCharacter(){
    const overviewAdded=ordered.some(x=>x.id===character.value);
    includeOverview.disabled=!character.value||overviewAdded;
@@ -248,12 +253,11 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   }
   function updateCharacterAction(){
    const count=selectedCharacter().length;
-   addCharacter.disabled=!count||ordered.length+count>limit;
-   if(addOnly)d.send.disabled=addCharacter.disabled;
+   addCharacter.disabled=!count||ordered.length+count>16;
   }
   addCharacter.addEventListener('click',()=>{
    const selected=selectedCharacter();
-   if(ordered.length+selected.length>limit)return;
+   if(ordered.length+selected.length>16)return;
    ordered.push(...selected.map(x=>({...pin(x),kind:referenceKind(x)})));
    checked.clear();paint();
   });
@@ -283,12 +287,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }
   });
   paint();d.body.append(box);
-  return ()=>{
-   const selected=addOnly?selectedCharacter():[];
-   if(addOnly&&(!selected.length||ordered.length+selected.length>limit))return {};
-   const references=[...ordered,...selected.map(x=>({...pin(x),kind:referenceKind(x)}))];
-   return references.length?{references:structuredClone(references)}:{};
-  };
+  return ()=>ordered.length?{references:structuredClone(ordered)}:{};
  }
  function renderCopy(owner,row,{showDialogue=false}={}){
   if(!row.design&&!showDialogue){
@@ -339,7 +338,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const cast=castEditor(d,existing);
   const inherited=new Map(characterRefs(row).map(ref=>[ref.id,ref]));
   for(const ref of characterRefs(chapter))inherited.set(ref.id,ref);
-  const refs=referenceEditor(d,[...inherited.values()],row.storyId,chapter?.storyId);
+  const refs=referenceEditor(d,requestPins([...inherited.values()]),row.storyId,chapter?.storyId);
   d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim(),cast,...refs(),
    design:{kind:chapter?'dialogue':'chapter',story:pin(row),chapter:chapter?pin(chapter):null}}));
   title.focus();
@@ -359,97 +358,53 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  function characterView(panel,row,life){
   const refs=characterRefs(row),otherCount=(row.references?.length??0)-refs.length,limit=16-otherCount;
   const published=new Map(characterDocs.map(x=>[x.storyId,x]));
-  const entries=refs.map(ref=>({...ref,title:published.get(ref.id)?.title??'게시본을 찾을 수 없음',
-   type:ref.kind==='character-plan'?'기획':'개요'}));
-  panel.append(el('p','선택한 캐릭터 설계는 스토리 전체의 생성 참고 자료입니다. 역할과 일대일로 연결하지 않습니다.','meta'));
-  const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{title:'캐릭터 참조',kind:'story-characters'});
+  const byCharacter=new Map();
+  for(const ref of refs){
+   const item=published.get(ref.id),id=item?.character.base?.id??ref.id;
+   const overview=published.get(id);
+   if(!byCharacter.has(id))byCharacter.set(id,{id,title:overview?.title??'게시본을 찾을 수 없음',overview});
+  }
+  const entries=[...byCharacter.values()];
+  const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{kind:'story-characters'});
+  const available=()=>characterDocs.filter(x=>x.character.kind==='overview'&&!refs.some(r=>r.id===x.storyId&&r.kind==='character-overview'));
   const create=submit?()=>{
    const add=btn('+');
-   add.disabled=!characterDocs.length||refs.length>=limit;
-   if(add.disabled)add.title=refs.length>=limit?'전체 스토리 참조는 최대 16개입니다.':'선택할 캐릭터 설계 게시본이 없습니다.';
+   add.disabled=!available().length||refs.length>=limit;
+   if(add.disabled)add.title=refs.length>=limit?'전체 스토리 참조는 최대 16개입니다.':'추가할 캐릭터가 없습니다.';
    add.addEventListener('click',()=>{
     const d=dialog('캐릭터 참조 추가',storyTypes[1]);if(!d)return;
-    d.send.textContent='추가 요청 보내기';
-    const choose=referenceEditor({...d,addOnly:true,limit},refs,row.storyId);
+    d.send.textContent='추가 요청 보내기';d.send.disabled=true;
+    const choose=select([['','캐릭터 선택'],...available().map(x=>[x.storyId,x.title])]);choose.required=true;
+    choose.addEventListener('change',()=>{d.send.disabled=!choose.value;},{signal:life});
+    d.body.append(field('캐릭터',choose));
     d.submitWith(()=>{
-     const {references}=choose();if(!references)return null;
-     return storyCharacterRefsPayload(row,references);
+     const value=available().find(x=>x.storyId===choose.value);
+     return value?storyCharacterRefsPayload(row,[...refs.map(({kind,id})=>({kind,id})),{kind:'character-overview',id:value.storyId}]):null;
     });
+    choose.focus();
    },{signal:life});
    return add;
   }:undefined;
   const roster=mountCatalogRosterLayout({items,tools,signal:life,create,createLabel:'캐릭터 참조 추가',
-   hideUnavailableEdit:true,searchLabel:'캐릭터 참조 검색',searchKey:'ngs:story-characters:'+row.storyId,refresh:load,onChange:drawRefs});
+   hideUnavailableEdit:true,searchLabel:'캐릭터 검색',searchKey:'ngs:story-characters:'+row.storyId,refresh:load,onChange:drawRefs});
   function drawRefs(){
-   const matches=searchCatalogRoster(entries,roster.query,['title','type']);
-   const subset=roster.page(matches,variantPick);
+   const subset=roster.page(searchCatalogRoster(entries,roster.query,['title']),variantPick);
    roster.replace(subset.length?subset.map(ref=>{
-    const entry=roster.row({id:ref.id,title:ref.title,subtitle:ref.type+' · 참조 r'+ref.revision,
-     href:address(row.storyId,'characters','',ref.id),current:ref.id===variantPick});
+    const entry=roster.row({id:ref.id,title:ref.title,href:address(row.storyId,'characters','',ref.id),current:ref.id===variantPick});
     linkTo(entry.link,()=>pick(row.storyId,'characters','',ref.id),life);
     return entry.entry;
    }):[el('li',roster.query.trim()?'검색 결과가 없습니다.':'연결된 캐릭터 설계가 없습니다.','meta')]);
   }
   drawRefs();
   const selected=entries.find(ref=>ref.id===variantPick);
-  if(!selected){viewer.append(el('p','목록에서 캐릭터 참조를 선택해 주세요.','meta'));return;}
-  const found=published.get(selected.id),latest=found&&{...pin(found),kind:selected.kind};
-  viewer.append(el('h4',selected.title),el('p',selected.type+' · 참조 r'+selected.revision+
-   (!found?' · 현재 게시본 없음':!same(selected,latest)?' · 최신 게시본 r'+found.revision:''),'meta'));
-  if(found){
-   const characterId=found.character.base?.id??found.storyId;
-   const url=new URL(navigate({catalogArea:'character-design',item:characterId,
-    characterTab:found.character.kind==='plan'?'plan':undefined,
-    characterPlan:found.character.kind==='plan'?found.storyId:undefined}),doc.baseURI);
-   const source=el('a','캐릭터 설계 열기','prop-control');source.href=url.href;viewer.append(source);
+  if(!selected?.overview){
+   viewer.append(el('p',selected?'캐릭터 개요를 찾을 수 없습니다.':'목록에서 캐릭터를 선택해 주세요.','meta'));return;
   }
-  if(!submit)return;
-  const edit=btn('참조 편집');
-  edit.addEventListener('click',()=>{
-   edit.hidden=true;
-   const form=el('form'),controls=el('div'),notice=el('p',undefined,'meta');
-   notice.setAttribute('role','status');
-   const draft=structuredClone(refs);
-   const save=btn('수정 요청 보내기','submit'),cancel=btn('취소');
-   const refresh=btn('최신 게시본으로 갱신'),up=btn('위로'),down=btn('아래로'),remove=btn('참조 연결 해제');
-   let pending=false,admitted=false,lastBody=null,key;
-   const index=()=>draft.findIndex(x=>x.id===selected.id);
-   function redraw(){
-    const i=index(),row=draft[i];
-    notice.textContent=row?'참조 r'+row.revision+' · 목록 순서 '+(i+1)+'/'+draft.length:'저장하면 이 스토리에서만 참조가 해제됩니다.';
-    const locked=pending||admitted;
-    refresh.disabled=locked||!row||!latest||same(row,latest);
-    up.disabled=locked||i<=0;down.disabled=locked||i<0||i===draft.length-1;remove.disabled=locked||i<0;
-    save.disabled=locked||JSON.stringify(draft)===JSON.stringify(refs);cancel.disabled=pending;
-   }
-   const move=delta=>{const i=index(),to=i+delta;if(i<0||!draft[to])return;
-    [draft[i],draft[to]]=[draft[to],draft[i]];redraw();};
-   up.addEventListener('click',()=>move(-1),{signal:life});down.addEventListener('click',()=>move(1),{signal:life});
-   refresh.addEventListener('click',()=>{const i=index();if(i>=0&&latest){draft[i]=latest;redraw();}},{signal:life});
-   remove.addEventListener('click',()=>{const i=index();if(i>=0){draft.splice(i,1);redraw();}},{signal:life});
-   cancel.addEventListener('click',()=>{form.remove();edit.hidden=false;edit.focus();},{signal:life});
-   form.addEventListener('submit',async event=>{
-    event.preventDefault();if(save.disabled)return;
-    const payload=storyCharacterRefsPayload(row,draft);
-    if(!validStoryRequest(payload,storyTypes[1])){notice.textContent='참조를 확인해 주세요.';return;}
-    const fingerprint=JSON.stringify(payload);
-    if(lastBody!==fingerprint){lastBody=fingerprint;key=browserRequestId();}
-    pending=true;redraw();notice.textContent='요청을 보내고 있습니다.';
-    try{
-     const response=await submit({requestType:storyTypes[1],idempotencyKey:key,payload});
-     const value=await response.json().catch(()=>null);
-     if(life.aborted)return;
-     admitted=isQueuedRequest(response,value);
-     pending=false;redraw();
-     if(admitted){
-      message.textContent='정식 요청을 접수했습니다. 게시가 끝난 뒤 목록을 갱신해 주세요.';
-      notice.textContent='접수됨 · 게시 반영 대기';cancel.disabled=true;
-     }else notice.textContent=response.status===409?'다른 메타 수정이 게시되었습니다. 새로고침 후 다시 시도하세요.':'정식 요청을 접수하지 못했습니다.';
-    }catch{if(!life.aborted){pending=false;redraw();notice.textContent='요청 상태를 확인하지 못했습니다. 같은 내용으로 다시 시도할 수 있습니다.';}}
-   },{signal:life});
-   controls.append(refresh,up,down,remove);form.append(controls,notice,save,cancel);viewer.append(form);redraw();cancel.focus();
-  },{signal:life});
-  viewer.append(edit);
+  const header=el('header',undefined,'npc-detail-heading prop-detail-heading');
+  header.style.justifyContent='flex-end';
+  const url=new URL(navigate({catalogArea:'character-design',item:selected.id}),doc.baseURI);
+  header.append(createCatalogLinkIcon(doc,'캐릭터 설계 열기',url.href));
+  viewer.append(header,conceptMarkdown(characterDocumentMarkdown(selected.overview)));
  }
  function designView(row,life){
   const chapters=variants.filter(x=>x.design.kind==='chapter'&&x.design.story.id===row.storyId);

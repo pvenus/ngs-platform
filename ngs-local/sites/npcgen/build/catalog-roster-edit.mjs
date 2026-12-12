@@ -49,6 +49,11 @@ export function createCatalogRegenerateButton(doc,label,onClick,signal){
  control.addEventListener('click',onClick,{signal});
  return decorateIcon(control,label,icons.refresh);
 }
+export function createCatalogLinkIcon(doc,label,href){
+ const control=el(doc,'a','category-roster-button category-roster-icon');
+ control.href=href;
+ return decorateIcon(control,label,'M13 5h6v6m0-6-9 9m1-7H5v12h12v-6');
+}
 export function appendCategoryRefresh(tools,href,{refresh,signal}={}){
  const control=el(tools.ownerDocument,refresh?'button':'a');
  if(refresh){
