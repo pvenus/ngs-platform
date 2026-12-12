@@ -11,7 +11,7 @@ const exec=promisify(execFile),chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
 test('one-story focus, accurate grouping, formal chapter request and published refresh without leaving the flow',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'flow-chrome-'));t.after(()=>rm(profile,{recursive:true,force:true}));
- const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><section id="view"></section><p id="result">working</p><script type="module">
+ const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><link rel="stylesheet" href="/content-flow-page.css"><section id="view"></section><p id="result">working</p><script type="module">
  import {mountContentFlow} from '/content-flow-ui.mjs';
  import {sha256Hex} from '/browser-sha256.mjs';
  const id=x=>'request.official.'+x.repeat(64),a=id('a'),b=id('b'),c=id('c');

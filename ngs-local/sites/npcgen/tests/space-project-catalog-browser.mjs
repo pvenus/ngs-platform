@@ -540,11 +540,10 @@ test('motion catalog deletion uses canonical pins through common authenticated q
  }
 });
 
-test('project flow and category groups preserve menu order, enabled routes and deep-link selection',async()=>{
+test('four category groups preserve menu order, enabled routes and deep-link selection',async()=>{
  const groups=[
-  ['흐름',[['content-flow','콘텐츠 흐름']]],
   ['제작',[['assembly','조립 플레이'],['maps','맵 제작'],['puzzle-production','퍼즐 제작'],['title','타이틀 제작'],['actors','Actor 제작'],['story-assembly','스토리 조립']]],
-  ['문서',[['concept','마스터 컨셉'],['story','스토리 설계'],['character-design','캐릭터 설계'],['production','퍼즐 설계']]],
+  ['문서',[['concept','마스터 컨셉'],['story','스토리 설계'],['production','퍼즐 설계']]],
   ['오디오',[['bgm','BGM'],['effect','효과음'],['tts','TTS']]],
   ['이미지',[['npcs','NPC 설계'],['motion-presets','모션 프리셋'],['cinematic','시네마틱 영상'],['ui','UI 제작'],['resources','배경 설계'],['background-layers','배경 레이어'],['props','프랍 설계'],['assembly-props','조립 프랍']]],
  ];
@@ -561,7 +560,7 @@ test('project flow and category groups preserve menu order, enabled routes and d
  };
  await show();
  assert.deepEqual(rail.children.map(b=>b.attrs['aria-label']),groups.map(([label])=>label));
- check(...groups[2],'concept');
+ check(...groups[1],'concept');
  const initialCalls=app.calls.length;
  for(const [index,[group,entries]] of groups.entries()){
   rail.children[index].fire('click');
@@ -574,7 +573,7 @@ test('project flow and category groups preserve menu order, enabled routes and d
  }
  for(const [route,entry] of legacyAudio){
   await show(route);
-  check(...groups[3],entry);
+  check(...groups[2],entry);
  }
 });
 

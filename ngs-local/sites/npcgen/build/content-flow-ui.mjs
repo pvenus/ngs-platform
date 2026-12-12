@@ -159,7 +159,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     const stack=el('div','flow-story-card-list');
     for(const n of rows)stack.append(card(n));
     g.append(stack);
-   }else g.append(el('p','flow-card-meta','게시된 '+label+'가 없습니다.'));
+   }else g.append(el('p','flow-card-meta','게시된 '+(kind==='direction'?'연출 이미지가':label+'가')+' 없습니다.'));
   }
   const {g:cast,header:castHeader}=sub('등장인물','cast');
   const roles=story.raw.script?.roles??[];

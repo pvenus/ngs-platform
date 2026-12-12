@@ -455,7 +455,6 @@ async function load(){
 }
 
 const areaGroups=[
- ['flow','흐름',[['content-flow','콘텐츠 흐름',true]]],
  ['making','제작',[
   ['assembly','조립 플레이',true],['maps','맵 제작',true],['puzzle-production','퍼즐 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
  ]],
@@ -472,8 +471,6 @@ const areaGroups=[
 ];
 const areas=areaGroups.flatMap(([, , entries])=>entries);
 const iconPaths={
- flow:'M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4M6 16v-4h12v4',
- 'content-flow':'M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4M6 16v-4h12v4',
  making:'M4 8h16v12H4z M8 8V5h8v3 M4 13h16 M10 13v3h4v-3',
  documents:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6',
  images:'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 5 M15 9h.01',
@@ -525,7 +522,7 @@ async function loadWorkspace(search){
  detail.className='surface catalog-detail';
  detail.removeAttribute('aria-busy');
  let conceptActions=null,motionSubmit,motionDelete;
- const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','character-design','story-assembly','content-flow','props','cinematic','ui','title'].includes(area)||projectId==='binari');
+ const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','character-design','story-assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
@@ -533,9 +530,7 @@ async function loadWorkspace(search){
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
  workspace.classList.toggle('map-workspace-surface',tab==='maps');
- workspace.classList.toggle('content-flow-workspace',tab==='content-flow');
  const itemsPane=items.closest('aside');
- if(itemsPane)itemsPane.hidden=tab==='content-flow';
  if(tab==='maps'){itemsPane?.removeAttribute('aria-labelledby');itemsPane?.setAttribute('aria-label','맵 목록');}
  else{itemsPane?.removeAttribute('aria-label');itemsPane?.setAttribute('aria-labelledby','items-title');}
  workspace.classList.toggle('npc-folder-workspace',['props','resources','background-layers','assembly-props','maps','production'].includes(tab));
@@ -918,12 +913,6 @@ async function loadWorkspace(search){
    if(!signal.aborted)note('');
    return;
   }
-  if(tab==='content-flow'){
-   const {mountContentFlow}=await import('./content-flow-ui.mjs');
-   if(!signal.aborted)await mountContentFlow({detail,projectId,request,submit,signal,item,session,hosted,navigate:next});
-   if(!signal.aborted)note('');
-   return;
-  }
   if(tab==='character-design'){
    const {mountCharacterDesign}=await import('./character-design-ui.mjs');
    if(!signal.aborted)await mountCharacterDesign({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,
@@ -940,7 +929,7 @@ async function loadWorkspace(search){
   if(tab==='actors'){
    const {mountActorWorkspace}=await import('./actor-workspace-ui.mjs');
    const deleteActor=session.actorDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,actorFolderDeletePayload(row)):undefined;
-   if(!signal.aborted)await mountActorWorkspace({items,detail,tools:listToolbar,projectId,request,submit:session.actorEnabled===true?submit:undefined,deleteActor,signal,item});
+   if(!signal.aborted)await mountActorWorkspace({items,detail,tools:listToolbar,projectId,request,submit:session.actorEnabled===true?submit:undefined,deleteActor,signal});
    if(!signal.aborted)note('');
    return;
   }

@@ -11,7 +11,7 @@ import {createLocalProjectPageServer} from '../build/local-project-page-server.m
 test('public graph stays current and excludes private runtime modules',()=>{
  const script=fileURLToPath(new URL('../build/generate-browser-assets.mjs',import.meta.url));
  execFileSync(process.execPath,['--disable-warning=ExperimentalWarning','--experimental-vm-modules',script,'--check']);
- for(const expected of ['/prop-apng-frames.mjs','/assembly-scene-graph.css','/npc-i2v-ui.mjs'])
+ for(const expected of ['/prop-apng-frames.mjs','/assembly-scene-graph.css','/npc-i2v-ui.mjs','/content-flow-page.html','/content-flow-page.mjs','/content-flow-page.css'])
   assert.ok(browserAssets.some(([path])=>path===expected),expected);
  for(const forbidden of ['/local-project-page-server.mjs','/rs-mcp.mjs','/pds-mcp-file-sync.mjs','/generate-browser-assets.mjs'])
   assert.ok(!browserAssets.some(([path])=>path===forbidden),forbidden);
@@ -32,6 +32,11 @@ test('Local serves every shared code/style route with its exact on-disk bytes',a
   assert.equal(result.headers.get('content-type'),type,route);
   assert.deepEqual(Buffer.from(await result.arrayBuffer()),readFileSync(new URL('../build/'+file,import.meta.url)),route);
  }
+ const main=await (await fetch(url+'/?projectId=binari')).text();
+ const flow=await (await fetch(url+'/content-flow-page.html?projectId=binari')).text();
+ assert.doesNotMatch(main,/content-flow-view/);
+ assert.match(flow,/id="content-flow-view"/);
+ assert.doesNotMatch(flow,/project-category-groups|workspace-items/);
  const bad=await fetch(url+'/rs-mcp.mjs');
  assert.equal(bad.status,404);
 });
