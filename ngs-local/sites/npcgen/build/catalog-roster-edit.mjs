@@ -138,7 +138,7 @@ export function mountCategoryRosterToolbar(tools){
 }
 
 /** Standard catalog heading, accessible detail tabs and their content panel. */
-export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,label,signal,headingAction}){
+export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,label,signal,headingAction,referenceKeys,scrollByRow}){
  const doc=owner.ownerDocument,header=el(doc,'header','npc-detail-heading prop-detail-heading');
  if(title)header.append(el(doc,'h3',null,title));
  else if(headingAction)header.style.justifyContent='flex-end';
@@ -148,18 +148,48 @@ export function mountCatalogDetailTabs(owner,{title,pages,active,href,idPrefix,l
  const tabs=el(doc,'nav','npc-detail-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',label);
  const content=el(doc,'section','npc-tab-panel prop-tab-panel');content.id=idPrefix+'-tab-panel';content.tabIndex=0;
  content.setAttribute('role','tabpanel');content.setAttribute('aria-labelledby',idPrefix+'-tab-'+active);
+ const groups=referenceKeys?[
+  ['main',pages.flatMap(([key],index)=>referenceKeys.includes(key)?[]:[index])],
+  ['references',pages.flatMap(([key],index)=>referenceKeys.includes(key)?[index]:[])]
+ ]:null;
  const links=pages.map(([key,title],index)=>{
   const link=el(doc,'a',null,title);link.href=href(key);link.id=idPrefix+'-tab-'+key;link.setAttribute('role','tab');
   link.setAttribute('aria-controls',content.id);link.setAttribute('aria-selected',String(key===active));link.tabIndex=key===active?0:-1;
   link.addEventListener('keydown',event=>{
-   const last=pages.length-1;
-   const target=event.key==='Home'?0:event.key==='End'?last:event.key==='ArrowLeft'?(index+last)%pages.length:
-     event.key==='ArrowRight'?(index+1)%pages.length:null;
+   const group=groups?.findIndex(([,indices])=>indices.includes(index));
+   const indices=groups?.[group]?.[1]??pages.map((_,i)=>i);
+   const place=indices.indexOf(index), last=indices.length-1;
+   const other=groups?.[event.key==='ArrowUp'?group-1:group+1]?.[1];
+   const target=event.key==='Home'?indices[0]:event.key==='End'?indices[last]:
+    event.key==='ArrowLeft'?indices[(place+last)%indices.length]:
+    event.key==='ArrowRight'?indices[(place+1)%indices.length]:
+    event.key==='ArrowUp'||event.key==='ArrowDown'?other?.[Math.min(place,other.length-1)]??null:null;
    if(target!==null){event.preventDefault();links[target].click();}
   },{signal});
   return link;
  });
- tabs.append(...links);owner.replaceChildren(...(header.childElementCount?[header]:[]),tabs,content);
+ const rails=new Map();
+ if(groups){
+  tabs.classList.add('catalog-detail-tab-rows');
+  for(const [key,indices] of groups){
+   if(!indices.length)continue;
+   const rail=el(doc,'div','catalog-detail-tab-row');rail.dataset.catalogTabRow=key;
+   rail.setAttribute('role','presentation');rail.append(...indices.map(i=>links[i]));tabs.append(rail);rails.set(key,rail);
+   const remember=()=>scrollByRow?.set(key,rail.scrollLeft);
+   rail.addEventListener('scroll',remember,{signal});
+   rail.addEventListener('click',remember,{capture:true,signal});
+  }
+ }else tabs.append(...links);
+ owner.replaceChildren(...(header.childElementCount?[header]:[]),tabs,content);
+ for(const [key,rail] of rails){
+  rail.scrollLeft=scrollByRow?.get(key)??0;
+  const selected=rail.querySelector('[aria-selected=true]');
+  if(selected){
+   const itemBox=selected.getBoundingClientRect(),box=rail.getBoundingClientRect();
+   if(itemBox.left<box.left)rail.scrollLeft+=itemBox.left-box.left;
+   if(itemBox.right>box.right)rail.scrollLeft+=itemBox.right-box.right;
+  }
+ }
  return content;
 }
 

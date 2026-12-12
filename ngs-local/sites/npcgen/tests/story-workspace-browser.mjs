@@ -66,7 +66,12 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
  try {
   await mount(false);
   const detail=get('detail');
-  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/등장인물/챕터/대사/연출/프랍/배경','detail tabs missing');
+  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/챕터/대사/연출/등장인물/프랍/배경','detail tabs missing');
+  const rowLabels=key=>[...detail.querySelectorAll('[data-catalog-tab-row="'+key+'"] [role=tab]')].map(a=>a.textContent).join('/');
+  check(rowLabels('main')==='스토리/챕터/대사/연출'&&rowLabels('references')==='등장인물/프랍/배경','story tabs are not split into content and reference rows');
+  const rowKey=(key)=>detail.querySelector('[role=tab][aria-selected=true]').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  rowKey('ArrowDown');check(document.activeElement.textContent==='등장인물','arrow down must reach corresponding reference tab');
+  rowKey('ArrowUp');check(document.activeElement.textContent==='스토리','arrow up must restore the content row');
   check(!get('items').textContent.includes(chapter.title),'chapter leaked into main story roster');
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
   set(dialog().querySelector('input'),'후속 이야기');set(dialog().querySelector('textarea'),'선행 이야기의 마지막 다음부터');
@@ -214,7 +219,7 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   row.references=[continuityPin,third];row.revision=2;row.officialRequestId='request.official.'+'1'.repeat(64);
   await mount(false,{storyTab:'characters',item:id});
   check(!detail.querySelector('[data-catalog-media="story-characters"] ul').textContent.includes('명선'),'published unlink not reflected on refresh');
-  fixtureRows=[propStory,another];detail.style.width='315px';
+  fixtureRows=[propStory,another];detail.style.width='175px';
   await mount(false,{storyTab:'props',item:id});
   check(await wait(()=>detail.querySelector('[data-catalog-media="story-props"]')),'props detail route missing');
   const emptyEdit=detail.querySelector('[aria-label="목록 편집"]');
@@ -223,8 +228,9 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   const emptyUnlink=[...detail.querySelectorAll('button')].find(x=>x.textContent==='선택 연결 해제');
   check(emptyUnlink&&!emptyUnlink.hidden&&emptyUnlink.disabled,'empty edit should disable unlink without hiding its control');
   emptyEdit.click();
-  const tabList=detail.querySelector('[role=tablist]');
-  check(tabList.scrollWidth>tabList.clientWidth&&tabList.scrollLeft>0&&getComputedStyle(tabList.lastElementChild).flexShrink==='0','tabs must overflow horizontally and reveal current tab without squeezing');
+  const tabList=detail.querySelector('[data-catalog-tab-row="references"]');
+  const mainTabList=detail.querySelector('[data-catalog-tab-row="main"]');
+  check([tabList,mainTabList].every(row=>row.scrollWidth>row.clientWidth&&getComputedStyle(row.lastElementChild).flexShrink==='0')&&tabList.scrollLeft>0,'each row must scroll independently without squeezing tabs');
   detail.querySelector('[aria-label="프랍 설계 참조 추가"]').click();
   check(await wait(()=>dialog()?.querySelectorAll('fieldset input').length===3),'prop picker missing options');
   addChoice('태항아리').click();addChoice('방울 무구').click();

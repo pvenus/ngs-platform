@@ -33,9 +33,10 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  const q=(path,other={})=>path+'?'+new URLSearchParams({projectId,...other});
  const content=el('section'),message=el('p',undefined,'meta');message.setAttribute('role','status');
  detail.replaceChildren(content,message);
- const pages=[['story','스토리'],['characters','등장인물'],['chapter','챕터'],['dialogue','대사'],['direction','연출'],['props','프랍'],['backgrounds','배경']];
+ const pages=[['story','스토리'],['chapter','챕터'],['dialogue','대사'],['direction','연출'],['characters','등장인물'],['props','프랍'],['backgrounds','배경']];
+ const referenceKeys=['characters','props','backgrounds'];
  let page=pages.some(([key])=>key===storyTab)?storyTab:'story',chapterPick=storyChapter??'',variantPick=storyVariant??'';
- let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife,tabScroll=0,catalogs=new Map();
+ let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife,tabScroll=new Map(),catalogs=new Map();
  const pin=r=>({id:r.storyId,revision:r.revision,officialRequestId:r.officialRequestId});
  const characterRefs=row=>(row?.references??[]).filter(r=>r.kind.startsWith('character-'));
  const requestPins=(refs=[])=>refs.flatMap(ref=>{
@@ -517,15 +518,11 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const chapters=variants.filter(x=>x.design.kind==='chapter'&&x.design.story.id===row.storyId);
   const chapter=chapters.find(x=>x.storyId===chapterPick)??null;
   const headingAction=submit&&page==='story'?createCatalogRegenerateButton(doc,'스토리 재생성',()=>revise(row),life):null;
-  const panel=mountCatalogDetailTabs(content,{pages,active:page,
+  const panel=mountCatalogDetailTabs(content,{pages,active:page,referenceKeys,scrollByRow:tabScroll,
     href:key=>address(row.storyId,key,['story','props','backgrounds'].includes(key)?'':chapterPick),idPrefix:'story-design',label:'스토리 설계 상세',signal:life});
-  const tablist=content.querySelector('[role=tablist]');tablist.classList.add('story-detail-tabs');
-  tablist.scrollLeft=tabScroll;
-  tablist.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest',container:'nearest'});
-  tablist.addEventListener('scroll',()=>{tabScroll=tablist.scrollLeft;},{signal:life});
-  for(const link of tablist.querySelectorAll('[role=tab]')){
-   const key=pages.find(([id])=>link.id.endsWith('-'+id))?.[0];
-   if(key)linkTo(link,()=>{tabScroll=tablist.scrollLeft;pick(row.storyId,key,['story','props','backgrounds'].includes(key)?'':chapterPick);content.querySelector('[aria-selected=true]')?.focus({preventScroll:true});},life);
+  for(const link of content.querySelectorAll('[role=tab]')){
+   const key=link.id.slice('story-design-tab-'.length);
+   linkTo(link,()=>{pick(row.storyId,key,['story','props','backgrounds'].includes(key)?'':chapterPick);content.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});},life);
   }
   if(page==='story'){
    appendCatalogDetailAction(panel,headingAction);

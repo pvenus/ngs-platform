@@ -37,6 +37,8 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  try{
   await mountCharacterDesign(args());
   check([...get('detail').querySelectorAll('[role=tab]')].map(x=>x.textContent).join('/')==='개요/기획/이미지','tabs');
+  const rowLabels=key=>[...get('detail').querySelectorAll('[data-catalog-tab-row="'+key+'"] [role=tab]')].map(a=>a.textContent).join('/');
+  check(rowLabels('main')==='개요/기획'&&rowLabels('references')==='이미지','character image must be in the second row');
   check(get('detail').querySelector('.concept-markdown').textContent.includes('단단하고 따스하다.')&&!get('detail').querySelector('details'),'markdown view must render directly');
   check(!get('detail').querySelector('.npc-detail-heading h3')&&get('items').textContent.includes('명선'),'duplicate character heading still visible or title lost from list');
   const overviewPanel=get('detail').querySelector('[role=tabpanel]');

@@ -21,7 +21,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
  const option=(id,text)=>Object.assign(el('option',text),{value:id});
  const label=(text,input)=>{const wrap=el('label',text,'prop-form-field');wrap.append(input);return wrap;};
  let rows=[],plans=[],current=item,tab=['plan','image'].includes(characterTab)?characterTab:'overview',plan=(characterTab==='image'?characterImage:characterPlan)??'',lifetime,modal,err=false;
- const surface=el('section'),status=el('p',undefined,'meta');
+ const surface=el('section'),status=el('p',undefined,'meta'),tabScroll=new Map();
  status.setAttribute('role','status');detail.replaceChildren(surface,status);
  const action=(label,onClick)=>{const b=button(label);b.addEventListener('click',onClick);return b;};
  const roster=mountCatalogRosterLayout({items,tools,signal,searchLabel:'캐릭터 검색',searchKey:'ngs:characters:'+projectId,
@@ -64,8 +64,8 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   draw();const row=rows.find(x=>x.storyId===current);
   if(!row){surface.replaceChildren(el('h3','캐릭터 설계'),el('p','스토리에 사용할 인물의 개요와 세부 기획을 작성합니다. NPC 리소스는 생성하지 않습니다.','meta'));return;}
   const headingAction=submit&&tab==='overview'?createCatalogRegenerateButton(doc,'개요 재생성',()=>open('regenerate',row),life):null;
-  const panel=mountCatalogDetailTabs(surface,{pages,active:tab,href:k=>url(row.storyId,k),idPrefix:'character-design',label:'캐릭터 설계 상세',signal:life});
-  for(const a of surface.querySelectorAll('[role=tab]'))follow(a,()=>select(row.storyId,a.id.split('-').at(-1)));
+  const panel=mountCatalogDetailTabs(surface,{pages,active:tab,referenceKeys:['image'],scrollByRow:tabScroll,href:k=>url(row.storyId,k),idPrefix:'character-design',label:'캐릭터 설계 상세',signal:life});
+  for(const a of surface.querySelectorAll('[role=tab]'))follow(a,()=>{select(row.storyId,a.id.split('-').at(-1));surface.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});});
   if(tab==='image'){showImage(row,panel,life);return;}
   if(tab==='overview'){
    appendCatalogDetailAction(panel,headingAction);
