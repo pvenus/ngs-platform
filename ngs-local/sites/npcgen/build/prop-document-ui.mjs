@@ -31,7 +31,7 @@ export function propDocumentPayload({projectId,action,title,intent,source=null,i
   ...(action==='link-images'?{imagePropIds}:{})};
  return validStoryRequest(body,storyTypes[5])?body:null;
 }
-export async function mountPropDocuments({items,tools,detail,projectId,request,submit,signal,item,navigate,propDocumentTab,propDocumentImage}){
+export async function mountPropDocuments({items,tools,detail,projectId,request,submit,signal,item,navigate,propDocumentTab,propDocumentImage,deleteItem}){
  const doc=detail.ownerDocument,history=doc.defaultView?.history;
  const n=(tag,text,css)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=text;if(css)node.className=css;return node;};
  const button=(text,fn)=>{const b=n('button',text,'prop-control');b.type='button';if(fn)b.addEventListener('click',fn);return b;};
@@ -55,12 +55,14 @@ export async function mountPropDocuments({items,tools,detail,projectId,request,s
   history?.replaceState(history.state,'',url(id,tab,activeImage));show();
  }
  const roster=mountCatalogRosterLayout({items,tools,signal,searchLabel:'프랍 검색',searchKey:'ngs:prop-documents:'+projectId,
-  create:submit?()=>button('+',()=>open('generate')):undefined,createLabel:'프랍 문서 추가',onChange:draw,refresh:load});
+  create:submit?()=>button('+',()=>open('generate')):undefined,createLabel:'프랍 문서 추가',onChange:draw,refresh:load,deleteItem,confirmDelete:true,
+  deleteMessage:'선택한 프랍 문서만 삭제 요청합니다. 연결된 프랍 이미지는 삭제하지 않습니다.'});
  function draw(){
   const found=searchCatalogRoster(rows.map(row=>({...row,id:row.storyId})),roster.query,['title','intent']);
   const page=roster.page(found,current);
   roster.replace(page.length?page.map(row=>{
-   const pair=roster.row({id:row.id,title:row.title,subtitle:'개요 r'+row.revision,href:url(row.id),current:row.id===current});
+   const pair=roster.row({id:row.id,title:row.title,subtitle:'개요 r'+row.revision,href:url(row.id),current:row.id===current,
+    expected:{revision:row.revision,officialRequestId:row.officialRequestId}});
    follow(pair.link,()=>select(row.id));return pair.entry;
   }):[n('li',failed?'프랍 문서 목록을 읽지 못했습니다.':roster.query.trim()?'검색 결과가 없습니다.':'게시된 프랍 문서가 없습니다.','meta')]);
  }

@@ -1,4 +1,4 @@
-import {storyFolderDeletePayload,characterPlanFolderDeletePayload} from './prop-folder-delete-contract.mjs';
+import {storyFolderDeletePayload,characterPlanFolderDeletePayload,propDocumentFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {searchCatalogRoster,mountCatalogRosterLayout,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
@@ -908,7 +908,8 @@ async function loadWorkspace(search){
   if(tab==='prop-documents'){
    const {mountPropDocuments}=await import('./prop-document-ui.mjs');
    if(!signal.aborted)await mountPropDocuments({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,
-    propDocumentTab:search.get('propDocumentTab'),propDocumentImage:search.get('propDocumentImage')});
+    propDocumentTab:search.get('propDocumentTab'),propDocumentImage:search.get('propDocumentImage'),
+    deleteItem:submit&&session.propDocumentDeleteEnabled===true?row=>submitFolderDelete(submit,propDocumentFolderDeletePayload(row)):undefined});
    if(!signal.aborted)note('');
    return;
   }

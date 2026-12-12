@@ -8,6 +8,7 @@ import {parsePropPointer,parsePropPackage,propManifestPath,propPointerPath,propA
 const fail=(code,status)=>Object.assign(Error(code),{status});
 const invalid=()=>fail('PROP_WORKSPACE_INPUT_INVALID',400);
 const missing=()=>fail('PROP_WORKSPACE_NOT_FOUND',404);
+const unconfirmedPointer=Symbol('unconfirmedPointer');
 const unavailable=()=>fail('PROP_WORKSPACE_REPLICA_UNAVAILABLE',503);
 const projectId='binari',png=[137,80,78,71,13,10,26,10];
 const relative=path=>path.slice('canonical-files/binari/'.length);
@@ -26,7 +27,8 @@ async function pointer(project,propId,publishedSha){
  let value;
  if(publishedSha!==undefined){
   const bytes=await project.readBytes(path,8192);
-  if(!(bytes instanceof Uint8Array)||bytes.length>8192||await hashReplicaBytes(bytes)!==publishedSha)throw unavailable();
+  if(bytes instanceof Uint8Array&&bytes.length>8192)throw unavailable();
+  if(!(bytes instanceof Uint8Array)||await hashReplicaBytes(bytes)!==publishedSha)return unconfirmedPointer;
   try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw unavailable();}
  }else{
   value=await readReplicaObject(project,path,8192);
@@ -133,13 +135,16 @@ export async function propWorkspaceRead({query,openProject,authorize}){
   const catalog=await propCatalog(project);
   const ids=catalog?[...catalog.itemIds].sort():(await workspaceItemIds(project,'props',true)).filter(propSlug);
   if(new Set(ids).size!==ids.length)throw unavailable();
-  const props=[];
+  const props=[],pendingPropIds=[];
   for(let i=0;i<ids.length;i+=8){
-   for(const p of await Promise.all(ids.slice(i,i+8).map(id=>pointer(project,id,catalog?.entries[id].sha256)))){
-    if(p)props.push({propId:p.propId,title:p.title,revision:p.revision,sha256:p.sha256,...(p.sourceProp?{sourceProp:p.sourceProp}:{})});
+   const batch=ids.slice(i,i+8);
+   const pointers=await Promise.all(batch.map(id=>pointer(project,id,catalog?.entries[id].sha256)));
+   for(const [index,p] of pointers.entries()){
+    if(p===unconfirmedPointer)pendingPropIds.push(batch[index]);
+    else if(p)props.push({propId:p.propId,title:p.title,revision:p.revision,sha256:p.sha256,...(p.sourceProp?{sourceProp:p.sourceProp}:{})});
    }
   }
-  return {json:{props}};
+  return {json:{props,...(pendingPropIds.length?{pendingPropIds}:{})}};
  }
  let pinned;
  if(exactPin){

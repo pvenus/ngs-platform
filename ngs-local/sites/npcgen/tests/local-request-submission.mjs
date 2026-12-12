@@ -62,3 +62,47 @@ test('generic POST queues exactly one request behind local auth; no direct RS or
  assert.equal(existsSync(join(scratch,'provisional-requests')),false);
  assert.equal(existsSync(join(scratch,'official-requests.sqlite')),false);
 });
+
+test('prop document POST uses document readiness, not image prop actions',async t=>{
+ const scratch=mkdtempSync(join(realpathSync(tmpdir()),'ngs-prop-document-'));
+ const queue=openLocalRequestQueue(join(scratch,'queue.sqlite'));
+ t.after(()=>{queue.close();rmSync(scratch,{recursive:true,force:true});});
+ const root=join(scratch,'catalog');mkdirSync(join(root,'binari'),{recursive:true,mode:0o700});
+ let deleteReady=false;
+ const origin=await listen(t,createLocalProjectPageServer({
+  root,requestQueue:queue,releaseCapabilities:{storyEnabled:true},readPropDocumentDeleteReady:()=>deleteReady
+ }));
+ const response=await fetch(origin+'/__npcgen_session'),session=await response.json();
+ const headers={cookie:response.headers.get('set-cookie').split(';')[0],origin,'content-type':'application/json',
+  'x-npcgen-csrf':session.csrfToken,'x-npcgen-frontend-context':session.contextId};
+ const draft={requestType:'prop.document',idempotencyKey:'qa-prop-document',payload:{
+  schemaVersion:'ngs.prop-document',projectId:'binari',action:'generate',source:null,
+  title:'합성 테스트 프랍 개요',intent:'이미지를 생성하지 않는 별도 문서 테스트.'
+ }};
+ const post=(input,auth=headers)=>fetch(origin+'/api/requests',{method:'POST',headers:auth,body:JSON.stringify(input)});
+ assert.equal((await post(draft,{...headers,'x-npcgen-csrf':'incorrect'})).status,403);
+ const created=await post(draft),body=await created.json();
+ assert.equal(created.status,202,JSON.stringify(body));
+ assert.equal(body.status,'queued');
+ assert.deepEqual(await (await post(draft)).json(),body);
+ assert.equal(queue.list().requests.length,1);
+ assert.equal(queue.list().requests[0].requestType,draft.requestType);
+ assert.deepEqual(queue.list().requests[0].payload,draft.payload);
+ const unknown=await post({...draft,idempotencyKey:'unregistered',requestType:'prop.unknown'});
+ assert.ok(unknown.status>=400);
+ assert.equal(queue.list().requests.length,1);
+ const docId='request.official.'+'a'.repeat(64);
+ const deletion={requestType:'file.delete',idempotencyKey:'qa-prop-document-delete',payload:{
+  schemaVersion:'ngs.file-delete.v1',projectId:'binari',target:{
+   root:'canonical-files/binari/prop-documents',path:docId,kind:'directory'
+  },expected:{revision:2,officialRequestId:docId}
+ }};
+ const blocked=await post(deletion);
+ assert.equal(blocked.status,404);assert.deepEqual(await blocked.json(),{error:'PROP_DOCUMENT_DELETE_UNAVAILABLE'});
+ deleteReady=true;
+ assert.equal((await post({...deletion,payload:{...deletion.payload,target:{...deletion.payload.target,path:'../stories'}}})).status,400);
+ assert.equal((await post(deletion)).status,202);
+ assert.equal(queue.list().requests.length,2);
+ assert.deepEqual(queue.list().requests.at(-1).payload,deletion.payload);
+
+});

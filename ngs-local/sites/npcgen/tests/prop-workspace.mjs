@@ -563,7 +563,11 @@ test('indexed prop roster verifies exact pointer bytes without reading orphan fo
  const pinned=await read({projectId:'binari',propId,revision:'1',sha256:source.sha256});
  assert.deepEqual(pinned.json.prop.source,source);
  files.set(pointerKey,Buffer.concat([raw,Buffer.from(' ')]));
- await assert.rejects(read('projectId=binari'),{status:503});
+ assert.deepEqual((await read('projectId=binari')).json,{props:[],pendingPropIds:[propId]});
+ files.delete(pointerKey);
+ assert.deepEqual((await read('projectId=binari')).json,{props:[],pendingPropIds:[propId]});
+ files.set(pointerKey,raw);
+ assert.equal((await read('projectId=binari')).json.props.length,1);
  files.set(key,Buffer.from(JSON.stringify({schemaVersion:'ngs.prop-folder-catalog.v1',itemIds:['../orphan'],entries:{'../orphan':{sha256:digest(raw)}}})));
  await assert.rejects(read('projectId=binari'),{status:503});
 });

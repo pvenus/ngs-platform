@@ -203,6 +203,15 @@ export function storyFolderDeletePayload({storyId,revision,officialRequestId}){
  return payload;
 }
 
+export const propDocumentDeleteRoot='canonical-files/binari/prop-documents';
+export function validPropDocumentFolderDelete(p){
+ return p?.target?.root===propDocumentDeleteRoot&&validStoryFolderDelete({...p,target:{...p.target,root:storyDeleteRoot}});
+}
+export function propDocumentFolderDeletePayload({id,expected}){
+ const payload={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root:propDocumentDeleteRoot,path:id,kind:'directory'},expected};
+ if(!validPropDocumentFolderDelete(payload))throw Error('NGS_PROP_DOCUMENT_DELETE_PAYLOAD_INVALID');
+ return payload;
+}
 export const characterPlanDeleteRoot='canonical-files/binari/character-plans';
 export function validCharacterPlanFolderDelete(p){
  const t=p?.target,e=p?.expected;
@@ -246,6 +255,7 @@ const deleteFamilies=new Map([
  [effectDeleteRoot,{action:'effectFolderDeleteEnabled',valid:validEffectFolderDelete,unavailable:'EFFECT_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_EFFECT_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [uiDeleteRoot,{action:'uiFolderDeleteEnabled',valid:validUiFolderDelete,unavailable:'UI_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [titleDeleteRoot,{action:'titleFolderDeleteEnabled',valid:validTitleFolderDelete,unavailable:'TITLE_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID'}],
+ [propDocumentDeleteRoot,{action:'propDocumentDeleteEnabled',valid:validPropDocumentFolderDelete,unavailable:'PROP_DOCUMENT_DELETE_UNAVAILABLE',invalid:'NGS_PROP_DOCUMENT_DELETE_PAYLOAD_INVALID'}],
  [characterPlanDeleteRoot,{action:'characterPlanDeleteEnabled',valid:validCharacterPlanFolderDelete,unavailable:'CHARACTER_PLAN_DELETE_UNAVAILABLE',invalid:'NGS_CHARACTER_PLAN_DELETE_PAYLOAD_INVALID'}],
  [storyDeleteRoot,{action:'storyDeleteEnabled',valid:validStoryFolderDelete,unavailable:'STORY_DELETE_UNAVAILABLE',invalid:'NGS_STORY_DELETE_PAYLOAD_INVALID'}],
  [actorDeleteRoot,{action:'actorDeleteEnabled',valid:validActorFolderDelete,unavailable:'ACTOR_DELETE_UNAVAILABLE',invalid:'NGS_ACTOR_DELETE_PAYLOAD_INVALID'}],

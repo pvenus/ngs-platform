@@ -75,6 +75,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  const sectionUrl=(id,key=tab,clip)=>navigate({item:id,propTab:key==='basic'?'':key,propAnimation:key==='animation'&&clip?clip:''});
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
  const rowLinks=new Map(),variantSelections=new Map();
+ let pendingPropIds=new Set(),syncTimer;
  let saved,detailAbort,openRequest,pending,selectedItem=item,selectedAnimation=propAnimation;
  try{
   saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey))??{};
@@ -83,10 +84,22 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  items.parentElement.classList.add('npc-roster-list','prop-roster');
  detail.classList.add('npc-detail','prop-detail');
  const pageStatus=node('p',null,'meta prop-request-status');pageStatus.setAttribute('role','status');
+ const syncStatus=node('p',null,'meta prop-sync-status');syncStatus.setAttribute('role','status');
  async function readRows(){
   const data=await request(api({}));
   if(!Array.isArray(data?.props))throw Error('PROP_WORKSPACE_INVALID');
+  pendingPropIds=new Set(Array.isArray(data.pendingPropIds)?data.pendingPropIds.filter(propSlug):[]);
+  syncStatus.textContent=pendingPropIds.size?'프랍 '+pendingPropIds.size+'건의 로컬 사본을 확인 중입니다. 확인된 항목은 먼저 볼 수 있어요.':'';
   return data.props;
+ }
+ function watchSync(){
+  clearTimeout(syncTimer);
+  if(!pendingPropIds.size||routeSignal.aborted)return;
+  syncTimer=setTimeout(async()=>{
+   if(routeSignal.aborted)return;
+   if(document.querySelector?.('dialog[open]')){watchSync();return;}
+   await refresh();
+  },3000);
  }
  let rows=await readRows();
  if(routeSignal.aborted)return;
@@ -126,7 +139,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    },{signal:routeSignal});
    rowLinks.set(row.propId,pair);return pair.entry;
   });
-  layout.replace(entries.length?entries:[node('li',words.length?'검색 결과가 없습니다.':'게시된 프랍이 없습니다.','meta')]);
+  layout.replace(entries.length?entries:[node('li',words.length?'검색 결과가 없습니다.':pendingPropIds.size?'게시된 프랍의 로컬 사본을 확인 중입니다.':'게시된 프랍이 없습니다.','meta')]);
   const anchor=rowLinks.get(restore?.anchor)?.entry;
   items.scrollTop=Math.max(0,anchor&&typeof items.getBoundingClientRect==='function'?
    rowTop(anchor)+(Number(restore.offset)||0):Number(restore?.top)||0);
@@ -139,7 +152,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     if(routeSignal.aborted)return;
     const scroll=state();rows=next;renderRows(scroll);await renderDetail();remember();
    }catch{if(!routeSignal.aborted)pageStatus.textContent='현재 프랍 목록을 갱신하지 못했어요.';}
-   finally{pending=null;}
+   finally{pending=null;watchSync();}
   })();
   return pending;
  }
@@ -152,9 +165,9 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   if(tabKey(query.get('propTab'))!==tab)return;
   selectedItem=query.get('item');selectedAnimation=query.get('propAnimation');syncSelection();void renderDetail().catch(showError);
  },{signal:routeSignal});
- routeSignal.addEventListener('abort',()=>{detailAbort?.abort();remember();},{once:true});
+ routeSignal.addEventListener('abort',()=>{clearTimeout(syncTimer);detailAbort?.abort();remember();},{once:true});
  renderRows(saved);
- await renderDetail();
+ await renderDetail();watchSync();
  async function renderDetail(){
   detailAbort?.abort();
   const signal=(detailAbort=new AbortController()).signal;
@@ -166,7 +179,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    const header=node('header',null,'npc-detail-heading');
    header.append(node('h3','프랍 설계'));
    const body=node('section',null,'npc-tab-panel');
-   body.append(node('p',item?'선택한 프랍 폴더가 없습니다.':'왼쪽 목록에서 프랍을 선택하세요.','meta'),pageStatus);
+   body.append(node('p',pendingPropIds.has(item)?'선택한 프랍의 로컬 사본을 확인 중입니다.':item?'선택한 프랍 폴더가 없습니다.':'왼쪽 목록에서 프랍을 선택하세요.','meta'),syncStatus,pageStatus);
    detail.replaceChildren(header,body);return;
   }
   let prop;
@@ -192,7 +205,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  panel.id='prop-tab-panel';panel.tabIndex=0;
  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','prop-tab-'+tab);
  detail.replaceChildren(tabs,panel);
- panel.append(pageStatus);
+ panel.append(syncStatus,pageStatus);
  if(tab==='basic'){
   showBasic(panel,prop,false);
   const variations=node('a','변형 이미지 목록','prop-control');

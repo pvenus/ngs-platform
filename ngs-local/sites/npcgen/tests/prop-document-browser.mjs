@@ -16,8 +16,9 @@ test('Prop document Markdown, multi-image design links, and Story document links
  <script type="module">
  import {mountPropDocuments} from '/prop-document-ui.mjs';
  import {mountStoryWorkspace} from '/story-workspace-ui.mjs';
+ import {propDocumentFolderDeletePayload} from '/prop-folder-delete-contract.mjs';
  const id=x=>'request.official.'+x.repeat(64),docId=id('a'),storyId=id('b'),otherId=id('c');
- const get=x=>document.getElementById(x),detail=get('detail'),sent=[],dialog=()=>document.querySelector('dialog[open]');
+ const get=x=>document.getElementById(x),detail=get('detail'),sent=[],deleted=[],dialog=()=>document.querySelector('dialog[open]');
  const base=(storyId,title,markdown)=>({schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId,title,
   officialRequestId:storyId,revision:1,intent:'문서 의도',markdown});
  const doc={...base(docId,'태항아리 문서','# 태항아리 개요'),propDocument:{imagePropIds:[]}};
@@ -35,6 +36,7 @@ test('Prop document Markdown, multi-image design links, and Story document links
    }
    return u.searchParams.get('view')==='prop-documents'?{rows}:{stories:[story],variants:[]};
   },
+  deleteItem:async row=>{deleted.push(propDocumentFolderDeletePayload(row));return {accepted:true};},
   submit:async cmd=>{sent.push(cmd);return Response.json({status:'queued',queueId:'ngs.local.00000000-0000-4000-8000-000000000000'},{status:202});}});
  const check=(value,label)=>{if(!value)throw Error(label);};
  const will=async f=>{for(let i=0;i<50&&!f();i++)await new Promise(r=>setTimeout(r,16));return f();};
@@ -42,6 +44,14 @@ test('Prop document Markdown, multi-image design links, and Story document links
  try{
   await mountPropDocuments({...args(),item:docId});
   check(detail.querySelector('.concept-markdown h4')?.textContent==='태항아리 개요','Markdown rendered');
+  const edit=button(get('tools'),'목록 편집');check(edit&&!edit.disabled,'document edit control enabled');
+  edit.click();get('items').querySelector('[aria-label="다른 문서 선택"]').click();
+  button(get('tools'),'선택 삭제 (1)').click();
+  check(dialog()?.textContent.includes('연결된 프랍 이미지는 삭제하지 않습니다'),'non-cascade confirmation');
+  button(dialog(),'삭제 요청').click();
+  check(await will(()=>deleted.length===1&&!dialog())&&
+   deleted[0].target.root==='canonical-files/binari/prop-documents'&&deleted[0].target.path===otherId&&
+   deleted[0].expected.officialRequestId===otherId&&deleted[0].expected.revision===1,'selected document exact file delete pin');
   button(get('tools'),'프랍 문서 추가').click();
   dialog().querySelector('input').value='새 문서';dialog().querySelector('textarea').value='분리 생성';
   button(dialog(),'생성 요청 보내기').click();
