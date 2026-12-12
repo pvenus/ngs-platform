@@ -197,8 +197,8 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   panel.showModal();
  }
  function renderStoryFrame(story,scope){
-  const full=el('div','flow-story-frame-board'),frame=el('section','flow-story-frame');
-  const head=el('header','flow-story-frame-heading flow-center');
+  const full=el('div','flow-story-frame-board'),frame=el('section','flow-peer-frame flow-story-frame');
+  const head=el('header','flow-peer-heading flow-center');
   const fields=el('div');fields.append(el('span','flow-tag','스토리 · r'+story.revision),el('h3','',story.title));
   const headActions=el('div','flow-story-heading-actions');
   headActions.append(showDetail(story));head.append(fields,headActions);frame.append(head);
@@ -221,33 +221,41 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   }
   const {g:cast,header:castHeader}=sub('등장인물','cast');
   const roles=story.raw.script?.roles??[];
-  const external=el('section','flow-character-frame');
-  const ref=el('header','flow-group-heading');
-  external.append(el('span','flow-external-tag','외부 참조'));
-  ref.append(el('h4','','캐릭터 설계'));
   const pins=[...groupedFlowLinks(graph,story.key,scope).get('참조·원본')?.values()??[]]
    .filter(r=>['character','plan'].includes(r.node?.kind)||[...r.labels].some(label=>label.startsWith('캐릭터')));
-  const names=el('div','flow-story-role-list'),pairs=[];
-  const loose=el('div','flow-story-role-list flow-story-unlinked');
-  const matchingTitles=new Map();
-  if(pins.length)external.dataset.relationship='참조·원본';
-  ref.append(el('span','',String(pins.length)));external.append(ref);
-  if(pins.length){
-   const stack=el('div','flow-story-card-list');
-   for(const row of pins){
-    const target=card(row.node,{relation:[...row.labels].join(' · '),pins:[...row.pins].join(' · ')});
-    stack.append(target);
-    if(row.node?.kind!=='character')continue;
-    // Both ends are projected from the same published reference, never matched by display name.
-    const key=row.node.key;
-    const source=el('button','flow-role flow-linked-role',row.node.title);
-    source.type='button';source.dataset.characterSource=key;source.addEventListener('click',()=>openExpanded(row.node,source),{signal});
-    target.dataset.characterTarget=key;
-    names.append(source);pairs.push({key,source,target});
-    matchingTitles.set(row.node.title,(matchingTitles.get(row.node.title)??0)+1);
+  const names=el('div','flow-story-role-list'),pairs=[],characters=new Map();
+  const loose=el('div','flow-story-role-list flow-story-unlinked'),matchingTitles=new Map();
+  let unavailable=0;
+  for(const ref of pins){
+   const node=ref.node,parent=node?.kind==='plan'?graph.nodes.get(flowKey('character',node.raw.character?.base?.id)):node;
+   if(!parent){unavailable++;continue;}
+   const entry=characters.get(parent.key)??{node:parent,overview:null,plans:[]};
+   if(node.kind==='plan')entry.plans.push(ref);else entry.overview=ref;
+   characters.set(parent.key,entry);
+  }
+  full.append(frame);
+  if(characters.size)full.style.setProperty('--flow-character-count',String(characters.size));
+  else full.classList.add('flow-story-only');
+  for(const {node,overview,plans} of characters.values()){
+   const target=el('section','flow-peer-frame flow-character-frame'),heading=el('header','flow-peer-heading');
+   const label=el('div');label.append(el('span','flow-tag','캐릭터 · r'+node.revision),el('h3','',node.title));
+   heading.append(label,showDetail(node));target.append(heading);
+   if(!overview)target.append(el('p','flow-card-meta','기획만 참조됨'));
+   else if(overview.pins.size)target.append(el('p','flow-card-pin',[...overview.pins].join(' · ')));
+   if(plans.length){
+    const group=el('section','flow-story-subframe flow-character-plan-group'),bar=el('header','flow-group-heading'),stack=el('div','flow-story-card-list');
+    bar.append(el('h4','','참조 기획'),el('span','',String(plans.length)));
+    for(const ref of plans)stack.append(card(ref.node,{pins:[...ref.pins].join(' · ')}));
+    group.append(bar,stack);target.append(group);
    }
-   external.append(stack);
-  }else external.append(el('p','flow-card-meta','연결된 캐릭터 설계가 없습니다.'));
+   target.dataset.relationship='참조·원본';target.dataset.characterTarget=node.key;full.append(target);
+   // This edge is based on a stored overview pin or the pinned plan's exact parent ID.
+   const source=el('button','flow-role flow-linked-role',node.title);
+   source.type='button';source.dataset.characterSource=node.key;source.addEventListener('click',()=>openExpanded(node,source),{signal});
+   names.append(source);pairs.push({key:node.key,source,target});
+   matchingTitles.set(node.title,(matchingTitles.get(node.title)??0)+1);
+  }
+  if(unavailable)cast.append(el('p','flow-card-meta','게시본을 찾을 수 없는 캐릭터 참조 '+unavailable+'개'));
   const roleCounts=new Map();
   for(const role of roles)roleCounts.set(role.label,(roleCounts.get(role.label)??0)+1);
   // Only suppress a redundant display label; this does not create a role-to-character binding.
@@ -258,7 +266,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   if(loose.childElementCount)cast.append(el('p','flow-card-meta','스토리 원문에만 표시된 이름'),loose);
   if(!pairs.length&&!roles.length)cast.append(el('p','flow-card-meta','등장인물이 없습니다.'));
   frame.append(inner);
-  full.append(frame,external);graphArea.append(full);
+  graphArea.append(full);
   if(!pairs.length)return;
   const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
   svg.classList.add('flow-story-reference-wire');svg.setAttribute('aria-hidden','true');
@@ -275,25 +283,24 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   full.append(svg);
   function redraw(){
    if(!full.isConnected)return;
-   const base=full.getBoundingClientRect(),storyBox=frame.getBoundingClientRect(),characterBox=external.getBoundingClientRect();
+   const base=full.getBoundingClientRect(),storyBox=frame.getBoundingClientRect();
    if(!base.width||!base.height)return;
    svg.setAttribute('viewBox','0 0 '+base.width+' '+base.height);
-   const stacked=characterBox.top>=storyBox.bottom;
    pairs.forEach(({path,source,target},i)=>{
     const left=source.getBoundingClientRect(),right=target.getBoundingClientRect();
     const x=left.right-base.left,y=left.top+left.height/2-base.top,ey=right.top+right.height/2-base.top;
-    if(stacked){
-     const ex=right.right-base.left,edge=Math.max(storyBox.right,characterBox.right)-base.left;
+    if(right.left<storyBox.right){
+     const ex=right.right-base.left,edge=Math.max(storyBox.right,right.right)-base.left;
      const lane=edge+(base.width-edge)*(i+1)/(pairs.length+1);
      path.setAttribute('d',`M${x} ${y} H${lane} V${ey} H${ex}`);
     }else{
-     const ex=right.left-base.left,start=storyBox.right-base.left,end=characterBox.left-base.left,mid=(start+end)/2;
-     path.setAttribute('d',`M${x} ${y} H${start} C${mid} ${y} ${mid} ${ey} ${end} ${ey} H${ex}`);
+     const ex=right.left-base.left,start=storyBox.right-base.left,mid=(start+ex)/2;
+     path.setAttribute('d',`M${x} ${y} H${start} C${mid} ${y} ${mid} ${ey} ${ex} ${ey}`);
     }
    });
   }
   const observer=typeof win.ResizeObserver==='function'?new win.ResizeObserver(redraw):null;
-  observer?.observe(full);observer?.observe(cast);observer?.observe(external);
+  observer?.observe(full);observer?.observe(frame);observer?.observe(cast);
   for(const {source,target} of pairs){observer?.observe(source);observer?.observe(target);}
   win.addEventListener('resize',redraw);
   const raf=win.requestAnimationFrame(redraw);
