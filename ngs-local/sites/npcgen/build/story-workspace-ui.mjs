@@ -5,7 +5,6 @@ import {sha256Hex} from './browser-sha256.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {createCatalogRegenerateButton,mountCatalogRosterLayout,mountCatalogDetailTabs,mountCatalogMediaSplit,searchCatalogRoster} from './catalog-roster-edit.mjs';
-import {cinematicPath} from './cinematic-contract.mjs';
 import {cinematicSourceGenerateType,cinematicSourceGenerateSchema,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
 import {readAudioCatalogRows} from './local-audio-workspace.mjs';
 
@@ -27,7 +26,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  detail.replaceChildren(content,message);
  const pages=[['story','스토리'],['characters','등장인물'],['chapter','챕터'],['dialogue','대사'],['direction','연출']];
  let page=pages.some(([key])=>key===storyTab)?storyTab:'story',chapterPick=storyChapter??'',variantPick=storyVariant??'';
- let rows=[],variants=[],characterDocs=[],current=item??null,closing,readError=false,viewLife;
+ let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife;
  const pin=r=>({id:r.storyId,revision:r.revision,officialRequestId:r.officialRequestId});
  const characterRefs=row=>(row?.references??[]).filter(r=>r.kind.startsWith('character-'));
  const same=(a,b)=>a?.id===b?.id&&a?.revision===b?.revision&&a?.officialRequestId===b?.officialRequestId;
@@ -50,11 +49,14 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  const add=btn('+');
  const layout=mountCatalogRosterLayout({items,tools,signal,create:submit&&!assembly?()=>add:undefined,
   createLabel:'스토리 생성 요청',searchLabel:'스토리 검색',searchId:'story-search',searchKey:'ngs:story-search:'+projectId+':'+assembly,
-  onChange:draw,refresh:load,deleteItem:deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true,deleteMessage:'선택한 스토리 원문을 공용 삭제 요청으로 처리합니다. 다른 문서와 연결돼 있으면 삭제가 중단됩니다.'});
+  onChange:draw,refresh:load,deleteItem:deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,canDelete:({expected})=>Boolean(expected),confirmDelete:true,deleteMessage:'선택한 스토리 원문을 공용 삭제 요청으로 처리합니다. 다른 문서와 연결돼 있으면 삭제가 중단됩니다.'});
  function draw(){
-  const sliced=layout.page(searchCatalogRoster(rows.map(r=>({...r,id:r.storyId})),layout.query,['title']),current);
+  const standalone=assembly?[]:variants.filter(r=>r.design.kind==='dialogue'&&!rows.some(x=>x.storyId===r.design.story.id));
+  const orphanDirections=assembly?[]:directions.filter(r=>!rows.some(x=>x.storyId===r.storyOwnerId));
+  const standaloneDirections=orphanDirections.map(r=>({...r,independentDirection:true,storyId:r.officialRequestId}));
+  const sliced=layout.page(searchCatalogRoster([...rows,...standalone,...standaloneDirections].map(r=>({...r,id:r.storyId})),layout.query,['title']),current);
   layout.replace(sliced.length?sliced.map(r=>{
-   const row=layout.row({id:r.id,expected:pin(r),title:r.title,subtitle:'리비전 '+r.revision,href:navigate({item:r.id}),current:r.id===current});
+   const row=layout.row({id:r.id,expected:r.independentDirection?undefined:pin(r),title:r.title,subtitle:r.independentDirection?'독립 연출 이미지':(r.design?.kind==='dialogue'?'독립 대사 · ':'')+'리비전 '+r.revision,href:navigate({item:r.id}),current:r.id===current});
    row.link.addEventListener('click',event=>{
     if(event.button||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
     event.preventDefault();if(assembly){current=r.id;globalThis.history?.replaceState(null,'',navigate({item:r.id}));show();}else pick(r.id);
@@ -67,6 +69,16 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const life=AbortSignal.any([signal,viewLife.signal]);
   const row=rows.find(r=>r.storyId===current);
   draw();
+  const standalone=!row&&!assembly&&variants.find(r=>r.storyId===current&&r.design.kind==='dialogue');
+  if(standalone){
+   content.replaceChildren(el('h3',standalone.title),el('p','독립 대사 · 리비전 '+standalone.revision,'meta'));
+   renderCopy(content,standalone,{showDialogue:true});return;
+  }
+  const standaloneDirection=!row&&!assembly&&directions.find(r=>r.officialRequestId===current);
+  if(standaloneDirection){
+   const img=el('img');img.alt=standaloneDirection.title;img.src=q(storyPath,{view:'directions',direction:current});img.style.maxWidth='100%';
+   content.replaceChildren(el('h3',standaloneDirection.title),el('p','독립 연출 이미지','meta'),img);return;
+  }
   if(!row){content.replaceChildren(el('h3',assembly?'스토리 조립':'스토리 설계'),el('p',assembly?'스토리 설계에서 게시된 대본을 선택해 연결하세요.':'새 스토리를 요청하면 주요 사건과 인물의 선택을 메인 스토리 원문 1개로 작성합니다.','meta'));return;}
   if(!assembly){designView(row,life);return;}
   const heading=el('h3',row.title),revision=el('p','리비전 '+row.revision,'meta');
@@ -122,7 +134,17 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }
   }catch{readError=true;}
   if(signal.aborted)return;
-  if(!rows.some(r=>r.storyId===current))current=rows[0]?.storyId??null;
+  if(!assembly){
+   try{
+    const data=await request(q(storyPath,{view:'directions'}));
+    if(!Array.isArray(data?.directions))throw Error('DIRECTION_LIST_INVALID');
+    directions=data.directions;
+   }catch{directions=[];}
+  }
+  if(signal.aborted)return;
+  if(!rows.some(r=>r.storyId===current)&&
+     (assembly||!variants.some(r=>r.storyId===current&&r.design.kind==='dialogue')&&!directions.some(r=>r.officialRequestId===current)))
+   current=rows[0]?.storyId??(!assembly?(variants.find(r=>r.design.kind==='dialogue')?.storyId??directions[0]?.officialRequestId):null)??null;
   show();
  }
  function dialog(title,requestType){
@@ -360,14 +382,15 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    const chooser=select([['','챕터 선택'],...names],chapter?.storyId??'');
    chooser.addEventListener('change',()=>pick(row.storyId,page,chooser.value),{signal:life});
    panel.append(field('참조 챕터 버전',chooser));
-   if(!chapter){panel.append(el('p','챕터를 먼저 선택해 주세요.','meta'));return;}
+   if(!chapter)panel.append(el('p','새 '+(page==='dialogue'?'대사':'연출 이미지')+'를 생성할 때만 챕터를 선택해 주세요.','meta'));
   }
   const label={chapter:'챕터',dialogue:'대사',direction:'연출 이미지'}[page];
   const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{title:label+' 목록',kind:'story-'+page});
-  const create=submit?()=>{
+  const create=submit&&(page==='chapter'||chapter)?()=>{
    const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(chapter):derive(row,page==='dialogue'?chapter:null),{signal:life});return b;
   }:undefined;
-  let choices=page==='chapter'?chapters:page==='dialogue'?variants.filter(x=>x.design.kind==='dialogue'&&x.design.story.id===row.storyId&&same(x.design.chapter,pin(chapter))):[];
+  let choices=page==='chapter'?chapters:page==='dialogue'?variants.filter(x=>x.design.kind==='dialogue'&&x.design.story.id===row.storyId):
+   directions.filter(x=>x.storyOwnerId===row.storyId).map(x=>({...x,id:x.officialRequestId}));
   const nested=mountCatalogRosterLayout({items,tools,signal:life,create,createLabel:label+' 버전 생성',
    searchLabel:label+' 검색',searchKey:'ngs:story-design:'+row.storyId+':'+page+':'+(chapter?.storyId??''),refresh:load,onChange:drawChoices,deleteItem:page!=='direction'&&deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true});
   function drawChoices(){
@@ -386,23 +409,16 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    if(!selected){viewer.append(el('p','목록에서 '+label+'를 선택해 주세요.','meta'));return;}
    viewer.append(el('h4',selected.title));
    if(page==='direction'){
-    const img=el('img');img.alt=selected.title;img.src=q(cinematicPath,{source:selected.id});img.style.maxWidth='100%';
+    const img=el('img');img.alt=selected.title;img.src=q(storyPath,{view:'directions',direction:selected.id});img.style.maxWidth='100%';
     viewer.append(img);return;
    }
    const base=selected.design.story;
-   viewer.append(el('p','기준 스토리 r'+base.revision+(selected.design.chapter?' · 챕터 r'+selected.design.chapter.revision:'')+
-    (!same(base,pin(row))?' · 이전 스토리 기준':''),'meta'));
+   viewer.append(el('p',(page==='dialogue'?'생성 당시 참조: ':'기준 ' )+'스토리 r'+base.revision+(selected.design.chapter?' · 챕터 r'+selected.design.chapter.revision:'')+
+    (page!=='dialogue'&&!same(base,pin(row))?' · 이전 스토리 기준':''),'meta'));
    renderCopy(viewer,selected,{showDialogue:page==='dialogue'});
   }
   drawChoices();
-  if(page==='direction'){
-   request(q(cinematicPath,{grouped:'2'})).then(x=>{
-    if(life.aborted)return;
-    if(!Array.isArray(x?.scenes))throw Error('DIRECTION_LIST_INVALID');
-    choices=x.scenes.filter(s=>s.storyDirection?.storyId===chapter.storyId&&s.storyDirection.revision===chapter.revision)
-     .map(s=>({...s,id:s.sourceSha256}));drawChoices();
-   }).catch(()=>{if(!life.aborted)viewer.replaceChildren(el('p','게시된 연출 이미지를 읽지 못했습니다.','meta'));});
-  }
+
  }
  function castEditor(d,initial,npcRequired=false){
   const values=structuredClone(initial),section=el('section'),notes=el('p',undefined,'meta');

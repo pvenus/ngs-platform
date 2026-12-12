@@ -113,3 +113,20 @@ test('Character workspace prefers the authoritative nested head and finds plans 
  assert.deepEqual((await read({item:pid})).json.story,plan);
  assert.deepEqual((await read({item:id})).json.story,current);
 });
+
+test('generation provenance does not gate delivery of an independently saved direction',async()=>{
+ const requestId='request.official.'+'e'.repeat(64);
+ const image=Buffer.from([137,80,78,71,13,10,26,10,...new Array(49).fill(0)]);
+ const result={schemaVersion:'ngs.cinematic-source-result.v1',projectId:'binari',officialRequestId:requestId,
+  title:'연출',bytes:image.length,width:16,height:16,sha256:createHash('sha256').update(image).digest('hex'),
+  storyOwnerId:id,storyDirection:{storyId:oid,revision:3,beatIds:['before']}};
+ const base='stories/directions',root=base+'/'+requestId;
+ const get=(input,allow=true)=>storyWorkspaceRead({query:new URLSearchParams({projectId:'binari',view:'directions',...input}),authorize:()=>allow,
+  openProject:async()=>({listChildren:async path=>{assert.equal(path,base);return [{name:requestId,kind:'directory'}];},
+   readBytes:async path=>{assert.ok(path.startsWith(root+'/'));return path.endsWith('metadata.json')?Buffer.from(JSON.stringify(result)):image;}})});
+ assert.deepEqual((await get({})).json,{directions:[result]});
+ assert.deepEqual((await get({direction:requestId})).bytes,image);
+ assert.deepEqual((await get({item:requestId})).json,{directions:[]});
+ await assert.rejects(get({direction:'../secrets'}),{status:400});
+ await assert.rejects(get({direction:requestId},false),{status:403});
+});

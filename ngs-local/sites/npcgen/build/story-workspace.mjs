@@ -1,12 +1,16 @@
 import {actorOfficialId} from './actor-contract.mjs';
+import {validCinematicSourceResult} from './cinematic-sequence-contract.mjs';
 import {storyRoot,characterRoot,validStoryRecord} from './story-contract.mjs';
 import {readReplicaObject,replicaUnavailable,hashReplicaBytes} from './workspace-read-storage.mjs';
 const error=(message,status)=>Object.assign(Error(message),{status});
 export async function storyWorkspaceRead({query,openProject,authorize}){
  const projectId=query.get('projectId'),item=query.get('item'),view=query.get('view'),keys=[...query.keys()];
+ const isDirection=view==='directions',direction=query.get('direction');
  const isCharacter=view==='characters',root=isCharacter?'cinematics/character-designs':storyRoot;
- if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view'].includes(k))||view!==null&&!isCharacter||item!==null&&!actorOfficialId(item))throw error('STORY_QUERY_INVALID',400);
- await authorize(projectId,'cinematics');
+ if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view',...(isDirection?['direction']:[])].includes(k))||
+   view!==null&&!isCharacter&&!isDirection||item!==null&&!actorOfficialId(item)||
+   isDirection&&direction!==null&&!actorOfficialId(direction))throw error('STORY_QUERY_INVALID',400);
+ if(await authorize(projectId,'cinematics')===false)throw error('PROJECT_OR_RESOURCE_DENIED',403);
  const project=await openProject(projectId);
  if(!project)throw replicaUnavailable();
  async function latest(id,pinned=false,path=root+'/'+id+'/metadata.json'){
@@ -20,6 +24,26 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   if(story===null)return null;
   if(!validStoryRecord(story)||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
   return pinned?{story,sha256:await hashReplicaBytes(bytes)}:story;
+ }
+ if(isDirection){
+  const folder=storyRoot+'/directions';
+  const record=async id=>{
+   const shape=await readReplicaObject(project,folder+'/'+id+'/metadata.json',8192);
+   if(!shape)return null;
+   if(!validCinematicSourceResult(shape)||shape.officialRequestId!==id||!shape.storyDirection)throw replicaUnavailable();
+   return item===null||shape.storyOwnerId===item?shape:null;
+  };
+  if(direction!==null){
+   const selected=await record(direction);if(!selected)throw error('STORY_NOT_FOUND',404);
+   const bytes=await project.readBytes(folder+'/'+direction+'/source.png',selected.bytes);
+   if(!bytes||bytes.length!==selected.bytes||await hashReplicaBytes(bytes)!==selected.sha256)throw replicaUnavailable();
+   return {bytes,mime:'image/png'};
+  }
+  const dirs=await project.listChildren(folder), directions=[];
+  if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
+  const ids=dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name);
+  for(let i=0;i<ids.length;i+=12)directions.push(...(await Promise.all(ids.slice(i,i+12).map(record))).filter(Boolean));
+  return {json:{directions:directions.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.officialRequestId.localeCompare(b.officialRequestId))}};
  }
  if(isCharacter){
   const ids=async path=>{
