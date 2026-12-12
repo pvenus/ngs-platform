@@ -26,7 +26,7 @@
 .flow-pending{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .flow-pending:empty{display:none}
 .flow-pending-chip{background:color-mix(in srgb,var(--ring) 8%,var(--card));border-radius:7px;padding:3px 8px}
-.flow-board{position:relative;container-type:inline-size;flex:1;min-height:0;overflow:hidden;cursor:grab;touch-action:none;border:1px solid var(--border);border-radius:12px;
+.flow-board{position:relative;container-type:inline-size;flex:1;min-height:0;overflow:hidden;touch-action:none;border:1px solid var(--border);border-radius:12px;
  background-color:var(--background);background-image:radial-gradient(color-mix(in srgb,var(--muted-foreground) 28%,var(--background)) .7px,transparent .8px);background-size:16px 16px}
 .flow-board.flow-drag{cursor:grabbing;user-select:none}
 .flow-world{position:absolute;top:0;left:0;min-width:100%;width:max-content;max-width:none;padding:24px;transform-origin:top left}
@@ -133,12 +133,10 @@
 .flow-expanded-brief{margin-top:16px;color:var(--muted-foreground)}
 .flow-expanded-brief summary{cursor:pointer}
 
-/* Frame padding keeps the hit area separate from all nested controls. */
-.flow-frame-perimeter{--flow-edge:8px;position:absolute;inset:-2px;z-index:1;border-radius:inherit;cursor:grab;touch-action:none;
- clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,
- var(--flow-edge) var(--flow-edge),var(--flow-edge) calc(100% - var(--flow-edge)),
- calc(100% - var(--flow-edge)) calc(100% - var(--flow-edge)),calc(100% - var(--flow-edge)) var(--flow-edge),var(--flow-edge) var(--flow-edge))}
-.flow-frame-drag .flow-frame-perimeter{cursor:grabbing}
+/* Geometry handles the whole border without an overlay stealing buttons. */
+.flow-frame-perimeter{position:absolute;inset:0;pointer-events:none}
+.flow-frame-edge-hover,.flow-frame-edge-hover *{cursor:grab}
+.flow-frame-drag,.flow-frame-drag *,.flow-board.flow-drag,.flow-board.flow-drag *{cursor:grabbing}
 .flow-peer-frame:focus-visible{outline:2px solid var(--flow-family);outline-offset:3px}
 .flow-frame-drag{z-index:2;user-select:none}
 

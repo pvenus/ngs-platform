@@ -31,7 +31,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  const actions=el('footer','flow-actions'),summary=el('div','flow-summary');
  actions.setAttribute('aria-label','콘텐츠 추가');
  const board=el('div','flow-board');board.tabIndex=0;board.setAttribute('aria-label','콘텐츠 연결 캔버스');
- const hint=el('p','flow-canvas-hint','빈 공간을 끌어 캔버스 이동 · 프레임 테두리 클릭으로 상세 보기, 끌어서 개별 이동 · 휠·핀치로 확대');
+ const hint=el('p','flow-canvas-hint','휠 버튼을 누르고 끌면 판 이동 · 프레임 테두리 좌클릭으로 상세 보기, 좌클릭 드래그로 개별 이동 · 휠 스크롤·핀치로 확대');
  hint.id='flow-canvas-hint';board.setAttribute('aria-describedby',hint.id);
  const graphArea=el('div','flow-world');board.append(graphArea);
  const workspace=el('div','flow-workspace'),left=el('section','flow-workspace-overview');
@@ -447,8 +447,21 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   const set=(x,y)=>{positions.set(node.key,{x,y});draw();};
   const open=()=>onOpen?.(node,frame);
   draw();
-  edge.addEventListener('pointerdown',e=>{
-   if(drag||e.button!==0||space)return;
+  function onPerimeter(e){
+   const target=e.target;
+   if(!target?.closest||target.closest('[data-flow-frame]')!==frame||target.closest('a,button,input,select,label,textarea,summary,[role="button"],[role="tab"],[contenteditable]'))return false;
+   if(target===edge)return true;
+   const r=frame.getBoundingClientRect(),x=e.clientX,y=e.clientY;
+   if(x<r.left||x>r.right||y<r.top||y>r.bottom)return false;
+   // Work in screen pixels so the entire outline remains easy to grab at low zoom.
+   return Math.min(x-r.left,r.right-x,y-r.top,r.bottom-y)<=Math.min(12,r.width/5,r.height/5);
+  }
+  frame.addEventListener('pointermove',e=>{
+   if(!drag&&e.pointerType!=='touch')frame.classList.toggle('flow-frame-edge-hover',onPerimeter(e));
+  },{signal});
+  frame.addEventListener('pointerleave',()=>frame.classList.remove('flow-frame-edge-hover'),{signal});
+  frame.addEventListener('pointerdown',e=>{
+   if(drag||e.button!==0||!onPerimeter(e))return;
    e.stopPropagation();e.preventDefault();frame.focus({preventScroll:true});
    drag={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,start:position(),zoom,moved:false};
    // The visible border is a narrow hit target, not the drag surface.
@@ -457,7 +470,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    win.addEventListener('pointerup',finish,{capture:true,signal});
    win.addEventListener('pointercancel',finish,{capture:true,signal});
    win.addEventListener('blur',finish,{signal,once:true});
-   try{edge.setPointerCapture(e.pointerId);}catch{}
+   try{frame.setPointerCapture(e.pointerId);}catch{}
   },{signal});
   function move(e){
    const dx=e.clientX-drag.clientX,dy=e.clientY-drag.clientY;
@@ -820,28 +833,35 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   try{win.sessionStorage.removeItem(frameStorage(selected));}catch{}
   render();
  },{signal});
- const pointers=new Map();let space=false;
+ const pointers=new Map();
  function localPoint(e){const rect=board.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
  function metrics(){
   const [a,b]=pointers.values();if(!a)return null;
   return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y)}:{...a,span:0};
  }
  board.addEventListener('pointerdown',e=>{
-  const interactive=e.target.closest('a,button,input,select,label');
-  if((e.pointerType==='mouse'&&e.button!==0&&e.button!==1)||(interactive&&!space&&e.button!==1)||pointers.size>=2)return;
-  if(e.pointerType==='mouse')e.preventDefault();
+  const touch=e.pointerType==='touch';
+  if((touch?e.target.closest('a,button,input,select,label'):e.button!==1)||pointers.size>=2)return;
+  if(!touch)e.preventDefault();
   pointers.set(e.pointerId,localPoint(e));board.classList.add('flow-drag');
   try{board.setPointerCapture(e.pointerId);}catch{}
  },{signal});
- board.addEventListener('pointermove',e=>{
+ // The same middle-button gesture must keep panning when the cursor leaves the board.
+ board.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();},{signal});
+ win.addEventListener('pointermove',e=>{
   if(!pointers.has(e.pointerId))return;
+  e.stopPropagation();
   const before=metrics();pointers.set(e.pointerId,localPoint(e));const after=metrics();
   if(before.span>0&&after.span>0)updateZoom(zoom*after.span/before.span,before.x,before.y,after.x,after.y);
   else {panX+=after.x-before.x;panY+=after.y-before.y;paintCamera();}
- },{signal});
- for(const type of ['pointerup','pointercancel','lostpointercapture'])board.addEventListener(type,e=>{
-  pointers.delete(e.pointerId);if(!pointers.size)board.classList.remove('flow-drag');
- },{signal});
+ },{signal,capture:true});
+ const endPan=e=>{
+  if(!pointers.delete(e.pointerId))return;
+  if(e.type==='pointerup')e.stopPropagation();
+  if(!pointers.size)board.classList.remove('flow-drag');
+ };
+ for(const type of ['pointerup','pointercancel'])win.addEventListener(type,endPan,{signal,capture:true});
+ win.addEventListener('blur',()=>{pointers.clear();board.classList.remove('flow-drag');},{signal});
  board.addEventListener('wheel',e=>{
   e.preventDefault();const {x,y}=localPoint(e),unit=e.deltaMode===1?16:e.deltaMode===2?board.clientHeight:1;
   updateZoom(zoom*Math.exp(-Math.max(-300,Math.min(300,e.deltaY*unit))*.0025),x,y);
@@ -851,13 +871,10 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   const step=e.shiftKey?96:32;
   const delta={ArrowLeft:[step,0],ArrowRight:[-step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
   if(delta){e.preventDefault();panX+=delta[0];panY+=delta[1];paintCamera();}
-  else if(e.key===' '){e.preventDefault();space=true;}
   else if(e.key==='Home'||e.key==='0'){e.preventDefault();home();}
   else if(e.key==='+'||e.key==='='){e.preventDefault();updateZoom(zoom*1.18);}
   else if(e.key==='-'){e.preventDefault();updateZoom(zoom/1.18);}
  },{signal});
- board.addEventListener('keyup',e=>{if(e.key===' ')space=false;},{signal});
- board.addEventListener('focusout',()=>{space=false;},{signal});
  doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible'&&pending.length)void refreshData(true);else clearTimeout(timer);},{signal});
  signal.addEventListener('abort',()=>{clearTimeout(timer);stopWire?.();closeDrawer();},{once:true});
  home();clearInspector();render();await refreshData();

@@ -203,10 +203,14 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(fill('.flow-story-frame')!==fill('.flow-story-subframe')&&fill('.flow-character-frame')!==fill('.flow-character-frame .flow-character-plan-group'),'same fill masks the hierarchy');
   const canvas=view.querySelector('.flow-board'),footer=view.querySelector('footer.flow-actions'),world=canvas.firstElementChild;
   check(footer.contains(btn('스토리 추가'))&&footer.contains(btn('캐릭터 개요 추가'))&&!footer.contains(btn('챕터 추가'))&&canvas.nextElementSibling===footer&&footer.getBoundingClientRect().top>=canvas.getBoundingClientRect().bottom,'formal add controls are not below the canvas');
-  const point=(type,x,y,id=3,kind='mouse')=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:kind,button:0,bubbles:true,clientX:x,clientY:y}));
-  point('pointerdown',20,20);point('pointermove',560,-200);point('pointerup',560,-200);
+  const point=(type,x,y,id=3,kind='mouse',button=kind==='mouse'?1:0,target=canvas)=>target.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:kind,button,bubbles:true,clientX:x,clientY:y}));
+  for(const button of [0,2]){
+   point('pointerdown',20,20,3,'mouse',button);point('pointermove',74,66,3,'mouse',button);point('pointerup',74,66,3,'mouse',button);
+   check(new DOMMatrix(getComputedStyle(world).transform).e===0,'left or right mouse button moved the whole board');
+  }
+  point('pointerdown',20,20);point('pointermove',560,-200,3,'mouse',1,document.body);point('pointerup',560,-200,3,'mouse',1,document.body);
   let camera=new DOMMatrix(getComputedStyle(world).transform);
-  check(camera.e===540&&camera.f===-220,'free drag did not move on both axes past the viewport');
+  check(camera.e===540&&camera.f===-220,'middle-button drag did not move on both axes past the viewport');
   canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-160,clientX:280,clientY:130,cancelable:true}));
   camera=new DOMMatrix(getComputedStyle(world).transform);
   check(camera.a>1,'wheel did not zoom');
@@ -219,6 +223,16 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   btn('캔버스 위치와 확대 초기화').click();
   check([...view.querySelectorAll('.flow-peer-frame > header')].every(h=>!h.querySelector('button,a')),'outer frames must not have heading action icons');
   const rects=peers.map(frame=>frame.getBoundingClientRect()),oldWires=wires.map(x=>x.getAttribute('d')),stillCamera=world.style.transform;
+  const peerRect=rects[1],frameRoot=peers[1];
+  const primary=(type,x,y,target=frameRoot)=>point(type,x,y,39,'mouse',0,target);
+  const edgeX=peerRect.left+10,edgeY=peerRect.top+peerRect.height/2;
+  primary('pointerdown',edgeX,edgeY);primary('pointerup',edgeX,edgeY);
+  check(!!view.querySelector('.flow-inspector #flow-expanded-title'),'geometry missed outer-frame padding');
+  btn('상세 닫기',view.querySelector('.flow-inspector')).click();
+  primary('pointerdown',peerRect.left+peerRect.width/2,peerRect.top+peerRect.height/2);
+  primary('pointermove',peerRect.left+peerRect.width/2+36,peerRect.top+peerRect.height/2+24);
+  primary('pointerup',peerRect.left+peerRect.width/2+36,peerRect.top+peerRect.height/2+24);
+  check(near(frameRoot.getBoundingClientRect().left,peerRect.left)&&world.style.transform===stillCamera,'left drag from inside a frame must not move it or the board');
   const pull=(...args)=>framePointer(peers[1],...args);
   pull('pointerdown',40,50);
   // Real input can leave the thin strip; the new target must not swallow the gesture.
@@ -260,8 +274,13 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   btn('상세 닫기',inspector).click();
   check(inspector.querySelector('h3').textContent==='상세 보기'&&view.querySelector('.flow-story-frame')===originalFrame,'closing detail did not return to the same canvas');
   const r=originalFrame.getBoundingClientRect(),edge=edgeOf(originalFrame),head=originalFrame.querySelector('header h3');
-  for(const [x,y] of [[r.left+2,r.top+70],[r.right-2,r.top+70],[r.left+60,r.top+2]])
-   check(document.elementFromPoint(x,y)===edge,'frame perimeter must be actual target '+[x,y,document.elementFromPoint(x,y)?.className,getComputedStyle(edge).clipPath]);
+  for(const [x,y] of [[r.left+2,r.top+70],[r.right-2,r.top+70],[r.left+60,r.top+2]]){
+   const target=document.elementFromPoint(x,y);
+   check(target?.closest('[data-flow-frame]')===originalFrame,'frame edge missed the actual frame hit target');
+   point('pointerdown',x,y,40,'mouse',0,target);point('pointerup',x,y,40,'mouse',0,target);
+   check(inspector.querySelector('#flow-expanded-title')?.textContent==='초반 이야기','actual outer sides should open the frame');
+   btn('상세 닫기',inspector).click();
+  }
   const h=head.getBoundingClientRect();
   check(document.elementFromPoint(h.left+2,h.top+2)!==edge,'perimeter must not intercept nested content');
   keyFrame(originalFrame,' ');
