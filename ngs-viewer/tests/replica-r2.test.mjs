@@ -174,9 +174,21 @@ test('master concept item scopes list independently and publish their catalog la
  assert.ok(scopeCalls.lastIndexOf('concept/world')<scopeCalls.indexOf('concept/meta'));
  scopeCalls=[];
  current.delete('concept/metadata.json');current.delete('concept/sections/world/content.md');
+ const wire=value=>Buffer.from(JSON.stringify(value));
+ const marker=(id,title)=>wire({id,title,mode:'authored',sha256:digest(current.get('concept/'+id+'/content.md')),
+   revision:123,savedAt:'fixture',lastRequestId:null});
+ current.set('concept/world/metadata.json',marker('world','World soundtrack'));
+ current.set('concept/character/metadata.json',marker('character','People'));
+ current.set('concept/meta/content.json',wire({sectionIds:['world','character'],_sectionStorage:'item-metadata',
+   _sectionOrderAuthoritative:true,document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',
+    groups:[{id:'group.sound',title:'Sound',categoryIds:['world']}],archivedCategoryIds:['character']}}}));
  const complete=await sync();
  assert.equal(complete.failed,0);assert.equal(complete.removed,2);
  assert.deepEqual((await replica.list('concept')).map(v=>v.path),[...current.keys()].sort());
+ const sounds=await localProjection({snapshot:complete.snapshot,url:new URL('http://127.0.0.1/api/space/audio-concepts'),
+  method:'GET',replica});
+ assert.deepEqual(await sounds.json(),{concepts:[{id:'world',label:'World soundtrack'}]});
+ assert.ok(scopeCalls.lastIndexOf('concept/world')<scopeCalls.indexOf('concept/meta'));
  const unchanged=await sync();
  assert.equal(unchanged.written,0);
  assert.deepEqual(orderSyncScopes(['cinematics','concept/world','concept/meta','concept','info']),

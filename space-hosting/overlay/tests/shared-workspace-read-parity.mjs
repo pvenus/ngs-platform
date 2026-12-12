@@ -6,6 +6,7 @@ import {dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {localProjectWorkspace,openLocalWorkspaceProject} from '../ngs-local/sites/npcgen/build/local-project-workspace.mjs';
 import {canonicalPropPackage} from '../ngs-local/sites/npcgen/build/prop-package-contract.mjs';
+import {soundConcepts} from '../ngs-local/sites/npcgen/build/object-replica-view.mjs';
 import {workspaceReadRegistry,dispatchWorkspaceRead} from '../ngs-local/sites/npcgen/build/workspace-read-registry.mjs';
 import {spaceWorkspaceReadResponse} from '../build/space-workspace-read-response.mjs';
 import {openSpaceWorkspaceProject} from '../build/space-workspace-read-storage.mjs';
@@ -83,6 +84,30 @@ test('all project tabs and authorized files use identical DTOs from disk and hos
  assert.ok(prefixes.includes('npcs'));assert.ok(prefixes.includes('motion-presets/presets'));
  assert.ok(prefixes.every(Boolean),'detail views must not enumerate the whole project');
 });
+test('independent Concept item metadata is resolved identically for Local and Space readers',async t=>{
+ const {root,space,add}=fixture(t);
+ const text=Buffer.from('# Project premise\nA shared concept.\n');
+ add('concept/meta/content.json',{sectionIds:['tone','archive'],document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',
+  groups:[{id:'group.sound',title:'Sound',categoryIds:['tone']}],archivedCategoryIds:['archive']}},
+  _sectionStorage:'item-metadata',_sectionOrderAuthoritative:true});
+ const marker=(id,title)=>({id,title,mode:'authored',sha256:hash(text),revision:123,savedAt:'fixture',lastRequestId:null});
+ add('concept/tone/metadata.json',marker('tone','Independent Tone'));
+ add('concept/archive/metadata.json',marker('archive','Archived'));
+ for(const suffix of ['','&item=tone','&item=tone&file=concept/tone/content.md']){
+  const q='projectId=binari&tab=concept'+suffix;
+  const local=await localProjectWorkspace({root,query:new URLSearchParams(q),authorize:()=>true});
+  const hosted=await spaceWorkspaceReadResponse(request(q),space,{authorize:async()=>true});
+  assert.equal(hosted.status,200);
+  assert.deepEqual(await hosted.json(),local.json);
+  if(!suffix)assert.deepEqual(local.json.items.map(row=>row.title),['Independent Tone']);
+ }
+ assert.deepEqual(await soundConcepts(space),{concepts:[{id:'tone',label:'Independent Tone'}]});
+ add('concept/tone/metadata.json',marker('wrong','Independent Tone'));
+ const failed=await spaceWorkspaceReadResponse(request('projectId=binari&tab=concept'),space,{authorize:async()=>true});
+ assert.equal(failed.status,503);
+ await assert.rejects(soundConcepts(space),{status:503});
+});
+
 test('ungranted visitors cannot run storage reads, and files outside selected assets stay hidden',async t=>{
  const {space,metric}=fixture(t);
  const query='projectId=binari&tab=concept';

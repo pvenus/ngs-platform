@@ -28,6 +28,7 @@ const mini=new Miniflare({d1Databases:['DB'],r2Buckets:['BUCKET'],compatibilityD
  }};
  `},mod('build/space-file-replica.mjs','../build/space-file-replica.mjs'),mod('build/space-replica-view.mjs','../build/space-replica-view.mjs'),
  mod(shared+'object-replica-view.mjs',sharedRoot+shared+'object-replica-view.mjs'),
+ mod(shared+'workspace-read-storage.mjs',sharedRoot+shared+'workspace-read-storage.mjs'),
  mod(shared+'browser-sha256.mjs',sharedRoot+shared+'browser-sha256.mjs'),
  mod(shared+'browser-request-id.mjs',sharedRoot+shared+'browser-request-id.mjs'),
  mod(shared+'catalog-roster-edit.mjs',sharedRoot+shared+'catalog-roster-edit.mjs'),

@@ -1,3 +1,4 @@
+import {conceptUsesItemMetadata,conceptItemMetadata} from './workspace-read-storage.mjs';
 import {audioTtsResultLocation,audioTtsVoiceSummary,audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
@@ -211,14 +212,19 @@ export async function soundConcepts(replica){
   if(id==='group.sound')sound=new Set(categoryIds);
  }
  if(claimed.size!==ids.size)unavailable();
- const markdown=index._markdownSections;
+ const split=conceptUsesItemMetadata(index),markdown=index._markdownSections;
  if(markdown!==undefined&&(!markdown||typeof markdown!=='object'||Array.isArray(markdown)))unavailable();
  const result=[];
  for(const id of ordered){
   if(!sound.has(id))continue;
   const folder='concept/'+id;
   let title;
-  if(markdown&&Object.hasOwn(markdown,id)){
+  if(split){
+   const row=conceptItemMetadata(await recordObject(replica,folder+'/metadata.json'),id);
+   const body=await replica.head(folder+'/content.md');
+   if(body?.customMetadata?.sha256!==row.sha256||body.size===0)continue;
+   title=row.title;
+  }else if(markdown&&Object.hasOwn(markdown,id)){
    const row=markdown[id];
    if(!row||Object.keys(row).sort().join(',')!=='mode,priority,sha256,title'||!digest(row.sha256)||
       !Number.isSafeInteger(row.priority)||!['structured','authored'].includes(row.mode)||

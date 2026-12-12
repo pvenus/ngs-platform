@@ -570,6 +570,16 @@ test('prop design preflight pins the canonical Filex layout and never masks a br
  assert.deepEqual(await read(openProject(canonical)),expected);
  assert.deepEqual(await read(openProject(legacy)),expected);
 
+ const split=new Map(canonical);
+ const {_markdownSections,...roster}=JSON.parse(index);
+ split.set(canonicalPath,json({...roster,_sectionStorage:'item-metadata',_sectionOrderAuthoritative:true}));
+ const sidecar=id=>json({..._markdownSections[id],id,revision:123,savedAt:'fixture',lastRequestId:null});
+ for(const id of [prop,master])split.set('concept/'+id+'/metadata.json',sidecar(id));
+ assert.deepEqual(await read(openProject(split)),expected);
+ split.delete('concept/'+prop+'/metadata.json');
+ await assert.rejects(read(openProject(split)),{status:503,message:'PROP_DESIGN_REPLICA_UNAVAILABLE'});
+
+
  const both=new Map([...legacy,...canonical]);
  const canonicalHeads=[];
  assert.deepEqual(await read(openProject(both,{

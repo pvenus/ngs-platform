@@ -1,7 +1,7 @@
 /** Portable project workspace DTOs. The selected store is injected by the frontend. */
 import {validConceptGroupId} from './local-concept-category-contract.mjs';
 import {motionCatalogSchema,publishedMotionChoice} from './npc-motion-selection.mjs';
-import {validWorkspacePath,workspaceItemId as itemId,workspaceItemIds,readReplicaObject,hashReplicaBytes,replicaUnavailable as unavailable} from './workspace-read-storage.mjs';
+import {validWorkspacePath,workspaceItemId as itemId,workspaceItemIds,readReplicaObject,hashReplicaBytes,conceptUsesItemMetadata,conceptItemMetadata,replicaUnavailable as unavailable} from './workspace-read-storage.mjs';
 
 const error=(code,status)=>Object.assign(Error(code),{status});
 const invalid=()=>error('PROJECT_WORKSPACE_INPUT_INVALID',400);
@@ -39,7 +39,19 @@ function conceptHierarchy(index){
  if(active.size+archived.size!==categories.size)return null;
  return {groups,active,archived};
 }
-function conceptMarkdownIndex(index){
+async function conceptMarkdownIndex(project,index){
+ if(conceptUsesItemMetadata(index)){
+  const ids=index.sectionIds;
+  const result=new Map();
+  if(ids.length>4096)throw unavailable();
+  for(let i=0;i<ids.length;i+=12)for(const [id,row] of await Promise.all(ids.slice(i,i+12).map(async id=>
+   [id,await readReplicaObject(project,'concept/'+id+'/metadata.json',64*1024)]))){
+   if(row===null)throw unavailable();
+   result.set(id,{...conceptItemMetadata(row,id),priority:ids.indexOf(id)+1});
+  }
+  return result;
+ }
+
  const value=index?._markdownSections;
  if(value===undefined)return new Map();
  if(!value||typeof value!=='object'||Array.isArray(value)||!Array.isArray(index.sectionIds))throw unavailable();
@@ -236,7 +248,7 @@ export async function workspaceRead({openProject,query,authorize}){
     new Set(conceptIndex.sectionIds).size!==conceptIndex.sectionIds.length))throw unavailable();
  const conceptState=conceptHierarchy(conceptIndex);
  if(conceptIndex?.document?.hierarchy!==undefined&&!conceptState)throw unavailable();
- const markdownIndex=conceptMarkdownIndex(conceptIndex);
+ const markdownIndex=await conceptMarkdownIndex(project,conceptIndex);
  const items=project?await findItems(project,tab,conceptIndex,conceptState,markdownIndex):[];
  const common={projectId,tab,scope:projectId+'/'+tab,items:items.map(row=>row.item)};
  if(tab==='concept')common.groups=conceptState?.groups??[];

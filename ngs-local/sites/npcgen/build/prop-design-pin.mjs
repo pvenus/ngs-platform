@@ -1,5 +1,5 @@
 /** Identical project-replica proof for Local and Space. No browser-supplied source paths. */
-import {hashReplicaBytes} from './workspace-read-storage.mjs';
+import {hashReplicaBytes,conceptUsesItemMetadata,conceptItemMetadata} from './workspace-read-storage.mjs';
 import {propSha} from './prop-workspace-contract.mjs';
 
 const concept='concept/',master='expression',prop='category.add.26710502f5713d99018b77a29384d5da';
@@ -43,7 +43,8 @@ export async function propDesignPin(openProject,projectId){
   for(const id of [master,prop])
    need(ids.filter(x=>x===id).length===1&&!archived.includes(id)&&art[0].categoryIds.includes(id)&&
     groups.flatMap(g=>g.categoryIds).filter(x=>x===id).length===1);
-  const markers=index._markdownSections??{};
+  const markers=conceptUsesItemMetadata(index)?Object.fromEntries(await Promise.all([master,prop].map(async id=>
+   [id,conceptItemMetadata(await readJSON(sectionPrefix+id+'/metadata.json',64*1024),id)]))):index._markdownSections??{};
   const propMarker=markers[prop];
   need(record(markers)&&propMarker?.mode==='authored'&&propMarker.title===title&&propSha(propMarker.sha256));
   const propBytes=await read(sectionPrefix+prop+'/content.md',24000);
