@@ -537,6 +537,24 @@ test('formal cinematic still relay passes exact catalog pins while rejecting arb
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
 
+test('story direction relay keeps ordered image pins and rejects mixed legacy references',async()=>{
+ const hash=c=>c.repeat(64),requestType='cinematic.source.generate';
+ const images=[
+  {kind:'background-layer',bundleId:'background.layers.'+hash('a'),revision:1,officialRequestId:'request.official.'+hash('b'),sha256:hash('c')},
+  {kind:'prop',propId:'jar-cracked',revision:2,sha256:hash('d'),assetSha256:hash('e')},
+  {kind:'portrait',npcId:'npc.seojin',posePreset:'representative',sha256:hash('f')},
+ ];
+ const references={backgroundSha256:null,characters:[],story:{storyId:'request.official.'+hash('a'),revision:1,beatIds:['chapter-source']},images};
+ const payload={schemaVersion:'ngs.cinematic-source-generate.v1',projectId:'binari',title:'연출',
+  prompt:'[이미지 1] 앞에 [이미지 2]. [이미지 3]은 왼쪽.',references};
+ const good={...makeQueue(),requestType,payload};
+ const bad={...makeQueue(),requestType,payload:{...payload,references:{...references,backgroundSha256:hash('a')}}};
+ const sent=[];
+ const relay=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[good,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);sent.push(args.payload);return receipt(good);}});
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(sent,[payload]);
+});
 test('Local relay forwards exact layer create/update but rejects spoofed worker children',async()=>{
  const scene={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'폐가 진입',scene:'화풍',
   layers:[{id:'far',role:'far',direction:'원경'},{id:'middle',role:'middle',direction:'중경'},{id:'near',role:'near',direction:'근경'}]};

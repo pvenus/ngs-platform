@@ -190,6 +190,11 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    // Validate the complete request before handing the unchanged payload to RS.
    if(row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload)){result.rejected++;continue;}
    if(row.requestType===npcSpriteRedrawType&&!validSpriteRedraw(row.payload)){result.rejected++;continue;}
+   // Story direction must forward numbered catalog pins in order. Keep this
+   // admission explicit in the independently deployed relay entry as well.
+   if(row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload)){
+    result.rejected++;continue;
+   }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:90*1024)||
       (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
@@ -198,7 +203,6 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (backgroundLayerTypes.includes(row.requestType)&&!validBackgroundLayerCommand(row.requestType,row.payload))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
-      (row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
       (row.requestType===backgroundAnimationUpscaleType&&!validBackgroundAnimationUpscale(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||
