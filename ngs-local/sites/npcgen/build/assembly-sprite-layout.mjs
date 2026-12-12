@@ -46,7 +46,50 @@ export function decorationArt(prop,pin){
   const pixel=lane(v.pixel),cinematic=lane(v.spirit);
   if(pixel||cinematic)variants.set(v.scalePercent,{pixel,cinematic});
  }
- return {pixel:lane(prop.media?.pixel),cinematic:lane(prop.media?.spirit),detail:lane(prop.media?.detail),variants,...(variants.has(prop.defaultScalePercent)?{defaultScalePercent:prop.defaultScalePercent}:{})};
+ return {title:typeof prop.title==='string'?prop.title:pin.propId,pixel:lane(prop.media?.pixel),cinematic:lane(prop.media?.spirit),detail:lane(prop.media?.detail),variants,...(variants.has(prop.defaultScalePercent)?{defaultScalePercent:prop.defaultScalePercent}:{})};
+}
+/** Placement imagery may be scaled; the F portrait is always the pinned full PNG. */
+export function decorationPortraitCandidates(placements,loaded,regionId,spirit,show){
+ const mode=spirit?'cinematic':'pixel';
+ return (placements??[]).flatMap(row=>{
+  if(row.inspectPortrait!==true||row.regionId!==regionId||row.visibility!=='both'&&row.visibility!==mode)return [];
+  const art=loaded?.get(mapDecorPinKey(row.prop));
+  if(!art?.detail||!propImageVariantArt(art,row.imageScalePercent)?.[mode])return [];
+  return [{id:'prop:'+row.id,point:{regionId,x:row.anchor.x/10,y:row.anchor.y/10},
+   label:(art.title??row.prop.propId)+' 조사',activate:()=>{show(art.title??row.prop.propId,art.detail);return false;}}];
+ });
+}
+
+export function createDecorationPortraitDialog(host,{signal,focusTarget,onChange=()=>{}}={}){
+ let current=null;
+ const dispose=()=>{
+  const dialog=current;current=null;
+  if(dialog){dialog.remove();onChange(false);}
+ };
+ signal?.addEventListener('abort',dispose,{once:true});
+ return {
+  get open(){return Boolean(current);},
+  show(title,portrait){
+   if(signal?.aborted||current)return;
+   const doc=host.ownerDocument,dialog=doc.createElement('dialog'),heading=doc.createElement('h3'),
+    close=doc.createElement('button'),stage=doc.createElement('div'),image=doc.createElement('img'),status=doc.createElement('p');
+   dialog.className='prop-workspace-dialog background-media-dialog';
+   dialog.setAttribute('aria-label',title+' 조사');
+   heading.textContent=title;close.type='button';close.className='prop-control';close.textContent='닫기';
+   stage.className='npc-media-enlarge-stage';image.alt=title+' 원본';image.width=portrait.width;image.height=portrait.height;
+   status.setAttribute('role','status');status.hidden=true;
+   image.addEventListener('error',()=>{image.hidden=true;status.textContent='선택한 프랍 원본을 읽을 수 없어요.';status.hidden=false;},{once:true});
+   image.src=portrait.url;stage.append(image,status);dialog.append(heading,stage,close);
+   close.onclick=()=>dialog.close();
+   dialog.addEventListener('keydown',ev=>ev.stopPropagation());
+   dialog.addEventListener('keyup',ev=>ev.stopPropagation());
+   dialog.addEventListener('close',()=>{
+    if(dialog!==current)return;
+    dispose();if(!signal?.aborted)focusTarget?.focus({preventScroll:true});
+   },{once:true});
+   host.append(dialog);current=dialog;dialog.showModal();onChange(true);close.focus();
+  }
+ };
 }
 export function decorationBox(row,art,region,spirit){
  const mode=spirit?'cinematic':'pixel';

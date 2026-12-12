@@ -165,9 +165,10 @@ export function createAssemblyPlayPreload({request,signal,onProgress=()=>{},fetc
      if(!original)continue;
      if(!newArt.has(pin)){
       newArt.set(pin,{...original,pixel:original.pixel&&{...original.pixel},cinematic:original.cinematic&&{...original.cinematic},
-       variants:new Map([...original.variants??[]].map(([p,m])=>[p,{pixel:m.pixel&&{...m.pixel},cinematic:m.cinematic&&{...m.cinematic}}]))});
+       detail:original.detail&&{...original.detail},variants:new Map([...original.variants??[]].map(([p,m])=>[p,{pixel:m.pixel&&{...m.pixel},cinematic:m.cinematic&&{...m.cinematic}}]))});
      }
-     const lane=propImageVariantArt(newArt.get(pin),decoration.imageScalePercent);
+     const art=newArt.get(pin),lane=propImageVariantArt(art,decoration.imageScalePercent);
+     if(decoration.inspectPortrait===true)urlSlot(art.detail,'url');
      for(const mode of ['pixel','cinematic'])if(decoration.visibility==='both'||decoration.visibility===mode)urlSlot(lane?.[mode],'url');
     }
     updates.push(()=>{item.decorArt=newArt;});
