@@ -540,7 +540,7 @@ test('formal cinematic still relay passes exact catalog pins while rejecting arb
 test('story direction relay keeps ordered image pins and rejects mixed legacy references',async()=>{
  const hash=c=>c.repeat(64),requestType='cinematic.source.generate';
  const images=[
-  {kind:'background-layer',bundleId:'background.layers.'+hash('a'),revision:1,officialRequestId:'request.official.'+hash('b'),sha256:hash('c')},
+  {kind:'background-composite',bundleId:'background.layers.'+hash('a'),revision:1,officialRequestId:'request.official.'+hash('b'),sha256:hash('c')},
   {kind:'prop',propId:'jar-cracked',revision:2,sha256:hash('d'),assetSha256:hash('e')},
   {kind:'portrait',npcId:'npc.seojin',posePreset:'representative',sha256:hash('f')},
  ];

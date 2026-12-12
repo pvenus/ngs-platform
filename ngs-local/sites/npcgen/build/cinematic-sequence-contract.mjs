@@ -104,7 +104,7 @@ const storyBeatId=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,63}$/u.test(v);
 export const cinematicReferenceImageLimit=12;
 const idRevision=v=>Number.isSafeInteger(v)&&v>0;
 export function validCinematicImagePin(v){
- if(v?.kind==='background-layer')return exact(v,['kind','bundleId','revision','officialRequestId','sha256'])&&
+ if(v?.kind==='background-composite')return exact(v,['kind','bundleId','revision','officialRequestId','sha256'])&&
   /^background\.layers\.[a-f0-9]{64}$/u.test(v.bundleId??'')&&idRevision(v.revision)&&cinematicId(v.officialRequestId)&&cinematicHash(v.sha256);
  if(v?.kind==='prop')return exact(v,['kind','propId','revision','sha256','assetSha256'])&&
   typeof v.propId==='string'&&v.propId.length>=2&&v.propId.length<=80&&/^[a-z0-9]+(?:[-._][a-z0-9]+)*$/u.test(v.propId)&&

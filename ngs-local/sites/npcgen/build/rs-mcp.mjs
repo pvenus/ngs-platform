@@ -190,7 +190,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    // Validate the complete request before handing the unchanged payload to RS.
    if(row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload)){result.rejected++;continue;}
    if(row.requestType===npcSpriteRedrawType&&!validSpriteRedraw(row.payload)){result.rejected++;continue;}
-   // Story direction must forward numbered catalog pins in order. Keep this
+   // Story direction must forward numbered composite-background and catalog pins in order. Keep this
    // admission explicit in the independently deployed relay entry as well.
    if(row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload)){
     result.rejected++;continue;

@@ -431,15 +431,15 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
       stage.append(field(result.label,version),assets);
       version.addEventListener('change',()=>{
        const v=result.versions.find(x=>x.id===version.value);
-       if(v)showItems(v.images,assets,itemLabel,true);else assets.replaceChildren();
+       if(v)showItems(v.images,assets,itemLabel);else assets.replaceChildren();
       },{signal:life});
-      if(result.versions.length===1){version.value=result.versions[0].id;showItems(result.versions[0].images,assets,itemLabel,true);}
+      if(result.versions.length===1){version.value=result.versions[0].id;showItems(result.versions[0].images,assets,itemLabel);}
      }catch{if(!life.aborted&&n===serial)status.textContent='참조 이미지 목록을 읽지 못했습니다.';}
     },{signal:life});
    };
    return {fill,fail:()=>{parent.replaceChildren(option('목록을 읽지 못했습니다.',''));}};
   }
-  function showItems(entries,host,label,all=false){
+  function showItems(entries,host,label){
    const valid=entries.filter(x=>validCinematicImagePin(x.pin));
    host.replaceChildren();
    if(!valid.length){host.append(el('p','게시된 '+label+'가 없습니다.','meta'));return;}
@@ -454,12 +454,9 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     }
     li.append(button);list.append(li);
    }
-   if(all&&valid.length>1){
-    const addAll=btn('3단 레이어 전체 추가');addAll.onclick=()=>valid.forEach(chooseAsset);host.append(addAll);
-   }
    host.append(list);
   }
-  const background=group('배경 선택','레이어 이미지'),prop=group('프랍 선택','변형 이미지'),npc=group('캐릭터 이미지 선택','기준 포트레이트');
+  const background=group('배경 선택','레이어 합성 이미지'),prop=group('프랍 선택','변형 이미지'),npc=group('캐릭터 이미지 선택','기준 포트레이트');
   const loadProp=id=>request(q('/api/prop-workspace',{propId:id}),{signal:life}).then(x=>x.prop);
   const urlQuery=(value,path)=>{try{const u=new URL(value,doc.baseURI);return u.pathname===path&&u.origin===new URL(doc.baseURI).origin?u.searchParams:null;}catch{return null;}};
   const propImage=(meta,media,title)=>{
@@ -476,10 +473,16 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const backgrounds=backgroundIds.length?request(q('/api/background-layers'),{signal:life}):Promise.resolve({sets:[]});
   void backgrounds.then(({sets})=>{
    if(life.aborted)return;
-   background.fill(linkedRows(backgroundIds,sets,x=>x.id),x=>x.id,x=>x.title,async root=>({label:'3단 레이어 선택',
-    versions:backgroundLayerFamily(sets,root,'base').rows.filter(x=>baseDepthAssets(x)).map(set=>({id:set.id,title:set.title,
-     images:baseDepthAssets(set).map((asset,i)=>({title:set.title+' · '+(asset.id==='far'?'원경':asset.id==='whole-ground'?'통바닥':asset.id==='whole-props'?'전체 프랍':i===1?'중경':'근경'),
-      preview:q('/api/background-layers',{assetSha256:asset.sha256}),pin:{kind:'background-layer',bundleId:set.id,revision:set.revision,officialRequestId:set.officialRequestId,sha256:asset.sha256}}))}))}));
+   background.fill(linkedRows(backgroundIds,sets,x=>x.id),x=>x.id,x=>x.title,async root=>{
+    const published=backgroundLayerFamily(sets,root,'base').rows.map(set=>({set,plates:baseDepthAssets(set)}))
+     .filter(({plates})=>plates?.length&&plates.every(x=>/^[a-f0-9]{64}$/u.test(x.sha256)));
+    const versions=await Promise.all(published.map(async ({set,plates})=>({
+     id:set.id,title:set.title,images:[{title:set.title+' · 합성 이미지',pin:{kind:'background-composite',
+      bundleId:set.id,revision:set.revision,officialRequestId:set.officialRequestId,
+      sha256:await sha256Hex(new TextEncoder().encode(JSON.stringify(plates.map(x=>x.sha256))))}}]
+    })));
+    return {label:'3단 레이어 버전 선택',versions};
+   });
   }).catch(()=>{if(!life.aborted)background.fail();});
   const props=async()=>{
    if(!propDocIds.length)return {ids:[],rows:[]};

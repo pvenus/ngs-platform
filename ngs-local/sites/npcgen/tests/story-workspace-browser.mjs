@@ -151,25 +151,30 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   check(values('프랍 선택').join()==='jar-base','prop must belong to a document linked to this story');
   check(values('캐릭터 이미지 선택').join()==='npc.seojin','portrait must belong to a linked character, including via its plan');
   set(selectBy('배경 선택'),rootLayer,'change');
-  check(await wait(()=>dialog().textContent.includes('굿판 · 통바닥 추가')),'3-layer set did not expose exact planes');
-  click(dialog(),'3단 레이어 전체 추가');
+  check(await wait(()=>dialog().textContent.includes('굿판 · 합성 이미지 추가')),'one composited background is missing');
+  check(!dialog().textContent.includes('통바닥 추가')&&!dialog().textContent.includes('원경 추가')&&
+   !dialog().textContent.includes('3단 레이어 전체 추가'),'separate layers must not be selectable');
+  click(dialog(),'굿판 · 합성 이미지 추가');
+  check(dialog().querySelectorAll('[aria-label$="프롬프트에 넣기"]').length===1,'the whole set must add exactly one image');
   set(selectBy('프랍 선택'),'jar-base','change');
   check(await wait(()=>dialog().textContent.includes('금 간 항아리 추가')),'prop parent did not expose variant');
   click(dialog(),'태항아리 기준 · 원본 추가');click(dialog(),'금 간 항아리 추가');
   set(selectBy('캐릭터 이미지 선택'),'npc.seojin','change');
   check(await wait(()=>dialog().textContent.includes('서진 · 대표 원본 추가'))&&!dialog().textContent.includes('6웨이 북쪽'),'portrait picker must include only center originals');
   click(dialog(),'서진 · 대표 원본 추가');click(dialog(),'서진 · 아이들 원본 추가');
-  dialog().querySelector('[aria-label="[이미지 7] 프롬프트에 넣기"]').click();
-  check(dialog().querySelector('textarea').value.includes('[이미지 7]'),'numbered tag did not enter prompt');
+  dialog().querySelector('[aria-label="[이미지 5] 프롬프트에 넣기"]').click();
+  check(dialog().querySelector('textarea').value.includes('[이미지 5]'),'numbered tag did not enter prompt');
   dialog().querySelector('[aria-label="[이미지 2] 제거"]').click();
-  check(dialog().querySelector('textarea').value.includes('[이미지 6]'),'prompt tag no longer matches selection order after removal');
+  check(dialog().querySelector('textarea').value.includes('[이미지 4]'),'prompt tag no longer matches selection order after removal');
   click(dialog(),'생성 요청 보내기');
   check(await wait(()=>sent.length===5&&!dialog()),'direction not submitted');
   const directionReq=sent[4].payload;
+  const compositePin=await sha256Hex(new TextEncoder().encode(JSON.stringify(['2','3','4'].map(hash))));
   check(sent[4].requestType==='cinematic.source.generate'&&directionReq.references.story.storyId===mdChapterId&&
-   directionReq.references.images.map(r=>r.kind).join(',')==='background-layer,background-layer,prop,prop,portrait,portrait'&&
-   directionReq.references.images[3].propId==='jar-cracked'&&directionReq.references.images[5].posePreset==='idle'&&
-   directionReq.prompt.includes('[이미지 6]')&&directionReq.references.characters.length===0,'exact ordered cinematic reference pins or prompt placeholders lost');
+   directionReq.references.images.map(r=>r.kind).join(',')==='background-composite,prop,portrait,portrait'&&
+   directionReq.references.images[0].sha256===compositePin&&directionReq.references.images[1].propId==='jar-cracked'&&
+   directionReq.references.images[3].posePreset==='idle'&&directionReq.prompt.includes('[이미지 4]')&&
+   directionReq.references.characters.length===0,'composite pin, asset order or prompt placeholders lost');
   fixtureRows=[row,another];characterPlans=[];
   await mount(false,{storyTab:'direction',item:id});
   detail.querySelector('[aria-label="연출 이미지 버전 생성"]').click();
