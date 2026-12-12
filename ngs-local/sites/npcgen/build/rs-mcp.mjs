@@ -44,6 +44,11 @@ const characterContractProbe={schemaVersion:'ngs.character-design',projectId:'bi
 if(!storyTypes.includes(characterDesignRequest)||!validStoryRequest(characterContractProbe,characterDesignRequest)||
  validStoryRequest({...characterContractProbe,category:null},characterDesignRequest))
  throw Error('NGS_RS_CHARACTER_DESIGN_CONTRACT_MISSING');
+const npcLinkProbe={...characterContractProbe,action:'link-npc',source:{id:'request.official.'+'6'.repeat(64),revision:1,
+ officialRequestId:'request.official.'+'6'.repeat(64)},imageNpcIds:['npc.relay-contract-probe']};
+if(!validStoryRequest(npcLinkProbe,characterDesignRequest)||
+ validStoryRequest({...npcLinkProbe,imageNpcIds:['npc.relay-contract-probe','npc.relay-contract-probe']},characterDesignRequest))
+ throw Error('NGS_RS_CHARACTER_IMAGE_LINK_CONTRACT_MISSING');
 const storyPatchProbe={schemaVersion:'ngs.story-update.v1',projectId:'binari',storyId:'request.official.'+'7'.repeat(64),
  expectedRevision:1,expectedOfficialRequestId:'request.official.'+'7'.repeat(64),characterReferences:[]};
 if(!validStoryRequest(storyPatchProbe,'story.update')||validStoryRequest({...storyPatchProbe,script:{}},'story.update'))
