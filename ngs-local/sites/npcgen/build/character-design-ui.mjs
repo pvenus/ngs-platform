@@ -14,7 +14,7 @@ export function characterDesignCommand({mode,projectId,source=null,title,intent,
 }
 export const characterDocumentMarkdown=row=>row.markdown??(row.script?.beats??[]).map(b=>b.direction).join('\n\n');
 
-export async function mountCharacterDesign({items,detail,tools,projectId,request,submit,signal,item,navigate,characterTab,characterPlan,contained=false}){
+export async function mountCharacterDesign({items,detail,tools,projectId,request,submit,signal,item,navigate,characterTab,characterPlan,deletePlan,contained=false}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
  const button=text=>Object.assign(el('button',text,'prop-control'),{type:'button'});
@@ -74,13 +74,17 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   const children=plans.filter(x=>x.character.base.id===row.storyId);
   const {viewer,tools,rows:entries}=mountCatalogMediaSplit(panel,{kind:'character-plans'});
   const nested=mountCatalogRosterLayout({items:entries,tools,signal:life,create:submit?()=>action('+',()=>open('plan',row)):undefined,
-   createLabel:'기획 추가',refresh:load,searchLabel:'기획 검색',searchKey:'ngs:character-plans:'+row.storyId,onChange:drawPlans});
+   createLabel:'기획 추가',refresh:load,
+   deleteItem:deletePlan?({id,expected})=>deletePlan({parentId:row.storyId,planId:id,...expected}):undefined,
+   canDelete:({expected})=>Boolean(expected),confirmDelete:true,
+   deleteMessage:'선택한 기획만 정식 삭제 요청으로 처리합니다. 다른 문서에서 참조 중이면 삭제되지 않습니다.',
+   searchLabel:'기획 검색',searchKey:'ngs:character-plans:'+row.storyId,onChange:drawPlans});
   function drawPlans(){
    const found=children.find(x=>x.storyId===plan);
    const matches=searchCatalogRoster(children.map(x=>({...x,id:x.storyId})),nested.query,['title','intent']);
    nested.replace(nested.page(matches,plan).map(x=>{
     const link=nested.row({id:x.id,title:x.title,subtitle:'개요 r'+x.character.base.revision,
-     href:url(row.storyId,'plan',x.id),current:x.id===plan});
+     href:url(row.storyId,'plan',x.id),current:x.id===plan,expected:{revision:x.revision,officialRequestId:x.officialRequestId}});
     follow(link.link,()=>select(row.storyId,'plan',x.id));return link.entry;
    }));
    viewer.replaceChildren();

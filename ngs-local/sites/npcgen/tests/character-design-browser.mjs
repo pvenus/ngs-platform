@@ -16,6 +16,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  <script type="module">
  import {mountCharacterDesign} from '/character-design-ui.mjs';
  import {mountStoryWorkspace} from '/story-workspace-ui.mjs';
+ import {characterPlanFolderDeletePayload} from '/prop-folder-delete-contract.mjs';
  const get=id=>document.getElementById(id),oid=n=>'request.official.'+n.repeat(64);
  const [id,p1,p2]=['a','b','c'].map(oid), source={id,revision:1,officialRequestId:id};
  const character={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,title:'명선',intent:'무당 할머니',
@@ -24,7 +25,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
  const {script:oldScript,bindings:oldBindings,...charIdentity}=character;
  const plan=(id,title)=>({...charIdentity,storyId:id,officialRequestId:id,title,markdown:'# '+title+'\\n\\n기획 본문',character:{kind:'plan',category:id===p1?'말투':null,base:source,sourceNpcId:null}});
  const docs={characters:[{...charIdentity,markdown:'## 말투\\n단단하고 따스하다.'}],plans:[plan(p1,'1안 · 단단하게'),plan(p2,'2안 · 끊어 읽기')]};
- let h=new AbortController(),sent=[];
+ let h=new AbortController(),sent=[],deleted=[];
  const args=()=>({items:get('items'),detail:get('detail'),tools:get('tools'),projectId:'binari',signal:h.signal,
   request:async path=>path.includes('view=characters')?docs:path.includes('npc-workspace')?{npcs:[{id:'npc.myeongseon',name:'명선',representativePortraitSha256:'a'.repeat(64)},{id:'npc.stage2',name:'2단계 명선'}]}:{stories:[]},
   navigate:({item})=>'#'+item,submit:async command=>{sent.push(command);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
@@ -103,6 +104,20 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   check(get('detail').querySelectorAll('img').length===1&&get('detail').querySelector('img').src.includes('portrait%2Frepresentative%2Fportrait'),'more than one or wrong portrait');
   const action=get('detail').querySelector('[role=tabpanel] .catalog-detail-panel-actions a[aria-label="NPC 설계 열기"]');
   check(action?.href.includes('catalogArea=npcs')&&action.href.includes('item=npc.myeongseon'),'NPC detail icon route missing');
+  h.abort();h=new AbortController();
+  await mountCharacterDesign({...args(),characterTab:'plan',deletePlan:async row=>deleted.push(characterPlanFolderDeletePayload(row))});
+  const tab=get('detail').querySelector('[role=tabpanel]');
+  tab.querySelector('.catalog-roster-edit-trigger').click();
+  const checks=tab.querySelectorAll('.catalog-roster-checkbox');
+  check(checks.length===2,'common list selection does not cover plans');
+  checks.forEach(box=>box.click());
+  click(tab,'선택 삭제 (2)');
+  check(dialog()?.textContent.includes('1안')&&dialog()?.textContent.includes('2안')&&!deleted.length,'selection must confirm before enqueue');
+  click(dialog(),'삭제 요청');
+  check(await will(()=>deleted.length===2&&!dialog()),'one common delete per plan');
+  check(deleted.every((p,i)=>p.target.root==='canonical-files/binari/character-plans'
+   &&p.target.path===id+'/plans/'+[p1,p2][i]&&p.expected.revision===1&&p.expected.officialRequestId===[p1,p2][i]),
+   'delete request missing exact owner, plan or current pin');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{h.abort();}
  </script>`;

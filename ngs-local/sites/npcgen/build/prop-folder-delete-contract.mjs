@@ -203,6 +203,22 @@ export function storyFolderDeletePayload({storyId,revision,officialRequestId}){
  return payload;
 }
 
+export const characterPlanDeleteRoot='canonical-files/binari/character-plans';
+export function validCharacterPlanFolderDelete(p){
+ const t=p?.target,e=p?.expected;
+ const parts=typeof t?.path==='string'?t.path.split('/'):[];
+ return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
+  exact(t,['root','path','kind'])&&t.root===characterPlanDeleteRoot&&t.kind==='directory'&&
+  parts.length===3&&officialId(parts[0])&&parts[1]==='plans'&&officialId(parts[2])&&parts[0]!==parts[2]&&
+  exact(e,['revision','officialRequestId'])&&Number.isSafeInteger(e.revision)&&e.revision>=1&&officialId(e.officialRequestId);
+}
+export function characterPlanFolderDeletePayload({parentId,planId,revision,officialRequestId}){
+ const payload={schemaVersion:fileDeleteSchema,projectId:'binari',
+  target:{root:characterPlanDeleteRoot,path:parentId+'/plans/'+planId,kind:'directory'},expected:{revision,officialRequestId}};
+ if(!validCharacterPlanFolderDelete(payload))throw Error('NGS_CHARACTER_PLAN_DELETE_PAYLOAD_INVALID');
+ return payload;
+}
+
 /** Only the existing protected, single-target queue families are allowed on Space. */
 export const actorDeleteRoot='canonical-files/binari/cinematics/actors';
 export function validActorFolderDelete(p){
@@ -218,7 +234,7 @@ export function actorFolderDeletePayload({actorId,revision,officialRequestId}){
 }
 
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFolderDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p)||validTtsFolderDelete(p);
+export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFolderDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p)||validTtsFolderDelete(p)||validCharacterPlanFolderDelete(p);
 
 
 // Use the same protected target and payload classification for each intake.
@@ -230,6 +246,7 @@ const deleteFamilies=new Map([
  [effectDeleteRoot,{action:'effectFolderDeleteEnabled',valid:validEffectFolderDelete,unavailable:'EFFECT_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_EFFECT_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [uiDeleteRoot,{action:'uiFolderDeleteEnabled',valid:validUiFolderDelete,unavailable:'UI_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_UI_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [titleDeleteRoot,{action:'titleFolderDeleteEnabled',valid:validTitleFolderDelete,unavailable:'TITLE_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_TITLE_FOLDER_DELETE_PAYLOAD_INVALID'}],
+ [characterPlanDeleteRoot,{action:'characterPlanDeleteEnabled',valid:validCharacterPlanFolderDelete,unavailable:'CHARACTER_PLAN_DELETE_UNAVAILABLE',invalid:'NGS_CHARACTER_PLAN_DELETE_PAYLOAD_INVALID'}],
  [storyDeleteRoot,{action:'storyDeleteEnabled',valid:validStoryFolderDelete,unavailable:'STORY_DELETE_UNAVAILABLE',invalid:'NGS_STORY_DELETE_PAYLOAD_INVALID'}],
  [actorDeleteRoot,{action:'actorDeleteEnabled',valid:validActorFolderDelete,unavailable:'ACTOR_DELETE_UNAVAILABLE',invalid:'NGS_ACTOR_DELETE_PAYLOAD_INVALID'}],
  [assemblyDeleteRoot,{action:'assemblyDeleteEnabled',valid:validAssemblyFolderDelete,unavailable:'ASSEMBLY_DELETE_UNAVAILABLE',invalid:'NGS_ASSEMBLY_DELETE_PAYLOAD_INVALID'}],
