@@ -324,3 +324,15 @@ test('authorized Viewer sync can discover and read pinned detailed background se
  assert.equal(checkedRelay({path:rejected,method:'GET'},space),null);
  assert.equal((await viewer(rejected,options)).status,400);
 });
+
+test('prop documents export only exact overview and metadata to a cinematics grant',async()=>{
+ const base='prop-documents/request.official.'+'a'.repeat(64)+'/overview/';
+ const matches=['metadata.json','overview.md','stray.md'].map(name=>({path:base+name,sha256,size:1}));
+ const get=(granted,endpoint='/api/viewer/manifest')=>viewer(endpoint,{authorizeResource:async (u,p,r)=>r===granted,
+  replica:{listWithSizes:async()=>matches,call:async()=>({scope:'binari',folders:['prop-documents']})}});
+ assert.deepEqual((await (await get('cinematics')).json()).files,matches.slice(0,2));
+ assert.deepEqual((await (await get('props')).json()).files,[]);
+ const discovery='/api/viewer/manifest?layout=folder-list&projectMeta=1&catalogScopes=3&actorScopes=1';
+ assert.deepEqual((await (await get('cinematics',discovery)).json()).folders,['prop-documents']);
+ assert.deepEqual((await (await get('props',discovery)).json()).folders,[]);
+});

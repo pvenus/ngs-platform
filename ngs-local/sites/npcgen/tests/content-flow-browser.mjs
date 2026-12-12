@@ -28,7 +28,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const unrelatedVariant={...makeBackground('5','다른 파생본','1122'),depthGroup:'regenerate-three',reference:{bundleId:otherLayer.id,officialRequestId:otherLayer.officialRequestId,sha256:otherLayer.assets[0].sha256}};
  const {script:oldScript,bindings:oldBindings,...modernStory}=doc(a,'초반 이야기');
  const stories=[{...modernStory,markdown:'# 태항아리 이야기',references:[castPin(c),{...pin(g),kind:'character-plan'},castPin(d),castPin(f)],
-  backgroundReferences:[yard.id,hall.id]},doc(b,'후반 이야기')];
+  backgroundReferences:[yard.id,hall.id],propDocumentReferences:[id('8')]},doc(b,'후반 이야기')];
  const character=(x,name)=>doc(x,name,{character:{kind:'overview',category:null,base:null,sourceNpcId:null,...(x===c?{imageNpcIds:['npc.stage1','npc.stage2']}: {})}});
  const characters=[character(c,'명선'),character(d,'서진'),character(e,'서진')];
  const plans=[doc(g,'명선의 말투',{character:{kind:'plan',category:null,base:pin(c),sourceNpcId:null}})];
@@ -37,7 +37,13 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  let created,showResult=false;
  const request=async path=>{
   const u=new URL(path,location.href);
+  if(u.pathname==='/api/prop-workspace'){
+   const props=[{propId:'ritual-jar',title:'온전한 태항아리'},{propId:'broken-jar',title:'깨진 태항아리'}];
+   const prop=props.find(row=>row.propId===u.searchParams.get('propId'));
+   return prop?{prop:{...prop,media:{detail:{mediaType:'image/png',url:'/api/prop-workspace?detail='+prop.propId},pixel:{mediaType:'image/png',url:'/api/prop-workspace?pixel='+prop.propId}}}}:{props};
+  }
   if(u.pathname==='/api/story-workspace'){
+   if(u.searchParams.get('view')==='prop-documents')return {rows:[{...modernStory,storyId:id('8'),officialRequestId:id('8'),title:'태항아리 문서',markdown:'# 태항아리 개요',propDocument:{imagePropIds:['ritual-jar','broken-jar']}}]};
    if(u.searchParams.get('view')==='characters')return {characters,plans};
    if(u.searchParams.get('view')==='directions')return {directions:[]};
    return {stories,variants:showResult&&created?[created]:[]};
@@ -62,6 +68,13 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    navigate:p=>'/?'+new URLSearchParams({catalogArea:'content-flow',...p}),session:{storyEnabled:true},pollMs:50,
    submit:async cmd=>{sent.push(cmd);created=doc(resultId,cmd.payload.title,{design:cmd.payload.design});
     return Response.json({status:'queued',queueId},{status:202});}});
+  check(view.querySelector('[data-prop-document-target] h3')?.textContent==='태항아리 문서','prop document frame');
+  check(view.querySelector('[data-prop-document-target] .concept-markdown h4')?.textContent==='태항아리 개요','prop overview tab');
+  check(view.querySelectorAll('[data-prop-document-reference]').length===1&&view.querySelectorAll('[data-prop-image-reference]').length===2,'distinct prop wires');
+  const propFrame=view.querySelector('[data-prop-document-target]');
+  btn('이미지',propFrame).click();
+  check(propFrame.textContent.includes('깨진 태항아리'),'prop image tab');
+  check(await until(()=>view.querySelector('[data-prop-image-target="broken-jar"] img')?.src.endsWith('detail=broken-jar')),'broken image frame must use exact original');
   check(view.querySelector('.flow-center h3').textContent==='초반 이야기','wrong starting story');
   check(view.querySelector('[data-relationship="참조·원본"]').textContent.includes('명선'),'exact character link absent');
   const tabs=[...view.querySelectorAll('.flow-story-frame [role=tab]')];
@@ -230,7 +243,7 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/'){res.setHeader('content-type','text/html; charset=utf-8');res.end(html);return;}
-  if(path==='/api/npc-workspace'||path==='/api/background-layers'){res.setHeader('content-type','image/png');return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b1uoAAAAASUVORK5CYII=','base64'));}
+  if(path==='/api/npc-workspace'||path==='/api/background-layers'||path==='/api/prop-workspace'){res.setHeader('content-type','image/png');return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b1uoAAAAASUVORK5CYII=','base64'));}
   if(!/^\/[a-z0-9.-]+\.(?:mjs|css)$/u.test(path)){res.writeHead(404).end();return;}
   const file=new URL('../build'+path,import.meta.url);
   res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript');

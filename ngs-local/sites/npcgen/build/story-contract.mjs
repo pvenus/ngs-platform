@@ -1,6 +1,6 @@
 import {actorOfficialId,actorRevision} from './actor-contract.mjs';
-export const storyTypes=['story.generate','story.update','story.revise','story.derive','character.design'];
-export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1','ngs.story-derive','ngs.character-design'];
+export const storyTypes=['story.generate','story.update','story.revise','story.derive','character.design','prop.document'];
+export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1','ngs.story-derive','ngs.character-design','ngs.prop-document'];
 export const storyRecordSchema='ngs.story-metadata.v1';
 export const storyPath='/api/story-workspace',storyRoot='stories';
 export const emptyStoryBindings=()=>({actors:[],cinematics:[],tts:[]});
@@ -48,7 +48,19 @@ const propIds=v=>Array.isArray(v)&&v.length<=128&&new Set(v).size===v.length&&v.
 export const storyBackgroundId=id=>typeof id==='string'&&id.length===82&&/^background\.layers\.[a-f0-9]{64}$/u.test(id);
 const backgroundIds=v=>Array.isArray(v)&&v.length<=128&&new Set(v).size===v.length&&v.every(storyBackgroundId);
 
+const propDocumentIds=v=>Array.isArray(v)&&v.length<=128&&v.every(actorOfficialId)&&new Set(v).size===v.length;
 export function validStoryRequest(v,type){
+ if(type===storyTypes[5]){
+  const mode=v?.action;
+  return ['generate','regenerate','link-images'].includes(mode)&&ex(v,['schemaVersion','projectId','action','title','intent','source',...(mode==='link-images'?['imagePropIds']:[])])&&
+   v.schemaVersion===storySchemas[5]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&
+   (mode==='generate'?v.source===null:designPin(v.source))&&(mode!=='link-images'||propIds(v.imagePropIds));
+ }
+ if(v&&Object.hasOwn(v,'propDocumentReferences')){
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','propDocumentReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&actorOfficialId(v.storyId)&&actorOfficialId(v.expectedOfficialRequestId)&&
+   Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&propDocumentIds(v.propDocumentReferences);
+ }
  if(v&&Object.hasOwn(v,'propReferences')){
   return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','propReferences'])&&
    v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&(actorOfficialId)(v.storyId)&&(actorOfficialId)(v.expectedOfficialRequestId)&&
@@ -88,10 +100,12 @@ export function validStoryMarkdown(value){
 export function validStoryMarkdownMetadata(r,stored=false){
  const key=stored?'markdownSha256':'markdown';
  return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent',key,
-   ...(r&&Object.hasOwn(r,'backgroundReferences')?['backgroundReferences']:[]),...(r&&Object.hasOwn(r,'propReferences')?['propReferences']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
+   ...(r&&Object.hasOwn(r,'propDocument')?['propDocument']:[]),...(r&&Object.hasOwn(r,'propDocumentReferences')?['propDocumentReferences']:[]),...(r&&Object.hasOwn(r,'backgroundReferences')?['backgroundReferences']:[]),...(r&&Object.hasOwn(r,'propReferences')?['propReferences']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
    r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&
    actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&
    (!Object.hasOwn(r,'backgroundReferences')||!r.character&&!r.design&&backgroundIds(r.backgroundReferences))&&
+   (!Object.hasOwn(r,'propDocument')||ex(r.propDocument,['imagePropIds'])&&propIds(r.propDocument.imagePropIds)&&!['character','design','references','propReferences','backgroundReferences','propDocumentReferences'].some(k=>Object.hasOwn(r,k)))&&
+   (!Object.hasOwn(r,'propDocumentReferences')||!r.character&&!r.design&&!r.propDocument&&propDocumentIds(r.propDocumentReferences))&&
    (!Object.hasOwn(r,'propReferences')||!r.character&&!r.design&&propIds(r.propReferences))&&
    (!Object.hasOwn(r,'references')||!Object.hasOwn(r,'character')&&validStoredStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&
    (!Object.hasOwn(r,'character')||validCharacterRecord(r.character))&&
@@ -124,7 +138,7 @@ export const validStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&ref
 const validStoredStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs.length<=16&&
  new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>characterLink(r)||validStoryReferences([r]));
 
-export const characterRoot='character-plans';
+export const characterRoot='character-plans',propDocumentRoot='prop-documents',propDocumentView='prop-documents';
 export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId',...(v&&Object.hasOwn(v,'imageNpcIds')?['imageNpcIds']:[])])&&
  (!Object.hasOwn(v,'imageNpcIds')||v.kind==='overview'&&validCharacterImageLinks(v.imageNpcIds)&&v.imageNpcIds.length>0)&&
  (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&

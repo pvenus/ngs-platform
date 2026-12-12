@@ -4,7 +4,7 @@ export const flowKinds={
  character:['캐릭터 개요','character-design'],plan:['캐릭터 기획','character-design'],concept:['마스터 컨셉','concept'],
  npc:['NPC','npcs'],actor:['Actor','actors'],motion:['모션 프리셋','motion-presets'],scene:['시네마틱 장면','cinematic'],
  animation:['시네마틱 영상','cinematic'],background:['배경','resources'],layer:['배경 레이어','background-layers'],
- prop:['프랍','props'],assemblyProp:['조립 프랍','assembly-props'],ui:['UI','ui'],title:['타이틀','title'],
+ propDocument:['프랍 문서','prop-documents'],prop:['프랍 이미지','props'],assemblyProp:['조립 프랍','assembly-props'],ui:['UI','ui'],title:['타이틀','title'],
  map:['맵','maps'],start:['시작 맵','maps'],portal:['이동 연결','maps'],puzzle:['제작 퍼즐','puzzle-production'],
  assembly:['조립 플레이','assembly'],bgm:['BGM','bgm'],effect:['효과음','effect'],voice:['TTS 음색','tts'],speech:['TTS 대사','tts'],
 };
@@ -13,7 +13,7 @@ export const flowKey=(kind,id)=>kind+':'+id;
 const catalog=(key,path,extra={})=>({key,path,extra});
 export const flowCatalogs=[
  catalog('stories','/api/story-workspace'),catalog('characters','/api/story-workspace',{view:'characters'}),
- catalog('directions','/api/story-workspace',{view:'directions'}),
+ catalog('propDocument','/api/story-workspace',{view:'prop-documents'}),catalog('directions','/api/story-workspace',{view:'directions'}),
  catalog('concept','/api/project-workspace',{tab:'concept'}),catalog('motion','/api/project-workspace',{tab:'motion-presets'}),
  catalog('npc','/api/npc-workspace'),catalog('actor','/api/actor-workspace'),catalog('scene','/api/cinematic-workspace',{grouped:'2'}),
  catalog('background','/api/background-workspace'),catalog('layer','/api/background-layers'),catalog('prop','/api/prop-workspace'),
@@ -67,13 +67,16 @@ export function composeContentFlow(catalogs){
   ...array(catalogs.stories?.variants).map(r=>[r.design?.kind,r]),
   ...array(catalogs.characters?.characters).map(r=>['character',r]),
   ...array(catalogs.characters?.plans).map(r=>['plan',r]),
+  ...array(catalogs.propDocument?.rows).map(r=>['propDocument',r]),
  ];
  for(const [kind,r] of docs){
   const id=r.storyId;
   const route=kind==='plan'?{item:r.character?.base?.id,characterTab:'plan',characterPlan:id}:
-   kind==='character'?{item:id}:storyRoute(r,kind);
+   ['character','propDocument'].includes(kind)?{item:id}:storyRoute(r,kind);
   add(kind,id,r.title,r,route);
   if(kind==='story')for(const layerId of array(r.backgroundReferences))edge('layer',layerId,kind,id,'배경 참조','reference',{id:layerId});
+  if(kind==='story')for(const docId of array(r.propDocumentReferences))edge('propDocument',docId,kind,id,'프랍 문서 참조','reference',{id:docId});
+  if(kind==='propDocument')for(const propId of array(r.propDocument?.imagePropIds))edge('prop',propId,kind,id,'프랍 이미지 연결','reference',{id:propId});
   if(kind==='chapter')edge('story',r.design.story?.id,kind,id,'챕터','child',r.design.story);
   if(kind==='dialogue'){
    edge('chapter',r.design.chapter?.id,kind,id,'대사 생성','provenance',r.design.chapter);
@@ -172,7 +175,7 @@ export function composeContentFlow(catalogs){
 }
 export function scopeStoryFlow(graph,storyKeys){
  const selected=new Set(storyKeys),keys=new Set(storyKeys);
- const expandable=new Set(['story','chapter','dialogue','direction','assembly','character','plan','actor','speech']);
+ const expandable=new Set(['story','chapter','dialogue','direction','assembly','character','plan','propDocument','actor','speech']);
  const queue=[...selected];
  while(queue.length){
   const item=queue.shift();

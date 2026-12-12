@@ -86,6 +86,7 @@ export function replicaPathResource(path){
  if(/^stories\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|story\.md)|chapters\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|chapter\.md)|dialogues\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|dialogue\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  if(part==='cinematics'&&child==='assemblies')return 'assembly';
+ if(/^prop-documents\/request\.official\.[a-f0-9]{64}\/overview\/(?:metadata\.json|overview\.md)$/u.test(path))return 'cinematics';
  if(part==='character-plans'&&/^character-plans\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|overview\.md)|plans\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|plan\.md))$/u.test(path))return 'cinematics';
  if(path.includes('/')&&['bgm','effect','tts'].includes(part))return 'audio';
  return path.includes('/')&&scopeNames.has(part)&&!['project','assembly'].includes(part)?part:null;

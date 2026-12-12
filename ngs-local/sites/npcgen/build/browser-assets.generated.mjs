@@ -351,6 +351,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/prop-document-ui.mjs",
+  "prop-document-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/prop-folder-delete-contract.mjs",
   "prop-folder-delete-contract.mjs",
   "text/javascript; charset=utf-8"

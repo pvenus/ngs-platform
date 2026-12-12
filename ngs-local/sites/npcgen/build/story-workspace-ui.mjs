@@ -1,6 +1,6 @@
 import {baseDepthAssets} from './background-layer-comparison-ui.mjs';
 import {splitSpec,isBackgroundLayerMainRow} from './background-layer-request-contract.mjs';
-import {propSlug,propWorkspacePath} from './prop-workspace-contract.mjs';
+import {readPropDocumentCatalog} from './prop-document-ui.mjs';
 import {characterDocumentMarkdown} from './character-design-ui.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
 import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,storyNpcId,storyBackgroundId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
@@ -438,19 +438,18 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   viewer.append(header,conceptMarkdown(characterDocumentMarkdown(selected.overview)));
  }
  async function resourceView(panel,row,life,mode){
-  const isProp=mode==='props',label=isProp?'프랍 설계':'배경 레이어',
-   resourcePath=isProp?propWorkspacePath:'/api/background-layers',
-   resourceField=isProp?'propReferences':'backgroundReferences';
+  const isProp=mode==='props',label=isProp?'프랍 문서':'배경 레이어',
+   resourcePath='/api/background-layers',
+   resourceField=isProp?'propDocumentReferences':'backgroundReferences';
   const ids=row[resourceField]??[],editable=submit&&typeof row.markdown==='string';
   let published=new Map(),catalogError=false;
   const payload=references=>({schemaVersion:storySchemas[1],projectId,storyId:row.storyId,
    expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,[resourceField]:references});
   async function catalog(){
-   const result=await request(q(resourcePath),{signal:life});
-   const values=isProp?result?.props:result?.sets;
-   if(!Array.isArray(values))throw Error('STORY_RESOURCE_CATALOG_INVALID');
-   return values.filter(p=>typeof p.title==='string'&&(isProp?propSlug(p.propId):storyBackgroundId(p.id)))
-    .map(x=>({...x,id:isProp?x.propId:x.id}));
+   if(isProp)return (await readPropDocumentCatalog(request,projectId,life)).map(row=>({...row,id:row.storyId}));
+   const {sets}=await request(q(resourcePath),{signal:life});
+   if(!Array.isArray(sets))throw Error('STORY_RESOURCE_CATALOG_INVALID');
+   return sets.filter(p=>typeof p.title==='string'&&storyBackgroundId(p.id));
   }
   const create=editable?()=>{
    const add=btn('+');
@@ -496,19 +495,13 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   draw();if(!selected)return;
   const entry=published.get(selected);
   if(!entry){viewer.replaceChildren(el('p','현재 게시된 '+label+'를 찾을 수 없습니다.','meta'));return;}
-  const url=new URL(navigate({catalogArea:isProp?'props':'background-layers',item:selected}),doc.baseURI);
+  const url=new URL(navigate({catalogArea:isProp?'prop-documents':'background-layers',item:selected}),doc.baseURI);
   if(!isProp)url.searchParams.set('layerTab',baseDepthAssets(entry)?'base':entry.decomposition||splitSpec(entry.depthGroup)?'detail':'image');
   appendCatalogDetailAction(viewer,createCatalogLinkIcon(doc,label+' 열기',url.href));viewer.firstElementChild.remove();
+  if(isProp){viewer.append(conceptMarkdown(entry.markdown));return;}
   try{
-   let source;
-   if(isProp){
-    const {prop}=await request(q(resourcePath,{propId:selected}),{signal:life});
-    const media=prop.media?.detail;
-    if(media?.mediaType==='image/png'&&typeof media.url==='string'&&media.url.startsWith(resourcePath+'?'))source=media.url;
-   }else{
-    const digest=entry.assets?.[0]?.sha256;
-    if(typeof digest==='string'&&/^[a-f0-9]{64}$/u.test(digest))source=q(resourcePath,{assetSha256:digest});
-   }
+   const digest=entry.assets?.[0]?.sha256;
+   const source=typeof digest==='string'&&/^[a-f0-9]{64}$/u.test(digest)?q(resourcePath,{assetSha256:digest}):null;
    if(life.aborted)return;
    if(!source)throw Error('STORY_RESOURCE_MEDIA_UNAVAILABLE');
    const image=el('img');image.src=source;image.alt=entry.title;image.style.maxWidth='100%';viewer.append(image);

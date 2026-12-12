@@ -92,3 +92,13 @@ test('downloads ten distinct files in parallel, with each file read strictly in 
  assert.deepEqual(result,{files:12,changed:12,removed:0,failed:0});
  for(const [path] of data){assert.deepEqual(offsets.get(path),[0,mirrorChunkBytes]);assert.deepEqual(await read(path),full);}
 });
+
+test('prop document overview and metadata use cinematics grant for sync and tombstones',{skip:process.platform==='win32'},async t=>{
+ const {mirror,read}=await fixture(t),folder='prop-documents/request.official.'+'a'.repeat(64)+'/overview/';
+ const body=Buffer.from('# 태항아리'),metadata=Buffer.from('{}');
+ const first=remote([[folder+'overview.md',body],[folder+'metadata.json',metadata]],{resources:['project','cinematics']});
+ assert.equal((await pullSpaceToP2({mirror,remote:first.get})).changed,2);
+ assert.deepEqual(await read(folder+'overview.md'),body);
+ assert.equal((await pullSpaceToP2({mirror,remote:remote([],{resources:['project']}).get})).removed,0);
+ assert.equal((await pullSpaceToP2({mirror,remote:remote([],{resources:['project','cinematics']}).get})).removed,2);
+});

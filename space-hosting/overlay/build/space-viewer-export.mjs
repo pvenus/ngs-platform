@@ -76,7 +76,7 @@ const scopedLayout=search=>{
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const canList=(resources,folder)=>(['character-plans','stories'].includes(folder)||storyScope.test(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
+const canList=(resources,folder)=>(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
@@ -84,6 +84,7 @@ const headerFolder=async replica=>await replica.head('projectMeta/project.json')
 
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
+ if(/^prop-documents\/request\.official\.[a-f0-9]{64}\/overview\/(?:metadata\.json|overview\.md)$/u.test(path))return 'cinematics';
  if(/^character-plans\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|overview\.md)|plans\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|plan\.md))$/u.test(path))return 'cinematics';
  if(/^stories\/(?:request\.official\.[a-f0-9]{64}\/(?:metadata\.json|story\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
  if(/^stories\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|story\.md)|chapters\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|chapter\.md)|dialogues\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|dialogue\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';

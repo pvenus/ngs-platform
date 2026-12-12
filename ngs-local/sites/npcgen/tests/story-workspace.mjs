@@ -188,3 +188,31 @@ test('Story prop links accept exact stable IDs and require a current main Markdo
  await admitWorkspaceMapAssembly({command,read:async()=>({story:mdStory})});
  await assert.rejects(admitWorkspaceMapAssembly({command,read:async()=>({story:{...mdStory,revision:mdStory.revision+1}})}),{status:409,message:'STORY_REVISION_CONFLICT'});
 });
+
+test('Prop documents are independent published Markdown, use exact revision, and link image metadata only',async()=>{
+ const source=Buffer.from('# 태항아리\n깨지기 전후의 역할');
+ const path='prop-documents/'+id+'/overview/';
+ const meta={schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,
+  title:'태항아리',intent:'의식의 흔적',propDocument:{imagePropIds:['ritual-jar']},markdownSha256:createHash('sha256').update(source).digest('hex')};
+ const bytes=Buffer.from(JSON.stringify(meta));
+ let markdown=source;
+ const service=query=>storyWorkspaceRead({query,authorize:(project,resource)=>assert.deepEqual([project,resource],['binari','cinematics']),
+  openProject:async()=>({listChildren:async p=>p==='prop-documents'?[{name:id,kind:'directory'}]:[],
+   readBytes:async p=>p===path+'metadata.json'?bytes:p===path+'overview.md'?markdown:null})});
+ const propsQuery=new URLSearchParams({projectId:'binari',view:'prop-documents'});
+ const {rows}= (await service(propsQuery)).json;
+ assert.deepEqual(rows[0].propDocument,{imagePropIds:['ritual-jar']});
+ assert.equal(rows[0].markdown,source.toString());
+ assert.equal((await service(new URLSearchParams({projectId:'binari'}))).json.stories.length,0);
+ const payload={schemaVersion:'ngs.prop-document',projectId:'binari',action:'link-images',title:meta.title,intent:meta.intent,
+  source:{id,officialRequestId:id,revision:1},imagePropIds:['ritual-jar','broken-jar']};
+ const read=async(path,query)=>path===storyPath?(await service(query)).json:{props:[{propId:'broken-jar'}]};
+ const admit=p=>admitWorkspaceMapAssembly({command:{requestType:'prop.document',payload:p},read});
+ assert.equal(validStoryRequest(payload,'prop.document'),true);
+ assert.equal(validStoryRequest({...payload,markdown:'# forged'},'prop.document'),false);
+ await admit(payload);
+ await assert.rejects(admit({...payload,source:{...payload.source,revision:2}}),{status:409,message:'STORY_REVISION_CONFLICT'});
+ await assert.rejects(admit({...payload,imagePropIds:['missing']}),{status:409,message:'PROP_IMAGE_LINK_MISSING'});
+ markdown=Buffer.from('# altered');
+ await assert.rejects(service(propsQuery),{status:503});
+});

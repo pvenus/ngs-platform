@@ -9,7 +9,7 @@ import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
 import {titleType,titleUpdateRoot,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,assemblyUpdateRoot,spriteUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
-import {storyTypes,storyPath,validStoryRequest} from './story-contract.mjs';
+import {storyTypes,storyPath,propDocumentView,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,actorPath,validActorRequest} from './actor-contract.mjs';
 import {mapTypes,validMapRequest} from './map-contract.mjs';
 import {assemblyTypes,validAssemblyRequest,assemblyReachable} from './assembly-contract.mjs';
@@ -122,6 +122,22 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   need(p.content.assets.every(a=>a.sourceBundleId===set.id&&a.sha256===byId.get(a.id)),409,'BACKGROUND_PLACEMENT_ASSET_CHANGED');
   return;
  }
+ if(type===storyTypes[5]){
+  if(p.action==='generate')return;
+  query.set('view',propDocumentView);query.set('item',p.source.id);
+  const {story}=await read(storyPath,query);
+  need(story?.propDocument&&story.storyId===p.source.id&&story.revision===p.source.revision&&
+   story.officialRequestId===p.source.officialRequestId,409,'STORY_REVISION_CONFLICT');
+  if(p.action==='link-images'){
+   const old=new Set(story.propDocument.imagePropIds),added=p.imagePropIds.filter(id=>!old.has(id));
+   if(added.length){
+    const {props}=await read('/api/prop-workspace',new URLSearchParams({projectId:p.projectId}));
+    const known=new Set((props??[]).map(row=>row.propId));
+    need(added.every(id=>known.has(id)),409,'PROP_IMAGE_LINK_MISSING');
+   }
+  }
+  return;
+ }
  if(type===storyTypes[4]){
   if(p.action==='generate')return;
   query.set('view','characters');
@@ -138,7 +154,15 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
    const {story}=await read(storyPath,query);
    need(story.revision===p.expectedRevision&&story.officialRequestId===p.expectedOfficialRequestId,409,'STORY_REVISION_CONFLICT');
    if(type===storyTypes[3])need(story.design?.kind==='chapter'&&story.design.story.id===p.design.story.id&&story.title===p.title,409,'STORY_REVISION_CONFLICT');
-   if(p.propReferences||p.backgroundReferences)need(!story.design&&!story.character&&typeof story.markdown==='string',409,'STORY_REVISION_CONFLICT');
+   if(p.propDocumentReferences||p.propReferences||p.backgroundReferences)need(!story.design&&!story.character&&typeof story.markdown==='string',409,'STORY_REVISION_CONFLICT');
+   if(p.propDocumentReferences){
+    const old=new Set(story.propDocumentReferences??[]),added=p.propDocumentReferences.filter(id=>!old.has(id));
+    if(added.length){
+     const {rows}=await read(storyPath,new URLSearchParams({projectId:p.projectId,view:propDocumentView}));
+     const known=new Set((rows??[]).map(row=>row.storyId));
+     need(added.every(id=>known.has(id)),409,'PROP_DOCUMENT_LINK_MISSING');
+    }
+   }
    if(p.characterReferences){
     need(!story.design,409,'STORY_REVISION_CONFLICT');
     const combined=(story.references??[]).filter(r=>!r.kind.startsWith('character-')).length+p.characterReferences.length;

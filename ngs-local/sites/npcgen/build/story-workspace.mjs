@@ -1,6 +1,6 @@
 import {actorOfficialId} from './actor-contract.mjs';
 import {validCinematicSourceResult} from './cinematic-sequence-contract.mjs';
-import {storyRoot,characterRoot,validStoryRecord,validStoryMarkdownMetadata,storyMarkdownLimit} from './story-contract.mjs';
+import {storyRoot,characterRoot,propDocumentRoot,propDocumentView,validStoryRecord,validStoryMarkdownMetadata,storyMarkdownLimit} from './story-contract.mjs';
 import {readReplicaObject,replicaUnavailable,hashReplicaBytes} from './workspace-read-storage.mjs';
 const utf8=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
 function readScriptMarkdown(source,metadata){
@@ -34,9 +34,9 @@ const error=(message,status)=>Object.assign(Error(message),{status});
 export async function storyWorkspaceRead({query,openProject,authorize}){
  const projectId=query.get('projectId'),item=query.get('item'),view=query.get('view'),keys=[...query.keys()];
  const isDirection=view==='directions',direction=query.get('direction');
- const isCharacter=view==='characters',root=isCharacter?'cinematics/character-designs':storyRoot;
+ const isCharacter=view==='characters',isProp=view===propDocumentView,root=isProp?propDocumentRoot:isCharacter?'cinematics/character-designs':storyRoot;
  if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view',...(isDirection?['direction']:[])].includes(k))||
-   view!==null&&!isCharacter&&!isDirection||item!==null&&!actorOfficialId(item)||
+   view!==null&&!isCharacter&&!isDirection&&!isProp||item!==null&&!actorOfficialId(item)||
    isDirection&&direction!==null&&!actorOfficialId(direction))throw error('STORY_QUERY_INVALID',400);
  if(await authorize(projectId,'cinematics')===false)throw error('PROJECT_OR_RESOURCE_DENIED',403);
  const project=await openProject(projectId);
@@ -52,14 +52,14 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   if(story===null)return null;
   if(Object.hasOwn(story,'markdownSha256')){
    const structured=Object.hasOwn(story,'bindings');
-   if((structured?Object.hasOwn(story,'script')||Object.hasOwn(story,'markdown'):!validStoryMarkdownMetadata(story,true))||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
+   if((structured?Object.hasOwn(story,'script')||Object.hasOwn(story,'markdown'):!validStoryMarkdownMetadata(story,true))||story.storyId!==id||Boolean(story.character)!==isCharacter||Boolean(story.propDocument)!==isProp)throw replicaUnavailable();
    const {markdownSha256,...metadata}=story;
-   const filename=isCharacter?(story.character.kind==='plan'?'plan.md':'overview.md'):story.design?story.design.kind+'.md':'story.md';
+   const filename=isProp?'overview.md':isCharacter?(story.character.kind==='plan'?'plan.md':'overview.md'):story.design?story.design.kind+'.md':'story.md';
    const source=await project.readBytes(path.replace(/metadata\.json$/u,filename),structured?80*1024:storyMarkdownLimit);
    if(!(source instanceof Uint8Array)||!source.length||await hashReplicaBytes(source)!==markdownSha256)throw replicaUnavailable();
    try{story={...metadata,...(structured?{script:readScriptMarkdown(source,metadata)}:{markdown:utf8.decode(source)})};}catch{throw replicaUnavailable();}
   }
-  if(!validStoryRecord(story)||story.storyId!==id||Boolean(story.character)!==isCharacter)throw replicaUnavailable();
+  if(!validStoryRecord(story)||story.storyId!==id||Boolean(story.character)!==isCharacter||Boolean(story.propDocument)!==isProp||isProp&&!Object.hasOwn(story,'markdown'))throw replicaUnavailable();
   return pinned?{story,sha256:await hashReplicaBytes(bytes)}:story;
  }
  const ids=async path=>{
@@ -67,6 +67,19 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
   return dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name);
  };
+ if(isProp){
+  const filename=id=>root+'/'+id+'/overview/metadata.json';
+  if(item!==null){
+   const match=await latest(item,true,filename(item));
+   if(!match)throw error('STORY_NOT_FOUND',404);
+   return {json:match};
+  }
+  const folders=await ids(root),rows=[];
+  for(let i=0;i<folders.length;i+=12){
+   for(const row of await Promise.all(folders.slice(i,i+12).map(id=>latest(id,false,filename(id)))))if(row)rows.push(row);
+  }
+  return {json:{rows:rows.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId))}};
+ }
  if(isDirection){
   const folders=[storyRoot+'/directions'];
   if(item!==null)folders.push(storyRoot+'/'+item+'/directions');

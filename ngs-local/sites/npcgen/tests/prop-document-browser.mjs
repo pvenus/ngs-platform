@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {accessSync,createReadStream} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+
+const chrome=process.env.CHROME_BIN;
+function available(){try{accessSync(chrome);return true;}catch{return false;}}
+test('Prop document Markdown, multi-image design links, and Story document links use official requests',{skip:!available()},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'prop-document-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset="utf-8"><aside id="tools"></aside><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
+ <script type="module">
+ import {mountPropDocuments} from '/prop-document-ui.mjs';
+ import {mountStoryWorkspace} from '/story-workspace-ui.mjs';
+ const id=x=>'request.official.'+x.repeat(64),docId=id('a'),storyId=id('b'),otherId=id('c');
+ const get=x=>document.getElementById(x),detail=get('detail'),sent=[],dialog=()=>document.querySelector('dialog[open]');
+ const base=(storyId,title,markdown)=>({schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId,title,
+  officialRequestId:storyId,revision:1,intent:'문서 의도',markdown});
+ const doc={...base(docId,'태항아리 문서','# 태항아리 개요'),propDocument:{imagePropIds:[]}};
+ const story={...base(storyId,'스토리','# 한밤의 굿'),propDocumentReferences:[docId],propReferences:['ritual-jar']};
+ const rows=[doc,{...base(otherId,'다른 문서','# 다른 개요'),propDocument:{imagePropIds:[]}}];
+ const props=[{propId:'ritual-jar',title:'온전한 태항아리'},{propId:'broken-jar',title:'깨진 태항아리'}];
+ let lifetime=new AbortController();
+ const args=()=>({items:get('items'),tools:get('tools'),detail,projectId:'binari',signal:lifetime.signal,
+  navigate:x=>'/?'+new URLSearchParams(x),
+  request:async path=>{
+   const u=new URL(path,location.href);
+   if(u.pathname==='/api/prop-workspace'){
+    const prop=props.find(row=>row.propId===u.searchParams.get('propId'));
+    return prop?{prop:{...prop,media:{detail:{mediaType:'image/png',url:'/api/prop-workspace?detail='+prop.propId},pixel:{mediaType:'image/png',url:'/api/prop-workspace?pixel='+prop.propId}}}}:{props};
+   }
+   return u.searchParams.get('view')==='prop-documents'?{rows}:{stories:[story],variants:[]};
+  },
+  submit:async cmd=>{sent.push(cmd);return Response.json({status:'queued',queueId:'ngs.local.00000000-0000-4000-8000-000000000000'},{status:202});}});
+ const check=(value,label)=>{if(!value)throw Error(label);};
+ const will=async f=>{for(let i=0;i<50&&!f();i++)await new Promise(r=>setTimeout(r,16));return f();};
+ const button=(root,name)=>[...root.querySelectorAll('button')].find(x=>x.textContent===name||x.getAttribute('aria-label')===name);
+ try{
+  await mountPropDocuments({...args(),item:docId});
+  check(detail.querySelector('.concept-markdown h4')?.textContent==='태항아리 개요','Markdown rendered');
+  button(get('tools'),'프랍 문서 추가').click();
+  dialog().querySelector('input').value='새 문서';dialog().querySelector('textarea').value='분리 생성';
+  button(dialog(),'생성 요청 보내기').click();
+  check(await will(()=>sent.length===1&&!dialog())&&sent[0].payload.source===null,'generate type or shape');
+  button(detail,'개요 재생성').click();
+  dialog().querySelector('textarea').value='기존 본문 보완';
+  button(dialog(),'재생성 요청 보내기').click();
+  check(await will(()=>sent.length===2&&!dialog())&&sent[1].payload.source.officialRequestId===docId,'exact regeneration pin');
+  detail.querySelector('#prop-document-tab-image').click();
+  button(detail,'프랍 설계 참조 추가').click();
+  check(await will(()=>dialog()?.querySelectorAll('[type=checkbox]').length===2),'published image picker '+(dialog()?.textContent??'no dialog'));
+  for(const c of dialog().querySelectorAll('[type=checkbox]'))c.click();
+  button(dialog(),'추가 요청 보내기').click();
+  check(await will(()=>sent.length===3&&!dialog()),'link images');
+  check(sent[2].payload.imagePropIds.join(',')==='ritual-jar,broken-jar'&&sent[2].payload.source.id===docId,'exact multiple image IDs');
+  doc.propDocument.imagePropIds=sent[2].payload.imagePropIds;
+  lifetime.abort();lifetime=new AbortController();
+  await mountPropDocuments({...args(),item:docId,propDocumentTab:'image',propDocumentImage:'broken-jar'});
+  check(await will(()=>detail.querySelector('img')?.src.endsWith('detail=broken-jar')),'selected broken design uses original');
+  button(detail,'목록 편집').click();
+  check(await will(()=>detail.querySelector('[aria-label="깨진 태항아리 선택"]:not([hidden])')),'unlink published links');
+  detail.querySelector('[aria-label="깨진 태항아리 선택"]').click();
+  button(detail,'선택 연결 해제 (1)').click();
+  if(dialog())button(dialog(),'연결 해제 요청')?.click();
+  check(await will(()=>sent.length===4)&&sent[3].payload.imagePropIds.join(',')==='ritual-jar','unlink uses metadata replacement');
+  lifetime.abort();lifetime=new AbortController();
+  await mountStoryWorkspace({...args(),item:storyId,storyTab:'props',storyVariant:docId});
+  check(await will(()=>detail.querySelector('.concept-markdown h4')?.textContent==='태항아리 개요'),'Story links to prop document Markdown');
+  check(!detail.querySelector('img')&&!detail.textContent.includes('ritual-jar'),'Story must not load direct design reference');
+  button(detail,'프랍 문서 참조 추가').click();
+  check(await will(()=>dialog()?.querySelectorAll('[type=checkbox]').length===1),'only unused doc in Story picker');
+  dialog().querySelector('[type=checkbox]').click();button(dialog(),'추가 요청 보내기').click();
+  check(await will(()=>sent.length===5)&&sent[4].requestType==='story.update'&&
+   sent[4].payload.propDocumentReferences.join(',')===[docId,otherId].join(',')&&!('propReferences' in sent[4].payload),'Story update only links documents');
+  get('result').textContent='PASS';
+ }catch(e){get('result').textContent='FAIL '+e.stack.replaceAll(String.fromCharCode(10),' ');}finally{lifetime.abort();}
+ </script>`;
+ const server=createServer((req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+  if(path==='/api/prop-workspace'){res.setHeader('Content-Type','image/png');return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+b1uoAAAAASUVORK5CYII=','base64'));}
+  if(!/^\/[a-z0-9-]+\.mjs$/.test(path))return res.writeHead(404).end();
+  res.setHeader('Content-Type','text/javascript; charset=utf-8');
+  createReadStream(new URL('../build'+path,import.meta.url)).on('error',()=>res.end()).pipe(res);
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const {stdout}=await promisify(execFile)(chrome,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--no-first-run',
+  '--user-data-dir='+profile,'--virtual-time-budget=6000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:25000});
+ assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
+});

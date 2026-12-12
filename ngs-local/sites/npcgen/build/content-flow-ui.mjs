@@ -5,6 +5,7 @@ import {composeContentFlow,flowCatalogs,flowReadUrl,groupedFlowLinks,scopeStoryF
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountStoryWorkspace} from './story-workspace-ui.mjs';
+import {readPropDesignOriginal} from './prop-document-ui.mjs';
 import {mountCharacterDesign} from './character-design-ui.mjs';
 import {groupNpcPortraits,renderNpcPortraitPanel} from './local-npc-workspace-ui.mjs';
 import {createCatalogLinkIcon,createCatalogRosterRow,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
@@ -160,6 +161,14 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   }else graphArea.append(el('p','flow-empty',loading?'게시된 콘텐츠를 읽고 있습니다.':'선택할 스토리가 없습니다.'));
   renderPending();
  }
+ function appendPropOriginal(container,node){
+  const status=el('p','flow-card-meta','게시된 원본 이미지를 읽고 있습니다.');
+  container.append(status);
+  void readPropDesignOriginal(request,projectId,node.id,signal).then(({url,title})=>{
+   if(signal.aborted||!status.isConnected)return;
+   const picture=el('img','flow-expanded-image');picture.alt=title+' 원본';picture.src=url;status.replaceWith(picture);
+  },()=>{if(!signal.aborted&&status.isConnected)status.textContent='게시된 원본 이미지를 읽지 못했습니다.';});
+ }
  function appendPublishedContent(copy,node){
   const row=node.raw,roles=row.script?.roles??[],beats=row.script?.beats??[];
   if(typeof row.markdown==='string'&&row.markdown.trim())copy.append(conceptMarkdown(row.markdown));
@@ -178,6 +187,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     copy.append(block);
    }
   }
+  if(node.kind==='prop')appendPropOriginal(copy,node);
   if(node.kind==='layer'){
    const image=backgroundPicture(row.assets?.find(a=>a.id==='original'),node.title+' 원본');
    if(image)copy.append(image);
@@ -539,6 +549,43 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     pairs.push({key:node.key,source:frame,target,index,total:backgrounds.length,background:true});
    }
   }
+  const propDocs=[...new Set(story.raw.propDocumentReferences??[])].map(id=>graph.nodes.get(flowKey('propDocument',id))).filter(Boolean);
+  if(propDocs.length){
+   const deck=el('div','flow-prop-deck');
+   const heading=(target,node,key=node.key)=>{
+    const header=el('header','flow-peer-heading'),meta=el('div'),controls=el('div','flow-story-heading-actions');
+    meta.append(el('span','flow-tag',node.type+(node.revision?' · r'+node.revision:'')),el('h3','',node.title));
+    controls.append(moveGrip({node:{...node,key},frame:target,positions,story,redraw:()=>redrawConnected()}),showDetail(node));
+    header.append(meta,controls);target.append(header);
+   };
+   for(const [index,node] of propDocs.entries()){
+    const lane=el('div','flow-prop-lane'),target=el('section','flow-peer-frame flow-prop-document-frame');
+    target.dataset.propDocumentTarget=node.id;heading(target,node);lane.append(target);
+    const ids=node.raw.propDocument?.imagePropIds??[];
+    target.append(frameTabs({id:'flow-prop-doc-'+node.id,heading:node.title+' 콘텐츠',
+     definitions:[['overview','개요'],['image','이미지']],active:'overview',rowsByKind:new Map([['image',ids]]),
+     onSelect:(kind,panel)=>{
+      if(kind==='overview'){panel.replaceChildren(conceptMarkdown(node.raw.markdown??''));return;}
+      const stack=el('div','flow-story-card-list');panel.replaceChildren(stack);
+      for(const id of ids){
+       const design=graph.nodes.get(flowKey('prop',id));
+       stack.append(design?card(design):el('p','flow-card-meta','게시된 프랍 이미지를 찾지 못했습니다. '+id));
+      }
+      if(!ids.length)stack.append(el('p','flow-card-meta','연결된 프랍 이미지가 없습니다.'));
+     }}));
+    pairs.push({key:node.key,source:frame,target,index,total:propDocs.length,propDocument:true});
+    const images=el('div','flow-prop-images');
+    for(const [imageIndex,id] of ids.entries()){
+     const design=graph.nodes.get(flowKey('prop',id));
+     if(!design)continue;
+     const image=el('section','flow-peer-frame flow-prop-image-frame'),key=node.key+':'+design.key;
+     image.dataset.propImageTarget=id;heading(image,design,key);appendPropOriginal(image,design);images.append(image);
+     pairs.push({key,source:target,target:image,index:imageIndex,total:ids.length,propImage:true});
+    }
+    lane.append(images);deck.append(lane);
+   }
+   full.append(deck);
+  }
   frame.append(inner);
   graphArea.append(full);
   if(!pairs.length)return;
@@ -546,7 +593,9 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   svg.classList.add('flow-story-reference-wire');svg.setAttribute('aria-hidden','true');
   for(const pair of pairs){
    pair.path=doc.createElementNS(ns,'path');
-   if(pair.image)pair.path.dataset.characterImageReference=pair.key;
+   if(pair.propDocument)pair.path.dataset.propDocumentReference=pair.key;
+   else if(pair.propImage)pair.path.dataset.propImageReference=pair.key;
+   else if(pair.image)pair.path.dataset.characterImageReference=pair.key;
    else if(pair.background)pair.path.dataset.backgroundReference=pair.key;
    else pair.path.dataset.characterReference=pair.key;
    svg.append(pair.path);
