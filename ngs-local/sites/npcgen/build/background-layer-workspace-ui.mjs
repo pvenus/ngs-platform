@@ -342,17 +342,11 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   draw?.abort();draw=new AbortController();
   const renderSignal=AbortSignal.any([signal,draw.signal]);
   const row=rows.find(x=>x.id===selected);
-  const title=panel==='detail'&&detailSource(row)?'상세 레이어 분리':row?.title??'배경 레이어';
-  const section=mountCatalogDetailTabs(detail,{title,pages:layerPanels,active:panel,
+  const section=mountCatalogDetailTabs(detail,{pages:layerPanels,active:panel,
    href:mode=>go(row?.id,mode),idPrefix:'background-layer',label:'배경 레이어 상세 영역',signal:renderSignal});
   section.append(notice);
   if(!row){section.append(make('p','왼쪽 목록에서 배경 레이어를 선택하세요.','meta'));return;}
   if(panel==='image'){
-   const depthFamily=backgroundLayerFamily(rows,row,'base');
-   if(submit&&regenerateReady&&depthFamily.rows.some(detailSource)){
-    const source=depthFamily.rows.find(x=>x.id===preferred&&detailSource(x))??depthFamily.rows.find(detailSource);
-    section.append(action(variationLabel,()=>regenerateDepthForm(detail,{projectId,source,choices:depthFamily.rows,representative:depthFamily.source,submit,signal:renderSignal,notice}),renderSignal));
-   }
    appendBackgroundImageReview({owner:section,set:row,signal:renderSignal,assetUrl});
    return;
   }
@@ -369,7 +363,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   function renderPreview(){
    preview?.abort();preview=new AbortController();
    const childSignal=AbortSignal.any([renderSignal,preview.signal]),entry=entries.find(x=>x.id===current);
-   viewer.replaceChildren(make('h4',entry?.title??label,'npc-media-heading'));
+   viewer.replaceChildren();
    if(!entry){viewer.append(make('p','표시할 레이어가 없습니다.','meta'));return;}
    if(base&&entry.id===family.source?.id)viewer.append(make('p','생성 기준','meta'));
    if(base){

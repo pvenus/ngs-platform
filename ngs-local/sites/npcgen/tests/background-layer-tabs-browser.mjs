@@ -49,7 +49,7 @@ test('background tabs share the left roster and submit only their own formal wor
   if(failRead)return;
   ok(all('#detail [role=tablist] [role=tab]').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
   const heading=$('#detail > header.npc-detail-heading'),tabs=$('#detail > nav.npc-detail-tabs'),content=$('#detail > [role=tabpanel]');
-  ok(heading&&heading.nextElementSibling===tabs&&tabs.nextElementSibling===content,'not the background design tab layout');
+  ok(!heading&&$('#detail').firstElementChild===tabs&&tabs.nextElementSibling===content,'duplicate heading above tabs');
   const active=tabs.querySelector('[aria-selected="true"]');
   ok(content.id===active.getAttribute('aria-controls')&&content.getAttribute('aria-labelledby')===active.id,'tabs are not linked to content');
   ok($('#items a')?.textContent.includes('폐가 2')&&!all('#items a').some(x=>x.textContent.includes('영안 변형')),'common roster changed between tabs');
@@ -59,11 +59,8 @@ test('background tabs share the left roster and submit only their own formal wor
   await mount('image');
   ok(all('#detail fieldset input').length===3,'expected three toggles');
   ok($('#detail canvas')&&$('#detail figure img')&&!!($('#detail canvas').compareDocumentPosition($('#detail figure'))&Node.DOCUMENT_POSITION_FOLLOWING),'original should follow the composite');
-  const quick=all('#detail button');
-  ok(quick.length===1&&quick[0].textContent==='3단 레이어 변형','missing direct variation action');
-  quick[0].click();
-  ok($('dialog[open] select')?.value===rows[1].id,'quick variation does not use the selected set');
-  $('dialog[open]').close();
+  ok(!all('#detail button').some(x=>x.textContent==='3단 레이어 변형'||x.getAttribute('aria-label')==='3단 레이어 변형'),
+   'duplicate direct variation action remains on the image tab');
   await mount('image',undefined,true,true);
   const add=$('#tools button[aria-label="새 장면 배경 생성"]');
   ok(add&&!add.disabled,'catalog failure blocked unreferenced Space creation');
@@ -81,12 +78,13 @@ test('background tabs share the left roster and submit only their own formal wor
   const localSearch=$('#background-layer-search'),selected=all('#items a')[1];
   selected.click();
   ok($('#background-layer-search')===localSearch&&selected.getAttribute('aria-current')==='page','click should update selection without rebuilding roster');
-  ok($('#detail header h3').textContent==='폐가 1','existing detail should update in place');
+  ok($('#detail figure img')&&$('#background-layer-tab-base').href.includes(encodeURIComponent(rows[0].id)),'existing detail should update in place');
   await mount('image',rows[0].id);
-  ok($('#detail header h3').textContent==='폐가 1'&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
+  ok($('#detail figure img')&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
   for(const [panel,caption,group] of [['base','3단 레이어 변형','regenerate-three'],['detail','상세 레이어 분리 생성','detail-middle-three']]){
    await mount(panel);
    const split=$('#detail .cinematic-animation-split'),left=split?.querySelector('.cinematic-animation-list'),right=split?.querySelector('.cinematic-animation-preview');
+   ok(!right?.querySelector(':scope > h4'),'duplicate selected layer title in '+panel);
    ok(left&&right&&split.children[0]===left&&split.children[1]===right,'not the animation tab split');
    ok(left.getBoundingClientRect().right<right.getBoundingClientRect().left,'inner list not left of preview');
    if(panel==='base'){
@@ -174,6 +172,7 @@ test('background tabs share the left roster and submit only their own formal wor
    assets:[assets[0],...displayIds.map((id,i)=>({id,role:depth[i],sha256:sha(i+31)}))],
    placementAssets:placementIds.map((id,i)=>({id,sha256:sha(i+41),width:1920,height:1080}))};
   rows.push(detailSet); await mount('detail',detailSet.id);
+  ok(!$('#detail .cinematic-animation-preview > h4'),'populated detail preview repeated its selected title');
   const groupEls=all('.background-detail-layer-group');
   ok(groupEls.map(g=>g.querySelector('h5').textContent).join()==='원경,프랍,땅','detail grouping');
   ok(groupEls.map(g=>all('img',g).length).join()==='2,3,1','individual previews missing');
