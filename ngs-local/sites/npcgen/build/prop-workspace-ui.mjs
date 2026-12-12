@@ -219,7 +219,6 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   if(!validPropGenerateReference(pin)){
    panel.append(node('p','기준 원본을 찾지 못했습니다.','meta'));return;
   }
-  const main=node('a','기준 원본: '+principal.title);main.href=sectionUrl(sourceId,'basic');panel.append(main);
   const {rows:mediaRows,tools:mediaTools,viewer}=mountCatalogMediaSplit(panel,{kind:'prop-variants'});
   mediaRows.setAttribute('aria-label','프랍 변형 이미지 목록');
   let active=variantSelections.get(sourceId)??(prop.sourceProp?prop.propId:undefined);
@@ -229,7 +228,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    preview?.abort();preview=new AbortController();
    const childSignal=AbortSignal.any([signal,preview.signal]);
    const row=variants.find(r=>r.propId===active);
-   viewer.replaceChildren(node('h4',row?.title??'변형 이미지 미리 보기','npc-media-heading'));
+   viewer.replaceChildren();
    if(!row){viewer.append(node('p','게시된 변형 이미지가 없습니다.','meta'));return;}
    const status=node('p','이미지를 불러오는 중입니다.','meta');viewer.append(status);
    try{

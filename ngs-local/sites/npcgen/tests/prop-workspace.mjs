@@ -276,6 +276,9 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   const variants=await mount({propTab:'variants',request,submit});
   const list=walk(variants.detail,x=>x.attributes['aria-label']==='프랍 변형 이미지 목록')[0];
   assert.ok(list);assert.equal(list.children.length,1);
+  const variantPreview=walk(variants.detail,x=>x.classList.contains('cinematic-animation-preview'))[0];
+  assert.equal(walk(variantPreview,x=>x.tag==='h4').length,0);
+  assert.equal(walk(variants.detail,x=>x.tag==='a'&&String(x.textContent??'').startsWith('기준 원본:')).length,0);
   assert.equal(walk(list,x=>x.textContent==='깨진 등롱').length,1);
   assert.equal(walk(list,x=>x.textContent==='다른 원본의 결과').length,0);
   assert.equal(walk(variants.detail,x=>x.tag==='img')[0].src,'/api/prop-workspace?asset=cracked');
