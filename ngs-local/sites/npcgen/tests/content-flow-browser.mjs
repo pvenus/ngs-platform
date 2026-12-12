@@ -80,6 +80,14 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   check(peers[1].querySelector('[role=tab][aria-selected=true]').textContent==='기획 1'&&peers[2].querySelector('[role=tab][aria-selected=true]').textContent==='기획 0','character plans must have their own tabs');
   check(firstPlan.textContent.includes('명선의 말투')&&firstPlan.textContent.includes('이 스토리에 참조됨')&&!secondPlan.textContent.includes('명선의 말투'),'plan belongs under the exact character only');
   check(btn('캐릭터 기획 추가',firstPlan)&&btn('캐릭터 기획 추가',secondPlan),'formal plan add not scoped to character plan tabs');
+  const planRow=firstPlan.querySelector('button.flow-selectable-row');
+  check(planRow&&!planRow.querySelector('button,a,svg')&&planRow.querySelector('.flow-card-title')?.tagName==='SPAN'&&
+   planRow.getBoundingClientRect().width===firstPlan.querySelector('.flow-story-card-list').getBoundingClientRect().width,'plan list row must be a single full-width button');
+  planRow.querySelector('.flow-card-meta').click();
+  check(planRow.getAttribute('aria-pressed')==='true'&&view.querySelector('.flow-inspector h3').textContent==='명선의 말투','clicking the plan metadata must open the same right detail');
+  btn('상세 닫기',view.querySelector('.flow-inspector')).click();
+  check(document.activeElement===planRow&&planRow.getAttribute('aria-pressed')==='false','closing the inspector must restore focus to the full row');
+
   const rank=el=>[el.getBoundingClientRect().width,getComputedStyle(el).borderRadius,getComputedStyle(el).borderTopWidth,getComputedStyle(el.querySelector('header h3')).fontSize].join('/');
   check(peers.every(x=>rank(x)===rank(peers[0])),'peer frame hierarchy or width differs');
   check(await until(()=>view.querySelector('.flow-story-reference-wire [data-character-reference]')?.hasAttribute('d')),'external character reference wire missing');
@@ -210,6 +218,11 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
   showResult=true;
   check(await until(()=>view.querySelector('[data-relationship="하위 콘텐츠"]').textContent.includes('아이의 집')),'published chapter missing');
   check(!view.textContent.includes('게시 반영 대기'),'matching published receipt still pending');
+  const chapterRow=view.querySelector('.flow-story-frame .flow-story-card-list .flow-selectable-row');
+  check(chapterRow?.tagName==='BUTTON'&&!chapterRow.querySelector('button,a,svg'),'chapter must use a single full-row control');
+  chapterRow.querySelector('.flow-tag').click();
+  check(inspector.querySelector('h3').textContent==='아이의 집'&&chapterRow.getAttribute('aria-pressed')==='true','chapter metadata area must open right detail');
+
   check(new URL(location.href).searchParams.get('catalogArea')==='content-flow','flow route changed');
   flag.textContent='PASS';
  }catch(e){flag.textContent='FAIL '+e.message;}finally{ctrl.abort();}

@@ -112,14 +112,18 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   b.addEventListener('click',()=>openExpanded(node,b),{signal});return b;
  }
  function card(node,{relation='',pins=''}={}){
-  const box=el('article','flow-card');
-  if(!node){box.append(el('span','flow-tag','게시본 없음'),el('strong','',relation),el('span','flow-card-meta','원본 자료를 확인할 수 없음'));return box;}
-  box.append(el('span','flow-tag',node.type+(node.revision?' · r'+node.revision:'')));
-  const title=el('button','flow-card-title',node.title);title.type='button';title.title='이 카드 상세 펼치기';
-  title.addEventListener('click',()=>openExpanded(node,title),{signal});box.append(title);
-  if(relation)box.append(el('span','flow-card-meta',relation));
-  if(pins)box.append(el('span','flow-card-pin',pins));
-  box.append(showDetail(node));return box;
+  if(!node){
+   const placeholder=el('article','flow-card');placeholder.append(el('span','flow-tag','게시본 없음'),el('strong','',relation),
+    el('span','flow-card-meta','원본 자료를 확인할 수 없음'));return placeholder;
+  }
+  const row=el('button','flow-card flow-selectable-row');row.type='button';
+  row.setAttribute('aria-controls',inspector.id);row.dataset.flowDetail=node.key;
+  row.setAttribute('aria-pressed',String(selectedDetail===node.key));
+  row.append(el('span','flow-tag',node.type+(node.revision?' · r'+node.revision:'')),el('span','flow-card-title',node.title));
+  if(relation)row.append(el('span','flow-card-meta',relation));
+  if(pins)row.append(el('span','flow-card-pin',pins));
+  row.addEventListener('click',()=>openExpanded(node,row),{signal});
+  return row;
  }
  function addButton(kind,context){
   const b=btn('+ '+labels[kind]+' 추가',labels[kind]+' 추가');
@@ -247,6 +251,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  function clearInspector(restoreFocus=false){
   portraitDispose?.();portraitDispose=null;
   const trigger=detailTrigger;selectedDetail=null;detailTrigger=null;
+  if(trigger?.matches('[data-flow-image-row]'))trigger.setAttribute('aria-pressed','false');
   for(const b of graphArea.querySelectorAll('[data-flow-detail]'))b.setAttribute('aria-pressed','false');
   for(const link of graphArea.querySelectorAll('[data-background-version][aria-current]'))setCatalogRosterCurrent(link,false);
   inspector.replaceChildren(el('h3','','상세 보기'),el('p','flow-card-meta','왼쪽에서 콘텐츠의 상세 아이콘을 누르세요.'));
@@ -255,7 +260,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  }
  function openExpanded(clicked,trigger){
   if(signal.aborted)return;
-  portraitDispose?.();portraitDispose=null;
+  clearInspector();
   const node=graph.nodes.get(clicked.key)??clicked;
   selectedDetail=node.key;detailTrigger=trigger;
   for(const b of graphArea.querySelectorAll('[data-flow-detail]'))b.setAttribute('aria-pressed',String(b.dataset.flowDetail===node.key));
@@ -305,7 +310,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  }
  const poseLabels={representative:'대표',idle:'아이들',combat:'전투'};
  function openPortrait(data,folder,trigger){
-  clearInspector();detailTrigger=trigger;
+  clearInspector();detailTrigger=trigger;trigger.setAttribute('aria-pressed','true');
   const header=el('header','flow-expanded-head'),caption=el('h3','',folder.name??poseLabels[folder.pose]??folder.pose);
   const close=iconButton('상세 닫기','M6 6l12 12M18 6 6 18'),actions=el('div','flow-story-heading-actions');
   actions.append(createCatalogLinkIcon(doc,'NPC 설계 열기',q('npcs',{item:data.npc.id,npcTab:'portraits'})),close);
@@ -327,8 +332,9 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    if(!folders.length){note.textContent='게시된 포트레이트가 없습니다.';return;}
    note.remove();
    for(const folder of folders){
-    const item=el('li'),control=el('button','flow-card-title',folder.name??poseLabels[folder.pose]??folder.pose);
-    control.type='button';control.setAttribute('aria-controls',inspector.id);
+    const item=el('li'),control=el('button','flow-card flow-selectable-row');
+    control.append(el('span','flow-card-title',folder.name??poseLabels[folder.pose]??folder.pose));
+    control.type='button';control.dataset.flowImageRow='';control.setAttribute('aria-pressed','false');control.setAttribute('aria-controls',inspector.id);
     control.addEventListener('click',()=>openPortrait(data,folder,control),{signal});
     item.append(control);list.append(item);
    }
