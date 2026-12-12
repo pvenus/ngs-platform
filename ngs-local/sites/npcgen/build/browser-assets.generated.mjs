@@ -351,16 +351,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/prop-assembly-contract.mjs",
-  "prop-assembly-contract.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/prop-assembly-workspace-ui.mjs",
-  "prop-assembly-workspace-ui.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
   "/prop-folder-delete-contract.mjs",
   "prop-folder-delete-contract.mjs",
   "text/javascript; charset=utf-8"

@@ -2,7 +2,7 @@ import {storyFolderDeletePayload,characterPlanFolderDeletePayload} from './prop-
 import {searchCatalogRoster,mountCatalogRosterLayout,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountMapWorkspace} from './map-workspace-ui.mjs';
-import {fileDeleteType,propAssemblyFolderDeletePayload,backgroundLayerFolderDeletePayload,propFolderDeletePayload,npcFolderDeletePayload,npcAnimationItemDeletePayload,npcPortraitGroupDeletePayload,motionFolderDeletePayload,backgroundFolderDeletePayload,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,actorFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload,effectFolderDeletePayload,ttsFolderDeletePayload} from './prop-folder-delete-contract.mjs';
+import {fileDeleteType,backgroundLayerFolderDeletePayload,propFolderDeletePayload,npcFolderDeletePayload,npcAnimationItemDeletePayload,npcPortraitGroupDeletePayload,motionFolderDeletePayload,backgroundFolderDeletePayload,cinematicSceneDeletePayload,cinematicSequenceDeletePayload,mapFolderDeletePayload,assemblyFolderDeletePayload,actorFolderDeletePayload,uiFolderDeletePayload,titleFolderDeletePayload,effectFolderDeletePayload,ttsFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountTitleWorkspace} from './title-workspace-ui.mjs';
 import {mountUiWorkspace} from './ui-workspace-ui.mjs';
 import {mountCinematicWorkspace,mountBackgroundWorkspace} from './cinematic-workspace-ui.mjs';
@@ -466,7 +466,7 @@ const areaGroups=[
  ]],
  ['images','이미지',[
   ['npcs','NPC 설계',true],['motion-presets','모션 프리셋',true],['cinematic','시네마틱 영상',true],['ui','UI 제작',true],
-  ['resources','배경 설계',true],['background-layers','배경 레이어',true],['props','프랍 설계',true],['assembly-props','조립 프랍',true],
+  ['resources','배경 설계',true],['background-layers','배경 레이어',true],['props','프랍 설계',true],
  ]],
 ];
 const areas=areaGroups.flatMap(([, , entries])=>entries);
@@ -509,7 +509,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','actors','story','character-design','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','assembly-props','maps','puzzle-production','bgm','effect','tts'].includes(tab);
+ const hasSharedRoster=['concept','npcs','actors','story','character-design','story-assembly','motion-presets','cinematic','ui','title','resources','background-layers','props','maps','puzzle-production','bgm','effect','tts'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -526,14 +526,14 @@ async function loadWorkspace(search){
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
- itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='background-layers'?'배경 레이어':tab==='assembly-props'?'조립 프랍':tab==='maps'?'':tab==='production'?'퍼즐':'항목';
+ itemsTitle.textContent=tab==='concept'?'마스터 컨셉':tab==='props'?'프랍':tab==='cinematic'?'장면':tab==='ui'?'UI 리소스':tab==='title'?'타이틀':tab==='resources'?'배경':tab==='background-layers'?'배경 레이어':tab==='maps'?'':tab==='production'?'퍼즐':'항목';
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
  workspace.classList.toggle('map-workspace-surface',tab==='maps');
  const itemsPane=items.closest('aside');
  if(tab==='maps'){itemsPane?.removeAttribute('aria-labelledby');itemsPane?.setAttribute('aria-label','맵 목록');}
  else{itemsPane?.removeAttribute('aria-label');itemsPane?.setAttribute('aria-labelledby','items-title');}
- workspace.classList.toggle('npc-folder-workspace',['props','resources','background-layers','assembly-props','maps','production'].includes(tab));
+ workspace.classList.toggle('npc-folder-workspace',['props','resources','background-layers','maps','production'].includes(tab));
  document.querySelector('#project-home').hidden=true;
  for(const id of ['#project-workspace','#workspace-identity','#workspace-tools'])document.querySelector(id).hidden=false;
  document.querySelector('#workspace-title').textContent=projectId;
@@ -831,7 +831,7 @@ async function loadWorkspace(search){
   if(hosted){
    if(session.queueEnabled===true)enableQueue(signal);
    const filter=id=>projectId==='binari'&&!session.readOnly&&(!legacySpace||id==='bgm')&&
-    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(!['assembly','assembly-props'].includes(id)||session.assemblyReadEnabled===true);
+    (!['maps','background-layers'].includes(id)||session.mapReadEnabled===true)&&(!['assembly'].includes(id)||session.assemblyReadEnabled===true);
    renderNav(filter);
    if(!filter(tab)){
     note(session.readOnly?'Space에서는 현재 프로젝트 목록만 연결되어 있습니다. 상세 작업은 로컬 NGS에서 계속할 수 있습니다.':
@@ -851,14 +851,6 @@ async function loadWorkspace(search){
    if(item==='start'||item==='published')item=null;
    const deleteItem=session.mapDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,mapFolderDeletePayload(row)):undefined;
    await mountMapWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,initialTab,navigate:next,signal,deleteItem,enabled:session.mapEnabled===true,updateEnabled:session.fileUpdateEnabled===true});
-   if(!signal.aborted)note('');
-   return;
-  }
-  if(tab==='assembly-props'){
-   const {mountPropAssemblyWorkspace}=await import('./prop-assembly-workspace-ui.mjs');
-   if(signal.aborted)return;
-   const deleteItem=submit&&(!hosted||session.propAssemblyDeleteEnabled===true)?row=>submitFolderDelete(submit,propAssemblyFolderDeletePayload(row)):undefined;
-   await mountPropAssemblyWorkspace({items,detail,tools:listToolbar,request,submit,projectId,item,navigate:next,signal,deleteItem,hostedDeleteEnabled:hosted&&session.propAssemblyDeleteEnabled===true});
    if(!signal.aborted)note('');
    return;
   }
