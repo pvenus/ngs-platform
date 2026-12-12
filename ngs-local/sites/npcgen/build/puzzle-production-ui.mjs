@@ -201,7 +201,7 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
   title.disabled=disabled();
   const valid=()=>!submit||disabled()||preventSave()||!validPuzzleRecipe(data);
   title.oninput=()=>{data.title=title.value.trim();onChange();save.disabled=valid();};
-  const design=box(label('퍼즐 설계',dropdown(puzzleDesigns.map(r=>[r.id,r.title]),data.design.id,id=>{
+  const design=box(label('퍼즐 문서',dropdown(puzzleDesigns.map(r=>[r.id,r.title]),data.design.id,id=>{
    const d=puzzleDesigns.find(x=>x.id===id);data.design={id:d.id,revision:d.revision};
    for(const r of Object.keys(data.resources))if(r!==d.role)data.resources[r]={on:null,off:null};
    onChange();redraw();

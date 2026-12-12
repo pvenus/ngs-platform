@@ -94,7 +94,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    const img=el('img');img.alt=standaloneDirection.title;img.src=q(storyPath,{view:'directions',direction:current});img.style.maxWidth='100%';
    content.replaceChildren(el('h3',standaloneDirection.title),el('p','독립 연출 이미지','meta'),img);return;
   }
-  if(!row){content.replaceChildren(el('h3',assembly?'스토리 조립':'스토리 설계'),el('p',assembly?'스토리 설계에서 게시된 대본을 선택해 연결하세요.':'새 스토리를 요청하면 주요 사건과 인물의 선택을 메인 스토리 원문 1개로 작성합니다.','meta'));return;}
+  if(!row){content.replaceChildren(el('h3',assembly?'스토리 조립':'스토리'),el('p',assembly?'스토리에서 게시된 대본을 선택해 연결하세요.':'새 스토리를 요청하면 주요 사건과 인물의 선택을 메인 스토리 원문 1개로 작성합니다.','meta'));return;}
   if(!assembly){designView(row,life);return;}
   const heading=el('h3',row.title),revision=el('p','리비전 '+row.revision,'meta');
   const action=btn(assembly?'연결 수정':'대본 메타 수정');action.hidden=!submit;
@@ -232,7 +232,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const available=()=>characterDocs.filter(x=>x.character.kind==='plan'&&x.character.base.id===character.value);
   const checked=new Set();
   if(!d.storyOnly&&characterDocs.length){
-   box.append(el('h5','캐릭터 설계 참조'),field('캐릭터',character),field('개요도 참조',includeOverview),planChoices);
+   box.append(el('h5','캐릭터 참조'),field('캐릭터',character),field('개요도 참조',includeOverview),planChoices);
    box.append(addCharacter);
    character.addEventListener('change',()=>{checked.clear();includeOverview.checked=true;paintCharacter();});
    includeOverview.addEventListener('change',updateCharacterAction);
@@ -392,7 +392,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
      if(d.send.isConnected&&!life.aborted)picker.setEntries(data.characters
       .filter(x=>x.character?.kind==='overview'&&validStoryRecord(x)&&!byCharacter.has(x.storyId))
       .map(x=>({id:x.storyId,title:x.title})),remaining?'추가할 캐릭터가 없습니다.':'추가 가능한 참조가 없습니다.');
-    }).catch(()=>{if(d.send.isConnected&&!life.aborted)picker.setEntries([],'캐릭터 설계 목록을 읽지 못했습니다.');});
+    }).catch(()=>{if(d.send.isConnected&&!life.aborted)picker.setEntries([],'캐릭터 목록을 읽지 못했습니다.');});
     d.submitWith(()=>{
      const selected=picker.selected();
      if(!selected.length)return null;
@@ -424,7 +424,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     const entry=roster.row({id:ref.id,title:ref.title,href:address(row.storyId,'characters','',ref.id),current:ref.id===variantPick});
     linkTo(entry.link,()=>pick(row.storyId,'characters','',ref.id),life);
     return entry.entry;
-   }):[el('li',roster.query.trim()?'검색 결과가 없습니다.':'연결된 캐릭터 설계가 없습니다.','meta')]);
+   }):[el('li',roster.query.trim()?'검색 결과가 없습니다.':'연결된 캐릭터가 없습니다.','meta')]);
   }
   drawRefs();
   const selected=entries.find(ref=>ref.id===variantPick);
@@ -434,7 +434,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const header=el('header',undefined,'npc-detail-heading prop-detail-heading');
   header.style.justifyContent='flex-end';
   const url=new URL(navigate({catalogArea:'character-design',item:selected.id}),doc.baseURI);
-  header.append(createCatalogLinkIcon(doc,'캐릭터 설계 열기',url.href));
+  header.append(createCatalogLinkIcon(doc,'캐릭터 열기',url.href));
   viewer.append(header,conceptMarkdown(characterDocumentMarkdown(selected.overview)));
  }
  async function resourceView(panel,row,life,mode){
@@ -519,7 +519,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const chapter=chapters.find(x=>x.storyId===chapterPick)??null;
   const headingAction=submit&&page==='story'?createCatalogRegenerateButton(doc,'스토리 재생성',()=>revise(row),life):null;
   const panel=mountCatalogDetailTabs(content,{pages,active:page,referenceKeys,scrollByRow:tabScroll,
-    href:key=>address(row.storyId,key,['story','props','backgrounds'].includes(key)?'':chapterPick),idPrefix:'story-design',label:'스토리 설계 상세',signal:life});
+    href:key=>address(row.storyId,key,['story','props','backgrounds'].includes(key)?'':chapterPick),idPrefix:'story-design',label:'스토리 상세',signal:life});
   for(const link of content.querySelectorAll('[role=tab]')){
    const key=link.id.slice('story-design-tab-'.length);
    linkTo(link,()=>{pick(row.storyId,key,['story','props','backgrounds'].includes(key)?'':chapterPick);content.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});},life);

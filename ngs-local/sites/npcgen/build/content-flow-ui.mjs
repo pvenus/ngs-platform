@@ -14,7 +14,7 @@ const characterContentTabs=[['plan','기획']];
 const groupsOrder=['참조·원본','생성 당시 참조','하위 콘텐츠','독립 생성 결과','이 항목을 쓰는 곳'];
 const labels={story:'스토리',chapter:'챕터',dialogue:'대사',direction:'연출 이미지',character:'캐릭터 개요',plan:'캐릭터 기획'};
 const formalTypes={
- 'story.generate':'스토리','story.derive':'챕터·대사','cinematic.source.generate':'연출 이미지','character.design':'캐릭터 설계',
+ 'story.generate':'스토리','story.derive':'챕터·대사','cinematic.source.generate':'연출 이미지','character.design':'캐릭터',
 };
 export async function mountContentFlow({detail,projectId,request,submit,signal,item,session,hosted=false,navigate,pollMs=14000}){
  const doc=detail.ownerDocument,win=doc.defaultView;
@@ -690,7 +690,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
      navigate:extra=>q('story',extra),contained:true});
    }
    if(life.aborted)return;
-   const targets={story:'스토리 생성 요청',chapter:'챕터 버전 생성',dialogue:'대사 버전 생성',direction:'연출 이미지 버전 생성',character:'캐릭터 설계 추가',plan:'기획 추가'};
+   const targets={story:'스토리 생성 요청',chapter:'챕터 버전 생성',dialogue:'대사 버전 생성',direction:'연출 이미지 버전 생성',character:'캐릭터 추가',plan:'기획 추가'};
    panel.querySelectorAll('button').forEach(b=>{if(b.getAttribute('aria-label')===targets[kind]&&!b.disabled)b.dataset.flowIntakeAdd='true';});
    panel.querySelector('button[data-flow-intake-add]')?.click();
   }catch{if(!life.aborted)content.replaceChildren(el('p','flow-empty','정식 요청 화면을 읽지 못했습니다.'));}

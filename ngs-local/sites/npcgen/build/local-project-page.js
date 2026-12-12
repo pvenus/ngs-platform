@@ -459,7 +459,7 @@ const areaGroups=[
   ['assembly','조립 플레이',true],['maps','맵 제작',true],['puzzle-production','퍼즐 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
  ]],
  ['documents','문서',[
-  ['concept','마스터 컨셉',true],['story','스토리 설계',true],['character-design','캐릭터 설계',true],['production','퍼즐 설계',true],
+  ['concept','마스터 컨셉',true],['story','스토리',true],['character-design','캐릭터',true],['production','퍼즐',true],
  ]],
  ['audio','오디오',[
   ...[['bgm','BGM'],['effect','효과음'],['tts','TTS']].map(([id,title])=>[id,title,document.documentElement?.dataset.audioWorkspace==='enabled']),
@@ -972,7 +972,7 @@ async function loadWorkspace(search){
    draw();
    const current=choices.find(([key])=>key===item);
    const header=nodeOf('header','npc-detail-heading'),identity=nodeOf('div','prop-identity');
-   identity.append(nodeOf('h3','',current?.[1]??'퍼즐 설계'));
+   identity.append(nodeOf('h3','',current?.[1]??'퍼즐'));
    if(current){const badges=nodeOf('div','npc-character-badges');badges.append(nodeOf('span','',current[2]));identity.append(badges);}
    header.append(identity);
    const panel=nodeOf('section','npc-tab-panel');

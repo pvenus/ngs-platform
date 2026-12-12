@@ -25,7 +25,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
  status.setAttribute('role','status');detail.replaceChildren(surface,status);
  const action=(label,onClick)=>{const b=button(label);b.addEventListener('click',onClick);return b;};
  const roster=mountCatalogRosterLayout({items,tools,signal,searchLabel:'캐릭터 검색',searchKey:'ngs:characters:'+projectId,
-  create:submit?()=>action('+',()=>open('generate')):undefined,createLabel:'캐릭터 설계 추가',onChange:draw,refresh:load});
+  create:submit?()=>action('+',()=>open('generate')):undefined,createLabel:'캐릭터 추가',onChange:draw,refresh:load});
  function url(id,view='overview',child=''){
   const u=new URL(navigate({item:id}),doc.baseURI);
   if(view!=='overview')u.searchParams.set('characterTab',view);
@@ -45,7 +45,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   roster.replace(page.length?page.map(x=>{
    const link=roster.row({id:x.id,title:x.title,subtitle:'개요 r'+x.revision,href:url(x.id),current:x.id===current});
    follow(link.link,()=>select(x.id));return link.entry;
-  }):[el('li',err?'캐릭터 목록을 읽지 못했습니다.':'등록된 캐릭터 설계가 없습니다.','meta')]);
+  }):[el('li',err?'캐릭터 목록을 읽지 못했습니다.':'등록된 캐릭터가 없습니다.','meta')]);
  }
  async function load(){
   try{
@@ -62,9 +62,9 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
   lifetime?.abort();lifetime=new AbortController();
   const life=AbortSignal.any([signal,lifetime.signal]);
   draw();const row=rows.find(x=>x.storyId===current);
-  if(!row){surface.replaceChildren(el('h3','캐릭터 설계'),el('p','스토리에 사용할 인물의 개요와 세부 기획을 작성합니다. NPC 리소스는 생성하지 않습니다.','meta'));return;}
+  if(!row){surface.replaceChildren(el('h3','캐릭터'),el('p','스토리에 사용할 인물의 개요와 세부 기획을 작성합니다. NPC 리소스는 생성하지 않습니다.','meta'));return;}
   const headingAction=submit&&tab==='overview'?createCatalogRegenerateButton(doc,'개요 재생성',()=>open('regenerate',row),life):null;
-  const panel=mountCatalogDetailTabs(surface,{pages,active:tab,referenceKeys:['image'],scrollByRow:tabScroll,href:k=>url(row.storyId,k),idPrefix:'character-design',label:'캐릭터 설계 상세',signal:life});
+  const panel=mountCatalogDetailTabs(surface,{pages,active:tab,referenceKeys:['image'],scrollByRow:tabScroll,href:k=>url(row.storyId,k),idPrefix:'character-design',label:'캐릭터 상세',signal:life});
   for(const a of surface.querySelectorAll('[role=tab]'))follow(a,()=>{select(row.storyId,a.id.split('-').at(-1));surface.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});});
   if(tab==='image'){showImage(row,panel,life);return;}
   if(tab==='overview'){
@@ -205,7 +205,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
     if(isQueuedRequest(response,result)){
      leave(true);status.textContent='NPC 연결 변경 요청을 접수했습니다. 완료 후 목록을 갱신해 주세요.';
     }else if(response.status===409){
-     leave(true);await load();status.textContent='캐릭터 설계가 변경됐습니다. 최신 목록에서 다시 선택해 주세요.';
+     leave(true);await load();status.textContent='캐릭터가 변경됐습니다. 최신 목록에서 다시 선택해 주세요.';
     }else note.textContent='NPC 연결 요청을 접수하지 못했습니다.';
    }catch{note.textContent='같은 내용으로 다시 제출하면 접수 상태를 확인합니다.';}
    finally{pending=close.disabled=false;update();}
@@ -225,7 +225,7 @@ export async function mountCharacterDesign({items,detail,tools,projectId,request
  function open(mode,row=null){
   if(!submit||modal||signal.aborted)return;
   const dlg=el('dialog',undefined,'npc-one-stop-dialog story-editor'),form=el('form'),note=el('p',undefined,'meta');
-  const caption={generate:'캐릭터 설계 추가',regenerate:'개요 재생성',plan:'기획 추가','regenerate-plan':'기획 재생성'}[mode];
+  const caption={generate:'캐릭터 추가',regenerate:'개요 재생성',plan:'기획 추가','regenerate-plan':'기획 재생성'}[mode];
   dlg.setAttribute('aria-label',caption);dlg.append(el('h3',caption),form,note);note.setAttribute('role','status');
   const regenerating=mode==='regenerate'||mode==='regenerate-plan';
   const title=Object.assign(el('input'),{value:regenerating?row.title:'',maxLength:100,required:true,readOnly:regenerating});
