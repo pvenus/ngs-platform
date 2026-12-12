@@ -699,3 +699,33 @@ test('Story reference-only relay rejects duplicated source fields',async()=>{
  assert.equal(result.acknowledged,1);
  assert.equal(result.rejected,1);
 });
+
+
+test('relay forwards queued prop document image links and story document links intact, but rejects invalid pins',async()=>{
+ const official='request.official.'+'a'.repeat(64),storyId='request.official.'+'b'.repeat(64);
+ const doc={schemaVersion:'ngs.prop-document',projectId:'binari',action:'link-images',title:'태항아리',
+  intent:'태항아리 개요',source:{id:official,officialRequestId:official,revision:1},imagePropIds:['ritual-jar']};
+ const story={schemaVersion:'ngs.story-update.v1',projectId:'binari',storyId,expectedRevision:2,
+  expectedOfficialRequestId:storyId,propDocumentReferences:[official]};
+ const rows=[
+  {...makeQueue(),requestType:'prop.document',payload:doc},
+  {...makeQueue(),requestType:'story.update',payload:story},
+  {...makeQueue(),requestType:'prop.document',payload:{...doc,imagePropIds:['../outside']}},
+ ];
+ const writes=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:rows}:(writes.push(args.queueId),{queueId:args.queueId,status:'acknowledged'}),
+  callRS:async(name,args)=>{
+   assert.equal(name,'request_submit');
+   const row=rows.find(r=>r.idempotencyKey===args.idempotencyKey);
+   assert.ok(row&&row!==rows[2]);
+   assert.equal(args.requestType,row.requestType);
+   assert.deepEqual(args.payload,row.payload);
+   return receipt(row);
+  }
+ });
+ const result=await relay.pollOnce();
+ assert.equal(result.acknowledged,2);
+ assert.equal(result.rejected,1);
+ assert.deepEqual(writes,rows.slice(0,2).map(x=>x.queueId));
+});

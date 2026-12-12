@@ -59,6 +59,20 @@ if(!validStoryRequest({...storyPropBase,propReferences:['ritual-jar']},'story.up
 if(!validStoryRequest({...storyPropBase,backgroundReferences:['background.layers.'+'a'.repeat(64)]},'story.update')||
  validStoryRequest({...storyPropBase,backgroundReferences:['wrong-family']},'story.update'))
  throw Error('NGS_RS_STORY_BACKGROUND_REFERENCE_CONTRACT_MISSING');
+// Keep prop document actions in the independently deployed relay's startup contract.
+const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
+const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',
+ intent:'Validate the active prop document shape',action:'generate',source:null};
+const propDocPin={id:propDocId,revision:1,officialRequestId:propDocId};
+const propImagePatchProbe={...propDocProbe,action:'link-images',source:propDocPin,imagePropIds:['ritual-jar']};
+if(!storyTypes.includes(propDocumentRequest)||!validStoryRequest(propDocProbe,propDocumentRequest)||
+ !validStoryRequest({...propDocProbe,action:'regenerate',source:propDocPin},propDocumentRequest)||
+ !validStoryRequest(propImagePatchProbe,propDocumentRequest)||
+ !validStoryRequest({...propImagePatchProbe,imagePropIds:[]},propDocumentRequest)||
+ validStoryRequest({...propImagePatchProbe,imagePropIds:['../outside']},propDocumentRequest)||
+ !validStoryRequest({...storyPropBase,propDocumentReferences:[propDocId]},'story.update')||
+ validStoryRequest({...storyPropBase,propDocumentReferences:['ritual-jar']},'story.update'))
+ throw Error('NGS_RS_PROP_DOCUMENT_CONTRACT_MISSING');
 // A stale admitted relay silently defers new chapter packets. Test both bare
 // creation and pinned in-place regeneration before starting the polling loop.
 const parentChapterId='request.official.'+'1'.repeat(64),childChapterId='request.official.'+'2'.repeat(64);
