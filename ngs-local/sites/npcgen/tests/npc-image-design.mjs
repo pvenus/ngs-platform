@@ -58,3 +58,14 @@ test('migrated design media are internal fields and preserve old NPC roster and 
  assert.equal((await read()).json.design.unavailable,true);
  assert.deepEqual((await read()).json.portraits,before.portraits);
 });
+
+test('center portrait references only expand portrait generation, not variants',()=>{
+ for(const key of ['named-portrait/center-test','portrait/representative/portrait','portrait/idle/portrait','portrait/combat/portrait']){
+  const fields={npcId:id,source:{id:key,sha256:d2}};
+  assert.equal(validNpcImageDesign(make('portrait',fields)),true);
+  assert.equal(validNpcImageDesign(make('variant',fields)),false);
+  assert.equal(validNpcImageDesign(make('portrait',{...fields,intent:''})),false);
+ }
+ for(const id of ['portrait/idle/pixel','eight-way/standard-idle/n','named-portrait/../same','named-portrait/uppercaseKey'])
+  assert.equal(validNpcImageDesign(make('portrait',{npcId:'npc.sample',source:{id,sha256:d2}})),false);
+});

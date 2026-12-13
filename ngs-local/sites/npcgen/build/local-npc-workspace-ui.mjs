@@ -1,4 +1,4 @@
-import {npcImageDesignButton,renderNpcDesignOriginal,renderNpcDesignVariants} from './npc-image-design-ui.mjs';
+import {npcImageDesignButton,renderNpcDesignOriginal,renderNpcDesignVariants,npcPortraitSourceRows} from './npc-image-design-ui.mjs';
 import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {mountNpcSpritesheet} from './npc-spritesheet-ui.mjs';
 import {mountNpcI2v} from './npc-i2v-ui.mjs';
@@ -625,7 +625,7 @@ export function spaceRecommendationViewerUrl(origin,projectId,canSubmit){
  if(origin!=='https://vinus-npcgen.park-venus0518.chatgpt.site'||projectId!=='binari'||canSubmit!==true)return undefined;
  return 'http://127.0.0.1:5281/?projectId=binari&catalogArea=npcs';
 }
-export async function loadNpcFolder({search,projectId,signal,request,recommendationRequest,recommendationViewerUrl,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteAnimation,deleteI2v,listTools}){
+export async function loadNpcFolder({search,projectId,signal,request,recommendationRequest,recommendationViewerUrl,submitOneStop,submitPlanning,note,items,detail,workspace,poseSelectionV2Enabled=false,basicPortraitRequests=false,scopedPortraitRequests=false,namedPortraitRequests=false,deleteItem,deletePortrait,deleteVariant,deleteAnimation,deleteI2v,listTools}){
 
  const planEditor=projectId==='binari'&&typeof submitPlanning==='function'?createNpcPlanningEditor({owner:workspace,submit:submitPlanning,signal}):null;
  const listPane=items.parentElement;
@@ -811,12 +811,12 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
   if(!shell)return;
   const {tab,panel}=shell;
   const makeAction=(kind,preferred)=>npcImageDesignButton({kind,owner:workspace,submit:submitOneStop,intakes:designIntakes,
-   signal,npcId:npc.id,variants:data.design?.variants,preferred});
+   signal,npcId:npc.id,variants:data.design?.variants,portraits:kind==='portrait'?npcPortraitSourceRows(data):[],preferred});
   const refresh=async()=>{
    try{await routeDetail(search);}catch{note('NPC 이미지 목록을 갱신하지 못했습니다.',true);}
   };
-  if(tab==='original')renderNpcDesignOriginal(data,panel);
-  else if(tab==='variants')disposeMedia=renderNpcDesignVariants(data,panel,{makeAction:id=>makeAction('variant',id),signal,refresh});
+  if(tab==='original')disposeMedia=renderNpcDesignOriginal(data,panel);
+  else if(tab==='variants')disposeMedia=renderNpcDesignVariants(data,panel,{makeAction:id=>makeAction('variant',id),deleteVariant,signal,refresh});
   else if(tab==='portraits'){
    disposeMedia=renderNpcPortraitPanel(data,panel,{display:'center',variants:portraitVariantPreferences,poses:portraitPosePreferences,
     portraitActions:makeAction('portrait'),deletePortrait,signal,refresh});

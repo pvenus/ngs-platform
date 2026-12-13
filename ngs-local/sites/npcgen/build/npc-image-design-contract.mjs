@@ -7,12 +7,13 @@ const npcId=v=>typeof v==='string'&&/^(?:npc|character)[.][A-Za-z0-9][A-Za-z0-9.
 export const npcDesignVariantId=v=>typeof v==='string'&&/^(?:cutout|variant)-[a-f0-9]{64}$/u.test(v);
 const validText=(v,max)=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.isWellFormed()&&
  new TextEncoder().encode(v).length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(v);
-export const validNpcDesignPin=v=>exact(v,['id','sha256'])&&npcDesignVariantId(v.id)&&npcDesignHash(v.sha256);
+export const npcDesignPortraitId=v=>typeof v==='string'&&/^(?:named-portrait\/[a-z0-9][a-z0-9_-]{0,47}|portrait\/(?:representative|idle|combat)\/portrait)$/u.test(v);
+export const validNpcDesignPin=(v,kind='variant')=>exact(v,['id','sha256'])&&(npcDesignVariantId(v.id)||kind==='portrait'&&npcDesignPortraitId(v.id))&&npcDesignHash(v.sha256);
 export function validNpcImageDesign(v){
  if(!v||!['original','variant','portrait'].includes(v.kind)||v.schemaVersion!==npcImageDesignSchema||
   v.projectId!=='binari'||!validText(v.intent,6000)||[...v.intent].length>2000)return false;
  return v.kind==='original'?exact(v,['schemaVersion','projectId','kind','intent']):
-  exact(v,['schemaVersion','projectId','kind','intent','npcId','source'])&&npcId(v.npcId)&&validNpcDesignPin(v.source);
+  exact(v,['schemaVersion','projectId','kind','intent','npcId','source'])&&npcId(v.npcId)&&validNpcDesignPin(v.source,v.kind);
 }
 export function validNpcDesignRows(value,owner){
  if(!value||value.npcId!==owner||!value.original||value.original.id!=='original'||

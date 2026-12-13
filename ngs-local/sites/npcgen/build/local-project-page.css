@@ -1150,3 +1150,9 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .story-direction-image-options button{display:flex;align-items:center;gap:.5rem;text-align:left;width:100%}
 .story-direction-image-options button img{flex:none;object-fit:contain}
 .story-direction-image-references ol li{margin:.25rem 0;overflow-wrap:anywhere}
+
+/* Scroll over the native-pixel NPC source rather than resampling its display. */
+.npc-design-native-modal{width:max-content;max-width:calc(100vw - 32px)}
+.npc-design-native-modal header{position:sticky;top:0;left:0;background:var(--card);z-index:1}
+.npc-design-native-stage{max-width:calc(100vw - 76px);max-height:calc(100dvh - 120px);overflow:auto;margin-top:10px}
+.npc-design-native-stage img{display:block;width:auto;height:auto;max-width:none;max-height:none}

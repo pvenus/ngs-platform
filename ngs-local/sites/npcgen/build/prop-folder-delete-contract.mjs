@@ -242,8 +242,25 @@ export function actorFolderDeletePayload({actorId,revision,officialRequestId}){
  return payload;
 }
 
+export const npcDesignVariantDeleteRoot=npcDeleteRoot+'/design-variants';
+export const npcDesignVariantDeletePath=(npcId,id)=>npcId+'/'+id;
+export const validNpcDesignVariantDeletePath=p=>typeof p==='string'&&
+ /^(?:npc|character)[.][A-Za-z0-9][A-Za-z0-9._-]{0,120}\/variant-[a-f0-9]{64}$/u.test(p);
+export function validNpcDesignVariantDelete(p){
+ const t=p?.target,e=p?.expected;
+ return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
+  exact(t,['root','path','kind'])&&t.root===npcDesignVariantDeleteRoot&&t.kind==='directory'&&validNpcDesignVariantDeletePath(t.path)&&
+  exact(e,['sha256'])&&propSha(e.sha256);
+}
+export function npcDesignVariantDeletePayload({npcId,id,sha256}){
+ const out={schemaVersion:fileDeleteSchema,projectId:'binari',
+  target:{root:npcDesignVariantDeleteRoot,path:npcDesignVariantDeletePath(npcId,id),kind:'directory'},expected:{sha256}};
+ if(!validNpcDesignVariantDelete(out))throw Error('NGS_NPC_DESIGN_VARIANT_DELETE_PAYLOAD_INVALID');
+ return out;
+}
+
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validPropFolderDelete(p)||validBackgroundFolderDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p)||validTtsFolderDelete(p)||validCharacterPlanFolderDelete(p);
+export const validHostedRosterDelete=p=>validNpcFolderDelete(p)||validNpcPortraitGroupDelete(p)||validNpcDesignVariantDelete(p)||validPropFolderDelete(p)||validBackgroundFolderDelete(p)||validMotionFolderDelete(p)||validUiFolderDelete(p)||validTitleFolderDelete(p)||validEffectFolderDelete(p)||validTtsFolderDelete(p)||validCharacterPlanFolderDelete(p);
 
 
 // Use the same protected target and payload classification for each intake.
@@ -265,6 +282,7 @@ const deleteFamilies=new Map([
  [backgroundDeleteRoot,{action:'backgroundDeleteEnabled',valid:validBackgroundFolderDelete,unavailable:'BACKGROUND_DELETE_UNAVAILABLE',invalid:'NGS_BACKGROUND_DELETE_PAYLOAD_INVALID'}],
  [npcAnimationItemDeleteRoot,{action:'npcAnimationItemDeleteEnabled',valid:validNpcAnimationItemDelete,unavailable:'NPC_ANIMATION_ITEM_DELETE_UNAVAILABLE',invalid:'NGS_NPC_ANIMATION_ITEM_DELETE_PAYLOAD_INVALID'}],
  [npcPortraitGroupDeleteRoot,{action:'npcPortraitGroupDeleteEnabled',valid:validNpcPortraitGroupDelete,unavailable:'NPC_PORTRAIT_GROUP_DELETE_UNAVAILABLE',invalid:'NGS_NPC_PORTRAIT_GROUP_DELETE_PAYLOAD_INVALID'}],
+ [npcDesignVariantDeleteRoot,{action:'npcDesignVariantDeleteEnabled',valid:validNpcDesignVariantDelete,unavailable:'NPC_DESIGN_VARIANT_DELETE_UNAVAILABLE',invalid:'NGS_NPC_DESIGN_VARIANT_DELETE_PAYLOAD_INVALID'}],
  [npcDeleteRoot,{action:'npcFolderDeleteEnabled',valid:validNpcFolderDelete,unavailable:'NPC_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_NPC_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [motionDeleteRoot,{action:'motionFolderDeleteEnabled',valid:validMotionFolderDelete,unavailable:'MOTION_FOLDER_DELETE_UNAVAILABLE',invalid:'NGS_MOTION_FOLDER_DELETE_PAYLOAD_INVALID'}],
  [propsDeleteRoot,{action:'propFolderDeleteEnabled',valid:validPropFolderDelete,unavailable:'PROP_WORKSPACE_ACTION_UNAVAILABLE',invalid:'NGS_PROP_FOLDER_DELETE_PAYLOAD_INVALID'}],
