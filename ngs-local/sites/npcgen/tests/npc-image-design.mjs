@@ -8,7 +8,7 @@ const id='npc.sample',d0='0'.repeat(64),d1='1'.repeat(64),d2='2'.repeat(64),d3='
 const raw={id:'original',name:'원형',sha256:d0},cut={id:'cutout-'+d1,name:'고정',locked:true,sha256:d1,source:{id:'original',sha256:d0}};
 const variant={id:'variant-'+d2,name:'변형',sha256:d2,source:{id:cut.id,sha256:cut.sha256}};
 const make=(kind,fields={})=>({schemaVersion:npcImageDesignSchema,projectId:'binari',kind,intent:'표정이 차분한 뒷모습',...fields});
-test('NPC original accepts only authored intent and child stages require exact variation pin',()=>{
+test('NPC original accepts only authored intent and derivative stages require an exact supported pin',()=>{
  assert.equal(validNpcImageDesign(make('original')),true);
  for(const fields of [{source:{id:cut.id,sha256:d1}},{npcId:id},{planningMarkdown:'문서'},{intent:'\0'}])
   assert.equal(validNpcImageDesign(make('original',fields)),false);
