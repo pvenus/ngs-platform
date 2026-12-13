@@ -11,7 +11,7 @@ import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteU
 import {fileUpdateType,spriteUpdateRoot,spriteRedrawType,validFileUpdate,validSpriteRedraw} from '../ngs-local/sites/npcgen/build/file-update-envelope.mjs';
 import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
 import {motionPresetGenerateType,validMotionPresetGenerate,motionBoundQueuePage} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
-import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
+import {animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
 import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundVisionType,validBackgroundVisionRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
 import {cinematicType,validCinematicPayload} from '../ngs-local/sites/npcgen/build/cinematic-contract.mjs';
@@ -65,12 +65,9 @@ function commandOK(cmd){
  case 'audio.delete':return exact(p,['schemaVersion','projectId','officialRequestId'])&&p.schemaVersion==='ngs.audio-delete.v1'&&
   typeof p.officialRequestId==='string'&&p.officialRequestId.length===81&&officialPattern.test(p.officialRequestId);
  case motionPresetGenerateType:return validMotionPresetGenerate(p);
- case 'npc.planning.add':return validNpcPlanningAdd(p);
- case 'npc.planning.update':return validNpcPlanningUpdate(p);
  case uiGenerate:return validUiRequest(uiGenerate,p);
  case 'concept.category.workflow':return validConceptCategoryRequest(p);
  case npcImageDesignType:return validNpcImageDesign(p);
- case 'npc.workflow':return validNpcWorkflowRequest(p);
  case namedPortraitType:try{return Boolean(validateNamedPortrait(p));}catch{return false;}
  case eightType:try{return p.schemaVersion===sixRawSchema&&Boolean(validateEight(p));}catch{return false;}
  case directionRepairType:try{return ![p.target?.direction,p.reference?.direction].some(d=>d==='e'||d==='w')&&Boolean(validateDirectionRepair(p));}catch{return false;}

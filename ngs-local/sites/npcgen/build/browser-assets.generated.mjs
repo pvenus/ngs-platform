@@ -236,11 +236,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/local-npc-planning-ui.mjs",
-  "local-npc-planning-ui.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
   "/local-npc-workspace-ui.mjs",
   "local-npc-workspace-ui.mjs",
   "text/javascript; charset=utf-8"

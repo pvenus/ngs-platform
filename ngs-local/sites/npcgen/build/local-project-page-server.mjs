@@ -52,12 +52,11 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 import {parseRequestSubmission} from './local-request-submission.mjs';
 import {openLocalRequestQueue} from './local-request-queue.mjs';
 import {conceptCategoryRequestType,validConceptCategoryRequest} from './local-concept-category-contract.mjs';
-import {npcPlanningAddType,npcPlanningRequestType,validNpcPlanningAdd,validNpcPlanningUpdate} from './local-npc-planning-ui.mjs';
 import {audioResponseRange,localAudioResults,localAudioSeparationSource} from './local-audio-results.mjs';
 import {openPuzzleBundle,puzzlePrefix} from './local-puzzle-media.mjs';
 import {ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
-import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
+import {isPoseSelectionV2,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 const canonicalPolicy=new URL('../../../dev/catalog-read-policy.json',import.meta.url);
 const puzzleCode=new Map([
@@ -418,6 +417,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
+    if(['npc.workflow','npc.planning.add','npc.planning.update'].includes(command.requestType))throw failure('NPC_PLANNING_WORKFLOW_RETIRED',410);
     if(command.requestType.startsWith('prop.assembly.'))throw failure('PROP_ASSEMBLY_AUTHORING_RETIRED',410);
     if(['npc.animation.upscale','npc.animation.downscale'].includes(command.requestType))
      throw failure('NGS_NPC_ANIMATION_SCALE_RETIRED',410);
@@ -544,11 +544,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      try{validateNamedPortrait(command.payload);}
      catch{throw failure('NGS_NAMED_PORTRAIT_INVALID',400);}
     }
-    if(command.requestType===npcPlanningAddType&&!validNpcPlanningAdd(command.payload))
-     throw failure('NGS_NPC_PLANNING_ADD_PAYLOAD_INVALID',400);
-    if(command.requestType===npcPlanningRequestType&&!validNpcPlanningUpdate(command.payload))
-     throw failure('NGS_NPC_PLANNING_UPDATE_PAYLOAD_INVALID',400);
-    if((command.requestType==='npc.workflow'||command.requestType===animationRegenerateType)&&
+    if(command.requestType===animationRegenerateType&&
        isPoseSelectionV2(command.payload.schemaVersion)&&poseSelectionV2Enabled!==true)
      throw failure('NPC_POSE_SELECTION_V2_UNAVAILABLE',404);
     if(command.requestType===spriteRedrawType&&!validSpriteRedraw(command.payload))
@@ -568,11 +564,6 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      const {projectId,npcId}=command.payload;
      const {json:{npcs}}=await readWorkspace('/api/npc-workspace',new URLSearchParams({projectId}),()=>{});
      if(!npcs?.some(npc=>npc.id===npcId))throw failure('NPC_PORTRAIT_EDIT_TARGET_NOT_FOUND',404);
-    }
-    if(command.requestType==='npc.workflow'){
-     if(isNpcBasicSchema(command.payload.schemaVersion)&&!npcBasicPortraitEnabled)
-      throw failure('NPC_BASIC_PORTRAIT_UNAVAILABLE',404);
-     if(!validNpcWorkflowRequest(command.payload))throw failure('NGS_ONE_STOP_PAYLOAD_INVALID',400);
     }
     if(!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
     return json(202,queue.enqueue(command));

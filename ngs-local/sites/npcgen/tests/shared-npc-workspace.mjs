@@ -90,9 +90,8 @@ test('shared NPC read parity over actual Local FS and asynchronous object replic
  const detail=await hosted(path({npcId:npc}));
  assert.deepEqual(detail,await local(path({npcId:npc})));
  assert.equal(detail.json.npc.privateField,undefined);
- assert.equal(detail.json.planning[0].markdown,doc.toString());
- assert.equal(detail.json.planning[1].markdown,undefined);
- assert.equal(detail.json.planning[1].content,undefined);
+ assert.equal(detail.json.planning,undefined);
+ assert.equal(data.get(prefix+'planning/category.markdown/content.md').toString(),doc.toString());
  const combatViews=detail.json.portraits.filter(row=>row.posePreset==='combat');
  assert.deepEqual(combatViews.map(row=>row.id),[
   'portrait/combat/portrait','portrait/combat/pixel','pose/combat/portrait/sw','pose/combat/pixel/sw',

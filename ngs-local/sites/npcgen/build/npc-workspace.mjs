@@ -300,28 +300,6 @@ async function namedAnimationCatalog(project,npc,markPartial){
  });
  return rows.filter(Boolean);
 }
-async function planningDocuments(project,npc,markPartial){
- const prefix='npcs/'+npc.id+'/planning/';
- return (await sequenceMap(ids(npc.planningCategoryOrder),async category=>{
-  const info=await readReplicaObject(project,prefix+category+'.json');
-  if(info?.id!==category){markPartial();return [];}
-  const row={...pick(info,['id','planningRole']),name:string(info.name,category)};
-  if(!Object.hasOwn(info,'contentFormat')&&!Object.hasOwn(info,'contentSha256'))
-   return [{...row,...pick(info,['content'])}];
-  // Indexed Markdown is the only authority once a marker exists. A failed
-  // planning-body read never downgrades to cached JSON or breaks media tabs.
-  const typed={...row,contentFormat:'markdown.v1'};
-  if(info.contentFormat!=='markdown.v1'||Object.hasOwn(info,'content')||
-     typeof info.contentSha256!=='string'||!/^[a-f0-9]{64}$/.test(info.contentSha256)){markPartial();return [typed];}
-  try{
-   const bytes=await project.readBytes(prefix+category+'/content.md',1024*1024);
-   if(bytes&&await hashReplicaBytes(bytes)===info.contentSha256)
-    typed.markdown=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-  }catch{/* Unavailable for this document only; no fallback. */}
-  if(typeof typed.markdown!=='string')markPartial();
-  return [typed];
- })).flat();
-}
 function namedPicture(npc,key){
  const set=npc.namedPortraits,entry=Object.hasOwn(set??{},key)?set[key]:null;
  if(!/^[a-z0-9][a-z0-9_-]{0,47}$/u.test(key)||!mediaAsset(entry?.assetId,'.png')||typeof entry.name!=='string'||!entry.name.trim())return null;
@@ -530,7 +508,7 @@ async function spriteCatalog(project,npc,markPartial){
 }
 
 async function detail(project,npc,markPartial){
- const np=npc.id,[planning,materialized]=await Promise.all([planningDocuments(project,npc,markPartial),mediaInventory(project,np)]);
+ const np=npc.id,materialized=await mediaInventory(project,np);
  const portraits=[],portraitReferences=[],eightWayReferences=[];
  for(const key of Object.keys(npc.namedPortraits??{})){
   const binding=namedPicture(npc,key),locator='named-portrait/'+key;
@@ -685,7 +663,7 @@ async function detail(project,npc,markPartial){
  const [legacyFrames,animationCatalog,i2vAnimations,spriteAnimations]=await Promise.all([
   nativeFrameSets(project,npc,frameSets,materialized,markPartial),namedAnimationCatalog(project,npc,markPartial),i2vCatalog(project,npc,markPartial),spriteCatalog(project,npc,markPartial),
  ]);
- return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,rawSixWay,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits,spriteAnimations};
+ return {npc:pick(npc,npcKeys),portraits,portraitReferences,eightWayReferences,portraitExpansionStates,rawSixWay,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits,spriteAnimations};
 }
 async function designManifest(project,owner){
  const manifest=await readReplicaObject(project,'npcs/'+owner+'/design/metadata.json',256*1024);
