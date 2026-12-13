@@ -4,6 +4,7 @@ import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematic
  validCinematicSequencesRemove,validCinematicArchive,cinematicBackgroundSequencePrefix} from './cinematic-sequence-contract.mjs';
 import {admitBackgroundReferences,admitBackgroundSceneReference,readCinematicFolderCatalog} from './background-workspace.mjs';
 import {storyRoot,validStoryRecord} from './story-contract.mjs';
+import {storyWorkspaceRead} from './story-workspace.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 import {cinematicHash,cinematicId,cinematicSourcePath,cinematicSourcePrefix,cinematicResultPrefix,maxCinematicBytes,
  validCinematicPayload,validCinematicResult} from './cinematic-contract.mjs';
@@ -93,13 +94,35 @@ async function getSequence(p,id,{timeline=true,includeGeneration=false,catalog}=
  return {sequence:m,revision:state?.revision??0,playback:state?.playback??m.playback,...(generation?{generation}:{})};
 }
 async function admitCinematicSourceReferences(storage,projectId,refs,authorize){
+ const source=refs.images?.[0];
+ if(source?.kind==='story-direction'){
+  const folder=storyRoot+'/'+source.storyOwnerId+'/directions/'+source.officialRequestId;
+  const meta=await readReplicaObject(storage,folder+'/metadata.json',8192);
+  if(!meta)throw failure('CINEMATIC_DIRECTION_SOURCE_NOT_FOUND',404);
+  if(!validCinematicSourceResult(meta)||meta.storyOwnerId!==source.storyOwnerId||
+     meta.officialRequestId!==source.officialRequestId||meta.sha256!==source.sha256||
+     meta.storyDirection?.storyId!==refs.story.storyId||meta.storyDirection.revision!==refs.story.revision||
+     meta.storyDirection.beatIds[0]!==refs.story.beatIds[0])
+   throw failure('CINEMATIC_DIRECTION_SOURCE_CHANGED',409);
+  const bytes=await storage.readBytes(folder+'/source.png',meta.bytes);
+  if(!bytes||bytes.length!==meta.bytes||await hashReplicaBytes(bytes)!==source.sha256)
+   throw failure('CINEMATIC_DIRECTION_SOURCE_CHANGED',409);
+  return;
+ }
  if(refs.characters.length&&await authorize(projectId,'npcs')===false)throw failure('PROJECT_OR_RESOURCE_DENIED',403);
  if(refs.backgroundSha256)await admitBackgroundSceneReference(storage,refs.backgroundSha256);
  if(refs.story){
   const {storyId,revision,beatIds}=refs.story;
-  const story=await readReplicaObject(storage,storyRoot+'/'+storyId+'/metadata.json',64*1024);
+  let story=await readReplicaObject(storage,storyRoot+'/'+storyId+'/metadata.json',64*1024);
+  if(!story&&typeof storage.listChildren==='function'){
+   try{
+    const loaded=await storyWorkspaceRead({query:new URLSearchParams({projectId,item:storyId}),openProject:async()=>storage,authorize});
+    story=loaded.json.story;
+   }catch(e){if(e.status!==404)throw e;}
+  }
   if(!story||story.storyId!==storyId||!validStoryRecord(story))throw failure('CINEMATIC_STORY_REFERENCE_NOT_FOUND',404);
-  if(story.revision!==revision||beatIds.some(id=>!story.script.beats.some(b=>b.id===id)))throw failure('CINEMATIC_STORY_REFERENCE_CHANGED',409);
+  const beats=story.script?.beats??(story.design?.kind==='chapter'&&story.markdown?[{id:'chapter-source'}]:[]);
+  if(story.revision!==revision||beatIds.some(id=>!beats.some(b=>b.id===id)))throw failure('CINEMATIC_STORY_REFERENCE_CHANGED',409);
  }
  if(refs.characters.length){
   const index=await readReplicaObject(storage,'npcs/meta/content.json');

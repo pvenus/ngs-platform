@@ -104,6 +104,8 @@ const storyBeatId=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,63}$/u.test(v);
 export const cinematicReferenceImageLimit=12;
 const idRevision=v=>Number.isSafeInteger(v)&&v>0;
 export function validCinematicImagePin(v){
+ if(v?.kind==='story-direction')return exact(v,['kind','storyOwnerId','officialRequestId','sha256'])&&
+  cinematicId(v.storyOwnerId)&&cinematicId(v.officialRequestId)&&v.storyOwnerId!==v.officialRequestId&&cinematicHash(v.sha256);
  if(v?.kind==='background-composite')return exact(v,['kind','bundleId','revision','officialRequestId','sha256'])&&
   /^background\.layers\.[a-f0-9]{64}$/u.test(v.bundleId??'')&&idRevision(v.revision)&&cinematicId(v.officialRequestId)&&cinematicHash(v.sha256);
  if(v?.kind==='prop')return exact(v,['kind','propId','revision','sha256','assetSha256'])&&
@@ -126,6 +128,7 @@ export function validCinematicSourceReferences(r){
  }
  if(ordered&&(r.backgroundSha256!==null||r.characters.length||r.story===null||r.story.beatIds.length!==1||
   !Array.isArray(r.images)||r.images.length<1||r.images.length>cinematicReferenceImageLimit||!r.images.every(validCinematicImagePin)||
+  (r.images.some(p=>p.kind==='story-direction')&&(r.images.length!==1||r.images[0].storyOwnerId===r.story.storyId))||
   new Set(r.images.map(x=>x.kind==='prop'?x.assetSha256:x.sha256)).size!==r.images.length))return false;
  return r.backgroundSha256!==null||r.characters.length>0||r.story!==null;
 }

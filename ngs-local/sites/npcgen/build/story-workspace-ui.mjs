@@ -360,6 +360,32 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  }
  function storyboard(story,chapters,preferred){
   const d=dialog('연출 이미지 생성',cinematicSourceGenerateType);if(!d)return;
+  const originals=directions.filter(r=>r.storyOwnerId===story.storyId&&r.storyDirection?.beatIds?.length===1);
+  const mode=select([['generate','일반 생성'],['variation','변형 재생성']],'generate');
+  mode.options[1].disabled=!originals.length;
+  const normal=el('fieldset'),variation=el('fieldset');
+  variation.hidden=variation.disabled=true;
+  d.body.append(field('생성 방식',mode),normal,variation);
+  const basis=select([['','기존 연출 이미지 선택'],...originals.map(r=>[r.officialRequestId,r.title])],
+   originals.some(r=>r.officialRequestId===variantPick)?variantPick:'');
+  basis.required=true;
+  const changes=text('',1000,true),preview=el('img');preview.alt='기준 연출 이미지';preview.style.maxWidth='280px';
+  changes.placeholder='예: 지금 구도와 인물은 유지하고 태항아리만 작게.';
+  const updatePreview=()=>{
+   const r=originals.find(x=>x.officialRequestId===basis.value);
+   preview.hidden=!r||variation.hidden;
+   if(r&&!variation.hidden)preview.src=q(storyPath,{view:'directions',item:story.storyId,direction:r.officialRequestId});
+   else preview.removeAttribute('src');
+  };
+  variation.append(field('기준 연출 이미지',basis),preview,field('추가 요청 사항',changes));
+  basis.addEventListener('change',updatePreview,{signal:d.signal});
+  mode.addEventListener('change',()=>{
+   const edit=mode.value==='variation';
+   variation.hidden=variation.disabled=!edit;
+   normal.hidden=normal.disabled=edit;
+   d.send.textContent=edit?'변형 재생성 요청 보내기':'생성 요청 보내기';
+   updatePreview();(edit?basis:title).focus();
+  },{signal:d.signal});
   const title=text('',120),brief=text('',1000,true);
   const chapterChoices=chapters.map(x=>[x.storyId,x.title+' · r'+x.revision]);
   const chapter=select([['','챕터 선택'],...chapterChoices],preferred?.storyId??(chapters.length===1?chapters[0].storyId:''));
@@ -373,10 +399,19 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   };
   chapter.addEventListener('change',refreshShot,{signal:d.signal});refreshShot();
   brief.placeholder='예: [이미지 1]의 창가 구도를 유지하고, [이미지 2] 프랍은 화면 오른쪽에 배치.';
-  d.body.append(field('이미지 이름',title),field('참조 챕터',chapter),field('핵심 장면',shot));
-  const references=directionImages(d,brief,story);
-  d.body.append(field('연출 이미지 요청 사항',brief));
+  normal.append(field('이미지 이름',title),field('참조 챕터',chapter),field('핵심 장면',shot));
+  const references=directionImages({...d,body:normal},brief,story);
+  normal.append(field('연출 이미지 요청 사항',brief));
   d.submitWith(()=>{
+   if(mode.value==='variation'){
+    const r=originals.find(x=>x.officialRequestId===basis.value);
+    const prompt=changes.value.trim();
+    if(!r||!prompt)return null;
+    const baseTitle=[...r.title.replace(/ · 변형$/u,'')].slice(0,110).join('');
+    return {schemaVersion:cinematicSourceGenerateSchema,projectId,title:baseTitle+' · 변형',prompt,
+     references:{backgroundSha256:null,characters:[],story:r.storyDirection,
+      images:[{kind:'story-direction',storyOwnerId:story.storyId,officialRequestId:r.officialRequestId,sha256:r.sha256}]}};
+   }
    const c=selectedChapter(),images=references();
    const prompt=brief.value.trim().replace(/[\r\n]+/gu,' ');
    const uses=[...prompt.matchAll(/\[이미지\s*(\d+)\]/gu)].map(m=>Number(m[1]));
@@ -384,7 +419,9 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    return {schemaVersion:cinematicSourceGenerateSchema,projectId,title:title.value.trim(),prompt,
     references:{backgroundSha256:null,characters:[],story:{storyId:c.storyId,revision:c.revision,beatIds:[shot.value]},...(images.length?{images}:{})}};
   });
-  title.focus();
+  if(!chapters.length&&originals.length){
+   mode.options[0].disabled=true;mode.value='variation';mode.dispatchEvent(new Event('change'));
+  }else{updatePreview();title.focus();}
  }
  function directionImages(d,brief,story){
   const life=d.signal,chosen=[];
@@ -689,7 +726,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   }
   const label={chapter:'챕터',dialogue:'대사',direction:'연출 이미지'}[page];
   const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{...(page==='direction'?{}:{title:label+' 목록'}),kind:'story-'+page});
-  const create=submit&&(page==='chapter'||chapter||page==='direction'&&chapters.length)?()=>{
+  const create=submit&&(page==='chapter'||chapter||page==='direction'&&(chapters.length||directions.some(r=>r.storyOwnerId===row.storyId)))?()=>{
    const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(row,chapters,chapter):derive(row,page==='dialogue'?chapter:null),{signal:life});return b;
   }:undefined;
   let choices=page==='chapter'?chapters:page==='dialogue'?variants.filter(x=>x.design.kind==='dialogue'&&x.design.story.id===row.storyId):
