@@ -190,6 +190,8 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   ...['se','nw'].map(d=>({...ref('named-calm','portrait',d),expansion:true,sha256:(d==='se'?'a':'b').repeat(64)}))];
  const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
   {id:'standard-idle',sha256:'b'.repeat(64),name:'아이들'},{id:'named-calm',sha256:'c'.repeat(64),name:'마음 가다듬기'}];
+ const rawPose='six-original/fixture/named-calm';
+ const rawSixWay=['n','ne','se','s','sw','nw'].map(d=>({...ref(rawPose,'portrait',d),portraitName:'새 6방향 원본'}));
  const pin={sourceId:'named-calm',sourceSha256:'c'.repeat(64),officialRequestId:'request.official.'+'d'.repeat(64)};
  let nextDirection=false,completeDirections=false;
  const itemId='animation.'+'1'.repeat(64),expected={officialRequestId:'request.official.'+'2'.repeat(64),sha256:'3'.repeat(64)};
@@ -202,7 +204,7 @@ test('NPC portrait entry page shares the media list, keeps representative intact
    {index:0,pixelUrl:'/api/npc-workspace?media=frame-walk',alphaUrl:'/api/npc-workspace?media=alpha-walk',rawUrl:'/api/npc-workspace?media=raw-walk'}]}]};
   const namedFrames={...frames,directions:completeDirections?['n','ne','e','se','s','sw','w','nw'].map(direction=>({...frames.directions[0],direction})):
     nextDirection?[...frames.directions,{...frames.directions[0],direction:'n'}]:frames.directions};
-  return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,design,
+  return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,design,rawSixWay,
    frameSets:[frames],animations:[{posePreset:'combat',presetId:'sword-attack',direction:'s',url:'/api/npc-workspace?media=legacy-mp4'}],
    animationCatalog:[{id:itemId,name:'회랑에서 걷기',posePreset:'idle',presetId:'walk',frameSets:[namedFrames],directionCount:namedFrames.directions.length,totalDirections:8,expected}],
    eightWayReferences:refs,portraitExpansionStates:[
@@ -281,21 +283,12 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(picker.querySelector('[value="sprite-quarter"]').disabled&&!picker.querySelector('[value="sprite-pixel"]').disabled,'sprite choices must follow file availability');
   picker.value='sprite-pixel';picker.dispatchEvent(new Event('change'));
   check(grid.dataset.referenceType==='sprite-pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('sprite-pixel-n'),'sprite pixel variant not applied');
-  check(grid.querySelectorAll('[aria-label$="포트레이트 재생성"]').length===2,'show repair only for the pinned directional originals');
-  const one=el('detail').querySelector('[data-direction="se"] button[aria-label="오른쪽 아래 포트레이트 재생성"]');
-  check(one,'single-direction control missing');
-  one.click();
-  form=el('workspace').querySelector('dialog[open] form');
-  check(form?.querySelector('button[type="submit"]').textContent==='확인'&&requests.length===2,'opening must not submit');
-  check(!form.querySelector('select,textarea'),'repair must use the same center input without custom overrides');
-  form.querySelector('button[type="button"]').click();
-  check(requests.length===2&&!el('workspace').querySelector('dialog[open]'),'cancel must not submit');
-  one.click();form=el('workspace').querySelector('dialog[open] form');
-  form.requestSubmit();
-  await until(()=>requests.length===3&&!form.isConnected);
-  check(requests[2].requestType==='npc.portrait.regenerate-direction'&&requests[2].payload.target.direction==='se'&&
-    !Object.hasOwn(requests[2].payload,'reference')&&JSON.stringify(requests[2].payload.portrait)===JSON.stringify(pin),'confirmation must submit exactly the pinned target');
-  requests.pop();
+  check(!grid.querySelector('[aria-label$="포트레이트 재생성"]'),'old postprocess repair must not be advertised in the six-way tab');
+  const rawRow=[...list.querySelectorAll('[data-pose-preset]')].find(x=>x.dataset.posePreset===rawPose);
+  check(rawRow?.textContent.includes('새 6방향 원본'),'new raw result is missing from the six-way list');
+  rawRow.click();
+  check(viewer.querySelectorAll('[data-direction] img').length===6&&!viewer.querySelector('.npc-portrait-reference'),
+   'raw result must show six original directions and no derived formats');
   el('detail').querySelector('#npc-tab-portraits').click();
   await until(()=>Boolean(el('detail').querySelector('[aria-label="포트레이트 생성"]')));
   getSplit();
