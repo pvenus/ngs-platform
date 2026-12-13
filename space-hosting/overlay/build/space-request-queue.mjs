@@ -4,7 +4,6 @@ import {validSpaceMapAssemblyCommand} from './space-map-assembly.mjs';
 import {uiGenerate,validUiRequest} from '../ngs-local/sites/npcgen/build/ui-asset-contract.mjs';
 import {validConceptCategoryRequest} from '../ngs-local/sites/npcgen/build/local-concept-category-contract.mjs';
 import {validNpcPlanningAdd,validNpcPlanningUpdate} from '../ngs-local/sites/npcgen/build/local-npc-planning-ui.mjs';
-import {namedPortraitType,validateNamedPortrait} from '../ngs-local/sites/npcgen/build/named-portrait-contract.mjs';
 import {sixRawSchema,eightType,validateEight} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
 import {npcI2vType,validateNpcI2v} from '../ngs-local/sites/npcgen/build/npc-i2v-contract.mjs';
 import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from '../ngs-local/sites/npcgen/build/npc-spritesheet-contract.mjs';
@@ -68,7 +67,6 @@ function commandOK(cmd){
  case uiGenerate:return validUiRequest(uiGenerate,p);
  case 'concept.category.workflow':return validConceptCategoryRequest(p);
  case npcImageDesignType:return validNpcImageDesign(p);
- case namedPortraitType:try{return Boolean(validateNamedPortrait(p));}catch{return false;}
  case eightType:try{return p.schemaVersion===sixRawSchema&&Boolean(validateEight(p));}catch{return false;}
  case npcI2vType:try{return Boolean(validateNpcI2v(p));}catch{return false;}
  case npcSpriteType:return validNpcSpriteRequest(p);

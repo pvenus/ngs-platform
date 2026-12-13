@@ -496,9 +496,9 @@ test('NPC tabs render before metadata and I2V unloads old video on page and tab 
   check(second.length===2&&second.every(v=>!v.src),'second page did not wait for its layout');
   await until(()=>second.some(v=>v.src));
   const oldRead=previousSignal;
-  el('npc-tab-planning').click();
+  el('npc-tab-original').click();
   check(oldRead.aborted&&second.every(v=>!v.src),'tab switch did not abort old detail and clips');
-  check(el('npc-tab-planning').getAttribute('aria-selected')==='true'&&status.textContent.includes('서진 · 기획 · 목록과 메타데이터'),
+  check(el('npc-tab-original').getAttribute('aria-selected')==='true'&&status.textContent.includes('서진 · 원본 · 목록과 메타데이터'),
    'new tab shell or loading status did not appear before new metadata');
   release();
   await until(()=>!detail.hasAttribute('aria-busy'));

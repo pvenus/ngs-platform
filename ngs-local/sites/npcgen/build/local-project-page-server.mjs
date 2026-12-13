@@ -7,7 +7,6 @@ import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mj
 import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
 import {sixRawSchema,eightType,validateEight} from './portrait-eight-contract.mjs';
-import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
 import {workspaceReleaseCapabilities as released} from './workspace-release-capabilities.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
@@ -536,10 +535,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
       throw failure('NPC_DESIGN_WORKFLOW_UNAVAILABLE',404);
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
-    if(command.requestType===namedPortraitType){
-     try{validateNamedPortrait(command.payload);}
-     catch{throw failure('NGS_NAMED_PORTRAIT_INVALID',400);}
-    }
+    if(command.requestType==='npc.portrait.add')throw failure('NPC_DESIGN_REFERENCE_REQUIRED',400);
     if(command.requestType===animationRegenerateType&&
        isPoseSelectionV2(command.payload.schemaVersion)&&poseSelectionV2Enabled!==true)
      throw failure('NPC_POSE_SELECTION_V2_UNAVAILABLE',404);
