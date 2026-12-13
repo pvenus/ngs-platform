@@ -94,7 +94,7 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
 }
 function renderImage(host,row,{original=false}={}){
  if(!row){host.replaceChildren(node('p','게시된 이미지가 없습니다.','meta'));return ()=>{};}
- const figure=node('figure',undefined,'npc-portrait-card');
+ const figure=node('figure',undefined,'npc-portrait-card npc-design-image-preview');
  const image=node('img');image.alt=original?'NPC 원본 이미지':row.name;image.loading='lazy';image.decoding='async';
  const open=node('button',undefined,'npc-media-enlarge-trigger');open.type='button';
  open.setAttribute('aria-label',original?'원본 이미지 확대':row.name+' 이미지 확대');

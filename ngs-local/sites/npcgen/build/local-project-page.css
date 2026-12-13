@@ -1136,6 +1136,8 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .story-direction-image-references ol li{margin:.25rem 0;overflow-wrap:anywhere}
 
 /* Scroll over the native-pixel NPC source rather than resampling its display. */
+.npc-design-image-preview .npc-media-enlarge-trigger{height:auto}
+.npc-design-image-preview .npc-portrait-art img{display:block;width:auto;height:auto;max-width:100%;max-height:65dvh}
 .npc-design-native-modal{width:max-content;max-width:calc(100vw - 32px)}
 .npc-design-native-modal header{position:sticky;top:0;left:0;background:var(--card);z-index:1}
 .npc-design-native-stage{max-width:calc(100vw - 76px);max-height:calc(100dvh - 120px);overflow:auto;margin-top:10px}
