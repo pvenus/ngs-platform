@@ -1,4 +1,4 @@
-import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign,validNpcDesignPin} from './npc-image-design-contract.mjs';
+import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign,validNpcDesignPin,npcDesignPortraitId} from './npc-image-design-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 
@@ -20,14 +20,14 @@ export function npcPortraitSourceRows(data){
    const row={id:asset.id,sha256:url.searchParams.get('sha256'),name:asset.label??asset.id};
    if(url.origin===new URL(document.baseURI).origin&&url.pathname==='/api/npc-workspace'&&
       url.searchParams.get('npcId')===data.npc.id&&url.searchParams.get('media')===row.id&&
-      validNpcDesignPin(pin(row),'portrait')&&!rows.some(x=>x.id===row.id))rows.push(row);
+      npcDesignPortraitId(row.id)&&validNpcDesignPin(pin(row),'portrait')&&!rows.some(x=>x.id===row.id))rows.push(row);
   }catch{/* Noncanonical UI rows cannot be requested. */}
  }
  return rows;
 }
 export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,variants=[],portraits=[],preferred}){
  if(typeof submit!=='function')return null;
- const designRows=validRows(variants),portraitRows=kind==='portrait'?portraits.filter(x=>validNpcDesignPin(pin(x),'portrait')):[];
+ const designRows=validRows(variants),portraitRows=kind==='portrait'?portraits.filter(x=>npcDesignPortraitId(x?.id)&&validNpcDesignPin(pin(x),'portrait')):[];
  const rows=[...designRows,...portraitRows],key=kind+':'+(npcId??'new');
  const trigger=node('button','+','npc-one-stop-trigger');trigger.type='button';
  trigger.setAttribute('aria-label',labels[kind]);trigger.setAttribute('aria-haspopup','dialog');trigger.title=labels[kind];

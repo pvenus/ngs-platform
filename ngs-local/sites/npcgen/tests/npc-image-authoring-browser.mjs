@@ -21,7 +21,7 @@ test('NPC native original, variant create and pinned delete, and center portrait
  const signal=new AbortController().signal,owner=at('#owner'),intakes=new Map(),sent=[],deleted=[];
  const submit=async command=>{
   sent.push(command);
-  return new Response(JSON.stringify({schemaVersion:'ngs.local-request-queue-receipt.v1',status:'queued'}),{status:202});
+  return new Response(JSON.stringify({queueId:'ngs.local.11111111-1111-4111-8111-111111111111',status:'queued'}),{status:202});
  };
  const npcId='npc.fixture',original={id:'original',name:'기존 대표 포트레이트 원본',sha256:h('0'),url:'/fixture.gif',legacy:true};
  const cut={id:'cutout-'+h('1'),name:'배경 제거',locked:true,sha256:h('1'),source:{id:'original',sha256:h('0')},url:'/fixture.gif'};
@@ -57,7 +57,7 @@ test('NPC native original, variant create and pinned delete, and center portrait
   dialog.querySelector('form').requestSubmit();
   await until(()=>sent.length===1);
   assert(sent[0].requestType==='npc.design.generate'&&sent[0].payload.source.sha256===leaf.sha256,'variant did not submit an exact official pin');
-  await until(()=>!dialog.querySelectorAll('button')[1].disabled);
+  await until(()=>dialog.querySelector('[role=status]').textContent.includes('정식 생성 요청을 접수했어요'));
   dialog.querySelectorAll('button')[1].click();await until(()=>!at('dialog[open]'));
   at('#variants .catalog-roster-edit-trigger').click();
   assert(at('[aria-label="배경 제거 선택"]').disabled&&at('[aria-label="부모 변형 선택"]').disabled,'locked or referenced variant can be deleted');
