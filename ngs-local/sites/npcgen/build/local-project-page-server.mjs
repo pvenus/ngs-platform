@@ -6,7 +6,7 @@ import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSche
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
-import {sixExpansionSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from './portrait-eight-contract.mjs';
+import {sixRawSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from './portrait-eight-contract.mjs';
 import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
 import {workspaceReleaseCapabilities as released} from './workspace-release-capabilities.mjs';
@@ -530,7 +530,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      catch{throw failure('NGS_NPC_PORTRAIT_DIRECTION_REPAIR_INVALID',400);}
     }
     if(command.requestType===eightType){
-     if(command.payload.schemaVersion!==sixExpansionSchema)throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
+     if(command.payload.schemaVersion!==sixRawSchema)throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
      try{validateEight(command.payload);}
      catch{throw failure('NGS_NPC_EIGHT_WAY_INVALID',400);}
     }

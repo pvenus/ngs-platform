@@ -259,21 +259,19 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   el('detail').querySelector('#npc-tab-six').click();
   await until(()=>Boolean(el('detail').querySelector('[aria-label="6방향 포트레이트 생성"]')));
   getSplit();
-  viewer.querySelector('[aria-label="6방향 포트레이트 생성"]').click();
+  el('detail').querySelector('[aria-label="6방향 포트레이트 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
-  check(form.textContent.includes('중앙 원본은 바꾸지 않아요')&&form.textContent.includes('결과를 확인한 뒤 애니메이션'),'eight-way staging help missing');
+  check(form.textContent.includes('6방향 원본만')&&form.textContent.includes('기존 애니메이션용 결과는 그대로'),'six-way raw-only help missing');
   form.querySelector('[value="standard-idle"]').click();form.querySelector('[value="named-calm"]').click();
   form.requestSubmit();
   await until(()=>requests.length===2&&form.querySelector('[role="status"]').textContent.includes('접수'));
-  check(requests[1].requestType==='npc.portrait.eight-way'&&requests[1].payload.schemaVersion==='ngs.npc-portrait-six-way.v1','eight-way must use staged v2');
+  check(requests[1].requestType==='npc.portrait.eight-way'&&requests[1].payload.schemaVersion==='ngs.npc-portrait-six-way','six-way must use the raw-only contract');
   check(requests[1].payload.portraits.length===2&&requests[1].payload.portraits[0].sha256==='b'.repeat(64)&&
    requests[1].payload.portraits[1].sha256==='c'.repeat(64),'eight-way must preserve pinned multi-select');
   form.querySelector('button[type="button"]').click();
   list.querySelector('[data-pose-preset="named-calm"]').click();
   const grid=viewer.querySelector('.npc-portrait-compass'),picker=viewer.querySelector('select');
-  const bar=picker.parentElement.getBoundingClientRect(), pr=picker.getBoundingClientRect(),
-   er=viewer.querySelector('[aria-label="6방향 포트레이트 생성"]').getBoundingClientRect();
-  check(pr.left<=bar.left+1&&er.right>=bar.right-1&&pr.right<er.left,'portrait variants must align left and eight-way align right');
+  check(picker&&el('detail').querySelector('[aria-label="6방향 포트레이트 생성"]'),'historical formats and top-level raw generation must stay available');
   check(grid.children.length===7&&grid.classList.contains('npc-portrait-diamond')&&!grid.querySelector('[data-direction="e"],[data-direction="w"]'),'portrait must have 6 directions plus center, no E/W');
   const rowTop=d=>grid.querySelector('[data-direction="'+d+'"]').getBoundingClientRect().top;
   check(rowTop('n')<rowTop('ne')&&rowTop('ne')<rowTop('center')&&rowTop('center')<rowTop('se')&&rowTop('se')<rowTop('s'),'portrait is not staggered in a diamond');

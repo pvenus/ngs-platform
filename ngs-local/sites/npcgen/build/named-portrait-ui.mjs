@@ -1,4 +1,4 @@
-import {sixExpansionSchema,eightType,validateEight,directionRepairType,directionRepairSchema,validateDirectionRepair} from './portrait-eight-contract.mjs';
+import {sixRawSchema,eightType,validateEight,directionRepairType,directionRepairSchema,validateDirectionRepair} from './portrait-eight-contract.mjs';
 import {namedPortraitAddSchema,namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 
@@ -75,7 +75,7 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   const modal=dialog=el('dialog'),title=el('h3','6방향 포트레이트 생성');
   modal.className='npc-one-stop-dialog';modal.setAttribute('aria-label',title.textContent);
   const form=el('form');form.className='one-stop-intake';
-  const help=el('p','선택한 포트레이트마다 6방향 원본을 생성하고 축소·픽셀·스프라이트 시트용 후처리를 진행해요. 중앙 원본은 바꾸지 않아요. 결과를 확인한 뒤 애니메이션을 요청하세요.');
+  const help=el('p','선택한 포트레이트마다 6방향 원본만 새 결과로 저장해요. 축소·픽셀·스프라이트 처리는 진행하지 않고, 기존 애니메이션용 결과는 그대로 유지해요.');
   help.className='meta';
   const choices=el('fieldset');choices.append(el('legend','기준 포트레이트'));
   const intake=intakes.get(npcId)??createNpcOneStopIntake(submit,{requestType:eightType});
@@ -101,7 +101,7 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(pending||intake.accepted)return;
    const portraits=selected.filter(({box})=>box.checked).map(({ref:{id,sha256}})=>({id,sha256}));
-   const payload={schemaVersion:sixExpansionSchema,projectId:'binari',npcId,portraits};
+   const payload={schemaVersion:sixRawSchema,projectId:'binari',npcId,portraits};
    if(!intake.waitingConfirmation)try{validateEight(payload);}catch{note.textContent='기준 포트레이트를 1~32개 선택해 주세요.';return;}
    pending=true;controls();
    try{const receipt=await intake.send(()=>payload);if(dialog===modal&&receipt)note.textContent='선택한 포트레이트의 6방향 생성 요청을 접수했습니다.';}

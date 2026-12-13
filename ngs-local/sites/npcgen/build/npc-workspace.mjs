@@ -398,6 +398,15 @@ function expansionPicture(npc,source,d,stage,group=portraitExpansionGroup(npc,so
  return {asset:item.assetId,path:'npcs/'+npc.id+'/assets/portraits/expansions/'+source+'/'+d+'/'+stage+'.png',
   ext:'.png',width:item.width,height:item.height};
 }
+const sixRawDirections=['n','ne','se','s','sw','nw'];
+function sixRawPicture(npc,oid,source,d){
+ if(!/^request\.official\.[a-f0-9]{64}$/u.test(oid)||! /^(?:standard-(?:representative|idle|combat)|named-[a-z0-9][a-z0-9_-]{0,47})$/u.test(source)||!sixRawDirections.includes(d))return null;
+ const group=npc.portraitRawExpansions?.[oid]?.[source],item=group?.directions?.[d];
+ if(!hash(group?.sourceSha256)||!mediaAsset(item?.assetId,'.png')||
+    ![item.width,item.height].every(n=>Number.isSafeInteger(n)&&n>0&&n<=4096)||item.width*item.height>8388608)return null;
+ return {asset:item.assetId,path:'npcs/'+npc.id+'/assets/portraits/raw-expansions/'+oid+'/'+source+'/'+d+'.png',
+  ext:'.png',width:item.width,height:item.height,sourceSha256:group.sourceSha256};
+}
 const i2vDirections={n:'북',ne:'북동',se:'남동',s:'남',sw:'남서',nw:'북서'};
 const i2vRoot=npc=>'npcs/'+npc.id+'/i2v-animations/';
 async function i2vItem(project,npc,key){
@@ -568,6 +577,27 @@ async function detail(project,npc,markPartial){
   if(materialized(binding))portraits.push({id:locator,label:poseLabel[pos]+' '+d.toUpperCase(),
    posePreset:pos,referenceType:ref,direction:d,url:url(np,locator,binding)});
  }
+ const rawSixWay=[];
+ for(const [oid,sources] of Object.entries(npc.portraitRawExpansions??{}).reverse())for(const sourceId of Object.keys(sources??{})){
+  const source=eightWayReferences.find(x=>x.id===sourceId),posePreset='six-original/'+oid+'/'+sourceId;
+  const portraitName=(source?.name??sourceId)+' · 6방향 원본 · '+oid.slice(-8);
+  const views=sixRawDirections.flatMap(direction=>{
+   const binding=sixRawPicture(npc,oid,sourceId,direction);
+   if(!binding)return [];
+   if(!materialized(binding)){markPartial();return [];}
+   const locator=['portrait-six-original',oid,sourceId,direction].join('/');
+   return [{id:locator,label:portraitName,posePreset,portraitName,referenceType:'portrait',direction,
+    width:binding.width,height:binding.height,sourceSha256:binding.sourceSha256,url:url(np,locator,binding)}];
+  });
+  if(!views.length)continue;
+  const center=eightSourcePicture(npc,sourceId);
+  if(center&&source?.sha256===views[0].sourceSha256&&materialized(center)){
+   const locator=sourceId.startsWith('named-')?'named-portrait/'+sourceId.slice(6):'portrait/'+sourceId.slice(9)+'/portrait';
+   views.unshift({id:locator,label:portraitName,posePreset,portraitName,referenceType:'portrait',direction:'center',
+    url:url(np,locator,center)});
+  }
+  rawSixWay.push(...views);
+ }
  const portraitExpansionStates=[],i2vPortraits=[];
  for(const source of eightWayReferences){
   const group=portraitExpansionGroup(npc,source.id);
@@ -655,7 +685,7 @@ async function detail(project,npc,markPartial){
  const [legacyFrames,animationCatalog,i2vAnimations,spriteAnimations]=await Promise.all([
   nativeFrameSets(project,npc,frameSets,materialized,markPartial),namedAnimationCatalog(project,npc,markPartial),i2vCatalog(project,npc,markPartial),spriteCatalog(project,npc,markPartial),
  ]);
- return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits,spriteAnimations};
+ return {npc:pick(npc,npcKeys),planning,portraits,portraitReferences,eightWayReferences,portraitExpansionStates,rawSixWay,animations,frameSets:legacyFrames,animationCatalog,i2vAnimations,i2vPortraits,spriteAnimations};
 }
 async function designManifest(project,owner){
  const manifest=await readReplicaObject(project,'npcs/'+owner+'/design/metadata.json',256*1024);
@@ -703,6 +733,7 @@ async function media(project,npc,locator,sha256,mediaCache=false){
   source=scaleFrame?level?.frames[Number(d)]:level?.preview;
  }
  if(kind==='i2v-video'&&fields.length===2)source=(await i2vItem(project,npc,pos))?.video;
+ if(kind==='portrait-six-original'&&fields.length===4)source=sixRawPicture(npc,pos,a,b);
  if(kind==='portrait-expansion'&&fields.length===4)source=expansionPicture(npc,pos,a,b);
  if(kind==='portrait-production'&&fields.length===4)source=productionPicture(npc,pos,a,b);
  if(kind==='eight-way'&&fields.length===3)source=eightPicture(npc,pos,a);

@@ -802,7 +802,7 @@ test('authorized team request admission matches current Local portrait, I2V and 
  const target={root:'canonical-files/binari/npcs',kind:'spritesheet',path:base.npcId+'/spritesheets/request.official.'+hash+'/ne/quarter/frames/raw-0.png'};
  const expected={revision:1,officialRequestId:'request.official.'+hash};
  const valid=[
-  {requestType:'npc.portrait.eight-way',payload:{...base,schemaVersion:'ngs.npc-portrait-six-way.v1',portraits:[{id:'standard-idle',sha256:hash}]}},
+  {requestType:'npc.portrait.eight-way',payload:{...base,schemaVersion:'ngs.npc-portrait-six-way',portraits:[{id:'standard-idle',sha256:hash}]}},
   {requestType:'npc.portrait.regenerate-direction',payload:{...base,schemaVersion:'ngs.npc-portrait-regenerate-direction',
    portrait:{sourceId:'standard-idle',sourceSha256:hash,officialRequestId:'request.official.'+hash},target:{direction:'ne',sha256:hash}}},
   {requestType:'npc.animation.i2v',payload:{...base,schemaVersion:'ngs.npc-animation-i2v.v1',name:'걷기',
