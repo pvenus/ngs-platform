@@ -9,6 +9,29 @@ const validText=(v,max)=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.isWell
  new TextEncoder().encode(v).length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(v);
 export const npcDesignPortraitId=v=>typeof v==='string'&&/^(?:named-portrait\/[a-z0-9][a-z0-9_-]{0,47}|portrait\/(?:representative|idle|combat)\/portrait)$/u.test(v);
 export const validNpcDesignPin=(v,kind='variant')=>exact(v,['id','sha256'])&&(npcDesignVariantId(v.id)||kind==='portrait'&&npcDesignPortraitId(v.id))&&npcDesignHash(v.sha256);
+// The form supplies character facts. The image worker reads the published art direction.
+export const npcOriginalIdentityFields=Object.freeze([
+ Object.freeze({id:'name',label:'이름',max:100,placeholder:'예: 명선'}),
+ Object.freeze({id:'identity',label:'역할과 연령대',max:180,placeholder:'예: 가문의 굿을 맡는 노년 무당'}),
+ Object.freeze({id:'appearance',label:'외형과 식별 특징',max:300,placeholder:'예: 은백색 쪽머리, 단단한 눈매, 손목 방울'}),
+ Object.freeze({id:'costume',label:'대표 의상과 소재',max:300,placeholder:'예: 남색 무명 겉옷, 미색 삼베 치마'}),
+ Object.freeze({id:'palette',label:'퍼스널 컬러와 적용 부위',max:220,placeholder:'예: 먹남색(겉옷), 미색(치마), 놋빛(방울)'}),
+]);
+export const npcOriginalNotesLimit=500;
+export function composeNpcOriginalIntent(values,notes=''){
+ const lines=npcOriginalIdentityFields.map(({id,label,max})=>{
+  const value=typeof values?.[id]==='string'?values[id].trim():'';
+  if(!validText(value,max*4)||[...value].length>max||/[\r\n\t\u2028\u2029]/u.test(value))throw Error('NPC_ORIGINAL_IDENTITY_REQUIRED');
+  return label+': '+value;
+ });
+ const extra=typeof notes==='string'?notes.trim():'';
+ if(extra&&(!validText(extra,npcOriginalNotesLimit*4)||[...extra].length>npcOriginalNotesLimit))throw Error('NPC_ORIGINAL_NOTES_INVALID');
+ const intent=[...lines,'퍼스널 컬러는 지정된 부위에만 적용하며 전체 조명이나 배경을 물들이지 않는다.',
+  '추가 요청은 포즈·표정·상황·구도에만 반영하고, 화풍과 렌더링은 게시된 마스터 컨셉을 따른다.',
+  ...(extra?['추가 요청:',extra]:[])].join('\n');
+ if(!validText(intent,6000)||[...intent].length>2000)throw Error('NPC_ORIGINAL_INTENT_TOO_LONG');
+ return intent;
+}
 export function validNpcImageDesign(v){
  if(!v||!['original','variant','portrait'].includes(v.kind)||v.schemaVersion!==npcImageDesignSchema||
   v.projectId!=='binari'||!validText(v.intent,6000)||[...v.intent].length>2000)return false;

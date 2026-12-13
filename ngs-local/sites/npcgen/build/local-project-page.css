@@ -1142,3 +1142,7 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .npc-design-native-modal header{position:sticky;top:0;left:0;background:var(--card);z-index:1}
 .npc-design-native-stage{max-width:calc(100vw - 76px);max-height:calc(100dvh - 120px);overflow:auto;margin-top:10px}
 .npc-design-native-stage img{display:block;width:auto;height:auto;max-width:none;max-height:none}
+
+.one-stop-basic.npc-original-identity-fields{margin:12px 0;gap:10px 12px}
+.npc-original-identity-fields>label:last-child{grid-column:1/-1}
+.npc-original-identity-fields+label textarea{min-height:72px}

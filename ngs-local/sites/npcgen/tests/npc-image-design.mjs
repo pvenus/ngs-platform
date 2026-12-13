@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {npcImageDesignSchema,npcImageDesignType,validNpcImageDesign,validNpcDesignRows} from '../build/npc-image-design-contract.mjs';
+import {npcImageDesignSchema,npcImageDesignType,validNpcImageDesign,validNpcDesignRows,composeNpcOriginalIntent} from '../build/npc-image-design-contract.mjs';
 import {npcWorkspaceRead} from '../build/npc-workspace.mjs';
 import {parseRequestSubmission} from '../build/local-request-submission.mjs';
 const id='npc.sample',d0='0'.repeat(64),d1='1'.repeat(64),d2='2'.repeat(64),d3='3'.repeat(64);
@@ -68,4 +68,18 @@ test('center portrait references only expand portrait generation, not variants',
  }
  for(const id of ['portrait/idle/pixel','eight-way/standard-idle/n','named-portrait/../same','named-portrait/uppercaseKey'])
   assert.equal(validNpcImageDesign(make('portrait',{npcId:'npc.sample',source:{id,sha256:d2}})),false);
+});
+
+test('original popup composes mandatory character facts, keeping master art separate',()=>{
+ const facts={name:'[p] 명선',identity:'노년 무당',appearance:'은백색 쪽머리',costume:'무명 겉옷',palette:'먹남색(겉옷)'};
+ const expected=['이름: [p] 명선','역할과 연령대: 노년 무당','외형과 식별 특징: 은백색 쪽머리','대표 의상과 소재: 무명 겉옷','퍼스널 컬러와 적용 부위: 먹남색(겉옷)'];
+ const intent=composeNpcOriginalIntent(facts);
+ assert.deepEqual(intent.split('\n').slice(0,5),expected);
+ assert.match(intent,/화풍과 렌더링은 게시된 마스터 컨셉/);
+ assert.doesNotMatch(intent,/추가 요청:/);
+ assert.ok(composeNpcOriginalIntent(facts,'반측면').endsWith('추가 요청:\n반측면'));
+ for(const key of Object.keys(facts))assert.throws(()=>composeNpcOriginalIntent({...facts,[key]:'  '}),/IDENTITY_REQUIRED/);
+ assert.throws(()=>composeNpcOriginalIntent({...facts,name:'명선\n다른 줄'}),/IDENTITY_REQUIRED/);
+ const body=make('original',{intent});
+ assert.deepEqual(parseRequestSubmission(Buffer.from(JSON.stringify({requestType:npcImageDesignType,idempotencyKey:'structured-popup',payload:body}))).payload,body);
 });

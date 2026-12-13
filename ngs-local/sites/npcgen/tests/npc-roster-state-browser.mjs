@@ -71,9 +71,14 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
    if(!create||create.getAttribute('aria-label')!=='NPC 원형 생성')fail('Direct original trigger missing');
    create.click();
    const modal=document.querySelector('.npc-one-stop-dialog');
-   if(!modal?.open||!modal.textContent.includes('마스터 컨셉')||!modal.textContent.includes('배경을 제거한 이미지')||
-      modal.querySelectorAll('textarea').length!==1||modal.querySelector('select,input')||modal.textContent.includes('모션 프리셋 선택'))
-    fail('Original intake must have only one authored brief');
+   if(!modal?.open||!modal.textContent.includes('마스터 컨셉')||modal.querySelector('select')||
+      modal.querySelectorAll('input[required]').length!==5||modal.querySelector('textarea').required||
+      modal.textContent.includes('모션 프리셋 선택'))fail('Original intake must separate identity fields from optional notes');
+   const form=modal.querySelector('form');
+   if(form.checkValidity())fail('An empty profile should be incomplete');
+   const values=['명선','노년 무당','은백색 쪽머리','무명 겉옷','먹남색(겉옷)'];
+   [...form.querySelectorAll('input')].forEach((field,i)=>field.value=values[i]);
+   if(!form.checkValidity())fail('Notes must not be required');
    modal.querySelector('button[type="button"]').click();
   }else if(create)fail('Basic unavailable must not fall back to legacy');
   const input=document.querySelector('#npc-search'), toolbar=el('tools');
