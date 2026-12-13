@@ -416,7 +416,6 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
-    if(['npc.workflow','npc.planning.add','npc.planning.update'].includes(command.requestType))throw failure('NPC_PLANNING_WORKFLOW_RETIRED',410);
     if(command.requestType.startsWith('prop.assembly.'))throw failure('PROP_ASSEMBLY_AUTHORING_RETIRED',410);
     if(['npc.animation.upscale','npc.animation.downscale'].includes(command.requestType))
      throw failure('NGS_NPC_ANIMATION_SCALE_RETIRED',410);

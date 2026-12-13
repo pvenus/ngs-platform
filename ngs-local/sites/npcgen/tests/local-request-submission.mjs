@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import {openLocalRequestQueue} from '../build/local-request-queue.mjs';
-import {existsSync,mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,realpathSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
 
-const draft={requestType:'npc.workflow',idempotencyKey:'qa-one-stop',payload:{
+const legacy={requestType:'npc.workflow',idempotencyKey:'qa-one-stop',payload:{
  schemaVersion:'ngs.npc-one-stop.v1',projectId:'binari',
  character:{npcId:'npc.qa-one-stop',name:'테스트',slug:'qa-one-stop',role:'마을 서기',actId:'story.main.act01',chapterId:'chapter01'},
  intent:'지역 인물을 기획해 주세요.',sourceRefs:['비나리 마스터 컨셉'],includeCombat:false,
+}};
+const draft={requestType:'concept.category.workflow',idempotencyKey:'qa-concept',payload:{
+ schemaVersion:'ngs.concept-category-workflow.v1',projectId:'binari',operation:'update',
+ categoryId:'expression',groupId:null,title:'표현',outline:'',requirements:'표현 다듬기'
 }};
 async function listen(t,server){
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -38,27 +42,18 @@ test('generic POST queues exactly one request behind local auth; no direct RS or
  assert.deepEqual(queue.list().requests,[{queueId:queued.queueId,requestType:draft.requestType,idempotencyKey:queued.queueId,payload:draft.payload}]);
  assert.deepEqual(await (await post()).json(),queued);
  assert.equal(queue.list().requests.length,1);
- const conflict=await post({...draft,payload:{...draft.payload,intent:'변경된 요청'}});
+ const conflict=await post({...draft,payload:{...draft.payload,requirements:'변경된 요청'}});
  assert.equal(conflict.status,409);
  assert.deepEqual(await conflict.json(),{error:'NGS_REQUEST_QUEUE_IDEMPOTENCY_CONFLICT'});
- const npcDir=join(root,'binari','npcs','npc.ch1_dajeong');
- mkdirSync(npcDir,{recursive:true,mode:0o700});
- writeFileSync(join(npcDir,'metadata.json'),JSON.stringify({id:'npc.ch1_dajeong',name:'다정',chapters:['chapter01']}),{mode:0o600});
- mkdirSync(join(root,'binari','npcs','meta'),{recursive:true,mode:0o700});
- writeFileSync(join(root,'binari','npcs','meta','content.json'),JSON.stringify({actId:'story.main.act01',characterOrder:['npc.ch1_dajeong']}),{mode:0o600});
- const npcReplace={...draft,idempotencyKey:'replace-existing',payload:{...draft.payload,
-  schemaVersion:'ngs.npc-one-stop.replace.v1',character:{...draft.payload.character,npcId:'npc.ch1_dajeong',slug:'ch1_dajeong'}}};
- const beforeReplace=queue.list().requests.length;
- const missing={...npcReplace,idempotencyKey:'replace-missing',payload:{...npcReplace.payload,character:{...npcReplace.payload.character,npcId:'npc.missing',slug:'missing'}}};
- assert.equal((await post({...npcReplace,idempotencyKey:'create-existing',payload:{...npcReplace.payload,schemaVersion:'ngs.npc-one-stop.v1'}})).status,202);
- assert.equal((await post(missing)).status,202);
- assert.equal((await post({...npcReplace,payload:{...npcReplace.payload,character:{...npcReplace.payload.character,slug:'changed'}}})).status,400);
- assert.equal(queue.list().requests.length,beforeReplace+2);
- assert.equal((await post(npcReplace)).status,202);
- assert.deepEqual(queue.list().requests.at(-1).payload,npcReplace.payload);
- const invalid={...npcReplace,idempotencyKey:'direct-mismatch',payload:{...npcReplace.payload,character:{
-  ...npcReplace.payload.character,npcId:'character.yeonwoo',slug:'seojin',actId:'act01'}}};
- assert.throws(()=>queue.enqueue(invalid),/ONE_STOP_REPLACE_IDENTITY_INVALID/);
+ const historicalCount=queue.list().requests.length;
+ for(const requestType of ['npc.workflow','npc.planning.add','npc.planning.update']){
+  const body={...legacy,requestType};
+  const rejected=await post(body);
+  assert.equal(rejected.status,410);
+  assert.deepEqual(await rejected.json(),{error:'NPC_PLANNING_WORKFLOW_RETIRED'});
+  assert.throws(()=>queue.enqueue(body),/NPC_PLANNING_WORKFLOW_RETIRED/);
+ }
+ assert.equal(queue.list().requests.length,historicalCount);
  assert.equal(existsSync(join(scratch,'provisional-requests')),false);
  assert.equal(existsSync(join(scratch,'official-requests.sqlite')),false);
 });
