@@ -189,7 +189,13 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    }
    // Full and direction-replacement SpriteSheet requests share one typed relay.
    // Validate the complete request before handing the unchanged payload to RS.
-   if(row.requestType===npcImageDesignType&&!validNpcImageDesign(row.payload)){result.rejected++;continue;}
+   if(row.requestType===npcImageDesignType){
+    const input=row.payload;
+    // Designation is an exact named candidate pin, not another rendering.
+    // Keep this acceptance explicit in the relay's independent release entry.
+    if(!validNpcImageDesign(input)||(input.kind==='representative'&&
+      !/^named-portrait\/design-[a-f0-9]{40}$/u.test(input.source.id))){result.rejected++;continue;}
+   }
    if(row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload)){result.rejected++;continue;}
    if(row.requestType===npcSpriteRedrawType&&!validSpriteRedraw(row.payload)){result.rejected++;continue;}
    // Story direction must forward numbered composite-background and catalog pins in order. Keep this
