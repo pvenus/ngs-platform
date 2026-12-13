@@ -74,12 +74,12 @@ test('NPC aspect-preserving details, native popup, variant create and pinned del
   await until(()=>dialog.querySelector('[role=status]').textContent.includes('정식 생성 요청을 접수했어요'));
   dialog.querySelectorAll('button')[1].click();await until(()=>!at('dialog[open]'));
   at('#variants .catalog-roster-edit-trigger').click();
-  assert(at('[aria-label="배경 제거 선택"]').disabled&&at('[aria-label="부모 변형 선택"]').disabled,'locked or referenced variant can be deleted');
-  at('[aria-label="마지막 변형 선택"]').click();
+  assert(at('[aria-label="배경 제거 선택"]').disabled&&!at('[aria-label="부모 변형 선택"]').disabled,'locked baseline must be protected but a historically referenced variant must be independently deletable');
+  at('[aria-label="부모 변형 선택"]').click();
   at('#variants .prop-animation-delete').click();
   at('dialog[open] .prop-animation-delete').click();
   await until(()=>deleted.length===1&&!at('dialog[open]'));
-  assert(deleted[0].id===leaf.id&&deleted[0].sha256===leaf.sha256&&deleted[0].npcId===npcId,'delete lost exact pin or owner');
+  assert(deleted[0].id===parent.id&&deleted[0].sha256===parent.sha256&&deleted[0].npcId===npcId,'delete lost exact pin or owner');
   const portraitRows=npcPortraitSourceRows(data);
   assert(portraitRows.length===1&&portraitRows[0].id===named,'portrait picker included processed or cross-owner assets');
   const portrait=npcImageDesignButton({...config,kind:'portrait',portraits:portraitRows});

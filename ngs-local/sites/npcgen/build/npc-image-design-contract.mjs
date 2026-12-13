@@ -41,14 +41,24 @@ export function validNpcImageDesign(v){
 export function validNpcDesignRows(value,owner){
  if(!value||value.npcId!==owner||!value.original||value.original.id!=='original'||
   !npcDesignHash(value.original.sha256)||!validText(value.original.name,480)||!Array.isArray(value.variants)||!value.variants.length)return false;
- const byId=new Map(),prior=new Map([['original',value.original.sha256]]);
+ const archived=new Map(),history=value.archivedSources;
+ if(Object.hasOwn(value,'archivedSources')){
+  if(!history||typeof history!=='object'||Array.isArray(history)||!Object.keys(history).length)return false;
+  for(const [id,hash] of Object.entries(history)){
+   if(!id.startsWith('variant-')||!npcDesignVariantId(id)||!npcDesignHash(hash))return false;
+   archived.set(id,hash);
+  }
+ }
+ const used=new Set(),byId=new Map(),prior=new Map([['original',value.original.sha256]]);
  for(const v of value.variants){
-  if(!v||!npcDesignVariantId(v.id)||!npcDesignHash(v.sha256)||!validText(v.name,480)||byId.has(v.id))return false;
+  if(!v||!npcDesignVariantId(v.id)||!npcDesignHash(v.sha256)||!validText(v.name,480)||byId.has(v.id)||archived.has(v.id))return false;
   // A fixed cutout is traceable to this owner's immutable original.
   const first=byId.size===0;
   if(first?v.locked!==true||!v.id.startsWith('cutout-')||v.source?.id!=='original':v.locked===true||!v.id.startsWith('variant-')||!npcDesignVariantId(v.source?.id))return false;
-  if(!exact(v.source,['id','sha256'])||prior.get(v.source.id)!==v.source.sha256)return false;
+  if(!exact(v.source,['id','sha256'])||!npcDesignHash(v.source.sha256)||
+   (prior.get(v.source.id)??archived.get(v.source.id))!==v.source.sha256)return false;
+  if(archived.has(v.source.id))used.add(v.source.id);
   byId.set(v.id,v);prior.set(v.id,v.sha256);
  }
- return true;
+ return used.size===archived.size;
 }

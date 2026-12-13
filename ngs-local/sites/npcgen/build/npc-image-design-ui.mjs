@@ -149,16 +149,15 @@ export function renderNpcDesignVariants(data,host,{makeAction,deleteVariant,sign
  const details=node('div');details.id='npc-design-variant';viewer.append(details);
  let selected=items[0]?.id,disposeImage=()=>{};
  const action=makeAction(()=>selected);
- const blocked=new Set(items.map(x=>x.source?.id));
  const list=mountCatalogRosterLayout({items:rows,tools,signal,refresh,hideUnavailableEdit:true,searchLabel:'변형 이미지 검색',
   searchKey:'ngs:npc-design-variants:'+data.npc.id,onChange:paint,create:action?()=>action.button:undefined,createLabel:'변형 이미지 생성',
   confirmDelete:true,modalOwner:host,deleteMessage:'선택한 변형 이미지만 삭제합니다. 기준 이미지와 다른 변형은 그대로예요.',
   deleteItem:deleteVariant?row=>deleteVariant({npcId:data.npc.id,id:row.id,sha256:row.expected.sha256}):undefined,
-  canDelete:row=>row.id.startsWith('variant-')&&!blocked.has(row.id)&&Boolean(row.expected)});
+  canDelete:row=>row.id.startsWith('variant-')&&Boolean(row.expected)});
  function paint(){
   const matches=list.page(searchCatalogRoster(items.map(x=>({...x,title:x.name})),list.query,['title']),selected);
   list.replace(matches.length?matches.map(x=>{
-   const {entry,link}=list.row({id:x.id,title:x.name,subtitle:x.locked?'배경 제거 기준 · 삭제 불가':blocked.has(x.id)?'다른 변형이 참조 중':undefined,
+   const {entry,link}=list.row({id:x.id,title:x.name,subtitle:x.locked?'배경 제거 기준 · 삭제 불가':undefined,
     href:'#npc-design-variant',current:x.id===selected,expected:pin(x)});
    link.addEventListener('click',e=>{e.preventDefault();selected=x.id;paint();},{signal});return entry;
   }):[node('li',list.query?'검색 결과가 없습니다.':'게시된 변형 이미지가 없습니다.','meta')]);

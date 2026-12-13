@@ -59,6 +59,35 @@ test('migrated design media are internal fields and preserve old NPC roster and 
  assert.deepEqual((await read()).json.portraits,before.portraits);
 });
 
+test('archived source is provenance only and all shared read adapters can keep the published child',async()=>{
+ const png=Buffer.from([137,80,78,71,13,10,26,10,124]),hash=createHash('sha256').update(png).digest('hex');
+ const child={id:'variant-'+d3,name:'후속 변형',sha256:hash,source:{id:variant.id,sha256:variant.sha256}};
+ const manifest={npcId:id,original:raw,variants:[cut,child],archivedSources:{[variant.id]:variant.sha256}};
+ assert.equal(validNpcDesignRows(manifest,id),true);
+ for(const altered of [
+  {...manifest,archivedSources:{}},
+  {...manifest,archivedSources:{[variant.id]:d0}},
+  {...manifest,archivedSources:{[cut.id]:d1}},
+  {...manifest,variants:[cut,variant,child]},
+  {...manifest,variants:[cut]},
+ ])assert.equal(validNpcDesignRows(altered,id),false);
+ const path='npcs/'+id+'/';
+ const files=new Map([
+  ['npcs/meta/content.json',Buffer.from(JSON.stringify({characterOrder:[id]}))],
+  [path+'metadata.json',Buffer.from(JSON.stringify({id,name:'NPC'}))],
+  [path+'design/metadata.json',Buffer.from(JSON.stringify(manifest))],
+  [path+'design/variants/'+child.id+'/image.png',png],
+ ]);
+ const project={readBytes:async path=>files.get(path)??null,listFiles:async()=>[]};
+ const read=(extra)=>npcWorkspaceRead({openProject:async()=>project,query:new URLSearchParams({projectId:'binari',npcId:id,...extra}),authorize:()=>{}});
+ const view=(await read()).json.design;
+ assert.deepEqual(view.variants.map(row=>row.id),[cut.id,child.id]);
+ assert.deepEqual(view.variants[1].source,child.source);
+ assert.equal(Object.hasOwn(view,'archivedSources'),false);
+ assert.deepEqual((await read({media:'design/variant/'+child.id,sha256:hash})).bytes,png);
+ await assert.rejects(read({media:'design/variant/'+variant.id,sha256:d2}),e=>e.status===404);
+});
+
 test('center portrait references only expand portrait generation, not variants',()=>{
  for(const key of ['named-portrait/center-test','portrait/representative/portrait','portrait/idle/portrait','portrait/combat/portrait']){
   const fields={npcId:id,source:{id:key,sha256:d2}};
