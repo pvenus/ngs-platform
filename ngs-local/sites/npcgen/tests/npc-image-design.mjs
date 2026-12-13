@@ -112,3 +112,10 @@ test('original popup composes mandatory character facts, keeping master art sepa
  const body=make('original',{intent});
  assert.deepEqual(parseRequestSubmission(Buffer.from(JSON.stringify({requestType:npcImageDesignType,idempotencyKey:'structured-popup',payload:body}))).payload,body);
 });
+
+test('only named design portrait candidates can be explicitly designated',()=>{
+ const payload={schemaVersion:'ngs.npc-design-generate',projectId:'binari',kind:'representative',intent:'대표 포트레이트 지정',
+  npcId:'npc.design-'+'1'.repeat(64),source:{id:'named-portrait/design-'+'a'.repeat(40),sha256:'b'.repeat(64)}};
+ assert.equal(validNpcImageDesign(payload),true);
+ assert.equal(validNpcImageDesign({...payload,source:{...payload.source,id:'portrait/representative/portrait'}}),false);
+});

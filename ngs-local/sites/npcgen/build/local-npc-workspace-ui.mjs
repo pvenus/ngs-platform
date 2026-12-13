@@ -1,4 +1,4 @@
-import {npcImageDesignButton,renderNpcDesignOriginal,renderNpcDesignVariants,npcPortraitSourceRows} from './npc-image-design-ui.mjs';
+import {npcImageDesignButton,renderNpcDesignOriginal,renderNpcDesignVariants,npcPortraitSourceRows,npcRepresentativeSelectButton} from './npc-image-design-ui.mjs';
 import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {mountNpcSpritesheet} from './npc-spritesheet-ui.mjs';
 import {mountNpcI2v} from './npc-i2v-ui.mjs';
@@ -171,7 +171,7 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,
- deletePortrait,refresh,signal,detailOnly=false,display='all'}={}){
+ deletePortrait,selectRepresentative,refresh,signal,detailOnly=false,display='all'}={}){
  const assets=[...(display==='six'?data.rawSixWay??[]:[]),...(data.portraits??[])].filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true));
  const sixNames=['n','ne','se','s','sw','nw'];
  const eligible=new Set(assets.filter(a=>sixNames.includes(a.direction)).map(a=>a.posePreset));
@@ -275,6 +275,10 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
    media.replaceChildren(...(representative?['center']:directionOrder).map(render));
   }
   const controls=nodeOf('div','npc-portrait-actions');
+  if(display==='center'&&!choices.some(row=>row.pose==='representative')&&typeof selectRepresentative==='function'){
+   const source=npcPortraitSourceRows(data).find(row=>row.id==='named-portrait/'+pose.slice(6)&&pose.startsWith('named-design-'));
+   if(source){const promote=selectRepresentative(source);if(promote)controls.append(promote);}
+  }
   const allowed=type=>(representative?type==='portrait':formats.includes(type))&&references.some(ref=>ref.type===type);
   const prior=variants.get(preferenceKey);
   const selected=representative?'portrait':allowed(prior)?prior:allowed(defaultReference)?defaultReference:formats.find(allowed)??'portrait';
@@ -679,7 +683,7 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
   else if(tab==='variants')disposeMedia=renderNpcDesignVariants(data,panel,{makeAction:id=>makeAction('variant',id),deleteVariant,signal,refresh});
   else if(tab==='portraits'){
    disposeMedia=renderNpcPortraitPanel(data,panel,{display:'center',variants:portraitVariantPreferences,poses:portraitPosePreferences,
-    portraitActions:makeAction('portrait'),deletePortrait,signal,refresh});
+    portraitActions:makeAction('portrait','portrait/representative/portrait'),deletePortrait,signal,refresh,selectRepresentative:row=>npcRepresentativeSelectButton({owner:workspace,submit:submitOneStop,intakes:designIntakes,signal,npcId:npc.id,row})});
   }
   else if(tab==='six'){
    const action=typeof submitOneStop==='function'?eightWayPortraitAction(data,workspace,submitOneStop,eightWayIntakes):null;

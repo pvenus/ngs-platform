@@ -7,7 +7,7 @@ const labels={original:'NPC 원형 생성',variant:'변형 이미지 생성',por
 const copy={
  original:'캐릭터의 필수 설정을 입력해 주세요. 화풍은 마스터 컨셉을 따르고, 추가 요청은 포즈·표정·상황·구도에만 써요.',
  variant:'변형 이미지 하나를 고르면 그 이미지를 기준으로 새 변형을 만들어요. 기존 이미지는 바꾸지 않아요.',
- portrait:'변형 이미지 또는 기존 포트레이트 하나와 요청 사항으로 새 포트레이트를 만들어요.',
+ portrait:'생성되는 포트레이트는 후보로 저장돼요. 대표는 비교 뒤 직접 지정해 주세요.',
 };
 const pin=row=>({id:row.id,sha256:row.sha256});
 const validRows=rows=>(rows??[]).filter(x=>x&&validNpcDesignPin(pin(x)));
@@ -108,6 +108,38 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
  signal?.addEventListener('abort',()=>close(),{once:true});
  return {button:trigger,close:()=>close()};
 }
+export function npcRepresentativeSelectButton({owner,submit,intakes,signal,npcId,row}){
+ if(typeof submit!=='function'||!validNpcDesignPin(pin(row),'representative'))return null;
+ const button=node('button','대표로 지정','npc-portrait-actions');button.type='button';
+ const status=node('span',undefined,'meta');status.setAttribute('role','status');
+ const wrapper=node('div');wrapper.append(button,status);
+ const key='representative:'+npcId+':'+row.id;
+ button.addEventListener('click',()=>{
+  if(button.disabled||owner.querySelector('dialog[data-npc-representative]'))return;
+  const dialog=node('dialog',undefined,'npc-one-stop-dialog');
+  dialog.dataset.npcRepresentative='true';
+  const heading=node('h3','이 후보를 대표로 지정할까요?');
+  const text=node('p',row.name+' 이미지가 이 NPC의 대표 참조로 연결됩니다.');
+  const confirm=node('button','대표 지정 요청'),cancel=node('button','취소');
+  confirm.type=cancel.type='button';dialog.append(heading,text,confirm,cancel);
+  dialog.setAttribute('aria-label',heading.textContent);
+  const close=()=>{dialog.close();dialog.remove();};
+  cancel.addEventListener('click',close);
+  dialog.addEventListener('close',()=>{dialog.remove();if(button.isConnected)button.focus();},{once:true});
+  signal?.addEventListener('abort',close,{once:true});
+  confirm.addEventListener('click',async()=>{
+   if(confirm.disabled)return;confirm.disabled=true;cancel.disabled=true;
+   const intake=intakes.get(key)??createNpcOneStopIntake(submit,{requestType:npcImageDesignType});intakes.set(key,intake);
+   const payload={schemaVersion:npcImageDesignSchema,projectId:'binari',kind:'representative',
+    intent:'대표 포트레이트 지정',npcId,source:pin(row)};
+   try{await intake.send(()=>payload);button.disabled=true;status.textContent='대표 지정 요청을 접수했어요. 완료 후 목록을 새로고침해 주세요.';close();}
+   catch(error){text.textContent=error.definitive?'지정 요청을 접수하지 못했어요.':'접수 응답을 확인하지 못했어요. 같은 요청을 다시 확인해 주세요.';confirm.disabled=false;cancel.disabled=false;}
+  });
+  owner.append(dialog);dialog.showModal();cancel.focus();
+ },{signal});
+ return wrapper;
+}
+
 function renderImage(host,row,{original=false}={}){
  if(!row){host.replaceChildren(node('p','게시된 이미지가 없습니다.','meta'));return ()=>{};}
  const figure=node('figure',undefined,'npc-portrait-card npc-design-image-preview');

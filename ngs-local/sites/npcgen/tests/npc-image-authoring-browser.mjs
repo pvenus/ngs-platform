@@ -14,7 +14,7 @@ test('NPC aspect-preserving details, native popup, variant create and pinned del
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
  <main id="owner" style="max-width:600px"><section id="original"></section><section id="variants"></section></main><p id="result">pending</p>
  <script type="module">
- import {renderNpcDesignOriginal,renderNpcDesignVariants,npcImageDesignButton,npcPortraitSourceRows} from '/npc-image-design-ui.mjs';
+ import {renderNpcDesignOriginal,renderNpcDesignVariants,npcImageDesignButton,npcPortraitSourceRows,npcRepresentativeSelectButton} from '/npc-image-design-ui.mjs';
  const at=s=>document.querySelector(s),h=n=>n.repeat(64);
  const assert=(v,m)=>{if(!v)throw Error(m);};
  const until=async predicate=>{for(let i=0;i<300;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('fixture timeout');};
@@ -90,6 +90,18 @@ test('NPC aspect-preserving details, native popup, variant create and pinned del
   dialog.querySelector('form').requestSubmit();
   await until(()=>sent.length===2);
   assert(sent[1].payload.kind==='portrait'&&sent[1].payload.source.id===named&&sent[1].payload.intent==='차분하게','named center source or request was not submitted');
+  await until(()=>dialog.querySelector('[role=status]').textContent.includes('정식 생성 요청을 접수했어요'));
+  dialog.querySelectorAll('button')[1].click();await until(()=>!at('dialog[open]'));
+  const promotion=npcRepresentativeSelectButton({...config,row:{id:'named-portrait/design-'+'a'.repeat(40),name:'후보',sha256:h('4')}});
+  owner.append(promotion);
+  promotion.querySelector('button').click();
+  assert(sent.length===2,'viewing or opening confirmation must not designate');
+  dialog=at('dialog[open]');
+  dialog.querySelector('button').click();
+  await until(()=>sent.length===3&&!at('dialog[open]'));
+  assert(sent[2].requestType==='npc.design.generate'&&sent[2].payload.kind==='representative'&&
+   sent[2].payload.source.id==='named-portrait/design-'+'a'.repeat(40)&&sent[2].payload.source.sha256===h('4'),
+   'representative selection must be an exact pin');
   at('#result').textContent='PASS';
  }catch(e){at('#result').textContent=e.stack??e.message;}
  </script>`;
