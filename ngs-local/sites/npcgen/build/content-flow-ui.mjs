@@ -7,7 +7,7 @@ import {sha256Hex} from './browser-sha256.mjs';
 import {mountStoryWorkspace} from './story-workspace-ui.mjs';
 import {readPropDesignOriginal} from './prop-document-ui.mjs';
 import {mountCharacterDesign} from './character-design-ui.mjs';
-import {groupNpcPortraits,renderNpcPortraitPanel} from './local-npc-workspace-ui.mjs';
+import {groupNpcCenterPortraits,renderNpcPortraitPanel} from './local-npc-workspace-ui.mjs';
 import {createCatalogLinkIcon,createCatalogRosterRow,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 
 const storyContentTabs=[['chapter','챕터'],['dialogue','대사'],['direction','연출']];
@@ -351,7 +351,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  }
  function openPortrait(data,folder,trigger){
   const body=characterImageInspector(folder.name??poseLabels[folder.pose]??folder.pose,trigger);
-  portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true});
+  portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true,display:'center'});
  }
  function inspectCharacterImage(node,trigger){
    const body=characterImageInspector(node.title+' 이미지',trigger);
@@ -360,10 +360,10 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
    const status=el('p','flow-card-meta','포트레이트를 불러오는 중입니다.');body.append(status);
    void readNpcPortraits(node.id).then(data=>{
     if(signal.aborted||!body.isConnected)return;
-    const folders=groupNpcPortraits(data.portraits),folder=folders.find(x=>x.pose==='representative')??folders[0];
+    const folders=groupNpcCenterPortraits(data),folder=folders.find(x=>x.pose==='representative')??folders[0];
     if(!folder){status.textContent='게시된 포트레이트가 없습니다.';return;}
     status.remove();
-    portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true});
+    portraitDispose=renderNpcPortraitPanel(data,body,{signal,poses:new Map([[data.npc.id,folder.pose]]),detailOnly:true,display:'center'});
    },()=>{if(body.isConnected)status.textContent='포트레이트를 읽지 못했습니다.';});
  }
  function characterImageList(npcId,panel){
@@ -374,7 +374,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   panel.append(note,list);
   void readNpcPortraits(npcId).then(data=>{
    if(signal.aborted||!note.isConnected)return;
-   const folders=groupNpcPortraits(data.portraits);
+   const folders=groupNpcCenterPortraits(data);
    if(!folders.length){note.textContent='게시된 포트레이트가 없습니다.';return;}
    note.remove();
    for(const folder of folders){

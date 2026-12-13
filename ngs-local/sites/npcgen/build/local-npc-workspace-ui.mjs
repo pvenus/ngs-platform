@@ -170,21 +170,25 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
  return {button,close:()=>close()};
 }
 
+export function groupNpcCenterPortraits(data){
+ const originals=(data.portraits??[]).filter(asset=>npcAsset(asset.url)&&
+  (!asset.direction||asset.direction==='center')&&asset.referenceType==='portrait'&&!asset.expansion);
+ const exactSha=asset=>{try{return new URL(asset.url,location.origin).searchParams.get('sha256');}catch{return null;}};
+ const representative=originals.find(asset=>asset.posePreset==='representative');
+ const legacyAlias=data.npc.id.startsWith('npc.design-')?exactSha(representative):null;
+ return groupNpcPortraits(originals.filter(asset=>
+  !(legacyAlias&&asset.posePreset?.startsWith('named-design-')&&exactSha(asset)===legacyAlias)));
+}
+
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,
  deletePortrait,selectRepresentative,refresh,signal,detailOnly=false,display='all'}={}){
  const assets=[...(display==='six'?data.rawSixWay??[]:[]),...(data.portraits??[])].filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true));
  const sixNames=['n','ne','se','s','sw','nw'];
  const eligible=new Set(assets.filter(a=>sixNames.includes(a.direction)).map(a=>a.posePreset));
  const directionOrder=display==='six'?portraitDiamond.filter(d=>d==='center'||sixNames.includes(d)):portraitDiamond;
- const exactSha=asset=>{try{return new URL(asset.url,document.baseURI).searchParams.get('sha256');}catch{return null;}};
- const legacyAlias=data.npc.id.startsWith('npc.design-')?
-  exactSha(assets.find(asset=>asset.posePreset==='representative'&&asset.referenceType==='portrait')):null;
- const folders=groupNpcPortraits(assets.filter(asset=>{
-  if(display==='center')return (!asset.direction||asset.direction==='center')&&asset.referenceType==='portrait'&&!asset.expansion&&
-   !(legacyAlias&&asset.posePreset.startsWith('named-design-')&&exactSha(asset)===legacyAlias);
-  if(display==='six')return eligible.has(asset.posePreset)&&(!asset.direction||asset.direction==='center'||sixNames.includes(asset.direction));
-  return true;
- }),{keepRepresentativeFormats:display==='six'});
+ const folders=display==='center'?groupNpcCenterPortraits(data):groupNpcPortraits(assets.filter(asset=>
+  display!=='six'||eligible.has(asset.posePreset)&&(!asset.direction||asset.direction==='center'||sixNames.includes(asset.direction))
+ ),{keepRepresentativeFormats:display==='six'});
  const controller=new AbortController();
  const life=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
  const {rows,tools,viewer}=detailOnly?{viewer:panel}:mountCatalogMediaSplit(panel,{kind:'npc-portraits'});

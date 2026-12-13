@@ -59,8 +59,15 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    const npcs=['npc.stage1','npc.stage2'].map((id,i)=>({id,name:'명선 '+(i+1)+'단계',representativePortraitSha256:'a'.repeat(64)}));
    const npc=npcs.find(n=>n.id===u.searchParams.get('npcId'));
    if(!npc)return {npcs};
-   return {npc,portraits:['representative','idle'].map((posePreset)=>({posePreset,referenceType:'portrait',direction:'center',
-    url:'/api/npc-workspace?'+new URLSearchParams({projectId:'binari',npcId:npc.id,media:'portrait/'+posePreset+'/portrait',sha256:'a'.repeat(64)})}))};
+   const portrait=(posePreset,referenceType='portrait',direction='center',extras={})=>({posePreset,referenceType,direction,...extras,
+    url:'/api/npc-workspace?'+new URLSearchParams({projectId:'binari',npcId:npc.id,
+     media:'portrait/'+posePreset+'/'+referenceType+(direction==='center'?'':'/'+direction),sha256:'a'.repeat(64)})});
+   const directions=['n','ne','se','s','sw','nw'];
+   return {npc,portraits:[portrait('representative'),portrait('idle'),portrait('idle','pixel'),
+    ...directions.map(direction=>portrait('idle','portrait',direction,{expansion:true})),
+    ...directions.map(direction=>portrait('six-only','portrait',direction,{expansion:true})),
+    portrait('named-design-candidate','portrait','center',{portraitName:'후보 원본'}),
+    portrait('only-pixel','pixel'),portrait('expanded-center','portrait','center',{expansion:true})]};
   }
   return {items:[],results:[]};
  };
@@ -168,9 +175,18 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
    location.href===portraitURL&&!portraitInspector.querySelector('a'),'header must show the exact representative in place');
   btn('상세 닫기',portraitInspector).click();
   check(document.activeElement===imageFrame,'closing representative detail should restore focus');
-  btn('아이들',imageFrames[1]).click();
-  check(portraitInspector.querySelector('h3').textContent==='아이들'&&portraitInspector.querySelector('img[src*="npc.stage2"]')&&!portraitInspector.querySelector('.cinematic-animation-list,header a')&&location.href===portraitURL,'selected image must use the same NPC portrait detail renderer at right, without a nested roster');
-  btn('상세 닫기',portraitInspector).click();
+  const portraitRows=[...imageFrame.querySelectorAll('.flow-portrait-list button')];
+  check(portraitRows.map(row=>row.textContent).join(',')==='대표,아이들,후보 원본','only poses with an independent center original may appear in the flow list');
+  for(const [title,pose] of [['대표','representative'],['아이들','idle'],['후보 원본','named-design-candidate']]){
+   btn(title,imageFrame).click();
+   const images=[...portraitInspector.querySelectorAll('img')];
+   const media=images[0]&&new URL(images[0].src).searchParams;
+   check(portraitInspector.querySelector('h3').textContent===title&&images.length===1&&
+    media.get('npcId')==='npc.stage2'&&media.get('media')==='portrait/'+pose+'/portrait'&&
+    !portraitInspector.querySelector('.npc-portrait-compass,.npc-portrait-reference,.cinematic-animation-list,header a')&&location.href===portraitURL,
+    'the selected representative, standard or named portrait shows only its exact center original');
+   btn('상세 닫기',portraitInspector).click();
+  }
   const backgrounds=[...view.querySelectorAll('.flow-background-frame')],paths=[...view.querySelectorAll('[data-background-reference]')];
   check(backgrounds.map(n=>n.dataset.backgroundTarget).join(',')===[yard,hall].map(n=>'layer:'+n.id).join(',')&&paths.length===2,'only directly linked backgrounds must get individual frames and wires');
   check(backgrounds.every(n=>n.querySelectorAll('[role=tab]').length===1&&n.querySelector('[role=tab]').textContent==='3단 레이어'&&
