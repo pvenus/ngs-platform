@@ -803,8 +803,6 @@ test('authorized team request admission matches current Local portrait, I2V and 
  const expected={revision:1,officialRequestId:'request.official.'+hash};
  const valid=[
   {requestType:'npc.portrait.eight-way',payload:{...base,schemaVersion:'ngs.npc-portrait-six-way',portraits:[{id:'standard-idle',sha256:hash}]}},
-  {requestType:'npc.portrait.regenerate-direction',payload:{...base,schemaVersion:'ngs.npc-portrait-regenerate-direction',
-   portrait:{sourceId:'standard-idle',sourceSha256:hash,officialRequestId:'request.official.'+hash},target:{direction:'ne',sha256:hash}}},
   {requestType:'npc.animation.i2v',payload:{...base,schemaVersion:'ngs.npc-animation-i2v.v1',name:'걷기',
    portrait:{referencePath:'npcs/npc.team-fixture/assets/portraits/expansions/standard-idle/ne/original.png',sha256:hash},motionPrompt:'천천히 걷기',seed:3,fps:16,steps:4,frameCount:17}},
  {requestType:'npc.animation.spritesheet',payload:{...base,schemaVersion:'ngs.npc-animation-spritesheet.v1',name:'걷기',
@@ -822,8 +820,9 @@ test('authorized team request admission matches current Local portrait, I2V and 
  }
  const bad=[{...valid.at(-1),payload:{...valid.at(-1).payload,key:'caller-key'}},
   {...valid[0],payload:{...valid[0].payload,schemaVersion:'ngs.npc-portrait-eight-way.v1'}},
-  {...valid[1],payload:{...valid[1].payload,target:{direction:'e',sha256:hash}}},
-  {...valid[2],payload:{...valid[2].payload,portrait:{...valid[2].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
+  {requestType:'npc.portrait.regenerate-direction',payload:{...base,schemaVersion:'ngs.npc-portrait-regenerate-direction',
+   portrait:{sourceId:'standard-idle',sourceSha256:hash,officialRequestId:'request.official.'+hash},target:{direction:'ne',sha256:hash}}},
+  {...valid[1],payload:{...valid[1].payload,portrait:{...valid[1].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
  for(const [i,row] of bad.entries())
   assert.equal((await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-bad-'+i})).status,400);
 });

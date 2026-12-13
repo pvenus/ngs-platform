@@ -5,7 +5,7 @@ import {uiGenerate,validUiRequest} from '../ngs-local/sites/npcgen/build/ui-asse
 import {validConceptCategoryRequest} from '../ngs-local/sites/npcgen/build/local-concept-category-contract.mjs';
 import {validNpcPlanningAdd,validNpcPlanningUpdate} from '../ngs-local/sites/npcgen/build/local-npc-planning-ui.mjs';
 import {namedPortraitType,validateNamedPortrait} from '../ngs-local/sites/npcgen/build/named-portrait-contract.mjs';
-import {sixRawSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
+import {sixRawSchema,eightType,validateEight} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
 import {npcI2vType,validateNpcI2v} from '../ngs-local/sites/npcgen/build/npc-i2v-contract.mjs';
 import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from '../ngs-local/sites/npcgen/build/npc-spritesheet-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,spriteRedrawType,validFileUpdate,validSpriteRedraw} from '../ngs-local/sites/npcgen/build/file-update-envelope.mjs';
@@ -70,7 +70,6 @@ function commandOK(cmd){
  case npcImageDesignType:return validNpcImageDesign(p);
  case namedPortraitType:try{return Boolean(validateNamedPortrait(p));}catch{return false;}
  case eightType:try{return p.schemaVersion===sixRawSchema&&Boolean(validateEight(p));}catch{return false;}
- case directionRepairType:try{return ![p.target?.direction,p.reference?.direction].some(d=>d==='e'||d==='w')&&Boolean(validateDirectionRepair(p));}catch{return false;}
  case npcI2vType:try{return Boolean(validateNpcI2v(p));}catch{return false;}
  case npcSpriteType:return validNpcSpriteRequest(p);
  case npcSpriteUpscaleType:return validNpcSpriteUpscaleRequest(p);

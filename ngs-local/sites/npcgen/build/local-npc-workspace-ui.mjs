@@ -171,7 +171,7 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,
- deletePortrait,refresh,signal,repairPortrait,detailOnly=false,display='all'}={}){
+ deletePortrait,refresh,signal,detailOnly=false,display='all'}={}){
  const assets=[...(display==='six'?data.rawSixWay??[]:[]),...(data.portraits??[])].filter(asset=>npcAsset(asset.url)&&(!originalOnly||asset.referenceType==='portrait'||asset.production===true));
  const sixNames=['n','ne','se','s','sw','nw'];
  const eligible=new Set(assets.filter(a=>sixNames.includes(a.direction)).map(a=>a.posePreset));
@@ -227,7 +227,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
   layout.replace(nodes.length?nodes:[nodeOf('li','meta',layout.query.trim()?'검색 결과가 없습니다.':'게시된 포트레이트가 없습니다.')]);
  }
  function select(pose){
-  closePreview();repairPortrait?.close();
+  closePreview();
   const folder=choices.find(row=>row.pose===pose);
   if(!folder){
    activePanel.replaceChildren(nodeOf('p','meta','왼쪽 목록에서 포트레이트를 선택하세요.'));return;
@@ -269,8 +269,6 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
      art.append(nodeOf('span','meta',choice.type==='pixel'?'픽셀 미게시':'게시 없음'));
     }
     tile.append(art);
-    const repair=representative?null:repairPortrait?.forTile(pose,direction);
-    if(repair)tile.append(repair);
     return tile;
    };
    media.classList.toggle('npc-portrait-diamond',!representative);
@@ -334,7 +332,7 @@ export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new 
  if(display==='six'&&!choices.length&&portraitActions?.eightWay?.button){
   activePanel.prepend(portraitActions.eightWay.button);
  }
- return ()=>{controller.abort();closePreview();repairPortrait?.close();portraitActions?.close?.();portraitActions?.eightWay?.close();};
+ return ()=>{controller.abort();closePreview();portraitActions?.close?.();portraitActions?.eightWay?.close();};
 }
 
 function npcDetailNavigation(item,npcTab){
