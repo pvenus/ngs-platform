@@ -191,21 +191,27 @@ export function assemblyFolderDeletePayload({id,expected}){
 }
 
 export const storyDeleteRoot='canonical-files/binari/stories';
+export const storyDirectionDeletePath=/^request[.]official[.][a-f0-9]{64}\/directions\/request[.]official[.][a-f0-9]{64}$/u;
+export const validStoryDirectionDeletePath=path=>typeof path==='string'&&path===path.trim()&&storyDirectionDeletePath.test(path)&&path.split('/')[0]!==path.split('/')[2];
 export function validStoryFolderDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
-  exact(t,['root','path','kind'])&&t.root===storyDeleteRoot&&t.kind==='directory'&&officialId(t.path)&&
-  exact(e,['revision','officialRequestId'])&&Number.isSafeInteger(e.revision)&&e.revision>=1&&officialId(e.officialRequestId);
+  exact(t,['root','path','kind'])&&t.root===storyDeleteRoot&&t.kind==='directory'&&(validStoryDirectionDeletePath(t.path)?
+   exact(e,['officialRequestId','sha256'])&&e.officialRequestId===t.path.split('/')[2]&&typeof e.sha256==='string'&&e.sha256.length===64&&/^[a-f0-9]{64}$/u.test(e.sha256):officialId(t.path)&&
+  exact(e,['revision','officialRequestId'])&&Number.isSafeInteger(e.revision)&&e.revision>=1&&officialId(e.officialRequestId));
 }
-export function storyFolderDeletePayload({storyId,revision,officialRequestId}){
- const payload={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root:storyDeleteRoot,path:storyId,kind:'directory'},expected:{revision,officialRequestId}};
+export function storyFolderDeletePayload({storyId,revision,officialRequestId,storyOwnerId,sha256}){
+ const direction=storyOwnerId!==undefined;
+ const payload={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root:storyDeleteRoot,
+  path:direction?storyOwnerId+'/directions/'+storyId:storyId,kind:'directory'},
+  expected:direction?{officialRequestId,sha256}:{revision,officialRequestId}};
  if(!validStoryFolderDelete(payload))throw Error('NGS_STORY_DELETE_PAYLOAD_INVALID');
  return payload;
 }
 
 export const propDocumentDeleteRoot='canonical-files/binari/prop-documents';
 export function validPropDocumentFolderDelete(p){
- return p?.target?.root===propDocumentDeleteRoot&&validStoryFolderDelete({...p,target:{...p.target,root:storyDeleteRoot}});
+ return p?.target?.root===propDocumentDeleteRoot&&officialId(p.target.path)&&validStoryFolderDelete({...p,target:{...p.target,root:storyDeleteRoot}});
 }
 export function propDocumentFolderDeletePayload({id,expected}){
  const payload={schemaVersion:fileDeleteSchema,projectId:'binari',target:{root:propDocumentDeleteRoot,path:id,kind:'directory'},expected};

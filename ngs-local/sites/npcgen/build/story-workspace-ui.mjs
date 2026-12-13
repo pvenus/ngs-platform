@@ -695,7 +695,8 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   let choices=page==='chapter'?chapters:page==='dialogue'?variants.filter(x=>x.design.kind==='dialogue'&&x.design.story.id===row.storyId):
    directions.filter(x=>x.storyOwnerId===row.storyId).map(x=>({...x,id:x.officialRequestId}));
   const nested=mountCatalogRosterLayout({items,tools,signal:life,create,paged:page!=='direction',createLabel:label+' 버전 생성',
-   searchLabel:label+' 검색',searchKey:'ngs:story-design:'+row.storyId+':'+page+(page==='dialogue'?':'+(chapter?.storyId??''):''),refresh:load,onChange:drawChoices,deleteItem:page!=='direction'&&deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true});
+   searchLabel:label+' 검색',searchKey:'ngs:story-design:'+row.storyId+':'+page+(page==='dialogue'?':'+(chapter?.storyId??''):''),refresh:load,onChange:drawChoices,deleteItem:deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true,
+   ...(page==='direction'?{deleteMessage:'선택한 연출 이미지마다 정식 삭제 요청 1건을 접수합니다. 스토리와 다른 연출 이미지는 그대로 남습니다.'}:{})});
   function drawChoices(){
    const selectedId=page==='chapter'?chapterPick:variantPick;
    const selected=choices.find(x=>x.id===selectedId||x.storyId===selectedId);
@@ -703,7 +704,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    const subset=nested.page(matches,selectedId);
    nested.replace(subset.length?subset.map(x=>{
     const nextChapter=page==='chapter'?x.id:page==='direction'?'':chapterPick,nextVariant=page==='chapter'?'':x.id;
-    const link=nested.row({id:x.id,title:x.title,expected:x.revision?pin(x):undefined,subtitle:x.revision?'리비전 '+x.revision:undefined,
+    const link=nested.row({id:x.id,title:x.title,expected:page==='direction'?{storyOwnerId:x.storyOwnerId,officialRequestId:x.officialRequestId,sha256:x.sha256}:x.revision?pin(x):undefined,subtitle:x.revision?'리비전 '+x.revision:undefined,
      href:address(row.storyId,page,nextChapter,nextVariant),current:x.id===selectedId});
     linkTo(link.link,()=>pick(row.storyId,page,nextChapter,nextVariant),life);
     return link.entry;
