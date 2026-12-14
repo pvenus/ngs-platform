@@ -1,4 +1,5 @@
 /** Portable project workspace DTOs. The selected store is injected by the frontend. */
+import {publishedDocumentMetadata} from './project-document-metadata.mjs';
 import {validConceptGroupId} from './local-concept-category-contract.mjs';
 import {motionCatalogSchema,publishedMotionChoice} from './npc-motion-selection.mjs';
 import {validWorkspacePath,workspaceItemId as itemId,workspaceItemIds,readReplicaObject,hashReplicaBytes,conceptUsesItemMetadata,conceptItemMetadata,replicaUnavailable as unavailable} from './workspace-read-storage.mjs';
@@ -172,10 +173,9 @@ async function readFlatConceptItems(project,ids){
    const folder='concept/'+id;
    const meta=await readReplicaObject(project,folder+'/metadata.json',64*1024);
    if(meta===null)return null; // The body may arrive first; it is not a catalog entry.
-   if(Object.keys(meta).sort().join(',')!=='id,title,updatedAt'||meta.id!==id||
-      typeof meta.title!=='string'||!meta.title.trim()||!meta.title.isWellFormed()||
-      !Number.isSafeInteger(meta.updatedAt)||meta.updatedAt<0)throw unavailable();
-   return {item:{id,label:label(meta.title,id),title:meta.title,updatedAt:meta.updatedAt,scope:'binari/'+folder},folder,flatConcept:true};
+   const entry=publishedDocumentMetadata(meta,'concept',id);
+   return {item:{id,label:label(entry.title,id),title:entry.title,updatedAt:entry.updatedAt,scope:'binari/'+folder},
+    folder,flatConcept:true,meta:entry};
   }));
   rows.push(...items.filter(Boolean));
  }
@@ -207,7 +207,7 @@ async function visibleFiles(root,tab,{item,path,meta,markdown,folder,flatConcept
  if(flatConcept){
   const documentPath=folder+'/content.md',bytes=await root.readBytes(documentPath,1024*1024);
   if(bytes===null)return [];
-  if(!(bytes instanceof Uint8Array)||bytes.length>1024*1024)throw unavailable();
+  if(!(bytes instanceof Uint8Array)||bytes.length>1024*1024||await hashReplicaBytes(bytes)!==meta.markdownSha256)throw unavailable();
   let source;
   try{source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw unavailable();}
   return [{path:documentPath,label:'카테고리 본문',kind:'markdown',body:{markdown:source}}];

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {readFile,readdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -6,14 +7,16 @@ import {conceptRosterRows} from '../build/local-concept-category-ui.mjs';
 import {workspaceRead} from '../build/project-workspace-view.mjs';
 
 const bytes=value=>new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value));
+const meta=(id,title,updatedAt,body)=>({id,title,updatedAt,officialRequestId:'request.official.'+'a'.repeat(64),revision:1,
+ intent:'개요 정리',markdownSha256:createHash('sha256').update(body).digest('hex')});
 const query=(item,file)=>new URLSearchParams({projectId:'binari',tab:'concept',...(item?{item}:{}),...(file?{file}:{})});
 const call=(project,item,file)=>workspaceRead({openProject:async()=>project,query:query(item,file),authorize:p=>assert.equal(p,'binari')});
 
 test('flat Concept lists newest first without the catalog; can list an item before its separate body',async()=>{
  const reads=[];
  const files=new Map([
-  ['concept/one/metadata.json',bytes({id:'one',title:'Old',updatedAt:1})],
-  ['concept/two/metadata.json',bytes({id:'two',title:'New',updatedAt:4})],
+  ['concept/one/metadata.json',bytes(meta('one','Old',1,'# Pending'))],
+  ['concept/two/metadata.json',bytes(meta('two','New',4,'# Present'))],
   ['concept/two/content.md',bytes('# Present')],
   ['concept/three/content.md',bytes('# Not registered')],
  ]);
@@ -28,6 +31,8 @@ test('flat Concept lists newest first without the catalog; can list an item befo
  assert.ok(!reads.some(s=>s.endsWith('.md')||s.includes('/meta/')));
  assert.deepEqual((await call(project,'one')).json.files,[]);
  assert.equal((await call(project,'two','concept/two/content.md')).json.markdown,'# Present');
+ files.set('concept/two/content.md',bytes('# Wrong version'));
+ await assert.rejects(call(project,'two','concept/two/content.md'),/REPLICA_UNAVAILABLE/);
 });
 
 test('read local rehearsal data without a root catalog',{skip:!process.env.NGS_CONCEPT_REHEARSAL},async()=>{
