@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 39049,
-      "sha256": "899499bf244d94aaa182e25373c8ad4c12e950e0e1da88a67b30fc3d04633ff2"
+      "sha256": "936588a729b60e7354399f817e1f71e5332cd47e4966bf2a2aa640fb7726942e"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1308,8 +1308,8 @@
       "sha256": "3206c4e0fa0c41b9a6e8f331b07e4c0b6cad1dd137b5be10cb4d23b33d29d6d6"
     },
     "ngs-local/sites/npcgen/build/object-replica.mjs": {
-      "bytes": 57084,
-      "sha256": "7741520a8ac7e77dc7c89aef2591929ddca2e8fe0764dc9a00e7d80de0107abe"
+      "bytes": 57128,
+      "sha256": "f8f722705a56cec1181bbcd9e9c1ca09d74fe8e6e14743a67889efa75d590f59"
     },
     "ngs-viewer/README.md": {
       "bytes": 7640,
