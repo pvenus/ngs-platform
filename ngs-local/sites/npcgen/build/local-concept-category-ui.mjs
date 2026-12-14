@@ -1,14 +1,14 @@
-import {paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {createCatalogRegenerateButton,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
-import {conceptCategoryRequestType,makeConceptCategoryRequest} from './local-concept-category-contract.mjs';
+import {conceptCategoryRequestType,conceptDeletionProtected,makeConceptCategoryRequest} from './local-concept-category-contract.mjs';
 
 const definitive=new Set(['CONCEPT_CATEGORY_REQUEST_INVALID','NGS_CONCEPT_CATEGORY_PAYLOAD_INVALID','CONCEPT_CATEGORY_TARGET_NOT_FOUND',
  'CONCEPT_CATEGORY_TARGET_CHANGED','OFFICIAL_REQUEST_CONCEPT_CATEGORY_ALREADY_REGISTERED',
  'OFFICIAL_REQUEST_IDEMPOTENCY_CONFLICT','REQUEST_SUBMIT_INVALID','LOCAL_SIGN_IN_REQUIRED',
  'LOCAL_SESSION_EXPIRED_OR_REVOKED','PROJECT_OR_RESOURCE_DENIED','FRONTEND_SESSION_CONTEXT_CHANGED',
  'CSRF_INVALID','ORIGIN_OR_CSRF_REJECTED']);
-const labels={add:'카테고리 추가',update:'수정 요청',remove:'카테고리 삭제 요청'};
+const labels={add:'카테고리 추가',update:'재생성 요청',remove:'카테고리 삭제 요청'};
 const id=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 export function createConceptCategoryIntake(submit,{uuid=()=>browserRequestId()}={}){
@@ -45,18 +45,18 @@ function field(label,tag,options){
  const wrapper=node('label','',label),input=Object.assign(node(tag),options);wrapper.append(input);return {wrapper,input};
 }
 function failureMessage(error,operation){
- if(error.message==='CONCEPT_REQUIRED_SECTIONS_INVALID')return '필수 구성 항목을 줄마다 하나씩 입력해 주세요. 중복 없이 1~16개, 항목당 최대 80자입니다.';
+ if(error.message==='CONCEPT_REQUIRED_CATEGORY_REMOVAL_DENIED')return '기본 마스터 컨셉은 삭제할 수 없어요.';
+ if(error.message==='CONCEPT_REQUIRED_SECTIONS_INVALID')return '꼭 넣을 내용은 한 줄에 하나씩 적어 주세요. 최대 16개까지 입력할 수 있어요.';
  if(error.message==='OFFICIAL_REQUEST_CONCEPT_CATEGORY_ALREADY_REGISTERED')return '이 카테고리의 요청이 이미 접수되어 있습니다.';
  if(['CONCEPT_CATEGORY_TARGET_NOT_FOUND','CONCEPT_CATEGORY_TARGET_CHANGED'].includes(error.message))
   return '선택한 카테고리가 변경되었습니다. 화면을 새로 연 뒤 다시 선택해 주세요.';
  if(error.definitive)return '요청을 접수하지 못했습니다. 선택과 입력을 확인해 주세요.';
- return operation==='update'?'수정 요청을 1~4,000자로 입력해 주세요.':'카테고리 이름, 상위 그룹과 큰 줄기를 확인해 주세요.';
+ return operation==='update'?'수정 요청을 1~4,000자로 입력해 주세요.':'컨셉 이름과 만들 기준을 확인해 주세요.';
 }
 
-const requiredConceptIds=new Set(['experience','world','story','gameplay','character','timeSpace','expression','governance']);
 export function conceptCanRemove(item){
  return typeof item?.id==='string'&&id.test(item.id)&&typeof item.title==='string'&&item.title.trim().length>0&&
-  item.archived!==true&&!requiredConceptIds.has(item.id);
+  item.archived!==true&&!conceptDeletionProtected(item.id);
 }
 export function conceptDetailOperations(selected){
  if(typeof selected?.title!=='string'||selected.archived===true)return [];
@@ -70,46 +70,39 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
  function trigger(operation,{target=null,groups=[]}={}){
   if(!Object.hasOwn(labels,operation))throw Error('CONCEPT_CATEGORY_ACTION_UNAVAILABLE');
   const action=labels[operation],authoring=operation==='add'||operation==='update';
-  const icon=operation==='add'?'+':operation==='remove'?'−':operation==='update'?'✎':null;
-  const button=node('button','concept-category-trigger'+(icon?' concept-category-icon':''),icon??action);
-  button.disabled=operation==='add'&&!groups.length;
-  if(button.disabled)button.title='게시된 상위 그룹을 먼저 확인해 주세요.';
-  button.type='button';if(!button.disabled)button.title=action;button.setAttribute('aria-label',action);button.setAttribute('aria-haspopup','dialog');
-  button.addEventListener('click',()=>{
+  // The installed Filex writer still requires a group in its wire contract.
+  // Use its planning container during migration; never ask for a group in the form.
+  const legacyGroup=groups.find(row=>row.id==='group.planning')?.id;
+  function openDialog(){
    if(button.disabled||closeCurrent||signal.aborted)return;
    const key=operation+':'+(target?.id??''),carry=attempts.has(key);
    const intake=attempts.get(key)??createConceptCategoryIntake(submit);
    const modal=node('dialog','npc-one-stop-dialog concept-category-dialog'),heading=node('h2','',action);
    heading.id='concept-category-intake-title';modal.setAttribute('aria-labelledby',heading.id);
-   const header=node('header'),close=node('button','','닫기');close.type='button';header.append(heading,close);
+   const header=node('header'),close=node('button','concept-dialog-close','×');close.type='button';close.title='닫기';close.setAttribute('aria-label','닫기');header.append(heading,close);
    const targetLabel=target?`“${target.title}” (${target.id})`:'';
    const intro=node('p','meta',({
-    add:'선택한 상위 그룹에 새 마스터 컨셉 카테고리 1개를 만듭니다.',
+    add:'팀이 계속 참고할 기준을 문서 한 장으로 만들어요.',
     update:`${targetLabel}의 현재 문서를 바탕으로 수정 요청을 반영해 문서 전체를 다시 작성합니다.`,
     remove:`삭제 대상: ${target?.title??''} (하위 항목 포함)`,
    })[operation]);
    const form=node('form','one-stop-intake'),inputs=node('fieldset'),fields=node('div','concept-category-fields');
    inputs.append(node('legend','',operation==='update'?'마스터 컨셉 수정 조건':'카테고리 생성 조건'),fields);
-   const title=field('카테고리 이름','input',{required:true,maxLength:120,readOnly:Boolean(target),value:target?.title??''});
-   const group=field('상위 그룹','select',{required:true});
+   const title=field('컨셉 이름','input',{required:true,maxLength:120,readOnly:Boolean(target),
+    value:target?.title??'',placeholder:'예: 새벽 장면의 조명 기준'});
+   const outline=field('어떤 기준을 만들까요?','textarea',{required:true,maxLength:4000,
+    placeholder:'예: 방 안은 어둡게 하고, 창틈으로 들어오는 아침빛만 살려 주세요.'});
+   const requirements=field('무엇을 바꿀까요?','textarea',{maxLength:4000,required:operation==='update',
+    placeholder:'예: 창으로 들어오는 빛은 유지하고, 그림자는 더 깊게 표현해 주세요.'});
+   const sections=field('한 줄에 하나씩','textarea',{required:false,
+    placeholder:'예: 실내 밝기\n빛이 들어오는 방향\n피해야 할 표현'});
    if(operation==='add'){
-    const none=node('option','','상위 그룹을 선택하세요');none.value='';group.input.append(none);
-    for(const row of groups){const option=node('option','',row.title);option.value=row.id;group.input.append(option);}
-    fields.append(group.wrapper);
-   }
-   const outline=field('큰 줄기','textarea',{required:true,maxLength:4000});
-   const requirements=field(operation==='update'?'수정 요청':'추가 요청 (선택)','textarea',
-    {maxLength:4000,required:operation==='update'});
-   const sections=field('필수 구성 항목','textarea',{required:operation==='add',placeholder:'줄마다 제목 하나씩 · 1~16개'});
-   if(operation==='add'){
-    const help=node('small','meta','항목당 최대 80자, 작성한 순서대로 구성합니다.');
-    const describedBy='concept-category-required-sections-help';
-    help.id=describedBy;sections.input.setAttribute('aria-describedby',describedBy);
-    sections.wrapper.append(help);
-    fields.append(title.wrapper,outline.wrapper,sections.wrapper,requirements.wrapper);
+    const optional=node('details','concept-optional-sections'),summary=node('summary','','꼭 넣을 내용 (선택)');
+    optional.append(summary,sections.wrapper);
+    fields.append(title.wrapper,outline.wrapper,optional);
    }
    if(operation==='update')fields.append(requirements.wrapper);
-   const submitLabel=operation==='remove'?'삭제 요청':operation==='update'?'수정 요청 제출':'요청 제출';
+   const submitLabel=operation==='remove'?'삭제 요청':'요청';
    const send=node('button','npc-one-stop-submit',submitLabel);send.type='submit';
    if(authoring)form.append(inputs);
    form.append(send);
@@ -135,7 +128,7 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
     event.preventDefault();if(working||form.hidden)return;
     working=true;alert.textContent='';controls();
     try{
-     const values={projectId,operation,target,group:group.input.value,title:title.input.value,
+     const values={projectId,operation,target,group:legacyGroup,title:title.input.value,
       outline:outline.input.value,requirements:requirements.input.value,requiredSections:sections.input.value};
      const result=await intake.send(values);
      if(result&&!signal.aborted){
@@ -153,10 +146,19 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
     }finally{working=false;controls();}
    });
    controls();modal.showModal();
-  });
+  }
+  const icon=operation==='add'?'+':'−';
+  const button=operation==='update'?createCatalogRegenerateButton(document,action,openDialog,signal):
+   node('button','concept-category-trigger concept-category-icon',icon);
+  button.disabled=operation==='add'&&!legacyGroup||operation==='remove'&&conceptDeletionProtected(target?.id);
+  if(button.disabled)button.title=operation==='remove'?'기본 마스터 컨셉은 삭제할 수 없어요.':'현재 저장 형식에서 새 문서를 요청할 수 없어요.';
+  else button.title=action;
+  button.type='button';button.setAttribute('aria-label',action);button.setAttribute('aria-haspopup','dialog');
+  if(operation!=='update')button.addEventListener('click',openDialog,{signal});
   return button;
  }
  async function submitRemoval(target){
+  if(conceptDeletionProtected(target?.id))throw Error('CONCEPT_REQUIRED_CATEGORY_REMOVAL_DENIED');
   if(!conceptCanRemove(target)||signal.aborted)throw Error('CONCEPT_CATEGORY_TARGET_NOT_FOUND');
   const intake=rosterRemovals.get(target.id)??createConceptCategoryIntake(submit);
   try{
@@ -222,10 +224,10 @@ export function conceptMarkdown(source){
 }
 
 
-// Filex appends newly added sections to its authoritative list and preserves
-// that order on edits. Reverse the publication order only for this display.
 export function conceptRosterRows(items,query=''){
- return searchCatalogRoster(items,query,['label']).reverse();
+ const result=searchCatalogRoster(items,query,['label']);
+ // Flat item results are already ordered by source save time.
+ return items.every(item=>Number.isSafeInteger(item.updatedAt))?result:result.reverse();
 }
 export function conceptRosterPage(items,query='',requestedPage=null,selected=null){
  return paginateCatalogRoster(conceptRosterRows(items,query),requestedPage,selected);
