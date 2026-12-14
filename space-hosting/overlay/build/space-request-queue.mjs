@@ -101,7 +101,7 @@ export class SpaceRequestQueue{
  }
  async enqueue(actor,cmd){
   need(!retiredNpcPlanningType(cmd?.requestType),410,retiredNpcPlanningReason);
-  need(!isRetiredStandaloneBackground(cmd?.requestType),410,retiredStandaloneBackgroundReason);
+  need(!(isRetiredStandaloneBackground(cmd?.requestType)||cmd?.requestType==='file.delete'&&cmd.payload?.target?.root==='canonical-files/binari/cinematics/backgrounds'),410,retiredStandaloneBackgroundReason);
   need(commandOK(cmd));
   const payload=canonical(cmd.payload),digest=await hash(canonical([cmd.requestType,cmd.payload])),queueId='ngs.space.'+this.uuid(),now=this.now();
   need(validQueueId(queueId),503,'SPACE_QUEUE_UNAVAILABLE');
