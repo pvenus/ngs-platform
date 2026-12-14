@@ -448,7 +448,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
-    if(isRetiredStandaloneBackground(command.requestType))throw failure(retiredStandaloneBackgroundReason,410);
+    if(isRetiredStandaloneBackground(command.requestType)||command.requestType==='file.delete'&&command.payload?.target?.root==='canonical-files/binari/cinematics/backgrounds')throw failure(retiredStandaloneBackgroundReason,410);
     if(command.requestType.startsWith('background.')&&!Object.hasOwn(cinematicReads,command.requestType)&&!backgroundLayerTypes.includes(command.requestType))
      throw failure('NGS_BACKGROUND_REQUEST_TYPE_INVALID',400);
     if(command.requestType===backgroundAnimationType&&Object.keys(command.payload.references??{}).length!==1)

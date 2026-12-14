@@ -377,7 +377,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
  const graph={title:'Map',startRegionId:'a',regions:[room('a','a'),room('b','b')],connections:[
   {id:'portal',from:'a',to:'b',hit:null,spawn:null,label:'Portal'}]};
  const map={requestType:'map.generate',idempotencyKey:'map-generate',payload:{
-  schemaVersion:'ngs.map-generate.v1',projectId:'binari',graph:{title:'Map',mode:'3d',layers:[{bundleId:'background.layers.'+'a'.repeat(64),placementRevision:1,placementOfficialRequestId:fixtureId}]}}};
+  schemaVersion:'ngs.map-generate',projectId:'binari',graph:{title:'Map',mode:'3d',layers:[{bundleId:'background.layers.'+'a'.repeat(64),placementRevision:1,placementOfficialRequestId:fixtureId}]}}};
  const mapUpdate={requestType:'map.update',idempotencyKey:'map-update',payload:{
   schemaVersion:'ngs.map-update.v1',projectId:'binari',mapId:fixtureId,expectedRevision:1,
   graph:{...graph,connections:[{...graph.connections[0],hit:{x:500,y:500,width:10,height:10},spawn:{x:200,y:500}}]}}};
