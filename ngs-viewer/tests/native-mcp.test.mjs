@@ -122,15 +122,16 @@ test('versioned Story routes use dedicated native tools and browser admission',a
 
 test('Master Concept v1 stays isolated from Stories and uses the Concept grant',async()=>{
  const {checkedRelay}=await import('../../space-hosting/overlay/build/space-viewer-bridge.mjs');
+ const folder='concept/request.official.'+'b'.repeat(64);
  const settings={...options,authorizeResource:async(_actor,_project,resource)=>resource==='concept',
   replica:{...options.replica,conceptSyncIndex:async()=>({cursor:'1',sha256:hash,reset:true,folders:[]}),
-   conceptSyncFiles:async(path,pin)=>{assert.equal(path,'concept/palette');assert.equal(pin,hash);return [];}}};
+   conceptSyncFiles:async(path,pin)=>{assert.equal(path,folder);assert.equal(pin,hash);return [];}}};
  const seen=[];
  const remote=nativeViewerRemote({origin,accessToken:async()=>'test.token',request:(url,init)=>{
   seen.push(JSON.parse(init.body).params.name);
   return spaceViewerMcpResponse(new Request(url,{...init,headers:{...init.headers,...actor}}),settings);
  }});
- for(const path of ['/api/viewer/concept-sync/v1/index','/api/viewer/concept-sync/v1/files?folder=concept%2Fpalette&storyDigest='+hash]){
+ for(const path of ['/api/viewer/concept-sync/v1/index','/api/viewer/concept-sync/v1/files?'+new URLSearchParams({folder,storyDigest:hash})]){
   assert.equal((await remote(path)).status,200);
   assert.ok(checkedRelay({method:'GET',path},origin));
  }

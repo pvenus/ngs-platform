@@ -134,7 +134,7 @@ test('cold memory build gates only synchronization and preserves the verified di
 });
 
 test('Concept uses the shared memory and folder engine with independent files',async()=>{
- const A='concept/color',B='concept/voice';
+ const A='concept/request.official.'+'a'.repeat(64),B='concept/request.official.'+'b'.repeat(64);
  const row=(p,text)=>({path:p,sha256:sha(text),size:text.length});
  const old=[row(A+'/content.md','old'),row(B+'/content.md','same')];
  const fresh=row(A+'/content.md','new');
@@ -154,23 +154,25 @@ test('Concept uses the shared memory and folder engine with independent files',a
  assert.equal(out.storySync,undefined);
 });
 
-test('Space Concept index refuses shared legacy layout and uses only valid flat paths',async t=>{
+test('Space Concept index coexists with shared legacy layout and indexes only new official IDs',async t=>{
  const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
  sqlite.exec(readFileSync(new URL('../../ngs-local/dev/0014_space_file_replica_versions.sql',import.meta.url),'utf8'));
  const db={prepare(sql){return {bind(...args){const stmt=sqlite.prepare(sql);return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)})};}};}};
  const kv=new Map(),keys=[];
+ const official='concept/request.official.'+'a'.repeat(64);
  const oldPath='ngs-replica/v1/binari/files/concept/meta/content.json';
  const bucket={async list({prefix}){return {objects:keys.filter(row=>row.key.startsWith(prefix)),truncated:false};},
   async get(key){const b=kv.get(key);return b?{size:b.length,arrayBuffer:async()=>Buffer.from(b)}:null;},
   async put(key,body){kv.set(key,Buffer.from(body));return {key};}};
  const insert=sqlite.prepare('INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id) VALUES(?,?,?,?,?)');
- insert.run('concept/color/content.md',sha('body'),'ngs-replica/v1/binari/v2/objects/00000000-0000-4000-8000-000000000001',4,'fixture');
+ assert.equal(await createObjectReplica({db,bucket}).conceptSyncIndex(),null);
+ insert.run(official+'/content.md',sha('body'),'ngs-replica/v1/binari/v2/objects/00000000-0000-4000-8000-000000000001',4,'fixture');
  const replica=createObjectReplica({db,bucket});
  keys.push({key:oldPath,etag:'legacy',customMetadata:{sha256:sha('old')},size:3});
- assert.equal(await replica.conceptSyncIndex(),null);
- keys.pop();
+ keys.push({key:'ngs-replica/v1/binari/files/concept/color/content.md',etag:'legacy-item',customMetadata:{sha256:sha('old-item')},size:8});
  const index=await replica.conceptSyncIndex();
- assert.equal(index.folders[0].path,'concept/color');
- assert.deepEqual((await replica.conceptSyncFiles('concept/color',index.folders[0].sha256)).map(row=>row.path),['concept/color/content.md']);
+ assert.deepEqual(index.folders.map(r=>r.path),[official]);
+ assert.deepEqual((await replica.conceptSyncFiles(official,index.folders[0].sha256)).map(row=>row.path),[official+'/content.md']);
+ await assert.rejects(replica.conceptSyncFiles('concept/color','-'),/NGS_FILE_SYNC_INVALID/);
  assert.deepEqual((await replica.storySyncIndex()).folders,[]);
 });
