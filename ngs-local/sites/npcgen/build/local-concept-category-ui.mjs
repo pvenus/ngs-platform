@@ -1,4 +1,4 @@
-import {paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
+import {createCatalogRegenerateButton,paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {conceptCategoryRequestType,conceptDeletionProtected,makeConceptCategoryRequest} from './local-concept-category-contract.mjs';
@@ -8,7 +8,7 @@ const definitive=new Set(['CONCEPT_CATEGORY_REQUEST_INVALID','NGS_CONCEPT_CATEGO
  'OFFICIAL_REQUEST_IDEMPOTENCY_CONFLICT','REQUEST_SUBMIT_INVALID','LOCAL_SIGN_IN_REQUIRED',
  'LOCAL_SESSION_EXPIRED_OR_REVOKED','PROJECT_OR_RESOURCE_DENIED','FRONTEND_SESSION_CONTEXT_CHANGED',
  'CSRF_INVALID','ORIGIN_OR_CSRF_REJECTED']);
-const labels={add:'카테고리 추가',update:'수정 요청',remove:'카테고리 삭제 요청'};
+const labels={add:'카테고리 추가',update:'재생성 요청',remove:'카테고리 삭제 요청'};
 const id=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 export function createConceptCategoryIntake(submit,{uuid=()=>browserRequestId()}={}){
@@ -70,12 +70,7 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
  function trigger(operation,{target=null,groups=[]}={}){
   if(!Object.hasOwn(labels,operation))throw Error('CONCEPT_CATEGORY_ACTION_UNAVAILABLE');
   const action=labels[operation],authoring=operation==='add'||operation==='update';
-  const icon=operation==='add'?'+':operation==='remove'?'−':operation==='update'?'✎':null;
-  const button=node('button','concept-category-trigger'+(icon?' concept-category-icon':''),icon??action);
-  button.disabled=operation==='add'&&!groups.length||operation==='remove'&&conceptDeletionProtected(target?.id);
-  if(button.disabled)button.title=operation==='remove'?'기본 마스터 컨셉은 삭제할 수 없어요.':'게시된 상위 그룹을 먼저 확인해 주세요.';
-  button.type='button';if(!button.disabled)button.title=action;button.setAttribute('aria-label',action);button.setAttribute('aria-haspopup','dialog');
-  button.addEventListener('click',()=>{
+  function openDialog(){
    if(button.disabled||closeCurrent||signal.aborted)return;
    const key=operation+':'+(target?.id??''),carry=attempts.has(key);
    const intake=attempts.get(key)??createConceptCategoryIntake(submit);
@@ -109,7 +104,7 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
     fields.append(title.wrapper,outline.wrapper,sections.wrapper,requirements.wrapper);
    }
    if(operation==='update')fields.append(requirements.wrapper);
-   const submitLabel=operation==='remove'?'삭제 요청':operation==='update'?'수정 요청 제출':'요청 제출';
+   const submitLabel=operation==='remove'?'삭제 요청':operation==='update'?'재생성 요청 제출':'요청 제출';
    const send=node('button','npc-one-stop-submit',submitLabel);send.type='submit';
    if(authoring)form.append(inputs);
    form.append(send);
@@ -153,7 +148,15 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
     }finally{working=false;controls();}
    });
    controls();modal.showModal();
-  });
+  }
+  const icon=operation==='add'?'+':'−';
+  const button=operation==='update'?createCatalogRegenerateButton(document,action,openDialog,signal):
+   node('button','concept-category-trigger concept-category-icon',icon);
+  button.disabled=operation==='add'&&!groups.length||operation==='remove'&&conceptDeletionProtected(target?.id);
+  if(button.disabled)button.title=operation==='remove'?'기본 마스터 컨셉은 삭제할 수 없어요.':'게시된 상위 그룹을 먼저 확인해 주세요.';
+  else button.title=action;
+  button.type='button';button.setAttribute('aria-label',action);button.setAttribute('aria-haspopup','dialog');
+  if(operation!=='update')button.addEventListener('click',openDialog,{signal});
   return button;
  }
  async function submitRemoval(target){

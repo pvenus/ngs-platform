@@ -710,14 +710,15 @@ async function loadWorkspace(search){
  async function renderDetail(data){
   const selected=data.item;
   if(!selected){
-   detail.replaceChildren(nodeOf('h3','',label),nodeOf('p','meta',item?'선택한 항목이 현재 사본에 없습니다.':'왼쪽 목록에서 항목을 선택하세요.'));
+   detail.replaceChildren(...(tab==='concept'?[]:[nodeOf('h3','',label)]),nodeOf('p','meta',item?'선택한 항목이 현재 사본에 없습니다.':'왼쪽 목록에서 항목을 선택하세요.'));
    return;
   }
   if(tab==='motion-presets'){renderMotionPreset(selected,data.motionPreset);return;}
   const files=(data.files??[]).filter(row=>['markdown','json','image','video'].includes(row.kind));
   const markdown=tab==='concept'?files.find(row=>row.kind==='markdown'):null;
   const current=markdown??(file?files.find(row=>row.path===file):files.find(row=>row.kind==='json')??files[0]);
-  const title=nodeOf('h3','',selected.label),sub=nodeOf('p','meta','Filex 사본 · 읽기 전용');
+  const isConcept=tab==='concept';
+  const header=isConcept?[]:[nodeOf('h3','',selected.label),nodeOf('p','meta','Filex 사본 · 읽기 전용')];
   const fileNavigation=[];
   if(!markdown){
    const tabs=nodeOf('nav','detail-file-nav');
@@ -732,12 +733,13 @@ async function loadWorkspace(search){
   const view=nodeOf('div','detail-file-body');
   const operations=conceptActions?conceptDetailOperations(selected):[];
   if(operations.length){
-   const bar=nodeOf('header','concept-category-heading');
+   const bar=nodeOf('header','concept-category-heading concept-category-actions-only');
    const target={id:selected.id,title:selected.title},actions=nodeOf('div','concept-category-detail-tools');
    actions.append(...operations.map(operation=>conceptActions.trigger(operation,{target})));
-   bar.append(title,actions);
-   detail.replaceChildren(bar,sub,...fileNavigation,view);
-  }else detail.replaceChildren(title,sub,...fileNavigation,view);
+   bar.append(actions);
+   header.push(bar);
+  }
+  detail.replaceChildren(...header,...fileNavigation,view);
   if(!current){view.append(nodeOf('p','meta',file?'선택한 파일을 표시할 수 없습니다.':'표시할 수 있는 게시 파일이 없습니다.'));return;}
   const url=api({item:selected.id,file:current.path});
   if(current.kind==='image'){

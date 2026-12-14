@@ -222,6 +222,7 @@ html:has(.catalog-roster-workspace:not([hidden])){scrollbar-gutter:stable}
 
 
 .concept-category-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.concept-category-heading.concept-category-actions-only{justify-content:flex-end}
 .concept-category-heading>h3{min-width:0;overflow-wrap:anywhere}
 .concept-category-trigger{flex:none;border:1px solid var(--border);border-radius:8px;padding:5px 9px;background:var(--card);color:var(--primary);font:inherit;cursor:pointer}
 .concept-category-trigger.concept-category-icon{min-height:34px;min-width:34px;font-size:1.15rem}
