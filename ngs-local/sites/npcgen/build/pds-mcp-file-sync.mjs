@@ -34,8 +34,9 @@ export function sharePdsCompareSlot(pds,limit=1){
 // item scopes. A hosted replica may still contain read-only nested version
 // records from earlier publications. They are not hashes to compare or paths
 // to remove, and need not be rewritten on the receiver.
-const canonicalDirectItem=folder=>typeof folder==='string'&&folder.split('/').length===3&&
- nestedCatalogScope(folder)&&['cinematics/background-layer-sets/','cinematics/assembly-props/'].some(root=>folder.startsWith(root));
+const canonicalDirectItem=folder=>typeof folder==='string'&&nestedCatalogScope(folder)&&
+ (folder.split('/').length===2&&folder.startsWith('background-layer/')||
+  folder.split('/').length===3&&folder.startsWith('cinematics/assembly-props/'));
 export function createCanonicalPdsSyncClient({call}){
  const pds=createFolderMcpClient({call});
  return {...pds,compare:async(scope,files,options={})=>{
@@ -123,7 +124,7 @@ export function createFolderRefreshCoordinator({folderParallelism=3}={}){
 function relativeMatches(path,base){
  return path===base||path.startsWith(base+'/');
 }
-const layerCatalogFolder='cinematics/background-layer-sets/meta';
+const layerCatalogFolder='background-layer/meta';
 const layerCatalogPath=layerCatalogFolder+'/content.json';
 const layerCatalogEntry=value=>value?.groups?.flatMap(row=>row.files).find(row=>row.path===layerCatalogPath);
 

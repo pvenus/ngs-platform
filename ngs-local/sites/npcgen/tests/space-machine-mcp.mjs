@@ -317,8 +317,8 @@ test('Space relay forwards a team background by trusted ticket only',async()=>{
 });
 
 test('exact authenticated folder inventory uses host response size, not an application ceiling',async()=>{
- const folders=Array.from({length:1200},(_,i)=>'cinematics/background-layer-sets/background.layers.'+
-  i.toString(16).padStart(64,'0')).concat('cinematics/background-layer-sets/meta');
+ const folders=Array.from({length:1200},(_,i)=>'background-layer/background.layers.'+
+  i.toString(16).padStart(64,'0')).concat('background-layer/meta');
  const value={scope:'binari',catalogScopes:3,actorScopes:true,folders};
  const args={scope:'binari',catalogScopes:3,actorScopes:true};
  const userInput=hosted((name,input)=>{

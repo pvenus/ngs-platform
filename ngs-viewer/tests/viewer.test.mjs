@@ -250,7 +250,7 @@ test('Viewer serves the verified background catalog and map start only with the 
   .map(a=>({...a,bytes:art.length,sha256:sha(art)}));
  const set={id:bundleId,title:'폐가 입구',scene:'어두운 숲길',officialRequestId:'request.official.'+'b'.repeat(64),revision:1,publishedAt:1,layers,assets};
  const source=Buffer.from(JSON.stringify(set));
- const folder='cinematics/background-layer-sets';
+ const folder='background-layer';
  const files=new Map([
   [folder+'/meta/content.json',Buffer.from(JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[bundleId],
    entries:{[bundleId]:{sha256:sha(source)}}}))],

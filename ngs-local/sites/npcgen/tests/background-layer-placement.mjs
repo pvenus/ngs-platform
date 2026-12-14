@@ -40,7 +40,7 @@ test('official file.update targets the immutable placement revision and rejects 
  const read=async(path,query)=>{
   assert.equal(path,'/api/background-layers');assert.equal(query.get('placementBundleId'),set.id);return {set,placement:null};
  };
- assert.equal(fileUpdateRef(payload),'binari/cinematics/background-layer-sets/'+set.id+'/placement.json');
+ assert.equal(fileUpdateRef(payload),'binari/background-layer/'+set.id+'/placement.json');
  await admitWorkspaceMapAssembly({command,read});
  await assert.rejects(admitWorkspaceMapAssembly({command,read:async()=>({set,placement:head})}),/REVISION_CONFLICT/);
  const other=structuredClone(command);other.payload.content.assets[3].sha256=hash('f');
@@ -49,7 +49,7 @@ test('official file.update targets the immutable placement revision and rejects 
 test('placement HEAD is read only for its authorized detail result, verifying the published source hash',async()=>{
  const projectBytes=new Map();
  const put=(path,data)=>projectBytes.set(path,Buffer.from(JSON.stringify(data)));
- const prefix='cinematics/background-layer-sets';
+ const prefix='background-layer';
  put(prefix+'/meta/content.json',{schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:[set.id],entries:{[set.id]:{sha256:head.source.sha256}}});
  put(prefix+'/'+set.id+'/source.json',set);
  put(prefix+'/'+set.id+'/placement.json',head);
@@ -421,7 +421,7 @@ test('2× native prop dimensions double placement at 200% and stay native throug
 
 test('shared workspace exposes only valid hashed 2× detail-prop textures and the 5120×2880 atlas',async()=>{
  const detail=structuredClone(set);
- const paths='cinematics/background-layer-sets',root=paths+'/'+detail.id;
+ const paths='background-layer',root=paths+'/'+detail.id;
  const storage=new Map(),put=(key,obj)=>storage.set(key,Buffer.from(JSON.stringify(obj)));
  const pngHeader=(w,h)=>{
   const b=Buffer.alloc(57);

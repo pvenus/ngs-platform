@@ -1,4 +1,4 @@
-export const backgroundPlacementRoot='canonical-files/binari/cinematics/background-layer-sets';
+export const backgroundPlacementRoot='canonical-files/binari/background-layer';
 export const backgroundPlacementCanvas=Object.freeze({width:2560,height:1440});
 export const backgroundPlacementIds=Object.freeze(['sky','distant-scenery','whole-ground','scene-props','left-foreground-props','right-foreground-props']);
 export const backgroundPlacementBundleId=v=>typeof v==='string'&&/^background[.]layers[.][a-f0-9]{64}$/u.test(v);

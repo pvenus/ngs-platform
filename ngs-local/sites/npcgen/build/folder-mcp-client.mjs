@@ -91,7 +91,8 @@ const layoutRules=[
  {root:'motion-presets',marker:'motion-presets/meta',level:'motion',cleanup:['motion-presets/assets','motion-presets/presets']},
  {root:'cinematics',marker:'cinematics/meta',level:'catalog',cleanup:[...['scene-index','sources','results','sequences'].map(x=>'cinematics/'+x),cinematicDirectScope]},
  {root:'cinematics/background-archive',marker:'cinematics/background-archive/meta',level:2,cleanup:[backgroundDirectScope]},
- ...['maps','assemblies','assembly-props','background-layer-sets'].map(name=>({root:'cinematics/'+name,marker:'cinematics/'+name+'/meta',level:3,cleanup:[]})),
+ ...['maps','assemblies','assembly-props'].map(name=>({root:'cinematics/'+name,marker:'cinematics/'+name+'/meta',level:3,cleanup:[]})),
+ {root:'background-layer',marker:'background-layer/meta',level:3,cleanup:[]},
  {root:'props',marker:'props/meta',level:2,cleanup:[]},
  {root:'ui/assets',marker:'ui/assets/meta',level:'catalog',cleanup:[]},
  {root:'ui/titles',marker:'ui/titles/meta',level:'catalog',cleanup:[]},
@@ -104,7 +105,7 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
   const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
   if(!canonical&&!wasCanonical){
    const independentlyGranted=Number(catalogScopes)>=3&&root==='cinematics'?
-    ['maps','assemblies','actors','character-designs','assembly-props','background-layer-sets','map-start'].filter(name=>[...source,...destination].includes('cinematics/'+name+(['actors','character-designs','map-start'].includes(name)?'':'/meta'))):[];
+    ['maps','assemblies','actors','character-designs','assembly-props','map-start'].filter(name=>[...source,...destination].includes('cinematics/'+name+(['actors','character-designs','map-start'].includes(name)?'':'/meta'))):[];
    combined=combined.filter(folder=>!under(folder,root)||folder===root&&!independentlyGranted.length||
     independentlyGranted.some(name=>under(folder,'cinematics/'+name)));
   }else if(!canonical||!(typeof level==='number'?Number(catalogScopes)>=level:catalogScopes||level==='motion'&&motionPresetScopes)){

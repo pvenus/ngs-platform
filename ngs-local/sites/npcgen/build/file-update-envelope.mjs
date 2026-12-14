@@ -35,7 +35,7 @@ const targets=Object.freeze({
  [mapStartRoot]:{id:id=>id===mapStartTarget||id===mapPortalTarget||id===ritualAssemblyTarget||id===puzzleRecipeTarget||id===mapPresentationTarget||isSpatialPuzzleTarget(id),content:(v,id)=>isSpatialPuzzleTarget(id)?validSpatialPuzzles(v,id):id===mapPresentationTarget?validMapPresentation(v):id===mapPortalTarget?validMapPortalContent(v):id===ritualAssemblyTarget?Boolean(v?.production&&validRitualAssembly(v)):id===puzzleRecipeTarget?validPuzzleRecipes(v):validMapStartContent(v),ref:id=>isSpatialPuzzleTarget(id)?spatialPuzzleRef(id):id===mapPresentationTarget?mapPresentationRef:id===mapPortalTarget?mapPortalRef:id===ritualAssemblyTarget?ritualAssemblyRef:id===puzzleRecipeTarget?puzzleRecipeRef:mapStartRef},
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
-  ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placement.json',
+  ref:(id,revision)=>'binari/background-layer/'+id+'/placement.json',
  },
  [spriteUpdateRoot]:{id:id=>spriteTargetId(id)||spriteSequenceTargetId(id),content:(content,id)=>spriteSequenceTargetId(id)?spriteSequenceContent(content):spriteUpdateContent(content),ref:id=>'binari/npcs/'+id},
  [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/ui/titles/'+id+'/revisions/'+revision+'.json'},

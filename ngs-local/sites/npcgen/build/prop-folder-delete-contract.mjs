@@ -142,7 +142,7 @@ export function cinematicDeletePayloads(sourceSha256,inventory){
  return rows;
 }
 
-export const backgroundLayerDeleteRoot='canonical-files/binari/cinematics/background-layer-sets';
+export const backgroundLayerDeleteRoot='canonical-files/binari/background-layer';
 export function validBackgroundLayerFolderDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
