@@ -167,11 +167,12 @@ test('overview and plan use verified independent Markdown sources beside metadat
  assert.deepEqual(result.json,{characters:[{...overview,markdown:'# 명선\n'}],plans:[{...plan,markdown:'## 말투\n'}]});
 });
 
-test('initial Story creation permits timeline references but not character design references',()=>{
+test('initial Story creation links whole stories and character plans, not individual timeline children',()=>{
  const initial={schemaVersion:'ngs.story-generate.v1',projectId:'binari',title:'새 원문',intent:'첫 이야기'};
  const pin={id,officialRequestId:oid,revision:2};
  assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'story'}]},'story.generate'),true);
- assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'character-overview'}]},'story.generate'),false);
+ assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'character-overview'}]},'story.generate'),true);
+ for(const kind of ['chapter','dialogue'])assert.equal(validStoryRequest({...initial,references:[{...pin,kind}]},'story.generate'),false);
 });
 
 

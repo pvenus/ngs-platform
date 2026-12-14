@@ -72,6 +72,13 @@ export function validStoryRequest(v,type){
    Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&backgroundIds(v.backgroundReferences);
  }
  if(type===storyTypes[4])return characterRequest(v);
+ if(v&&Object.hasOwn(v,'storyReferences')){
+  const ids=v.storyReferences;
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','storyReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&actorOfficialId(v.storyId)&&actorOfficialId(v.expectedOfficialRequestId)&&
+   Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&
+   Array.isArray(ids)&&ids.length<=16&&new Set(ids).size===ids.length&&ids.every(id=>actorOfficialId(id)&&id!==v.storyId);
+ }
  if(v&&Object.hasOwn(v,'characterReferences')){
   const {characterReferences}=v;
   return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','characterReferences'])&&
@@ -80,7 +87,7 @@ export function validStoryRequest(v,type){
  }
  if(v&&Object.hasOwn(v,'references')){
   const {references,...rest}=v;
-  return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId&&(type!==storyTypes[0]||!x.kind.startsWith('character-'))&&rest.design?.kind!=='chapter')&&
+  return type!==storyTypes[1]&&(validStoryReferences(references)||type===storyTypes[2]&&Array.isArray(references)&&!references.length)&&references.every(x=>x.id!==rest.storyId&&(![storyTypes[0],storyTypes[2]].includes(type)||!['chapter','dialogue'].includes(x.kind))&&rest.design?.kind!=='chapter')&&
    size(v,44*1024)&&validStoryRequest(rest,type);
  }
  if(type===storyTypes[3])return derivedStory(v)&&size(v,44*1024);
@@ -137,7 +144,7 @@ export const validStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&ref
   ['story','chapter','dialogue','character-overview','character-plan'].includes(r.kind)&&designPin({id:r.id,revision:r.revision,officialRequestId:r.officialRequestId}));
 
 const validStoredStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs.length<=16&&
- new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>characterLink(r)||validStoryReferences([r]));
+ new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>characterLink(r)||ex(r,['id','kind'])&&r.kind==='story'&&actorOfficialId(r.id)||validStoryReferences([r]));
 
 export const characterRoot='character-plans',propDocumentRoot='prop-documents',propDocumentView='prop-documents';
 export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId',...(v&&Object.hasOwn(v,'imageNpcIds')?['imageNpcIds']:[])])&&

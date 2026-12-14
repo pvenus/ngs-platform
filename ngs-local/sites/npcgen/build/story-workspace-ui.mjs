@@ -34,16 +34,19 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  const q=(path,other={})=>path+'?'+new URLSearchParams({projectId,...other});
  const content=el('section'),message=el('p',undefined,'meta');message.setAttribute('role','status');
  detail.replaceChildren(content,message);
- const pages=[['story','스토리'],['chapter','챕터'],['dialogue','대사'],['direction','연출'],['characters','등장인물'],['props','프랍'],['backgrounds','배경']];
- const referenceKeys=['characters','props','backgrounds'];
+ const pages=[['story','스토리'],['chapter','챕터'],['dialogue','대사'],['direction','연출'],['characters','등장인물'],['story-links','참조 스토리'],['props','프랍'],['backgrounds','배경']];
+ const referenceKeys=['characters','story-links','props','backgrounds'];
  let page=pages.some(([key])=>key===storyTab)?storyTab:'story',chapterPick=storyChapter??'',variantPick=storyVariant??'';
  let rows=[],variants=[],directions=[],characterDocs=[],current=item??null,closing,readError=false,viewLife,tabScroll=new Map();
  const pin=r=>({id:r.storyId,revision:r.revision,officialRequestId:r.officialRequestId});
  const characterRefs=row=>(row?.references??[]).filter(r=>r.kind.startsWith('character-'));
- const requestPins=(refs=[])=>refs.flatMap(ref=>{
-  if(!ref.kind.startsWith('character-'))return [ref];
-  const current=characterDocs.find(x=>x.storyId===ref.id);
-  return current?[{...pin(current),kind:ref.kind}]:[];
+ const storedStoryRefs=row=>[...new Map((row?.references??[]).filter(ref=>!ref.kind.startsWith('character-')).map(ref=>{
+  const id=ref.kind==='story'?ref.id:variants.find(item=>item.storyId===ref.id)?.design?.story?.id??ref.id;
+  return [id,{id,kind:'story'}];
+ })).values()].filter(ref=>ref.id!==row?.storyId);
+ const requestPins=(refs=[])=>refs.map(ref=>{
+  const row=(ref.kind.startsWith('character-')?characterDocs:ref.kind==='story'?rows:variants).find(x=>x.storyId===ref.id);
+  return row?{...pin(row),kind:ref.kind}:ref;
  });
  const same=(a,b)=>a?.id===b?.id&&a?.revision===b?.revision&&a?.officialRequestId===b?.officialRequestId;
  function address(id,key='story',chapter='',variant=''){
@@ -203,7 +206,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const title=text('',100),intent=text('',4000,true);title.required=true;intent.rows=6;
   d.body.append(field('스토리 이름',title),field('메인 스토리 요청 사항',intent),
    el('p','세계관, 주요 사건, 주인공의 선택과 결말 방향을 적어 주세요. 세부 챕터와 대사는 나중에 따로 만듭니다.','meta'));
-  const refs=referenceEditor({...d,storyOnly:true});
+  const refs=referenceEditor(d,[],[],{wholeStories:true});
   d.submitWith(()=>({schemaVersion:storySchemas[0],projectId,title:title.value.trim(),intent:intent.value.trim(),...refs()}));
 
   title.focus();
@@ -213,27 +216,27 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const d=dialog('스토리 재생성 요청',storyTypes[2]);if(!d)return;
   const title=text(row.title,100),instructions=text('',4000,true);title.required=false;instructions.rows=6;
   d.body.append(field('스토리 이름',title),field('수정 요청 사항',instructions),el('p','이름을 비우면 현재 이름을 유지합니다. 제목이나 본문을 바꿔도 스토리 ID와 기존 챕터·대사 결과는 유지됩니다.','meta'));
-  const draft=[],refs=referenceEditor(d,requestPins(row.references),row.storyId);
+  const draft=[],refs=referenceEditor(d,requestPins([...storedStoryRefs(row),...characterRefs(row)]),[row.storyId],{wholeStories:true,explicit:true});
   instructions.value='주요 사건과 인물의 선택을 간결한 메인 스토리로 다시 구성해 주세요.';
   d.submitWith(()=>({schemaVersion:storySchemas[2],projectId,storyId:row.storyId,
    expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,title:title.value.trim()||row.title,instructions:instructions.value.trim(),cast:draft,...refs()}));
   instructions.focus();
  }
- function referenceEditor(d,initial=[],...excluded){
+ function referenceEditor(d,initial=[],excluded=[],{wholeStories=false,explicit=false}={}){
   const ordered=structuredClone(initial),box=el('section'),list=el('ol');
   const descriptions={story:'스토리',chapter:'챕터',dialogue:'대사','character-overview':'캐릭터 개요','character-plan':'캐릭터 기획'};
   const referenceKind=x=>x.character?'character-'+x.character.kind:x.design?.kind??'story';
-  const pool=[...rows,...variants,...characterDocs].filter(x=>!excluded.includes(x.storyId));
+  const pool=[...rows,...(wholeStories?[]:variants),...characterDocs].filter(x=>!excluded.includes(x.storyId));
   const selector=select([['','참조할 게시본 선택']]);
   const add=btn('참조 추가');
-  box.append(el('h4','이전 스토리 참조 (선택)'),el('p',d.storyOnly?'위에서 아래 순서로 이어집니다. 캐릭터는 스토리가 게시된 뒤 등장인물 탭에서 연결합니다.':'위에서 아래 순서로 이어집니다. 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
-   field('스토리·챕터·대사',selector),add);
+  box.append(el('h4','이전 스토리 참조 (선택)'),el('p',wholeStories?'스토리 하나를 선택하면 개요와 게시된 챕터·대사를 함께 읽습니다. 선택한 스토리와 캐릭터는 각각 참조 스토리·등장인물 탭에 연결됩니다.':'위에서 아래 순서로 이어집니다. 캐릭터 개요와 기획은 해당 인물의 설정으로 쓰입니다.','meta'),
+   field(wholeStories?'스토리 전체':'스토리·챕터·대사',selector),add);
   const character=select([['','캐릭터 선택'],...characterDocs.filter(x=>x.character.kind==='overview').map(x=>[x.storyId,x.title])]);
   const planChoices=el('div'),includeOverview=el('input'),addCharacter=btn('선택한 참조 추가');
   includeOverview.type='checkbox';includeOverview.checked=true;
   const available=()=>characterDocs.filter(x=>x.character.kind==='plan'&&x.character.base.id===character.value);
   const checked=new Set();
-  if(!d.storyOnly&&characterDocs.length){
+  if(characterDocs.length){
    box.append(el('h5','캐릭터 참조'),field('캐릭터',character),field('개요도 참조',includeOverview),planChoices);
    box.append(addCharacter);
    character.addEventListener('change',()=>{checked.clear();includeOverview.checked=true;paintCharacter();});
@@ -281,7 +284,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
     up.addEventListener('click',()=>{[ordered[i-1],ordered[i]]=[ordered[i],ordered[i-1]];paint();});
     down.addEventListener('click',()=>{[ordered[i+1],ordered[i]]=[ordered[i],ordered[i+1]];paint();});
     remove.addEventListener('click',()=>{ordered.splice(i,1);paint();});
-    row.append(el('span',descriptions[ref.kind]+' · '+(current?.title??'게시본 없음')+' r'+ref.revision+
+    row.append(el('span',descriptions[ref.kind]+' · '+(current?.title??'게시본 없음')+(ref.revision?' r'+ref.revision:'')+
       (!current||!same(ref,pin(current))?' · 기준이 바뀜. 제거 후 다시 선택해 주세요.':'')),up,down,remove);return row;
    }));
   }
@@ -293,7 +296,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }
   });
   paint();d.body.append(box);
-  return ()=>ordered.length?{references:structuredClone(ordered)}:{};
+  return ()=>ordered.length||explicit?{references:structuredClone(ordered)}:{};
  }
  function renderCopy(owner,row,{showDialogue=false}={}){
   if(typeof row.markdown==='string'){owner.append(conceptMarkdown(row.markdown));return;}
@@ -353,7 +356,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   const cast=castEditor(d,existing);
   const inherited=new Map(characterRefs(row).map(ref=>[ref.id,ref]));
   for(const ref of characterRefs(chapter))inherited.set(ref.id,ref);
-  const refs=referenceEditor(d,requestPins([...inherited.values()]),row.storyId,chapter?.storyId);
+  const refs=referenceEditor(d,requestPins([...inherited.values()]),[row.storyId,chapter?.storyId]);
   d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim(),cast,...refs(),
    design:{kind:chapter?'dialogue':'chapter',story:pin(row),chapter:chapter?pin(chapter):null}}));
   title.focus();
@@ -557,6 +560,55 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   section.append(groups,selected,notice);d.body.append(section);paint();
   return ()=>chosen.map(x=>x.pin);
  }
+ function storyReferenceView(panel,row,life){
+  const refs=storedStoryRefs(row);
+  const entries=refs.map(({id})=>({id,title:rows.find(r=>r.storyId===id)?.title??'게시본을 찾을 수 없음'}));
+  const build=ids=>({schemaVersion:storySchemas[1],projectId,storyId:row.storyId,
+   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,storyReferences:ids});
+  const remaining=16-characterRefs(row).length-refs.length;
+  const create=submit&&remaining>0?()=>{
+   const add=btn('+');add.addEventListener('click',()=>{
+    const d=dialog('참조 스토리 추가',storyTypes[1]);if(!d)return;
+    d.send.disabled=true;
+    const picker=mountCatalogReferencePicker(d.body,{label:'스토리',limit:remaining,signal:life,onChange:values=>{d.send.disabled=!values.length;}});
+    picker.setEntries(rows.filter(r=>r.storyId!==row.storyId&&!refs.some(ref=>ref.id===r.storyId))
+     .map(r=>({id:r.storyId,title:r.title})), '추가할 스토리가 없습니다.');
+    d.submitWith(()=>picker.selected().length?build([...refs.map(ref=>ref.id),...picker.selected()]):null);
+    picker.focus();
+   },{signal:life});return add;
+  }:undefined;
+  let previousKey,previousPayload;
+  const deleteSelection=submit?async selection=>{
+   const ids=new Set(selection.map(r=>r.id));
+   if(!refs.some(ref=>ids.has(ref.id)))throw Error('STORY_LINK_NOT_FOUND');
+   const payload=build(refs.filter(ref=>!ids.has(ref.id)).map(ref=>ref.id));
+   if(!validStoryRequest(payload,storyTypes[1]))throw Error('STORY_UPDATE_INVALID');
+   const body=JSON.stringify(payload);
+   if(previousPayload!==body){previousPayload=body;previousKey=browserRequestId();}
+   const res=await submit({requestType:storyTypes[1],idempotencyKey:previousKey,payload});
+   if(res.status===409)throw Object.assign(Error('STORY_UPDATE_CONFLICT'),{code:'CATALOG_SELECTION_STALE'});
+   if(!isQueuedRequest(res,await res.json().catch(()=>null)))throw Error('STORY_UPDATE_NOT_QUEUED');
+  }:undefined;
+  const {viewer,list:roster}=mountCatalogReferenceRoster(panel,{kind:'story-links',label:'스토리',signal:life,create,deleteSelection,
+   searchKey:'ngs:story-links:'+row.storyId,refresh:load,draw});
+  function draw(){
+   const subset=roster.page(searchCatalogRoster(entries,roster.query,['title']),variantPick);
+   roster.replace(subset.length?subset.map(ref=>{
+    const entry=roster.row({id:ref.id,title:ref.title,href:address(row.storyId,'story-links','',ref.id),current:ref.id===variantPick});
+    linkTo(entry.link,()=>pick(row.storyId,'story-links','',ref.id),life);
+    return entry.entry;
+   }):[el('li',roster.query.trim()?'검색 결과가 없습니다.':'연결된 스토리가 없습니다.','meta')]);
+  }
+  draw();
+  const target=rows.find(r=>r.storyId===variantPick&&entries.some(e=>e.id===r.storyId));
+  if(!target){viewer.append(el('p','연결된 스토리를 선택해 주세요. 연결을 해제해도 원본은 삭제되지 않습니다.','meta'));return;}
+  const header=el('header',undefined,'npc-detail-heading prop-detail-heading');
+  header.style.justifyContent='flex-end';
+  header.append(createCatalogLinkIcon(doc,'참조 스토리 열기',address(target.storyId)));
+  const children=variants.filter(v=>v.design.story.id===target.storyId);
+  viewer.append(header,el('p','연결 범위: 스토리 개요 · 챕터 '+children.filter(c=>c.design.kind==='chapter').length+'개 · 대사 '+children.filter(c=>c.design.kind==='dialogue').length+'개','meta'));
+  renderCopy(viewer,target);
+ }
  function linkedStoryCharacters(row){
   const refs=characterRefs(row);
   const published=new Map(characterDocs.map(x=>[x.storyId,x]));
@@ -716,6 +768,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    renderCopy(panel,row);return;
   }
   if(page==='characters'){characterView(panel,row,life);return;}
+  if(page==='story-links'){storyReferenceView(panel,row,life);return;}
   if(page==='props'||page==='backgrounds'){void resourceView(panel,row,life,page);return;}
   if(page==='dialogue'){
    const names=chapters.map(x=>[x.storyId,x.title+' · r'+x.revision]);
