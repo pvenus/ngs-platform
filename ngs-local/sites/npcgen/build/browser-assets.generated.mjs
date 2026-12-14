@@ -181,6 +181,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/concept-reference-roles.mjs",
+  "concept-reference-roles.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/content-flow-model.mjs",
   "content-flow-model.mjs",
   "text/javascript; charset=utf-8"
