@@ -1,8 +1,8 @@
 # Story diff index (Space → Viewer)
 
 The existing folder-list and file transfer routes retain their old contract.
-A Viewer opts into the Story index on the same authorized manifest endpoint
-with `layout=story-index` and an optional last-complete cursor/digest.
+A Viewer reads the Story index at `/api/viewer/story-sync/v1/index` with an optional
+last-complete cursor/digest. Per-folder manifests use `/api/viewer/story-sync/v1/files`.
 New Viewers require this index for Stories and retain their last applied
 Story data when Space does not support it. Other categories still sync.
 An authorization failure is not negotiated away.

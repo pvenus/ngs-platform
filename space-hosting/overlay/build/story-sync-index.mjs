@@ -21,9 +21,8 @@ export const validStoryCursor=x=>typeof x==='string'&&/^(0|[1-9][0-9]{0,15})$/u.
 export const validStoryDigest=x=>typeof x==='string'&&hash.test(x);
 export const validStorySyncToken=t=>t&&Object.keys(t).sort().join(',')==='cursor,sha256'&&validStoryCursor(t.cursor)&&validStoryDigest(t.sha256);
 export function storyIndexQuery(q){
- if(q.get('layout')!=='story-index')return null;
- if(q.size===1)return {};
- if(q.size===3&&validStoryCursor(q.get('since'))&&validStoryDigest(q.get('digest')))
+ if(q.size===0)return {};
+ if(q.size===2&&validStoryCursor(q.get('since'))&&validStoryDigest(q.get('digest')))
   return {cursor:q.get('since'),sha256:q.get('digest')};
  return null;
 }

@@ -18,10 +18,10 @@ export function readStorySync(raw){
 export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoint,onFolder=()=>{},concurrency=3}){
  if(!Number.isSafeInteger(concurrency)||concurrency<1||concurrency>3)throw invalid();
  const old=baseline?.storySync??{token:null,folders:{}};
- const q=new URLSearchParams({layout:'story-index'});
+ const q=new URLSearchParams();
  if(old.token){q.set('since',old.token.cursor);q.set('digest',old.token.sha256);}
  let reply;
- try{reply=await remote('/api/viewer/manifest?'+q,{signal});}
+ try{reply=await remote('/api/viewer/story-sync/v1/index'+(q.size?'?'+q:''),{signal});}
  catch(error){if(error?.message==='VIEWER_RELAY_ROUTE_DENIED')throw Error('VIEWER_STORY_INDEX_REQUIRED');throw error;}
  if([400,404].includes(reply.status))throw Error('VIEWER_STORY_INDEX_REQUIRED');
  if(reply.status!==200)throw Error('VIEWER_SPACE_HTTP_'+reply.status);
