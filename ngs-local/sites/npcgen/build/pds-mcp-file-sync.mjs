@@ -204,7 +204,8 @@ export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parall
    }));
    }
    await transfer(pending.filter(name=>name!=='meta'));
-   if(!failed)await transfer(pending.filter(name=>name==='meta'));
+   // Background catalog readers only expose items matching each entry's hash.
+   if(!failed||folder==='background-layers')await transfer(pending.filter(name=>name==='meta'));
    signal.throwIfAborted();
    if(failed&&!written&&firstError)throw firstError;
    if(!failed){

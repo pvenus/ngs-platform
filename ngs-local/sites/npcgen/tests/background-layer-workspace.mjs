@@ -164,7 +164,7 @@ test('folder roster reads stable per-set source, verifies its catalog pin, and s
  assert.deepEqual((await read(sha256)).bytes,raw);
  const updated={...source,title:'같은 폴더 수정',revision:2};
  paths.set(b+'/'+id+'/source.json',json(updated));
- await assert.rejects(read(),/REPLICA_UNAVAILABLE/); // newer local child with stale catalog.
+ assert.equal((await read()).json.unavailableSets,1); // never expose the unverified revision.
  await save(updated);
  assert.deepEqual((await read()).json.sets,[updated]);
  await assert.rejects(read('e'.repeat(64)),/ASSET_NOT_FOUND/);
@@ -234,7 +234,8 @@ test('formal decomposition catalog accepts 14 semantic parts and rejects invalid
  const generated=mutated(v=>delete v.reference);
  assert.equal(validBackgroundLayerComparison(generated),true);
  assert.deepEqual((await read(generated)).json.sets,[generated]);
- await assert.rejects(read(mutated(v=>v.decomposition.parts.reverse())),/REPLICA_UNAVAILABLE/);
+ const invalidResult=(await read(mutated(v=>v.decomposition.parts.reverse()))).json;
+ assert.deepEqual(invalidResult.sets,[]);assert.equal(invalidResult.unavailableSets,1);
 });
 
 test('regeneration uses the formal image workflow and checks full-canvas groups without claiming pixel equivalence',async()=>{
@@ -580,7 +581,7 @@ test('new native far assets retain provider geometry and only the sky gets displ
  assert.deepEqual(calls('middle-background'),[[0,0]]);
  assert.deepEqual(calls('middle-path'),[[0,0]]);
  const bad=structuredClone(fixture);bad.assets[1].placement.fit='stretch';await put(bad);
- await assert.rejects(read(),/REPLICA_UNAVAILABLE/);
+ assert.equal((await read()).json.unavailableSets,1);
 });
 
 test('three sections share the same roster, and split notes do not leak across depths',async()=>{
@@ -710,4 +711,32 @@ test('3-plane regeneration accepts a current whole-ground + whole-props source, 
  assert.equal(isCurrentBackgroundLayerReference(previousRequest,source),false);
  assert.ok(isCurrentBackgroundLayerReference({...fresh,sceneReference:{...ownLayerPin(source),viewpoint:'같은 마당'}},source));
  assert.match(readFileSync(new URL('../build/local-project-page-server.mjs',import.meta.url),'utf8'),/if\(!isCurrentBackgroundLayerReference\(payload,source\)\)[\s\S]{0,100}BACKGROUND_LAYER_REFERENCE_NOT_CURRENT/);
+});
+
+test('background list isolates unfinished folders without bypassing entry hashes',async()=>{
+ const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
+ const {createHash}=await import('node:crypto');
+ const ids=['a','b','c','d'].map(x=>'background.layers.'+x.repeat(64));
+ const [a,b,c,d]=ids, base='background-layers/';
+ const make=id=>Buffer.from(JSON.stringify({id,title:id,revision:1,publishedAt:1,scene:'',
+  layers:[{id:'far',role:'far',direction:''},{id:'near',role:'near',direction:''}],
+  assets:[{id:'original',role:'original'},{id:'far',role:'far'},{id:'near',role:'near'}].map(x=>({...x,sha256:'e'.repeat(64),bytes:100}))}));
+ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const sources=new Map([[a,make(a)],[c,make(d)],[d,make(d)]]);
+ const entries=Object.fromEntries(ids.map(id=>[id,{sha256:sha(make(id))}]));
+ const catalog=()=>Buffer.from(JSON.stringify({schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:ids,entries}));
+ const opts={query:new URLSearchParams('projectId=binari'),authorize(){},openProject:async()=>({
+  async readBytes(path){
+   if(path===base+'meta/content.json')return catalog();
+   const id=path.split('/')[1]; if(id===b&&!sources.has(b))throw Object.assign(Error('pending'),{status:503});
+   return sources.get(id)??null;
+  }
+ })};
+ const partial=(await backgroundLayerWorkspaceRead(opts)).json;
+ assert.deepEqual(partial.sets.map(x=>x.id),[a,d]);
+ assert.equal(partial.unavailableSets,2);
+ sources.set(b,make(b));sources.set(c,make(c));
+ const recovered=(await backgroundLayerWorkspaceRead(opts)).json;
+ assert.deepEqual(recovered.sets.map(x=>x.id),ids);
+ assert.equal(recovered.unavailableSets,undefined);
 });

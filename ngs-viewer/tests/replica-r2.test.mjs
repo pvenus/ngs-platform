@@ -483,8 +483,9 @@ test('Story folder delta does no root comparison and persists independent pins',
  assert.deepEqual(snapshot.files.filter(r=>r.path.startsWith(B+'/')).map(r=>r.path),[B+'/overview/story.md']);
  assert.equal(snapshot.storySync.token.cursor,'3');
  requests=[];
+ for(const status of [404,503]){
  const withoutIndex=await pullSpaceToObject({folderMode:true,replica,getSnapshot,
-  remote:async path=>new URL(path,origin).pathname.endsWith('/story-sync/v1/index')?{status:404}:remote(path)});
+  remote:async path=>new URL(path,origin).pathname.endsWith('/story-sync/v1/index')?{status}:remote(path)});
  assert.equal(withoutIndex.failed,1);
  assert.ok(withoutIndex.snapshot.files.some(row=>row.path===media));
  assert.ok((await replica.head(media)));
@@ -492,6 +493,7 @@ test('Story folder delta does no root comparison and persists independent pins',
  assert.equal(withoutIndex.snapshot.files.filter(r=>r.path.startsWith('stories/')).length,4);
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='projectMeta'));
  assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
+ }
 });
 
 test('Concept Viewer keeps legacy rows alongside v1 copies and persists independent new-ID pins',{skip:!installed,timeout:15000},async t=>{

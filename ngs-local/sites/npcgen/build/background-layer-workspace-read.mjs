@@ -82,6 +82,7 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
  if(!p)throw replicaUnavailable();
  const catalog=await readReplicaObject(p,catalogPath,1024*1024);
  const sets=[];
+ let unavailableSets=0;
  if(catalog!==null){
   const {schemaVersion,itemIds,entries}=catalog;
   if(schemaVersion!=='ngs.background-layer-folder-catalog.v1'||!Array.isArray(itemIds)||itemIds.length>512||
@@ -89,14 +90,19 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
    Object.keys(entries).length!==itemIds.length||itemIds.some(id=>!setId(id)||!Object.hasOwn(entries,id)||!digest(entries[id]?.sha256)))
    throw replicaUnavailable();
   for(let i=0;i<itemIds.length;i+=8){
-   sets.push(...await Promise.all(itemIds.slice(i,i+8).map(async id=>{
-    const data=await p.readBytes(base+'/'+id+'/source.json',64*1024);
-    if(!(data instanceof Uint8Array)||data.length>64*1024||await hashReplicaBytes(data)!==entries[id].sha256)throw replicaUnavailable();
+   const group=await Promise.all(itemIds.slice(i,i+8).map(async id=>{
+    let data;
+    try{data=await p.readBytes(base+'/'+id+'/source.json',64*1024);}
+    catch(error){
+     if(error?.code==='ENOENT'||[404,413,503].includes(error?.status))return null;
+     throw error;
+    }
+    if(!(data instanceof Uint8Array)||data.length>64*1024||await hashReplicaBytes(data)!==entries[id].sha256)return null;
     let set;
-    try{set=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{throw replicaUnavailable();}
-    if(!validSet(set)||set.id!==id)throw replicaUnavailable();
-    return set;
-   })));
+    try{set=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));}catch{return null;}
+    return validSet(set)&&set.id===id?set:null;
+   }));
+   for(const row of group)if(row)sets.push(row);else unavailableSets++;
   }
  }
  if(asset!==null){
@@ -139,5 +145,5 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
   return {json:{set,placement,placementMeta,spatialPlacement:placementMeta?spatialPlacement:null}};
  }
  const caps=await capabilities();
- return {json:{sets,createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.visionEnabled===true?{visionEnabled:true}:{}),...(caps?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(caps?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(caps?.replaceEnabled===true?{replaceEnabled:true}:{}),...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};
+ return {json:{sets,...(unavailableSets?{unavailableSets}:{}),createEnabled:caps?.createEnabled===true,updateEnabled:caps?.updateEnabled===true,deleteEnabled:caps?.deleteEnabled===true,...(caps?.visionEnabled===true?{visionEnabled:true}:{}),...(caps?.regenerateEnabled===true?{regenerateEnabled:true}:{}),...(caps?.detailSplitEnabled===true?{detailSplitEnabled:true}:{}),...(caps?.replaceEnabled===true?{replaceEnabled:true}:{}),...(caps?.adaptiveEnabled===true?{adaptiveEnabled:true}:{})}};
 }
