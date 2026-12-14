@@ -86,23 +86,29 @@ function objectView(local){
 // Audio uses the same replica files; use the committed manifest to enumerate
 // candidates for historical reads while the shared live D1 index is ahead.
 const snapshotInventory=new WeakMap();
-function pinnedObject(replica,snapshot){
+function pinnedObject(replica,snapshot,documents){
  const object=replica.atVersion(snapshot.version);
  let index=snapshotInventory.get(snapshot);
  if(!index){index=new Map(snapshot.files.map(row=>[row.path,row]));snapshotInventory.set(snapshot,index);}
+ const primary=documents?pinnedObject(replica,documents):null;
+ const inDocuments=key=>Boolean(primary&&documents.folders.includes(key.split('/')[0]));
  const matches=(key,metadata)=>metadata?.customMetadata?.sha256===index.get(key)?.sha256;
  return {async head(key){
+  if(inDocuments(key))return primary.head(key);
   if(!index.has(key))return null;
   const meta=await object.head(key);
   return matches(key,meta)?meta:null;
  },async get(key,opts){
+  if(inDocuments(key))return primary.get(key,opts);
   if(!index.has(key))return null;
   const result=await object.get(key,opts);
   if(matches(key,result))return result;
   await result?.body?.cancel();
   return null;
  },async list(...args){
-  return (await object.list(...args)).filter(r=>r.sha256===index.get(r.path)?.sha256);
+  if(inDocuments(args[0]??''))return primary.list(...args);
+  const older=(await object.list(...args)).filter(r=>!inDocuments(r.path)&&r.sha256===index.get(r.path)?.sha256);
+  return primary?[...older,...(await primary.list(...args)).filter(r=>inDocuments(r.path))]:older;
  },async audioIndex({projectId,resultId,cursor}){
   const boundary=cursor?parseAudioCursor(cursor):null;
   if(!boundary&&cursor)throw fault('NGS_AUDIO_CURSOR_INVALID',400);
@@ -128,10 +134,10 @@ function pinnedObject(replica,snapshot){
  }};
 }
 
-export async function localProjection({root,snapshot,url,method,range,openProject,replica}){
+export async function localProjection({root,snapshot,documents,url,method,range,openProject,replica}){
  const path=url.pathname,section=workspaceReadRoute(path);
  if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
- const r2=replica?pinnedObject(replica,snapshot):null;
+ const r2=replica?pinnedObject(replica,snapshot,documents):null;
  const resources=new Set(snapshot.resources), project=(id,resource)=>{
   if(id!=='binari'||!resources.has(resource))throw fault('PROJECT_OR_RESOURCE_DENIED',403);
  };

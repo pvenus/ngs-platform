@@ -463,3 +463,76 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
  assert.equal((await local('/api/project-folders')).status,503);
  assert.ok(await storage.replica.head('projectMeta/project.json'));
 });
+
+test('parallel folder reads recover discovery, cap concurrency and release a retry slot without publishing an incomplete snapshot',{skip:!installed,timeout:15000},async t=>{
+ const {scopeContains}=await import('../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs');
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-parallel-r2-'));
+ const {replica,close}=await openViewerReplica(join(sandbox,'replica'),{create:true});
+ t.after(async()=>{try{await close();}finally{await rm(sandbox,{recursive:true,force:true});}});
+ const folders=['stories','character-plans','prop-documents','concept/a','concept/b','concept/c','concept/d','concept/meta'];
+ const resources=['project','cinematics','concept'];
+ const story='stories/request.official.'+'a'.repeat(64)+'/overview/story.md';
+ const documentPath=folder=>folder==='stories'?story:folder+'/request.official.'+'b'.repeat(64)+'/overview/overview.md';
+ const data=new Map(folders.map(f=>[folders.indexOf(f)<3?documentPath(f):f+'/sample.md',Buffer.from(f)]));
+ const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};};
+ const compared=new Set(),seen=new Map(),events=[],retryGate=deferred();
+ const both=deferred();
+ let discovery=0,active=0,maxActive=0,chunkActive=0,maxChunks=0,oldSha;
+ const json=value=>({status:200,bytes:Buffer.from(JSON.stringify(value))});
+ const manifest=(files)=>json({projectId:'binari',resources,files});
+ const remote=async path=>{
+  const u=new URL(path,'https://example.invalid'),q=u.searchParams,layout=q.get('layout'),folder=q.get('folder');
+  if(layout==='folder-list'){
+   if(++discovery===1)throw Error('VIEWER_SPACE_READ_TIMEOUT');
+   if(discovery===2)return {status:429};
+   return json({projectId:'binari',resources,folders});
+  }
+  if(layout==='folder'){
+   active++;maxActive=Math.max(active,maxActive);
+   try{
+    seen.set(folder,(seen.get(folder)??0)+1);
+    if(folder==='concept/a'&&seen.get(folder)===1)return {status:503};
+    if(['concept/b','concept/c','concept/d'].includes(folder)&&seen.get(folder)===1){
+     compared.add(folder);
+     if(compared.size===3)both.resolve();
+     await both.promise;
+    }
+    if(folder==='concept/meta')assert.ok(events.includes('retry-released'));
+    if(folder?.startsWith('concept/'))assert.ok(events.includes('documents'));
+    return manifest([...data].filter(([path])=>scopeContains(path,folder)).map(([path,body])=>({path,sha256:digest(body),size:body.length})));
+   }finally{active--;}
+  }
+  const key=q.get('path'),body=data.get(key);
+  chunkActive++;maxChunks=Math.max(maxChunks,chunkActive);
+  try{
+   await new Promise(r=>setImmediate(r));
+   if(key==='concept/d/sample.md'&&seen.get('concept/d')===1){events.push('retry-released');retryGate.resolve();}
+   return {status:200,bytes:body,fileOffset:'0',fileSize:String(body.length),fileSha256:digest(body)};
+  }finally{chunkActive--;}
+ };
+ const progress=[];
+ const result=await pullSpaceToObject({replica,remote,folderMode:true,parallelism:2,sourceParallelism:1,
+  onProgress:item=>progress.push(item),
+  sleep:async()=>{if(discovery>=3)await retryGate.promise;},
+  onDocuments:async candidate=>{
+   assert.deepEqual(new Set(candidate.folders),new Set(folders.slice(0,3)));
+   assert.equal(candidate.files.length,3);
+   oldSha=(await replica.atVersion(candidate.version).head(story)).customMetadata.sha256;
+   events.push('documents');
+  }});
+ assert.equal(discovery,3);
+ assert.deepEqual(progress.filter(p=>p.phase==='discovering').map(p=>p.error),['VIEWER_SPACE_READ_TIMEOUT','VIEWER_SPACE_HTTP_429']);
+ assert.equal(maxActive,3);
+ assert.equal(maxChunks,1);
+ assert.ok(events.includes('retry-released'));
+ assert.equal(result.snapshot.files.length,folders.length);
+ assert.equal(result.snapshot.files.find(r=>r.path===story).sha256,oldSha);
+});
+
+test('folder discovery never retries a denied read',{skip:!installed},async()=>{
+ let calls=0;
+ await assert.rejects(pullSpaceToObject({replica:{},folderMode:true,
+  remote:async()=>{calls++;return {status:403,bytes:Buffer.from('{}')};},
+  sleep:()=>assert.fail('an authorization denial is not a read retry')}),{message:'VIEWER_SPACE_HTTP_403'});
+ assert.equal(calls,1);
+});

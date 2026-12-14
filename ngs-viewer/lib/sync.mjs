@@ -17,6 +17,21 @@ const readable=(resources,folder)=>['character-plans','stories','prop-documents'
 const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
+export const viewerFolderLimit=3;
+export const viewerDocumentFolders=Object.freeze(['stories','character-plans','prop-documents']);
+const discoveryTransient=status=>status===408||status===429||status>=500&&status<=599;
+// Keep broad scopes, catalog indexes, and cleanup scopes as ordered barriers.
+function* folderBatches(folders){
+ let batch=[];
+ for(const folder of folders){
+  const barrier=!folder||folder==='info'||folder==='projectMeta'||/(?:^|\/)(?:meta|@root)$/u.test(folder);
+  if(batch.length&&(barrier||batch.some(f=>f.startsWith(folder+'/')||folder.startsWith(f+'/')))){
+   yield batch;batch=[];
+  }
+  if(barrier)yield [folder];else batch.push(folder);
+ }
+ if(batch.length)yield batch;
+}
 const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.split('/')[0];
 const publicSyncError=error=>/^(?:VIEWER_SPACE_(?:HTTP_[45][0-9]{2}|READ_TIMEOUT|LINK_REQUIRED)|VIEWER_MCP_SYNC_(?:INVALID|FOLDER_PARTIAL)|NGS_FILE_SYNC_FILE_ACK_UNRESOLVED|PDS_NGS_FILE_SYNC_TOMBSTONE_CHANGED)$/u.test(error?.message??'')?error.message:'VIEWER_SPACE_SYNC_FAILED';
 const checkResponse=r=>{if(!r)return require(false);if(r.status!==200){if(Number.isInteger(r.status)&&r.status>=400&&r.status<=599)throw Error('VIEWER_SPACE_HTTP_'+r.status);require(false);}};
@@ -24,9 +39,8 @@ const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
 
-function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical}={}){
+function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,chunkSlot=shareFileTransferSlot(sourceParallelism)}={}){
  const rows=new Map();
- const chunkSlot=shareFileTransferSlot(sourceParallelism);
  let manifest,comparisonCount=0;
  const pds=createFolderMcpClient({call:async(name,args)=>{
   if(name==='npc_project_folders_list')return {projects:[scope]};
@@ -78,17 +92,31 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
 
 export async function pullSpaceToObject(options){
  if(!options.folderMode)return pullObjectSlice(options);
- const {replica,remote,signal,onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},onProgress=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
+ const {replica,remote,signal,onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},onDocuments=()=>{},onProgress=()=>{},sleep=pause,shouldPause=()=>false,betweenCategories=async()=>{}}=options;
  const boundary=()=>{signal?.throwIfAborted();if(shouldPause())throw viewerFolderPaused;};
  boundary();
  const endpoint='/api/viewer/manifest?layout=folder-list';
  let response,catalogScopes=false,canonical=false,actorScopes=false;
  for(const candidate of ['projectMeta=1&catalogScopes=3&actorScopes=1','projectMeta=1&catalogScopes=3','projectMeta=1&catalogScopes=2','projectMeta=1&catalogScopes=1','projectMeta=1&motionPresetScopes=1','projectMeta=1','catalogScopes=3','catalogScopes=2','catalogScopes=1','motionPresetScopes=1','']){
-  try{response=await remote(endpoint+(candidate?'&'+candidate:''),{signal});}
-  catch(error){
-   signal?.throwIfAborted();
-   if(!candidate||error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
-   response=undefined;
+  let retries=0;
+  for(;;){
+   boundary();
+   let failure;
+   try{
+    response=await remote(endpoint+(candidate?'&'+candidate:''),{signal});
+    if(discoveryTransient(response?.status))failure=Error('VIEWER_SPACE_HTTP_'+response.status);
+   }catch(error){
+    signal?.throwIfAborted();
+    if(error?.message==='VIEWER_SPACE_READ_TIMEOUT')failure=error;
+    else{
+     if(!candidate||error?.message!=='VIEWER_CODEX_CONNECTION_REQUIRED')throw error;
+     response=undefined;
+    }
+   }
+   if(!failure)break;
+   boundary();
+   onProgress({phase:'discovering',retries:++retries,error:publicSyncError(failure)});
+   await sleep(5000,undefined,{signal,unref:true});
   }
   // Only the read-only discovery probe may fall back for an old transport.
   if(candidate&&(!response||[400,404].includes(response.status)))continue;
@@ -103,7 +131,7 @@ export async function pullSpaceToObject(options){
  boundary();
  const old=()=>{if(options.requireFolderMode)throw Error('VIEWER_SPACE_FOLDER_SYNC_REQUIRED');return pullObjectSlice(options);};
  if(!response||[400,404].includes(response.status))return old();
- require(response.status===200);
+ checkResponse(response);
  const index=decode(response);
  if(Array.isArray(index.files)&&!Object.hasOwn(index,'folders'))return old();
  require(index&&Object.keys(index).sort().join(',')==='folders,projectId,resources'&&index.projectId===scope&&
@@ -134,58 +162,87 @@ export async function pullSpaceToObject(options){
  // A verified canonical background catalog is independent of the other
  // cinematics and should not wait behind a project-wide mirror scan.
  const priority=catalogScopes===3&&index.folders.includes(backgroundCatalog+'/meta')?ordinary.filter(backgroundFolder):[];
- const folders=priority.length?[...priority,...ordinary.filter(folder=>!backgroundFolder(folder))]:ordinary;
+ const documents=ordinary.filter(f=>viewerDocumentFolders.includes(f));
+ const rest=ordinary.filter(f=>!documents.includes(f)&&!(priority.length&&backgroundFolder(f)));
+ const folders=[...documents,...priority,...rest];
  const files=[],canonicalHeaders=new Map();
+ const folderSlot=shareFileTransferSlot(viewerFolderLimit);
+ const fileSlot=shareFileTransferSlot(options.parallelism??viewerDownloadFileLimit);
+ const chunkSlot=shareFileTransferSlot(options.sourceParallelism??options.parallelism??viewerDownloadFileLimit);
  let changed=0,removed=0,previousCategory,completedFolders=0;
- for(const folder of folders){
+ const pullFolder=async(folder,groupSignal)=>{
   const category=categoryFor(folder);
-  const info={folder,category,completedFolders,totalFolders:folders.length};
-  const report=(phase,detail={})=>onProgress({...info,phase,...detail});
-  boundary();
-  if(previousCategory!==undefined&&category!==previousCategory){
-   report('category-wait');await betweenCategories();
-  }
-  previousCategory=category;
+  const report=(phase,detail={})=>onProgress({folder,category,completedFolders,totalFolders:folders.length,phase,...detail});
   let retries=0,retryError;
   for(;;){
-   boundary();
-   report('comparing',{retries,error:retryError});
+   boundary();groupSignal.throwIfAborted();
    try{
-    const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders,canonical,
-     onTransferProgress:detail=>report('transferring',{retries,error:retryError,...detail})});
-    changed+=result.changed;removed+=result.removed;
-    if(result.failed)throw Error(result.lastFileError??'VIEWER_MCP_SYNC_FOLDER_PARTIAL');
-    if(folder==='projectMeta'||folder==='info')for(const row of result.snapshot.files){
-     const name=row.path.slice(folder.length+1);
-     if(!canonicalHeaders.has(name))canonicalHeaders.set(name,row.sha256);
-    }
-    files.push(...result.snapshot.files);
-    completedFolders++;
-    break;
+    await folderSlot(async()=>{
+     groupSignal.throwIfAborted();
+     boundary();
+     report('comparing',{retries,error:retryError});
+     const result=await pullObjectSlice({...options,folder,resources,canonicalHeaders,canonical,signal:groupSignal,fileSlot,chunkSlot,
+      onTransferProgress:detail=>report('transferring',{retries,error:retryError,...detail})});
+     if(result.failed)throw Error(result.lastFileError??'VIEWER_MCP_SYNC_FOLDER_PARTIAL');
+     changed+=result.changed;removed+=result.removed;
+     if(folder==='projectMeta'||folder==='info')for(const row of result.snapshot.files){
+      const name=row.path.slice(folder.length+1);
+      if(!canonicalHeaders.has(name))canonicalHeaders.set(name,row.sha256);
+     }
+     files.push(...result.snapshot.files);
+     completedFolders++;
+    });
+    return;
    }catch(error){
-    signal?.throwIfAborted();
+    groupSignal.throwIfAborted();
     if(error?.message==='VIEWER_FOLDER_GRANTS_CHANGED')throw error;
     boundary();
     retryError=publicSyncError(error);
     report('retrying',{retries:++retries,error:retryError});
-    await sleep(5000,undefined,{signal});
+    // Backoff is outside the slot, so a slow folder cannot block unrelated work.
+    await sleep(5000,undefined,{signal:groupSignal,unref:true});
    }
   }
-  if(priority.length===completedFolders&&priority.length){
+ };
+ const pullGroup=async group=>{
+  for(const batch of folderBatches(group)){
    boundary();
-   // All candidates and metadata have settled under the same grants. Keep a
-   // separate pin; unrelated routes retain the full snapshot they came from.
-   await onBackgroundLayers({projectId:scope,resources,files:[...files],version:await replica.checkpoint()},signal);
-   boundary();
+   const control=new AbortController(),groupSignal=signal?AbortSignal.any([signal,control.signal]):control.signal;
+   const results=await Promise.allSettled(batch.map(folder=>pullFolder(folder,groupSignal).catch(error=>{
+    if(error!==viewerFolderPaused&&!control.signal.aborted)control.abort(error);
+    throw error;
+   })));
+   if(results.some(result=>result.status==='rejected'))throw control.signal.aborted?control.signal.reason:viewerFolderPaused;
   }
+ };
+ const checkpoint=async rows=>({projectId:scope,resources,files:rows,version:await replica.checkpoint()});
+ if(documents.length){
+  await pullGroup(documents);
+  boundary();await onDocuments({...await checkpoint([...files]),folders:documents},signal);boundary();
+ }
+ if(priority.length){
+  const start=files.length;
+  await pullGroup(priority);
+  boundary();await onBackgroundLayers(await checkpoint(files.slice(start)),signal);boundary();
+  previousCategory='cinematics';
+ }
+ for(let i=0;i<rest.length;){
+  const folder=rest[i],category=categoryFor(folder);
+  let end=i+1;while(end<rest.length&&categoryFor(rest[end])===category)end++;
+  boundary();
+  if(previousCategory!==undefined&&category!==previousCategory){
+   onProgress({folder,category,completedFolders,totalFolders:folders.length,phase:'category-wait'});
+   await betweenCategories();
+  }
+  await pullGroup(rest.slice(i,end));
+  previousCategory=category;i=end;
  }
  onProgress({phase:'finalizing',completedFolders,totalFolders:folders.length});
  return {ok:true,written:changed,failed:0,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
   snapshot:{projectId:scope,resources,files,version:await replica.checkpoint()}};
 }
-async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,onTransferProgress=()=>{}}){
- const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical});
- const fileSlot=shareFileTransferSlot(parallelism);
+async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,onTransferProgress=()=>{},fileSlot=shareFileTransferSlot(parallelism),chunkSlot}){
+ const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,chunkSlot});
  let failed=0,removed=0,totalFiles=0,completedFiles=0,lastFileError;
  const reportFiles=()=>onTransferProgress({totalFiles,completedFiles,failedFiles:failed});
  const ngs=async(name,args)=>{
@@ -283,7 +340,7 @@ export async function pullSpaceToP2({mirror,remote,signal,parallelism=viewerDown
 }
 
 const queueError=()=>Object.assign(Error('VIEWER_SYNC_SESSION_INVALID'),{status:409});
-export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},categoryGapMs=30_000}={}){
+export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},onDocuments=()=>{},categoryGapMs=30_000}={}){
  let pass,paused=false,gap;
  const isRunning=()=>pass?.state==='running';
  const pauseQueue=({atFolderBoundary=false}={})=>{
@@ -315,9 +372,12 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
     if(error)reject(error);
    };
    const aborted=()=>drop(run.control.signal.reason);
-   const deadline=setTimeout(()=>drop(Error('VIEWER_SPACE_READ_TIMEOUT')),32_000);deadline.unref();
+   let deadline;
    run.control.signal.addEventListener('abort',aborted,{once:true});
-   run.jobs.set(id,{id,path,taken:false,reply(dto){
+   run.jobs.set(id,{id,path,taken:false,dispatch(){
+    // Browser may be between polls. Only a dispatched read has a reply deadline.
+    deadline=setTimeout(()=>drop(Error('VIEWER_SPACE_READ_TIMEOUT')),32_000);deadline.unref();
+   },reply(dto){
     drop();
     if(dto.status===401||dto.status===403){
      onAccessLost();run.control.abort(Error('VIEWER_SPACE_ACCESS_LOST'));reject(run.control.signal.reason);return;
@@ -334,7 +394,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
    finally{gap=null;}
   };
   const job=replica?pullSpaceToObject({replica,remote,signal,folderMode:true,requireFolderMode:true,
-   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onAuthorizedIndex,onBackgroundLayers,onProgress:progress=>{run.progress=progress;}}):
+   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onAuthorizedIndex,onBackgroundLayers,onDocuments,onProgress:progress=>{run.progress=progress;}}):
    pullSpaceToP2({mirror,remote,signal,parallelism:20,sourceParallelism:2});
   run.settled=job.then(value=>{
    onFinish(value);const {snapshot,...result}=value;
@@ -348,7 +408,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
  function poll(id){
   const run=lookup(id),jobs=[];run.lastPoll=Date.now();
   for(const item of run.jobs.values())if(!item.taken){
-   item.taken=true;jobs.push({id:item.id,path:item.path});
+   item.taken=true;item.dispatch();jobs.push({id:item.id,path:item.path});
   }
   return {state:run.state,jobs,...(run.state==='running'?{progress:run.progress}:{}),...(run.result?{result:run.result}:{}),...(run.error?{error:run.error}:{})};
  }

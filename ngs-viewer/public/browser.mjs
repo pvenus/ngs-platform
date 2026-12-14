@@ -10,25 +10,26 @@ const key=config.guardKey, space=config.spaceOrigin, modern=config.backend==='br
 const storageKey='ngs-viewer.bridge-nonce.v1';
 const port=Number(location.port)||config.port||5281;
 let nonce=sessionStorage.getItem(storageKey),popup,ready=false,booted=false,syncing=false,timer=null,deadline;
-let reset=Promise.resolve(),sessionRetry=null,backgroundCatalogSha=config.backgroundCatalogSha??null;
+let reset=Promise.resolve(),sessionRetry=null,backgroundCatalogSha=config.backgroundCatalogSha??null,documentCatalogSha=config.documentCatalogSha??null;
 const sessionChanged=()=>{if(booted)window.dispatchEvent(new Event('ngs-session-changed'));};
 const startUi=async()=>{if(!booted){booted=true;await import('/local-project-page.js');}};
-function backgroundCatalogChanged(view){
- const sha=view.backgroundCatalogSha??null;
- if(sha===backgroundCatalogSha)return;
- if(booted&&new URLSearchParams(location.search).get('catalogArea')==='background-layers'){
+function catalogChanged(view){
+ const sha=view.backgroundCatalogSha??null,docs=view.documentCatalogSha??null;
+ if(sha===backgroundCatalogSha&&docs===documentCatalogSha)return;
+ const area=new URLSearchParams(location.search).get('catalogArea');
+ if(booted&&(sha!==backgroundCatalogSha&&area==='background-layers'||docs!==documentCatalogSha)){
   // Do not discard someone’s current edit when a new result arrives.
   if(document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])'))return;
   sessionChanged();
  }
- backgroundCatalogSha=sha;
+ backgroundCatalogSha=sha;documentCatalogSha=docs;
 }
 const showNoProject=()=>{if(!booted&&projectStatus)projectStatus.textContent='아직 열 수 있는 프로젝트가 없어요. Space를 연결해 저장된 사본을 확인하세요.';};
 if(config.backend&&!config.committed)showNoProject();
 const pending=new Map();
 function update(text){if(status.textContent!==text)status.textContent=text;}
 function syncProgress(p){
- if(!p||p.phase==='discovering')return 'Space와 로컬 R2/D1의 동기화 대상 폴더를 확인하는 중…';
+ if(!p||p.phase==='discovering')return 'Space와 로컬 R2/D1의 동기화 대상 폴더를 확인하는 중…'+(p?.retries?' · 목록 조회 재시도 '+p.retries+'회 ('+p.error+')':'');
  const done='로컬 R2/D1 · 폴더 '+p.completedFolders+'/'+p.totalFolders+' 완료';
  if(p.phase==='finalizing')return done+' · 로컬 목록 확인 중…';
  const folder=p.folder||'프로젝트 루트';
@@ -92,7 +93,7 @@ if(config.backend==='codex'){
     update('Codex 연결 필요. Codex 앱과 비나리 Space MCP 연결을 확인하세요. 기존 로컬 R2/D1 사본은 보존됩니다.');
    else if(s.state==='failed')update('동기화 실패. 기존 로컬 R2/D1 사본은 보존됩니다.');
    else update(s.progress?syncProgress(s.progress):'Codex MCP로 Space 파일을 동기화하는 중…');
-   backgroundCatalogChanged(s);
+   catalogChanged(s);
    if(s.committed&&!booted){booted=true;await import('/local-project-page.js');}
   }catch{update('로컬 Viewer 서비스에 연결할 수 없어요.');}
   setTimeout(()=>void poll(),2000);
@@ -202,7 +203,7 @@ async function refresh(){
   let installed;
   for(;;){
    const step=await local('sync/poll',{id});
-   if(modern){backgroundCatalogChanged(step);if(step.committed)await startUi();}
+   if(modern){catalogChanged(step);if(step.committed)await startUi();}
    if(step.state==='completed'){installed=step.result;break;}
    if(step.state==='failed')throw Error(step.error??'VIEWER_SPACE_SYNC_FAILED');
    if(step.state==='paused'){update('업데이트를 위해 로컬 동기화를 멈췄어요.');schedule();return;}
@@ -212,7 +213,7 @@ async function refresh(){
     const task=relay(id,job).catch(()=>{});
     inflight.add(task);void task.finally(()=>inflight.delete(task));
    }
-   if(inflight.size)await Promise.race(inflight);
+   if(inflight.size)await Promise.race([...inflight,delay(500)]);
    else await delay(modern?500:120);
   }
   update('Space 연결됨 · 로컬 R2/D1 파일 '+installed.files+'개 · 변경 '+installed.changed+'개'+
