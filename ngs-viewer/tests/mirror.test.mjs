@@ -162,3 +162,9 @@ test('native Windows uses a distinct NTFS guard; WSL2 development still needs a 
   assert.throws(()=>assertMirrorWslFilesystem(type),same('VIEWER_P2_REQUIRES_WSL2_LINUX_FILESYSTEM'));
  }
 });
+
+test('assembled Viewer snapshots may contain the live number of files without relaxing one manifest limit',()=>{
+ const item=manifest(Array.from({length:38_028},(_,i)=>row('npcs/fixture/assets/'+i+'.png','x')));
+ assert.throws(()=>validateMirrorManifest(item),same('VIEWER_MIRROR_BAD_MANIFEST'));
+ assert.equal(validateMirrorManifest(item,{combinedSnapshot:true}).files.length,item.files.length);
+});
