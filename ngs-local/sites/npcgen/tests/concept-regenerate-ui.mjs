@@ -71,10 +71,10 @@ test('Concept create asks for two main inputs, displays concise examples, and su
   const nodes=all(modal);
   assert.equal(nodes.filter(n=>n.tag==='select').length,0);
   assert.equal(nodes.filter(n=>n.tag==='details').length,1);
-  const close=nodes.find(n=>n.text==='×');
+  const close=nodes.find(n=>n.textContent==='×');
   assert.equal(close.attrs['aria-label'],'닫기');
-  assert.ok(nodes.some(n=>n.tag==='button'&&n.text==='요청'));
-  assert.ok(!nodes.some(n=>['상위 그룹','큰 줄기','필수 구성 항목','추가 요청 (선택)'].includes(n.text)));
+  assert.ok(nodes.some(n=>n.tag==='button'&&n.textContent==='요청'));
+  assert.ok(!nodes.some(n=>['상위 그룹','큰 줄기','필수 구성 항목','추가 요청 (선택)'].includes(n.textContent)));
   const name=nodes.find(n=>n.tag==='input');
   const purpose=nodes.find(n=>n.tag==='textarea'&&n.required);
   assert.match(name.placeholder,/예:/);
