@@ -253,13 +253,14 @@ export async function pullSpaceToObject(options){
     baseline,remote:categoryRemote,category:syncRoot,signal:groupSignal,checkpoint:()=>replica.checkpoint(),
     pull:(child,{expected,signal})=>folderSlot(()=>pullObjectSlice({...options,signal,folder:child,resources,canonicalHeaders,canonical,fileSlot,chunkSlot,expectedStory:expected,syncCategory:syncRoot,
      onTransferProgress:detail=>onProgress({folder:child,category,completedFolders,totalFolders:folders.length,phase:'transferring',...detail})})),
-    onFolder:options.onStoryFolder,
+    onFolder:indexedAssetCategories.includes(syncRoot)?undefined:options.onStoryFolder,
    }).catch(error=>{
     if(error?.message!=='VIEWER_STORY_INDEX_REQUIRED')throw error;
     report('retrying',{error:error.message});
     return {files:(baseline?.files??[]).filter(row=>Boolean(policy.folderFor(row.path))),
      [policy.stateKey]:baseline?.[policy.stateKey],failed:1,written:0,removed:0};
    });
+   if(indexedAssetCategories.includes(syncRoot)&&storyResult[policy.stateKey])await options.onStoryFolder?.(storyResult,groupSignal);
    files.push(...storyResult.files);if(storyResult[policy.stateKey])documentStates[policy.stateKey]=storyResult[policy.stateKey];storyFailures+=storyResult.failed;
    changed+=storyResult.written;removed+=storyResult.removed;completedFolders++;
    return;

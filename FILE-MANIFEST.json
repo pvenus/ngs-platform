@@ -1444,8 +1444,8 @@
       "sha256": "2d32b6bfcae690623a8446d52c695e78598e23116a7861ed3a2f2458b13cef94"
     },
     "ngs-viewer/lib/sync.mjs": {
-      "bytes": 30647,
-      "sha256": "87f8815ae1e253e0c30b72325dddaaa0e2a5aecbeec5d39098549cbd170676d7"
+      "bytes": 30833,
+      "sha256": "aa0a13c13c673488bf91f400e6b33995b202538fea99c1cd52dcb8b5d9c1f136"
     },
     "ngs-local/sites/npcgen/build/local-project-workspace.mjs": {
       "bytes": 4771,
