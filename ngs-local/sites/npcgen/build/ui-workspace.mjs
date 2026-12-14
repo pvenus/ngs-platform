@@ -3,12 +3,12 @@ import {validTitlePublication,titleGroup} from './title-contract.mjs';
 import {uiId,uiKind,uiSha,uiText,uiPath,uiMaxPng} from './ui-asset-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,workspaceItemIds,replicaUnavailable} from './workspace-read-storage.mjs';
 const fail=(message,status)=>Object.assign(Error(message),{status});
-const root='ui/assets';
+const root='ui-assets';
 const bounded=(n,max)=>Number.isSafeInteger(n)&&n>=1&&n<=max;
 const png=[137,80,78,71,13,10,26,10];
 export async function uiFolderCatalog(project,group){
  if(!['assets','titles'].includes(group))throw replicaUnavailable();
- const m=await readReplicaObject(project,'ui/'+group+'/meta/content.json');
+ const m=await readReplicaObject(project,(group==='assets'?root:'ui/'+group)+'/meta/content.json');
  if(m===null)return null; // Installed flat group views still work before bootstrap.
  const ids=m.itemIds,entries=m.entries;
  if(Object.keys(m).length!==4||m.schemaVersion!=='ngs.ui-folder-catalog.v1'||m.group!==group||

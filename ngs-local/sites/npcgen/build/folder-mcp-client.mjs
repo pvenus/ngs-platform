@@ -87,6 +87,7 @@ export function createFolderMcpClient({call}){
 const under=(folder,root)=>folder===root||folder.startsWith(root+'/');
 export const motionPresetFolder=folder=>under(folder,'motion-presets');
 const layoutRules=[
+ {root:'ui-assets',marker:'ui-assets/meta',level:3,cleanup:[]},
  {root:'motion-presets',marker:'motion-presets/meta',level:'motion',cleanup:['motion-presets/assets','motion-presets/presets']},
  {root:'cinematics',marker:'cinematics/meta',level:'catalog',cleanup:[...['scene-index','sources','results','sequences'].map(x=>'cinematics/'+x),cinematicDirectScope]},
  {root:'cinematics/backgrounds',marker:'cinematics/backgrounds/meta',level:2,cleanup:[backgroundDirectScope]},

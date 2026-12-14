@@ -70,8 +70,8 @@ test('published folder DTOs pin raw metadata bytes and never select UI resources
  const pub={id:titleId,officialRequestId:titleId,revision:1,content:title};
  const files=new Map(),digest=bytes=>createHash('sha256').update(bytes).digest('hex');
  const write=(path,value)=>files.set(path,Buffer.from(JSON.stringify(value)+'\n'));
- write('ui/assets/'+id+'/manifest.json',manifest);
- write('ui/assets/'+free+'/manifest.json',{...manifest,officialRequestId:free});
+ write('ui-assets/'+id+'/manifest.json',manifest);
+ write('ui-assets/'+free+'/manifest.json',{...manifest,officialRequestId:free});
  write('ui/titles/'+titleId+'/metadata.json',pub);
  for(const [group,ids,path] of [['assets',[id,free],'manifest.json'],['titles',[titleId],'metadata.json']]){
   write('ui/'+group+'/meta/content.json',{schemaVersion:'ngs.ui-folder-catalog.v1',group,itemIds:ids,
@@ -82,7 +82,7 @@ test('published folder DTOs pin raw metadata bytes and never select UI resources
  const list=async pathname=>(await dispatchWorkspaceRead({pathname,query:new URLSearchParams({projectId}),openProject:()=>project,authorize:()=>true})).json;
  const rows=(await list(uiPath)).assets;
  assert.equal(rows.find(r=>r.id===id).deleteExpected,undefined);
- assert.deepEqual(rows.find(r=>r.id===free).deleteExpected,{sha256:digest(files.get('ui/assets/'+free+'/manifest.json'))});
+ assert.deepEqual(rows.find(r=>r.id===free).deleteExpected,{sha256:digest(files.get('ui-assets/'+free+'/manifest.json'))});
  assert.deepEqual((await list(titlePath)).titles[0].deleteExpected,{sha256:digest(files.get('ui/titles/'+titleId+'/metadata.json'))});
  files.delete('ui/titles/'+titleId+'/metadata.json'); // Another scope has not arrived yet.
  assert((await list(uiPath)).assets.every(r=>!r.deleteExpected));

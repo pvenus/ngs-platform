@@ -401,7 +401,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['cinematics/assembly-props','prop.assembly.'+'c'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['props','test-prop','directory',{revision:1,sha256:'a'.repeat(64)}],
   ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
-  ['ui/assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
+  ['ui-assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['ui/titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['cinematics/background-layer-sets','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['cinematics/backgrounds','b'.repeat(64),'directory',{sourceRequestId:fixtureId}],
