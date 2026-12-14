@@ -2,6 +2,8 @@ export const conceptCategoryRequestType='concept.category.workflow';
 const schemaVersion='ngs.concept-category-workflow.v1';
 const categoryId=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const groupId=/^[A-Za-z0-9._:-]{1,180}$/;
+const protectedConceptIds=new Set(['experience','world','story','gameplay','character','timeSpace','expression','governance']);
+export const conceptDeletionProtected=id=>protectedConceptIds.has(id);
 const newId=/^category\.add\.[a-f0-9]{32}$/;
 const text=(value,min,max)=>{
  if(typeof value!=='string'||value!==value.trim())return false;
@@ -29,12 +31,14 @@ export function validConceptCategoryRequest(value){
  if(value.operation==='add'){
   if(!newId.test(value.categoryId)||!validConceptGroupId(value.groupId))return false;
  }else if(!['replace','update','migrate','remove'].includes(value.operation)||!categoryId.test(value.categoryId)||value.groupId!==null)return false;
+ if(value.operation==='remove'&&conceptDeletionProtected(value.categoryId))return false;
  if(value.operation==='update')return value.outline===''&&text(value.requirements,1,4000);
  return ['migrate','remove'].includes(value.operation)?
   value.outline===''&&value.requirements==='':text(value.outline,1,4000)&&text(value.requirements,0,4000);
 }
 
 export function makeConceptCategoryRequest({projectId,operation,target,title,group,outline,requirements,requiredSections},uuid){
+ if(operation==='remove'&&conceptDeletionProtected(target?.id))throw Error('CONCEPT_REQUIRED_CATEGORY_REMOVAL_DENIED');
  const noAuthoring=['migrate','remove'].includes(operation);
  const command={schemaVersion,projectId,operation,categoryId:operation==='add'?'category.add.'+uuid().replaceAll('-',''):target?.id,
   groupId:operation==='add'?group:null,title:(target?.title??title??'').trim(),

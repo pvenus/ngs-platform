@@ -1,7 +1,7 @@
 import {paginateCatalogRoster,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
-import {conceptCategoryRequestType,makeConceptCategoryRequest} from './local-concept-category-contract.mjs';
+import {conceptCategoryRequestType,conceptDeletionProtected,makeConceptCategoryRequest} from './local-concept-category-contract.mjs';
 
 const definitive=new Set(['CONCEPT_CATEGORY_REQUEST_INVALID','NGS_CONCEPT_CATEGORY_PAYLOAD_INVALID','CONCEPT_CATEGORY_TARGET_NOT_FOUND',
  'CONCEPT_CATEGORY_TARGET_CHANGED','OFFICIAL_REQUEST_CONCEPT_CATEGORY_ALREADY_REGISTERED',
@@ -45,6 +45,7 @@ function field(label,tag,options){
  const wrapper=node('label','',label),input=Object.assign(node(tag),options);wrapper.append(input);return {wrapper,input};
 }
 function failureMessage(error,operation){
+ if(error.message==='CONCEPT_REQUIRED_CATEGORY_REMOVAL_DENIED')return '기본 마스터 컨셉은 삭제할 수 없어요.';
  if(error.message==='CONCEPT_REQUIRED_SECTIONS_INVALID')return '필수 구성 항목을 줄마다 하나씩 입력해 주세요. 중복 없이 1~16개, 항목당 최대 80자입니다.';
  if(error.message==='OFFICIAL_REQUEST_CONCEPT_CATEGORY_ALREADY_REGISTERED')return '이 카테고리의 요청이 이미 접수되어 있습니다.';
  if(['CONCEPT_CATEGORY_TARGET_NOT_FOUND','CONCEPT_CATEGORY_TARGET_CHANGED'].includes(error.message))
@@ -53,10 +54,9 @@ function failureMessage(error,operation){
  return operation==='update'?'수정 요청을 1~4,000자로 입력해 주세요.':'카테고리 이름, 상위 그룹과 큰 줄기를 확인해 주세요.';
 }
 
-const requiredConceptIds=new Set(['experience','world','story','gameplay','character','timeSpace','expression','governance']);
 export function conceptCanRemove(item){
  return typeof item?.id==='string'&&id.test(item.id)&&typeof item.title==='string'&&item.title.trim().length>0&&
-  item.archived!==true&&!requiredConceptIds.has(item.id);
+  item.archived!==true&&!conceptDeletionProtected(item.id);
 }
 export function conceptDetailOperations(selected){
  if(typeof selected?.title!=='string'||selected.archived===true)return [];
@@ -72,8 +72,8 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
   const action=labels[operation],authoring=operation==='add'||operation==='update';
   const icon=operation==='add'?'+':operation==='remove'?'−':operation==='update'?'✎':null;
   const button=node('button','concept-category-trigger'+(icon?' concept-category-icon':''),icon??action);
-  button.disabled=operation==='add'&&!groups.length;
-  if(button.disabled)button.title='게시된 상위 그룹을 먼저 확인해 주세요.';
+  button.disabled=operation==='add'&&!groups.length||operation==='remove'&&conceptDeletionProtected(target?.id);
+  if(button.disabled)button.title=operation==='remove'?'기본 마스터 컨셉은 삭제할 수 없어요.':'게시된 상위 그룹을 먼저 확인해 주세요.';
   button.type='button';if(!button.disabled)button.title=action;button.setAttribute('aria-label',action);button.setAttribute('aria-haspopup','dialog');
   button.addEventListener('click',()=>{
    if(button.disabled||closeCurrent||signal.aborted)return;
@@ -157,6 +157,7 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
   return button;
  }
  async function submitRemoval(target){
+  if(conceptDeletionProtected(target?.id))throw Error('CONCEPT_REQUIRED_CATEGORY_REMOVAL_DENIED');
   if(!conceptCanRemove(target)||signal.aborted)throw Error('CONCEPT_CATEGORY_TARGET_NOT_FOUND');
   const intake=rosterRemovals.get(target.id)??createConceptCategoryIntake(submit);
   try{
