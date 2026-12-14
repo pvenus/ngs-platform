@@ -74,7 +74,7 @@ test('published folder DTOs pin raw metadata bytes and never select UI resources
  write('ui-assets/'+free+'/manifest.json',{...manifest,officialRequestId:free});
  write('titles/'+titleId+'/metadata.json',pub);
  for(const [group,ids,path] of [['assets',[id,free],'manifest.json'],['titles',[titleId],'metadata.json']]){
-  const groupRoot=group==='titles'?'titles':'ui/assets';
+  const groupRoot=group==='titles'?'titles':'ui-assets';
   write(groupRoot+'/meta/content.json',{schemaVersion:'ngs.ui-folder-catalog.v1',group,itemIds:ids,
    entries:Object.fromEntries(ids.map(r=>[r,{sha256:digest(files.get(groupRoot+'/'+r+'/'+path))}]))});
  }
