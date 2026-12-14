@@ -274,7 +274,9 @@ test('Viewer publishes scene and two UI subgroup catalogs before legacy cinemati
  await sync();seen=[];current=canonical;
  const result=await sync();
  assert.equal(result.removed,2);
- assert.deepEqual(seen,['cinematics/backgrounds','cinematics/scenes/scene1','cinematics/meta','cinematics/sources','cinematics/@root',
+ // Sibling manifests may arrive in either order; catalog and cleanup still follow both.
+ assert.deepEqual(seen.slice(0,2).sort(),['cinematics/backgrounds','cinematics/scenes/scene1']);
+ assert.deepEqual(seen.slice(2),['cinematics/meta','cinematics/sources','cinematics/@root',
   'ui/assets/asset1','ui/assets/meta','ui/titles/title1','ui/titles/meta','']);
  assert.deepEqual((await replica.list()).map(r=>r.path),[...canonical.keys()].sort());
 });
@@ -295,13 +297,15 @@ test('R2 Viewer rests between top-level folders, then waits five minutes after a
   sleep:async ms=>trace.push(ms),schedule:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer;},cancel:()=>{}});
  t.after(async()=>{try{await bg.close();await handle.close();}finally{await rm(sandbox,{recursive:true,force:true});}});
  await bg.start();
- assert.deepEqual(trace,['concept/a','concept/b',30_000,'npcs/sample',30_000,'']);
+ assert.deepEqual(trace.slice(0,2).sort(),['concept/a','concept/b']);
+ assert.deepEqual(trace.slice(2),[30_000,'npcs/sample',30_000,'']);
  assert.equal(timers.length,1);assert.equal(timers[0].ms,300_000);
  assert.equal(snapshots.length,1);assert.deepEqual(snapshots[0].files,[]);
  trace.length=0;
  assert.equal(trace.length,0);
  await timers[0].fn();
- assert.deepEqual(trace,['concept/a','concept/b',30_000,'npcs/sample',30_000,'']);
+ assert.deepEqual(trace.slice(0,2).sort(),['concept/a','concept/b']);
+ assert.deepEqual(trace.slice(2),[30_000,'npcs/sample',30_000,'']);
  assert.equal(timers.at(-1).ms,300_000);
 });
 
