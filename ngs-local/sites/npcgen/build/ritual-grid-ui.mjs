@@ -401,7 +401,6 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
   go.disabled=!selectedMap||!requiredRoles.every(role=>choices[role])||!Object.values(roles).every(Boolean);
   row.append(go);result.append(row);
   if(requiredRoles.some(role=>!variants(role).length)){
-   const a=el('a','빠진 요소를 퍼즐 제작에서 추가');a.href='/?'+qs(projectId,{catalogArea:'puzzle-production'});result.append(a);
   }
   if(selectedMap){
    const assignment=block(styles.bar), names={gate:'입구 역할',front:'중심 마당 역할',back:'뒷마당 역할'};

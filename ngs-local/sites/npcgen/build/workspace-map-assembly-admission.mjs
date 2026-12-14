@@ -1,5 +1,5 @@
 import {isSpatialPuzzleTarget,spatialPuzzleMatchesMap,spatialPuzzleBindingsMatch} from './spatial-puzzle-contract.mjs';
-import {puzzleProductionMatches,puzzleRecipeTarget,stablePuzzleData} from './puzzle-production-contract.mjs';
+import {puzzleProductionMatches,stablePuzzleData} from './puzzle-production-contract.mjs';
 import {ritualAssemblyTarget,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand} from './background-layer-request-contract.mjs';
 import {mapStartRoot,runtimeMapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart,mapPresentationTarget} from './map-start-contract.mjs';
@@ -75,11 +75,6 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
      prop.media?.detail?.mediaType==='image/png'&&prop.scaleVariants?.some(v=>v.scalePercent===row.imageScalePercent&&v.spirit?.mediaType==='image/png'),
      409,'SPATIAL_PUZZLE_RESOURCE_UNAVAILABLE');
    }));
-   return;
-  }
-  if(p.target.path===puzzleRecipeTarget){
-   const {puzzleRecipes}=await read(mapStartPath,new URLSearchParams({projectId:p.projectId,puzzles:'1'}));
-   need((puzzleRecipes?.revision??0)===p.expected.revision&&(puzzleRecipes?.officialRequestId??null)===p.expected.officialRequestId,409,'FILE_UPDATE_REVISION_CONFLICT');
    return;
   }
   if(p.target.path===mapPresentationTarget){

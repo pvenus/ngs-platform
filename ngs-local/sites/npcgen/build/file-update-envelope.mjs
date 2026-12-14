@@ -1,5 +1,4 @@
 import {isSpatialPuzzleTarget,spatialPuzzleRef,validSpatialPuzzles} from './spatial-puzzle-contract.mjs';
-import {puzzleRecipeTarget,puzzleRecipeRef,validPuzzleRecipes} from './puzzle-production-contract.mjs';
 import {ritualAssemblyTarget,ritualAssemblyRef,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {mapStartRoot,runtimeMapStartRoot,mapStartRef,mapStartTarget,mapStartExpected,validMapStartContent,mapPortalTarget,mapPortalRef,validMapPortalContent,mapPresentationTarget,mapPresentationRef,validMapPresentation} from './map-start-contract.mjs';
 import {backgroundPlacementRoot,backgroundPlacementBundleId,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
@@ -38,9 +37,9 @@ const targets=Object.freeze({
   ref:id=>id===mapPresentationTarget?mapPresentationRef:id===mapPortalTarget?mapPortalRef:mapStartRef,
  },
  [runtimeMapStartRoot]:{
-  id:id=>id===ritualAssemblyTarget||id===puzzleRecipeTarget||isSpatialPuzzleTarget(id),
-  content:(v,id)=>isSpatialPuzzleTarget(id)?validSpatialPuzzles(v,id):id===ritualAssemblyTarget?Boolean(v?.production&&validRitualAssembly(v)):validPuzzleRecipes(v),
-  ref:id=>isSpatialPuzzleTarget(id)?spatialPuzzleRef(id):id===ritualAssemblyTarget?ritualAssemblyRef:puzzleRecipeRef,
+  id:id=>id===ritualAssemblyTarget||isSpatialPuzzleTarget(id),
+  content:(v,id)=>isSpatialPuzzleTarget(id)?validSpatialPuzzles(v,id):Boolean(v?.production&&validRitualAssembly(v)),
+  ref:id=>isSpatialPuzzleTarget(id)?spatialPuzzleRef(id):ritualAssemblyRef,
  },
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,

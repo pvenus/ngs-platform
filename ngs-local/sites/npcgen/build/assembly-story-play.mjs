@@ -285,7 +285,7 @@ export async function mountAssemblyStoryPlay({parent,request,assetUrl=url=>url,p
   for(const r of rows){const o=el('option',r.title);o.value=r.storyId;picker.append(o);}
   picker.disabled=start.disabled=!rows.length;
   if(fixedStory&&rows.length){start.click();return;}
-  status.textContent=rows.length?'게시된 대본의 순서로 재생합니다. 지문과 대사는 다음 버튼, 영상은 종료 시 이어져요.':'스토리 조립에서 먼저 Actor나 연출을 연결하세요.';
+  status.textContent=rows.length?'게시된 대본의 순서로 재생합니다. 지문과 대사는 다음 버튼, 영상은 종료 시 이어져요.':'이 스토리에 재생할 Actor나 연출이 연결되어 있지 않습니다.';
  }catch{if(!signal.aborted){status.textContent='스토리 목록을 불러오지 못했어요.';if(onComplete)onComplete();}}
 }
 

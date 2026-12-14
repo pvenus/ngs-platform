@@ -457,7 +457,7 @@ async function load(){
 const areaGroups=[
  ['dashboard','대시보드',[['content-flow','콘텐츠 흐름',true]]],
  ['making','제작',[
-  ['assembly','조립 플레이',true],['maps','맵 제작',true],['puzzle-production','퍼즐 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
+  ['assembly','조립 플레이',true],['maps','맵 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],
  ]],
  ['documents','문서',[
   ['concept','마스터 컨셉',true],['story','스토리',true],['character-design','캐릭터',true],['prop-documents','프랍',true],['production','퍼즐',true],
@@ -512,7 +512,7 @@ async function loadWorkspace(search){
  const {signal}=run;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
- const hasSharedRoster=['concept','npcs','actors','story','character-design','prop-documents','story-assembly','motion-presets','cinematic','ui','title','background-layers','props','maps','puzzle-production','bgm','effect','tts'].includes(tab);
+ const hasSharedRoster=['concept','npcs','actors','story','character-design','prop-documents','motion-presets','cinematic','ui','title','resources','background-layers','props','maps','bgm','effect','tts'].includes(tab);
  const api=(extra={})=>'/api/project-workspace?'+new URLSearchParams({projectId,tab,...extra});
  const next=extra=>navigation({projectId,catalogArea:tab,...extra});
  const status=document.querySelector('#workspace-status');
@@ -525,7 +525,7 @@ async function loadWorkspace(search){
  detail.className='surface catalog-detail';
  detail.removeAttribute('aria-busy');
  let conceptActions=null,motionSubmit,motionDelete;
- const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','character-design','prop-documents','story-assembly','props','cinematic','ui','title','content-flow'].includes(area)||projectId==='binari');
+ const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','character-design','prop-documents','props','cinematic','ui','title','content-flow'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
@@ -928,9 +928,9 @@ async function loadWorkspace(search){
    if(!signal.aborted)note('');
    return;
   }
-  if(tab==='story'||tab==='story-assembly'){
+  if(tab==='story'){
    const {mountStoryWorkspace}=await import('./story-workspace-ui.mjs');
-   if(!signal.aborted)await mountStoryWorkspace({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,assembly:tab==='story-assembly',storyTab:search.get('storyTab'),storyChapter:search.get('storyChapter'),storyVariant:search.get('storyVariant'),deleteStory:tab==='story'&&session.storyDeleteEnabled&&submit?row=>submitFolderDelete(submit,storyFolderDeletePayload(row)):undefined});
+   if(!signal.aborted)await mountStoryWorkspace({items,detail,tools:listToolbar,projectId,request,submit:session.storyEnabled===true?submit:undefined,signal,item,navigate:next,storyTab:search.get('storyTab'),storyChapter:search.get('storyChapter'),storyVariant:search.get('storyVariant'),deleteStory:session.storyDeleteEnabled&&submit?row=>submitFolderDelete(submit,storyFolderDeletePayload(row)):undefined});
    if(!signal.aborted)note('');
    return;
   }
@@ -945,12 +945,6 @@ async function loadWorkspace(search){
    const {mountAssemblyCatalog}=await import('./assembly-catalog-ui.mjs');
    const deleteItem=session.assemblyDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,assemblyFolderDeletePayload(row)):undefined;
    if(!signal.aborted)await mountAssemblyCatalog({items,detail,tools:listToolbar,request,projectId,item,panel:search.get('assemblyTab'),navigate:next,signal,deleteItem,submit:session.assemblyEnabled?submit:undefined,submitRitual:session.fileUpdateEnabled===true?submit:undefined,updateEnabled:session.fileUpdateEnabled===true,puzzleCoreVersion:session.puzzleCoreVersion,onPlayLoading:showAssemblyPreload});
-   if(!signal.aborted)note('');
-   return;
-  }
-  if(tab==='puzzle-production'){
-   const {mountPuzzleProduction}=await import('./puzzle-production-ui.mjs');
-   if(!signal.aborted)await mountPuzzleProduction({items,tools:listToolbar,detail,projectId,request,signal,item,navigate:next,designId:search.get('design'),submit:session.fileUpdateEnabled===true?submit:undefined});
    if(!signal.aborted)note('');
    return;
   }

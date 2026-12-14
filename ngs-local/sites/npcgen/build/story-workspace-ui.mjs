@@ -4,14 +4,12 @@ import {splitSpec,isBackgroundLayerMainRow} from './background-layer-request-con
 import {readPropDocumentCatalog,readPropDesignCatalog,originalPropId} from './prop-document-ui.mjs';
 import {characterDocumentMarkdown} from './character-design-ui.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
-import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyAssetId,storyNpcId,storyBackgroundId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
-import {actorPath,validActorRecord} from './actor-contract.mjs';
+import {storyTypes,storySchemas,storyPath,storyBeatKinds,emptyStoryBindings,storyNpcId,storyBackgroundId,validStoryRecord,validStoryRequest} from './story-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {appendCatalogDetailAction,createCatalogLinkIcon,createCatalogRegenerateButton,mountCatalogRosterLayout,mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogReferenceRoster,mountCatalogReferencePicker,searchCatalogRoster} from './catalog-roster-edit.mjs';
 import {cinematicSourceGenerateType,cinematicSourceGenerateSchema,validCinematicSourceGenerate,validCinematicImagePin,cinematicReferenceImageLimit} from './cinematic-sequence-contract.mjs';
-import {readAudioCatalogRows} from './local-audio-workspace.mjs';
 
 export function storyUpdatePayload(row,script,bindings){
  return {schemaVersion:storySchemas[1],projectId:row.projectId,storyId:row.storyId,
@@ -23,7 +21,7 @@ export function storyCharacterRefsPayload(row,characterReferences){
   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,characterReferences};
 }
 
-export async function mountStoryWorkspace({items,detail,tools,projectId,request,submit,navigate,item,signal,assembly=false,storyTab,storyChapter,storyVariant,deleteStory,contained=false}){
+export async function mountStoryWorkspace({items,detail,tools,projectId,request,submit,navigate,item,signal,storyTab,storyChapter,storyVariant,deleteStory,contained=false}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const btn=(text,type='button')=>{const b=el('button',text,'prop-control');b.type=type;return b;};
@@ -63,19 +61,19 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  },{signal:life});}
  const npcNames=new Map();
  const add=btn('+');
- const layout=mountCatalogRosterLayout({items,tools,signal,create:submit&&!assembly?()=>add:undefined,
-  createLabel:'스토리 생성 요청',searchLabel:'스토리 검색',searchId:'story-search',searchKey:'ngs:story-search:'+projectId+':'+assembly,
+ const layout=mountCatalogRosterLayout({items,tools,signal,create:submit?()=>add:undefined,
+  createLabel:'스토리 생성 요청',searchLabel:'스토리 검색',searchId:'story-search',searchKey:'ngs:story-search:'+projectId+':false',
   onChange:draw,refresh:load,deleteItem:deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,canDelete:({expected})=>Boolean(expected),confirmDelete:true,deleteMessage:'선택한 스토리 원문을 공용 삭제 요청으로 처리합니다. 다른 문서와 연결돼 있으면 삭제가 중단됩니다.'});
  function draw(){
-  const standalone=assembly?[]:variants.filter(r=>r.design.kind==='dialogue'&&!rows.some(x=>x.storyId===r.design.story.id));
-  const orphanDirections=assembly?[]:directions.filter(r=>!rows.some(x=>x.storyId===r.storyOwnerId));
+  const standalone=variants.filter(r=>r.design.kind==='dialogue'&&!rows.some(x=>x.storyId===r.design.story.id));
+  const orphanDirections=directions.filter(r=>!rows.some(x=>x.storyId===r.storyOwnerId));
   const standaloneDirections=orphanDirections.map(r=>({...r,independentDirection:true,storyId:r.officialRequestId}));
-  const sliced=layout.page(searchCatalogRoster([...(assembly?rows.filter(x=>x.script):rows),...standalone,...standaloneDirections].map(r=>({...r,id:r.storyId})),layout.query,['title']),current);
+  const sliced=layout.page(searchCatalogRoster([...rows,...standalone,...standaloneDirections].map(r=>({...r,id:r.storyId})),layout.query,['title']),current);
   layout.replace(sliced.length?sliced.map(r=>{
    const row=layout.row({id:r.id,expected:r.independentDirection?undefined:pin(r),title:r.title,subtitle:r.independentDirection?'독립 연출 이미지':(r.design?.kind==='dialogue'?'독립 대사 · ':'')+'리비전 '+r.revision,href:navigate({item:r.id}),current:r.id===current});
    row.link.addEventListener('click',event=>{
     if(event.button||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
-    event.preventDefault();if(assembly){current=r.id;globalThis.history?.replaceState(null,'',navigate({item:r.id}));show();}else pick(r.id);
+    event.preventDefault();pick(r.id);
    },{signal});
    return row.entry;
   }):[el('li',readError?'스토리 목록을 읽지 못했습니다.':'게시된 스토리가 없습니다.','meta')]);
@@ -83,58 +81,20 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  function show(){
   viewLife?.abort();viewLife=new AbortController();
   const life=AbortSignal.any([signal,viewLife.signal]);
-  const row=rows.find(r=>r.storyId===current&&(!assembly||r.script));
+  const row=rows.find(r=>r.storyId===current);
   draw();
-  const standalone=!row&&!assembly&&variants.find(r=>r.storyId===current&&r.design.kind==='dialogue');
+  const standalone=!row&&variants.find(r=>r.storyId===current&&r.design.kind==='dialogue');
   if(standalone){
    content.replaceChildren(el('h3',standalone.title),el('p','독립 대사 · 리비전 '+standalone.revision,'meta'));
    renderCopy(content,standalone,{showDialogue:true});return;
   }
-  const standaloneDirection=!row&&!assembly&&directions.find(r=>r.officialRequestId===current);
+  const standaloneDirection=!row&&directions.find(r=>r.officialRequestId===current);
   if(standaloneDirection){
    const img=el('img');img.alt=standaloneDirection.title;img.src=q(storyPath,{view:'directions',direction:current});img.style.maxWidth='100%';
    content.replaceChildren(el('h3',standaloneDirection.title),el('p','독립 연출 이미지','meta'),img);return;
   }
-  if(!row){content.replaceChildren(el('h3',assembly?'스토리 조립':'스토리'),el('p',assembly?'스토리에서 게시된 대본을 선택해 연결하세요.':'새 스토리를 요청하면 주요 사건과 인물의 선택을 메인 스토리 원문 1개로 작성합니다.','meta'));return;}
-  if(!assembly){designView(row,life);return;}
-  const heading=el('h3',row.title),revision=el('p','리비전 '+row.revision,'meta');
-  const action=btn(assembly?'연결 수정':'대본 메타 수정');action.hidden=!submit;
-  action.addEventListener('click',()=>assembly?void bind(row):edit(row),{signal});
-  const ai=btn('대본 수정 요청');ai.hidden=assembly||!submit;
-  ai.addEventListener('click',()=>revise(row),{signal});
-  const roleMap=new Map(row.script.roles.map(r=>[r.id,r.label]));
-  const roles=el('ul');
-  for(const r of row.script.roles){
-   const npc=row.cast?.find(v=>v.id===r.id)?.npcId;
-   roles.append(el('li',r.label+' · '+r.description+(assembly?' ('+(row.bindings.actors.some(v=>v.roleId===r.id)?'Actor 연결됨':'미연결')+')':npc?' · NPC 기획 연결: '+(npcNames.get(npc)??npc):'')));
-  }
-  const synopsis=el('section'),outline=el('ol',undefined,'story-beats');
-  synopsis.append(el('h4','시놉시스 · 상황과 연출'),el('p','플레이 중에는 표시하지 않는 장면 설명입니다.','meta'),outline);
-  const beats=el('ol',undefined,'story-beats');
-  let act;
-  for(const beat of row.script.beats){
-   if(beat.kind!=='dialogue'){
-    const head=beat.direction.split('\n',1)[0];
-    if(beat.kind==='direction'&&/^제?\s*\d+막(?:[. :·]|$)/u.test(head)){
-     act=el('ol',undefined,'story-beats');
-     const card=el('li',undefined,'story-beat');
-     card.append(el('h5',head),el('p',beat.direction.slice(head.length).trim(),'story-copy meta'),act);outline.append(card);
-    }else{
-     const note=el('li',undefined,'story-beat');
-     note.append(el('strong',beat.kind==='cinematic'?'시네마틱 연출':'상황'),el('p',beat.direction,'story-copy'));
-     if(assembly&&beat.kind==='cinematic')note.append(el('p',row.bindings.cinematics.some(v=>v.beatId===beat.id)?'리소스 연결됨':'리소스 미연결','meta'));
-     (act??outline).append(note);
-    }
-    continue;
-   }
-   const card=el('li',undefined,'story-beat');
-   card.append(el('strong',storyBeatKinds[beat.kind]+(beat.roleId?' · '+roleMap.get(beat.roleId):'')));
-   const performance=el('details');performance.append(el('summary','연기 메모'),el('p',beat.direction,'story-copy meta'));
-   card.append(el('p',beat.text,'story-copy'),performance);
-   if(assembly)card.append(el('p',row.bindings.tts.some(v=>v.beatId===beat.id)?'음성 연결됨':'음성 미연결','meta'));
-   beats.append(card);
-  }
-  content.replaceChildren(heading,revision,action,ai,el('h4','등장 역할'),roles,synopsis,el('h4','대사'),beats,el('h4','생성 요청'),el('p',row.intent,'story-copy meta'));
+  if(!row){content.replaceChildren(el('h3','스토리'),el('p','새 스토리를 요청하면 주요 사건과 인물의 선택을 메인 스토리 원문 1개로 작성합니다.','meta'));return;}
+  designView(row,life);
  }
  async function load(){
   try{
@@ -142,7 +102,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    if(!Array.isArray(value?.stories)||value.stories.some(r=>!validStoryRecord(r)))throw Error('STORY_LIST_INVALID');
    if(value.variants!==undefined&&(!Array.isArray(value.variants)||value.variants.some(r=>!validStoryRecord(r)||!r.design)))throw Error('STORY_VARIANTS_INVALID');
    rows=value.stories;variants=value.variants??[];readError=false;
-   if(!assembly){
+   {
     try{
      const docs=await request(q(storyPath,{view:'characters'}));
      characterDocs=[...(docs?.characters??[]),...(docs?.plans??[])].filter(x=>x.character&&validStoryRecord(x));
@@ -150,7 +110,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }
   }catch{readError=true;}
   if(signal.aborted)return;
-  if(!assembly){
+  {
    try{
     const data=await request(q(storyPath,{view:'directions'}));
     if(!Array.isArray(data?.directions))throw Error('DIRECTION_LIST_INVALID');
@@ -158,9 +118,9 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }catch{directions=[];}
   }
   if(signal.aborted)return;
-  if(!rows.some(r=>r.storyId===current&&(!assembly||r.script))&&
-     (assembly||!variants.some(r=>r.storyId===current&&r.design.kind==='dialogue')&&!directions.some(r=>r.officialRequestId===current)))
-   current=rows.find(r=>!assembly||r.script)?.storyId??(!assembly?(variants.find(r=>r.design.kind==='dialogue')?.storyId??directions[0]?.officialRequestId):null)??null;
+  if(!rows.some(r=>r.storyId===current)&&
+     (!variants.some(r=>r.storyId===current&&r.design.kind==='dialogue')&&!directions.some(r=>r.officialRequestId===current)))
+   current=rows[0]?.storyId??(variants.find(r=>r.design.kind==='dialogue')?.storyId??directions[0]?.officialRequestId)??null;
   show();
  }
  function dialog(title,requestType){
@@ -849,63 +809,6 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }),addBeat);
   }
   paint();
- }
- async function bind(row){
-  const d=dialog('스토리 연결 수정',storyTypes[1]);if(!d)return;
-  d.status.textContent='연결할 리소스를 읽고 있습니다.';d.send.disabled=true;
-  const p=await Promise.allSettled([request(q(actorPath)),request(q('/api/cinematic-workspace',{grouped:'2'})),readAudioCatalogRows({kind:'tts',request,signal})]);
-  if(signal.aborted||!d.body.isConnected)return;
-  const [a,c,t]=p.map(x=>x.status==='fulfilled'?x.value:null);
-  const actors=(Array.isArray(a?.actors)?a.actors:[]).filter(validActorRecord).map(r=>[r.actorId,r.settings.name]);
-  const cinemas=new Map();
-  for(const scene of Array.isArray(c?.scenes)?c.scenes:[]){
-   for(const id of [...(scene.sequences??[]),...(scene.clips??[])]){
-    if(storyAssetId(id))cinemas.set(id,scene.animationTitles?.[id]??((scene.title||'영상')+' · '+id.slice(-8)));
-   }
-  }
-  const tts=(Array.isArray(t)?t:[]).filter(v=>v.ttsKind==='dialogue'&&v.story?.id===row.storyId&&storyAssetId(v.id));
-  const speechPins=new Map(await Promise.all(row.script.beats.filter(b=>b.kind==='dialogue').map(async b=>[b.id,await sha256Hex(new TextEncoder().encode(b.text))])));
-  if(signal.aborted||!d.body.isConnected)return;
-  d.status.textContent=p.some(x=>x.status==='rejected')?'일부 목록을 읽지 못했습니다. 기존 연결을 확인하고 저장해 주세요.':'';
-  const changes=emptyStoryBindings();
-  const control=(section,label,options,chosen,write)=>{
-   const list=[['','연결 안 함'],...options];
-   if(chosen&&!list.some(([id])=>id===chosen))list.push([chosen,'기존 연결 (현재 목록에 없음)']);
-   const n=select(list,chosen);section.append(field(label,n));write(n.value);n.addEventListener('change',()=>write(n.value));
-  };
-  const replace=(key,field,id,value)=>{changes[key]=changes[key].filter(r=>r[field]!==id);if(value)changes[key].push({[field]:id,...value});};
-  const headings=label=>{const n=el('section',undefined,'story-beat');n.append(el('h4',label));d.body.append(n);return n;};
-  const roleSection=headings('등장 역할 → Actor'),cinemaSection=headings('시네마틱 연출 → 영상'),ttsSection=headings('대사 → TTS');
-  const selectedTts=new Map(row.bindings.tts.map(v=>[v.beatId,v.voiceId+'#'+v.sha256]));
-  let initial=true;
-  function paintTts(){
-   ttsSection.replaceChildren(el('h4','대사 → TTS'),
-    el('p','현재 Actor·대사·감정 지시가 모두 일치하는 음원만 표시합니다. Actor를 바꾸면 해당 대사의 기존 연결은 이번 저장에서 해제되며 음원 파일은 남습니다.','meta'));
-   for(const beat of row.script.beats.filter(b=>b.kind==='dialogue')){
-    const actorId=changes.actors.find(r=>r.roleId===beat.roleId)?.actorId;
-    const previousActorId=row.bindings.actors.find(r=>r.roleId===beat.roleId)?.actorId;
-    const role=row.script.roles.find(r=>r.id===beat.roleId);
-    const matches=tts.filter(v=>actorId&&v.actorId===actorId&&v.lineId===beat.id&&
-      v.lineTextSha256===speechPins.get(beat.id)&&v.direction===beat.direction)
-     .map(v=>[v.id+'#'+v.sha256,v.title]);
-    const chosen=selectedTts.get(beat.id)??'';
-    const canPreserve=actorId&&actorId===previousActorId&&!tts.some(v=>v.id+'#'+v.sha256===chosen);
-    const pick=matches.some(([id])=>id===chosen)||canPreserve?chosen:'';
-    control(ttsSection,(role?.label??'')+': '+beat.text,matches,pick,v=>{
-     selectedTts.set(beat.id,v);
-     const [voiceId,sha256]=v.split('#');replace('tts','beatId',beat.id,v?{voiceId,sha256}:null);
-    });
-   }
-  }
-  for(const role of row.script.roles)control(roleSection,role.label,actors,row.bindings.actors.find(r=>r.roleId===role.id)?.actorId??'',v=>{
-   replace('actors','roleId',role.id,v?{actorId:v}:null);
-   if(!initial)paintTts();
-  });
-  for(const beat of row.script.beats.filter(b=>b.kind==='cinematic')){
-   control(cinemaSection,beat.direction,[...cinemas],row.bindings.cinematics.find(r=>r.beatId===beat.id)?.cinematicId??'',v=>replace('cinematics','beatId',beat.id,v?{cinematicId:v}:null));
-  }
-  initial=false;paintTts();
-  d.submitWith(()=>storyUpdatePayload(row,row.script,changes));d.send.disabled=false;
  }
  await load();
 }
