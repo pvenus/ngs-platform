@@ -1,3 +1,4 @@
+import {refreshStoryFolders,expectedStoryRows} from './story-sync.mjs';
 /** Reverse the existing NGS MCP transfer roles: Space reads; P2 receives. */
 import {randomUUID} from 'node:crypto';
 import {Buffer} from 'node:buffer';
@@ -22,7 +23,7 @@ const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
 
-function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical}={}){
+function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,expectedStory}={}){
  const rows=new Map();
  const chunkSlot=shareFileTransferSlot(sourceParallelism);
  let manifest,comparisonCount=0;
@@ -33,6 +34,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
    require(args.folder===folder);
    const r=await remote(manifestPath(folder,canonical));checkResponse(r);
    const source=validateMirrorManifest(decode(r));
+   if(expectedStory!==undefined)expectedStoryRows(folder,source.files,expectedStory);
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
    if(folder!==undefined){
     if(source.resources.length!==resources.length||!resources.every(r=>source.resources.includes(r))){
@@ -72,6 +74,17 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
   });
  }});
  return {pds,rows,get manifest(){return manifest;}};
+}
+
+/** Cheap story-only pass; caller serializes it against regular synchronization. */
+export async function pullStoriesOnly({replica,remote,signal,getSnapshot,onStoryFolder}){
+ const baseline=getSnapshot?.();
+ if(!baseline?.resources.includes('cinematics')||!baseline.storySync?.token)return null;
+ const result=await refreshStoryFolders({baseline,remote,signal,checkpoint:()=>replica.checkpoint(),
+  pull:(folder,{expected,signal})=>pullObjectSlice({replica,remote,signal,folder,resources:baseline.resources,canonical:true,expectedStory:expected}),
+  onFolder:onStoryFolder});
+ if(result&&(result.storySync.token?.cursor!==baseline.storySync.token.cursor||result.written||result.removed||result.failed))await onStoryFolder?.(result,signal);
+ return result;
 }
 
 export async function pullSpaceToObject(options){
@@ -130,6 +143,7 @@ export async function pullSpaceToObject(options){
  categories.delete('projectMeta');
  const folders=[...[...categories.values()].flat(),...headers,''];
  const files=[],canonicalHeaders=new Map();
+ let storySync,storyFailures=0;
  let changed=0,removed=0,previousCategory,completedFolders=0;
  for(const folder of folders){
   const category=categoryFor(folder);
@@ -140,6 +154,19 @@ export async function pullSpaceToObject(options){
    report('category-wait');await betweenCategories();
   }
   previousCategory=category;
+  if(folder==='stories'&&options.getSnapshot){
+   const result=await refreshStoryFolders({
+    baseline:options.getSnapshot(),remote,signal,checkpoint:()=>replica.checkpoint(),
+    pull:(child,{expected,signal})=>pullObjectSlice({...options,signal,folder:child,resources,canonicalHeaders,canonical,expectedStory:expected,
+     onTransferProgress:detail=>onProgress({...info,folder:child,phase:'transferring',...detail})}),
+    onFolder:options.onStoryFolder,
+   });
+   if(result){
+    files.push(...result.files);storySync=result.storySync;storyFailures=result.failed;
+    changed+=result.written;removed+=result.removed;completedFolders++;
+    continue;
+   }
+  }
   let retries=0,retryError;
   for(;;){
    boundary();
@@ -167,11 +194,11 @@ export async function pullSpaceToObject(options){
   }
  }
  onProgress({phase:'finalizing',completedFolders,totalFolders:folders.length});
- return {ok:true,written:changed,failed:0,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
-  snapshot:{projectId:scope,resources,files,version:await replica.checkpoint()}};
+ return {ok:!storyFailures,written:changed,failed:storyFailures,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
+  snapshot:{projectId:scope,resources,files,version:await replica.checkpoint(),...(storySync?{storySync}:{})}};
 }
-async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,onTransferProgress=()=>{}}){
- const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical});
+async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,expectedStory,onTransferProgress=()=>{}}){
+ const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,expectedStory});
  const fileSlot=shareFileTransferSlot(parallelism);
  let failed=0,removed=0,totalFiles=0,completedFiles=0,lastFileError;
  const reportFiles=()=>onTransferProgress({totalFiles,completedFiles,failedFiles:failed});
@@ -270,7 +297,7 @@ export async function pullSpaceToP2({mirror,remote,signal,parallelism=viewerDown
 }
 
 const queueError=()=>Object.assign(Error('VIEWER_SYNC_SESSION_INVALID'),{status:409});
-export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},categoryGapMs=30_000}={}){
+export function createViewerSyncQueue(mirror,{replica,getSnapshot,onStoryFolder,onFinish=()=>{},onAccessLost=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},categoryGapMs=30_000}={}){
  let pass,paused=false,gap;
  const isRunning=()=>pass?.state==='running';
  const pauseQueue=({atFolderBoundary=false}={})=>{
@@ -321,7 +348,7 @@ export function createViewerSyncQueue(mirror,{replica,onFinish=()=>{},onAccessLo
    finally{gap=null;}
   };
   const job=replica?pullSpaceToObject({replica,remote,signal,folderMode:true,requireFolderMode:true,
-   parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onAuthorizedIndex,onProgress:progress=>{run.progress=progress;}}):
+   getSnapshot,onStoryFolder,parallelism:8,sourceParallelism:2,shouldPause:()=>paused,betweenCategories,onManifest,onAuthorizedIndex,onProgress:progress=>{run.progress=progress;}}):
    pullSpaceToP2({mirror,remote,signal,parallelism:20,sourceParallelism:2});
   run.settled=job.then(value=>{
    onFinish(value);const {snapshot,...result}=value;

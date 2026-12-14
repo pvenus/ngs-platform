@@ -1,3 +1,4 @@
+import {readStorySync} from './story-sync.mjs';
 /** Viewer owns an independent instance of the same R2/D1 replica as Local NGS. */
 import {constants,mkdirSync,lstatSync,realpathSync,rmdirSync,readFileSync,unlinkSync,writeFileSync,openSync,closeSync,fstatSync,fsyncSync,renameSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -42,7 +43,8 @@ function savedSnapshots(storage,replica){
  const normalize=raw=>{
   const {version,projectId,resources,files}=raw??{};
   if(!Number.isSafeInteger(version)||version<1||!resources?.includes('project'))throw invalid();
-  return {version,...validateMirrorManifest({projectId,resources,files})};
+  const storySync=readStorySync(raw.storySync);
+  return {version,...validateMirrorManifest({projectId,resources,files}),...(storySync?{storySync}:{})};
  };
  const clear=()=>{try{unlinkSync(path);}catch(e){if(e?.code!=='ENOENT')throw e;}};
  const projectHeader=/^(?:(?:projectMeta|info)\/)?project\.json$/u;
@@ -80,7 +82,8 @@ function savedSnapshots(storage,replica){
     }finally{closeSync(fd);}
     if(value?.schema!==snapshotSchema||value.origin!==origin||!value.snapshot)return null;
     const snapshot=normalize(value.snapshot);
-    if(snapshot.version>await replica.checkpoint())return null;
+    const through=await replica.checkpoint();
+    if(snapshot.version>through||Object.values(snapshot.storySync?.folders??{}).some(folder=>folder.version>through))return null;
     return await hasProject(snapshot)?snapshot:null;
    }catch{return null;}
   },

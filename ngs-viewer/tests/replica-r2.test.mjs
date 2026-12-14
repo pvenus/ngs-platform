@@ -430,3 +430,46 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
  assert.equal((await local('/api/project-folders')).status,503);
  assert.ok(await storage.replica.head('projectMeta/project.json'));
 });
+
+test('Story folder delta does no root comparison and persists independent pins',{skip:!installed},async t=>{
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-story-delta-'));
+ const handle=await openViewerReplica(join(sandbox,'replica'),{create:true});
+ t.after(async()=>{try{await handle.close();}finally{await rm(sandbox,{recursive:true,force:true});}});
+ const {storyManifestDigest}=await import('../../ngs-local/sites/npcgen/build/story-sync-index.mjs');
+ const {pullStoriesOnly}=await import('../lib/sync.mjs');
+ const {replica,snapshots}=handle;
+ const origin='https://binari.example.test',resources=['project','cinematics'];
+ const A='stories/request.official.'+'a'.repeat(64)+'/overview',B='stories/request.official.'+'b'.repeat(64)+'/overview';
+ const inventory=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')]]);
+ for(const folder of [A,B])for(const [name,body] of [['metadata.json','{}'],['story.md','# original']])
+  inventory.set(folder+'/'+name,Buffer.from(body));
+ const rows=folder=>[...inventory].filter(([p])=>p.startsWith(folder+'/')).map(([path,bytes])=>({path,sha256:digest(bytes),size:bytes.length}));
+ const groups=folders=>folders.map(path=>({path,sha256:storyManifestDigest(digest,rows(path))}));
+ let current='1',changed=[A,B],snapshot,requests=[];
+ const remote=async path=>{
+  requests.push(path);
+  const q=new URL(path,origin).searchParams,json=body=>({status:200,bytes:Buffer.from(JSON.stringify(body))});
+  if(q.get('layout')==='folder-list')return json({projectId:'binari',resources,folders:['stories','projectMeta']});
+  if(q.get('layout')==='story-index')return json({cursor:current,sha256:digest(current),reset:!q.has('since'),
+   folders:groups(q.get('since')===current?[]:q.has('since')?changed:[A,B])});
+  if(q.get('layout')==='folder')return json({projectId:'binari',resources,files:rows(q.get('folder'))});
+  const p=q.get('path'),bytes=inventory.get(p),offset=Number(q.get('offset'));
+  return {status:200,bytes:bytes.subarray(offset),fileSize:String(bytes.length),fileSha256:digest(bytes),fileOffset:String(offset)};
+ };
+ const getSnapshot=()=>snapshot;
+ const apply=async result=>{snapshot={...snapshot,files:[...snapshot.files.filter(r=>!r.path.startsWith('stories/')),...result.files],storySync:result.storySync};};
+ const first=await pullSpaceToObject({folderMode:true,replica,remote,getSnapshot,onStoryFolder:()=>{}});
+ snapshot=first.snapshot;assert.equal(snapshot.storySync.token.cursor,'1');
+ snapshots.save(origin,snapshot);
+ snapshot=await snapshots.read(origin);assert.equal(snapshot.storySync.token.cursor,'1');
+ requests=[];
+ await pullStoriesOnly({replica,remote,getSnapshot,onStoryFolder:apply});
+ assert.equal(requests.length,1);assert.match(requests[0],/layout=story-index/);
+ inventory.set(B+'/story.md',Buffer.from('# edited'));current='2';changed=[B];requests=[];
+ await pullStoriesOnly({replica,remote,getSnapshot,onStoryFolder:apply});
+ assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
+ const transfers=requests.filter(path=>path.startsWith('/api/viewer/file?')).map(path=>new URL(path,origin).searchParams.get('path'));
+ assert.deepEqual(transfers,[B+'/story.md']);
+ assert.ok(snapshot.storySync.folders[B].version>snapshot.storySync.folders[A].version);
+ assert.equal(snapshot.storySync.token.cursor,'2');
+});

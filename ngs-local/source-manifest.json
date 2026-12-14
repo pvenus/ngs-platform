@@ -10,7 +10,7 @@
     "docs/background-design.md": "eb5bdd5a09452b45e6dd51d7a1d0ac9b4935c354d80a1c2ba5d8a649bb393c63",
     "docs/catalog-roster-edit.md": "ef493b54552be354ce9079c3bf0f3ab62aaa5acc43310b4b5b56288717af3dc8",
     "docs/cinematic-workspace.md": "a7d3160f4e1df104580d07c6f95f650e052dd0364994f050f3f87c1a69b5b775",
-    "docs/folder-sync.md": "9c42b27b236af18da82d0195302a5ae96a55b638f9cef08ebcb59cd38e597516",
+    "docs/folder-sync.md": "e706b266dd4505aad6cdc13c00f87a94a4345d479e18c41467f55fa93068864d",
     "docs/instance-mcp-flow.md": "c1b6e4e6755151a29793f2c3e0c2e82cc5aac996320af9ab567b4e0a8745eb6e",
     "docs/local-puzzle-design.md": "80fbb06602f503f32a4187613fa59e3079e1e4b9b1c3a23f00857b136168e262",
     "docs/local-request-queue.md": "25473a038683d49d4185c52555644408735b48a1c17d12ac0653ee80fc6d8c86",
@@ -97,7 +97,7 @@
     "sites/npcgen/build/local-concept-category-contract.mjs": "aa00aa854f65063065174404c233994ab2a51f595f2e9dee1dcaf157ce9a3c9f",
     "sites/npcgen/build/local-concept-category-ui.mjs": "25a5dd122c54265aadcdb1d5b6457d47c03d5c9094a65d6a2a9f9496fc3e66da",
     "sites/npcgen/build/local-miniflare-app.mjs": "39691649498c49fb0eccf6186a4ccf9733bfab50f8907dbe900b806d770641d9",
-    "sites/npcgen/build/local-miniflare-runtime.mjs": "b4e2e8a3a2a2edd1d459f024a50ff090519fa1758abf9d86a9c149f272245c75",
+    "sites/npcgen/build/local-miniflare-runtime.mjs": "25e2a40442573eb690c2129286cffe1fc3607ec0d5095c2c69dd8232bf57cf51",
     "sites/npcgen/build/local-miniflare-worker.mjs": "7eb63a56eeae277f2709706059012a9ca2bf2907f880179dd48d5c6f9c934aae",
     "sites/npcgen/build/local-npc-one-stop-ui.mjs": "876e09ad199bcc39fd9f7de3c110dd8e05e9931a43279df686cbb95c1062803f",
     "sites/npcgen/build/local-npc-workspace-ui.mjs": "9ab1bb240d6cd0ac07cc9772fb3331b1e243d7cead9df7779079e9bb0529f9e5",
@@ -151,7 +151,7 @@
     "sites/npcgen/build/npc-workflow-retirement.mjs": "c7bf88c072d278467fcc6f675041e0f082d0653f23f6021122268052a4235d67",
     "sites/npcgen/build/npc-workspace.mjs": "dabacf10e04f51a24f8c46af9da88cbbbd3c2e84d63e40b1b648015965a0e656",
     "sites/npcgen/build/object-replica-view.mjs": "4255443ea24a66fd33a0408a3d547f56dc7d1ef62ef71a055fbad0d8b57e7980",
-    "sites/npcgen/build/object-replica.mjs": "e16721ae0419c381bb22803890acc2f8613438f0a554acb2b0fd45e84d9500ad",
+    "sites/npcgen/build/object-replica.mjs": "f45f0d7dcd8b576ed73679b1fb479c315add6c8b66de1a965f66b97c7c11bf2a",
     "sites/npcgen/build/object-workspace-read-storage.mjs": "fc288052f7595754c2b26f0ca476d53102a0e15d15c0a25e5778531cb69913ef",
     "sites/npcgen/build/pds-mcp-file-sync.mjs": "1bbaf6ed64de7dc324f59d516855dfcde75a71ce2c2b721fd760389b7066c20f",
     "sites/npcgen/build/portrait-eight-contract.mjs": "886699c47328bb75b480eeb9de879814b0bdb0d2ef91fbb596ef0eda0d459b78",
@@ -175,7 +175,7 @@
     "sites/npcgen/build/replica-sqlite.mjs": "0005ce8249399c4e3da8d728620733f91fae35aa37fc7b7ecdf28cba191870c7",
     "sites/npcgen/build/replica-sync-progress.d.mts": "6980a118166b45fe2a3ff4cf4b1a11da09e3951c4fe8a7b0958a3d632f84ec3a",
     "sites/npcgen/build/replica-sync-progress.mjs": "1aa313975a4815f16ba4256cb3845656cfdcc2306f643d209dfde1c946f85e54",
-    "sites/npcgen/build/replica-whole-file-wire.mjs": "930d0b40f266e7ed5c7b7bced3bdd4b144e23bb05b8437e5afe69771a33c492f",
+    "sites/npcgen/build/replica-whole-file-wire.mjs": "90690e937fae00dfdf5e9e7d718f6e4f114eff8c0698ee7b321640781ab5ad97",
     "sites/npcgen/build/ritual-assembly-contract.mjs": "a6eba4b779d784c8ea7621ae48aa712f58bfdf35c49eb95970f5f65c5e2447a8",
     "sites/npcgen/build/ritual-bell-views.mjs": "2e657e7a0010cd075e91fd910f6ea679591c10b2746233f11490c8490fb56739",
     "sites/npcgen/build/ritual-element-play.mjs": "17b3de03e8cd212071b2a22c87876d5d7b96aae4a0fb3676692b7b1fb83450f2",
@@ -329,6 +329,8 @@
     "sites/npcgen/tests/ui-folder-catalog.mjs": "7ade44b3a91641f72a7a6636a4d2b78cb7040534ecc2c41ff938b3813d364732",
     "sites/npcgen/tests/ui-workspace.mjs": "7d740ccbcdcce66d1e6959b8d8f59799658711b688eb771e60e4700684642f96",
     "sites/npcgen/tests/well-assembly.mjs": "dc960a198887e6fe04e8878df798cb9360c93188460e6323453f78630172613f",
-    "sites/npcgen/tests/workspace-storage-boundary.mjs": "670e32380fdc50d2d93ed6e369b94fb0f3fb2aff0c0dfc2236196c13af4f012c"
+    "sites/npcgen/tests/workspace-storage-boundary.mjs": "670e32380fdc50d2d93ed6e369b94fb0f3fb2aff0c0dfc2236196c13af4f012c",
+    "docs/story-sync-index.md": "f5cb1eecb572bcffc2a7bba31a300b42668df1769d74a10083ee782fb4aab3ca",
+    "sites/npcgen/build/story-sync-index.mjs": "2af8d204a3a2cc0a8efffdba984dcd02db5eb579673d4c9614dc17a48b2a5beb"
   }
 }

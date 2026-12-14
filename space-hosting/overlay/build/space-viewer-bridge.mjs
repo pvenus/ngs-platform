@@ -7,7 +7,7 @@ const prefix='ngs-viewer.';
 const noQuery=new Set(['/__npcgen_session','/api/project-folders','/api/space/audio-concepts']);
 const keysByPath=new Map([
  ['/api/viewer/file',new Set(['path','sha256','offset','projectMeta'])],
- ['/api/viewer/manifest',new Set(['layout','folder','projectMeta','actorScopes','catalogScopes','motionPresetScopes'])],
+ ['/api/viewer/manifest',new Set(['layout','folder','projectMeta','actorScopes','catalogScopes','motionPresetScopes','since','digest'])],
  ['/api/requests',new Set(['queueId'])],
  ['/api/space/project-catalog',new Set(['requestId'])],
  ['/api/ngs-sync-progress',new Set(['projectId'])],
@@ -26,10 +26,11 @@ function validManifestQuery(q){
  if(!q.size)return true; // old browser clients
  const canonical=q.get('projectMeta')==='1',extra=canonical?1:0;
  const layout=q.get('layout');
+ if(layout==='story-index')return q.size===1||q.size===3&&/^(?:0|[1-9][0-9]{0,15})$/u.test(q.get('since')??'')&&/^[a-f0-9]{64}$/u.test(q.get('digest')??'');
  if(layout==='folder-list')return q.size===3+extra&&q.get('catalogScopes')==='3'&&q.get('actorScopes')==='1'||q.size===1+extra||q.size===2+extra&&
   (['1','2','3'].includes(q.get('catalogScopes'))||q.get('motionPresetScopes')==='1');
  const path=q.get('folder');
- return layout==='folder'&&q.size===2+extra&&path!==null&&(path===''||folder.test(path))&&(path!=='projectMeta'||canonical);
+ return layout==='folder'&&q.size===2+extra&&path!==null&&(path===''||folder.test(path)||/^stories\/(?:request\.official\.[a-f0-9]{64}\/(?:overview|(?:chapters|dialogues|directions)\/request\.official\.[a-f0-9]{64})|directions\/request\.official\.[a-f0-9]{64})$/u.test(path))&&(path!=='projectMeta'||canonical);
 }
 
 export function checkedRelay(message,origin,viewerPort=defaultViewerPort){

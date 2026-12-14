@@ -5,7 +5,7 @@ import {lstatSync,readFileSync,realpathSync} from 'node:fs';
 import {isAbsolute,join,resolve} from 'node:path';
 import {objectReplicaSyncTools} from './object-replica.mjs';
 const url='http://127.0.0.1';
-const modules=['local-miniflare-worker','object-replica','audio-result-index','replica-whole-file-wire'];
+const modules=['local-miniflare-worker','object-replica','audio-result-index','replica-whole-file-wire','story-sync-index'];
 const volume='/Volumes/무제';
 const bootSql=['0014_space_file_replica_versions.sql','0015_replica_sync_progress.sql','0016_audio_result_index.sql'];
 const newTables=['ngs_audio_result_index_v1','ngs_audio_result_index_progress_v1'];
