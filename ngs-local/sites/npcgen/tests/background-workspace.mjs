@@ -11,7 +11,7 @@ import {backgroundPath,backgroundVisionType,backgroundVisionSchema,backgroundRes
 test('Local workspace retires standalone requests but preserves reads and the paired workflow',async t=>{
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-'));t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects');mkdirSync(root,{mode:0o700});
- const project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
+ const project=join(root,'binari'),folder=join(project,'cinematics','background-archive');
  mkdirSync(project,{mode:0o700});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
  const jobs=[];let deleteReady=false,pixelReady=false;const server=createLocalProjectPageServer({root,readBackgroundVisionReady:async()=>pixelReady,readBackgroundDeleteReady:async()=>deleteReady,
   requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
@@ -28,8 +28,7 @@ test('Local workspace retires standalone requests but preserves reads and the pa
   body:JSON.stringify({requestType:type,idempotencyKey:'fixture-background',payload:p})});
  const payload={schemaVersion:'ngs.background-source-generate.v1',projectId:'binari',title:'테스트 원본',timeOfDay:'해질녘',season:'늦가을',
   mood:'적막',color:'먹색',location:'한옥 마당',requirements:'마루와 문턱을 구분',additionalNotes:''};
- for(const [k] of backgroundFields.filter(([k])=>k!=='additionalNotes'))assert.equal((await post({...payload,[k]:''})).status,400,k);
- assert.equal((await post(payload)).status,400);assert.deepEqual(jobs,[]);
+ const retired=await post(payload);assert.equal(retired.status,410);assert.deepEqual(jobs,[]);
  assert.deepEqual(await (await get(base)).json(),{backgrounds:[]});
  mkdirSync(folder,{recursive:true,mode:0o700});
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXZkAAAAASUVORK5CYII=','base64');
@@ -52,13 +51,12 @@ test('Local workspace retires standalone requests but preserves reads and the pa
  assert.equal((await post(deletion,fileDeleteType)).status,202);
  assert.deepEqual(jobs.map(x=>x.payload),[deletion]);
  const chain={...payload,schemaVersion:backgroundVisionSchema,spiritualRequirements:'원본 구도를 유지한 마른 먹선'};
- assert.equal((await post({...chain,schemaVersion:'ngs.background-pixel-workflow.v2'},'background.pixel.workflow')).status,400);
- assert.equal((await post(chain,backgroundVisionType)).status,404);
+ assert.equal((await post({...chain,schemaVersion:'ngs.background-pixel-workflow.v2'},'background.pixel.workflow')).status,410);
+ assert.equal((await post(chain,backgroundVisionType)).status,410);
  pixelReady=true;
- assert.equal((await (await get('/__npcgen_session')).json()).backgroundVisionEnabled,true);
- assert.equal((await post({...chain,resize:384},backgroundVisionType)).status,400);
- assert.equal((await post(chain,backgroundVisionType)).status,202);
- assert.deepEqual(jobs.at(-1).payload,chain);
+ assert.equal((await (await get('/__npcgen_session')).json()).backgroundVisionEnabled,undefined);
+ assert.equal((await post(chain,backgroundVisionType)).status,410);
+ assert.deepEqual(jobs.map(x=>x.payload),[deletion]);
 
  assert.equal((await get(base+'&image='+sha256)).status,200);
 
@@ -141,17 +139,17 @@ test('background create dialog marks each required field and submits optional no
  assert.match(stdout,/<p id="result">PASS<\/p>/,stdout.match(/<p id="result">.*?<\/p>/)?.[0]);
 });
 
-test('one gallery item owns both published stills, never the draft, and accepts only a single reference on new Local requests',async t=>{
+test('one gallery item owns both published stills, never the draft, and retires new Local animation requests',async t=>{
  const {backgroundAnimationType:type,priorBackgroundAnimationSchema:schema}=await import('../build/cinematic-sequence-contract.mjs');
  const parent=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-animation-'));t.after(()=>rmSync(parent,{force:true,recursive:true}));
- const root=join(parent,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
+ const root=join(parent,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','background-archive');
  mkdirSync(folder,{mode:0o700,recursive:true});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
  const jobs=[],server=createLocalProjectPageServer({root,readBackgroundAnimationReady:async()=>true,
   requestQueue:{enqueue(cmd){jobs.push(cmd);return {status:'queued'};}}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const origin='http://127.0.0.1:'+server.address().port,base=backgroundPath+'?projectId=binari';
  const boot=await fetch(origin+'/__npcgen_session'),cookie=boot.headers.get('set-cookie').split(';')[0],settings=await boot.json();
- assert.equal(settings.backgroundAnimationEnabled,true);
+ assert.equal(settings.backgroundAnimationEnabled,undefined);
  const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),oid='request.official.'+'e'.repeat(64);
  const derived=key=>'request.official.'+sha(JSON.stringify([oid,key]));
  const pub=(suffix,id)=>{
@@ -170,13 +168,8 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  const post=p=>fetch(origin+'/api/requests',{method:'POST',headers:{cookie,origin,'content-type':'application/json',
   'x-npcgen-csrf':settings.csrfToken,'x-npcgen-frontend-context':settings.contextId},
   body:JSON.stringify({requestType:type,idempotencyKey:'fixture-background-animation',payload:p})});
- assert.equal((await post({...payload,references:{cinematic:draft}})).status,404);
- assert.equal((await post({...payload,motionPrompt:'A leaf stops.'})).status,400);
- assert.equal((await post({...payload,playback:{...playback,durationFrames:135}})).status,400);
- assert.equal((await post(payload)).status,400);
- const single={...payload,references:{pixel}};
- assert.equal((await post(single)).status,202);
- assert.deepEqual(jobs.map(x=>x.payload),[single]);
+ assert.equal((await post({...payload,references:{pixel}})).status,410);
+ assert.deepEqual(jobs,[]);
  const group='request.official.'+'8'.repeat(64);
  const seq='request.official.'+sha(JSON.stringify([group,'background_animation_cinematic']));
  const seqDir=join(project,'cinematics','sequences',seq);
@@ -208,7 +201,7 @@ test('one gallery item owns both published stills, never the draft, and accepts 
  assert.equal((await fetch(origin+base+'&image='+orphan,{headers:{cookie}})).status,404);
  const image=await fetch(origin+base+'&image='+pixel,{headers:{cookie}});
  assert.equal(image.status,200);assert.equal(sha(Buffer.from(await image.arrayBuffer())),pixel);
- assert.equal((await post(single)).status,202);
+ assert.equal((await post({...payload,references:{pixel}})).status,410);
  assert.deepEqual((await (await fetch(origin+base+'&groups='+pixel,{headers:{cookie}})).json()).groups.map(x=>[x.requestId,x.variants]),
   [[group,{cinematic:{id:seq,sourceSha256:cinematic}}]]);
  const pointer=join(folder,pixel,'source.json');writeFileSync(pointer,Buffer.concat([readFileSync(pointer),Buffer.from(' ')]));
@@ -427,7 +420,7 @@ test('workspace imports exact QHD source bytes without using the legacy 8 MiB ca
  const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
  const png=Buffer.alloc(9*1024*1024);
  png.write('89504e470d0a1a0a','hex');png.write('IHDR',12);png.writeUInt32BE(2560,16);png.writeUInt32BE(1440,20);
- const root='cinematics/backgrounds',files=new Map();
+ const root='cinematics/background-archive',files=new Map();
  const add=(bytes,dimensions)=>{
   const id=sha(bytes),body=Buffer.from(JSON.stringify({schemaVersion:backgroundResultSchema,projectId:'binari',
    officialRequestId:'request.official.'+'c'.repeat(64),title:'16:9 배경',sha256:id,bytes:bytes.length,width:dimensions[0],height:dimensions[1]}));
@@ -451,7 +444,7 @@ test('modern sources publish one paired item and cannot serve or animate origina
  const {backgroundAnimationSchema,backgroundAnimationType,backgroundVariantSchema,backgroundLoopPrompt,backgroundVisionType,backgroundVisionSchema}=
   await import('../build/cinematic-sequence-contract.mjs');
  const temp=mkdtempSync(join(realpathSync(tmpdir()),'ngs-bg-variants-'));t.after(()=>rmSync(temp,{recursive:true,force:true}));
- const root=join(temp,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','backgrounds');
+ const root=join(temp,'projects'),project=join(root,'binari'),folder=join(project,'cinematics','background-archive');
  mkdirSync(folder,{recursive:true,mode:0o700});writeFileSync(join(project,'project.json'),'{"name":"비나리"}',{mode:0o600});
  const hash=value=>createHash('sha256').update(value).digest('hex');
  const oid='request.official.'+'e'.repeat(64);
@@ -486,21 +479,17 @@ test('modern sources publish one paired item and cannot serve or animate origina
   body:JSON.stringify({requestType:backgroundAnimationType,idempotencyKey:'test-modern-bg',payload:{projectId:'binari',
   schemaVersion:backgroundAnimationSchema,backgroundSha256,references,motionPrompt:backgroundLoopPrompt('Leaves move gently.'),
   playback:{durationFrames:264,speedCurve:[{frame:0,rate:1/3}],cameraCurve:[{frame:0,x:.5,y:.5,zoom:1}]}}})});
- assert.equal((await post({spiritual:original})).status,404);
- assert.equal((await post({spiritual:foreign})).status,404);
- assert.equal((await post({pixel:pixel},draft)).status,404);
- assert.equal((await post(refs)).status,400);
- assert.equal((await post({spiritual})).status,202);
- assert.deepEqual(jobs.map(x=>x.payload.references),[{spiritual}]);
+ assert.equal((await post({spiritual:original})).status,410);
+ assert.equal((await post({spiritual})).status,410);
+ assert.deepEqual(jobs,[]);
 
  const refPost=sourceSceneSha256=>fetch(origin+'/api/requests',{method:'POST',headers,
   body:JSON.stringify({requestType:backgroundVisionType,idempotencyKey:'test-modern-scene-ref-'+sourceSceneSha256,payload:{
    projectId:'binari',schemaVersion:backgroundVisionSchema,sourceSceneSha256,title:'다른 시간의 안뜰',
    timeOfDay:'저녁',season:'가을',mood:'고요',color:'먹색',location:'안뜰',requirements:'같은 장소',spiritualRequirements:'원본 구도 유지',additionalNotes:''}})});
- assert.equal((await refPost(draft)).status,404);
- assert.equal((await refPost(incomplete)).status,404);
- assert.equal((await refPost(original)).status,202);
- assert.equal(jobs.at(-1).payload.sourceSceneSha256,original);
+ assert.equal((await refPost(draft)).status,410);
+ assert.equal((await refPost(original)).status,410);
+ assert.deepEqual(jobs,[]);
  assert.equal((await fetch(api+'&image='+original,{headers})).status,404);
 });
 

@@ -334,11 +334,11 @@ test('motion migration transfers item folders and catalog before precise legacy 
 
 test('negotiated cinematic and UI catalog scopes keep unrelated roots and precise ordered cleanup',async()=>{
  const {catalogSyncScopes,orderSyncScopes,scopeContains}=await import('../build/folder-mcp-client.mjs');
- const cinematic=['cinematics','cinematics/meta','cinematics/scenes/s1','cinematics/backgrounds','cinematics/maps','cinematics/assemblies'];
+ const cinematic=['cinematics','cinematics/meta','cinematics/scenes/s1','cinematics/background-archive','cinematics/maps','cinematics/assemblies'];
  const ui=['ui','ui/assets','ui/assets/asset1','ui/assets/meta','ui/titles'];
  const legacy=['cinematics','cinematics/sources','cinematics/scene-index','cinematics/results','cinematics/sequences','ui','ui/assets','ui/titles'];
  const combined=orderSyncScopes(catalogSyncScopes([...cinematic,...ui],legacy,{catalogScopes:true}));
- assert.deepEqual(combined,['cinematics/assemblies','cinematics/backgrounds','cinematics/maps','cinematics/scenes/s1','cinematics/meta',
+ assert.deepEqual(combined,['cinematics/assemblies','cinematics/background-archive','cinematics/maps','cinematics/scenes/s1','cinematics/meta',
   'cinematics/scene-index','cinematics/sources','cinematics/results','cinematics/sequences','cinematics/@root',
   'ui/assets/asset1','ui/assets/meta','ui/titles']);
  assert.deepEqual(catalogSyncScopes(['audio',...cinematic,...ui],legacy,{motionPresetScopes:true}),['audio']);
@@ -349,7 +349,7 @@ test('negotiated cinematic and UI catalog scopes keep unrelated roots and precis
 
 test('catalog v2 isolates background items and keeps v1 cinematic and prop replicas unchanged',async()=>{
  const {catalogSyncScopes,orderSyncScopes,scopeContains,nestedCatalogScope}=await import('../build/folder-mcp-client.mjs');
- const bg='cinematics/backgrounds',id='a'.repeat(64);
+ const bg='cinematics/background-archive',id='a'.repeat(64);
  const source=['audio','cinematics','cinematics/meta',bg,bg+'/'+id,bg+'/sequences',bg+'/meta','props','props/lantern','props/meta'];
  const destination=['audio','cinematics','cinematics/meta',bg,'props'];
  assert.deepEqual(orderSyncScopes(catalogSyncScopes(source,destination,{catalogScopes:2})),
@@ -511,7 +511,7 @@ test('source compare ignores hosted nested history in direct-only published item
   const bad=createCanonicalPdsSyncClient({call:async()=>({scope,groups:[],deleted:[version]})});
   await assert.rejects(bad.compare(scope,[active,version],{folder,includeDeleted:true}),/PDS_NGS_FILE_SYNC_INVALID/);
  }
- const recursive='cinematics/backgrounds/'+'a'.repeat(64);
+ const recursive='cinematics/background-archive/'+'a'.repeat(64);
  const nested={path:recursive+'/versions/old.json',sha256:sha('existing')};
  const untouched=createCanonicalPdsSyncClient({call:async(_name,args)=>{
   assert.deepEqual(args.files,[nested]);

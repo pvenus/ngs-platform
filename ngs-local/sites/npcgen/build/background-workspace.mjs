@@ -3,7 +3,7 @@ import {backgroundIdFromRequest} from './map-contract.mjs';
 import {isShortBackgroundLoop,validBackgroundLoopPlayback} from './cinematic-timeline.mjs';
 import {cinematicHash,cinematicId} from './cinematic-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
-const root='cinematics/backgrounds',failure=(message,status)=>Object.assign(Error(message),{status});
+const root='cinematics/background-archive',failure=(message,status)=>Object.assign(Error(message),{status});
 async function readBackgroundCatalog(p){
  const catalog=await readReplicaObject(p,root+'/meta/content.json');
  if(catalog===null)return null;

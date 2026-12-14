@@ -12,7 +12,7 @@ import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validT
 import {motionPresetGenerateType,validMotionPresetGenerate,motionBoundQueuePage} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
-import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundVisionType,validBackgroundVisionRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
+import {retiredStandaloneBackgroundReason,isRetiredStandaloneBackground,backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundVisionType,validBackgroundVisionRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
 import {cinematicType,validCinematicPayload} from '../ngs-local/sites/npcgen/build/cinematic-contract.mjs';
 const table='ngs_space_request_queue_v1';
 const cap=128,maxList=16,receiptTTL=24*60*60*1000;
@@ -101,6 +101,7 @@ export class SpaceRequestQueue{
  }
  async enqueue(actor,cmd){
   need(!retiredNpcPlanningType(cmd?.requestType),410,retiredNpcPlanningReason);
+  need(!isRetiredStandaloneBackground(cmd?.requestType),410,retiredStandaloneBackgroundReason);
   need(commandOK(cmd));
   const payload=canonical(cmd.payload),digest=await hash(canonical([cmd.requestType,cmd.payload])),queueId='ngs.space.'+this.uuid(),now=this.now();
   need(validQueueId(queueId),503,'SPACE_QUEUE_UNAVAILABLE');

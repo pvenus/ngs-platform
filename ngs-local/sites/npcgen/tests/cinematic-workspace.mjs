@@ -530,7 +530,7 @@ test('canonical catalog resolves pinned sequence and grouped playback without le
  const catalog={schemaVersion:'ngs.cinematic-folder-catalog.v1',sequenceLocations:{
   [sceneId]:{kind:'scene',sourceSha256:source},[backgroundId]:{kind:'background',sourceSha256:bgSource},
   },resultLocations:{[id]:source},archiveSequenceIds:[retiredId]};
- const scene='cinematics/scenes/'+source,normal=scene+'/sequences/'+sceneId,background='cinematics/backgrounds/sequences/'+backgroundId;
+ const scene='cinematics/scenes/'+source,normal=scene+'/sequences/'+sceneId,background='cinematics/background-archive/sequences/'+backgroundId;
  const filesystem=new Map();
  const json=(p,v)=>filesystem.set(p,Buffer.from(JSON.stringify(v)));
  json('cinematics/meta/content.json',catalog);
@@ -568,7 +568,7 @@ test('canonical catalog resolves pinned sequence and grouped playback without le
 test('only compact grouped background frames publish QHD, and large QHD PNGs remain readable',async()=>{
  const {validCinematicSequenceResult}=await import('../build/cinematic-sequence-contract.mjs');
  const {backgroundLoopPlayback}=await import('../build/cinematic-timeline.mjs');
- const root='cinematics/backgrounds/sequences/'+id;
+ const root='cinematics/background-archive/sequences/'+id;
  const frame=Buffer.alloc(5*1024*1024);png.copy(frame,0,0,24);frame.writeUInt32BE(2560,16);frame.writeUInt32BE(1440,20);
  const manifest={schemaVersion:'ngs.cinematic-sequence-result.v1',projectId:'binari',officialRequestId:id,sourceSha256,
   width:2560,height:1440,masterFps:24,frameCount:8,playback:backgroundLoopPlayback(),
@@ -625,7 +625,7 @@ test('formal cinematic source intake pins the published background, NPC portrait
  t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects'),project=join(root,'binari'),npcId='npc.seojin',name='서진',beat='water';
  const backgroundSha256=sha(png),portraitSha256='b'.repeat(64);
- for(const dir of ['cinematics/backgrounds','stories/'+id,'npcs/meta','npcs/'+npcId])
+ for(const dir of ['cinematics/background-archive','stories/'+id,'npcs/meta','npcs/'+npcId])
   mkdirSync(join(project,dir),{mode:0o700,recursive:true});
  const put=(file,value)=>writeFileSync(join(project,file),JSON.stringify(value),{mode:0o600});
  put('project.json',{name:'비나리'});
@@ -653,9 +653,9 @@ test('formal cinematic source intake pins the published background, NPC portrait
  assert.equal((await post({...reference,story:{...reference.story,revision:2}})).status,409);
  assert.equal((await post({...reference,story:{...reference.story,beatIds:['not-present']}})).status,409);
  assert.equal((await post({...reference,backgroundSha256})).status,404);
- put('cinematics/backgrounds/'+backgroundSha256+'.json',{schemaVersion:'ngs.background-source-result.v1',projectId:'binari',
+ put('cinematics/background-archive/'+backgroundSha256+'.json',{schemaVersion:'ngs.background-source-result.v1',projectId:'binari',
   officialRequestId:id,title:'달빛굿',sha256:backgroundSha256,bytes:png.length,width:1536,height:1024});
- writeFileSync(join(project,'cinematics/backgrounds',backgroundSha256+'.png'),png,{mode:0o600});
+ writeFileSync(join(project,'cinematics/background-archive',backgroundSha256+'.png'),png,{mode:0o600});
  const refs={...reference,backgroundSha256};
  assert.equal((await post(refs)).status,202);
  assert.deepEqual(submitted.map(x=>x.payload),[{...payload,references:refs}]);

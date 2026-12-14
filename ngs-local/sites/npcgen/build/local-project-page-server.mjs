@@ -39,7 +39,7 @@ import {validFolderPath} from './local-recursive-folders.mjs';
 import {openLocalWorkspaceProject} from './local-project-workspace.mjs';
 import {localObjectReplicaViews} from './local-object-replica-views.mjs';
 import {openLocalObjectReplicaFromEnv} from './local-object-replica-runtime.mjs';
-import {backgroundAnimationUpscaleType,cinematicCropType,cinematicUpscaleType,cinematicSequenceType,cinematicPlaybackUpdateType,cinematicSourceGenerateType,backgroundVisionType,backgroundAnimationType,cinematicSequencesRemoveType} from './cinematic-sequence-contract.mjs';
+import {retiredStandaloneBackgroundReason,isRetiredStandaloneBackground,backgroundAnimationUpscaleType,cinematicCropType,cinematicUpscaleType,cinematicSequenceType,cinematicPlaybackUpdateType,cinematicSourceGenerateType,backgroundVisionType,backgroundAnimationType,cinematicSequencesRemoveType} from './cinematic-sequence-contract.mjs';
 import {cinematicPath,cinematicType} from './cinematic-contract.mjs';
 import {admitCinematicRequest,cinematicVideoResponse} from './cinematic-workspace.mjs';
 import {propAction,validPropActions} from './prop-workspace-contract.mjs';
@@ -245,7 +245,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const queue=requestQueue??ownedQueue;
  const cinematicReads={[cinematicCropType]:readCinematicCropReady,[cinematicType]:readCinematicReady,[cinematicSequenceType]:readCinematicSequenceReady,[cinematicUpscaleType]:readCinematicUpscaleReady,[backgroundAnimationUpscaleType]:readBackgroundAnimationUpscaleReady,[cinematicPlaybackUpdateType]:readCinematicPlaybackReady,[cinematicSourceGenerateType]:readCinematicSourceReady,[backgroundVisionType]:readBackgroundVisionReady,[backgroundAnimationType]:readBackgroundAnimationReady,[cinematicSequencesRemoveType]:readCinematicRemoveReady};
  const activeCinematic=async(type)=>{
-  if(!queue)return false;
+  if(!queue||isRetiredStandaloneBackground(type))return false;
   const read=cinematicReads[type];
   if(type===backgroundVisionType)return typeof read==='function'&&await read()===true;
   if(type===cinematicCropType)return typeof read==="function"?await read()===true:releaseCapabilities?.cinematicCropEnabled===true;
@@ -448,6 +448,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
+    if(isRetiredStandaloneBackground(command.requestType))throw failure(retiredStandaloneBackgroundReason,410);
     if(command.requestType.startsWith('background.')&&!Object.hasOwn(cinematicReads,command.requestType)&&!backgroundLayerTypes.includes(command.requestType))
      throw failure('NGS_BACKGROUND_REQUEST_TYPE_INVALID',400);
     if(command.requestType===backgroundAnimationType&&Object.keys(command.payload.references??{}).length!==1)

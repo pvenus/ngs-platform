@@ -148,7 +148,7 @@ export const validCinematicSequencesRemove=p=>exact(p,['schemaVersion','projectI
 export const validCinematicArchive=p=>exact(p,['schemaVersion','projectId','sequenceIds'])&&p.schemaVersion===cinematicArchiveSchema&&p.projectId==='binari'&&
  (Array.isArray(p.sequenceIds)&&p.sequenceIds.length===0||oneEach(p.sequenceIds,cinematicId,4096));
 export const cinematicFolderCatalogPath='cinematics/meta/content.json';
-export const cinematicBackgroundSequencePrefix='cinematics/backgrounds/sequences';
+export const cinematicBackgroundSequencePrefix='cinematics/background-archive/sequences';
 const validCatalogRecord=(value,check)=>value&&typeof value==='object'&&!Array.isArray(value)&&
  Object.keys(value).length<=4096&&Object.entries(value).every(([id,entry])=>cinematicId(id)&&check(entry));
 export const validCinematicFolderCatalog=catalog=>
@@ -244,3 +244,8 @@ export const validCinematicCrop=p=>exact(p,['schemaVersion','projectId','title',
  p.schemaVersion===cinematicCropSchema&&p.projectId==='binari'&&boundedText(p.title,480,120)&&cinematicHash(p.sourceSha256)&&
  validCinematicGeometry(p.width,p.height)&&p.width!==2*p.height&&cropKeys.slice(2).every(k=>Number.isInteger(p[k])&&p[k]>=0)&&
  p.left<p.right&&p.right<=p.width&&p.top<p.bottom&&p.bottom<=p.height&&p.right-p.left===2*(p.bottom-p.top);
+
+export const retiredStandaloneBackgroundReason='NGS_STANDALONE_BACKGROUND_RETIRED';
+export const isRetiredStandaloneBackground=type=>[
+ 'background.source.generate',backgroundVisionType,backgroundPixelType,backgroundAnimationType,backgroundAnimationUpscaleType,
+].includes(type);
