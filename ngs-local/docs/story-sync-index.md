@@ -12,7 +12,11 @@ versions (and the stored metadata of legacy objects during bootstrap),
 not files decoded from the project. An unchanged cursor does not enumerate
 Story file objects. After a change the server recomputes only the affected
 folder digests from path and file SHA-256. The root digest is derived from
-the ordered folder digests. Initial discovery or an expired cursor can
+the ordered folder digests. Each unit has a private `files.json` under its
+synchronization namespace; it records relative paths, file hashes and sizes.
+The file is written before publishing the root index and is excluded from its
+own digest. Viewers fetch that saved manifest for a changed scope; a digest
+that no longer matches gets a conflict, never a mixed list. Initial discovery or an expired cursor can
 return all folder digests, not a full list of files. Unknown legacy folder
 structures remain on the existing whole-Story inventory route.
 

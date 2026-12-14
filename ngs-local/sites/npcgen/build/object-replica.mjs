@@ -1,6 +1,6 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
-import {storyFolderFor,storyManifestDigest,storyChildIsComplete,validStoryCursor,validStoryDigest} from './story-sync-index.mjs';
+import {storyFolderFor,storySyncFolder,storyManifestDigest,storyChildIsComplete,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
@@ -714,6 +714,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  // Private synchronization index. Its recorded hashes always describe file
  // versions, not the authored metadata JSON. No file bodies are scanned here.
  const storyIndexKey=namespace+'v2/sync-index/stories.json';
+ const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
  const storyDigest=rows=>storyManifestDigest(value=>createHash('sha256').update(value).digest('hex'),rows);
  const storyRowsAfter=async (after,through)=>(await all(
   `SELECT DISTINCT path FROM ${entries} WHERE path>=? AND path<? AND version>? AND version<=?`,
@@ -739,9 +740,16 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(previous&&Number(previous.cursor)===cursor)return previous;
   const folders=new Map();
   const pinned=createObjectReplica({db,bucket,now,namespace,readVersion:cursor});
-  const update=(folder,rows)=>{
+  const update=async(folder,rows)=>{
    if(!storyChildIsComplete(folder,rows))unavailable();
-   if(rows.length)folders.set(folder,storyDigest(rows));else folders.delete(folder);
+   if(!rows.length){folders.delete(folder);return;}
+   const sha256=storyDigest(rows);
+   if(folders.get(folder)===sha256)return;
+   // Private sidecar in the folder's sync namespace. Never part of its own
+   // digest or of the ordinary content inventory. Write leaves before root.
+   const written=await bucket.put(storyFilesKey(folder),encoder.encode(JSON.stringify({path:folder,sha256,files:rows})));
+   if(!written)unavailable();
+   folders.set(folder,sha256);
   };
   // Initial discovery only. Later rebuilds touch solely the folders mentioned
   // in the committed change rows, even when unrelated project categories move.
@@ -751,7 +759,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    floor=previous.floor;
    const changed=new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(storyFolderFor));
    if(changed.has(null))return null; // Unknown historical layout: legacy mode.
-   for(const folder of changed)update(folder,await pinned.listWithSizes(folder));
+   for(const folder of changed)await update(folder,await pinned.listWithSizes(folder));
   }else{
    const grouped=new Map();
    for(const row of await pinned.listWithSizes('stories')){
@@ -760,7 +768,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
     if(!grouped.has(folder))grouped.set(folder,[]);
     grouped.get(folder).push(row);
    }
-   for(const [folder,rows] of grouped)update(folder,rows);
+   for(const [folder,rows] of grouped)await update(folder,rows);
   }
   const sorted=[...folders].sort(([a],[b])=>a<b?-1:a>b?1:0);
   const sha256=storyDigest(sorted.map(([path,sha256])=>({path,sha256})));
@@ -771,10 +779,29 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(!record)unavailable();
   return index;
  }
+ const currentStoryIndex=()=>storyIndexPending??=buildStoryIndex().finally(()=>{storyIndexPending=undefined;});
+ async function storySyncFiles(folder,pin){
+  ready();need(readVersion===null&&storySyncFolder(folder)&&validStoryFilePin(pin));
+  const index=await currentStoryIndex();
+  if(!index)return null;
+  if(pin==='-'){
+   need(!Object.hasOwn(index.folders,folder),409,'VIEWER_STORY_FOLDER_CHANGED');
+   return [];
+  }
+  need(index.folders[folder]===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
+  const obj=await bucket.get(storyFilesKey(folder));
+  if(!obj||obj.size>8192)unavailable();
+  let saved;
+  try{saved=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));}
+  catch{unavailable();}
+  need(exact(saved,'path','sha256','files')&&saved.path===folder&&saved.sha256===pin&&
+   Array.isArray(saved.files)&&saved.files.every(row=>exact(row,'path','sha256','size')&&validStoryDigest(row.sha256)&&safeInt(row.size,0,nativeObjectMaximum)&&storyFolderFor(row.path)===folder)&&
+   storyChildIsComplete(folder,saved.files)&&storyDigest(saved.files)===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
+  return saved.files;
+ }
  async function storySyncIndex(base={}){
   ready();need(readVersion===null);
-  const pending=storyIndexPending??=buildStoryIndex().finally(()=>{storyIndexPending=undefined;});
-  const index=await pending;
+  const index=await currentStoryIndex();
   if(!index)return null;
   const token={cursor:index.cursor,sha256:index.sha256};
   if(base.sha256===token.sha256)return {...token,reset:false,folders:[]};
@@ -795,5 +822,5 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const reader=createObjectReplica({db,bucket,now,namespace,readVersion:version});
   return {list:reader.list,listWithSizes:reader.listWithSizes,head:reader.head,get:reader.get};
  };
- return {checkpoint,storySyncIndex,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ return {checkpoint,storySyncIndex,storySyncFiles,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

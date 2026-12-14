@@ -1,4 +1,4 @@
-import {storyIndexQuery} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {storyIndexQuery,storySyncFolder,validStoryFilePin} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 /** Node-only, exact Site-audience transport. No browser cookie or operational key. */
 import {randomUUID} from 'node:crypto';
 import {nestedCatalogScope} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
@@ -25,6 +25,8 @@ function toolFor(path,site){
  if(route.pathname==='/api/viewer/manifest'){
   const layout=route.searchParams.get('layout'),folder=route.searchParams.get('folder');
   if(!route.search)return {name:'ngs_viewer_manifest',args:{}};
+  if(layout==='story-files'&&route.searchParams.size===3&&storySyncFolder(folder)&&validStoryFilePin(route.searchParams.get('storyDigest')))
+   return {name:'ngs_viewer_manifest',args:{layout,folder,storyDigest:route.searchParams.get('storyDigest')}};
   if(layout==='story-index'){
    const base=storyIndexQuery(route.searchParams);
    if(base)return {name:'ngs_viewer_manifest',args:{layout,...(base.cursor===undefined?{}:{since:base.cursor,digest:base.sha256})}};

@@ -562,7 +562,7 @@ test('Story folder delta does no root comparison and persists independent pins',
   if(q.get('layout')==='folder-list')return json({projectId:'binari',resources,folders:['stories','projectMeta']});
   if(q.get('layout')==='story-index')return json({cursor:current,sha256:digest(current),reset:!q.has('since'),
    folders:groups(q.get('since')===current?[]:q.has('since')?changed:[A,B])});
-  if(q.get('layout')==='folder')return json({projectId:'binari',resources,files:rows(q.get('folder'))});
+  if(q.get('layout')==='folder'||q.get('layout')==='story-files')return json({projectId:'binari',resources,files:rows(q.get('folder'))});
   const p=q.get('path'),bytes=inventory.get(p),offset=Number(q.get('offset'));
   return {status:200,bytes:bytes.subarray(offset),fileSize:String(bytes.length),fileSha256:digest(bytes),fileOffset:String(offset)};
  };
@@ -580,6 +580,7 @@ test('Story folder delta does no root comparison and persists independent pins',
  assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
  const transfers=requests.filter(path=>path.startsWith('/api/viewer/file?')).map(path=>new URL(path,origin).searchParams.get('path'));
  assert.deepEqual(transfers,[B+'/story.md']);
+ assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('layout')==='story-files'));
  assert.ok(snapshot.storySync.folders[B].version>snapshot.storySync.folders[A].version);
  assert.equal(snapshot.storySync.token.cursor,'2');
 });

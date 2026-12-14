@@ -1,4 +1,4 @@
-import {storySyncFolder,storyIndexQuery} from './story-sync-index.mjs';
+import {storySyncFolder,storyIndexQuery,validStoryFilePin} from './story-sync-index.mjs';
 /** Read-only exports of committed replica objects to an authenticated team viewer. */
 const projectId='binari';
 const routes=new Set(['/viewer/bridge','/viewer/bridge.js','/api/viewer/manifest','/api/viewer/file']);
@@ -158,6 +158,16 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
   }
   need(replica,503,'VIEWER_EXPORT_UNAVAILABLE');
   if(route==='/api/viewer/manifest'){
+   if(url.searchParams.get('layout')==='story-files'){
+    const q=url.searchParams,folder=q.get('folder'),pin=q.get('storyDigest');
+    need(q.size===3&&storySyncFolder(folder)&&validStoryFilePin(pin));
+    need(await granted('cinematics'),403,'PROJECT_OR_RESOURCE_DENIED');
+    if(typeof replica.storySyncFiles!=='function')return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
+    const files=await replica.storySyncFiles(folder,pin);
+    if(!files)return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
+    const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
+    return Response.json({projectId,resources,files},{headers:privateHeaders});
+   }
    if(url.searchParams.get('layout')==='story-index'){
     const base=storyIndexQuery(url.searchParams);
     need(base);

@@ -48,7 +48,9 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
   require(args.scope===scope);
   if(name==='npc_folders_compare'){
    require(args.folder===folder);
-   const r=await remote(manifestPath(folder,canonical));checkResponse(r);
+   const path=expectedStory===undefined?manifestPath(folder,canonical):
+    '/api/viewer/manifest?'+new URLSearchParams({layout:'story-files',folder,storyDigest:expectedStory??'-'});
+   const r=await remote(path);checkResponse(r);
    const source=validateMirrorManifest(decode(r));
    if(expectedStory!==undefined)expectedStoryRows(folder,source.files,expectedStory);
    require(Array.isArray(source.resources)&&source.resources.includes('project'));

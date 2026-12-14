@@ -25,3 +25,5 @@ export function storyChildIsComplete(folder,rows){
  const body=folder.endsWith('/overview')?'story.md':folder.includes('/chapters/')?'chapter.md':folder.includes('/dialogues/')?'dialogue.md':'source.png';
  return rows.length===2&&['metadata.json',body].every(file=>rows.some(row=>row.path===folder+'/'+file));
 }
+
+export const validStoryFilePin=value=>value==='-'||validStoryDigest(value);

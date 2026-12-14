@@ -73,15 +73,25 @@ test('Space records story digests from storage metadata and caches the unchanged
  write(named(B,'new'));
  const next=await replica.storySyncIndex(first);assert.deepEqual(next.folders,[{path:B,sha256:digest(named(B,'new'))}]);
  assert.equal(next.reset,false);assert.equal(prefixes.length,1);assert.match(prefixes[0],/\/overview\/$/);assert.ok(prefixes[0].includes(B));
- assert.ok(reads.every(path=>path.endsWith('/sync-index/stories.json')),'must not read document bodies');
+ assert.ok(reads.every(path=>path.endsWith('/sync-index/stories.json')),'index must not read document bodies');
+ prefixes.length=0;
+ const fresh=await replica.storySyncFiles(B,digest(named(B,'new')));
+ assert.deepEqual(fresh,named(B,'new'));
+ assert.deepEqual(prefixes,[],'folder manifest uses the prewritten sidecar, not object listing');
+ assert.ok(reads.at(-1).endsWith(B+'/files.json'));
+ await assert.rejects(replica.storySyncFiles(B,digest(named(B,'old'))),/FOLDER_CHANGED/);
+ await assert.rejects(replica.storySyncFiles(B,'-'),/FOLDER_CHANGED/);
 });
 test('story index export keeps the existing cinematics grant and old manifest contract',async()=>{
  const headers={'oai-authenticated-user-id':'editor','oai-authenticated-user-email':'editor@example.test'};
  const call=(query,allow)=>spaceViewerResponse(new Request('https://binari.example.test/api/viewer/manifest'+query,{headers}),{
   authorizeParticipant:async()=>true,authorizeResource:async(_user,_project,kind)=>allow&&kind==='cinematics',
-  replica:{storySyncIndex:async()=>({cursor:'0',sha256:sha('0'),reset:true,folders:[]}),listWithSizes:async()=>[]}
+  replica:{storySyncIndex:async()=>({cursor:'0',sha256:sha('0'),reset:true,folders:[]}),storySyncFiles:async()=>named(A,'a'),listWithSizes:async()=>[]}
  });
  assert.equal((await call('?layout=story-index',false)).status,403);
  assert.deepEqual(Object.keys(await (await call('?layout=story-index',true)).json()).sort(),['cursor','folders','reset','sha256']);
+ const filesRoute='?'+new URLSearchParams({layout:'story-files',folder:A,storyDigest:digest(named(A,'a'))});
+ assert.equal((await call(filesRoute,false)).status,403);
+ assert.deepEqual((await (await call(filesRoute,true)).json()).files,named(A,'a'));
  assert.deepEqual(Object.keys(await (await call('?layout=folder&folder=stories',true)).json()).sort(),['files','projectId','resources']);
 });
