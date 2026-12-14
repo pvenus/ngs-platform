@@ -27,11 +27,11 @@ export function storyIndexQuery(q){
  return null;
 }
 /** A manifest describes individual files, not required content pairs. */
-export function storyManifestRowsValid(folder,rows){
+function rowsValid(folder,rows,folderFor){
  if(!Array.isArray(rows))return false;
  const seen=new Set();
  for(const row of rows){
-  if(!row||storyFolderFor(row.path)!==folder||!validStoryDigest(row.sha256)||
+  if(!row||folderFor(row.path)!==folder||!validStoryDigest(row.sha256)||
      !Number.isSafeInteger(row.size)||row.size<0||seen.has(row.path))return false;
   seen.add(row.path);
  }
@@ -39,3 +39,20 @@ export function storyManifestRowsValid(folder,rows){
 }
 
 export const validStoryFilePin=value=>value==='-'||validStoryDigest(value);
+
+export const storyManifestRowsValid=(folder,rows)=>rowsValid(folder,rows,storyFolderFor);
+const conceptId=/^concept\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+export const conceptSyncFolder=value=>typeof value==='string'&&conceptId.test(value)&&!/^concept\/(?:meta|groups)$/u.test(value);
+export const conceptFolderFor=path=>{
+ if(typeof path!=='string')return null;
+ const slash=path.lastIndexOf('/'),parent=path.slice(0,slash);
+ return conceptSyncFolder(parent)&&/^(?:content\.md|metadata\.json)$/u.test(path.slice(slash+1))?parent:null;
+};
+export const conceptManifestRowsValid=(folder,rows)=>rowsValid(folder,rows,conceptFolderFor);
+export const categorySyncPolicy=category=>category==='concept'?{
+ root:'concept',resource:'concept',stateKey:'conceptSync',route:'concept-sync',indexTool:'ngs_viewer_concept_index_v1',filesTool:'ngs_viewer_concept_files_v1',
+ isFolder:conceptSyncFolder,folderFor:conceptFolderFor,validRows:conceptManifestRowsValid,
+}:category==='stories'?{
+ root:'stories',resource:'cinematics',stateKey:'storySync',route:'story-sync',indexTool:'ngs_viewer_story_index_v1',filesTool:'ngs_viewer_story_files_v1',
+ isFolder:storySyncFolder,folderFor:storyFolderFor,validRows:storyManifestRowsValid,
+}:null;

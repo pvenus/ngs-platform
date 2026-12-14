@@ -1,6 +1,6 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
-import {storyFolderFor,storySyncFolder,storyManifestDigest,storyManifestRowsValid,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
+import {categorySyncPolicy,storyManifestDigest,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
@@ -713,12 +713,14 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
  // Private synchronization index. Its recorded hashes always describe file
  // versions, not the authored metadata JSON. No file bodies are scanned here.
- const storyIndexKey=namespace+'v2/sync-index/story-folders.json';
+ const categoryIndex=(category,indexName)=>{
+ const policy=categorySyncPolicy(category);
+ const storyIndexKey=namespace+'v2/sync-index/'+indexName+'.json';
  const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
  const storyDigest=rows=>storyManifestDigest(value=>createHash('sha256').update(value).digest('hex'),rows);
  const storyRowsAfter=async (after,through)=>(await all(
   `SELECT DISTINCT path FROM ${entries} WHERE path>=? AND path<? AND version>? AND version<=?`,
-  'stories/','stories0',after,through)).map(r=>r.path);
+  category+'/',category+'0',after,through)).map(r=>r.path);
  let storyIndexPending;
  async function loadStoryIndex(){
   const obj=await bucket.get(storyIndexKey);
@@ -726,13 +728,13 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   try{
    const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));
    if(!validStoryCursor(p.cursor)||!validStoryCursor(p.floor)||Number(p.floor)>Number(p.cursor)||
-      !validStoryDigest(p.sha256)||!p.folders||Object.entries(p.folders).some(([path,digest])=>!storySyncFolder(path)||!validStoryDigest(digest)))return null;
+      !validStoryDigest(p.sha256)||!p.folders||Object.entries(p.folders).some(([path,digest])=>!policy.isFolder(path)||!validStoryDigest(digest)))return null;
    return p;
   }catch{return null;}
  }
  async function buildStoryIndex(){
   const newest=await first(`SELECT COALESCE(MAX(v.version),0) AS v, MIN(CASE WHEN p.sync_id IS NOT NULL THEN v.version END) AS active
-   FROM ${entries} v LEFT JOIN ${passes} p ON p.sync_id=v.sync_id AND p.expiry>? WHERE v.path>=? AND v.path<?`,now(),'stories/','stories0');
+   FROM ${entries} v LEFT JOIN ${passes} p ON p.sync_id=v.sync_id AND p.expiry>? WHERE v.path>=? AND v.path<?`,now(),category+'/',category+'0');
   // Never index objects from a Space upload that has not finished.
   const cursor=Number(newest.active===null?newest.v:newest.active-1);
   const previous=await loadStoryIndex();
@@ -741,7 +743,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const folders=new Map();
   const pinned=createObjectReplica({db,bucket,now,namespace,readVersion:cursor});
   const update=async(folder,rows)=>{
-   if(!storyManifestRowsValid(folder,rows))unavailable();
+   if(!policy.validRows(folder,rows))unavailable();
    if(!rows.length){folders.delete(folder);return;}
    const sha256=storyDigest(rows);
    if(folders.get(folder)===sha256)return;
@@ -754,16 +756,16 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   // Initial discovery only. Later rebuilds touch solely the folders mentioned
   // in the committed change rows, even when unrelated project categories move.
   let floor=String(cursor);
-  if(previous&&Number(previous.cursor)<cursor){
+  const changed=previous&&Number(previous.cursor)<cursor?
+   new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(policy.folderFor)):null;
+  if(changed&&!changed.has(null)){
    for(const item of Object.entries(previous.folders))folders.set(...item);
    floor=previous.floor;
-   const changed=new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(storyFolderFor));
-   if(changed.has(null))return null; // Unknown historical layout: legacy mode.
    for(const folder of changed)await update(folder,await pinned.listWithSizes(folder));
   }else{
    const grouped=new Map();
-   for(const row of await pinned.listWithSizes('stories')){
-    const folder=storyFolderFor(row.path);
+   for(const row of await pinned.listWithSizes(category)){
+    const folder=policy.folderFor(row.path);
     if(!folder)return null;
     if(!grouped.has(folder))grouped.set(folder,[]);
     grouped.get(folder).push(row);
@@ -781,7 +783,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  const currentStoryIndex=()=>storyIndexPending??=buildStoryIndex().finally(()=>{storyIndexPending=undefined;});
  async function storySyncFiles(folder,pin){
-  ready();need(readVersion===null&&storySyncFolder(folder)&&validStoryFilePin(pin));
+  ready();need(readVersion===null&&policy.isFolder(folder)&&validStoryFilePin(pin));
   const index=await currentStoryIndex();
   if(!index)return null;
   if(pin==='-'){
@@ -795,8 +797,8 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   try{saved=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));}
   catch{unavailable();}
   need(exact(saved,'path','sha256','files')&&saved.path===folder&&saved.sha256===pin&&
-   Array.isArray(saved.files)&&saved.files.every(row=>exact(row,'path','sha256','size')&&validStoryDigest(row.sha256)&&safeInt(row.size,0,nativeObjectMaximum)&&storyFolderFor(row.path)===folder)&&
-   storyManifestRowsValid(folder,saved.files)&&storyDigest(saved.files)===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
+   Array.isArray(saved.files)&&saved.files.every(row=>exact(row,'path','sha256','size')&&validStoryDigest(row.sha256)&&safeInt(row.size,0,nativeObjectMaximum)&&policy.folderFor(row.path)===folder)&&
+   policy.validRows(folder,saved.files)&&storyDigest(saved.files)===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
   return saved.files;
  }
  async function storySyncIndex(base={}){
@@ -807,11 +809,16 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(base.sha256===token.sha256)return {...token,reset:false,folders:[]};
   const usable=validStoryCursor(base.cursor)&&Number(base.cursor)>=Number(index.floor)&&Number(base.cursor)<Number(index.cursor);
   if(usable){
-   const changed=new Set((await storyRowsAfter(Number(base.cursor),Number(index.cursor))).map(storyFolderFor));
+   const changed=new Set((await storyRowsAfter(Number(base.cursor),Number(index.cursor))).map(policy.folderFor));
    if(!changed.has(null))return {...token,reset:false,folders:[...changed].sort().map(path=>({path,sha256:index.folders[path]??null}))};
   }
   return {...token,reset:true,folders:Object.entries(index.folders).map(([path,sha256])=>({path,sha256}))};
  }
+ return {index:storySyncIndex,files:storySyncFiles};
+ };
+ const storyIndex=categoryIndex('stories','story-folders'),conceptIndex=categoryIndex('concept','concept-folders');
+ const storySyncIndex=storyIndex.index,storySyncFiles=storyIndex.files;
+ const conceptSyncIndex=conceptIndex.index,conceptSyncFiles=conceptIndex.files;
  // The public background list can choose an older, complete catalog during
  // a non-atomic sync. These versions are server-selected, never query inputs.
  const backgroundCatalogVersions=async through=>(await all(
@@ -822,5 +829,5 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const reader=createObjectReplica({db,bucket,now,namespace,readVersion:version});
   return {list:reader.list,listWithSizes:reader.listWithSizes,head:reader.head,get:reader.get};
  };
- return {checkpoint,storySyncIndex,storySyncFiles,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ return {checkpoint,storySyncIndex,storySyncFiles,conceptSyncIndex,conceptSyncFiles,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

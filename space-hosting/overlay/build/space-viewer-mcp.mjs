@@ -1,4 +1,4 @@
-import {storySyncFolder,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
+import {categorySyncPolicy,storySyncFolder,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
 /** The platform-authenticated native MCP port. Never grants a second identity. */
 import {spaceViewerResponse} from './space-viewer-export.mjs';
 
@@ -6,6 +6,8 @@ import {spaceViewerResponse} from './space-viewer-export.mjs';
 const motionPresetGenerateType='motion-preset.generate',motionRequestMaxBytes=1024*1024+4096;
 const exportsByTool=new Map([
  ['ngs_viewer_manifest','/api/viewer/manifest'],
+ ['ngs_viewer_concept_index_v1','/api/viewer/concept-sync/v1/index'],
+ ['ngs_viewer_concept_files_v1','/api/viewer/concept-sync/v1/files'],
  ['ngs_viewer_story_index_v1','/api/viewer/story-sync/v1/index'],
  ['ngs_viewer_story_files_v1','/api/viewer/story-sync/v1/files'],
  ['ngs_viewer_file_chunk','/api/viewer/file'],
@@ -17,6 +19,10 @@ const schema=(properties,required=[])=>({type:'object',additionalProperties:fals
 export const spaceViewerMcpTools=[
  {name:'ngs_viewer_manifest',description:'Read only the Binari replica inventory visible to the currently signed-in team member.',
   inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
+ {name:'ngs_viewer_concept_index_v1',description:'Read the granted Master Concept synchronization index (v1).',
+  inputSchema:schema({since:{type:'string'},digest:{type:'string'}}),annotations:{readOnlyHint:true,destructiveHint:false}},
+ {name:'ngs_viewer_concept_files_v1',description:'Read one granted Master Concept file manifest, pinned to a folder digest (v1).',
+  inputSchema:schema({folder:{type:'string'},storyDigest:{type:'string'}},['folder','storyDigest']),annotations:{readOnlyHint:true,destructiveHint:false}},
  {name:'ngs_viewer_story_index_v1',description:'Read the granted Story synchronization index (v1).',
   inputSchema:schema({since:{type:'string'},digest:{type:'string'}}),annotations:{readOnlyHint:true,destructiveHint:false}},
  {name:'ngs_viewer_story_files_v1',description:'Read one granted Story file manifest, pinned to a folder digest (v1).',
@@ -79,8 +85,8 @@ const validManifest=(a,canonical=false)=>keys(a,'')||
 const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
  record(a)&&(Object.hasOwn(a,'projectMeta')?a.projectMeta===true&&typeof a.layout==='string'&&
   validManifest(Object.fromEntries(Object.entries(a).filter(([k])=>k!=='projectMeta')),true):validManifest(a)):
- name==='ngs_viewer_story_index_v1'?keys(a,'')||keys(a,'digest,since')&&validStoryCursor(a.since)&&validStoryDigest(a.digest):
- name==='ngs_viewer_story_files_v1'?keys(a,'folder,storyDigest')&&storySyncFolder(a.folder)&&validStoryFilePin(a.storyDigest):
+ /^(?:ngs_viewer_story_index_v1|ngs_viewer_concept_index_v1)$/u.test(name)?keys(a,'')||keys(a,'digest,since')&&validStoryCursor(a.since)&&validStoryDigest(a.digest):
+ /^(?:ngs_viewer_story_files_v1|ngs_viewer_concept_files_v1)$/u.test(name)?keys(a,'folder,storyDigest')&&categorySyncPolicy(name.includes('_concept_')?'concept':'stories').isFolder(a.folder)&&validStoryFilePin(a.storyDigest):
  name==='ngs_viewer_file_chunk'?keys(a,'offset,path,sha256')||keys(a,'offset,path,projectMeta,sha256')&&a.projectMeta===true:
  name==='ngs_viewer_request_submit'?keys(a,'command')&&record(a.command):
  name==='ngs_viewer_request_session'?keys(a,'')||keys(a,'workspaceProtocol')&&[2,3,4,5,6].includes(a.workspaceProtocol):
@@ -106,8 +112,8 @@ export async function spaceViewerMcpResponse(request,options){
   if(a.actorScopes===true)location.searchParams.set('actorScopes','1');
   if(a.catalogScopes)location.searchParams.set('catalogScopes',a.catalogScopes===true?'1':String(a.catalogScopes));
  }
- if(p.name==='ngs_viewer_story_index_v1'&&a.since!==undefined)location.search=new URLSearchParams({since:a.since,digest:a.digest}).toString();
- if(p.name==='ngs_viewer_story_files_v1')location.search=new URLSearchParams({folder:a.folder,storyDigest:a.storyDigest}).toString();
+ if(/^ngs_viewer_(?:story|concept)_index_v1$/u.test(p.name)&&a.since!==undefined)location.search=new URLSearchParams({since:a.since,digest:a.digest}).toString();
+ if(/^ngs_viewer_(?:story|concept)_files_v1$/u.test(p.name))location.search=new URLSearchParams({folder:a.folder,storyDigest:a.storyDigest}).toString();
  if(p.name==='ngs_viewer_file_chunk'){
   if(typeof a.path!=='string'||typeof a.sha256!=='string'||!Number.isSafeInteger(a.offset))return fail(id,400);
   location.search=new URLSearchParams({path:a.path,sha256:a.sha256,offset:a.offset}).toString();
@@ -135,7 +141,7 @@ export async function spaceViewerMcpResponse(request,options){
  }
  const result=await spaceViewerResponse(new Request(location,{headers:requestIdentity}),options);
  if(!result?.ok)return fail(id,result?.status??503);
- if(['ngs_viewer_manifest','ngs_viewer_story_index_v1','ngs_viewer_story_files_v1'].includes(p.name)){
+ if(['ngs_viewer_manifest','ngs_viewer_story_index_v1','ngs_viewer_story_files_v1','ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1'].includes(p.name)){
   const body=await result.text();
   if(body.length>manifestLimit)return fail(id,413);
   return rpc(id,{status:200,manifest:JSON.parse(body)});

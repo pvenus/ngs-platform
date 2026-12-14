@@ -46,3 +46,12 @@ which is built in short yielded batches. Each successful folder publishes a
 new prepared view and persists the verified snapshot; failed siblings keep
 their previous pins. The next pass reuses the prepared view rather than
 recalculating earlier folder hashes.
+
+The same category index engine serves Master Concept through
+`/api/viewer/concept-sync/v1/index` and `/api/viewer/concept-sync/v1/files`
+with the Concept grant. Flat `concept/<id>/` folders hold individual
+`metadata.json` and `content.md` files; either can be updated on its own.
+Shared catalog/group paths prevent activation of the indexed Concept path.
+Old Concept catalogs keep their established read workflow until Space
+returns a verified index. A Viewer that already used the new index preserves
+its last verified projection during a temporary source outage.

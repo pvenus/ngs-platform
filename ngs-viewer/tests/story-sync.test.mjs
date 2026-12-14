@@ -128,3 +128,45 @@ test('cold memory build gates only synchronization and preserves the verified di
  assert.equal(result.storySync.folders[A].version,10);
  assert.deepEqual((await prepareStoryMemory(result)).rows.get(A),baseline.files);
 });
+
+test('Concept uses the shared memory and folder engine with independent files',async()=>{
+ const A='concept/color',B='concept/voice';
+ const row=(p,text)=>({path:p,sha256:sha(text),size:text.length});
+ const old=[row(A+'/content.md','old'),row(B+'/content.md','same')];
+ const fresh=row(A+'/content.md','new');
+ const requested=[],pulled=[];
+ const baseline={version:1,files:[...old,row('concept/meta/content.json','legacy')]};
+ const remote=async path=>{requested.push(path);return response({cursor:'2',sha256:sha('concept root'),reset:true,
+  folders:[{path:A,sha256:digest([fresh])},{path:B,sha256:digest([old[1]])}]});};
+ const out=await refreshStoryFolders({category:'concept',baseline,remote,checkpoint:async()=>2,pull:async folder=>{
+  pulled.push(folder);
+  return result([fresh],2);
+ }});
+ assert.deepEqual(requested,['/api/viewer/concept-sync/v1/index']);
+ assert.deepEqual(pulled,[A]);
+ assert.deepEqual(out.files,[fresh,old[1]]);
+ assert.equal(out.conceptSync.folders[A].version,2);
+ assert.equal(out.conceptSync.folders[B].version,1);
+ assert.equal(out.storySync,undefined);
+});
+
+test('Space Concept index refuses shared legacy layout and uses only valid flat paths',async t=>{
+ const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
+ sqlite.exec(readFileSync(new URL('../../ngs-local/dev/0014_space_file_replica_versions.sql',import.meta.url),'utf8'));
+ const db={prepare(sql){return {bind(...args){const stmt=sqlite.prepare(sql);return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)})};}};}};
+ const kv=new Map(),keys=[];
+ const oldPath='ngs-replica/v1/binari/files/concept/meta/content.json';
+ const bucket={async list({prefix}){return {objects:keys.filter(row=>row.key.startsWith(prefix)),truncated:false};},
+  async get(key){const b=kv.get(key);return b?{size:b.length,arrayBuffer:async()=>Buffer.from(b)}:null;},
+  async put(key,body){kv.set(key,Buffer.from(body));return {key};}};
+ const insert=sqlite.prepare('INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id) VALUES(?,?,?,?,?)');
+ insert.run('concept/color/content.md',sha('body'),'ngs-replica/v1/binari/v2/objects/00000000-0000-4000-8000-000000000001',4,'fixture');
+ const replica=createObjectReplica({db,bucket});
+ keys.push({key:oldPath,etag:'legacy',customMetadata:{sha256:sha('old')},size:3});
+ assert.equal(await replica.conceptSyncIndex(),null);
+ keys.pop();
+ const index=await replica.conceptSyncIndex();
+ assert.equal(index.folders[0].path,'concept/color');
+ assert.deepEqual((await replica.conceptSyncFiles('concept/color',index.folders[0].sha256)).map(row=>row.path),['concept/color/content.md']);
+ assert.deepEqual((await replica.storySyncIndex()).folders,[]);
+});

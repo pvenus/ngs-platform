@@ -66,7 +66,15 @@ export function backgroundViewerSync({mirror,replica,remote,getSnapshot,onStoryF
    if(closed||paused||pending||storyPending){armStories();return;}
    storyControl=new AbortController();
    const {signal}=storyControl;
-   storyPending=pullStoriesOnly({replica,remote,signal,getSnapshot,onStoryFolder}).catch(error=>{
+   storyPending=(async()=>{
+    for(const category of ['stories','concept']){
+     if(signal.aborted)break;
+     try{await pullStoriesOnly({replica,remote,signal,getSnapshot,onStoryFolder,category});}
+     catch(error){
+      if(['VIEWER_SPACE_HTTP_401','VIEWER_SPACE_HTTP_403','VIEWER_CODEX_CONNECTION_REQUIRED'].includes(error?.message))throw error;
+     }
+    }
+   })().catch(error=>{
     if(['VIEWER_SPACE_HTTP_401','VIEWER_SPACE_HTTP_403','VIEWER_CODEX_CONNECTION_REQUIRED'].includes(error?.message)){
      granted=null;onSnapshot(null);
     }

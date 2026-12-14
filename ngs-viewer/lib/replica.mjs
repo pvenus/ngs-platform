@@ -43,8 +43,8 @@ function savedSnapshots(storage,replica){
  const normalize=raw=>{
   const {version,projectId,resources,files}=raw??{};
   if(!Number.isSafeInteger(version)||version<1||!resources?.includes('project'))throw invalid();
-  const storySync=readStorySync(raw.storySync);
-  return {version,...validateMirrorManifest({projectId,resources,files}),...(storySync?{storySync}:{})};
+  const storySync=readStorySync(raw.storySync),conceptSync=readStorySync(raw.conceptSync,'concept');
+  return {version,...validateMirrorManifest({projectId,resources,files}),...(storySync?{storySync}:{}),...(conceptSync?{conceptSync}:{})};
  };
  const clear=()=>{try{unlinkSync(path);}catch(e){if(e?.code!=='ENOENT')throw e;}};
  const projectHeader=/^(?:(?:projectMeta|info)\/)?project\.json$/u;
@@ -83,7 +83,7 @@ function savedSnapshots(storage,replica){
     if(value?.schema!==snapshotSchema||value.origin!==origin||!value.snapshot)return null;
     const snapshot=normalize(value.snapshot);
     const through=await replica.checkpoint();
-    if(snapshot.version>through||Object.values(snapshot.storySync?.folders??{}).some(folder=>folder.version>through))return null;
+    if(snapshot.version>through||[...Object.values(snapshot.storySync?.folders??{}),...Object.values(snapshot.conceptSync?.folders??{})].some(folder=>folder.version>through))return null;
     return await hasProject(snapshot)?snapshot:null;
    }catch{return null;}
   },

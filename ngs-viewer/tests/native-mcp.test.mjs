@@ -119,3 +119,21 @@ test('versioned Story routes use dedicated native tools and browser admission',a
  assert.equal(checkedRelay({method:'GET',path:files+'&storyDigest='+hash},origin),null);
  await assert.rejects(remote('/api/viewer/manifest?layout=story-index'),/VIEWER_NATIVE_MCP_ROUTE/);
 });
+
+test('Master Concept v1 stays isolated from Stories and uses the Concept grant',async()=>{
+ const {checkedRelay}=await import('../../space-hosting/overlay/build/space-viewer-bridge.mjs');
+ const settings={...options,authorizeResource:async(_actor,_project,resource)=>resource==='concept',
+  replica:{...options.replica,conceptSyncIndex:async()=>({cursor:'1',sha256:hash,reset:true,folders:[]}),
+   conceptSyncFiles:async(path,pin)=>{assert.equal(path,'concept/palette');assert.equal(pin,hash);return [];}}};
+ const seen=[];
+ const remote=nativeViewerRemote({origin,accessToken:async()=>'test.token',request:(url,init)=>{
+  seen.push(JSON.parse(init.body).params.name);
+  return spaceViewerMcpResponse(new Request(url,{...init,headers:{...init.headers,...actor}}),settings);
+ }});
+ for(const path of ['/api/viewer/concept-sync/v1/index','/api/viewer/concept-sync/v1/files?folder=concept%2Fpalette&storyDigest='+hash]){
+  assert.equal((await remote(path)).status,200);
+  assert.ok(checkedRelay({method:'GET',path},origin));
+ }
+ assert.equal((await remote('/api/viewer/story-sync/v1/index')).status,403);
+ assert.deepEqual(seen,['ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1','ngs_viewer_story_index_v1']);
+});
