@@ -210,7 +210,7 @@ async function visibleFiles(root,tab,{item,path,meta,markdown,folder,flatConcept
   if(!(bytes instanceof Uint8Array)||bytes.length>1024*1024||await hashReplicaBytes(bytes)!==meta.markdownSha256)throw unavailable();
   let source;
   try{source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw unavailable();}
-  return [{path:documentPath,label:'카테고리 본문',kind:'markdown',body:{markdown:source}}];
+  return [{path:documentPath,label:'카테고리 본문',kind:'markdown',body:{markdown:structuredDisplay(source)}}];
  }
  const sub=folder+(tab==='concept'?'/fields':'/planning');
  const rows=[metaRow(path,item.label,select(meta,tab==='concept'?conceptKeys:npcKeys))];

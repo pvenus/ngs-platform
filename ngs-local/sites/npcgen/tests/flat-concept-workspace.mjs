@@ -16,8 +16,8 @@ test('flat Concept lists newest first without the catalog; can list an item befo
  const reads=[];
  const files=new Map([
   ['concept/one/metadata.json',bytes(meta('one','Old',1,'# Pending'))],
-  ['concept/two/metadata.json',bytes(meta('two','New',4,'# Present'))],
-  ['concept/two/content.md',bytes('# Present')],
+  ['concept/two/metadata.json',bytes(meta('two','New',4,'<!-- ngs/category:{} -->\n# Present'))],
+  ['concept/two/content.md',bytes('<!-- ngs/category:{} -->\n# Present')],
   ['concept/three/content.md',bytes('# Not registered')],
  ]);
  const project={
