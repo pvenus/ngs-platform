@@ -45,7 +45,7 @@ sub-plans are outside this overview migration.
 
 ## Rehearsal and provenance
 
-`dev/preview-project-document-meta.py` is read-only. For Master Concept,
+`dev/preview-project-document-meta.py` never writes to the sources; it can optionally build an isolated rehearsal tree. For Master Concept,
 require the legacy body's published hash to match a committed Filex receipt
 and its completed Planner task for the same item. The matched item revision
 is the count of distinct verified publishing requests up to the current

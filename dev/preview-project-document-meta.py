@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only rehearsal of the common Markdown document metadata contract."""
+"""Verify the common Markdown metadata and optionally stage a separate copy."""
 from collections import Counter, defaultdict
 import argparse
 import hashlib
@@ -148,16 +148,34 @@ def main():
     parser.add_argument("project", type=Path, help="canonical project root; read only")
     parser.add_argument("--flat-concept", required=True, type=Path, help="previously prepared catalog-free copy")
     parser.add_argument("--planner", required=True, type=Path, help="read-only Planner database for provenance recovery")
+    parser.add_argument("--output", type=Path, help="optional new staging tree, never under the originals")
     args = parser.parse_args()
-    provenance = concept_provenance(args.project/"concept",args.planner)
-    categories = {"concept": sorted(args.flat_concept.glob("*/metadata.json")),
-                  **{kind: sorted((args.project / root).glob("*/overview/metadata.json")) for kind, root in ROOTS.items()}}
-    counts, options = {}, {}
+    source, concepts = args.project.resolve(strict=True), args.flat_concept.resolve(strict=True)
+    provenance = concept_provenance(source/"concept",args.planner)
+    categories = {"concept": sorted(concepts.glob("*/metadata.json")),
+                  **{kind: sorted((source / root).glob("*/overview/metadata.json")) for kind, root in ROOTS.items()}}
+    counts, options, staged = {}, {}, []
     for kind, paths in categories.items():
-        rows = [project(kind, path, provenance) for path in paths]
+        rows = [project(kind,path,provenance) for path in paths]
         counts[kind] = len(rows)
         options[kind] = dict(Counter(key for row in rows for key in row.get("options", {})))
-    print(json.dumps({"verified": counts, "conceptExactOfficialRequests":len(provenance), "options": options, "written": 0}, ensure_ascii=False))
+        for path, row in zip(paths,rows):
+            relative = Path("concept")/path.parent.name if kind=="concept" else path.parent.relative_to(source)
+            body_name = "content.md" if kind=="concept" else "story.md" if kind=="story" else "overview.md"
+            body=(path.parent/body_name).read_bytes()
+            need(hashlib.sha256(body).hexdigest()==row["markdownSha256"], "published body hash mismatch: "+str(relative))
+            staged.append((relative,row,body_name,body))
+    if args.output:
+        target=args.output.resolve()
+        need(all(target!=root and root not in target.parents and target not in root.parents for root in (source,concepts)),
+             "output overlaps a source tree")
+        target.mkdir(mode=0o700)
+        for relative,row,body_name,body in staged:
+            owner=target/relative
+            owner.mkdir(mode=0o700,parents=True,exist_ok=False)
+            (owner/"metadata.json").write_text(json.dumps(row,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+            (owner/body_name).write_bytes(body)
+    print(json.dumps({"verified": counts, "conceptExactOfficialRequests":len(provenance), "options": options, "staged":len(staged) if args.output else 0, "writtenToSource": 0}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
