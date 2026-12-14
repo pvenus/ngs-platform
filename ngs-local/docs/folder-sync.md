@@ -51,3 +51,20 @@ retiring the old root files. Do not retire an existing root copy if any
 deployed reader still depends on it. No other content folder needs to move.
 
 Legacy `info/` and root header files remain readable during a staged change. A negotiated Viewer receives the canonical scope; older viewers only receive projected aliases.
+
+### 메인 스토리 원문
+
+메인 스토리의 기준 파일은 `stories/<스토리 ID>/story.md` 한 개다. 같은 폴더의 `metadata.json`은 제목, 요청 사항, 리비전, 공식 요청 ID, 명시적으로 연결한 참조, 원문 무결성 해시만 가진다. 본문, 배역 또는 대본 데이터는 복제하지 않는다. 목록과 상세는 원문 해시를 검사하고 내용이 맞지 않으면 노출하지 않는다.
+
+기존의 조립용 대본 문서는 마크다운 기획 문서로 바꾸지 않는다. 순수 메인 스토리 원본은 쓰기 없는 Filex 이관 사전 검증 후에, 원문이 화면에 보이던 내용과 동일하고 참조 및 리비전이 보존되는 경우에만 이관한다. 마크다운 생성·재생성의 공식 요청은 서비스, 문서 워커 및 Local 요청 릴레이를 함께 교체해야 한다.
+
+
+### 캐릭터 개요·기획과 스토리 링크
+
+캐릭터 개요의 본문은 `character-plans/<캐릭터 ID>/overview/overview.md`, 개별 기획 본문은 `character-plans/<캐릭터 ID>/plans/<기획 ID>/plan.md`에 한 개씩 저장한다. 각 폴더의 메타는 식별·리비전·공식 요청·요청 사항과 원문 해시를 갖는다. 기획의 기준 개요는 그 기획의 메타에 기록하며 기획 목록 전용 파일이나 개요에 집계된 기획 목록은 없다.
+
+스토리의 캐릭터 참조 메타는 종류와 고유 ID만 가진다. 상세에서는 그 캐릭터의 현재 개요를 읽는다. 문서 생성 요청에서 선택하는 캐릭터 개요·기획은 생성 당시 정확한 버전으로 고정되지만 스토리의 링크 메타와는 별개다.
+
+최초 스토리 생성에서는 캐릭터 설계 참조를 받지 않는다. 이전 스토리, 챕터, 독립 대사 참조만 선택할 수 있다. 게시된 스토리의 등장인물 연결은 별도 메타 수정 요청이다. 캐릭터 기획 재생성 역시 새 정식 요청이지만 새 기획을 만들지 않는다. 정확한 현재 `plan.md`와 수정 지시만으로 같은 기획 폴더의 다음 리비전을 게시하고, 개요의 현재 리비전이나 기획에 기록된 생성 당시 개요는 바꾸지 않는다.
+
+프랍 문서의 개요는 `prop-documents/<프랍 문서 ID>/overview/overview.md` 한 개로 유지한다. 같은 폴더의 `metadata.json`에 문서 ID·리비전·공식 요청·원문 해시와 프랍 설계 ID 목록을 둔다. 스토리는 문서 ID만 연결한다. 이미지 원본·변형·축소본은 프랍 설계 저장소에 그대로 있고 복제하거나 삭제하지 않는다. Viewer에는 기존 스토리와 같은 cinematics 권한으로 개요와 메타만 동기화한다.

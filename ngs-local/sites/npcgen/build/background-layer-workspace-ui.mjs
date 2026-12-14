@@ -1,10 +1,11 @@
+import {openBackgroundSpatialEditor} from './background-spatial-editor-ui.mjs';
 import {drawSavedBackgroundPlacement,openBackgroundPlacementDialog} from './background-layer-placement-ui.mjs';
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
 import {mapCanonical} from './map-contract.mjs';
 import {appendBackgroundImageReview,appendBackgroundLayerComparison,baseDepthAssets} from './background-layer-comparison-ui.mjs';
-import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec} from './background-layer-request-contract.mjs';
-export {validLayerRequest} from './background-layer-request-contract.mjs';
+import {backgroundLayerCreateType as type,backgroundLayerCreateSchema as schema,backgroundLayerUpdateType,backgroundLayerUpdateSchema,id,text,validLayerRequest,fixedLayerRoles,groundPropSlots,groundPropPublishedSpec,isSplitSixSource,splitSpec,freshFinalLayers,finalLayerLabel,ownLayerPin,validLayerPin,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource,detailPropSheetSlots,backgroundPublishedSplitSpec,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
+export {validLayerRequest,backgroundLayerMainRows} from './background-layer-request-contract.mjs';
 import {backgroundLayerFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {requestForm} from './cinematic-workspace-ui.mjs';
@@ -47,12 +48,13 @@ const queue=(submit,requestType)=>{let last,key;return async payload=>{
  if(!isQueuedRequest(response,result))throw Error('BACKGROUND_LAYER_QUEUE_UNCONFIRMED');
 };};
 const normalizedNote=value=>value?.trim().replace(/\s+/gu,' ')??'';
+const variationLabel='3단 레이어 변형';
 const titleWithSuffix=(title,suffix)=>[...title].slice(0,105-[...suffix].length).join('')+suffix;
 export function backgroundLayerRequestForm(owner,{projectId,submit,signal,notice,sources=[]}){
  let title,scene,source,viewpoint;
  const pins=new Map(sources.filter(isSceneReferenceSource).map(row=>[row.id,ownLayerPin(row)]));
  const inputs={};
- return requestForm(owner,{caption:'배경 레이어 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
+ return requestForm(owner,{caption:'새 장면 배경 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
   makePayload:()=>({schemaVersion:schema,projectId,title:title?.value?.trim()??'',scene:normalizedNote(scene?.value),
    layers:groundPropSlots.map(({id,role})=>({id,role,direction:normalizedNote(inputs[id]?.value)||wholeDefaults[id]})),
    ...(source?.value?{sceneReference:{...pins.get(source.value),viewpoint:normalizedNote(viewpoint?.value)}}:{})}),
@@ -71,8 +73,8 @@ export function backgroundLayerRequestForm(owner,{projectId,submit,signal,notice
    const toggle=()=>{viewpoint.required=Boolean(source.value);viewpoint.disabled=!source.value;viewpointField.hidden=!source.value;};
    source.addEventListener('change',()=>{toggle();changed();},{signal:modalSignal});toggle();
    scene.placeholder='이번 화면의 길 방향, 배치, 카메라 구도와 의도를 적어 주세요.';
-   form.append(make('p','새 원본에서 원경·통바닥·전체 프랍을 분리합니다.','meta'),field('이름',title),
-    field('이어지는 배경 레이어 (선택)',source),viewpointField,field('장면 요청 사항',scene));
+   form.append(make('p','새 구도의 원본을 만든 뒤 원경·통바닥·전체 프랍을 분리합니다. 기존 레이어를 그대로 변형하려면 ‘3단 레이어 변형’을 사용하세요.','meta'),field('이름',title),
+    field('새 구도에 참고할 기존 장면 (선택)',source),viewpointField,field('장면 요청 사항',scene));
    for(const {id,label} of groundPropSlots){
     const input=make('textarea');input.rows=2;input.maxLength=650;input.placeholder=wholeDefaults[id];
     inputs[id]=input;form.append(field(label+' 요청 사항',input));
@@ -89,6 +91,8 @@ const detailedDirections={
  'near-props':'원본에서 건축물만 분리해 주세요.',
 };
 const detailSource=row=>isSplitSixSource(row)||isPropSheetSource(row);
+const protectedBaseline=row=>Boolean(row&&!row.depthGroup&&!row.reference&&!row.decomposition&&!row.aspectRatio&&
+ validLayerPin(ownLayerPin(row))&&baseDepthAssets(row));
 export function splitDetailPayload(projectId,source,notes,name){
  if(isPropSheetSource(source))return {schemaVersion:schema,projectId,
   title:name?.trim()||titleWithSuffix(source.title,' · 프랍 시트'),
@@ -109,17 +113,17 @@ export function splitDetailPayload(projectId,source,notes,name){
 }
 const splitDetailForm=(owner,opts)=>depthRequestForm(owner,opts,false);
 export function regenerateDepthPayload(projectId,source,notes,name){
- return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 3단 생성'),
-  scene:'기준 3단 레이어의 구도에 맞춰 깊이별 요청을 반영한 새 세트를 추가합니다.',
+ return {schemaVersion:schema,projectId,title:name?.trim()||titleWithSuffix(source.title,' · 3단 변형'),
+  scene:'기존 세트의 레이어를 역할별로 각각 변형합니다. 기준 원본과 레이어 배치는 유지합니다.',
   depthGroup:regenerationGroup,reference:ownLayerPin(source),
-  layers:(isPropSheetSource(source)?groundPropSlots:fixedLayerRoles.map(role=>({id:role,role}))).map(({id,role})=>({id,role,direction:notes[role]?.trim().replace(/\s+/gu,' ')||'요청 사항이 없으므로 기준 레이어의 구도·화풍·배치를 유지합니다.'}))};
+  layers:(isPropSheetSource(source)?groundPropSlots:fixedLayerRoles.map(role=>({id:role,role}))).map(({id,role})=>({id,role,direction:normalizedNote(notes[id]??notes[role])||'요청 사항이 없으므로 기준 레이어의 구도·화풍·배치를 유지합니다.'}))};
 }
 const regenerateDepthForm=(owner,opts)=>depthRequestForm(owner,opts,true);
 function depthRequestForm(owner,{projectId,source,choices,representative,submit,signal,notice},base){
  const inputs={},sources=new Map(choices.filter(detailSource).map(row=>[row.id,row]));
- const suffix=base?' · 3단 생성':' · 상세 레이어';
+ const suffix=base?' · 3단 변형':' · 상세 레이어';
  let name,reference,lastDefault;
- return requestForm(owner,{caption:base?'3단 레이어 생성':'상세 레이어 분리 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
+ return requestForm(owner,{caption:base?variationLabel:'상세 레이어 분리 생성',signal,notice,send:queue(submit,type),isValid:validLayerRequest,
   makePayload:()=>{
    const chosen=sources.get(reference?.value);
    if(!chosen||!name?.value.trim())return null;
@@ -142,14 +146,24 @@ function depthRequestForm(owner,{projectId,source,choices,representative,submit,
     if(!name.value||name.value===lastDefault)name.value=next;
     lastDefault=next;changed();
    },{signal:dialogSignal});
-   form.append(make('p','선택한 3단 세트를 참조합니다. 새 결과는 기존 세트를 덮어쓰지 않고 목록에 추가됩니다.','meta'),
+   form.append(make('p',base?'원경·통바닥·전체 프랍을 각각 참조해 새 레이어를 만듭니다. 다시 분리하지 않고, 기존 세트는 그대로 둡니다.':'선택한 세트를 참조합니다. 새 결과는 기존 세트를 덮어쓰지 않고 목록에 추가됩니다.','meta'),
     field(base?'참조할 3단 세트':'참조할 기준 세트',reference),field('이름',name));
    const noteRoles=base?fixedLayerRoles.map(role=>[role,roleLabel[role]]):[
     ['far','원경'],['middle-path','중경 길'],['middle-background','중경 자연 배경'],['middle-props','중경 건축물'],['near','근경 길과 자연 배경'],['near-props','근경 건축물']];
    for(const [role,label] of noteRoles){
     const input=make('textarea');input.maxLength=base?650:550;input.rows=3;inputs[role]=input;
     if(!base)input.placeholder=detailedDirections[role]??(role==='far'?'하늘과 나머지 원경에 대한 요청':'근경 길과 자연 배경에 대한 요청');
-    form.append(field(label+' 요청 사항',input));
+    const labelNode=field(label+' 요청 사항',input);form.append(labelNode);
+   }
+   if(base){
+    const syncLabels=()=>{
+     const whole=isPropSheetSource(sources.get(reference.value));
+     for(const [role,label] of noteRoles){
+      const slot=whole?groundPropSlots.find(x=>x.role===role)?.label:null;
+      inputs[role].parentNode.firstChild.textContent=(slot??label)+' 요청 사항';
+     }
+    };
+    reference.addEventListener('change',syncLabels,{signal:dialogSignal});syncLabels();
    }
    if(!base){
     const input=make('textarea');input.maxLength=500;input.rows=3;inputs['prop-sheet']=input;
@@ -174,7 +188,6 @@ export function backgroundLayerPanelRows(rows,panel){
 }
 // The left roster is always the set of main backgrounds, not the rows of
 // whichever sub-list the user is currently inspecting.
-export const backgroundLayerMainRows=rows=>rows.filter(row=>!row.depthGroup&&!row.reference);
 const boundLayer=(target,source)=>{
  const a=target?.reference,b=ownLayerPin(source);
  return a&&b&&a.bundleId===b.bundleId&&a.officialRequestId===b.officialRequestId&&a.sha256===b.sha256;
@@ -267,12 +280,12 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
- const deleteMessage='선택한 세트의 폴더만 삭제합니다. 이미 생성된 다른 결과는 그대로 남습니다.';
+ const deleteMessage='선택한 세트의 폴더만 삭제합니다. 최초 3단 분리본과 선택하지 않은 결과는 그대로 남습니다.';
  const deletePin=row=>({revision:row.revision,officialRequestId:row.officialRequestId});
  function canDelete(candidate){
   if(!deleteReady||!deleteItem)return false;
   const target=rows.find(row=>row.id===candidate.id);
-  if(!target||target.revision!==candidate.expected?.revision||
+  if(!target||protectedBaseline(target)||target.revision!==candidate.expected?.revision||
     target.officialRequestId!==candidate.expected?.officialRequestId)return false;
   try{backgroundLayerFolderDeletePayload(candidate);return true;}catch{return false;}
  }
@@ -284,7 +297,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,modalOwner:detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
-  create:submit?()=>add:undefined,createLabel:'배경 레이어 생성',confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete:undefined,canDelete,onChange:()=>{renderRows();remember();},refresh});
+  create:submit?()=>add:undefined,createLabel:'새 장면 배경 생성',confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete:undefined,canDelete,onChange:()=>{renderRows();remember();},refresh});
  const rowTop=entry=>entry.getBoundingClientRect().top-items.getBoundingClientRect().top+(Number(items.scrollTop)||0);
  function rosterState(){
   const top=Number(items.scrollTop)||0;
@@ -331,8 +344,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   draw?.abort();draw=new AbortController();
   const renderSignal=AbortSignal.any([signal,draw.signal]);
   const row=rows.find(x=>x.id===selected);
-  const title=panel==='detail'&&detailSource(row)?'상세 레이어 분리':row?.title??'배경 레이어';
-  const section=mountCatalogDetailTabs(detail,{title,pages:layerPanels,active:panel,
+  const section=mountCatalogDetailTabs(detail,{pages:layerPanels,active:panel,
    href:mode=>go(row?.id,mode),idPrefix:'background-layer',label:'배경 레이어 상세 영역',signal:renderSignal});
   section.append(notice);
   if(!row){section.append(make('p','왼쪽 목록에서 배경 레이어를 선택하세요.','meta'));return;}
@@ -353,9 +365,10 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   function renderPreview(){
    preview?.abort();preview=new AbortController();
    const childSignal=AbortSignal.any([renderSignal,preview.signal]),entry=entries.find(x=>x.id===current);
-   viewer.replaceChildren(make('h4',entry?.title??label,'npc-media-heading'));
+   viewer.replaceChildren();
    if(!entry){viewer.append(make('p','표시할 레이어가 없습니다.','meta'));return;}
-   if(base&&entry.id===family.source?.id)viewer.append(make('p','생성 기준','meta'));
+   if(base&&protectedBaseline(entry.set))viewer.append(make('p','최초 3단 분리본 · 삭제할 수 없습니다.','meta'));
+   else if(base&&entry.id===family.source?.id)viewer.append(make('p','생성 기준','meta'));
    if(base){
     const next=detail.querySelector('#background-layer-tab-detail');
     if(next)next.href=go(entry.id,'detail');
@@ -399,6 +412,12 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
        status.textContent=ready?'저장된 배치 · 리비전 '+result.placement.revision:'저장된 배치는 있지만 원본 이미지를 열 수 없습니다.';
       }catch{if(!childSignal.aborted)status.textContent='저장된 배치의 원본 이미지를 열 수 없습니다.';}
      };
+     const openSpatial=async editSignal=>{
+      const saved=await request(placementUrl,{signal:editSignal});
+      editSignal.throwIfAborted();
+      if(saved?.set?.id!==entry.set.id||!saved.placement)throw Error('BACKGROUND_PLACEMENT_NOT_CURRENT');
+      return openBackgroundSpatialEditor({projectId,request,submit,signal:editSignal,set:{...saved.set,placement:saved.placement},assetUrl,defaults:saved.spatialPlacement?.perspective});
+     };
      const open=action('조립 · 배치 편집',async()=>{
       open.disabled=true;
       try{
@@ -407,7 +426,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
        if(saved?.set?.id!==entry.set.id)throw Error('BACKGROUND_PLACEMENT_NOT_CURRENT');
        let current=backgroundPlacementPin({...saved.set,placement:saved.placement});
        const enqueue=submit?queue(submit,fileUpdateType):null;
-       openBackgroundPlacementDialog({set:{...saved.set,placement:saved.placement},assetUrl,signal:childSignal,
+       openBackgroundPlacementDialog({set:{...saved.set,placement:saved.placement},assetUrl,signal:childSignal,open3D:openSpatial,
         save:enqueue?async(content,modalSignal)=>{
          const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:backgroundPlacementRoot,path:saved.set.id,kind:'metadata'},expected:current,content};
          if(!validFileUpdate(payload))throw Error('BACKGROUND_PLACEMENT_INVALID');
@@ -428,7 +447,15 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
       }catch{if(!childSignal.aborted)status.textContent='배치 메타를 불러오지 못했습니다.';}
       finally{if(!childSignal.aborted)open.disabled=false;}
      },childSignal);
-     viewer.append(open,status,stage);
+     const spatial=action('3D 배치 메타',async()=>{
+      spatial.disabled=true;
+      try{
+       await openSpatial(childSignal);
+      }catch(e){if(!childSignal.aborted)status.textContent=e.message==='BACKGROUND_PLACEMENT_NOT_CURRENT'?
+       '3D 메타를 열려면 먼저 조립 · 배치 편집에서 배치를 저장해 주세요.':'3D 메타를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';}
+      finally{if(!childSignal.aborted)spatial.disabled=false;}
+     },childSignal);
+     viewer.append(open,spatial,status,stage);
      void request(placementUrl,{signal:childSignal}).then(paint,()=>{if(!childSignal.aborted)status.textContent='저장된 배치 메타를 확인하지 못했습니다.';});
     }
    }else if(plates&&base){
@@ -440,14 +467,15 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   }
   const depthFamily=backgroundLayerFamily(rows,row,'base');
   const allowCreate=submit&&depthFamily.rows.some(detailSource)&&(base?regenerateReady:splitReady);
-  const createLabel=base?'3단 레이어 생성':'상세 레이어 분리 생성';
+  const createLabel=base?variationLabel:'상세 레이어 분리 생성';
   const media=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal:renderSignal,
    searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,
    confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete:undefined,
    canDelete,
    createLabel,create:allowCreate?()=>action('',()=>{
     const open=base?regenerateDepthForm:splitDetailForm;
-    const source=base?depthFamily.source:detailSeed??depthFamily.source;
+    const inspected=depthFamily.rows.find(x=>x.id===current&&detailSource(x));
+    const source=base?(inspected??detailSeed??depthFamily.source):detailSeed??depthFamily.source;
     open(detail,{projectId,source,choices:depthFamily.rows,representative:depthFamily.source,submit,signal:renderSignal,notice});
    },renderSignal):undefined,onChange:renderMediaRows});
   function renderMediaRows(){

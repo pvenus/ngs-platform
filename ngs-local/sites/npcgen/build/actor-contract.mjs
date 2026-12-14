@@ -18,7 +18,7 @@ export function actorFrameFolderInfo(folderPath,npcId){
  if(typeof folderPath!=='string'||folderPath.length>700)return null;
  const p=folderPath.split('/');
  if(!p.every(x=>pathComponent.test(x))||p[0]!=='npcs'||p[1]!==npcId)return null;
- if(p.length===7&&p[2]==='spritesheets'&&npcSpriteId.test(p[3])&&directions.has(p[4])&&['quarter','pixel'].includes(p[5])&&p[6]==='frames')
+ if(p.length===7&&p[2]==='spritesheets'&&npcSpriteId.test(p[3])&&directions.has(p[4])&&['quarter','pixel','source'].includes(p[5])&&p[6]==='frames')
   return {direction:p[4],layer:p[5]==='pixel'?'pixel':'raw'};
  if(p.length===7&&p[2]==='animation-items'&&/^animation\.[a-f0-9]{64}$/u.test(p[3])&&p[4]==='assets'&&p[5]==='raw'&&directions.has(p[6]))
   return {direction:p[6],layer:'raw'};

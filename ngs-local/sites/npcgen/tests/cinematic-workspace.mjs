@@ -625,13 +625,13 @@ test('formal cinematic source intake pins the published background, NPC portrait
  t.after(()=>rmSync(parent,{force:true,recursive:true}));
  const root=join(parent,'projects'),project=join(root,'binari'),npcId='npc.seojin',name='서진',beat='water';
  const backgroundSha256=sha(png),portraitSha256='b'.repeat(64);
- for(const dir of ['cinematics/backgrounds','cinematics/stories/'+id,'npcs/meta','npcs/'+npcId])
+ for(const dir of ['cinematics/backgrounds','stories/'+id,'npcs/meta','npcs/'+npcId])
   mkdirSync(join(project,dir),{mode:0o700,recursive:true});
  const put=(file,value)=>writeFileSync(join(project,file),JSON.stringify(value),{mode:0o600});
  put('project.json',{name:'비나리'});
  put('npcs/meta/content.json',{characterOrder:[npcId]});
  put('npcs/'+npcId+'/metadata.json',{id:npcId,name,portraitSets:{representative:{portraitAssetId:portraitSha256+'.png'}}});
- put('cinematics/stories/'+id+'/metadata.json',{schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,
+ put('stories/'+id+'/metadata.json',{schemaVersion:'ngs.story-metadata.v1',projectId:'binari',storyId:id,officialRequestId:id,revision:1,
   title:'우물',intent:'물을 긷는다.',script:{roles:[],beats:[{id:beat,kind:'direction',roleId:null,text:'',direction:'물소리.'}]},
   bindings:{actors:[],cinematics:[],tts:[]}});
  const submitted=[];

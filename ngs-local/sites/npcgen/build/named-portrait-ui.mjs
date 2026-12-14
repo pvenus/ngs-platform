@@ -1,60 +1,5 @@
-import {sixExpansionSchema,eightType,validateEight,directionRepairType,directionRepairSchema,validateDirectionRepair} from './portrait-eight-contract.mjs';
-import {namedPortraitAddSchema,namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
+import {sixRawSchema,eightType,validateEight} from './portrait-eight-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
-
-export function namedPortraitAction(data,owner,submit,intakes){
- const npcId=data.npc.id;
- const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
- const button=el('button');button.type='button';button.className='npc-one-stop-trigger';
- button.setAttribute('aria-label','포트레이트 추가');button.title='포트레이트 추가';
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
- const path=document.createElementNS(svg.namespaceURI,'path');
- for(const [k,v] of Object.entries({width:'18',height:'18',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
- path.setAttribute('d','M12 5v14M5 12h14');svg.append(path);button.append(svg);
- button.setAttribute('aria-haspopup','dialog');
- let dialog,close=()=>{};
- button.addEventListener('click',()=>{
-  if(dialog)return;
-  const intake=intakes.get(npcId)??createNpcOneStopIntake(submit,{requestType:namedPortraitType});
-  intakes.set(npcId,intake);
-  const modal=dialog=el('dialog'),title=el('h3','포트레이트 추가 생성');
-  modal.className='npc-one-stop-dialog';modal.setAttribute('aria-label',title.textContent);
-  const form=el('form');form.className='one-stop-intake';
-  const name=el('input'),requirements=el('textarea');
-  const label=(text,input)=>{const n=el('label',text);n.append(input);return n;};
-  for(const input of [name,requirements])input.required=true;
-  name.maxLength=100;name.placeholder='예: 전투';
-  requirements.maxLength=3500;requirements.rows=6;requirements.placeholder='예: 대표 이미지의 복장을 유지하되 검을 낮게 들고 방어 자세를 취합니다.';
-  const note=el('p','입력한 요청 사항으로 별도 기획 문서 없이 중앙 원본 1장만 만들어요. 방향별 이미지가 필요하면 중앙 원본을 확인한 뒤 6방향 생성을 요청하세요.');
-  note.className='meta';
-  const notice=el('p');notice.className='meta';notice.setAttribute('role','status');
-  const send=el('button','생성 요청'),cancel=el('button','닫기');
-  send.type='submit';send.className='npc-one-stop-submit';cancel.type='button';
-  let pending=false;
-  const controls=()=>{
-   name.disabled=requirements.disabled=pending||intake.waitingConfirmation||intake.accepted;
-   send.disabled=pending||intake.accepted;cancel.disabled=pending;
-   send.textContent=intake.waitingConfirmation?'접수 다시 확인':'생성 요청';
-  };
-  close=()=>{if(dialog!==modal)return;dialog=null;modal.close();modal.remove();if(!pending&&!intake.waitingConfirmation)intakes.delete(npcId);};
-  cancel.addEventListener('click',close);modal.addEventListener('cancel',event=>{event.preventDefault();close();});
-  form.append(label('포트레이트 이름',name),label('포트레이트 요청 사항',requirements),note,send,cancel,notice);
-  modal.append(title,form);owner.append(modal);modal.showModal();controls();
-  form.addEventListener('submit',async event=>{
-   event.preventDefault();if(pending||intake.accepted)return;
-   const payload={projectId:'binari',schemaVersion:namedPortraitAddSchema,npcId,name:name.value.trim(),requirements:requirements.value.trim()};
-   if(!intake.waitingConfirmation){
-    try{validateNamedPortrait(payload);}
-    catch{notice.textContent='이름과 요청 사항을 입력해 주세요.';return;}
-   }
-   pending=true;controls();
-   try{const receipt=await intake.send(()=>payload);if(dialog===modal&&receipt)notice.textContent='정식 생성 요청을 접수했어요. 완료 후 목록을 갱신하면 새 포트레이트를 볼 수 있어요.';}
-   catch(error){if(dialog===modal)notice.textContent=error.definitive?'생성 요청을 접수하지 못했어요.':'접수 응답을 확인하지 못했어요. 같은 접수를 다시 확인해 주세요.';}
-   finally{pending=false;if(dialog===modal)controls();else if(!intake.waitingConfirmation)intakes.delete(npcId);}
-  });
- });
- return {button,close:()=>close()};
-}
 
 export function eightWayPortraitAction(data,owner,submit,intakes){
  const npcId=data.npc.id,refs=data.eightWayReferences??[];
@@ -75,7 +20,7 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   const modal=dialog=el('dialog'),title=el('h3','6방향 포트레이트 생성');
   modal.className='npc-one-stop-dialog';modal.setAttribute('aria-label',title.textContent);
   const form=el('form');form.className='one-stop-intake';
-  const help=el('p','선택한 포트레이트마다 6방향 원본을 생성하고 축소·픽셀·스프라이트 시트용 후처리를 진행해요. 중앙 원본은 바꾸지 않아요. 결과를 확인한 뒤 애니메이션을 요청하세요.');
+  const help=el('p','선택한 포트레이트마다 6방향 원본만 새 결과로 저장해요. 축소·픽셀·스프라이트 처리는 진행하지 않고, 기존 애니메이션용 결과는 그대로 유지해요.');
   help.className='meta';
   const choices=el('fieldset');choices.append(el('legend','기준 포트레이트'));
   const intake=intakes.get(npcId)??createNpcOneStopIntake(submit,{requestType:eightType});
@@ -101,7 +46,7 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(pending||intake.accepted)return;
    const portraits=selected.filter(({box})=>box.checked).map(({ref:{id,sha256}})=>({id,sha256}));
-   const payload={schemaVersion:sixExpansionSchema,projectId:'binari',npcId,portraits};
+   const payload={schemaVersion:sixRawSchema,projectId:'binari',npcId,portraits};
    if(!intake.waitingConfirmation)try{validateEight(payload);}catch{note.textContent='기준 포트레이트를 1~32개 선택해 주세요.';return;}
    pending=true;controls();
    try{const receipt=await intake.send(()=>payload);if(dialog===modal&&receipt)note.textContent='선택한 포트레이트의 6방향 생성 요청을 접수했습니다.';}
@@ -110,52 +55,4 @@ export function eightWayPortraitAction(data,owner,submit,intakes){
   });
  });
  return {button:trigger,close:()=>close()};
-}
-
-export function directionRepairAction(data,owner,submit,intakes,signal,{onAccepted}={}){
- const make=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
- const labels={n:'위',ne:'오른쪽 위',se:'오른쪽 아래',s:'아래',sw:'왼쪽 아래',nw:'왼쪽 위'};
- let close=()=>{};
- signal?.addEventListener('abort',()=>close(),{once:true});
- const pin=(source,direction)=>data.portraits.find(p=>p.expansion&&p.posePreset===source&&p.direction===direction&&p.referenceType==='portrait')?.sha256;
- return {close:()=>close(),forTile(pose,direction,beforeOpen){
-  if(!labels[direction])return null;
-  const sourceId=pose.startsWith('named-')?pose:'standard-'+pose;
-  const group=data.portraitExpansionStates?.find(x=>x.sourceId===sourceId&&x.complete&&x.repairable);
-  const targetSha=pin(pose,direction);
-  if(!group||!targetSha)return null;
-  const btn=make('button','↻'),title=labels[direction]+' 포트레이트 재생성';
-  btn.type='button';btn.className='catalog-roster-icon';btn.title=title;
-  btn.setAttribute('aria-label',title);btn.setAttribute('aria-haspopup','dialog');
-  btn.addEventListener('click',()=>{
-   beforeOpen?.();close();
-   const key=[data.npc.id,sourceId,direction,targetSha].join(':');
-   const intake=intakes.get(key)??createNpcOneStopIntake(submit,{requestType:directionRepairType});
-   intakes.set(key,intake);
-   const modal=make('dialog'),form=make('form'),note=make('p');
-   const send=make('button','확인'),cancel=make('button','취소');
-   send.type='submit';send.className='one-stop-submit';cancel.type='button';
-   modal.className='npc-one-stop-dialog';form.className='one-stop-intake';
-   modal.setAttribute('aria-label',title);note.setAttribute('role','status');
-   let pending=false;
-   function state(){send.disabled=pending||intake.accepted;cancel.disabled=pending;
-    send.textContent=intake.waitingConfirmation?'접수 다시 확인':'확인';}
-   close=()=>{if(!modal.isConnected)return;modal.close();modal.remove();if(!pending&&!intake.waitingConfirmation)intakes.delete(key);if(btn.isConnected)btn.focus();};
-   cancel.addEventListener('click',close);modal.addEventListener('cancel',e=>{e.preventDefault();if(!pending)close();});
-   form.append(make('p','같은 기준 포트레이트로 '+labels[direction]+' 방향만 다시 생성해요. 6방향 생성과 같은 후처리까지 끝나면 이 방향만 교체돼요.'),send,cancel,note);
-   modal.append(make('h3',title),form);owner.append(modal);modal.showModal();state();
-   form.addEventListener('submit',async e=>{
-    e.preventDefault();if(pending||intake.accepted)return;
-    const {sourceId,sourceSha256,officialRequestId}=group;
-    const payload={schemaVersion:directionRepairSchema,projectId:'binari',npcId:data.npc.id,
-      portrait:{sourceId,sourceSha256,officialRequestId},target:{direction,sha256:targetSha}};
-    if(!intake.waitingConfirmation)try{validateDirectionRepair(payload);}catch{note.textContent='기준 포트레이트나 방향 결과를 다시 확인해 주세요.';return;}
-    pending=true;state();
-    try{const receipt=await intake.send(()=>payload);if(receipt){close();onAccepted?.(receipt);}}
-    catch(error){note.textContent=error.definitive?'요청을 접수하지 못했어요.':'접수 응답을 확인하지 못했어요. 같은 접수를 다시 확인해 주세요.';}
-    finally{pending=false;if(modal.isConnected)state();else if(!intake.waitingConfirmation)intakes.delete(key);}
-   });
-  },{signal});
-  return btn;
- }};
 }

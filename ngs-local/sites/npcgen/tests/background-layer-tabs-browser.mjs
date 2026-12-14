@@ -11,6 +11,8 @@ test('background tabs share the left roster and submit only their own formal wor
  const profile=await mkdtemp(join(tmpdir(),'ngs-bg-depth-ui-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css">
  <div id="view"></div><p id="result">running</p><script type="module">
+ import {hashBrowserMap} from '/map-contract.mjs';
+ import {validFileUpdate} from '/file-update-envelope.mjs';
  import {mountBackgroundLayerWorkspace} from '/background-layer-workspace-ui.mjs';
  import {backgroundLayerFolderDeletePayload,fileDeleteType} from '/prop-folder-delete-contract.mjs';
  const $=q=>document.querySelector(q), all=(q,node=document)=>[...node.querySelectorAll(q)];
@@ -24,19 +26,30 @@ test('background tabs share the left roster and submit only their own formal wor
  rows.push(variant);
  const ok=(v,m)=>{if(!v)throw Error(m);};
  const sleep=()=>new Promise(r=>setTimeout(r,0));
- let ac;
+ let ac,spatialFixture=null;
+ const queueId='ngs.local.00000000-0000-4000-8000-000000000000';
  async function mount(panel,selectedId,hosted=false,failRead=false){
   ac?.abort();ac=new AbortController();
   $('#view').innerHTML='<aside><div id="tools"></div><ul id="items"></ul></aside><main id="detail"></main>';
   await mountBackgroundLayerWorkspace({items:$('#items'),detail:$('#detail'),tools:$('#tools'),projectId:'binari',panel,item:selectedId,
    signal:ac.signal,hostedGeneration:hosted,navigate:x=>'/?'+new URLSearchParams(x),
    deleteItem:async row=>deleted.push({type:fileDeleteType,payload:backgroundLayerFolderDeletePayload(row)}),
-   request:async()=>{if(failRead)throw Error('catalog temporarily unavailable');return {sets:rows,createEnabled:!hosted,regenerateEnabled:!hosted,detailSplitEnabled:!hosted,replaceEnabled:!hosted,deleteEnabled:!hosted};},
-   submit:async req=>{sent.push(req);return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});}});
+   request:async path=>{
+    if(spatialFixture&&path.startsWith('/api/map-start'))return {startMap:spatialFixture.startMap,mapPresentation:spatialFixture.head};
+    if(spatialFixture&&path.includes('placementBundleId='))return {set:spatialFixture.set,placement:{revision:2}};
+    if(failRead)throw Error('catalog temporarily unavailable');return {sets:rows,createEnabled:!hosted,regenerateEnabled:!hosted,detailSplitEnabled:!hosted,replaceEnabled:!hosted,deleteEnabled:!hosted};},
+   submit:async req=>{
+    sent.push(req);
+    if(req.payload.target?.path==='map-presentation'){
+     ok(validFileUpdate(req.payload),'invalid 3D metadata payload');
+     spatialFixture.head={revision:req.payload.expected.revision+1,officialRequestId:await hashBrowserMap('binari',queueId),content:req.payload.content};
+    }
+    return Response.json({queueId,status:'queued'},{status:202});
+   }});
   if(failRead)return;
   ok(all('#detail [role=tablist] [role=tab]').map(n=>n.textContent).join()===labels.join(),'wrong tabs');
   const heading=$('#detail > header.npc-detail-heading'),tabs=$('#detail > nav.npc-detail-tabs'),content=$('#detail > [role=tabpanel]');
-  ok(heading&&heading.nextElementSibling===tabs&&tabs.nextElementSibling===content,'not the background design tab layout');
+  ok(!heading&&$('#detail').firstElementChild===tabs&&tabs.nextElementSibling===content,'duplicate heading above tabs');
   const active=tabs.querySelector('[aria-selected="true"]');
   ok(content.id===active.getAttribute('aria-controls')&&content.getAttribute('aria-labelledby')===active.id,'tabs are not linked to content');
   ok($('#items a')?.textContent.includes('폐가 2')&&!all('#items a').some(x=>x.textContent.includes('영안 변형')),'common roster changed between tabs');
@@ -46,9 +59,10 @@ test('background tabs share the left roster and submit only their own formal wor
   await mount('image');
   ok(all('#detail fieldset input').length===3,'expected three toggles');
   ok($('#detail canvas')&&$('#detail figure img')&&!!($('#detail canvas').compareDocumentPosition($('#detail figure'))&Node.DOCUMENT_POSITION_FOLLOWING),'original should follow the composite');
-  ok(!all('#detail button').length,'old request or switch buttons still shown');
+  ok(!all('#detail button').some(x=>x.textContent==='3단 레이어 변형'||x.getAttribute('aria-label')==='3단 레이어 변형'),
+   'duplicate direct variation action remains on the image tab');
   await mount('image',undefined,true,true);
-  const add=$('#tools button[aria-label="배경 레이어 생성"]');
+  const add=$('#tools button[aria-label="새 장면 배경 생성"]');
   ok(add&&!add.disabled,'catalog failure blocked unreferenced Space creation');
   add.click();
   const createForm=$('dialog[open] form'),inputs=all('label:not([hidden]) textarea',createForm);
@@ -64,17 +78,18 @@ test('background tabs share the left roster and submit only their own formal wor
   const localSearch=$('#background-layer-search'),selected=all('#items a')[1];
   selected.click();
   ok($('#background-layer-search')===localSearch&&selected.getAttribute('aria-current')==='page','click should update selection without rebuilding roster');
-  ok($('#detail header h3').textContent==='폐가 1','existing detail should update in place');
+  ok($('#detail figure img')&&$('#background-layer-tab-base').href.includes(encodeURIComponent(rows[0].id)),'existing detail should update in place');
   await mount('image',rows[0].id);
-  ok($('#detail header h3').textContent==='폐가 1'&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
-  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-middle-three']]){
+  ok($('#detail figure img')&&$('#items a[aria-current=page]').textContent==='폐가 1','explicit URL selection was discarded before the list loaded');
+  for(const [panel,caption,group] of [['base','3단 레이어 변형','regenerate-three'],['detail','상세 레이어 분리 생성','detail-middle-three']]){
    await mount(panel);
    const split=$('#detail .cinematic-animation-split'),left=split?.querySelector('.cinematic-animation-list'),right=split?.querySelector('.cinematic-animation-preview');
+   ok(!right?.querySelector(':scope > h4'),'duplicate selected layer title in '+panel);
    ok(left&&right&&split.children[0]===left&&split.children[1]===right,'not the animation tab split');
    ok(left.getBoundingClientRect().right<right.getBoundingClientRect().left,'inner list not left of preview');
    if(panel==='base'){
     ok(all('li a',left).length===2&&right.querySelector('canvas'),'base sources missing');
-    ok(right.textContent.includes('생성 기준')&&!right.textContent.includes('삭제할 수 없습니다'),'baseline label incorrectly implies a lock');
+    ok(right.textContent.includes('최초 3단 분리본')&&right.textContent.includes('삭제할 수 없습니다'),'baseline lock is not shown');
    }else{
     ok(all('li a',left).length===0&&!right.querySelector('canvas'),'source rendered as a detail result');
     ok(right.textContent.includes('표시할 레이어가 없습니다.'),'empty detail result not shown');
@@ -98,18 +113,23 @@ test('background tabs share the left roster and submit only their own formal wor
    officialRequestId:'request.official.'+sha(7),depthGroup:'detail-three',assets:assets.slice(0,1),
    reference:{bundleId:rows[1].id,officialRequestId:rows[1].officialRequestId,sha256:assets[0].sha256}};
   rows.push(detailed);
+  await mount('image',undefined,true);
+  const mainRoster=$('#view aside');
+  mainRoster.querySelector('[aria-label="목록 편집"]').click();
+  const lockedOriginals=all('li input.catalog-roster-checkbox',mainRoster);
+  ok(lockedOriginals.length===2&&lockedOriginals.every(x=>x.disabled),'initial splits can be selected through main roster');
   for(const [panel,target,selector] of [
-   ['image',rows[0],'#view aside'],['base',rows[1],'#detail .cinematic-animation-list'],
+   ['base',variant,'#detail .cinematic-animation-list'],
    ['detail',detailed,'#detail .cinematic-animation-list'],
   ]){
-   await mount(panel,undefined,panel==='image');
+   await mount(panel);
    const container=$(selector),modify=container.querySelector('[aria-label="목록 편집"]');
    ok(modify&&!modify.disabled,'shared Modify missing in '+panel);
    modify.click();
    const boxes=all('li input.catalog-roster-checkbox',container);
    const baseline=boxes.find(x=>x.getAttribute('aria-label').includes(rows[1].title));
    const selected=boxes.find(x=>x.getAttribute('aria-label')===target.title+' 선택');
-   ok((panel==='detail'?!baseline:baseline&&!baseline.disabled)&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
+   ok((panel==='detail'?!baseline:baseline&&baseline.disabled)&&selected&&!selected.disabled,'invalid eligible folders in '+panel);
    selected.click();container.querySelector('button.prop-animation-delete').click();
    const dialog=$('dialog[open]');
    ok(all('li',dialog).map(x=>x.textContent).join()===target.title,'confirmation scopes the wrong folder in '+panel);
@@ -133,13 +153,17 @@ test('background tabs share the left roster and submit only their own formal wor
    officialRequestId:'request.official.'+sha(5),depthGroup:'regenerate-three',
    reference:{bundleId:whole.id,officialRequestId:whole.officialRequestId,sha256:assets[0].sha256}};
   rows.push(whole,wholeVariant);
-  for(const [panel,caption,group] of [['base','3단 레이어 생성','regenerate-three'],['detail','상세 레이어 분리 생성','detail-prop-sheet']]){
+  for(const [panel,caption,group] of [['base','3단 레이어 변형','regenerate-three'],['detail','상세 레이어 분리 생성','detail-prop-sheet']]){
    await mount(panel,panel==='base'?whole.id:wholeVariant.id);
    const button=$('#detail .cinematic-animation-list button[aria-label="'+caption+'"]');ok(button,'whole-ground action missing');
    button.click();
    const ref=$('dialog[open] select'),send=$('dialog[open] button[type=submit]');
    ok(ref.value===(panel==='base'?whole.id:wholeVariant.id),'wrong default source');
    ok(ref.options.length===3&&[...ref.options].some(o=>o.value===wholeVariant.id),'selector does not match 3-step family');
+   if(panel==='base'){
+    ok($('dialog[open]').textContent.includes('통바닥 요청 사항')&&$('dialog[open]').textContent.includes('전체 프랍 요청 사항'),'plate-specific labels missing');
+    ok(!$('dialog[open]').textContent.includes('중경 요청 사항'),'old depth labels leaked into current plate form');
+   }
    ref.value=wholeVariant.id;ref.dispatchEvent(new Event('change',{bubbles:true}));send.click();await sleep();await sleep();
    const result=sent.at(-1)?.payload;
    ok(result?.depthGroup===group&&result.reference.bundleId===wholeVariant.id,'did not submit chosen whole-ground variation');
@@ -153,6 +177,7 @@ test('background tabs share the left roster and submit only their own formal wor
    assets:[assets[0],...displayIds.map((id,i)=>({id,role:depth[i],sha256:sha(i+31)}))],
    placementAssets:placementIds.map((id,i)=>({id,sha256:sha(i+41),width:1920,height:1080}))};
   rows.push(detailSet); await mount('detail',detailSet.id);
+  ok(!$('#detail .cinematic-animation-preview > h4'),'populated detail preview repeated its selected title');
   const groupEls=all('.background-detail-layer-group');
   ok(groupEls.map(g=>g.querySelector('h5').textContent).join()==='원경,프랍,땅','detail grouping');
   ok(groupEls.map(g=>all('img',g).length).join()==='2,3,1','individual previews missing');
@@ -162,6 +187,28 @@ test('background tabs share the left roster and submit only their own formal wor
   const replacing=sent.at(-1);
   ok(replacing.requestType==='background.layer.update'&&replacing.payload.replaceSection==='far'&&
    replacing.payload.targetId===detailSet.id&&replacing.payload.expectedRevision===3,'replace did not pin its exact set and section');
+  $('dialog[open]')?.close();
+  const other={bundleId:'background.layers.'+sha(55),strength:.4,depthUnits:22,obstacles:[]};
+  const startMap={content:{layers:[{bundleId:detailSet.id},{bundleId:other.bundleId}]}};
+  spatialFixture={set:detailSet,startMap,head:{revision:4,officialRequestId:'request.official.'+sha(44),
+   content:{mode:'2d',maps:[other]}}};
+  await mount('detail',detailSet.id);
+  all('#detail button').find(b=>b.textContent==='3D 배치 메타').click();await sleep();await sleep();
+  const spatial=$('dialog[open]'),findButton=name=>all('button',spatial).find(b=>b.textContent===name);
+  ok(spatial?.textContent.includes('3D 배치 메타 · '+detailSet.title),'spatial settings not under the selected detail layer');
+  ok(!spatial.querySelector('[aria-label="Unity 배치 방식"]'),'mode selector shown in the background editor');
+  findButton('독립 충돌체 추가').click();
+  const shape=spatial.querySelector('[aria-label="충돌 도형 1"]');shape.value='ellipse';shape.onchange();
+  const strength=spatial.querySelector('[aria-label="원근 강도"]');strength.value='.65';strength.onchange();
+  // A mode switch while the detail editor is open must be preserved.
+  spatialFixture.head={revision:5,officialRequestId:'request.official.'+sha(45),content:{mode:'3d',maps:[other]}};
+  findButton('3D 메타 저장').click();await new Promise(r=>setTimeout(r,750));
+  const spatialWrite=sent.at(-1)?.payload;
+  ok(spatialWrite.expected.revision===5&&spatialWrite.content.mode==='3d','overwrote concurrently changed route mode');
+  ok(spatialWrite.content.maps[0].depthUnits===22&&spatialWrite.content.maps[1].bundleId===detailSet.id,'wrong scope or lost another layer');
+  ok(spatialWrite.content.maps[1].strength===.65&&spatialWrite.content.maps[1].obstacles[0].shape==='ellipse','settings not saved');
+  ok(spatial.querySelector('[role=status]').textContent==='3D 메타가 게시됐어요.','publication not confirmed');
+  spatial.close();
   $('#result').textContent='PASS';
  }catch(e){$('#result').textContent=e.message;}
  </script>`;

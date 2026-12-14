@@ -14,9 +14,11 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
  import {openBackgroundPlacementDialog} from '/background-layer-placement-ui.mjs';
  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=80;
  const ctx=canvas.getContext('2d');ctx.fillStyle='#36f';ctx.fillRect(2,3,60,70);
- const image=canvas.toDataURL(),ref='background.layers.'+'a'.repeat(64);
+ const image=canvas.toDataURL(),dense=document.createElement('canvas');dense.width=128;dense.height=160;
+ const denseCtx=dense.getContext('2d');denseCtx.imageSmoothingEnabled=false;denseCtx.drawImage(canvas,0,0,128,160);
+ const denseImage=dense.toDataURL(),ref='background.layers.'+'a'.repeat(64);
  const ids=['sky','distant-scenery','whole-ground','scene-props','left-foreground-props','right-foreground-props'];
- const files=ids.map((id,i)=>({id,sha256:String(i+1).repeat(64),width:64,height:80,bytes:200}));
+ const files=ids.map((id,i)=>({id,sha256:String(i+1).repeat(64),width:i===3?128:64,height:i===3?160:80,bytes:200}));
  const content={canvas:{width:2560,height:1440},assets:files.map((a,i)=>({id:a.id,sha256:a.sha256,
   sourceBundleId:ref,x:120+i*150,y:280,scale:100,visible:true}))};
  const owners=new AbortController();
@@ -27,7 +29,8 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
  const field=s=>[...document.querySelectorAll('label')].find(x=>x.textContent.trim()===s)?.querySelector('input');
  const check=(x,m)=>{if(!x)throw Error(m);};
  try{
-  openBackgroundPlacementDialog({set,assetUrl:()=>image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
+  let opened3D=0;
+  openBackgroundPlacementDialog({set,open3D:async()=>{opened3D++;},assetUrl:sha=>sha===files[3].sha256?denseImage:image,signal:owners.signal,save:async p=>{writes.push(p);return {confirmed:true};}});
   for(let n=0;n<100&&!pick('집·언덕 등 주요 프랍');n++)await new Promise(r=>setTimeout(r,10));
   check(document.querySelectorAll('.background-placement-layer-list li img').length===6,'preview list missing');
   check(pick('닫기').closest('header')&&pick('배치 메타 저장').closest('header'),'header icons are missing');
@@ -36,14 +39,18 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   const eye=pick('레이어 표시');check(eye.closest('.background-placement-fixed')&&eye.querySelector('svg'),'fixed eye is missing');
   check(eye.getAttribute('aria-pressed')==='true','selected layer is not visible');eye.click();
   check(eye.getAttribute('aria-pressed')==='false','eye did not hide the selected layer');eye.click();
-  check(field('중심 X').value==='-678'&&field('중심 Y').value==='-400','image center is not relative to the canvas center');
+  check(field('중심 X').value==='-646'&&field('중심 Y').value==='-360','image center is not relative to the canvas center');
   field('크기 (%)').value='150';field('크기 (%)').dispatchEvent(new Event('change',{bubbles:true}));
-  check(field('중심 X').value==='-678'&&field('중심 Y').value==='-400','resize did not preserve the center');
+  check(field('중심 X').value==='-646'&&field('중심 Y').value==='-360','resize did not preserve the center');
   field('중심 X').value='0';field('중심 X').dispatchEvent(new Event('change',{bubbles:true}));
-  check(field('중심 X').value==='0'&&field('중심 Y').value==='-400','zero X did not center the layer');
+  check(field('중심 X').value==='0'&&field('중심 Y').value==='-360','zero X did not center the layer');
 
+  check(field('이 프랍에만 적용').closest('[hidden]')&&pick('플레이 테스트').hidden,'2D settings leaked into common step');
+  check(pick('2. 3D 설정').disabled,'spatial editor opened against an unsaved base');
+  pick('2. 2D 설정').click();
+  check(field('중심 X').closest('[hidden]')&&!field('이 프랍에만 적용').closest('[hidden]'),'step did not separate placement from 2D settings');
   check(!field('이 프랍에만 적용').checked,'a prop was enabled by default');
-  check(field('시작 높이').value==='0'&&field('끝 높이').value==='80','wrong default heights');
+  check(field('시작 높이').value==='0'&&field('끝 높이').value==='160','wrong default heights');
   field('이 프랍에만 적용').click();
   field('시작 높이').value='12';field('시작 높이').dispatchEvent(new Event('change',{bubbles:true}));
   const overlay=document.querySelector('dialog canvas').getContext('2d'), rectangles=[], lines=[];
@@ -52,7 +59,7 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   overlay.lineTo=(...args)=>{lines.push(args);return lineTo(...args);};
   field('충돌 왼쪽(px)').value='20';
   field('충돌 왼쪽(px)').dispatchEvent(new Event('change',{bubbles:true}));
-  check(JSON.stringify(rectangles)===JSON.stringify([[1262,260,66,102]]),'guide does not match the selected collision rectangle');
+  check(JSON.stringify(rectangles)===JSON.stringify([[1214,240,162,222]]),'guide does not match the selected collision rectangle');
   check(lines.length===0,'separate guide line extends outside the rectangle');
   field('충돌 회전 (°)').value='35';field('충돌 회전 (°)').dispatchEvent(new Event('change',{bubbles:true}));
   check(lines.length===3&&rectangles.length===1,'collider did not redraw as one rotated rectangle');
@@ -112,12 +119,15 @@ test('each prop defaults to 0 through PNG height and test play never writes the 
   check(pick('플레이 테스트'),'cannot leave play');
   pick('배치 메타 저장').click();
   await new Promise(r=>setTimeout(r,0));
-  check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===80&&writes[0].assets[3].heightBand?.angle===35&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
-  check(writes[0].assets[3].x===1232&&writes[0].assets[3].y===260&&writes[0].assets[3].scale===150,
+  check(writes.length===1&&writes[0].assets[3].heightBand?.start===12&&writes[0].assets[3].heightBand?.end===160&&writes[0].assets[3].heightBand?.angle===35&&!writes[0].assets[4].heightBand,'saved band leaked or was lost');
+  check(writes[0].assets[3].x===1184&&writes[0].assets[3].y===240&&writes[0].assets[3].scale===150,
     'centered transform not saved');
   check(writes[0].collisionOverrides.extra.length===1&&writes[0].collisionOverrides.extra[0].angle===35&&writes[0].collisionOverrides.extra[0].width===330&&writes[0].collisionOverrides.clearances.length===1,'map collision did not save');
   check(writes[0].actorPerspective.end.height===700&&writes[0].actorPerspective.end.scale===50,'guide inputs not in save');
   check(writes[0].hillZones.left.length===1&&writes[0].hillZones.right.length===1,'hill edit was not saved');
+  check(!pick('2. 3D 설정').disabled,'3D step stayed locked after save');
+  pick('2. 3D 설정').click();await Promise.resolve();
+  check(opened3D===1,'3D step did not open its own editor');
   owners.abort();out.textContent='PASS';
  }catch(e){out.textContent=e.message;}
  </script>`;

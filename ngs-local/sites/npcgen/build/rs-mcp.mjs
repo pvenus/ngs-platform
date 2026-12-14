@@ -1,13 +1,11 @@
+import {npcImageDesignType,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
-import {validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
-import {propAssemblyTypes,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
-import {propAssemblyDeleteRoot} from './prop-folder-delete-contract.mjs';
+import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
 import {npcI2vType} from './npc-i2v-contract.mjs';
-import {eightType,directionRepairType} from './portrait-eight-contract.mjs';
-import {namedPortraitType} from './named-portrait-contract.mjs';
+import {eightType} from './portrait-eight-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
+import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate,spriteRedrawType as npcSpriteRedrawType,validSpriteRedraw} from './file-update-envelope.mjs';
 import {mapStartRoot,mapPortalTarget,validMapPortalContent} from './map-start-contract.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
@@ -37,9 +35,60 @@ import {validWorkspaceMapAssemblyCommand} from './workspace-map-assembly-admissi
 import {backgroundPlacementRoot,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 // Request Service owns request family payload admission. Do not import a new relay dependency.
-const npcSpriteType='npc.animation.spritesheet',npcSpriteRedrawType='npc.animation.spritesheet.frame.redraw';
+// This relay runs from a separately installed release. Do not start with a
+// mismatched shared contract that would silently reject Character Design rows.
+const characterDesignRequest='character.design';
+const characterContractProbe={schemaVersion:'ngs.character-design',projectId:'binari',action:'generate',
+ title:'Contract probe',intent:'Validate the active character request shape',source:null,sourceNpcId:null};
+if(!storyTypes.includes(characterDesignRequest)||!validStoryRequest(characterContractProbe,characterDesignRequest)||
+ validStoryRequest({...characterContractProbe,category:null},characterDesignRequest))
+ throw Error('NGS_RS_CHARACTER_DESIGN_CONTRACT_MISSING');
+const npcLinkProbe={...characterContractProbe,action:'link-npc',source:{id:'request.official.'+'6'.repeat(64),revision:1,
+ officialRequestId:'request.official.'+'6'.repeat(64)},imageNpcIds:['npc.relay-contract-probe']};
+if(!validStoryRequest(npcLinkProbe,characterDesignRequest)||
+ validStoryRequest({...npcLinkProbe,imageNpcIds:['npc.relay-contract-probe','npc.relay-contract-probe']},characterDesignRequest))
+ throw Error('NGS_RS_CHARACTER_IMAGE_LINK_CONTRACT_MISSING');
+const storyPatchProbe={schemaVersion:'ngs.story-update.v1',projectId:'binari',storyId:'request.official.'+'7'.repeat(64),
+ expectedRevision:1,expectedOfficialRequestId:'request.official.'+'7'.repeat(64),characterReferences:[]};
+if(!validStoryRequest(storyPatchProbe,'story.update')||validStoryRequest({...storyPatchProbe,script:{}},'story.update'))
+ throw Error('NGS_RS_STORY_REFERENCE_CONTRACT_MISSING');
+const {characterReferences:_characterProbe,...storyPropBase}=storyPatchProbe;
+if(!validStoryRequest({...storyPropBase,propReferences:['ritual-jar']},'story.update')||
+ validStoryRequest({...storyPropBase,propReferences:['../outside']},'story.update'))
+ throw Error('NGS_RS_STORY_PROP_REFERENCE_CONTRACT_MISSING');
+if(!validStoryRequest({...storyPropBase,backgroundReferences:['background.layers.'+'a'.repeat(64)]},'story.update')||
+ validStoryRequest({...storyPropBase,backgroundReferences:['wrong-family']},'story.update'))
+ throw Error('NGS_RS_STORY_BACKGROUND_REFERENCE_CONTRACT_MISSING');
+// Keep prop document actions in the independently deployed relay's startup contract.
+const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
+const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',
+ intent:'Validate the active prop document shape',action:'generate',source:null};
+const propDocPin={id:propDocId,revision:1,officialRequestId:propDocId};
+const propImagePatchProbe={...propDocProbe,action:'link-images',source:propDocPin,imagePropIds:['ritual-jar']};
+if(!storyTypes.includes(propDocumentRequest)||!validStoryRequest(propDocProbe,propDocumentRequest)||
+ !validStoryRequest({...propDocProbe,action:'regenerate',source:propDocPin},propDocumentRequest)||
+ !validStoryRequest(propImagePatchProbe,propDocumentRequest)||
+ !validStoryRequest({...propImagePatchProbe,imagePropIds:[]},propDocumentRequest)||
+ validStoryRequest({...propImagePatchProbe,imagePropIds:['../outside']},propDocumentRequest)||
+ !validStoryRequest({...storyPropBase,propDocumentReferences:[propDocId]},'story.update')||
+ validStoryRequest({...storyPropBase,propDocumentReferences:['ritual-jar']},'story.update'))
+ throw Error('NGS_RS_PROP_DOCUMENT_CONTRACT_MISSING');
+// A stale admitted relay silently defers new chapter packets. Test both bare
+// creation and pinned in-place regeneration before starting the polling loop.
+const parentChapterId='request.official.'+'1'.repeat(64),childChapterId='request.official.'+'2'.repeat(64);
+const chapterProbe={schemaVersion:'ngs.story-derive',projectId:'binari',title:'Chapter contract probe',
+ intent:'Validate Markdown-only chapter relay',
+ design:{kind:'chapter',story:{id:parentChapterId,revision:1,officialRequestId:parentChapterId},chapter:null}};
+if(!validStoryRequest(chapterProbe,'story.derive')||!validStoryRequest({...chapterProbe,storyId:childChapterId,
+ expectedRevision:1,expectedOfficialRequestId:childChapterId},'story.derive')||
+ validStoryRequest({...chapterProbe,cast:[]},'story.derive'))throw Error('NGS_RS_CHAPTER_MARKDOWN_CONTRACT_MISSING');
+const planRegenerateProbe={...characterContractProbe,action:'regenerate-plan',parentId:'request.official.'+'8'.repeat(64),
+ source:{id:'request.official.'+'9'.repeat(64),revision:1,officialRequestId:'request.official.'+'9'.repeat(64)}};
+if(!validStoryRequest(planRegenerateProbe,characterDesignRequest)||
+ validStoryRequest({...planRegenerateProbe,parentId:planRegenerateProbe.source.id},characterDesignRequest))
+ throw Error('NGS_RS_CHARACTER_PLAN_REGENERATION_CONTRACT_MISSING');
 const workspaceMutations=new Set([...mapTypes,...assemblyTypes,fileUpdateType]);
-const kinds=new Set([...propAssemblyTypes,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,eightType,directionRepairType,namedPortraitType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.workflow','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','npc.planning.add','npc.planning.update','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
+const kinds=new Set([npcImageDesignType,...backgroundLayerTypes,adaptiveLayerType,npcI2vType,npcSpriteType,npcSpriteRedrawType,npcSpriteUpscaleType,eightType,titleType,...Object.keys(uiSchemas),cinematicType,...cinematicNewTypes,...Object.values(propTypes),...mapTypes,...assemblyTypes,...actorTypes,...storyTypes,fileDeleteType,fileUpdateType,'prop.animation.remove','npc.portrait.regenerate','npc.animation.regenerate','npc.animation.generate-named','concept.category.workflow','audio.generate','audio.effect.generate','audio.tts.voice.generate','audio.tts.dialogue.generate','audio.delete','audio.separate',motionPresetGenerateType]);
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
@@ -48,6 +97,7 @@ const falseReceipt=()=>Error('NGS_RS_RECEIPT_UNCONFIRMED');
 const localUnavailable=()=>Error('NGS_RS_MCP_UNAVAILABLE');
 const invalid=()=>Error('NGS_REQUEST_QUEUE_RESPONSE_INVALID');
 const definitive=new Map([
+ ['NPC_PLANNING_WORKFLOW_RETIRED',410],
  ['NGS_STORY_PAYLOAD_INVALID',400],['STORY_REVISION_CONFLICT',409],
  ['NGS_ACTOR_PAYLOAD_INVALID',400],['ACTOR_REVISION_CONFLICT',409],
  ['NGS_NPC_SPRITESHEET_PAYLOAD_INVALID',400],['NGS_NPC_SPRITESHEET_FRAME_REDRAW_INVALID',400],
@@ -133,21 +183,34 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    }
    if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
       (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||
-       incomingOutro!==undefined&&(!incomingFlow?.finishAfterTriggerId||!validAssemblyOutro(incomingOutro))||!validFileUpdate(row.payload)||
+       incomingOutro!==undefined&&incomingOutro!==null&&(!incomingFlow?.finishAfterTriggerId||!validAssemblyOutro(incomingOutro))||!validFileUpdate(row.payload)||
        incomingFlow&&!validAssemblyTrailLinks(row.payload.content.puzzles,incomingFlow))){
+    result.rejected++;continue;
+   }
+   // Full and direction-replacement SpriteSheet requests share one typed relay.
+   // Validate the complete request before handing the unchanged payload to RS.
+   if(row.requestType===npcImageDesignType){
+    const input=row.payload;
+    // Designation is an exact named candidate pin, not another rendering.
+    // Keep this acceptance explicit in the relay's independent release entry.
+    if(!validNpcImageDesign(input)||(input.kind==='representative'&&
+      !/^named-portrait\/design-[a-f0-9]{40}$/u.test(input.source.id))){result.rejected++;continue;}
+   }
+   if(row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload)){result.rejected++;continue;}
+   if(row.requestType===npcSpriteRedrawType&&!validSpriteRedraw(row.payload)){result.rejected++;continue;}
+   // Story direction must forward numbered composite-background and catalog pins in order. Keep this
+   // admission explicit in the independently deployed relay entry as well.
+   if(row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload)){
     result.rejected++;continue;
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:90*1024)||
       (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
-      (row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload))||
-      (propAssemblyTypes.includes(row.requestType)&&(!local||!validPropAssemblyRequest(row.requestType,row.payload)))||
-      (!local&&row.requestType===fileDeleteType&&row.payload.target?.root===propAssemblyDeleteRoot)||
+      (row.requestType===npcSpriteUpscaleType&&!validNpcSpriteUpscaleRequest(row.payload))||
       (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||
       (backgroundLayerTypes.includes(row.requestType)&&!validBackgroundLayerCommand(row.requestType,row.payload))||
       (Object.hasOwn(uiSchemas,row.requestType)&&!validUiRequest(row.requestType,row.payload))||
       (row.requestType===titleType&&!validTitleGenerate(row.payload))||
-      (row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload))||
       (row.requestType===cinematicUpscaleType&&!validCinematicUpscale(row.payload))||
       (row.requestType===backgroundAnimationUpscaleType&&!validBackgroundAnimationUpscale(row.payload))||
       (row.requestType===backgroundAnimationType&&(!validBackgroundAnimation(row.payload)||

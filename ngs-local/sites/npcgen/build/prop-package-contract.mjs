@@ -1,3 +1,4 @@
+import {backgroundPropMaxWidth,backgroundPropMaxHeight,backgroundPropTexturePngLimit} from './background-layer-placement-contract.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {validPropScalePercent} from './prop-workspace-contract.mjs';
 /** Browser/Node portable shared v1 contract. Storage and renderer are injected authority ports. */
@@ -63,14 +64,22 @@ function pair(value,motion){
  return {detail,pixel,spirit};
 }
 export function parsePropPackage(v){
- const scaled=v?.schemaVersion===scaledPropPackageSchema;
+ const scaled=v?.schemaVersion===scaledPropPackageSchema,original=keys(v?.media,['detail'])&&!scaled;
  insist(keys(v,['schemaVersion','projectId','propId','revision','officialRequestId','requestSha256','designContextSha256',
-  'title','parentSha256','media','interaction','animations',...(v&&Object.hasOwn(v,'scaleVariants')?['scaleVariants']:[]),...(v&&Object.hasOwn(v,'scaleSourcePixel')?['scaleSourcePixel']:[]),
+  'title','parentSha256','media','interaction','animations',...(Object.hasOwn(v??{},'sourceProp')?['sourceProp']:[]),...(Object.hasOwn(v??{},'familyProp')?['familyProp']:[]),...(v&&Object.hasOwn(v,'scaleVariants')?['scaleVariants']:[]),...(v&&Object.hasOwn(v,'scaleSourcePixel')?['scaleSourcePixel']:[]),...(Object.hasOwn(v??{},'renderOriginal')?['renderOriginal']:[]),
   ...(scaled?['defaultScalePercent',...(Object.hasOwn(v,'animationPixelSize')?['animationPixelSize']:[])]:[])])&&(scaled||v.schemaVersion===propPackageSchema)&&v.projectId==='binari'&&id(v.propId)&&
   ints(v.revision,1,maxRevision)&&official(v.officialRequestId)&&hex(v.requestSha256)&&hex(v.designContextSha256)&&title(v.title)&&
   (v.revision===1?v.parentSha256===null:hex(v.parentSha256))&&Array.isArray(v.animations)&&v.animations.length<=1024,
   'PROP_PACKAGE_INVALID');
- const media=scaled?(insist(keys(v.media,['detail']),'PROP_PACKAGE_MEDIA'),{detail:parseMedia(v.media.detail,'detail','still')}):pair(v.media,'still');
+ const sourceProp=v.sourceProp;
+ if(Object.hasOwn(v,'sourceProp'))insist(original&&keys(sourceProp,['propId','revision','sha256'])&&id(sourceProp.propId)&&
+   sourceProp.propId!==v.propId&&ints(sourceProp.revision,1,maxRevision)&&hex(sourceProp.sha256),'PROP_PACKAGE_REFERENCE');
+ const familyProp=Object.hasOwn(v,'familyProp')?parsePropPin(v.familyProp):null;
+ if(familyProp)insist(sourceProp&&familyProp.propId!==v.propId&&familyProp.propId!==sourceProp.propId,'PROP_PACKAGE_REFERENCE');
+ if(original)insist(!v.animations.length&&v.interaction?.pixelOpen===null&&!Object.hasOwn(v,'scaleSourcePixel'),'PROP_PACKAGE_ORIGINAL');
+ const media=original?{detail:parseMedia(v.media.detail,'detail','still')}:scaled?(insist(keys(v.media,['detail']),'PROP_PACKAGE_MEDIA'),{detail:parseMedia(v.media.detail,'detail','still')}):pair(v.media,'still');
+ const renderOriginal=Object.hasOwn(v,'renderOriginal')?parseMedia(v.renderOriginal,'detail','still'):null;
+ if(renderOriginal)insist(original&&Math.min(renderOriginal.width,renderOriginal.height)>=1024&&media.detail.width===1024&&media.detail.height===1024,'PROP_PACKAGE_ORIGINAL');
  const scaleSourcePixel=Object.hasOwn(v,'scaleSourcePixel')?parseMedia(v.scaleSourcePixel,'variant','still'):undefined;
  const scales=Object.hasOwn(v,'scaleVariants')?v.scaleVariants:undefined;
  let scaleVariants;
@@ -111,7 +120,7 @@ export function parsePropPackage(v){
  });
  const {schemaVersion,projectId,propId,revision,officialRequestId,requestSha256,designContextSha256,title:label,parentSha256}=v;
  return {schemaVersion,projectId,propId,revision,officialRequestId,requestSha256,designContextSha256,title:label,parentSha256,
-  media,interaction:{pixelOpen,detailTrigger},animations,...(scaleVariants?{scaleVariants}:{}),...(scaleSourcePixel?{scaleSourcePixel}:{}),
+  media,interaction:{pixelOpen,detailTrigger},animations,...(sourceProp?{sourceProp}:{}),...(familyProp?{familyProp}:{}),...(scaleVariants?{scaleVariants}:{}),...(scaleSourcePixel?{scaleSourcePixel}:{}),...(renderOriginal?{renderOriginal}:{}),
   ...(scaled?{defaultScalePercent:v.defaultScalePercent,...(animationPixelSize?{animationPixelSize}:{})}:{})};
 }
 export function canonicalPropPackage(v){
@@ -132,9 +141,13 @@ export function parsePuzzlePropPlacement(v){
 }
 
 export function parsePropPointer(v,expectedId){
- insist(keys(v,['schemaVersion','projectId','propId','title','revision','sha256'])&&v.schemaVersion==='ngs.prop-pointer.v1'&&
+ insist(keys(v,['schemaVersion','projectId','propId','title','revision','sha256',...(Object.hasOwn(v??{},'sourceProp')?['sourceProp']:[]),...(Object.hasOwn(v??{},'familyProp')?['familyProp']:[])])&&v.schemaVersion==='ngs.prop-pointer.v1'&&
   v.projectId==='binari'&&title(v.title)&&v.propId===expectedId,'PROP_PACKAGE_POINTER');
- return {schemaVersion:v.schemaVersion,projectId:v.projectId,title:v.title,...parsePropPin({propId:v.propId,revision:v.revision,sha256:v.sha256})};
+ const source=Object.hasOwn(v,'sourceProp')?parsePropPin(v.sourceProp):null;
+ const family=Object.hasOwn(v,'familyProp')?parsePropPin(v.familyProp):null;
+ if(family)insist(source&&family.propId!==v.propId&&family.propId!==source.propId,'PROP_PACKAGE_REFERENCE');
+ insist(!source||source.propId!==expectedId,'PROP_PACKAGE_POINTER');
+ return {schemaVersion:v.schemaVersion,projectId:v.projectId,title:v.title,...parsePropPin({propId:v.propId,revision:v.revision,sha256:v.sha256}),...(source?{sourceProp:source}:{}),...(family?{familyProp:family}:{})};
 }
 export const propFolderPrefix='canonical-files/binari/props/';
 function propFolder(propId){insist(id(propId),'PROP_PACKAGE_PATH');return propFolderPrefix+propId+'/';}
@@ -178,7 +191,7 @@ export async function validatePropSuccessor(previous,next,{operation,animationId
   }
  }else if(operation==='append-animation'){
   insist(id(animationId)&&preserved&&b.animations.length===a.animations.length+1&&
-   ['media','title','interaction','designContextSha256','scaleVariants','scaleSourcePixel'].every(k=>canonical(a[k])===canonical(b[k])),
+   ['media','title','interaction','designContextSha256','scaleVariants','scaleSourcePixel','renderOriginal'].every(k=>canonical(a[k])===canonical(b[k])),
    'PROP_PACKAGE_ANIMATION_PRESERVATION');
   const clip=b.animations[a.animations.length];
   insist(clip.id===animationId&&clip.officialRequestId===b.officialRequestId&&clip.requestSha256===b.requestSha256,
@@ -186,7 +199,7 @@ export async function validatePropSuccessor(previous,next,{operation,animationId
  }else if(operation==='append-scales'){
   const old=a.scaleVariants??[],next=b.scaleVariants??[],byScale=new Map(next.map(row=>[row.scalePercent,row]));
   insist(animationId===undefined&&next.length>old.length&&
-   ['media','title','interaction','designContextSha256','animations','scaleSourcePixel'].every(k=>canonical(a[k])===canonical(b[k]))&&
+   ['media','title','interaction','designContextSha256','animations','scaleSourcePixel','sourceProp','familyProp','renderOriginal'].every(k=>canonical(a[k])===canonical(b[k]))&&
    old.every(row=>canonical(row)===canonical(byScale.get(row.scalePercent))),'PROP_PACKAGE_SCALE_PRESERVATION');
  }else fail('PROP_PACKAGE_OPERATION');
  return b;
@@ -289,12 +302,12 @@ function packedChunk(type,bytes){
  return out;
 }
 export async function decodeBackgroundPropMask(input,width,height){
- insist(input instanceof Uint8Array&&input.length>=57&&input.length<=16*1024*1024&&
-  Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096&&
-  width*height<=8388608,'BACKGROUND_PLACEMENT_ALPHA_MASK');
+ insist(input instanceof Uint8Array&&input.length>=57&&input.length<=backgroundPropTexturePngLimit&&
+  Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>=1&&height>=1&&
+  width<=backgroundPropMaxWidth&&height<=backgroundPropMaxHeight,'BACKGROUND_PLACEMENT_ALPHA_MASK');
  const [parts]=pngFrames(input,{width,height,bytes:input.length,frameDurationsMs:[]});
  const alpha=new Uint8Array(width*height);
- // A tightly cropped rectangular prop may use its entire PNG, with no transparent border.
+ // Placement and collision sample the same native PNG pixel grid.
  await verifyDecodedAlpha(parts,width,height,true,(y,row)=>{
   for(let x=0;x<width;x++)alpha[y*width+x]=row[x*4+3];
  });

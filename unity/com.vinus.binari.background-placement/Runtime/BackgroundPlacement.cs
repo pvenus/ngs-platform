@@ -116,8 +116,9 @@ namespace Vinus.Binari.BackgroundPlacement
                 if (l == null || !Regex.IsMatch(l.id ?? "", @"\A[a-z0-9-]{1,64}\z", RegexOptions.CultureInvariant) ||
                     !Regex.IsMatch(l.sha256 ?? "", @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
                     !ids.Add(l.id) || l.sortOrder != i || l.png != l.sha256 + ".png" ||
-                    l.bytes < 57 || l.bytes > 16 * 1024 * 1024 ||
-                    l.imageWidth < 1 || l.imageWidth > 4096 || l.imageHeight < 1 || l.imageHeight > 4096)
+                    l.bytes < 57 || l.bytes > TextureByteLimit(l) ||
+                    l.imageWidth < 1 || l.imageWidth > (IsProp(l.id) ? 5120 : 4096) ||
+                    l.imageHeight < 1 || l.imageHeight > (IsProp(l.id) ? 2880 : 4096))
                     throw new InvalidDataException("Invalid NGS render layer.");
                 if (!ValidParallax(l))
                     throw new InvalidDataException("Invalid NGS far-layer parallax profile.");
@@ -264,11 +265,20 @@ namespace Vinus.Binari.BackgroundPlacement
         static bool Bounds(float x, float width, int limit) =>
             x >= 0 && width > 0 && x + width <= limit + .005f;
 
+        static int TextureByteLimit(PlacementLayer layer)
+        {
+            // Editor import receives full layers or approved front/back slices.
+            var id = layer.id ?? "";
+            if (id.EndsWith("-front", StringComparison.Ordinal)) id = id.Substring(0, id.Length - 6);
+            else if (id.EndsWith("-back", StringComparison.Ordinal)) id = id.Substring(0, id.Length - 5);
+            return (IsProp(id) ? 64 : 16) * 1024 * 1024;
+        }
+
         public static byte[] ReadPng(string directory, PlacementLayer layer)
         {
             // ReadPlan restricts this file name to the verified, published SHA.
             if (layer == null || !Regex.IsMatch(layer.sha256 ?? "", @"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant) ||
-                layer.png != layer.sha256 + ".png" || layer.bytes < 57 || layer.bytes > 16 * 1024 * 1024)
+                layer.png != layer.sha256 + ".png" || layer.bytes < 57 || layer.bytes > TextureByteLimit(layer))
                 throw new InvalidDataException("Invalid NGS asset locator.");
             var path = Path.Combine(directory, layer.png);
             if (new FileInfo(path).Length != layer.bytes) throw new InvalidDataException("Invalid NGS asset length: " + layer.id);
@@ -285,7 +295,7 @@ namespace Vinus.Binari.BackgroundPlacement
             if (texture == null || texture.width != layer.imageWidth || texture.height != layer.imageHeight)
                 throw new InvalidDataException("Imported PNG size changed: " + layer.id);
             var c = layer.clip;
-            // Read-only plan uses top-left coordinates; Unity texture rectangles start at bottom-left.
+            // Native PNG pixels are the placement grid; Unity's texture origin is bottom-left.
             var rect = new Rect(c.sourceX, Mathf.Max(0, texture.height - c.sourceY - c.sourceHeight), c.sourceWidth, c.sourceHeight);
             var sprite = Sprite.Create(texture, rect, new Vector2(0, 1), pixelsPerUnit, 0, SpriteMeshType.FullRect);
             sprite.name = layer.id;

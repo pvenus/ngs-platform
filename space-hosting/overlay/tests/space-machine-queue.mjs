@@ -75,15 +75,7 @@ test('only authenticated active Binari participants can use the existing formal 
  const commands=[
   command,
   {requestType:'audio.delete',payload:{...base,schemaVersion:'ngs.audio-delete.v1',officialRequestId:'request.official.'+'a'.repeat(64)}},
-  {requestType:'npc.workflow',payload:{...base,schemaVersion:'ngs.npc-one-stop.v1',character:{
-   npcId:'npc.sample',slug:'sample',name:'Fixture',role:'test',actId:'act1',chapterId:'ch1'},intent:'Fixture',sourceRefs:['Test'],includeCombat:false}},
-  {requestType:'npc.workflow',payload:{...base,schemaVersion:'ngs.npc-one-stop.selection.v1',character:{
-   npcId:'npc.sample',slug:'sample',name:'Fixture',role:'test',actId:'act1',chapterId:'ch1'},intent:'Fixture',sourceRefs:['Test'],
-   motionSelection:[{presetId:'run-2d',posePreset:'idle',assetSetSha256:'a'.repeat(64)},
-    {presetId:'sword-attack-flat',posePreset:'combat',assetSetSha256:'b'.repeat(64)}]}},
-  {requestType:'npc.planning.add',payload:{...base,schemaVersion:'ngs.npc-planning-add.v1',npcId:'npc.sample',
-   categoryId:'category.add.'+'a'.repeat(32),title:'Fixture',outline:'Test',requirements:'',requiredSections:['Test']}},
-  {requestType:'npc.planning.update',payload:{...base,schemaVersion:'ngs.npc-planning-update.v1',npcId:'npc.sample',role:'overview',requirements:'Test'}},
+  {requestType:'npc.design.generate',payload:{...base,schemaVersion:'ngs.npc-design-generate',kind:'original',intent:'테스트 NPC'}},
   {requestType:'concept.category.workflow',payload:{...concept,operation:'remove'}},
   {requestType:'concept.category.workflow',payload:{...concept,operation:'update',requirements:'Test'}},
   {requestType:'concept.category.workflow',payload:{...concept,operation:'add',categoryId:'category.add.'+'b'.repeat(32),
@@ -93,7 +85,6 @@ test('only authenticated active Binari participants can use the existing formal 
     {presetId:'run-flat-2d',posePreset:'idle',assetSetSha256:'b'.repeat(64)}]}},
 
  ];
- const oldSelection=commands.find(({payload})=>payload.schemaVersion==='ngs.npc-one-stop.selection.v1');
 
  for(const [i,cmd] of commands.entries()){
   const response=await write('viewer',viewer,{...cmd,idempotencyKey:'fixture-'+i});
@@ -109,10 +100,6 @@ test('only authenticated active Binari participants can use the existing formal 
  assert.equal((await write('viewer',owner)).status,403);
  assert.equal((await write('viewer',viewer,command,{Origin:'https://other.example'})).status,403);
  for(const bad of [
-  {...oldSelection,idempotencyKey:'bad-motion-legacy-field',payload:{...oldSelection.payload,includeCombat:false}},
-  {...oldSelection,idempotencyKey:'bad-motion-hash',payload:{...oldSelection.payload,
-   motionSelection:[{presetId:'run-2d',posePreset:'idle',assetSetSha256:'unverified'}]}},
-
   {...command,requestType:'site.deploy'},
   {...command,requestType:'project.member.add'},
   {...command,payload:{...command.payload,projectId:'outside'}},
@@ -241,7 +228,7 @@ test('authenticated deployment status reports only the serving artifact and no i
  assert.equal((await malformed.json()).error.code,-32602);
 });
 
-test('Space queues shape-valid replacement and animation without reading replicas',async t=>{
+test('Space rejects retired replacement but queues current animation without reading replicas',async t=>{
  const db=store(t),seen=[];
  const options={db,secret:token,authorize:async()=>true,authorizeWrite:async()=>true,
   replicaReads:true,workspaceReady:true,poseSelectionV2Enabled:true,
@@ -256,26 +243,11 @@ test('Space queues shape-valid replacement and animation without reading replica
  assert.equal(session.poseSelectionV2Enabled,true);
  const denied=await browserQueueResponse(request('/api/requests','POST',auth,{requestType:'npc.workflow',
   idempotencyKey:'v2-disabled',payload}),{...options,poseSelectionV2Enabled:false});
- assert.equal(denied.status,404);
- assert.deepEqual(await denied.json(),{error:'NPC_POSE_SELECTION_V2_UNAVAILABLE'});
-
- assert.equal((await submit('incorrect-slug',{...payload,character:{...payload.character,slug:'yeonwoo'}})).status,400);
- assert.equal((await submit('cannot-create-character',{...payload,schemaVersion:'ngs.npc-one-stop.selection.v2'})).status,400);
+ assert.equal(denied.status,410);
+ assert.deepEqual(await denied.json(),{error:'NPC_PLANNING_WORKFLOW_RETIRED'});
+ assert.equal((await submit('retired-replace',payload)).status,410);
  assert.deepEqual(seen,[]);
- assert.equal((await submit('matched-slug-absent-id',{...payload,character:{...payload.character,npcId:'character.missing',slug:'missing'}})).status,202);
- const {queueId}=await (await submit('keep-exact-legacy-id',payload)).json();
- assert.ok(queueId);
- const stored=await new SpaceRequestQueue(db).get({queueId});
- assert.deepEqual(stored.payload,payload);
- const v1={...payload,schemaVersion:'ngs.npc-one-stop.selection.replace.v1'};
- const replayable=await submit('keep-old-selection-replace',v1);
- assert.equal(replayable.status,202);
- assert.deepEqual((await new SpaceRequestQueue(db).get({queueId:(await replayable.json()).queueId})).payload,v1);
- const {motionSelection,...legacy}=payload;
- const old={...legacy,schemaVersion:'ngs.npc-one-stop.replace.v1',includeCombat:false,
-  character:{...legacy.character,npcId:'character.yeonwoo',slug:'yeonwoo',name:'연우'}};
- assert.equal((await submit('legacy-wire',old)).status,202);
- assert.deepEqual(seen,[]);
+ const {motionSelection}=payload;
  const regen={schemaVersion:'ngs.npc-animation.regenerate.v2',projectId:'binari',npcId:'character.seojin',
   motionSelection:[...motionSelection,{presetId:'sword-attack-flat',posePreset:'combat',assetSetSha256:'b'.repeat(64)}]};
  const receipt=await browser('/api/requests','POST',auth,{requestType:'npc.animation.regenerate',idempotencyKey:'regen-many',payload:regen});
@@ -363,47 +335,20 @@ test('cinematic queue requires opt-in and exact source admission under existing 
  assert.deepEqual(seen,['b'.repeat(64),'a'.repeat(64)]);
 });
 
-test('Space Basic NPC uses the same browser payload contract and relays it unchanged',async t=>{
- const {newNpcBasicRequest}=await import('../ngs-local/sites/npcgen/build/local-npc-one-stop-ui.mjs');
- const db=store(t),options={db,secret:token,replicaReads:true,workspaceReady:true,npcBasicPortraitEnabled:true,
-  authorize:async()=>true,authorizeWrite:async user=>user.userId==='basic-owner'};
- const viewer=headers('read-only'),owner=headers('basic-owner');
- const call=(opts,...args)=>browserQueueResponse(request(...args),opts);
- const cfg=async(opts,h)=>(await(await call(opts,'/__npcgen_session','GET',h)).json());
- assert.equal((await cfg(options,owner)).npcBasicPortraitEnabled,true);
- assert.equal((await cfg(options,viewer)).npcBasicPortraitEnabled,undefined);
- assert.equal((await cfg({...options,replicaReads:false},owner)).npcBasicPortraitEnabled,undefined);
- assert.equal((await cfg({...options,workspaceReady:false},owner)).npcBasicPortraitEnabled,undefined);
- assert.equal((await cfg({...options,npcBasicPortraitEnabled:false},owner)).npcBasicPortraitEnabled,undefined);
- const session=await cfg(options,owner),h={...owner,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,'X-NPCGen-Frontend-Context':session.contextId};
- const submit=(opts,value)=>call(opts,'/api/requests','POST',h,value);
- const input={name:'주모 테스트',slug:'tavern-keeper-test',role:'주막 주인',actId:'act01',chapterId:'chapter01',
-  goal:'소문을 모은다',behavior:'상대의 눈치를 본다',palette:'짙은 빨강',appearance:'걷어 올린 치마'};
- const first=newNpcBasicRequest(input);
- const extra={...first,schemaVersion:'ngs.npc-one-stop.basic.v1',character:{...first.character,npcId:'npc.tavern-keeper-test-combat',slug:'tavern-keeper-test-combat'},includeCombat:true,combatRequirements:'부채를 펼쳐 든다'};
- const command=p=>({idempotencyKey:p.character.slug,requestType:'npc.workflow',payload:p});
- const rejected=await submit({...options,npcBasicPortraitEnabled:false},command(first));
- assert.equal(rejected.status,404);
- assert.deepEqual(await rejected.json(),{error:'NPC_BASIC_PORTRAIT_UNAVAILABLE'});
- for(const payload of [
-  {...first,character:{...first.character,actId:'story.main.act01'}},
-  {...first,motionSelection:[]},
-  {...first,combatRequirements:'전투 미선택'},
-  {...extra,combatRequirements:'  '},
- ]){
-  assert.equal((await submit(options,command(payload))).status,400);
+test('Space authoring retires old NPC planning without restricting the direct image request',async t=>{
+ const db=store(t),options={db,secret:token,authorize:async()=>true,authorizeWrite:async()=>true,replicaReads:true,workspaceReady:true};
+ const call=(...args)=>browserQueueResponse(request(...args),options);
+ const session=await(await call('/__npcgen_session','GET',headers('a'))).json();
+ const auth={...headers('a'),Origin:origin,'X-NPCGen-Csrf':session.csrfToken,'X-NPCGen-Frontend-Context':session.contextId};
+ const payload={schemaVersion:'ngs.npc-design-generate',projectId:'binari',kind:'original',intent:'테스트 NPC'};
+ for(const requestType of ['npc.workflow','npc.planning.add','npc.planning.update']){
+  const rejected=await call('/api/requests','POST',auth,{idempotencyKey:'npc-retired',requestType,payload});
+  assert.equal(rejected.status,410);
+  assert.deepEqual(await rejected.json(),{error:'NPC_PLANNING_WORKFLOW_RETIRED'});
  }
- for(const payload of [first,extra]){
-  const r=await submit(options,command(payload)),receipt=await r.json();assert.equal(r.status,202);
-  assert.equal(receipt.status,'queued');assert.match(receipt.queueId,/^ngs\.space\./u);
-  assert.deepEqual(await (await submit(options,command(payload))).json(),receipt);
-  const live=await machineResponse(request('/api/space-machine-mcp','POST',{'X-NGS-Machine-Token':token},
-   {jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'space_requests_get',arguments:{queueId:receipt.queueId}}}),options);
-  const rpc=await live.json();assert.equal(rpc.result.isError,false);
-  assert.deepEqual(rpc.result.structuredContent,{queueId:receipt.queueId,idempotencyKey:receipt.queueId,requestType:'npc.workflow',payload});
- }
- const queue=new SpaceRequestQueue(db);
- assert.equal((await queue.pending({})).requests.length,2);
+ const accepted=await call('/api/requests','POST',auth,{idempotencyKey:'npc-current',requestType:'npc.design.generate',payload});
+ const receipt=await accepted.json();assert.equal(accepted.status,202);
+ assert.deepEqual((await new SpaceRequestQueue(db).get({queueId:receipt.queueId})).payload,payload);
 });
 
 test('verified workspace team editor role is independent of legacy read and queue-only roles',async()=>{
@@ -449,6 +394,11 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   expected:{revision:1,officialRequestId:fixtureId}}}));
  const deletesWithPin=[
   ['npcs','character.fixture','directory',{creationTaskId:'workflow.task.'+'d'.repeat(64)}],
+  ['npcs/animation-items','character.fixture/'+fixtureId,'directory',{officialRequestId:fixtureId,sha256:'a'.repeat(64)}],
+  ['npcs/animation-items','character.fixture/animation.'+'b'.repeat(64),'directory',{officialRequestId:fixtureId,sha256:'b'.repeat(64)}],
+  ['npcs/portrait-groups','character.fixture/standard-idle','directory',{sourceSha256:'a'.repeat(64)}],
+  ['effect',fixtureId,'directory',{sha256:'a'.repeat(64)}],
+  ['cinematics/assembly-props','prop.assembly.'+'c'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['props','test-prop','directory',{revision:1,sha256:'a'.repeat(64)}],
   ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
   ['ui/assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
@@ -456,8 +406,8 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['cinematics/background-layer-sets','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['cinematics/backgrounds','b'.repeat(64),'directory',{sourceRequestId:fixtureId}],
  ];
- for(const [root,path,kind,expected] of deletesWithPin)deletes.push({
-  requestType:'file.delete',idempotencyKey:'roster-delete-'+root.replace('/','-'),
+ for(const [index,[root,path,kind,expected]] of deletesWithPin.entries())deletes.push({
+  requestType:'file.delete',idempotencyKey:'roster-delete-'+index,
   payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',target:{root:'canonical-files/binari/'+root,path,kind},expected}});
 
  for(const who of ['owner','editor','viewer','queue-only']){
@@ -470,7 +420,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   assert.equal(s.assemblyEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.mapDeleteEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.assemblyDeleteEnabled,who!=='queue-only'?true:undefined);
-  for(const cap of ['npcFolderDeleteEnabled','propFolderDeleteEnabled','backgroundLayerDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
+  for(const cap of ['npcFolderDeleteEnabled','npcAnimationItemDeleteEnabled','npcPortraitGroupDeleteEnabled','effectFolderDeleteEnabled','propAssemblyDeleteEnabled','propFolderDeleteEnabled','backgroundLayerDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
    assert.equal(s[cap],who!=='queue-only'?true:undefined);
   assert.equal(s.motionFolderDeleteEnabled,who==='queue-only'?undefined:true);
   for(const cmd of [map,mapUpdate,fileUpdate,assembly,assemblyUpdate]){
@@ -481,6 +431,25 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
    const permitted=who!=='queue-only';
    assert.equal((await post(who,s,cmd)).status,permitted?202:403);
   }
+ }
+ // Viewer MCP forwards the identical pinned I2V payload through the same workspace grant.
+ const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
+ const macMcp=(who,name,args)=>spaceViewerMcpResponse(request('/mcp','POST',headers(who),
+  {jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}),{
+  authorizeParticipant:async()=>true,
+  requestQueue:async(url,identity,cmd)=>{
+   const actor=identity['oai-authenticated-user-id'];
+   if(cmd===undefined)return browser(url.pathname,'GET',identity);
+   return post(actor,await session(actor),cmd);
+  },
+ });
+ const i2v=deletes.find(c=>c.payload.target.path==='character.fixture/'+fixtureId);
+ assert.ok(i2v);
+ for(const role of ['owner','editor','viewer','queue-only']){
+  const sessionResult=await (await macMcp(role,'ngs_viewer_request_session',{workspaceProtocol:6})).json();
+  assert.equal(sessionResult.result.structuredContent.data.npcAnimationItemDeleteEnabled,role==='queue-only'?undefined:true);
+  const res=await (await macMcp(role,'ngs_viewer_request_submit',{command:{...i2v,idempotencyKey:'mcp-i2v-delete'}})).json();
+  assert.equal(res.result.structuredContent.status,role==='queue-only'?403:202);
  }
  const owner=await session('owner');
  assert.equal((await post('owner',owner,deletes[0],{'X-NPCGen-Csrf':'wrong'})).status,403);
@@ -572,11 +541,11 @@ test('Space browser and Viewer MCP share background vision and animation admissi
  const motionSession=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:4})).json();
  assert.equal(motionSession.result.structuredContent.data.puzzleCoreVersion,'c'.repeat(64));
  assert.equal(motionSession.result.structuredContent.data.motionFolderDeleteEnabled,true);
- for(const [group,cap] of [['assets','uiFolderDeleteEnabled'],['titles','titleFolderDeleteEnabled']]){
-  assert.equal(versioned.result.structuredContent.data[cap],undefined);
+ for(const [group,cap] of [['assets','uiFolderDeleteEnabled'],['titles','titleFolderDeleteEnabled'],['tts','ttsFolderDeleteEnabled']]){
+  if(group!=='tts')assert.equal(versioned.result.structuredContent.data[cap],undefined);
   assert.equal(motionSession.result.structuredContent.data[cap],true);
   const command={requestType:'file.delete',idempotencyKey:'viewer-delete-'+group,payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',
-   target:{root:'canonical-files/binari/ui/'+group,path:'request.official.'+'c'.repeat(64),kind:'directory'},expected:{sha256:'b'.repeat(64)}}};
+   target:{root:'canonical-files/binari/'+(group==='tts'?'tts':'ui/'+group),path:'request.official.'+'c'.repeat(64),kind:'directory'},expected:{sha256:'b'.repeat(64)}}};
   const read=async cmd=>(await (await macMcp('ngs_viewer_request_submit',{command:cmd})).json()).result.structuredContent.status;
   assert.equal(await read(command),202);
   assert.equal(await read({...command,payload:{...command.payload,expected:{sha256:'BAD'}}}),400);
@@ -747,12 +716,12 @@ test('Space browser and Viewer accept the exact formal background upscale payloa
  }
 });
 
-test('formal TTS has one shared payload, is offered to authorized team users, and is not routed without NPC access',async t=>{
+test('formal TTS has one shared payload, is offered to authorized team users, without requiring NPC resource access',async t=>{
  const db=store(t),options={db,secret:token,authorize:async()=>true,authorizeWrite:async u=>u.userId!=='guest',
-  replicaReads:true,workspaceReady:true,ttsVoiceAvailable:async u=>u.userId==='a'};
+  replicaReads:true,workspaceReady:true,ttsVoiceAvailable:async u=>u.userId!=='tts-unavailable'};
  const cmd={requestType:'audio.tts.voice.generate',idempotencyKey:'tts:once',payload:{
-  schemaVersion:'ngs.audio-tts-voice.v1',projectId:'binari',npcId:'npc.seojin',label:'서진 · 낮은 경계',voiceDirection:'낮고 침착하게.'}};
- for(const [id,allowed,status] of [['a',true,202],['missing-npc',false,403],['guest',false,403]]){
+  schemaVersion:'ngs.audio-tts-voice.v1',projectId:'binari',model:'voxcpm2',label:'서진 · 낮은 경계',referenceText:'내가 먼저 가마.',voiceDirection:'낮고 침착하게.'}};
+ for(const [id,allowed,status] of [['a',true,202],['missing-npc',true,202],['tts-unavailable',false,403],['guest',false,403]]){
   const actor=headers(id);
   const res=await browserQueueResponse(request('/__npcgen_session','GET',actor),options);
   const session=await res.json();assert.equal(session.ttsVoiceEnabled,allowed?true:undefined);
@@ -778,9 +747,7 @@ test('authorized team request admission matches current Local portrait, I2V and 
  const target={root:'canonical-files/binari/npcs',kind:'spritesheet',path:base.npcId+'/spritesheets/request.official.'+hash+'/ne/quarter/frames/raw-0.png'};
  const expected={revision:1,officialRequestId:'request.official.'+hash};
  const valid=[
-  {requestType:'npc.portrait.eight-way',payload:{...base,schemaVersion:'ngs.npc-portrait-six-way.v1',portraits:[{id:'standard-idle',sha256:hash}]}},
-  {requestType:'npc.portrait.regenerate-direction',payload:{...base,schemaVersion:'ngs.npc-portrait-regenerate-direction',
-   portrait:{sourceId:'standard-idle',sourceSha256:hash,officialRequestId:'request.official.'+hash},target:{direction:'ne',sha256:hash}}},
+  {requestType:'npc.portrait.eight-way',payload:{...base,schemaVersion:'ngs.npc-portrait-six-way',portraits:[{id:'standard-idle',sha256:hash}]}},
   {requestType:'npc.animation.i2v',payload:{...base,schemaVersion:'ngs.npc-animation-i2v.v1',name:'걷기',
    portrait:{referencePath:'npcs/npc.team-fixture/assets/portraits/expansions/standard-idle/ne/original.png',sha256:hash},motionPrompt:'천천히 걷기',seed:3,fps:16,steps:4,frameCount:17}},
  {requestType:'npc.animation.spritesheet',payload:{...base,schemaVersion:'ngs.npc-animation-spritesheet.v1',name:'걷기',
@@ -798,8 +765,9 @@ test('authorized team request admission matches current Local portrait, I2V and 
  }
  const bad=[{...valid.at(-1),payload:{...valid.at(-1).payload,key:'caller-key'}},
   {...valid[0],payload:{...valid[0].payload,schemaVersion:'ngs.npc-portrait-eight-way.v1'}},
-  {...valid[1],payload:{...valid[1].payload,target:{direction:'e',sha256:hash}}},
-  {...valid[2],payload:{...valid[2].payload,portrait:{...valid[2].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
+  {requestType:'npc.portrait.regenerate-direction',payload:{...base,schemaVersion:'ngs.npc-portrait-regenerate-direction',
+   portrait:{sourceId:'standard-idle',sourceSha256:hash,officialRequestId:'request.official.'+hash},target:{direction:'ne',sha256:hash}}},
+  {...valid[1],payload:{...valid[1].payload,portrait:{...valid[1].payload.portrait,referencePath:'npcs/npc.someone-else/assets/portraits/expansions/standard-idle/ne/original.png'}}}];
  for(const [i,row] of bad.entries())
   assert.equal((await browser('/api/requests','POST',h,{...row,idempotencyKey:'team-npc-bad-'+i})).status,400);
 });
@@ -872,4 +840,20 @@ test('retired conversion rows remain readable as historical transit data without
  const rows=(await reply.json()).result.structuredContent.requests;
  assert.deepEqual(rows.map(row=>row.requestType),[requestType,command.requestType]);
  assert.equal(rows[0].queueId,queueId);
+});
+
+test('separate SpriteSheet upscale queues the exact same official payload in Space',async t=>{
+ const {browser}=fixture(t),a=headers('a');
+ const s=await (await browser('/__npcgen_session','GET',a)).json();
+ const h={...a,Origin:origin,'X-NPCGen-Csrf':s.csrfToken,'X-NPCGen-Frontend-Context':s.contextId};
+ const command={requestType:'npc.animation.spritesheet.upscale',idempotencyKey:'sprite-upscale-fixture',payload:{
+  schemaVersion:'ngs.npc-animation-spritesheet-upscale',projectId:'binari',npcId:'npc.fixture',name:'Walk · 2배',
+  sourceItemId:'request.official.'+'a'.repeat(64),direction:'s',sourceVariant:'quarter',
+  sourceFrameSha256:Array.from({length:16},(_,i)=>i.toString(16).repeat(64))
+ }};
+ const result=await browser('/api/requests','POST',h,command);
+ assert.equal(result.status,202);
+ assert.equal((await result.json()).status,'queued');
+ const invalid={...command,idempotencyKey:'sprite-invalid-count',payload:{...command.payload,sourceFrameSha256:command.payload.sourceFrameSha256.slice(0,15)}};
+ assert.equal((await browser('/api/requests','POST',h,invalid)).status,400);
 });

@@ -1,16 +1,16 @@
+import {retiredNpcPlanningType,retiredNpcPlanningReason} from '../ngs-local/sites/npcgen/build/npc-workflow-retirement.mjs';
+import {npcImageDesignType,validNpcImageDesign} from '../ngs-local/sites/npcgen/build/npc-image-design-contract.mjs';
 /** Site-owned transit only. The Mac Request Service owns durable official state. */
 import {validSpaceMapAssemblyCommand} from './space-map-assembly.mjs';
 import {uiGenerate,validUiRequest} from '../ngs-local/sites/npcgen/build/ui-asset-contract.mjs';
 import {validConceptCategoryRequest} from '../ngs-local/sites/npcgen/build/local-concept-category-contract.mjs';
-import {validNpcPlanningAdd,validNpcPlanningUpdate} from '../ngs-local/sites/npcgen/build/local-npc-planning-ui.mjs';
-import {namedPortraitType,validateNamedPortrait} from '../ngs-local/sites/npcgen/build/named-portrait-contract.mjs';
-import {sixExpansionSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
+import {sixRawSchema,eightType,validateEight} from '../ngs-local/sites/npcgen/build/portrait-eight-contract.mjs';
 import {npcI2vType,validateNpcI2v} from '../ngs-local/sites/npcgen/build/npc-i2v-contract.mjs';
-import {npcSpriteType,validNpcSpriteRequest} from '../ngs-local/sites/npcgen/build/npc-spritesheet-contract.mjs';
+import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from '../ngs-local/sites/npcgen/build/npc-spritesheet-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,spriteRedrawType,validFileUpdate,validSpriteRedraw} from '../ngs-local/sites/npcgen/build/file-update-envelope.mjs';
 import {audioEffectType,ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from '../ngs-local/sites/npcgen/build/local-audio-workspace.mjs';
 import {motionPresetGenerateType,validMotionPresetGenerate,motionBoundQueuePage} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
-import {validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
+import {animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate} from '../ngs-local/sites/npcgen/build/npc-motion-selection.mjs';
 import {propAction,validPropPayload,propAnimationRemoveType,validPropAnimationRemove} from '../ngs-local/sites/npcgen/build/prop-workspace-contract.mjs';
 import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicCropType,validCinematicCrop,cinematicUpscaleType,validCinematicUpscale,cinematicSequenceType,cinematicPlaybackUpdateType,validCinematicSequencePayload,validCinematicPlaybackUpdate,cinematicSourceGenerateType,validCinematicSourceGenerate,backgroundVisionType,validBackgroundVisionRequest,backgroundAnimationType,validBackgroundAnimation,cinematicSequencesRemoveType,validCinematicSequencesRemove} from '../ngs-local/sites/npcgen/build/cinematic-sequence-contract.mjs';
 import {cinematicType,validCinematicPayload} from '../ngs-local/sites/npcgen/build/cinematic-contract.mjs';
@@ -26,6 +26,7 @@ const need=(ok,status=400,code='SPACE_REQUEST_INVALID')=>{if(!ok)throw e(status,
 export const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 export const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
 export const queueIdPattern=queuePattern.source;
+export {retiredNpcPlanningType,retiredNpcPlanningReason};
 export const receiptIdPattern=officialPattern.source;
 export const cursorIdPattern=cursorPattern.source;
 export {validMachineToken} from './space-browser-auth.mjs';
@@ -64,16 +65,13 @@ function commandOK(cmd){
  case 'audio.delete':return exact(p,['schemaVersion','projectId','officialRequestId'])&&p.schemaVersion==='ngs.audio-delete.v1'&&
   typeof p.officialRequestId==='string'&&p.officialRequestId.length===81&&officialPattern.test(p.officialRequestId);
  case motionPresetGenerateType:return validMotionPresetGenerate(p);
- case 'npc.planning.add':return validNpcPlanningAdd(p);
- case 'npc.planning.update':return validNpcPlanningUpdate(p);
  case uiGenerate:return validUiRequest(uiGenerate,p);
  case 'concept.category.workflow':return validConceptCategoryRequest(p);
- case 'npc.workflow':return validNpcWorkflowRequest(p);
- case namedPortraitType:try{return Boolean(validateNamedPortrait(p));}catch{return false;}
- case eightType:try{return p.schemaVersion===sixExpansionSchema&&Boolean(validateEight(p));}catch{return false;}
- case directionRepairType:try{return ![p.target?.direction,p.reference?.direction].some(d=>d==='e'||d==='w')&&Boolean(validateDirectionRepair(p));}catch{return false;}
+ case npcImageDesignType:return validNpcImageDesign(p);
+ case eightType:try{return p.schemaVersion===sixRawSchema&&Boolean(validateEight(p));}catch{return false;}
  case npcI2vType:try{return Boolean(validateNpcI2v(p));}catch{return false;}
  case npcSpriteType:return validNpcSpriteRequest(p);
+ case npcSpriteUpscaleType:return validNpcSpriteUpscaleRequest(p);
  case spriteRedrawType:return validSpriteRedraw(p);
  case fileUpdateType:return p.target?.root===spriteUpdateRoot?validFileUpdate(p):validSpaceMapAssemblyCommand(cmd.requestType,p);
 
@@ -102,6 +100,7 @@ export class SpaceRequestQueue{
   need(r?.ready===1,503,'SPACE_QUEUE_UNAVAILABLE');
  }
  async enqueue(actor,cmd){
+  need(!retiredNpcPlanningType(cmd?.requestType),410,retiredNpcPlanningReason);
   need(commandOK(cmd));
   const payload=canonical(cmd.payload),digest=await hash(canonical([cmd.requestType,cmd.payload])),queueId='ngs.space.'+this.uuid(),now=this.now();
   need(validQueueId(queueId),503,'SPACE_QUEUE_UNAVAILABLE');
@@ -132,7 +131,9 @@ export class SpaceRequestQueue{
   const result={queueId:row.queue_id,idempotencyKey:row.queue_id,requestType:row.request_type,payload:JSON.parse(row.payload)};
   // Keep a pre-retirement queue entry readable in transit so it cannot
   // strand the page. The relay allowlist will not forward that entry.
-  const retired=result.requestType==='motion-preset.convert-2d'&&record(result.payload)&&result.payload.projectId==='binari';
+  const oldPortrait=result.requestType==='npc.portrait.add'||result.requestType==='npc.portrait.regenerate-direction'||
+   result.requestType===eightType&&['ngs.npc-portrait-six-way.v1','ngs.npc-portrait-eight-way.v1','ngs.npc-portrait-eight-way.v2'].includes(result.payload?.schemaVersion);
+  const retired=(result.requestType==='motion-preset.convert-2d'||retiredNpcPlanningType(result.requestType)||oldPortrait)&&record(result.payload)&&result.payload.projectId==='binari';
   need(validQueueId(row.queue_id)&&(retired||commandOK({idempotencyKey:result.idempotencyKey,requestType:result.requestType,payload:result.payload})),
    503,'SPACE_QUEUE_UNAVAILABLE');
   need(canonical(result.payload)===row.payload&&await hash(canonical([result.requestType,result.payload]))===row.digest,

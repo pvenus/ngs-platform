@@ -294,14 +294,14 @@ test('browser relay accepts narrow folder exports without allowing arbitrary upl
 });
 
 test('Actor and Story catalogs appear only on negotiated Viewer discovery and use the existing cinematics grant',async()=>{
- const replica={call:async()=>({scope:'binari',folders:['cinematics','cinematics/actors','cinematics/stories']})};
+ const replica={call:async()=>({scope:'binari',folders:['cinematics','cinematics/actors','stories']})};
  const endpoint='/api/viewer/manifest?layout=folder-list&projectMeta=1&catalogScopes=3';
  const response=await viewer(endpoint,{replica});
  assert.equal(response.status,200);
  assert.equal((await response.json()).folders.includes('cinematics/actors'),false);
  const modern=await viewer(endpoint+'&actorScopes=1',{replica,authorizeResource:async(_user,_project,r)=>r==='cinematics'});
  assert.equal(modern.status,200);
- assert.deepEqual((await modern.json()).folders,['cinematics','cinematics/actors','cinematics/stories']);
+ assert.deepEqual((await modern.json()).folders,['cinematics','cinematics/actors','stories']);
  const denied=await viewer(endpoint+'&actorScopes=1',{replica,authorizeResource:async()=>false});
  assert.equal((await denied.json()).folders.includes('cinematics/actors'),false);
  assert.equal(checkedRelay({path:endpoint+'&actorScopes=1',method:'GET'},space)?.method,'GET');
@@ -323,4 +323,16 @@ test('authorized Viewer sync can discover and read pinned detailed background se
  const rejected='/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder:root+'/fake-set'});
  assert.equal(checkedRelay({path:rejected,method:'GET'},space),null);
  assert.equal((await viewer(rejected,options)).status,400);
+});
+
+test('prop documents export only exact overview and metadata to a cinematics grant',async()=>{
+ const base='prop-documents/request.official.'+'a'.repeat(64)+'/overview/';
+ const matches=['metadata.json','overview.md','stray.md'].map(name=>({path:base+name,sha256,size:1}));
+ const get=(granted,endpoint='/api/viewer/manifest')=>viewer(endpoint,{authorizeResource:async (u,p,r)=>r===granted,
+  replica:{listWithSizes:async()=>matches,call:async()=>({scope:'binari',folders:['prop-documents']})}});
+ assert.deepEqual((await (await get('cinematics')).json()).files,matches.slice(0,2));
+ assert.deepEqual((await (await get('props')).json()).files,[]);
+ const discovery='/api/viewer/manifest?layout=folder-list&projectMeta=1&catalogScopes=3&actorScopes=1';
+ assert.deepEqual((await (await get('cinematics',discovery)).json()).folders,['prop-documents']);
+ assert.deepEqual((await (await get('props',discovery)).json()).folders,[]);
 });

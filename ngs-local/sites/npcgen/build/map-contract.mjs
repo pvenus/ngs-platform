@@ -2,11 +2,10 @@ import {sha256Hex} from './browser-sha256.mjs';
 // Map topology is independent of background render revisions. Coordinates are
 // integer thousandths of the natural canvas, with the origin at top left.
 export const mapTypes=['map.generate','map.update'];
-export const mapSchemas=['ngs.map-generate.v1','ngs.map-update.v1','ngs.map-generate.v2','ngs.map-generate.v3'];
+export const mapSchemas=['ngs.map-generate','ngs.map-update.v1'];
 export const mapGenerateStages=['map_start','map_portals','map_collisions'];
 export const mapDecorationStage='map_decorations';
-export const mapStagesFor=p=>p.schemaVersion===mapSchemas[3]&&p.decorationDesign?.mode==='suggest'?
- [...mapGenerateStages,mapDecorationStage]:mapSchemas.slice(2).includes(p.schemaVersion)?mapGenerateStages:[mapStage];
+export const mapStagesFor=()=>[mapStage];
 export const mapStage='map_metadata',mapRoot='cinematics/maps';
 export const mapPds='/v1/maps/ownership/workflow-map',mapCapability='workflow.map-metadata.v1';
 export const officialId=v=>typeof v==='string'&&/^request\.official\.[a-f0-9]{64}$/.test(v);
@@ -48,8 +47,9 @@ export const validPropZOrder=v=>Number.isInteger(v)&&v>=propZMin&&v<=propZMax;
 export const validRoleZOrder=(v,roles)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length>0&&Object.keys(v).every(k=>roles.includes(k)&&validPropZOrder(v[k]));
 export const mapDecorationRotation=row=>row.rotation??0;
 export const validDecorations=(v,ids)=>Array.isArray(v)&&v.length<=48&&new Set(v.map(x=>x?.id)).size===v.length&&v.every(r=>
- mapFields(r,[...decorationFields,...['rotation','flipX','flipY','zOrder','imageScalePercent'].filter(k=>r&&Object.hasOwn(r,k))])&&
+ mapFields(r,[...decorationFields,...['rotation','flipX','flipY','zOrder','imageScalePercent','inspectPortrait'].filter(k=>r&&Object.hasOwn(r,k))])&&
  (!Object.hasOwn(r,'rotation')||(Number.isInteger(r.rotation)&&r.rotation>=0&&r.rotation<360))&&
+ (!Object.hasOwn(r,'inspectPortrait')||r.inspectPortrait===true)&&
  (!Object.hasOwn(r,'imageScalePercent')||validImageScalePercent(r.imageScalePercent))&&
  (!Object.hasOwn(r,'zOrder')||validPropZOrder(r.zOrder))&&['flipX','flipY'].every(k=>!Object.hasOwn(r,k)||typeof r[k]==='boolean')&&regionId(r.id)&&ids.has(r.regionId)&&mapPropPin(r.prop)&&
  mapPoint(r.anchor)&&Number.isInteger(r.scale)&&10<=r.scale&&r.scale<=300&&visibility(r.visibility));
@@ -119,7 +119,7 @@ const regionSchema=generate=>obj({id:key,name:title,description:{type:'string',m
 const propPinSchema=obj({propId:{type:'string',minLength:2,maxLength:80,pattern:'^[a-z0-9]+(?:[-._][a-z0-9]+)*$'},
   revision:count(1,Number.MAX_SAFE_INTEGER-1),sha256:{type:'string',pattern:'^[a-f0-9]{64}$'}});
 const visibilitySchema={enum:['both','pixel','cinematic']};
-const decorationSchema=obj({id:key,regionId:key,prop:propPinSchema,anchor:pointSchema,scale:count(10,300),visibility:visibilitySchema,rotation:count(0,359),flipX:{type:'boolean'},flipY:{type:'boolean'},zOrder:count(propZMin,propZMax),imageScalePercent:{enum:propImageScalePercents}},decorationFields);
+const decorationSchema=obj({id:key,regionId:key,prop:propPinSchema,anchor:pointSchema,scale:count(10,300),visibility:visibilitySchema,rotation:count(0,359),flipX:{type:'boolean'},flipY:{type:'boolean'},zOrder:count(propZMin,propZMax),imageScalePercent:{enum:propImageScalePercents},inspectPortrait:{const:true}},decorationFields);
 const graphSchema=(generate)=>obj({title,startRegionId:key,...(generate?{}:{startPoint:pointSchema,decorations:{type:'array',maxItems:48,items:decorationSchema}}),
  regions:{type:'array',minItems:generate?2:1,maxItems:generate?12:24,items:regionSchema(generate)},
  connections:{type:'array',minItems:generate?1:0,maxItems:96,items:obj({id:key,from:key,to:key,
@@ -130,25 +130,34 @@ const notesSchema={type:'string',maxLength:1000};
 const designSchema=obj({startNotes:notesSchema,portalNotes:notesSchema,collisionNotes:notesSchema,collisionMode:{enum:['suggest','none']}});
 const decorationDesignSchema={oneOf:['none','suggest'].map(mode=>obj({mode:{const:mode},notes:notesSchema,
  candidates:{type:'array',minItems:mode==='none'?0:1,maxItems:mode==='none'?0:12,items:obj({prop:propPinSchema,visibility:visibilitySchema})}}))};
-export const mapPayloadSchemas=mapSchemas.map((id,i)=>obj({schemaVersion:{const:id},projectId:{const:'binari'},
- graph:graphSchema(i!==1),...(i!==1?{intent:{type:'string',minLength:1,maxLength:2000},...(i>=2?{design:designSchema}:{}),...(i===3?{decorationDesign:decorationDesignSchema}:{})}:{
-  mapId:{type:'string',pattern:'^request\\.official\\.[a-f0-9]{64}$'},
-  expectedRevision:count(1,Number.MAX_SAFE_INTEGER-1),
- })}));
+export const mapPayloadSchemas=mapSchemas.map((id,i)=>{
+ const graph=i===0?obj({title,mode:{enum:['2d','3d']},layers:{type:'array',minItems:1,maxItems:24,
+  items:obj({bundleId:{type:'string',pattern:'^background[.]layers[.][a-f0-9]{64}$'},
+   placementRevision:count(1,Number.MAX_SAFE_INTEGER),placementOfficialRequestId:{type:'string',pattern:'^request[.]official[.][a-f0-9]{64}$'}})}}):graphSchema(false);
+ return obj({schemaVersion:{const:id},projectId:{const:'binari'},graph,
+  ...(i===1?{mapId:{type:'string',pattern:'^request[.]official[.][a-f0-9]{64}$'},expectedRevision:count(1,Number.MAX_SAFE_INTEGER-1)}:{})});
+});
+export const mapCreateSchema=mapSchemas[0];
+export function validMapLayout(graph){
+ return mapFields(graph,['title','mode','layers'])&&mapText(graph.title,100)&&['2d','3d'].includes(graph.mode)&&
+  Array.isArray(graph.layers)&&graph.layers.length>0&&graph.layers.length<=24&&
+  new Set(graph.layers.map(layer=>layer?.bundleId)).size===graph.layers.length&&graph.layers.every(layer=>
+   mapFields(layer,['bundleId','placementRevision','placementOfficialRequestId'])&&
+   typeof layer.bundleId==='string'&&/^background[.]layers[.][a-f0-9]{64}$/.test(layer.bundleId)&&
+   Number.isSafeInteger(layer.placementRevision)&&layer.placementRevision>0&&officialId(layer.placementOfficialRequestId));
+}
 export function validMapRequest(v,type){
- const generate=type===mapTypes[0], v3=generate&&v?.schemaVersion===mapSchemas[3],
-  staged=generate&&mapSchemas.slice(2).includes(v?.schemaVersion),i=generate?(v3?3:staged?2:0):1;
- return (generate||type===mapTypes[1])&&mapFields(v,generate?['schemaVersion','projectId','graph','intent',...(staged?['design']:[]),...(v3?['decorationDesign']:[])]:
- ['schemaVersion','projectId','graph','mapId','expectedRevision'])&&v.schemaVersion===mapSchemas[i]&&v.projectId==='binari'&&
- (!staged||(mapFields(v.design,['startNotes','portalNotes','collisionNotes','collisionMode'])&&
-  [v.design.startNotes,v.design.portalNotes,v.design.collisionNotes].every(note)&&['suggest','none'].includes(v.design.collisionMode)))&&
- (!v3||validDecorationDesign(v.decorationDesign))&&validMapGraph(v.graph,{partial:generate})&&(generate?(v.graph.regions.length>=2&&v.graph.regions.length<=12&&v.graph.connections.length>0&&(v.graph.colliders?.length??0)===0&&v.graph.connections.every(e=>e.hit===null&&e.spawn===null)&&mapText(v.intent,2000)):officialId(v.mapId)&&
- Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER);
+ const generate=type===mapTypes[0];
+ if(!generate&&type!==mapTypes[1])return false;
+ if(!mapFields(v,generate?['schemaVersion','projectId','graph']:['schemaVersion','projectId','graph','mapId','expectedRevision'])||
+    v.schemaVersion!==mapSchemas[generate?0:1]||v.projectId!=='binari')return false;
+ return generate?validMapLayout(v.graph):validMapGraph(v.graph)&&officialId(v.mapId)&&
+  Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER;
 }
 export function validMapState(v){
  return mapFields(v,['schemaVersion','projectId','mapId','revision','updatedAt','officialRequestId','graph'])&&
  v.schemaVersion==='ngs.map-metadata.v1'&&v.projectId==='binari'&&officialId(v.mapId)&&officialId(v.officialRequestId)&&
- Number.isSafeInteger(v.revision)&&v.revision>=1&&Number.isSafeInteger(v.updatedAt)&&v.updatedAt>=0&&validMapGraph(v.graph);
+ Number.isSafeInteger(v.revision)&&v.revision>=1&&Number.isSafeInteger(v.updatedAt)&&v.updatedAt>=0&&(validMapGraph(v.graph)||validMapLayout(v.graph));
 }
 export const mapCanonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?
  Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);

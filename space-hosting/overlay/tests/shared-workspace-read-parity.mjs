@@ -6,6 +6,7 @@ import {dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {localProjectWorkspace,openLocalWorkspaceProject} from '../ngs-local/sites/npcgen/build/local-project-workspace.mjs';
 import {canonicalPropPackage} from '../ngs-local/sites/npcgen/build/prop-package-contract.mjs';
+import {soundConcepts} from '../ngs-local/sites/npcgen/build/object-replica-view.mjs';
 import {workspaceReadRegistry,dispatchWorkspaceRead} from '../ngs-local/sites/npcgen/build/workspace-read-registry.mjs';
 import {spaceWorkspaceReadResponse} from '../build/space-workspace-read-response.mjs';
 import {openSpaceWorkspaceProject} from '../build/space-workspace-read-storage.mjs';
@@ -83,6 +84,30 @@ test('all project tabs and authorized files use identical DTOs from disk and hos
  assert.ok(prefixes.includes('npcs'));assert.ok(prefixes.includes('motion-presets/presets'));
  assert.ok(prefixes.every(Boolean),'detail views must not enumerate the whole project');
 });
+test('independent Concept item metadata is resolved identically for Local and Space readers',async t=>{
+ const {root,space,add}=fixture(t);
+ const text=Buffer.from('# Project premise\nA shared concept.\n');
+ add('concept/meta/content.json',{sectionIds:['tone','archive'],document:{hierarchy:{schemaVersion:'npc-concept-groups.v1',
+  groups:[{id:'group.sound',title:'Sound',categoryIds:['tone']}],archivedCategoryIds:['archive']}},
+  _sectionStorage:'item-metadata',_sectionOrderAuthoritative:true});
+ const marker=(id,title)=>({id,title,mode:'authored',sha256:hash(text),revision:123,savedAt:'fixture',lastRequestId:null});
+ add('concept/tone/metadata.json',marker('tone','Independent Tone'));
+ add('concept/archive/metadata.json',marker('archive','Archived'));
+ for(const suffix of ['','&item=tone','&item=tone&file=concept/tone/content.md']){
+  const q='projectId=binari&tab=concept'+suffix;
+  const local=await localProjectWorkspace({root,query:new URLSearchParams(q),authorize:()=>true});
+  const hosted=await spaceWorkspaceReadResponse(request(q),space,{authorize:async()=>true});
+  assert.equal(hosted.status,200);
+  assert.deepEqual(await hosted.json(),local.json);
+  if(!suffix)assert.deepEqual(local.json.items.map(row=>row.title),['Independent Tone']);
+ }
+ assert.deepEqual(await soundConcepts(space),{concepts:[{id:'tone',label:'Independent Tone'}]});
+ add('concept/tone/metadata.json',marker('wrong','Independent Tone'));
+ const failed=await spaceWorkspaceReadResponse(request('projectId=binari&tab=concept'),space,{authorize:async()=>true});
+ assert.equal(failed.status,503);
+ await assert.rejects(soundConcepts(space),{status:503});
+});
+
 test('ungranted visitors cannot run storage reads, and files outside selected assets stay hidden',async t=>{
  const {space,metric}=fixture(t);
  const query='projectId=binari&tab=concept';
@@ -96,7 +121,7 @@ test('ungranted visitors cannot run storage reads, and files outside selected as
  ])assert.equal((await spaceWorkspaceReadResponse(request(string),space,{authorize:async()=>true})).status,404);
 });
 test('one registry declares workspace routes and the view cannot import either storage engine',()=>{
- assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/map-start':'map-start','/api/background-layers':'background-layers','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor','/api/story-workspace':'story'});
+ assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/map-start':'map-start','/api/background-layers':'background-layers','/api/assembly-props':'assembly-props','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor','/api/story-workspace':'story'});
  for(const path of ['project-workspace-view','workspace-read-storage','workspace-read-registry']){
   const source=readFileSync(new URL('../ngs-local/sites/npcgen/build/'+path+'.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(source,/(?:from ['"](?:node:fs|node:path|cloudflare:workers)|\b(?:process\.env|R2Bucket|D1Database)\b)/);
@@ -213,7 +238,7 @@ test('published Story metadata and the byte-accurate speech pin match on Local a
   revision:1,title:'굿터',intent:'첫 장면',script:{roles:[{id:'lead',label:'주인공',description:'처음 온 사람'}],beats:[
    {id:'first',kind:'dialogue',roleId:'lead',text:'보이십니까?',direction:'낮고 침착하게'}]},bindings:{actors:[],cinematics:[],tts:[]}};
  const body=Buffer.from(JSON.stringify(row,null,2)+'\n');
- add('cinematics/stories/'+official+'/metadata.json',body);
+ add('stories/'+official+'/metadata.json',body);
  const pathname='/api/story-workspace',query=new URLSearchParams({projectId:'binari',item:official});
  const local=await dispatchWorkspaceRead({pathname,query,authorize:()=>{},openProject:id=>openLocalWorkspaceProject(root,id)});
  const response=await spaceWorkspaceReadResponse(new Request('https://fixture.invalid'+pathname+'?'+query,{
@@ -222,4 +247,16 @@ test('published Story metadata and the byte-accurate speech pin match on Local a
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),local.json);
  assert.deepEqual(local.json,{story:row,sha256:hash(body)});
+});
+
+// Ritual assembly stays under the same existing cinematics grant as map start.
+test('ritual assembly uses the same Local and Space authorization and empty result',async t=>{
+ const {root,space}=fixture(t);
+ const url='/api/map-start?projectId=binari&ritual=1';
+ const r=new Request('https://fixture.invalid'+url,{headers:{'oai-authenticated-user-id':'fixture','oai-authenticated-user-email':'fixture@example.invalid'}});
+ const local=await dispatchWorkspaceRead({pathname:'/api/map-start',openProject:id=>openLocalWorkspaceProject(root,id),query:new URL(r.url).searchParams,authorize:async()=>true});
+ const hosted=await spaceWorkspaceReadResponse(r,space,{authorize:async()=>true});
+ assert.equal(hosted.status,200);
+ assert.deepEqual(await hosted.json(),{ritualAssembly:null});
+ assert.deepEqual(local.json,{ritualAssembly:null});
 });

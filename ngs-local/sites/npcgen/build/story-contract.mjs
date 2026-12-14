@@ -1,8 +1,8 @@
 import {actorOfficialId,actorRevision} from './actor-contract.mjs';
-export const storyTypes=['story.generate','story.update','story.revise'];
-export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1'];
+export const storyTypes=['story.generate','story.update','story.revise','story.derive','character.design','prop.document'];
+export const storySchemas=['ngs.story-generate.v1','ngs.story-update.v1','ngs.story-revise.v1','ngs.story-derive','ngs.character-design','ngs.prop-document'];
 export const storyRecordSchema='ngs.story-metadata.v1';
-export const storyPath='/api/story-workspace',storyRoot='cinematics/stories';
+export const storyPath='/api/story-workspace',storyRoot='stories';
 export const emptyStoryBindings=()=>({actors:[],cinematics:[],tts:[]});
 export const storyBeatKinds=Object.freeze({dialogue:'대사',direction:'지문',cinematic:'시네마틱 연출'});
 const ex=(r,keys)=>r!==null&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===keys.length&&keys.every(k=>Object.hasOwn(r,k));
@@ -41,7 +41,49 @@ export function validStoryBindings(v,s){
   return rows.every(row=>{if(!ex(row,[key,...fields])||!allowed.has(row[key])||seen.has(row[key])||!check(row))return false;seen.add(row[key]);return true;});
  });
 }
+const characterLink=r=>ex(r,['id','kind'])&&['character-overview','character-plan'].includes(r.kind)&&actorOfficialId(r.id);
+const characterLinks=v=>Array.isArray(v)&&v.length<=16&&new Set(v.map(r=>r?.id)).size===v.length&&v.every(characterLink);
+
+const propIds=v=>Array.isArray(v)&&v.length<=128&&new Set(v).size===v.length&&v.every(id=>typeof id==='string'&&id.length>=2&&id.length<=80&&id===id.trim()&&/^[a-z0-9]+(?:[-._][a-z0-9]+)*$/u.test(id));
+export const storyBackgroundId=id=>typeof id==='string'&&id.length===82&&/^background\.layers\.[a-f0-9]{64}$/u.test(id);
+const backgroundIds=v=>Array.isArray(v)&&v.length<=128&&new Set(v).size===v.length&&v.every(storyBackgroundId);
+
+const propDocumentIds=v=>Array.isArray(v)&&v.length<=128&&v.every(actorOfficialId)&&new Set(v).size===v.length;
 export function validStoryRequest(v,type){
+ if(type===storyTypes[5]){
+  const mode=v?.action;
+  return ['generate','regenerate','link-images'].includes(mode)&&ex(v,['schemaVersion','projectId','action','title','intent','source',...(mode==='link-images'?['imagePropIds']:[])])&&
+   v.schemaVersion===storySchemas[5]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&
+   (mode==='generate'?v.source===null:designPin(v.source))&&(mode!=='link-images'||propIds(v.imagePropIds));
+ }
+ if(v&&Object.hasOwn(v,'propDocumentReferences')){
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','propDocumentReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&actorOfficialId(v.storyId)&&actorOfficialId(v.expectedOfficialRequestId)&&
+   Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&propDocumentIds(v.propDocumentReferences);
+ }
+ if(v&&Object.hasOwn(v,'propReferences')){
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','propReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&(actorOfficialId)(v.storyId)&&(actorOfficialId)(v.expectedOfficialRequestId)&&
+   Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&propIds(v.propReferences);
+ }
+ if(v&&Object.hasOwn(v,'backgroundReferences')){
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','backgroundReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&(actorOfficialId)(v.storyId)&&(actorOfficialId)(v.expectedOfficialRequestId)&&
+   Number.isSafeInteger(v.expectedRevision)&&v.expectedRevision>=1&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&backgroundIds(v.backgroundReferences);
+ }
+ if(type===storyTypes[4])return characterRequest(v);
+ if(v&&Object.hasOwn(v,'characterReferences')){
+  const {characterReferences}=v;
+  return type===storyTypes[1]&&ex(v,['schemaVersion','projectId','storyId','expectedRevision','expectedOfficialRequestId','characterReferences'])&&
+   v.schemaVersion===storySchemas[1]&&v.projectId==='binari'&&actorOfficialId(v.storyId)&&actorOfficialId(v.expectedOfficialRequestId)&&
+   actorRevision(v.expectedRevision)&&v.expectedRevision<Number.MAX_SAFE_INTEGER&&characterLinks(characterReferences)&&characterReferences.every(r=>r.id!==v.storyId);
+ }
+ if(v&&Object.hasOwn(v,'references')){
+  const {references,...rest}=v;
+  return type!==storyTypes[1]&&validStoryReferences(references)&&references.every(x=>x.id!==rest.storyId&&(type!==storyTypes[0]||!x.kind.startsWith('character-'))&&rest.design?.kind!=='chapter')&&
+   size(v,44*1024)&&validStoryRequest(rest,type);
+ }
+ if(type===storyTypes[3])return derivedStory(v)&&size(v,44*1024);
  if(!v||v.projectId!=='binari'||!size(v,44*1024))return false;
  const i=storyTypes.indexOf(type),base=['schemaVersion','projectId'],pin=['storyId','expectedRevision','expectedOfficialRequestId'];
  if(i<0||v.schemaVersion!==storySchemas[i])return false;
@@ -50,6 +92,64 @@ export function validStoryRequest(v,type){
  return i===1?ex(v,[...base,...pin,'script','bindings'])&&validStoryScript(v.script)&&validStoryBindings(v.bindings,v.script):
   ex(v,[...base,...pin,'instructions','cast'])&&text(v.instructions,4000)&&validStoryCast(v.cast);
 }
+export const storyMarkdownLimit=40*1024;
+export function validStoryMarkdown(value){
+ return typeof value==='string'&&Boolean(value.trim())&&value.isWellFormed()&&
+  !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)&&new TextEncoder().encode(value).length<=storyMarkdownLimit;
+}
+export function validStoryMarkdownMetadata(r,stored=false){
+ const key=stored?'markdownSha256':'markdown';
+ return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent',key,
+   ...(r&&Object.hasOwn(r,'propDocument')?['propDocument']:[]),...(r&&Object.hasOwn(r,'propDocumentReferences')?['propDocumentReferences']:[]),...(r&&Object.hasOwn(r,'backgroundReferences')?['backgroundReferences']:[]),...(r&&Object.hasOwn(r,'propReferences')?['propReferences']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[])])&&
+   r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&
+   actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&
+   (!Object.hasOwn(r,'backgroundReferences')||!r.character&&!r.design&&backgroundIds(r.backgroundReferences))&&
+   (!Object.hasOwn(r,'propDocument')||ex(r.propDocument,['imagePropIds'])&&propIds(r.propDocument.imagePropIds)&&!['character','design','references','propReferences','backgroundReferences','propDocumentReferences'].some(k=>Object.hasOwn(r,k)))&&
+   (!Object.hasOwn(r,'propDocumentReferences')||!r.character&&!r.design&&!r.propDocument&&propDocumentIds(r.propDocumentReferences))&&
+   (!Object.hasOwn(r,'propReferences')||!r.character&&!r.design&&propIds(r.propReferences))&&
+   (!Object.hasOwn(r,'references')||!Object.hasOwn(r,'character')&&validStoredStoryReferences(r.references)&&r.references.every(x=>x.id!==r.storyId))&&
+   (!Object.hasOwn(r,'character')||validCharacterRecord(r.character))&&
+   (!Object.hasOwn(r,'design')||r.design?.kind==='chapter'&&validStoryDesign(r.design)&&r.design.story.id!==r.storyId&&!r.character&&!r.references)&&
+   (stored?hash(r[key]):validStoryMarkdown(r[key]));
+}
 export function validStoryRecord(r){
- return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
+ if(r&&Object.hasOwn(r,'markdown'))return validStoryMarkdownMetadata(r);
+ return ex(r,['schemaVersion','projectId','storyId','officialRequestId','revision','title','intent','script','bindings',...(r&&Object.hasOwn(r,'cast')?['cast']:[]),...(r&&Object.hasOwn(r,'design')?['design']:[]),...(r&&Object.hasOwn(r,'references')?['references']:[]),...(r&&Object.hasOwn(r,'character')?['character']:[])])&&r.schemaVersion===storyRecordSchema&&r.projectId==='binari'&&actorOfficialId(r.storyId)&&actorOfficialId(r.officialRequestId)&&actorRevision(r.revision)&&(r.revision!==1||r.storyId===r.officialRequestId)&&(!Object.hasOwn(r,'design')||validStoryDesign(r.design)&&r.design.story.id!==r.storyId)&&(!Object.hasOwn(r,'references')||(r.design||r.character?validStoryReferences(r.references):validStoredStoryReferences(r.references))&&r.references.every(x=>x.id!==r.storyId))&&(!Object.hasOwn(r,'character')||!r.design&&validCharacterRecord(r.character))&&text(r.title,100)&&text(r.intent,4000)&&validStoryScript(r.script)&&validStoryBindings(r.bindings,r.script)&&(!Object.hasOwn(r,'cast')||validStoryCast(r.cast)&&r.cast.every(x=>r.script.roles.some(role=>role.id===x.id)));
+}
+
+const designId=actorOfficialId;
+const designPin=p=>ex(p,['id','revision','officialRequestId'])&&designId(p.id)&&designId(p.officialRequestId)&&Number.isSafeInteger(p.revision)&&p.revision>=1;
+export function validStoryDesign(v){
+ return ex(v,['kind','story','chapter'])&&designPin(v.story)&&
+ (v.kind==='chapter'?v.chapter===null:v.kind==='dialogue'&&designPin(v.chapter)&&v.chapter.id!==v.story.id);
+}
+const derivedStory=v=>v?.design?.kind==='chapter'?
+ ex(v,['schemaVersion','projectId','title','intent','design',...(Object.hasOwn(v,'storyId')?['storyId','expectedRevision','expectedOfficialRequestId']:[])])&&
+ v.schemaVersion===storySchemas[3]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&validStoryDesign(v.design)&&
+ (!Object.hasOwn(v,'storyId')||v.storyId!==v.design.story.id&&designPin({id:v.storyId,revision:v.expectedRevision,officialRequestId:v.expectedOfficialRequestId})&&v.expectedRevision<Number.MAX_SAFE_INTEGER):
+ ex(v,['schemaVersion','projectId','title','intent','design','cast'])&&v.schemaVersion===storySchemas[3]&&
+ v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&validStoryDesign(v.design)&&validStoryCast(v.cast)&&
+ v.cast.length>0&&new Set(v.cast.map(x=>x.npcId).filter(Boolean)).size===v.cast.filter(x=>x.npcId!==null).length;
+
+export const validStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs.length<=16&&
+ new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>ex(r,['id','revision','officialRequestId','kind'])&&
+  ['story','chapter','dialogue','character-overview','character-plan'].includes(r.kind)&&designPin({id:r.id,revision:r.revision,officialRequestId:r.officialRequestId}));
+
+const validStoredStoryReferences=refs=>Array.isArray(refs)&&refs.length>=1&&refs.length<=16&&
+ new Set(refs.map(r=>r?.id)).size===refs.length&&refs.every(r=>characterLink(r)||validStoryReferences([r]));
+
+export const characterRoot='character-plans',propDocumentRoot='prop-documents',propDocumentView='prop-documents';
+export const validCharacterRecord=v=>ex(v,['kind','category','base','sourceNpcId',...(v&&Object.hasOwn(v,'imageNpcIds')?['imageNpcIds']:[])])&&
+ (!Object.hasOwn(v,'imageNpcIds')||v.kind==='overview'&&validCharacterImageLinks(v.imageNpcIds)&&v.imageNpcIds.length>0)&&
+ (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
+ (v.kind==='overview'?v.category===null&&v.base===null:v.kind==='plan'&&(v.category===null||text(v.category,100))&&designPin(v.base));
+const validCharacterImageLinks=ids=>Array.isArray(ids)&&ids.every(storyNpcId)&&new Set(ids).size===ids.length&&JSON.stringify(ids).length<=32*1024;
+function characterRequest(v){
+ const mode=v?.action;
+ return ex(v,['schemaVersion','projectId','action','title','intent','source','sourceNpcId',...(mode==='regenerate-plan'?['parentId']:mode==='link-npc'?['imageNpcIds']:[])])&&
+ v.schemaVersion===storySchemas[4]&&v.projectId==='binari'&&text(v.title,100)&&text(v.intent,4000)&&
+ (v.sourceNpcId===null||storyNpcId(v.sourceNpcId))&&
+ (mode==='generate'?v.source===null:mode==='link-npc'?designPin(v.source)&&v.sourceNpcId===null&&validCharacterImageLinks(v.imageNpcIds):mode==='regenerate'?designPin(v.source):
+  ['plan','regenerate-plan'].includes(mode)&&designPin(v.source)&&v.sourceNpcId===null&&
+  (mode==='plan'||designId(v.parentId)&&v.parentId!==v.source.id));
 }

@@ -1,4 +1,7 @@
-import {mapStartRoot,mapStartRef,mapStartTarget,mapStartExpected,validMapStartContent,mapPortalTarget,mapPortalRef,validMapPortalContent} from './map-start-contract.mjs';
+import {isSpatialPuzzleTarget,spatialPuzzleRef,validSpatialPuzzles} from './spatial-puzzle-contract.mjs';
+import {puzzleRecipeTarget,puzzleRecipeRef,validPuzzleRecipes} from './puzzle-production-contract.mjs';
+import {ritualAssemblyTarget,ritualAssemblyRef,validRitualAssembly} from './ritual-assembly-contract.mjs';
+import {mapStartRoot,mapStartRef,mapStartTarget,mapStartExpected,validMapStartContent,mapPortalTarget,mapPortalRef,validMapPortalContent,mapPresentationTarget,mapPresentationRef,validMapPresentation} from './map-start-contract.mjs';
 import {backgroundPlacementRoot,backgroundPlacementBundleId,validateBackgroundPlacement} from './background-layer-placement-contract.mjs';
 import {validCinematicTransitions} from "./assembly-contract.mjs";
 import {titleUpdateRoot,officialTitleId,validTitleMeta} from './title-contract.mjs';
@@ -10,14 +13,17 @@ export const fileUpdateTaskKey='file_update',fileUpdatePds='/v1/storage/workflow
 export const assemblyUpdateRoot='canonical-files/binari/cinematics/assemblies';
 export const mapUpdateRoot='canonical-files/binari/cinematics/maps';
 export const spriteUpdateRoot='canonical-files/binari/npcs';
-export const spriteTargetPattern='^(?:npc|character)\\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}/spritesheets/request\\.official\\.[a-f0-9]{64}/(?:n|ne|e|se|s|sw|w|nw)/(?:quarter|pixel)/frames/(?:raw|pixel)-(?:[0-9]|1[0-5])\\.png$';
-export const spriteTargetId=v=>typeof v==='string'&&new RegExp(spriteTargetPattern,'u').test(v)&&(/\/pixel\/frames\/pixel-/.test(v)||/\/quarter\/frames\/raw-/.test(v));
+export const spriteTargetPattern='^(?:npc|character)\\.[A-Za-z0-9][A-Za-z0-9._-]{0,120}/spritesheets/request\\.official\\.[a-f0-9]{64}/(?:n|ne|e|se|s|sw|w|nw)/(?:quarter|pixel|source)/frames/(?:raw|pixel)-(?:[0-9]|1[0-5])\\.png$';
+export const spriteTargetId=v=>typeof v==='string'&&new RegExp(spriteTargetPattern,'u').test(v)&&(/\/pixel\/frames\/pixel-/.test(v)||/\/(?:quarter|source)\/frames\/raw-/.test(v));
 export const spriteSequenceTargetId=v=>typeof v==='string'&&new RegExp(spriteTargetPattern.slice(0,spriteTargetPattern.indexOf('/frames/'))+'/frames$','u').test(v);
 const spriteHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 const validOffset=(n)=>Number.isInteger(n)&&Math.abs(n)<=1024;
+const spriteScale=v=>Number.isInteger(v)&&v>=25&&v<=400;
+const spriteTransformFields=f=>mapFields(f,['index','x','y'])||
+ (mapFields(f,['index','x','y','scaleX','scaleY'])&&spriteScale(f.scaleX)&&spriteScale(f.scaleY));
 const spriteSequenceContent=p=>mapFields(p,['basis','frames'])&&Array.isArray(p.basis)&&p.basis.length>=1&&p.basis.length<=16&&
  p.basis.every(spriteHash)&&Array.isArray(p.frames)&&p.frames.length>=1&&p.frames.length<=p.basis.length&&
- new Set(p.frames.map(row=>row?.index)).size===p.frames.length&&p.frames.every(row=>mapFields(row,['index','x','y'])&&
+ new Set(p.frames.map(row=>row?.index)).size===p.frames.length&&p.frames.every(row=>spriteTransformFields(row)&&
  Number.isInteger(row.index)&&row.index>=0&&row.index<p.basis.length&&validOffset(row.x)&&validOffset(row.y));
 export const spriteUpdateContent=p=>mapFields(p,['sha256','x','y'])&&typeof p.sha256==='string'&&/^[a-f0-9]{64}$/u.test(p.sha256)&&
  Number.isInteger(p.x)&&Math.abs(p.x)<=1024&&Number.isInteger(p.y)&&Math.abs(p.y)<=1024&&Boolean(p.x||p.y);
@@ -26,7 +32,7 @@ const pin=p=>mapFields(p,['revision','officialRequestId'])&&Number.isSafeInteger
 
 // Adapters own content validation. Never accept arbitrary filesystem paths or partial patches.
 const targets=Object.freeze({
- [mapStartRoot]:{id:id=>id===mapStartTarget||id===mapPortalTarget,content:(v,id)=>id===mapPortalTarget?validMapPortalContent(v):validMapStartContent(v),ref:id=>id===mapPortalTarget?mapPortalRef:mapStartRef},
+ [mapStartRoot]:{id:id=>id===mapStartTarget||id===mapPortalTarget||id===ritualAssemblyTarget||id===puzzleRecipeTarget||id===mapPresentationTarget||isSpatialPuzzleTarget(id),content:(v,id)=>isSpatialPuzzleTarget(id)?validSpatialPuzzles(v,id):id===mapPresentationTarget?validMapPresentation(v):id===mapPortalTarget?validMapPortalContent(v):id===ritualAssemblyTarget?Boolean(v?.production&&validRitualAssembly(v)):id===puzzleRecipeTarget?validPuzzleRecipes(v):validMapStartContent(v),ref:id=>isSpatialPuzzleTarget(id)?spatialPuzzleRef(id):id===mapPresentationTarget?mapPresentationRef:id===mapPortalTarget?mapPortalRef:id===ritualAssemblyTarget?ritualAssemblyRef:id===puzzleRecipeTarget?puzzleRecipeRef:mapStartRef},
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
   ref:(id,revision)=>'binari/cinematics/background-layer-sets/'+id+'/placement.json',
@@ -35,7 +41,7 @@ const targets=Object.freeze({
  [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/ui/titles/'+id+'/revisions/'+revision+'.json'},
  [assemblyUpdateRoot]:{
   id:officialId,
-  content:v=>mapFields(v,['title','mapId','puzzles',...(Object.hasOwn(v??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(v??{},'bgm')?['bgm']:[]),...(Object.hasOwn(v??{},'outro')?['outro']:[]),...(Object.hasOwn(v??{},'cinematicTransitions')?['cinematicTransitions']:[])])&&(!Object.hasOwn(v??{},'cinematicTransitions')||validCinematicTransitions(v.cinematicTransitions,v.storyFlow,v.outro))&&(!Object.hasOwn(v??{},'outro')||Boolean(v.storyFlow?.finishAfterTriggerId)&&validAssemblyOutro(v.outro))&&(!Object.hasOwn(v??{},'bgm')||validAssemblyBgm(v.bgm))&&(!Object.hasOwn(v??{},'storyFlow')||validStoryFlow(v.storyFlow))&&mapText(v.title,100)&&officialId(v.mapId)&&puzzleList(v.puzzles)&&(!Object.hasOwn(v,'storyFlow')||validAssemblyTrailLinks(v.puzzles,v.storyFlow)&&validAssemblySceneStateLinks(v.puzzles,v.storyFlow)),
+  content:v=>mapFields(v,['title','mapId','puzzles',...(Object.hasOwn(v??{},'storyFlow')?['storyFlow']:[]),...(Object.hasOwn(v??{},'bgm')?['bgm']:[]),...(Object.hasOwn(v??{},'outro')?['outro']:[]),...(Object.hasOwn(v??{},'cinematicTransitions')?['cinematicTransitions']:[])])&&(!Object.hasOwn(v??{},'cinematicTransitions')||validCinematicTransitions(v.cinematicTransitions,v.storyFlow,v.outro))&&(!Object.hasOwn(v??{},'outro')||v.outro===null&&v.storyFlow===null||Boolean(v.storyFlow?.finishAfterTriggerId)&&validAssemblyOutro(v.outro))&&(!Object.hasOwn(v??{},'bgm')||validAssemblyBgm(v.bgm))&&(!Object.hasOwn(v??{},'storyFlow')||validStoryFlow(v.storyFlow))&&mapText(v.title,100)&&officialId(v.mapId)&&puzzleList(v.puzzles)&&(!Object.hasOwn(v,'storyFlow')||validAssemblyTrailLinks(v.puzzles,v.storyFlow)&&validAssemblySceneStateLinks(v.puzzles,v.storyFlow)),
   ref:(id,revision)=>'binari/cinematics/assemblies/'+id+'/'+revision+'.json',
  },
  [mapUpdateRoot]:{

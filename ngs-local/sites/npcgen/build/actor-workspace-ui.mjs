@@ -17,6 +17,8 @@ const sourceLabels={v2v:'V2V',i2v:'I2V',spritesheet:'SpriteSheet'};
 const variantLabels={pixel:'픽셀',quarter:'축소'};
 const layerLabels={raw:'원본',alpha:'투명',pixel:'픽셀'};
 
+const editionSize=({sourceWidth:w,sourceHeight:h})=>Number.isInteger(w)&&Number.isInteger(h)?' '+(w===h?w:w+'×'+h):'';
+
 export function actorAnimationChoices(data){
  const rows=new Map(),npcId=data?.npc?.id;
  const add=(track,label,source='v2v',variant=label.endsWith(' · 픽셀')?'pixel':label.endsWith(' · 축소')?'quarter':null)=>{
@@ -36,7 +38,7 @@ export function actorAnimationChoices(data){
   for(const d of set.directions??[])add(d,set.presetId+' · '+set.posePreset);
  for(const row of data?.spriteAnimations??[])
   for(const d of row.directions??[])for(const [variant,a] of Object.entries(d.artifacts??{}))
-   if(Array.isArray(a.frames)&&a.frames.length===a.frameCount&&validNpcSpriteFrameGeometry(a))add({...a,direction:d.direction,fps:d.fps??row.fps,frameFolders:a.frameFolders},row.name+' · '+(row.v2vItemId?'V2V · 4배':variant==='quarter'?'축소':'픽셀'),'spritesheet');
+   if(Array.isArray(a.frames)&&a.frames.length===a.frameCount&&validNpcSpriteFrameGeometry(a))add({...a,direction:d.direction,fps:d.fps??row.fps,frameFolders:a.frameFolders},row.name+' · '+(row.upscaleSource?'V2V · 2배 업스케일':row.v2vItemId?(variant==='source'?'원본'+editionSize(a):a.autoUpscaled?'2배 업스케일'+editionSize(a):a.upscaleFactor===4?'V2V · 4배':'V2V · 원본'):variant==='quarter'?'축소':'픽셀'),'spritesheet');
  for(const row of data?.i2vAnimations??[]){
   if(typeof row.name!=='string'||typeof row.url!=='string'||!row.url||!validId(row.id))continue;
   const key='i2v:'+row.id;
@@ -130,7 +132,7 @@ export function publishedActorVoice(settings,rows){
   row.id===settings.tts.id&&row.sha256===settings.tts.sha256)??null:null;
 }
 
-export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,deleteActor,signal,storage}){
+export async function mountActorWorkspace({items,detail,tools,projectId,request,submit,deleteActor,signal,storage,item}){
  const doc=detail.ownerDocument;
  const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const button=(text)=>{const b=el('button',text,'prop-control');b.type='button';return b;};
@@ -474,7 +476,7 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
   }
   let voiceOptions=new Map();
   function refreshVoice(){
-   voiceOptions=new Map(voices.filter(row=>row.ttsKind==='voice'&&(row.npcId===npc.value||wantedTts&&voiceKey(row)===voiceKey(wantedTts))).map(row=>[voiceKey(row),row]));
+   voiceOptions=new Map(voices.filter(row=>row.ttsKind==='voice'&&(!row.npcId||row.npcId===npc.value||wantedTts&&voiceKey(row)===voiceKey(wantedTts))).map(row=>[voiceKey(row),row]));
    tts.replaceChildren(option('TTS 없음'),...Array.from(voiceOptions,([key,row])=>option(row.title,key)));
    const value=wantedTts?voiceKey(wantedTts):'';
    if(value&&!voiceOptions.has(value)){
@@ -557,5 +559,5 @@ export async function mountActorWorkspace({items,detail,tools,projectId,request,
  add.addEventListener('click',newActor,{signal});
  await loadActors();
  if(signal.aborted)return;
- showActor(published[0]??null);
+ showActor(published.find(row=>row.actorId===item)??published[0]??null);
 }

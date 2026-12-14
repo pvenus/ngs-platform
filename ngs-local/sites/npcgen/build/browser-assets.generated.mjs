@@ -121,6 +121,21 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/background-spatial-editor-ui.mjs",
+  "background-spatial-editor-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/background-spatial-placement.mjs",
+  "background-spatial-placement.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/binari-resonance-prologue.mjs",
+  "binari-resonance-prologue.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/browser-request-id.mjs",
   "browser-request-id.mjs",
   "text/javascript; charset=utf-8"
@@ -133,6 +148,11 @@ export const browserAssets = Object.freeze([
  [
   "/catalog-roster-edit.mjs",
   "catalog-roster-edit.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/character-design-ui.mjs",
+  "character-design-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -158,6 +178,31 @@ export const browserAssets = Object.freeze([
  [
   "/cinematic-workspace-ui.mjs",
   "cinematic-workspace-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/content-flow-model.mjs",
+  "content-flow-model.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/content-flow-page.css",
+  "content-flow-page.css",
+  "text/css; charset=utf-8"
+ ],
+ [
+  "/content-flow-page.html",
+  "content-flow-page.html",
+  "text/html; charset=utf-8"
+ ],
+ [
+  "/content-flow-page.mjs",
+  "content-flow-page.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/content-flow-ui.mjs",
+  "content-flow-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -191,11 +236,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/local-npc-planning-ui.mjs",
-  "local-npc-planning-ui.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
   "/local-npc-workspace-ui.mjs",
   "local-npc-workspace-ui.mjs",
   "text/javascript; charset=utf-8"
@@ -223,6 +263,11 @@ export const browserAssets = Object.freeze([
  [
   "/map-layer-source.mjs",
   "map-layer-source.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/map-layout-ui.mjs",
+  "map-layout-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -256,11 +301,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/named-portrait-contract.mjs",
-  "named-portrait-contract.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
   "/named-portrait-ui.mjs",
   "named-portrait-ui.mjs",
   "text/javascript; charset=utf-8"
@@ -273,6 +313,16 @@ export const browserAssets = Object.freeze([
  [
   "/npc-i2v-ui.mjs",
   "npc-i2v-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/npc-image-design-contract.mjs",
+  "npc-image-design-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/npc-image-design-ui.mjs",
+  "npc-image-design-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -301,13 +351,8 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/prop-assembly-contract.mjs",
-  "prop-assembly-contract.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/prop-assembly-workspace-ui.mjs",
-  "prop-assembly-workspace-ui.mjs",
+  "/prop-document-ui.mjs",
+  "prop-document-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -331,8 +376,58 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/puzzle-production-contract.mjs",
+  "puzzle-production-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/puzzle-production-ui.mjs",
+  "puzzle-production-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/puzzle-state-runtime.mjs",
   "puzzle-state-runtime.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-assembly-contract.mjs",
+  "ritual-assembly-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-bell-views.mjs",
+  "ritual-bell-views.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-element-play.mjs",
+  "ritual-element-play.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-grid-ui.mjs",
+  "ritual-grid-ui.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/ritual-grid.mjs",
+  "ritual-grid.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/spatial-puzzle-camera.mjs",
+  "spatial-puzzle-camera.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/spatial-puzzle-contract.mjs",
+  "spatial-puzzle-contract.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/spatial-puzzle-ui.mjs",
+  "spatial-puzzle-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [

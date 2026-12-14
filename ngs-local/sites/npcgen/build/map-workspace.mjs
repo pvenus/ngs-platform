@@ -1,4 +1,4 @@
-import {officialId,mapRoot,validMapState,mapFields} from './map-contract.mjs';
+import {officialId,mapRoot,validMapState,validMapLayout,mapFields} from './map-contract.mjs';
 import {readReplicaObject,replicaUnavailable,hashReplicaBytes} from './workspace-read-storage.mjs';
 export const mapPath='/api/map-workspace';
 const error=(message,status)=>Object.assign(Error(message),{status});
@@ -90,6 +90,6 @@ export async function mapWorkspaceRead({query,openProject,authorize}){
  if(listing.length>4096)throw replicaUnavailable();
  const maps=[];
  for(let i=0;i<listing.length;i+=12)maps.push(...(await Promise.all(listing.slice(i,i+12).filter(x=>x.kind==='directory'&&officialId(x.name))
-  .map(x=>latest(x.name)))).filter(Boolean).map(({mapId,revision,updatedAt,officialRequestId,graph})=>({mapId,revision,updatedAt,officialRequestId,title:graph.title})));
+  .map(x=>latest(x.name)))).filter(Boolean).map(({mapId,revision,updatedAt,officialRequestId,graph})=>({mapId,revision,updatedAt,officialRequestId,title:graph.title,...(validMapLayout(graph)?{layoutMode:graph.mode}:{})})));
  return {json:{maps:maps.sort((a,b)=>b.updatedAt-a.updatedAt||a.mapId.localeCompare(b.mapId))}};
 }

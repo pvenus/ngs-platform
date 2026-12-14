@@ -101,8 +101,22 @@ const oneEach=(list,test,limit)=>Array.isArray(list)&&list.length>=1&&list.lengt
 export const cinematicReferenceCharacterLimit=4,cinematicReferenceBeatLimit=24;
 const npcReferenceId=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(v);
 const storyBeatId=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,63}$/u.test(v);
+export const cinematicReferenceImageLimit=12;
+const idRevision=v=>Number.isSafeInteger(v)&&v>0;
+export function validCinematicImagePin(v){
+ if(v?.kind==='story-direction')return exact(v,['kind','storyOwnerId','officialRequestId','sha256'])&&
+  cinematicId(v.storyOwnerId)&&cinematicId(v.officialRequestId)&&v.storyOwnerId!==v.officialRequestId&&cinematicHash(v.sha256);
+ if(v?.kind==='background-composite')return exact(v,['kind','bundleId','revision','officialRequestId','sha256'])&&
+  /^background\.layers\.[a-f0-9]{64}$/u.test(v.bundleId??'')&&idRevision(v.revision)&&cinematicId(v.officialRequestId)&&cinematicHash(v.sha256);
+ if(v?.kind==='prop')return exact(v,['kind','propId','revision','sha256','assetSha256'])&&
+  typeof v.propId==='string'&&v.propId.length>=2&&v.propId.length<=80&&/^[a-z0-9]+(?:[-._][a-z0-9]+)*$/u.test(v.propId)&&
+  idRevision(v.revision)&&cinematicHash(v.sha256)&&cinematicHash(v.assetSha256);
+ return exact(v,['kind','npcId','posePreset','sha256'])&&v.kind==='portrait'&&npcReferenceId(v.npcId)&&
+  /^(?:representative|idle|combat|named-[a-z0-9][a-z0-9_-]{0,47})$/u.test(v.posePreset??'')&&cinematicHash(v.sha256);
+}
 export function validCinematicSourceReferences(r){
- if(!exact(r,['backgroundSha256','characters','story'])||(r.backgroundSha256!==null&&!cinematicHash(r.backgroundSha256))||
+ const ordered=Object.hasOwn(r??{},'images');
+ if(!exact(r,['backgroundSha256','characters','story',...(ordered?['images']:[])])||(r.backgroundSha256!==null&&!cinematicHash(r.backgroundSha256))||
   !Array.isArray(r.characters)||r.characters.length>cinematicReferenceCharacterLimit||
   !r.characters.every(c=>exact(c,['npcId','portraitSha256'])&&npcReferenceId(c.npcId)&&cinematicHash(c.portraitSha256))||
   new Set(r.characters.map(c=>c.npcId)).size!==r.characters.length)return false;
@@ -112,6 +126,10 @@ export function validCinematicSourceReferences(r){
    !Array.isArray(s.beatIds)||s.beatIds.length>cinematicReferenceBeatLimit||!s.beatIds.every(storyBeatId)||
    new Set(s.beatIds).size!==s.beatIds.length)return false;
  }
+ if(ordered&&(r.backgroundSha256!==null||r.characters.length||r.story===null||r.story.beatIds.length!==1||
+  !Array.isArray(r.images)||r.images.length<1||r.images.length>cinematicReferenceImageLimit||!r.images.every(validCinematicImagePin)||
+  (r.images.some(p=>p.kind==='story-direction')&&(r.images.length!==1||r.images[0].storyOwnerId===r.story.storyId))||
+  new Set(r.images.map(x=>x.kind==='prop'?x.assetSha256:x.sha256)).size!==r.images.length))return false;
  return r.backgroundSha256!==null||r.characters.length>0||r.story!==null;
 }
 export function validCinematicSourceGenerate(p){
@@ -120,7 +138,8 @@ export function validCinematicSourceGenerate(p){
   p.schemaVersion===cinematicSourceGenerateSchema&&p.projectId==='binari'&&boundedText(p.title,480,120)&&cinematicMotion(p.prompt)&&
   (!selected||validCinematicSourceReferences(p.references));
 }
-export const validCinematicSourceResult=p=>exact(p,['schemaVersion','projectId','officialRequestId','title','sha256','bytes','width','height'])&&
+export const validCinematicSourceResult=p=>exact(p,['schemaVersion','projectId','officialRequestId','title','sha256','bytes','width','height',...(p&&Object.hasOwn(p,'storyDirection')?['storyDirection','storyOwnerId']:[])])&&
+ (!Object.hasOwn(p,'storyDirection')||cinematicId(p.storyOwnerId)&&p.storyOwnerId!==p.storyDirection?.storyId&&p.storyDirection!==null&&validCinematicSourceReferences({backgroundSha256:null,characters:[],story:p.storyDirection})&&p.storyDirection.beatIds.length===1)&&
  p.schemaVersion===cinematicSourceResultSchema&&p.projectId==='binari'&&cinematicId(p.officialRequestId)&&boundedText(p.title,480,120)&&
  cinematicHash(p.sha256)&&Number.isSafeInteger(p.bytes)&&p.bytes>=57&&p.bytes<=8*1024*1024&&
  validCinematicGeometry(p.width,p.height);

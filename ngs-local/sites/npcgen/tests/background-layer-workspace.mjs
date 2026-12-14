@@ -246,7 +246,7 @@ test('regeneration uses the formal image workflow and checks full-canvas groups 
  assert.equal(paintedLayerComparison({...painted,depthGroup:'near'}),null);
  assert.equal(paintedLayerComparison({...painted,layers:painted.layers.toReversed()}),null);
  const ui=readFileSync(new URL('../build/background-layer-workspace-ui.mjs',import.meta.url),'utf8');
- assert.match(ui,/3단 레이어 생성/);
+ assert.match(ui,/3단 레이어 변형/);
  assert.match(ui,/const open=base\?regenerateDepthForm:splitDetailForm/);
  assert.doesNotMatch(ui,/새 원본 분리 재생성|수정 요청|기존 6장 분리 요청|3단 세부 레이어 분리/);
  assert.match(ui,/send:queue\(submit,type\)/);
@@ -432,7 +432,7 @@ test('formal popup sends only far, whole ground and all props through Local rela
  const labels=readLabels(form);
  const send=form.children.at(-1).children.at(-1);
  const values={'이름':'원경 검수','장면 요청 사항':'한국 산문','원경 요청 사항':'','통바닥 요청 사항':'길을 넓게 잇기'};
- assert.deepEqual([...labels.keys()],['이름','이어지는 배경 레이어 (선택)','참조 지점과 바라보는 방향','장면 요청 사항','원경 요청 사항','통바닥 요청 사항','전체 프랍 요청 사항']);
+ assert.deepEqual([...labels.keys()],['이름','새 구도에 참고할 기존 장면 (선택)','참조 지점과 바라보는 방향','장면 요청 사항','원경 요청 사항','통바닥 요청 사항','전체 프랍 요청 사항']);
  labels.get('이름').value=values['이름'];
  form.events.get('input')();assert.equal(send.disabled,true);
  for(const [key,value] of Object.entries(values))labels.get(key).value=value;
@@ -465,7 +465,7 @@ test('formal popup sends only far, whole ground and all props through Local rela
  const followForm=open().children.find(n=>n.tag==='form'),follow=readLabels(followForm);
  const followSend=followForm.children.at(-1).children.at(-1);
  for(const [key,value] of Object.entries(values))follow.get(key).value=value;
- const selector=follow.get('이어지는 배경 레이어 (선택)'),view=follow.get('참조 지점과 바라보는 방향');
+ const selector=follow.get('새 구도에 참고할 기존 장면 (선택)'),view=follow.get('참조 지점과 바라보는 방향');
  selector.value=originalPin.bundleId;
  selector.events.get('change')();assert.equal(view.required,true);assert.equal(view.disabled,false);
  followForm.events.get('input')();assert.equal(followSend.disabled,true);
@@ -686,4 +686,28 @@ test('detail preview groups expose individual files, and only far or props can b
  assert.equal(replaceBackgroundDetailPayload('binari',row,'ground'),null);
  assert.equal(validLayerRequest({...far,targetId:'invalid'}),false);
  assert.equal(validLayerRequest({...far,replaceSection:'ground'}),false);
+});
+
+test('3-plane regeneration accepts a current whole-ground + whole-props source, with exact ownership',async()=>{
+ const {isCurrentBackgroundLayerReference,isSplitSixSource,ownLayerPin}=await import('../build/background-layer-request-contract.mjs');
+ const {regenerateDepthPayload}=await import('../build/background-layer-workspace-ui.mjs');
+ const source={...withAssets(fresh),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId};
+ const request=regenerateDepthPayload('binari',source,{'whole-props':'장례식 분위기로 변경'},'장례식 3단 레이어');
+ assert.equal(request.layers.find(layer=>layer.id==='whole-props').direction,'장례식 분위기로 변경');
+ assert.equal(Object.hasOwn(request,'sceneReference'),false);
+ assert.equal(isSplitSixSource(source),false,'old server incorrectly rejects a current whole-prop base');
+ assert.ok(validLayerRequest(request));
+ assert.ok(isCurrentBackgroundLayerReference(request,source));
+ assert.ok(isCurrentBackgroundLayerReference(request,{...source,depthGroup:'regenerate-three'}));
+ assert.equal(isCurrentBackgroundLayerReference({...request,reference:{...request.reference,sha256:'9'.repeat(64)}},source),false);
+ assert.equal(isCurrentBackgroundLayerReference({...request,reference:{...request.reference,officialRequestId:'request.official.'+'9'.repeat(64)}},source),false);
+ assert.equal(isCurrentBackgroundLayerReference(request,{...source,layers:source.layers.slice(0,2)}),false);
+ assert.equal(isCurrentBackgroundLayerReference(request,{...source,assets:source.assets.slice(0,3)}),false);
+ const previous={...withAssets(original),id:source.id,officialRequestId:source.officialRequestId};
+ const previousRequest=regenerateDepthPayload('binari',previous,{},'기존 형식');
+ assert.ok(isCurrentBackgroundLayerReference(previousRequest,previous));
+ assert.equal(isCurrentBackgroundLayerReference(request,previous),false);
+ assert.equal(isCurrentBackgroundLayerReference(previousRequest,source),false);
+ assert.ok(isCurrentBackgroundLayerReference({...fresh,sceneReference:{...ownLayerPin(source),viewpoint:'같은 마당'}},source));
+ assert.match(readFileSync(new URL('../build/local-project-page-server.mjs',import.meta.url),'utf8'),/if\(!isCurrentBackgroundLayerReference\(payload,source\)\)[\s\S]{0,100}BACKGROUND_LAYER_REFERENCE_NOT_CURRENT/);
 });

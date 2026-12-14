@@ -63,18 +63,23 @@ test('NPC browser keeps search, nodes and scroll across selection and refresh', 
  };
  try{
   await loadNpcFolder({search:params,projectId:'binari',signal:control.signal,request:read,post:async()=>fail('no sync calls are sent'),
-   note:()=>{},items,detail,workspace,listTools:el('tools'),deleteItem:async row=>{deleted.push(row.id);},submitOneStop:()=>fail('no requests are sent'),basicPortraitRequests:params.get('basic')==='1'});
+   note:()=>{},items,detail,workspace,listTools:el('tools'),deleteItem:async row=>{deleted.push(row.id);},submitOneStop:params.get('basic')==='1'?()=>fail('no requests are sent'):undefined,basicPortraitRequests:false});
   if(workspace.querySelector('.npc-hierarchy-nav'))fail('Act filter should not render');
   if([...items.querySelectorAll('h4')].some(x=>x.textContent==='등장'))fail('appearance heading should not render');
   const create=document.querySelector('.npc-one-stop-trigger');
   if(params.get('basic')==='1'){
-   if(!create||create.getAttribute('aria-label')!=='NPC 기본 생성')fail('Basic NPC trigger missing');
+   if(!create||create.getAttribute('aria-label')!=='NPC 원형 생성')fail('Direct original trigger missing');
    create.click();
    const modal=document.querySelector('.npc-one-stop-dialog');
-   if(!modal?.open||!modal.textContent.includes('목표·등장 이유')||!modal.textContent.includes('퍼스널 컬러')||
-      !modal.textContent.includes('대표 포트레이트 한 장까지')||modal.textContent.includes('전투 대표 포트레이트 추가')||modal.textContent.includes('모션 프리셋 선택')||
-      modal.textContent.includes('근거 참조'))fail('Basic NPC popup incorrect');
-   modal.querySelector('header button').click();
+   if(!modal?.open||!modal.textContent.includes('마스터 컨셉')||modal.querySelector('select')||
+      modal.querySelectorAll('input[required]').length!==5||modal.querySelector('textarea').required||
+      modal.textContent.includes('모션 프리셋 선택'))fail('Original intake must separate identity fields from optional notes');
+   const form=modal.querySelector('form');
+   if(form.checkValidity())fail('An empty profile should be incomplete');
+   const values=['명선','노년 무당','은백색 쪽머리','무명 겉옷','먹남색(겉옷)'];
+   [...form.querySelectorAll('input')].forEach((field,i)=>field.value=values[i]);
+   if(!form.checkValidity())fail('Notes must not be required');
+   modal.querySelector('button[type="button"]').click();
   }else if(create)fail('Basic unavailable must not fall back to legacy');
   const input=document.querySelector('#npc-search'), toolbar=el('tools');
   const left=toolbar.querySelector('.category-roster-delete');
@@ -181,12 +186,17 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   portraitName:pose==='named-calm'?'마음 가다듬기':undefined,production:pose==='named-calm',
   url:'/api/npc-workspace?media='+[pose,referenceType,direction].join('-')});
  const npc={id:'npc.test-1',name:'서진',creationTaskId:'creation-1'};
+ const baseline={id:'cutout-'+'8'.repeat(64),sha256:'5'.repeat(64),name:'고정 컷아웃',locked:true,url:'/api/npc-workspace?media=baseline'};
+ const variant={id:'variant-'+'7'.repeat(64),sha256:'6'.repeat(64),name:'회색 옷 변형',url:'/api/npc-workspace?media=variant'};
+ const design={original:{id:'original',sha256:'9'.repeat(64),name:'원형',url:'/api/npc-workspace?media=origin'},variants:[baseline,variant]};
  const portraits=[ref('representative','portrait'),ref('idle','portrait'),ref('idle','quarter'),ref('named-calm','portrait'),
   ref('named-calm','quarter'),ref('named-calm','pixel'),ref('named-calm','pixel','n'),ref('named-calm','sprite-pixel','n'),
   ...['center','n','ne','e','se','s','sw','w','nw'].map(d=>({...ref('representative','pixel',d),expansion:true})),
   ...['se','nw'].map(d=>({...ref('named-calm','portrait',d),expansion:true,sha256:(d==='se'?'a':'b').repeat(64)}))];
  const refs=[{id:'standard-representative',sha256:'a'.repeat(64),name:'대표'},
   {id:'standard-idle',sha256:'b'.repeat(64),name:'아이들'},{id:'named-calm',sha256:'c'.repeat(64),name:'마음 가다듬기'}];
+ const rawPose='six-original/fixture/named-calm';
+ const rawSixWay=['n','ne','se','s','sw','nw'].map(d=>({...ref(rawPose,'portrait',d),portraitName:'새 6방향 원본'}));
  const pin={sourceId:'named-calm',sourceSha256:'c'.repeat(64),officialRequestId:'request.official.'+'d'.repeat(64)};
  let nextDirection=false,completeDirections=false;
  const itemId='animation.'+'1'.repeat(64),expected={officialRequestId:'request.official.'+'2'.repeat(64),sha256:'3'.repeat(64)};
@@ -199,14 +209,14 @@ test('NPC portrait entry page shares the media list, keeps representative intact
    {index:0,pixelUrl:'/api/npc-workspace?media=frame-walk',alphaUrl:'/api/npc-workspace?media=alpha-walk',rawUrl:'/api/npc-workspace?media=raw-walk'}]}]};
   const namedFrames={...frames,directions:completeDirections?['n','ne','e','se','s','sw','w','nw'].map(direction=>({...frames.directions[0],direction})):
     nextDirection?[...frames.directions,{...frames.directions[0],direction:'n'}]:frames.directions};
-  return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,
+  return q.has('npcId')?{npc,npcs:[npc],planning:[],portraits,design,rawSixWay,
    frameSets:[frames],animations:[{posePreset:'combat',presetId:'sword-attack',direction:'s',url:'/api/npc-workspace?media=legacy-mp4'}],
    animationCatalog:[{id:itemId,name:'회랑에서 걷기',posePreset:'idle',presetId:'walk',frameSets:[namedFrames],directionCount:namedFrames.directions.length,totalDirections:8,expected}],
    eightWayReferences:refs,portraitExpansionStates:[
     {...pin,complete:true,repairable:true},{sourceId:'standard-representative',sourceSha256:'a'.repeat(64),officialRequestId:'request.official.'+'e'.repeat(64),complete:true},
     {sourceId:'standard-idle',sourceSha256:'b'.repeat(64),officialRequestId:'request.official.'+'a'.repeat(64),complete:false}]}:{npcs:[npc]};
  };
- const until=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('timeout');};
+ const until=async predicate=>{const location=Error().stack;for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,5));}throw Error('timeout '+String(location).split(String.fromCharCode(10))[2]);};
  try{
   await loadNpcFolder({search:new URLSearchParams(location.search),projectId:'binari',signal:control.signal,request:read,
    note:()=>{},items:el('items'),detail:el('detail'),workspace:el('workspace'),listTools:el('tools'),
@@ -216,8 +226,10 @@ test('NPC portrait entry page shares the media list, keeps representative intact
      {status:201,headers:{'Content-Type':'application/json'}});
    },namedPortraitRequests:true,
    deletePortrait:async target=>{sent.push(target);}});
-  const split=el('detail').querySelector('[data-catalog-media="npc-portraits"]'),
+  let split=el('detail').querySelector('[data-catalog-media="npc-portraits"]'),
    viewer=split.querySelector('.cinematic-animation-preview'),list=split.querySelector('.cinematic-animation-list');
+  const getSplit=()=>{split=el('detail').querySelector('[data-catalog-media="npc-portraits"]');
+   viewer=split.querySelector('.cinematic-animation-preview');list=split.querySelector('.cinematic-animation-list');};
   check(split.children[0]===list&&split.children[1]===viewer,'media columns not shared');
   const tab=el('detail').querySelector('#npc-tab-portraits');
   check(split.getBoundingClientRect().top-tab.getBoundingClientRect().bottom<=1.5,
@@ -225,43 +237,48 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(!list.querySelector('.npc-media-heading')&&!viewer.querySelector('.npc-portrait-compass-heading h4'),'portrait list and detail headings must be hidden');
   check(viewer.querySelectorAll('.npc-portrait-representative img').length===1&&!viewer.querySelector('.npc-portrait-reference')
    &&!viewer.querySelector('[data-direction]'),'representative should show one intact original');
-  const repReview=[...viewer.querySelectorAll('button')].find(b=>b.textContent==='대표 6방향 미리보기');
-  check(repReview,'representative derived views are not reviewable');repReview.click();
-  const review=el('detail').querySelector('dialog[open][aria-label="대표 6방향 미리보기"]');
-  check(review?.querySelectorAll('.npc-portrait-compass img').length===7,'representative preview must show 7 pixel views');
-  review.querySelector('button:last-child').click();
-  check(viewer.querySelectorAll('.npc-portrait-representative img').length===1,'representative must keep its original view');
-  check(list.querySelector('[aria-label="포트레이트 추가"] svg'),'standard plus control missing');
-  list.querySelector('[aria-label="포트레이트 추가"]').click();
+  check(!viewer.querySelector('[aria-label="6방향 포트레이트 생성"]'),'six-way generation must not appear on center portrait tab');
+  list.querySelector('[aria-label="포트레이트 생성"]').click();
   let form=el('workspace').querySelector('dialog[open] form');
-  check(form.textContent.includes('중앙 원본 1장'),'add should explain one center original');
-  const [portraitName]=form.querySelectorAll('input');
-  check(form.querySelectorAll('input').length===1&&!form.textContent.includes('폴더 키'),'storage key must not be a UI input');
-  portraitName.value='차분';form.querySelector('textarea').value='차분하게 바라보는 얼굴';
+  check(form.querySelector('select')?.options.length===3&&!form.querySelector('input'),'portrait intake must pick a design variant, not a storage ID');
+  form.querySelector('select').value=variant.id;
+  form.querySelector('textarea').value='차분하게 바라보는 얼굴';
   form.requestSubmit();
   await until(()=>requests.length===1&&form.querySelector('[role="status"]').textContent.includes('접수'));
-  check(requests[0].requestType==='npc.portrait.add'&&requests[0].payload.schemaVersion==='ngs.npc-portrait-add'&&!Object.hasOwn(requests[0].payload,'key'),'plus must submit v4 without a storage key');
+  check(requests[0].requestType==='npc.design.generate'&&requests[0].payload.kind==='portrait'&&
+    requests[0].payload.source.id===variant.id&&requests[0].payload.source.sha256===variant.sha256,'portrait derivation must pin the selected variant');
   form.querySelector('button[type="button"]').click();
-  viewer.querySelector('[aria-label="6방향 포트레이트 생성"]').click();
+  el('detail').querySelector('#npc-tab-variants').click();
+  await until(()=>Boolean(el('detail').querySelector('[data-catalog-media="npc-design-variants"]')));
+  check(el('detail').textContent.includes('삭제 불가'),'cutout must be visibly locked');
+  const variantMenu=el('detail').querySelector('[data-catalog-media="npc-design-variants"]');
+  check(!variantMenu.querySelector('[aria-label="목록 편집"]'),'variation list must not expose a destructive operation while no delete contract is available');
+  el('detail').querySelector('[aria-label="변형 이미지 생성"]').click();
+  const derivativeForm=el('workspace').querySelector('dialog[open] form');
+  check(derivativeForm.querySelector('select').value===baseline.id,'locked cutout must be selectable as the first reference');
+  derivativeForm.querySelector('textarea').value='같은 인상, 색만 옅은 회색';
+  derivativeForm.requestSubmit();
+  await until(()=>requests.length===2&&derivativeForm.querySelector('[role="status"]').textContent.includes('접수'));
+  const derivation=requests.pop();
+  check(derivation.requestType==='npc.design.generate'&&derivation.payload.kind==='variant'&&
+    derivation.payload.source.id===baseline.id&&derivation.payload.source.sha256===baseline.sha256,'variation request must pin the chosen source');
+  derivativeForm.querySelector('button[type="button"]').click();
+  el('detail').querySelector('#npc-tab-six').click();
+  await until(()=>Boolean(el('detail').querySelector('[aria-label="6방향 포트레이트 생성"]')));
+  getSplit();
+  el('detail').querySelector('[aria-label="6방향 포트레이트 생성"]').click();
   form=el('workspace').querySelector('dialog[open] form');
-  check(form.textContent.includes('중앙 원본은 바꾸지 않아요')&&form.textContent.includes('결과를 확인한 뒤 애니메이션'),'eight-way staging help missing');
+  check(form.textContent.includes('6방향 원본만')&&form.textContent.includes('기존 애니메이션용 결과는 그대로'),'six-way raw-only help missing');
   form.querySelector('[value="standard-idle"]').click();form.querySelector('[value="named-calm"]').click();
   form.requestSubmit();
   await until(()=>requests.length===2&&form.querySelector('[role="status"]').textContent.includes('접수'));
-  check(requests[1].requestType==='npc.portrait.eight-way'&&requests[1].payload.schemaVersion==='ngs.npc-portrait-six-way.v1','eight-way must use staged v2');
+  check(requests[1].requestType==='npc.portrait.eight-way'&&requests[1].payload.schemaVersion==='ngs.npc-portrait-six-way','six-way must use the raw-only contract');
   check(requests[1].payload.portraits.length===2&&requests[1].payload.portraits[0].sha256==='b'.repeat(64)&&
    requests[1].payload.portraits[1].sha256==='c'.repeat(64),'eight-way must preserve pinned multi-select');
   form.querySelector('button[type="button"]').click();
-  list.querySelector('[aria-label="목록 편집"]').click();
-  const locked=list.querySelector('[aria-label="대표 선택"]');
-  check(locked?.disabled&&!locked.hidden,'representative can never be checked');
-  locked.click();
-  check(list.querySelector('.category-roster-delete button').disabled,'representative unexpectedly became deletable');
   list.querySelector('[data-pose-preset="named-calm"]').click();
   const grid=viewer.querySelector('.npc-portrait-compass'),picker=viewer.querySelector('select');
-  const bar=picker.parentElement.getBoundingClientRect(), pr=picker.getBoundingClientRect(),
-   er=viewer.querySelector('[aria-label="6방향 포트레이트 생성"]').getBoundingClientRect();
-  check(pr.left<=bar.left+1&&er.right>=bar.right-1&&pr.right<er.left,'portrait variants must align left and eight-way align right');
+  check(picker&&el('detail').querySelector('[aria-label="6방향 포트레이트 생성"]'),'historical formats and top-level raw generation must stay available');
   check(grid.children.length===7&&grid.classList.contains('npc-portrait-diamond')&&!grid.querySelector('[data-direction="e"],[data-direction="w"]'),'portrait must have 6 directions plus center, no E/W');
   const rowTop=d=>grid.querySelector('[data-direction="'+d+'"]').getBoundingClientRect().top;
   check(rowTop('n')<rowTop('ne')&&rowTop('ne')<rowTop('center')&&rowTop('center')<rowTop('se')&&rowTop('se')<rowTop('s'),'portrait is not staggered in a diamond');
@@ -271,21 +288,18 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(picker.querySelector('[value="sprite-quarter"]').disabled&&!picker.querySelector('[value="sprite-pixel"]').disabled,'sprite choices must follow file availability');
   picker.value='sprite-pixel';picker.dispatchEvent(new Event('change'));
   check(grid.dataset.referenceType==='sprite-pixel'&&grid.querySelector('[data-direction="n"] img').getAttribute('src').includes('sprite-pixel-n'),'sprite pixel variant not applied');
-  check(grid.querySelectorAll('[aria-label$="포트레이트 재생성"]').length===2,'show repair only for the pinned directional originals');
-  const one=el('detail').querySelector('[data-direction="se"] button[aria-label="오른쪽 아래 포트레이트 재생성"]');
-  check(one,'single-direction control missing');
-  one.click();
-  form=el('workspace').querySelector('dialog[open] form');
-  check(form?.querySelector('button[type="submit"]').textContent==='확인'&&requests.length===2,'opening must not submit');
-  check(!form.querySelector('select,textarea'),'repair must use the same center input without custom overrides');
-  form.querySelector('button[type="button"]').click();
-  check(requests.length===2&&!el('workspace').querySelector('dialog[open]'),'cancel must not submit');
-  one.click();form=el('workspace').querySelector('dialog[open] form');
-  form.requestSubmit();
-  await until(()=>requests.length===3&&!form.isConnected);
-  check(requests[2].requestType==='npc.portrait.regenerate-direction'&&requests[2].payload.target.direction==='se'&&
-    !Object.hasOwn(requests[2].payload,'reference')&&JSON.stringify(requests[2].payload.portrait)===JSON.stringify(pin),'confirmation must submit exactly the pinned target');
-  requests.pop();
+  check(!grid.querySelector('[aria-label$="포트레이트 재생성"]'),'old postprocess repair must not be advertised in the six-way tab');
+  const rawRow=[...list.querySelectorAll('[data-pose-preset]')].find(x=>x.dataset.posePreset===rawPose);
+  check(rawRow?.textContent.includes('새 6방향 원본'),'new raw result is missing from the six-way list');
+  rawRow.click();
+  check(viewer.querySelectorAll('[data-direction] img').length===6&&!viewer.querySelector('.npc-portrait-reference'),
+   'raw result must show six original directions and no derived formats');
+  el('detail').querySelector('#npc-tab-portraits').click();
+  await until(()=>Boolean(el('detail').querySelector('[aria-label="포트레이트 생성"]')));
+  getSplit();
+  list.querySelector('[aria-label="목록 편집"]').click();
+  const locked=list.querySelector('[aria-label="대표 선택"]');
+  check(locked?.disabled&&!locked.hidden,'existing representative stays protected');
   list.querySelector('[aria-label="마음 가다듬기 선택"]').click();
   list.querySelector('.category-roster-delete button').click();
   check(!sent.length,'delete submitted before confirmation');
@@ -487,9 +501,9 @@ test('NPC tabs render before metadata and I2V unloads old video on page and tab 
   check(second.length===2&&second.every(v=>!v.src),'second page did not wait for its layout');
   await until(()=>second.some(v=>v.src));
   const oldRead=previousSignal;
-  el('npc-tab-planning').click();
+  el('npc-tab-original').click();
   check(oldRead.aborted&&second.every(v=>!v.src),'tab switch did not abort old detail and clips');
-  check(el('npc-tab-planning').getAttribute('aria-selected')==='true'&&status.textContent.includes('서진 · 기획 · 목록과 메타데이터'),
+  check(el('npc-tab-original').getAttribute('aria-selected')==='true'&&status.textContent.includes('서진 · 원본 · 목록과 메타데이터'),
    'new tab shell or loading status did not appear before new metadata');
   release();
   await until(()=>!detail.hasAttribute('aria-busy'));

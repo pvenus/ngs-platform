@@ -21,13 +21,22 @@ test('prop preview uses a shared scale on wide and narrow layouts',{skip:!proces
   pixel:{url:'/api/prop-workspace?size=pixel',width:512,height:341,mediaType:'image/png'}}};
  const assert=(condition,error)=>{if(!condition)throw Error(error);};
  try{
- let controller=new AbortController(),listReads=0,detailReads=0;
- const rows=[prop,...Array.from({length:40},(_,i)=>({title:'굿터 촛대 '+i,propId:'candle-v'+i}))];
- const mount=()=>mountPropWorkspace({items:el('items'),detail:el('detail'),tools:el('tools'),item,signal:controller.signal,
-  navigate:opts=>'/?'+new URLSearchParams({projectId:'binari',catalogArea:'props',...opts}),request:async url=>{
-   if(url.includes('propId=')){detailReads++;return {prop};}listReads++;return {props:rows};
+ let controller=new AbortController(),listReads=0,detailReads=0,square=false;
+ const pin={revision:1,sha256:'a'.repeat(64)},variant={propId:'prop-derived',title:'선택 변형',...pin,sourceProp:{propId:item,...pin}};
+ const rows=[{...prop,...pin},...Array.from({length:40},(_,i)=>({title:'굿터 촛대 '+i,propId:'candle-v'+i}))];
+ const mount=(propTab)=>mountPropWorkspace({propTab,items:el('items'),detail:el('detail'),tools:el('tools'),item,signal:controller.signal,
+  deleteItem:async ()=>{throw Error('must not send a deletion');},navigate:opts=>'/?'+new URLSearchParams({projectId:'binari',catalogArea:'props',...opts}),request:async url=>{
+   if(url.includes('propId=')){detailReads++;
+    if(!square)return {prop};
+    const detail={...prop.media.detail,url:'/api/prop-workspace?size=square',width:1024,height:1024};
+    if(url.includes('propId=prop-derived'))return {prop:{...variant,media:{detail}}};
+    return {prop:{...prop,media:{detail},renderOriginal:prop.media.detail}};
+   }listReads++;return {props:square?[...rows,variant]:rows};
   }});
  await mount();
+ assert(document.querySelectorAll('.prop-preview-pair img').length===1,'default must show only original portrait');
+ controller.abort();controller=new AbortController();listReads=0;detailReads=0;
+ await mount('placement');
  const [detail,pixel]=document.querySelectorAll('.prop-preview-pair img');
  assert(detail&&pixel,'both images render');
  const [d,p]=[detail,pixel].map(img=>img.getBoundingClientRect());
@@ -41,7 +50,7 @@ test('prop preview uses a shared scale on wide and narrow layouts',{skip:!proces
  const setSearch=value=>{const s=el('prop-search');s.value=value;s.dispatchEvent(new Event('input',{bubbles:true}));};
  setSearch('촛대 CANDLE');
  assert(el('items').children.length===25,'roster does not match title and ID');
- assert(el('detail').querySelector('h3').textContent==='테스트','filter changed selected detail');
+ assert(!el('detail').querySelector('.prop-detail-heading')&&el('detail').querySelector('#prop-tab-placement').getAttribute('aria-selected')==='true','filter changed selected detail or restored duplicate header');
  const root=document.scrollingElement,items=el('items'),scrollStyle=getComputedStyle(items);
  assert(scrollStyle.maxHeight==='none'&&scrollStyle.overflowY==='visible','roster still uses an inner scrollbar');
  const tail=items.lastElementChild.getBoundingClientRect();
@@ -60,13 +69,22 @@ test('prop preview uses a shared scale on wide and narrow layouts',{skip:!proces
  assert(el('items').children.length===25,'clear did not restore first page');
  el('prop-search').nextElementSibling.querySelector('[data-page=next]').click();
  assert(el('items').children.length===16,'second page did not show remaining entries');
+ controller.abort();controller=new AbortController();square=true;
+ await mount();
+ assert(document.querySelector('.prop-preview-pair img').src.endsWith('size=detail'),'original must serve unprocessed bytes');
+ controller.abort();controller=new AbortController();await mount('variants');
+ const list=el('detail').querySelector('.cinematic-animation-list'),preview=el('detail').querySelector('.cinematic-animation-preview');
+ assert(preview.querySelector('img').src.endsWith('size=square')&&preview.textContent.includes('삭제할 수 없음'),'fixed normalization is missing or uses raw bytes');
+ list.querySelector('[aria-label="목록 편집"]').click();
+ const fixed=list.querySelector('input[aria-label="1024 × 1024 후처리본 선택"]'),editable=list.querySelector('input[aria-label="선택 변형 선택"]');
+ assert(fixed?.disabled&&editable&&!editable.disabled,'only generated normalization should be protected');
  el('result').textContent='PASS';
  }catch(e){el('result').textContent=e.message;}
  </script>`;
  const server=createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost'),path=url.pathname;
   if(path==='/api/prop-workspace'){
-   const [w,h]=url.searchParams.get('size')==='detail'?[1536,1024]:[512,341];
+   const [w,h]=url.searchParams.get('size')==='detail'?[1536,1024]:url.searchParams.get('size')==='square'?[1024,1024]:[512,341];
    res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"></svg>');return;
   }
   if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);return;}

@@ -221,7 +221,7 @@ export async function mountWellAssembly({items,detail,request,projectId,signal,p
  const replayMedia=createAssemblyReplayMedia();
  const overlays=new Map(),pins=new Map(),spriteViews=new Map(),artCache=new Map();let dragging=null;
  const lastMap=(()=>{try{return sessionStorage.getItem(stateKey+projectId+':active');}catch{return null;}})();
- mapSelect.append(option('','맵 선택'),...maps.map(x=>option(x.mapId,x.title)));
+ mapSelect.append(option('','맵 선택'),...maps.filter(x=>!x.layoutMode).map(x=>option(x.mapId,x.title)));
  if(published&&!maps.some(x=>x.mapId===published.map.mapId))mapSelect.append(option(published.map.mapId,'기존 게시 맵'));
  mapSelect.value=published?.map.mapId??(maps.some(x=>x.mapId===lastMap)?lastMap:maps[0]?.mapId??'');mapSelect.disabled=Boolean(published);
  const layout=()=>Object.fromEntries(Object.entries(positionInputs).filter(([k])=>applicable(selected,k)).map(([key,v])=>[key,{regionId:v.region.value,x:Number(v.x.value),y:Number(v.y.value)}]));

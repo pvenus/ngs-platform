@@ -1,12 +1,12 @@
+import {npcImageDesignType,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {browserAssets} from './browser-assets.generated.mjs';
-import {propAssemblyTypes,propAssemblyCreateType,propAssemblyPath,validPropAssemblyRequest} from './prop-assembly-contract.mjs';
+import {propAssemblyPath} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
-import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,isDetailSectionReplacement,validLayerRequest,isSplitSixSource,ownLayerPin,isGroundPropRequest,isSceneReferenceSource,regenerationGroup,detailDepthGroup,detailPropSheetGroup,isPropSheetSource} from './background-layer-request-contract.mjs';
+import {backgroundLayerTypes,backgroundLayerCreateType,backgroundLayerCreateSchema,isDetailSectionReplacement,validLayerRequest,isGroundPropRequest,isCurrentBackgroundLayerReference,regenerationGroup,detailDepthGroup,detailPropSheetGroup} from './background-layer-request-contract.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
-import {npcSpriteType,validNpcSpriteRequest} from './npc-spritesheet-contract.mjs';
+import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {npcI2vType,validateNpcI2v} from './npc-i2v-contract.mjs';
-import {sixExpansionSchema,eightType,validateEight,directionRepairType,validateDirectionRepair} from './portrait-eight-contract.mjs';
-import {namedPortraitType,validateNamedPortrait} from './named-portrait-contract.mjs';
+import {sixRawSchema,eightType,validateEight} from './portrait-eight-contract.mjs';
 import {puzzleCoreVersion,withPuzzleCore,servePuzzleCore,puzzleCoreCsp} from './puzzle-core-release.mjs';
 import {workspaceReleaseCapabilities as released} from './workspace-release-capabilities.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
@@ -17,7 +17,7 @@ import {assemblyWorkspaceRead} from './assembly-workspace.mjs';
 import {storyTypes,validStoryRecord} from './story-contract.mjs';
 import {actorTypes} from './actor-contract.mjs';
 import {mapTypes,mapPds,mapCapability} from './map-contract.mjs';
-import {fileDeleteType,propAssemblyDeleteRoot,backgroundLayerDeleteRoot,propsDeleteRoot,npcDeleteRoot,npcAnimationItemDeleteRoot,npcPortraitGroupDeleteRoot,backgroundDeleteRoot,cinematicDeleteRoot,cinematicDeletePayloads,mapDeleteRoot,assemblyDeleteRoot,actorDeleteRoot,uiDeleteRoot,titleDeleteRoot,effectDeleteRoot,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
+import {fileDeleteType,propAssemblyDeleteRoot,backgroundLayerDeleteRoot,propsDeleteRoot,npcDeleteRoot,npcAnimationItemDeleteRoot,npcPortraitGroupDeleteRoot,npcDesignVariantDeleteRoot,backgroundDeleteRoot,cinematicDeleteRoot,cinematicDeletePayloads,mapDeleteRoot,assemblyDeleteRoot,actorDeleteRoot,storyDeleteRoot,propDocumentDeleteRoot,characterPlanDeleteRoot,uiDeleteRoot,titleDeleteRoot,effectDeleteRoot,ttsDeleteRoot,workspaceDeleteFamily} from './prop-folder-delete-contract.mjs';
 /** NGS browser app: serve the local replica and enqueue validated requests. */
 import {readFileSync,lstatSync,mkdirSync,realpathSync} from 'node:fs';
 import {constants as fsFlags} from 'node:fs';
@@ -51,12 +51,11 @@ import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 import {parseRequestSubmission} from './local-request-submission.mjs';
 import {openLocalRequestQueue} from './local-request-queue.mjs';
 import {conceptCategoryRequestType,validConceptCategoryRequest} from './local-concept-category-contract.mjs';
-import {npcPlanningAddType,npcPlanningRequestType,validNpcPlanningAdd,validNpcPlanningUpdate} from './local-npc-planning-ui.mjs';
 import {audioResponseRange,localAudioResults,localAudioSeparationSource} from './local-audio-results.mjs';
 import {openPuzzleBundle,puzzlePrefix} from './local-puzzle-media.mjs';
 import {ttsVoiceType,validTtsVoicePayload,ttsDialogueType,validTtsDialoguePayload,audioEffectType,validAudioEffectPayload,audioSeparationType,validAudioSeparationPayload,validLocalAudioPayload} from './local-audio-workspace.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
-import {isPoseSelectionV2,validNpcWorkflowRequest,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,isNpcBasicSchema,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
+import {isPoseSelectionV2,animationRegenerateType,validNpcAnimationRegenerate,animationGenerateType,animationGenerateSchema,validNpcAnimationGenerate,portraitRegenerateType,validNpcPortraitRegeneration} from './npc-motion-selection.mjs';
 
 const canonicalPolicy=new URL('../../../dev/catalog-read-policy.json',import.meta.url);
 const puzzleCode=new Map([
@@ -148,17 +147,6 @@ export async function readLocalLayerWorkflowCapabilities(){
   return {...legacy,...(v?.enabled===true&&v.capability==='workflow.background-layer-decompose.v1'?{adaptiveEnabled:true}:{})};
  }catch{return legacy;}
 }
-export async function readLocalPropAssemblyCapabilities(fetcher=fetch){
- const disabled={createEnabled:false,updateEnabled:false};
- try{
-  const r=await fetcher('http://127.0.0.1:8030/v1/assembly-props/ownership/workflow/readiness',
-    {redirect:'error',signal:AbortSignal.timeout(1000)});
-  if(!r.ok)return disabled;
-  const v=await r.json();
-  if(v?.capability!=='workflow.prop-assembly-write.v1')return disabled;
-  return {createEnabled:v.createEnabled===true,updateEnabled:v.updateEnabled===true};
- }catch{return disabled;}
-}
 const readLocalTtsVoiceReady=()=>readWorkflowCapability('/v1/audio/ownership/workflow-tts/voice','workflow.audio-tts-voice-write.v1');
 const readLocalCinematicReady=()=>readWorkflowCapability('/v1/cinematics/ownership/workflow','workflow.cinematic-write.v1');
 const readLocalSequenceReady=()=>readWorkflowCapability('/v1/cinematics/ownership/workflow-sequence','workflow.cinematic-sequence-write.v1');
@@ -200,6 +188,9 @@ const readLocalCinematicDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/
 const readLocalPropAssemblyDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/assembly-prop',propAssemblyDeleteRoot);
 const readLocalBackgroundLayerDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/background-layer',backgroundLayerDeleteRoot);
 const readLocalMapDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/map',mapDeleteRoot);
+const readLocalStoryDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/story',storyDeleteRoot);
+const readLocalPropDocumentDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target',propDocumentDeleteRoot);
+const readLocalCharacterPlanDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/character-plan',characterPlanDeleteRoot);
 const readLocalActorDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/actor',actorDeleteRoot);
 const readLocalAssemblyDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/assembly',assemblyDeleteRoot);
 const readLocalCinematicDeleteInventory=source=>readLocalDeleteJson('/v1/storage/delete-target/cinematic-inventory?'+new URLSearchParams({sourceSha256:source}),256*1024);
@@ -207,9 +198,11 @@ const readLocalBackgroundDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage
 const readLocalPropFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target',propsDeleteRoot);
 const readLocalNpcAnimationItemDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/npc-animation-item',npcAnimationItemDeleteRoot);
 const readLocalNpcPortraitGroupDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/npc-portrait-group',npcPortraitGroupDeleteRoot);
+const readLocalNpcDesignVariantDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/npc-design-variant',npcDesignVariantDeleteRoot);
 const readLocalNpcFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/npc-standalone',npcDeleteRoot);
 const readLocalUiFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/ui',uiDeleteRoot);
 const readLocalTitleFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/title',titleDeleteRoot);
+const readLocalTtsFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/tts',ttsDeleteRoot);
 const readLocalEffectFolderDeleteReady=()=>readLocalFolderDeleteReady('/v1/storage/delete-target/effect',effectDeleteRoot);
 export function configuration(env=process.env,{platform=process.platform,entryPoint=process.argv[1]}={}){
 
@@ -222,11 +215,11 @@ export function configuration(env=process.env,{platform=process.platform,entryPo
   readMapReady:isNativeMac(platform,entryPoint)?()=>readWorkflowCapability(mapPds,mapCapability):undefined,
   readAssemblyReady:isNativeMac(platform,entryPoint)?()=>readWorkflowCapability(assemblyPds,assemblyCapability):undefined,
   readPropActions:isNativeMac(platform,entryPoint)?createRSPropReadiness():undefined,
-  ...(isNativeMac(platform,entryPoint)?{readPropAssemblyDeleteReady:readLocalPropAssemblyDeleteReady,readPropAssemblyCapabilities:readLocalPropAssemblyCapabilities,readBackgroundLayerDeleteReady:readLocalBackgroundLayerDeleteReady,readBackgroundLayerCapabilities:readLocalLayerWorkflowCapabilities,readCinematicReady:readLocalCinematicReady,readCinematicSequenceReady:readLocalSequenceReady,readCinematicUpscaleReady:readLocalUpscaleReady,readBackgroundAnimationUpscaleReady:readLocalBackgroundUpscaleReady,readCinematicPlaybackReady:readLocalPlaybackReady,readCinematicSourceReady:readLocalSourceReady,readCinematicCropReady:readLocalCropReady,readBackgroundVisionReady:readLocalBackgroundVisionReady,readBackgroundAnimationReady:readLocalBackgroundAnimationReady,readCinematicRemoveReady:readLocalRemoveReady,readPropAnimationRemoveReady:readLocalPropRemoveReady,readPropFolderDeleteReady:readLocalPropFolderDeleteReady,readNpcFolderDeleteReady:readLocalNpcFolderDeleteReady,readNpcAnimationItemDeleteReady:readLocalNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady:readLocalNpcPortraitGroupDeleteReady,readUiFolderDeleteReady:readLocalUiFolderDeleteReady,readTitleFolderDeleteReady:readLocalTitleFolderDeleteReady,readEffectFolderDeleteReady:readLocalEffectFolderDeleteReady,readBackgroundDeleteReady:readLocalBackgroundDeleteReady,readCinematicDeleteReady:readLocalCinematicDeleteReady,readMapDeleteReady:readLocalMapDeleteReady,readAssemblyDeleteReady:readLocalAssemblyDeleteReady,readActorDeleteReady:readLocalActorDeleteReady,readCinematicDeleteInventory:readLocalCinematicDeleteInventory}:{}),
+  ...(isNativeMac(platform,entryPoint)?{readPropAssemblyDeleteReady:readLocalPropAssemblyDeleteReady,readBackgroundLayerDeleteReady:readLocalBackgroundLayerDeleteReady,readBackgroundLayerCapabilities:readLocalLayerWorkflowCapabilities,readCinematicReady:readLocalCinematicReady,readCinematicSequenceReady:readLocalSequenceReady,readCinematicUpscaleReady:readLocalUpscaleReady,readBackgroundAnimationUpscaleReady:readLocalBackgroundUpscaleReady,readCinematicPlaybackReady:readLocalPlaybackReady,readCinematicSourceReady:readLocalSourceReady,readCinematicCropReady:readLocalCropReady,readBackgroundVisionReady:readLocalBackgroundVisionReady,readBackgroundAnimationReady:readLocalBackgroundAnimationReady,readCinematicRemoveReady:readLocalRemoveReady,readPropAnimationRemoveReady:readLocalPropRemoveReady,readPropFolderDeleteReady:readLocalPropFolderDeleteReady,readNpcFolderDeleteReady:readLocalNpcFolderDeleteReady,readNpcAnimationItemDeleteReady:readLocalNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady:readLocalNpcPortraitGroupDeleteReady,readNpcDesignVariantDeleteReady:readLocalNpcDesignVariantDeleteReady,readUiFolderDeleteReady:readLocalUiFolderDeleteReady,readTitleFolderDeleteReady:readLocalTitleFolderDeleteReady,readEffectFolderDeleteReady:readLocalEffectFolderDeleteReady,readTtsFolderDeleteReady:readLocalTtsFolderDeleteReady,readBackgroundDeleteReady:readLocalBackgroundDeleteReady,readCinematicDeleteReady:readLocalCinematicDeleteReady,readMapDeleteReady:readLocalMapDeleteReady,readAssemblyDeleteReady:readLocalAssemblyDeleteReady,readActorDeleteReady:readLocalActorDeleteReady,readStoryDeleteReady:readLocalStoryDeleteReady,readPropDocumentDeleteReady:readLocalPropDocumentDeleteReady,readCharacterPlanDeleteReady:readLocalCharacterPlanDeleteReady,readCinematicDeleteInventory:readLocalCinematicDeleteInventory}:{}),
   audioWorkspaceEnabled:released.audioFullLengthEnabled,audioSeparationEnabled:released.audioSeparationEnabled,poseSelectionV2Enabled:released.poseSelectionV2Enabled,npcBasicPortraitEnabled:released.npcBasicPortraitEnabled,npcScopedPortraitEnabled:false,brandMarkPath:env.NGS_BRAND_MARK_PATH,localPuzzleMediaRoot:env.NGS_LOCAL_PUZZLE_MEDIA_ROOT??macPuzzleDefault(platform,entryPoint)};
 }
 
-export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,readPropAssemblyDeleteReady,readPropAssemblyCapabilities,readBackgroundLayerDeleteReady,readBackgroundLayerCapabilities,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot}){
+export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readNpcDesignVariantDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readTtsFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readStoryDeleteReady,readPropDocumentDeleteReady,readCharacterPlanDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,readPropAssemblyDeleteReady,readBackgroundLayerDeleteReady,readBackgroundLayerCapabilities,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot}){
  const projects=approvedProjectReads();
  const object=objectReplica?localObjectReplicaViews(objectReplica):null;
  if(!object)prepareFreshParent(root);
@@ -239,11 +232,6 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
   catch{return {createEnabled:false,updateEnabled:false};}
  };
 
- const propAssemblyCapabilities=async()=>{
-  if(!queue||typeof readPropAssemblyCapabilities!=='function')return {createEnabled:false,updateEnabled:false};
-  try{const v=await readPropAssemblyCapabilities();return {createEnabled:v?.createEnabled===true,updateEnabled:v?.updateEnabled===true};}
-  catch{return {createEnabled:false,updateEnabled:false};}
- };
  const readWorkspace=(pathname,query,authorize,mediaCache)=>dispatchWorkspaceRead({pathname,query,openProject,authorize,mediaCache,backgroundRead});
  // Preserve the established browser paths, but only the separate receiver
  // may mutate content. Discovery, list, icon and workspace use local files.
@@ -273,14 +261,19 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const propFolderDeleteReady=async()=>Boolean(queue&&(releaseCapabilities||typeof readPropFolderDeleteReady==='function'&&await readPropFolderDeleteReady()));
  const npcAnimationItemDeleteReady=async()=>Boolean(queue&&typeof readNpcAnimationItemDeleteReady==='function'&&await readNpcAnimationItemDeleteReady());
  const npcPortraitGroupDeleteReady=async()=>Boolean(queue&&(releaseCapabilities?.npcPortraitGroupDeleteEnabled===true||typeof readNpcPortraitGroupDeleteReady==='function'&&await readNpcPortraitGroupDeleteReady()));
+ const npcDesignVariantDeleteReady=async()=>Boolean(queue&&(typeof readNpcDesignVariantDeleteReady==='function'?await readNpcDesignVariantDeleteReady():releaseCapabilities?.npcDesignVariantDeleteEnabled===true));
  const npcFolderDeleteReady=async()=>Boolean(queue&&(releaseCapabilities||typeof readNpcFolderDeleteReady==='function'&&await readNpcFolderDeleteReady()));
  const motionFolderDeleteReady=async()=>Boolean(queue&&(releaseCapabilities?.motionFolderDeleteEnabled===true||
   typeof readMotionFolderDeleteReady==='function'&&await readMotionFolderDeleteReady()));
 
  const uiFolderDeleteReady=async()=>Boolean(queue&&typeof readUiFolderDeleteReady==='function'&&await readUiFolderDeleteReady());
+ const ttsFolderDeleteReady=async()=>Boolean(queue&&typeof readTtsFolderDeleteReady==='function'&&await readTtsFolderDeleteReady());
  const effectFolderDeleteReady=async()=>Boolean(queue&&typeof readEffectFolderDeleteReady==='function'&&await readEffectFolderDeleteReady());
  const titleFolderDeleteReady=async()=>Boolean(queue&&typeof readTitleFolderDeleteReady==='function'&&await readTitleFolderDeleteReady());
  const backgroundDeleteReady=async()=>Boolean(queue&&(releaseCapabilities||typeof readBackgroundDeleteReady==='function'&&await readBackgroundDeleteReady()));
+ const storyDeleteReady=async()=>Boolean(queue&&typeof readStoryDeleteReady==='function'&&await readStoryDeleteReady());
+ const propDocumentDeleteReady=async()=>Boolean(queue&&typeof readPropDocumentDeleteReady==='function'&&await readPropDocumentDeleteReady());
+ const characterPlanDeleteReady=async()=>Boolean(queue&&typeof readCharacterPlanDeleteReady==='function'&&await readCharacterPlanDeleteReady());
  const actorDeleteReady=async()=>Boolean(queue&&typeof readActorDeleteReady==='function'&&await readActorDeleteReady());
  const assemblyDeleteReady=async()=>Boolean(queue&&(releaseCapabilities||typeof readAssemblyDeleteReady==='function'&&await readAssemblyDeleteReady()));
  const fileUpdateReady=async()=>Boolean(queue&&(releaseCapabilities||typeof readFileUpdateReady==='function'&&await readFileUpdateReady()));
@@ -294,8 +287,19 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  };
  const layerDeleteReady=async()=>Boolean(queue&&typeof readBackgroundLayerDeleteReady==='function'&&await readBackgroundLayerDeleteReady());
  const propAssemblyDeleteReady=async()=>Boolean(queue&&typeof readPropAssemblyDeleteReady==='function'&&await readPropAssemblyDeleteReady());
- const deleteReadyByAction={propAssemblyDeleteEnabled:propAssemblyDeleteReady,backgroundLayerDeleteEnabled:layerDeleteReady,effectFolderDeleteEnabled:effectFolderDeleteReady,uiFolderDeleteEnabled:uiFolderDeleteReady,titleFolderDeleteEnabled:titleFolderDeleteReady,assemblyDeleteEnabled:assemblyDeleteReady,actorDeleteEnabled:actorDeleteReady,mapDeleteEnabled:mapDeleteReady,cinematicDeleteEnabled:cinematicDeleteReady,
-  backgroundDeleteEnabled:backgroundDeleteReady,npcFolderDeleteEnabled:npcFolderDeleteReady,npcAnimationItemDeleteEnabled:npcAnimationItemDeleteReady,npcPortraitGroupDeleteEnabled:npcPortraitGroupDeleteReady,motionFolderDeleteEnabled:motionFolderDeleteReady,propFolderDeleteEnabled:propFolderDeleteReady};
+ const deleteReadyByAction={propAssemblyDeleteEnabled:propAssemblyDeleteReady,backgroundLayerDeleteEnabled:layerDeleteReady,effectFolderDeleteEnabled:effectFolderDeleteReady,ttsFolderDeleteEnabled:ttsFolderDeleteReady,uiFolderDeleteEnabled:uiFolderDeleteReady,titleFolderDeleteEnabled:titleFolderDeleteReady,assemblyDeleteEnabled:assemblyDeleteReady,actorDeleteEnabled:actorDeleteReady,storyDeleteEnabled:storyDeleteReady,propDocumentDeleteEnabled:propDocumentDeleteReady,characterPlanDeleteEnabled:characterPlanDeleteReady,mapDeleteEnabled:mapDeleteReady,cinematicDeleteEnabled:cinematicDeleteReady,
+  backgroundDeleteEnabled:backgroundDeleteReady,npcFolderDeleteEnabled:npcFolderDeleteReady,npcAnimationItemDeleteEnabled:npcAnimationItemDeleteReady,npcPortraitGroupDeleteEnabled:npcPortraitGroupDeleteReady,npcDesignVariantDeleteEnabled:npcDesignVariantDeleteReady,motionFolderDeleteEnabled:motionFolderDeleteReady,propFolderDeleteEnabled:propFolderDeleteReady};
+ // Reuse only an in-flight snapshot; a settled result never masks a real readiness change.
+ // The Local PDS listener can reset connections when every delete probe opens at once.
+ let localDeleteSnapshot;
+ function readReleaseDeleteSnapshot(){
+  if(!localDeleteSnapshot)localDeleteSnapshot=(async()=>{
+   const current=Object.create(null);
+   for(const [action,ready] of Object.entries(deleteReadyByAction))current[action]=await ready()?true:undefined;
+   return current;
+  })().finally(()=>{localDeleteSnapshot=undefined;});
+  return localDeleteSnapshot;
+ }
  const sourceAssets=new Map(browserAssets.map(([url,file,type])=>[url,{type,body:readFileSync(new URL(file,import.meta.url))}]));
  sourceAssets.set('/assets/vinus-mark.png',{type:'image/png',body:brandMark(brandMarkPath)});
  const puzzle=openPuzzleBundle(localPuzzleMediaRoot);
@@ -412,32 +416,12 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
+    if(command.requestType.startsWith('prop.assembly.'))throw failure('PROP_ASSEMBLY_AUTHORING_RETIRED',410);
     if(['npc.animation.upscale','npc.animation.downscale'].includes(command.requestType))
      throw failure('NGS_NPC_ANIMATION_SCALE_RETIRED',410);
     if(command.requestType===titleType&&!validTitleGenerate(command.payload))throw failure('NGS_TITLE_GENERATE_PAYLOAD_INVALID',400);
     if(command.requestType===titleType&&!await fileUpdateReady())throw failure('TITLE_WORKFLOW_UNAVAILABLE',404);
     if(command.requestType.startsWith('ui.asset.')&&(!Object.hasOwn(uiSchemas,command.requestType)||!validUiRequest(command.requestType,command.payload)))throw failure('NGS_UI_PAYLOAD_INVALID',400);
-    if(propAssemblyTypes.includes(command.requestType)){
-     const creating=command.requestType===propAssemblyCreateType;
-     if(!validPropAssemblyRequest(command.requestType,command.payload))throw failure('NGS_PROP_ASSEMBLY_PAYLOAD_INVALID',400);
-     const flags=await propAssemblyCapabilities();
-     if(!flags[creating?'createEnabled':'updateEnabled'])throw failure('PROP_ASSEMBLY_WORKFLOW_UNAVAILABLE',404);
-     const query=new URLSearchParams({projectId:command.payload.projectId});
-     const authorize=id=>projectPermission(session.principal,id,undefined,false);
-     const current=await backgroundLayerWorkspaceRead({query,openProject,authorize});
-     const pin=command.payload.reference;
-     const source=current.json.sets.find(row=>row.id===pin.itemId&&row.revision===pin.revision);
-     if(!source?.assets.some(asset=>asset.id===pin.artifactKind&&asset.sha256===pin.sha256))
-      throw failure('PROP_ASSEMBLY_REFERENCE_NOT_CURRENT',409);
-     if(!creating){
-      const result=await propAssemblyWorkspaceRead({query,openProject,authorize});
-      const row=result.json.items.find(row=>row.id===command.payload.targetId);
-      if(!row)throw failure('PROP_ASSEMBLY_TARGET_NOT_FOUND',404);
-      if(row.revision!==command.payload.expectedRevision||row.propKind!==command.payload.propKind||
-        row.status&&!['published'].includes(row.status))throw failure('PROP_ASSEMBLY_REVISION_CONFLICT',409);
-     }
-     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
-    }
     if(backgroundLayerTypes.includes(command.requestType)){
      const {payload}=command,group=payload.depthGroup;
      const replacing=command.requestType==='background.layer.update'&&isDetailSectionReplacement(payload);
@@ -452,14 +436,14 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      if(payload.reference||payload.sceneReference){
       const current=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:payload.projectId}),
        openProject,authorize:id=>projectPermission(session.principal,id,undefined,false)});
-      const wanted=payload.sceneReference??payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId),known=ownLayerPin(source);
+      const wanted=payload.sceneReference??payload.reference,source=current.json.sets.find(row=>row.id===wanted.bundleId);
       if(replacing){
        const target=current.json.sets.find(row=>row.id===payload.targetId);
        if(!target||target.depthGroup!==detailPropSheetGroup||target.revision!==payload.expectedRevision||
           !target.placementAssets||!target.reference||['bundleId','officialRequestId','sha256'].some(k=>target.reference[k]!==payload.reference[k]))
         throw failure('BACKGROUND_LAYER_REVISION_CONFLICT',409);
       }
-      if(!(group===detailPropSheetGroup?isPropSheetSource(source):payload.sceneReference?isSceneReferenceSource(source):isSplitSixSource(source))||!known||known.officialRequestId!==wanted.officialRequestId||known.sha256!==wanted.sha256)
+      if(!isCurrentBackgroundLayerReference(payload,source))
        throw failure('BACKGROUND_LAYER_REFERENCE_NOT_CURRENT',409);
      }
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
@@ -496,7 +480,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      if(!await activePropRemoval())throw failure('PROP_WORKSPACE_ACTION_UNAVAILABLE',404);
      await admitPropAnimationRemove({openProject,command,authorize:id=>projectPermission(session.principal,id,undefined,false)});
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
-    }else if(command.requestType.startsWith('prop.')&&!propAssemblyTypes.includes(command.requestType)){
+    }else if(command.requestType.startsWith('prop.')&&!storyTypes.includes(command.requestType)){
      if(!propAction(command.requestType))throw failure('PROP_WORKSPACE_ACTION_UNAVAILABLE',404);
      await admitPropRequest({openProject,command,actions:await activePropActions(),authorize:id=>projectPermission(session.principal,id,undefined,false)});
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
@@ -537,30 +521,27 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      throw failure('NGS_MOTION_PRESET_CONVERT_2D_RETIRED',410);
     if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))
      throw failure('CONCEPT_CATEGORY_REQUEST_INVALID',400);
-    if(command.requestType===directionRepairType){
-     if(['e','w'].includes(command.payload?.target?.direction))
-      throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
-     try{validateDirectionRepair(command.payload);}
-     catch{throw failure('NGS_NPC_PORTRAIT_DIRECTION_REPAIR_INVALID',400);}
-    }
+    if(command.requestType==='npc.portrait.regenerate-direction')
+     throw failure('NGS_NPC_PORTRAIT_DIRECTION_REPAIR_RETIRED',410);
     if(command.requestType===eightType){
-     if(command.payload.schemaVersion!==sixExpansionSchema)throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
+     if(command.payload.schemaVersion!==sixRawSchema)throw failure('NGS_NPC_PORTRAIT_SIX_WAY_REQUIRED',410);
      try{validateEight(command.payload);}
      catch{throw failure('NGS_NPC_EIGHT_WAY_INVALID',400);}
     }
-    if(command.requestType===namedPortraitType){
-     try{validateNamedPortrait(command.payload);}
-     catch{throw failure('NGS_NAMED_PORTRAIT_INVALID',400);}
+    if(command.requestType===npcImageDesignType){
+     if(!validNpcImageDesign(command.payload))throw failure('NPC_DESIGN_INTENT_INVALID',400);
+     if(!await readWorkflowCapability('/v1/npcs/ownership/workflow-design/readiness','workflow.npc-design-write'))
+      throw failure('NPC_DESIGN_WORKFLOW_UNAVAILABLE',404);
+     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     }
-    if(command.requestType===npcPlanningAddType&&!validNpcPlanningAdd(command.payload))
-     throw failure('NGS_NPC_PLANNING_ADD_PAYLOAD_INVALID',400);
-    if(command.requestType===npcPlanningRequestType&&!validNpcPlanningUpdate(command.payload))
-     throw failure('NGS_NPC_PLANNING_UPDATE_PAYLOAD_INVALID',400);
-    if((command.requestType==='npc.workflow'||command.requestType===animationRegenerateType)&&
+    if(command.requestType==='npc.portrait.add')throw failure('NPC_DESIGN_REFERENCE_REQUIRED',400);
+    if(command.requestType===animationRegenerateType&&
        isPoseSelectionV2(command.payload.schemaVersion)&&poseSelectionV2Enabled!==true)
      throw failure('NPC_POSE_SELECTION_V2_UNAVAILABLE',404);
     if(command.requestType===spriteRedrawType&&!validSpriteRedraw(command.payload))
      throw failure('NGS_NPC_SPRITESHEET_FRAME_REDRAW_INVALID',400);
+    if(command.requestType===npcSpriteUpscaleType&&!validNpcSpriteUpscaleRequest(command.payload))
+     throw failure('NGS_NPC_SPRITESHEET_UPSCALE_PAYLOAD_INVALID',400);
     if(command.requestType===npcSpriteType&&!validNpcSpriteRequest(command.payload))
      throw failure('NGS_NPC_SPRITESHEET_PAYLOAD_INVALID',400);
     if(command.requestType===npcI2vType){try{validateNpcI2v(command.payload);}catch{throw failure('NGS_NPC_I2V_PAYLOAD_INVALID',400);}}
@@ -575,11 +556,6 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
      const {json:{npcs}}=await readWorkspace('/api/npc-workspace',new URLSearchParams({projectId}),()=>{});
      if(!npcs?.some(npc=>npc.id===npcId))throw failure('NPC_PORTRAIT_EDIT_TARGET_NOT_FOUND',404);
     }
-    if(command.requestType==='npc.workflow'){
-     if(isNpcBasicSchema(command.payload.schemaVersion)&&!npcBasicPortraitEnabled)
-      throw failure('NPC_BASIC_PORTRAIT_UNAVAILABLE',404);
-     if(!validNpcWorkflowRequest(command.payload))throw failure('NGS_ONE_STOP_PAYLOAD_INVALID',400);
-    }
     if(!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
     return json(202,queue.enqueue(command));
    }
@@ -592,18 +568,21 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const session=auth.bootstrap(req);
     if(session.setCookie)res.setHeader('Set-Cookie',
      'npcgen_local_session='+session.sid+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=900');
-    if(releaseCapabilities)return json(200,{state:'authenticated',contextId:session.contextId,csrfToken:session.csrfToken,
-     ...releaseCapabilities,backgroundVisionEnabled:await activeCinematic(backgroundVisionType)||undefined,...(await actorDeleteReady()?{actorDeleteEnabled:true}:{}),...(queue&&audioWorkspaceEnabled===true&&await (readTtsVoiceReady??readLocalTtsVoiceReady)()?{ttsVoiceEnabled:true}:{}),...(await npcAnimationItemDeleteReady()?{npcAnimationItemDeleteEnabled:true}:{}),cinematicCropEnabled:undefined,cinematicUpscaleEnabled:await activeCinematic(cinematicUpscaleType),backgroundAnimationUpscaleEnabled:await activeCinematic(backgroundAnimationUpscaleType)||undefined,...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),puzzleCoreVersion,...(readCinematicDeleteInventory?{cinematicLegacyInventoryEnabled:true}:{})});
+    if(releaseCapabilities){
+     const currentDeletes=await readReleaseDeleteSnapshot();
+     return json(200,{state:'authenticated',contextId:session.contextId,csrfToken:session.csrfToken,
+     ...releaseCapabilities,...currentDeletes,backgroundVisionEnabled:await activeCinematic(backgroundVisionType)||undefined,...(queue&&audioWorkspaceEnabled===true&&await (readTtsVoiceReady??readLocalTtsVoiceReady)()?{ttsVoiceEnabled:true}:{}),cinematicCropEnabled:undefined,cinematicUpscaleEnabled:await activeCinematic(cinematicUpscaleType),backgroundAnimationUpscaleEnabled:await activeCinematic(backgroundAnimationUpscaleType)||undefined,...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),puzzleCoreVersion,...(readCinematicDeleteInventory?{cinematicLegacyInventoryEnabled:true}:{})});
+    }
     const [deleteUi,deleteTitle,deleteEffect]=await Promise.all([uiFolderDeleteReady(),titleFolderDeleteReady(),effectFolderDeleteReady()]);
     const deleteProp=await propFolderDeleteReady(),deleteNpc=await npcFolderDeleteReady(),deleteNpcPortraitGroup=await npcPortraitGroupDeleteReady(),deleteMotion=await motionFolderDeleteReady(),deleteBackground=await backgroundDeleteReady(),deleteCinematic=await cinematicDeleteReady();
-    const [storyReady,actorReady,mapReady,deleteMap,assemblyReady,deleteAssembly,deleteActor,updateReady]=await Promise.all([activeStory(),activeActor(),activeMap(),mapDeleteReady(),activeAssembly(),assemblyDeleteReady(),actorDeleteReady(),fileUpdateReady()]);
+    const [storyReady,actorReady,mapReady,deleteMap,assemblyReady,deleteAssembly,deleteActor,deleteStory,deletePropDocument,deleteCharacterPlan,updateReady]=await Promise.all([activeStory(),activeActor(),activeMap(),mapDeleteReady(),activeAssembly(),assemblyDeleteReady(),actorDeleteReady(),storyDeleteReady(),propDocumentDeleteReady(),characterPlanDeleteReady(),fileUpdateReady()]);
     const [visionBackground,animateBackground,upscaleCine]=await Promise.all([activeCinematic(backgroundVisionType),activeCinematic(backgroundAnimationType),activeCinematic(cinematicUpscaleType)]);
     const [actions,legacyCine,sequenceCine,playbackCine,sourceCine,removeCine,removeProp]=await Promise.all([activePropActions(),activeCinematic(cinematicType),activeCinematic(cinematicSequenceType),activeCinematic(cinematicPlaybackUpdateType),activeCinematic(cinematicSourceGenerateType),activeCinematic(cinematicSequencesRemoveType),activePropRemoval()]);
     return json(200,{state:'authenticated',contextId:session.contextId,csrfToken:session.csrfToken,
-     ...(actions.length?{propActions:actions}:{}),...(storyReady?{storyEnabled:true}:{}),...(actorReady?{actorEnabled:true}:{}),...(mapReady?{mapEnabled:true}:{}),...(updateReady?{fileUpdateEnabled:true}:{}),...(assemblyReady?{assemblyEnabled:true}:{}),...(deleteMap?{mapDeleteEnabled:true}:{}),...(deleteAssembly?{assemblyDeleteEnabled:true}:{}),...(deleteActor?{actorDeleteEnabled:true}:{}),
+     ...(actions.length?{propActions:actions}:{}),...(storyReady?{storyEnabled:true}:{}),...(actorReady?{actorEnabled:true}:{}),...(mapReady?{mapEnabled:true}:{}),...(updateReady?{fileUpdateEnabled:true}:{}),...(assemblyReady?{assemblyEnabled:true}:{}),...(deleteMap?{mapDeleteEnabled:true}:{}),...(deleteAssembly?{assemblyDeleteEnabled:true}:{}),...(deleteActor?{actorDeleteEnabled:true}:{}),...(deleteStory?{storyDeleteEnabled:true}:{}),...(deletePropDocument?{propDocumentDeleteEnabled:true}:{}),...(deleteCharacterPlan?{characterPlanDeleteEnabled:true}:{}),
      ...(legacyCine?{cinematicEnabled:true}:{}),
      ...(sequenceCine?{cinematicSequenceEnabled:true}:{}),...(upscaleCine?{cinematicUpscaleEnabled:true}:{}),...(playbackCine?{cinematicPlaybackEnabled:true}:{}),
-     ...(sourceCine?{cinematicSourceEnabled:true}:{}),...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),...(visionBackground?{backgroundVisionEnabled:true}:{}),...(animateBackground?{backgroundAnimationEnabled:true}:{}),...(await activeCinematic(backgroundAnimationUpscaleType)?{backgroundAnimationUpscaleEnabled:true}:{}),...(removeCine?{cinematicRemoveEnabled:true}:{}),...(removeProp?{propAnimationRemoveEnabled:true}:{}),...(deleteProp?{propFolderDeleteEnabled:true}:{}),...(deleteNpc?{npcFolderDeleteEnabled:true}:{}),...(deleteNpcPortraitGroup?{npcPortraitGroupDeleteEnabled:true}:{}),...(await npcAnimationItemDeleteReady()?{npcAnimationItemDeleteEnabled:true}:{}),...(deleteMotion?{motionFolderDeleteEnabled:true}:{}),...(deleteUi?{uiFolderDeleteEnabled:true}:{}),...(deleteTitle?{titleFolderDeleteEnabled:true}:{}),...(deleteEffect?{effectFolderDeleteEnabled:true}:{}),...(deleteBackground?{backgroundDeleteEnabled:true}:{}),...(deleteCinematic?{cinematicDeleteEnabled:true,cinematicLegacyInventoryEnabled:true}:{}),
+     ...(sourceCine?{cinematicSourceEnabled:true}:{}),...(await activeCinematic(cinematicCropType)?{cinematicCropEnabled:true}:{}),...(visionBackground?{backgroundVisionEnabled:true}:{}),...(animateBackground?{backgroundAnimationEnabled:true}:{}),...(await activeCinematic(backgroundAnimationUpscaleType)?{backgroundAnimationUpscaleEnabled:true}:{}),...(removeCine?{cinematicRemoveEnabled:true}:{}),...(removeProp?{propAnimationRemoveEnabled:true}:{}),...(deleteProp?{propFolderDeleteEnabled:true}:{}),...(deleteNpc?{npcFolderDeleteEnabled:true}:{}),...(deleteNpcPortraitGroup?{npcPortraitGroupDeleteEnabled:true}:{}),...(await npcDesignVariantDeleteReady()?{npcDesignVariantDeleteEnabled:true}:{}),...(await npcAnimationItemDeleteReady()?{npcAnimationItemDeleteEnabled:true}:{}),...(deleteMotion?{motionFolderDeleteEnabled:true}:{}),...(deleteUi?{uiFolderDeleteEnabled:true}:{}),...(deleteTitle?{titleFolderDeleteEnabled:true}:{}),...(deleteEffect?{effectFolderDeleteEnabled:true}:{}),...(await ttsFolderDeleteReady()?{ttsFolderDeleteEnabled:true}:{}),...(deleteBackground?{backgroundDeleteEnabled:true}:{}),...(deleteCinematic?{cinematicDeleteEnabled:true,cinematicLegacyInventoryEnabled:true}:{}),
      ...(poseSelectionV2Enabled===true?{poseSelectionV2Enabled:true}:{}),
      ...(queue&&npcBasicPortraitEnabled===true?{npcBasicPortraitEnabled:true}:{}),
      ...(queue&&npcScopedPortraitEnabled===true?{npcScopedPortraitEnabled:true}:{}),
@@ -727,7 +706,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const assembling=url.pathname===propAssemblyPath;
     const read=assembling?propAssemblyWorkspaceRead:backgroundLayerWorkspaceRead;
     const result=await read({query:url.searchParams,openProject,capabilities:assembling?
-      async()=>({...await propAssemblyCapabilities(),deleteEnabled:await propAssemblyDeleteReady()}):
+      async()=>({deleteEnabled:await propAssemblyDeleteReady()}):
       async()=>({...await layerCapabilities(),deleteEnabled:await layerDeleteReady()}),
      authorize:projectId=>projectPermission(session.principal,projectId,undefined,false)});
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);

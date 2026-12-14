@@ -537,6 +537,24 @@ test('formal cinematic still relay passes exact catalog pins while rejecting arb
  assert.deepEqual(await pump.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
 
+test('story direction relay keeps ordered image pins and rejects mixed legacy references',async()=>{
+ const hash=c=>c.repeat(64),requestType='cinematic.source.generate';
+ const images=[
+  {kind:'background-composite',bundleId:'background.layers.'+hash('a'),revision:1,officialRequestId:'request.official.'+hash('b'),sha256:hash('c')},
+  {kind:'prop',propId:'jar-cracked',revision:2,sha256:hash('d'),assetSha256:hash('e')},
+  {kind:'portrait',npcId:'npc.seojin',posePreset:'representative',sha256:hash('f')},
+ ];
+ const references={backgroundSha256:null,characters:[],story:{storyId:'request.official.'+hash('a'),revision:1,beatIds:['chapter-source']},images};
+ const payload={schemaVersion:'ngs.cinematic-source-generate.v1',projectId:'binari',title:'연출',
+  prompt:'[이미지 1] 앞에 [이미지 2]. [이미지 3]은 왼쪽.',references};
+ const good={...makeQueue(),requestType,payload};
+ const bad={...makeQueue(),requestType,payload:{...payload,references:{...references,backgroundSha256:hash('a')}}};
+ const sent=[];
+ const relay=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[good,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);sent.push(args.payload);return receipt(good);}});
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(sent,[payload]);
+});
 test('Local relay forwards exact layer create/update but rejects spoofed worker children',async()=>{
  const scene={schemaVersion:'ngs.background-layer-workflow.v1',projectId:'binari',title:'폐가 진입',scene:'화풍',
   layers:[{id:'far',role:'far',direction:'원경'},{id:'middle',role:'middle',direction:'중경'},{id:'near',role:'near',direction:'근경'}]};
@@ -638,4 +656,94 @@ test('Local relay preserves the pinned prop sheet request and rejects an added g
  });
  assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
  assert.deepEqual(sent,[payload]);
+});
+
+test('Space forwards pinned I2V, portrait, effect and assembly-prop deletes without a Local-only gate',async()=>{
+ const official='request.official.'+'a'.repeat(64), sha256='b'.repeat(64);
+ const rows=[
+  ['npcs/animation-items','character.fixture/'+official,{officialRequestId:official,sha256}],
+  ['npcs/portrait-groups','character.fixture/standard-idle',{sourceSha256:sha256}],
+  ['effect',official,{sha256}],
+  ['cinematics/assembly-props','prop.assembly.'+'b'.repeat(64),{revision:1,officialRequestId:official}],
+ ].map(([root,path,expected])=>{
+  const queueId='ngs.space.'+randomUUID();
+  return {queueId,idempotencyKey:queueId,requestType:'file.delete',payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',
+   target:{root:'canonical-files/binari/'+root,path,kind:'directory'},expected}};
+ });
+ const proof=id=>'request.official.'+createHash('sha256').update(JSON.stringify(['request.official.v1','space','binari',id])).digest('hex');
+ const forwarded=[];
+ const relay=createSpaceRSQueueConsumer({callNGS:async(name,args)=>{
+   if(name==='space_requests_pending')return {requests:rows};
+   assert.equal(name,'space_requests_ack');
+   return {queueId:args.queueId,status:'acknowledged'};
+  },callRS:async(name,args)=>{
+   assert.equal(name,'request_submit_space');assert.ok(rows.some(row=>row.queueId===args.queueId));
+   forwarded.push(args.queueId);
+   return {officialRequestId:proof(args.queueId),status:'registered',registeredAt:1};
+ }});
+ assert.equal((await relay.pollOnce()).acknowledged,rows.length);
+ assert.deepEqual(forwarded,rows.map(row=>row.queueId));
+});
+
+test('Character Design uses the exact shared typed contract on the relay',async()=>{
+ const first=makeQueue(),bad=makeQueue();
+ const payload={schemaVersion:'ngs.character-design',projectId:'binari',action:'generate',
+  title:'명선',intent:'선대 무당의 인물을 정의한다.',source:null,sourceNpcId:null};
+ const good={...first,requestType:'character.design',payload};
+ const broken={...bad,requestType:'character.design',payload:{...payload,action:'plan'}};
+ const writes=[];
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>{
+  if(name===list)return {requests:[good,broken]};
+  writes.push(args.queueId);return {queueId:args.queueId,status:'acknowledged'};
+ },callRS:async(name,args)=>{
+  assert.equal(args.requestType,'character.design');assert.deepEqual(args.payload,payload);return receipt(good);
+ }});
+ const result=await consumer.pollOnce();
+ assert.equal(result.acknowledged,1);
+ assert.equal(result.rejected,1);
+ assert.deepEqual(writes,[good.queueId]);
+});
+
+test('Story reference-only relay rejects duplicated source fields',async()=>{
+ const first=makeQueue(),bad=makeQueue();
+ const official='request.official.'+'7'.repeat(64);
+ const payload={schemaVersion:'ngs.story-update.v1',projectId:'binari',storyId:official,
+  expectedRevision:1,expectedOfficialRequestId:official,characterReferences:[{kind:'character-overview',id:'request.official.'+'8'.repeat(64)}]};
+ const good={...first,requestType:'story.update',payload};
+ const broken={...bad,requestType:'story.update',payload:{...payload,characterReferences:[{...payload.characterReferences[0],revision:1,officialRequestId:official}]}};
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[good,broken]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(_,args)=>{assert.equal(args.requestType,'story.update');assert.deepEqual(args.payload,payload);return receipt(good);}});
+ const result=await consumer.pollOnce();
+ assert.equal(result.acknowledged,1);
+ assert.equal(result.rejected,1);
+});
+
+
+test('relay forwards queued prop document image links and story document links intact, but rejects invalid pins',async()=>{
+ const official='request.official.'+'a'.repeat(64),storyId='request.official.'+'b'.repeat(64);
+ const doc={schemaVersion:'ngs.prop-document',projectId:'binari',action:'link-images',title:'태항아리',
+  intent:'태항아리 개요',source:{id:official,officialRequestId:official,revision:1},imagePropIds:['ritual-jar']};
+ const story={schemaVersion:'ngs.story-update.v1',projectId:'binari',storyId,expectedRevision:2,
+  expectedOfficialRequestId:storyId,propDocumentReferences:[official]};
+ const rows=[
+  {...makeQueue(),requestType:'prop.document',payload:doc},
+  {...makeQueue(),requestType:'story.update',payload:story},
+  {...makeQueue(),requestType:'prop.document',payload:{...doc,imagePropIds:['../outside']}},
+ ];
+ const writes=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:rows}:(writes.push(args.queueId),{queueId:args.queueId,status:'acknowledged'}),
+  callRS:async(name,args)=>{
+   assert.equal(name,'request_submit');
+   const row=rows.find(r=>r.idempotencyKey===args.idempotencyKey);
+   assert.ok(row&&row!==rows[2]);
+   assert.equal(args.requestType,row.requestType);
+   assert.deepEqual(args.payload,row.payload);
+   return receipt(row);
+  }
+ });
+ const result=await relay.pollOnce();
+ assert.equal(result.acknowledged,2);
+ assert.equal(result.rejected,1);
+ assert.deepEqual(writes,rows.slice(0,2).map(x=>x.queueId));
 });

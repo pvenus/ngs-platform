@@ -208,12 +208,15 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
  await refresh.click();
  assert.equal(walk(basic.pane,x=>x.id==='prop-search')[0],listSearch);
   assert.deepEqual(walk(basic.detail,x=>x.attributes.role==='tab').map(x=>[x.textContent,x.attributes['aria-selected']]),
-   [['기본 정보','true'],['애니메이션','false']]);
-  const stills=walk(basic.detail,x=>x.tag==='img');
+   [['원본','true'],['변형 이미지','false'],['축소 이미지','false'],['애니메이션','false']]);
+  const portrait=walk(basic.detail,x=>x.tag==='img');
+  assert.deepEqual(portrait.map(x=>x.src),[body.json.prop.media.detail.url]);
+  const placement=await mount({propTab:'placement'});
+  const stills=walk(placement.detail,x=>x.tag==='img');
   assert.equal(stills.length,2);
-  const ratios=walk(basic.detail,x=>x.className==='prop-preview-pair')[0].styles;
+  const ratios=walk(placement.detail,x=>x.className==='prop-preview-pair')[0].styles;
   assert.deepEqual(ratios,{'--prop-detail-columns':stills[0].width+'fr','--prop-pixel-columns':stills[1].width+'fr'});
-  assert.deepEqual(walk(basic.detail,x=>x.className==='prop-preview-dimensions').map(x=>x.textContent),
+  assert.deepEqual(walk(placement.detail,x=>x.className==='prop-preview-dimensions').map(x=>x.textContent),
    stills.map(x=>x.width+' × '+x.height+' px'));
   assert.equal(walk(basic.detail,x=>x.attributes['aria-label']==='프랍 애니메이션 목록').length,0);
   assert.equal(walk(basic.detail,x=>x.textContent==='재생성 요청').length,0);
@@ -237,7 +240,7 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   basic.controller.abort(); // Removed inputs cannot survive a workspace change.
   assert.equal(walk(basic.pane,x=>x.id==='prop-search').length,0);
   memory.clear();
-  const vision=await mount({request:async path=>path.includes('propId=')?
+  const vision=await mount({propTab:'placement',request:async path=>path.includes('propId=')?
    {prop:{...body.json.prop,media:newMedia}}:{props:[pointer]}});
   const visionImages=walk(vision.detail,n=>n.tag==='img');
   const switcher=walk(vision.detail,n=>n.textContent==='서진 능력 사용')[0];
@@ -251,58 +254,119 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   walk(document.body,n=>n.tag==='dialog')[0].close();
   switcher.onclick();
   assert.deepEqual(visionImages.map(n=>n.src),[newMedia.detail.url,newMedia.pixel.url]);
+  const layerPin={bundleId:'background.layers.'+'b'.repeat(64),revision:3,officialRequestId:'request.official.'+'c'.repeat(64),sha256:'d'.repeat(64)};
   const submissions=[];
-  const modalFixture=await mount({
-   request:async path=>path.includes('background-workspace')?{backgrounds:[{title:'달빛굿',sha256:'d'.repeat(64)}]}:path.includes('view=design')?{designContextSha256:pin}:path.includes('propId=')?{prop:body.json.prop}:{props:[pointer]},
-   submit:async request=>{submissions.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});},
-  });
-  walk(modalFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
+  const variantPin={propId,revision:pointer.revision,sha256:pointer.sha256};
+  const variant={...pointer,propId:'cracked-bell',title:'깨진 등롱',sourceProp:variantPin};
+  const linkedGrandchild={...pointer,propId:'nested-bell',title:'Nested prop image',
+   sourceProp:{...variantPin,propId:'deleted-direct-reference'},familyProp:variantPin};
+  const unrelated={...pointer,propId:'other-variant',title:'다른 원본의 결과',sourceProp:{...variantPin,propId:'other-base'}};
+  const rosterRequests=[];
+  const request=async path=>(rosterRequests.push(path),path.includes('/api/background-layers?')?{sets:[{id:layerPin.bundleId,title:'달빛굿 세트',revision:3,officialRequestId:layerPin.officialRequestId,assets:[{id:'original',role:'original',sha256:layerPin.sha256,bytes:240}]}]}:path.includes('view=design')?{designContextSha256:pin}:path.includes('propId=cracked-bell')?
+   {prop:{...body.json.prop,propId:variant.propId,sourceProp:variantPin,media:{detail:{...body.json.prop.media.detail,url:'/api/prop-workspace?asset=cracked'}}}}:
+   path.includes('propId=')?{prop:body.json.prop}:{props:[pointer,variant,unrelated]});
+  const submit=async request=>{submissions.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});};
+  const modalFixture=await mount({request,submit});
+  assert.equal(walk(modalFixture.detail,x=>x.classList.contains('prop-detail-heading')).length,0);
+  assert.equal(walk(modalFixture.detail,x=>['프랍 포트레이트','큰 원본','변형 이미지 목록'].includes(x.textContent)).length,0);
+  assert.match(walk(modalFixture.detail,x=>x.id==='prop-tab-variants')[0].href,/propTab=variants/);
+  const enlargeOriginal=walk(modalFixture.detail,x=>x.attributes['aria-label']==='원본 이미지 확대')[0];
+  enlargeOriginal.onclick();
+  const originalDialog=walk(document.body,x=>x.tag==='dialog')[0];
+  assert.equal(walk(originalDialog,x=>x.tag==='h3')[0].textContent,body.json.prop.title);
+  originalDialog.close();
+  assert.equal(walk(modalFixture.detail,x=>x.attributes['aria-label']==='변형 이미지 생성').length,0);
+  const variants=await mount({propTab:'variants',request,submit});
+  const list=walk(variants.detail,x=>x.attributes['aria-label']==='프랍 변형 이미지 목록')[0];
+  assert.ok(list);assert.equal(list.children.length,1);
+  const variantPreview=walk(variants.detail,x=>x.classList.contains('cinematic-animation-preview'))[0];
+  assert.equal(walk(variantPreview,x=>x.tag==='h4').length,0);
+  assert.equal(walk(variants.detail,x=>x.tag==='a'&&String(x.textContent??'').startsWith('기준 원본:')).length,0);
+  assert.equal(walk(list,x=>x.textContent==='깨진 등롱').length,1);
+  assert.equal(walk(list,x=>x.textContent==='다른 원본의 결과').length,0);
+  assert.equal(walk(variants.detail,x=>x.tag==='img')[0].src,'/api/prop-workspace?asset=cracked');
+  assert.equal(walk(variantPreview,x=>x.tag==='a').length,0);
+  assert.equal(walk(variantPreview,x=>x.attributes['aria-label']==='원본 이미지 확대').length,1);
+  const variantRowLink=walk(list,x=>x.tag==='a')[0];
+  const variantQuery=new URL(variantRowLink.href,'https://fixture').searchParams;
+  assert.equal(variantQuery.get('item'),propId);
+  assert.equal(variantQuery.get('propVariant'),variant.propId);
+  assert.equal(variantQuery.get('propTab'),'variants');
+  const canonicalHistory=[];
+  const windowHistory=Object.getOwnPropertyDescriptor(globalThis,'history');
+  Object.defineProperty(globalThis,'history',{configurable:true,value:{replaceState:(_s,_t,href)=>canonicalHistory.push(href)}});
+  try{
+   const legacy=await mount({item:variant.propId,request,submit});
+   assert.equal(walk(legacy.detail,x=>x.id==='prop-tab-variants')[0].attributes['aria-selected'],'true');
+   assert.equal(walk(legacy.detail,x=>x.tag==='img')[0].src,'/api/prop-workspace?asset=cracked');
+   assert.equal(new URL(canonicalHistory.at(-1),'https://fixture').searchParams.get('item'),propId);
+   const rootSearch=walk(legacy.pane,x=>x.id==='prop-search')[0];
+   rootSearch.value=variant.title;rootSearch.events.input();
+   assert.equal(walk(legacy.items,x=>x.tag==='a').length,0);
+   rootSearch.value='';rootSearch.events.input();
+   legacy.controller.abort();
+  }finally{if(windowHistory)Object.defineProperty(globalThis,'history',windowHistory);else delete globalThis.history;}
+
+  const variantAdd=walk(variants.detail,x=>x.attributes['aria-label']==='변형 이미지 생성')[0];
+  variantAdd.click();
   let modal=document.body.children[0];
-  const [refSelect]=walk(modal,x=>x.tag==='select');
-  assert.deepEqual(refSelect.children.map(x=>x.value),['',propId]);
+  assert.equal(walk(modal,x=>x.tag==='select').length,1);
+  const [refPicker]=walk(modal,x=>x.tag==='select');
+  assert.equal(refPicker.value,variant.propId);
+  assert.deepEqual(refPicker.children.map(x=>x.value),[propId,variant.propId]);
+  assert.equal(rosterRequests.filter(x=>x.includes('/api/background-layers?')).length,0);
   walk(modal,x=>x.tag==='input')[0].value='new-bell-prop';
   walk(modal,x=>x.tag==='textarea')[0].value='몸체는 그대로, 방울 하나만 추가';
-  refSelect.value=propId;
   await modal.children[0].events.submit({preventDefault(){}});
-  assert.deepEqual(submissions[0].payload.reference,{propId,revision:pointer.revision,sha256:pointer.sha256});
+  assert.deepEqual(submissions[0].payload.reference,{propId:variant.propId,revision:variant.revision,sha256:variant.sha256});
   assert.equal(submissions[0].payload.propId,'new-bell-prop');
-  assert.equal(submissions[0].payload.presentationProfile,'spirit-v2');
+  assert.equal(submissions[0].payload.presentationProfile,'original');
+  assert.equal(Object.hasOwn(submissions[0].payload,'scalePercents'),false);
   walk(modalFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
   modal=document.body.children[0];
+  assert.equal(walk(modal,x=>x.tag==='select').length,1);
   walk(modal,x=>x.tag==='input')[0].value='unreferenced-prop';
   walk(modal,x=>x.tag==='textarea')[0].value='새 등롱';
   await modal.children[0].events.submit({preventDefault(){}});
   assert.equal(Object.hasOwn(submissions[1].payload,'reference'),false);
-  walk(modalFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
+  walk(modalFixture.tools,x=>x.attributes['aria-label']==='\ud504\ub78d \uc0dd\uc131')[0].click();
   modal=document.body.children[0];
   await new Promise(resolve=>setImmediate(resolve));
-  const [propPicker,backgroundPicker]=walk(modal,x=>x.tag==='select');
-  propPicker.value=propId;
-  backgroundPicker.value='background:'+'d'.repeat(64);
+  const [backgroundPicker]=walk(modal,x=>x.tag==='select');
+  backgroundPicker.value=layerPin.bundleId;
   assert.ok(backgroundPicker.children.some(x=>x.value===backgroundPicker.value));
   walk(modal,x=>x.tag==='input')[0].value='matched-lid';
   walk(modal,x=>x.tag==='textarea')[0].value='장소의 톤을 따르는 맞춤 뚜껑';
   await modal.children[0].events.submit({preventDefault(){}});
-  assert.deepEqual(submissions[2].payload.reference,{backgroundSha256:'d'.repeat(64),prop:{propId,revision:pointer.revision,sha256:pointer.sha256}});
+  assert.deepEqual(submissions[2].payload.reference,{backgroundLayer:layerPin});
+
+  const family=await mount({propTab:'variants',request:async path=>path.includes('propId=nested-bell')?
+    {prop:{...body.json.prop,...linkedGrandchild,media:{detail:body.json.prop.media.detail}}}:
+    path.includes('propId=')?{prop:body.json.prop}:{props:[pointer,linkedGrandchild,unrelated]}});
+  assert.equal(walk(family.detail,x=>x.textContent==='Nested prop image').length,1);
+  walk(family.detail,x=>x.attributes['aria-label']===variantAdd.attributes['aria-label'])[0].click();
+  const nestedDialog=document.body.children[0], [nestedPicker]=walk(nestedDialog,x=>x.tag==='select');
+  assert.deepEqual(nestedPicker.children.map(x=>x.value),[propId,linkedGrandchild.propId]);
+  assert.equal(nestedPicker.value,linkedGrandchild.propId);
+  family.controller.abort();
 
   assert.equal(walk(modalFixture.detail,x=>x.textContent==='재생성 요청').length,0);
   const scaleRequests=[];let publishedScales=[20];
-  const scaleFixture=await mount({request:async path=>path.includes('view=design')?{designContextSha256:pin}:
+  const scaleFixture=await mount({propTab:'placement',request:async path=>path.includes('view=design')?{designContextSha256:pin}:
    path.includes('propId=')?{prop:{...body.json.prop,scaleVariants:publishedScales.map(scalePercent=>({scalePercent,pixel:newMedia.pixel,spirit:newMedia.spirit}))}}:{props:[pointer]},
    actions:['generate','scale'],
    submit:async request=>{scaleRequests.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});}});
   walk(scaleFixture.tools,x=>x.attributes['aria-label']==='프랍 생성')[0].click();
   modal=document.body.children[0];
   let scales=walk(modal,el=>el.type==='checkbox');
-  assert.deepEqual(scales.map(x=>Number(x.value)),[100,90,80,70,60,50,40,30,20,10,5]);
-  assert.deepEqual(scales.filter(x=>x.checked).map(x=>Number(x.value)),[20]);
-  scales.find(x=>x.value==='100').checked=true;
-  scales.find(x=>x.value==='5').checked=true;
+  assert.equal(scales.length,0);
   walk(modal,x=>x.tag==='input'&&x.type!=='checkbox')[0].value='scaled-fixture';
   walk(modal,x=>x.tag==='textarea')[0].value='크기 테스트';
   await modal.children[0].events.submit({preventDefault(){}});
-  assert.equal(scaleRequests[0].requestType,'prop.generate');assert.deepEqual(scaleRequests[0].payload.scalePercents,[100,20,5]);
-  const repair=walk(scaleFixture.detail,x=>x.textContent==='배율 추가 생성 요청')[0];
+  assert.equal(scaleRequests[0].requestType,'prop.generate');assert.equal(Object.hasOwn(scaleRequests[0].payload,'scalePercents'),false);
+  const scaleList=walk(scaleFixture.detail,x=>x.attributes['aria-label']==='프랍 축소 이미지 목록')[0];
+  assert.ok(scaleList);assert.ok(walk(scaleList,x=>x.textContent==='20%').length);
+  const repair=walk(scaleFixture.detail,x=>x.attributes['aria-label']==='배율 추가 생성 요청')[0];
   assert.ok(!repair.disabled);repair.click();
   modal=document.body.children[0];scales=walk(modal,el=>el.type==='checkbox');
   const sections=walk(modal,x=>x.tag==='fieldset');
@@ -319,10 +383,14 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   assert.deepEqual(scaleRequests[1].payload,propPayload('scale',{propId,source,scalePercents:[90,20,5]}));
   // Even with every scale already published, the replacement panel is usable.
   publishedScales=[100,90,80,70,60,50,40,30,20,10,5];
-  const allFixture=await mount({request:async path=>path.includes('propId=')?{prop:{...body.json.prop,
+  const allFixture=await mount({propTab:'placement',request:async path=>path.includes('propId=')?{prop:{...body.json.prop,
    scaleVariants:publishedScales.map(scalePercent=>({scalePercent,pixel:newMedia.pixel,spirit:newMedia.spirit}))}}:{props:[pointer]},
    actions:['scale']});
-  const allRepair=walk(allFixture.detail,x=>x.textContent==='배율 추가 생성 요청')[0];
+  const allRepair=walk(allFixture.detail,x=>x.attributes['aria-label']==='배율 추가 생성 요청')[0];
+  const allScales=walk(allFixture.detail,x=>x.attributes['aria-label']==='프랍 축소 이미지 목록')[0];
+  const large=walk(allScales,x=>x.tag==='a'&&walk(x,y=>y.textContent==='100%').length)[0];
+  large.events.click({button:0,preventDefault(){}});
+  assert.ok(walk(allFixture.detail,x=>x.textContent==='100% 축소 이미지').length);
   assert.ok(!allRepair.disabled);allRepair.click();
   const allGroups=walk(document.body.children[0],x=>x.tag==='fieldset');
   assert.equal(walk(allGroups[0],x=>x.type==='checkbox').length,0);
@@ -542,7 +610,11 @@ test('indexed prop roster verifies exact pointer bytes without reading orphan fo
  const pinned=await read({projectId:'binari',propId,revision:'1',sha256:source.sha256});
  assert.deepEqual(pinned.json.prop.source,source);
  files.set(pointerKey,Buffer.concat([raw,Buffer.from(' ')]));
- await assert.rejects(read('projectId=binari'),{status:503});
+ assert.deepEqual((await read('projectId=binari')).json,{props:[],pendingPropIds:[propId]});
+ files.delete(pointerKey);
+ assert.deepEqual((await read('projectId=binari')).json,{props:[],pendingPropIds:[propId]});
+ files.set(pointerKey,raw);
+ assert.equal((await read('projectId=binari')).json.props.length,1);
  files.set(key,Buffer.from(JSON.stringify({schemaVersion:'ngs.prop-folder-catalog.v1',itemIds:['../orphan'],entries:{'../orphan':{sha256:digest(raw)}}})));
  await assert.rejects(read('projectId=binari'),{status:503});
 });
@@ -569,6 +641,16 @@ test('prop design preflight pins the canonical Filex layout and never masks a br
  const expected={designContextSha256:digest(json([['master-design',master,digest(json(masterParts))],['prop-design',prop,digest(markdown)]]))};
  assert.deepEqual(await read(openProject(canonical)),expected);
  assert.deepEqual(await read(openProject(legacy)),expected);
+
+ const split=new Map(canonical);
+ const {_markdownSections,...roster}=JSON.parse(index);
+ split.set(canonicalPath,json({...roster,_sectionStorage:'item-metadata',_sectionOrderAuthoritative:true}));
+ const sidecar=id=>json({..._markdownSections[id],id,revision:123,savedAt:'fixture',lastRequestId:null});
+ for(const id of [prop,master])split.set('concept/'+id+'/metadata.json',sidecar(id));
+ assert.deepEqual(await read(openProject(split)),expected);
+ split.delete('concept/'+prop+'/metadata.json');
+ await assert.rejects(read(openProject(split)),{status:503,message:'PROP_DESIGN_REPLICA_UNAVAILABLE'});
+
 
  const both=new Map([...legacy,...canonical]);
  const canonicalHeads=[];

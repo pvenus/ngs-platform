@@ -21,7 +21,8 @@ const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','
 const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/backgrounds':folder;
 const versionedScope=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const layerScope=/^cinematics\/background-layer-sets(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?$/u;
-const itemScope=/^(?:(?:concept|npcs|motion-presets|props)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|backgrounds|maps|stories|meta|scene-index|sources|results|sequences|@root))$/u;
+const storyScope=/^stories\/(?:directions|request\.official\.[a-f0-9]{64}(?:\/(?:overview|(?:chapters|dialogues|directions)(?:\/request\.official\.[a-f0-9]{64})?))?)$/u;
+const itemScope=/^(?:(?:concept|npcs|motion-presets|props)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|backgrounds|maps|stories|character-designs|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
 const oldMotionMetadata=/^motion-presets\/presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/u;
 const oldMotionAsset=/^motion-presets\/assets\/([a-f0-9]{64})\.mp4$/u;
@@ -70,12 +71,12 @@ const scopedLayout=search=>{
  }
  const folder=search.get('folder');
  need(layout==='folder'&&search.size===2+extra&&folder!==null&&
-  (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)||versionedScope.test(folder)||layerScope.test(folder)));
+  (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)||versionedScope.test(folder)||layerScope.test(folder)||storyScope.test(folder)));
  return {folder,canonical};
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const canList=(resources,folder)=>['info','projectMeta'].includes(folder)&&resources.includes('project')||
+const canList=(resources,folder)=>(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
@@ -83,6 +84,10 @@ const headerFolder=async replica=>await replica.head('projectMeta/project.json')
 
 export function viewerResource(path){
  if(typeof path!=='string'||!path.isWellFormed()||encoder.encode(path).length>980)return null;
+ if(/^prop-documents\/request\.official\.[a-f0-9]{64}\/overview\/(?:metadata\.json|overview\.md)$/u.test(path))return 'cinematics';
+ if(/^character-plans\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|overview\.md)|plans\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|plan\.md))$/u.test(path))return 'cinematics';
+ if(/^stories\/(?:request\.official\.[a-f0-9]{64}\/(?:metadata\.json|story\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
+ if(/^stories\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|story\.md)|chapters\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|chapter\.md)|dialogues\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|dialogue\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  const parts=path.split('/');
  if(parts.length<2||parts.length>64||parts.some(part=>!part||part.startsWith('.')||encoder.encode(part).length>255||
@@ -169,9 +174,9 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     const layers=generic===3&&resources.includes('cinematics')&&list.includes('cinematics/background-layer-sets/meta');
     const maps=generic===3&&list.includes('cinematics/maps/meta');
     const assemblies=generic===3&&list.includes('cinematics/assemblies/meta');
-    const folders=list.filter(name=>canList(resources,name)&&(generic===3||!audioScope.includes(name))&&(!['cinematics/actors','cinematics/stories'].includes(name)||layout.actorScopes===true)&&
+    const folders=list.filter(name=>canList(resources,name)&&(generic===3||!audioScope.includes(name))&&(!['cinematics/actors','cinematics/character-designs'].includes(name)||layout.actorScopes===true)&&
      (!name.startsWith('motion-presets/')||motion&&list.includes('motion-presets/meta'))&&
-     (!name.startsWith('cinematics/')||cinematic||layers&&layerScope.test(name)||generic===3&&['cinematics/actors','cinematics/stories'].includes(name)||(assemblies&&name.startsWith('cinematics/assemblies/')))&&(!name.startsWith('ui/')||ui)&&
+     (!name.startsWith('cinematics/')||cinematic||layers&&layerScope.test(name)||generic===3&&['cinematics/actors','cinematics/character-designs'].includes(name)||(assemblies&&name.startsWith('cinematics/assemblies/')))&&(!name.startsWith('ui/')||ui)&&
      (!name.startsWith('cinematics/backgrounds/')||bg)&&(!layerScope.test(name)||layers)&&(!name.startsWith('props/')||props)&&
      (!name.startsWith('cinematics/maps/')||maps)&&(!name.startsWith('cinematics/assemblies/')||assemblies));
     if(cinematic&&!folders.includes(cinematicDirectScope))folders.push(cinematicDirectScope);

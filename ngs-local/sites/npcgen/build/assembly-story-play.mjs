@@ -10,7 +10,7 @@ import {validAssemblyBgm} from './assembly-contract.mjs';
 const hash=/^[a-f0-9]{64}$/u;
 const q=(path,projectId,extra={})=>path+'?'+new URLSearchParams({projectId,...extra});
 export function storyPlayBeats(story,actorRows=[]){
- if(!validStoryRecord(story))return [];
+ if(!validStoryRecord(story)||!story.script)return [];
  const actors=new Map(actorRows.filter(validActorRecord).map(a=>[a.actorId,a]));
  const roles=new Map(story.script.roles.map(r=>[r.id,r.label]));
  const roleActors=new Map(story.bindings.actors.map(r=>[r.roleId,actors.get(r.actorId)]));
@@ -144,7 +144,7 @@ export async function mountAssemblyStoryPlay({parent,request,assetUrl=url=>url,p
   start.disabled=picker.disabled=true;stop.hidden=Boolean(fixedStory);status.textContent='대본과 Actor 연결을 불러오는 중이에요.';
   try{
    const [{story},{actors}]=await Promise.all([fixedStory?{story:fixedStory}:read(storyPath,{item:chosen}),read(actorPath)]);
-   life.throwIfAborted();if(!validStoryRecord(story)||story.storyId!==chosen)throw Error('STORY_MISSING');
+   life.throwIfAborted();if(!validStoryRecord(story)||!story.script||story.storyId!==chosen)throw Error('STORY_MISSING');
    const actorRows=Array.isArray(actors)?actors:[];
    let beats=storyPlayBeats(story,actorRows);
    const companionId=story.bindings.actors.find(binding=>binding.roleId==='gyeol')?.actorId;
@@ -281,7 +281,7 @@ export async function mountAssemblyStoryPlay({parent,request,assetUrl=url=>url,p
  },{signal});
  try{
   const {stories}=fixedStory?{stories:[fixedStory]}:await read(storyPath);signal.throwIfAborted();
-  rows=(Array.isArray(stories)?stories:[]).filter(validStoryRecord).filter(s=>Object.values(s.bindings).some(v=>v.length));
+  rows=(Array.isArray(stories)?stories:[]).filter(validStoryRecord).filter(s=>s.script&&Object.values(s.bindings).some(v=>v.length));
   for(const r of rows){const o=el('option',r.title);o.value=r.storyId;picker.append(o);}
   picker.disabled=start.disabled=!rows.length;
   if(fixedStory&&rows.length){start.click();return;}
@@ -336,7 +336,7 @@ export async function prepareAssemblyStoryRun({flow,request,assetUrl,projectId,s
  if(!flow)return null;
  const story=(await request(q(storyPath,projectId,{item:flow.storyId}),{signal})).story;
  signal.throwIfAborted();
- if(!validStoryRecord(story)||story.storyId!==flow.storyId||story.revision!==flow.storyRevision||
+ if(!validStoryRecord(story)||!story.script||story.storyId!==flow.storyId||story.revision!==flow.storyRevision||
     story.officialRequestId!==flow.storyOfficialId)throw Error('ASSEMBLY_STORY_PIN_STALE');
  const beats=storyPlayBeats(story),index=new Map(beats.map((b,i)=>[b.id,i]));
  const ambientBeat=b=>b?.kind==='dialogue'&&assemblyDialogueLayout(story.script.roles,b.roleId)==='gyeol';
@@ -639,7 +639,7 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
   const [{stories:list},{map},graphModule]=await Promise.all([req(storyPath),req('/api/map-workspace',{item:assembly.map.mapId}),import('./assembly-scene-graph.mjs')]);
   mapGraph=map.graph;graphMount=graphModule.mountAssemblySceneGraph;
   signal.throwIfAborted();
-  stories=list.filter(validStoryRecord).filter(s=>Object.values(s.bindings).some(v=>v.length));
+  stories=list.filter(validStoryRecord).filter(s=>s.script&&Object.values(s.bindings).some(v=>v.length));
   regions=map.graph.regions.map(r=>[r.id,r.name+' · '+r.id]);
   values(storyPicker,[['','연결 안 함'],...stories.map(s=>[s.storyId,s.title+' · r'+s.revision])],assembly.storyFlow?.storyId);
   storyPicker.disabled=!submit;

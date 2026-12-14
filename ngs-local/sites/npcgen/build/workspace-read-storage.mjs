@@ -30,3 +30,21 @@ export async function workspaceItemIds(project,relative,wantDir){
  }).sort();
 }
 export const workspaceItemId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)&&validWorkspacePath(value);
+
+// The catalog owns discovery, placement, and order; item sidecars own content identity.
+export function conceptUsesItemMetadata(index){
+ if(!index||!Object.hasOwn(index,'_sectionStorage'))return false;
+ if(index._sectionStorage!=='item-metadata'||Object.hasOwn(index,'_markdownSections')||
+    index._sectionOrderAuthoritative!==true)throw replicaUnavailable();
+ return true;
+}
+export function conceptItemMetadata(row,id){
+ if(!workspaceItemId(id)||!row||typeof row!=='object'||Array.isArray(row)||
+    Object.keys(row).sort().join(',')!=='id,lastRequestId,mode,revision,savedAt,sha256,title'||
+    row.id!==id||typeof row.title!=='string'||!row.title.isWellFormed()||!row.title.trim()||
+    !['structured','authored'].includes(row.mode)||!Number.isSafeInteger(row.revision)||row.revision<1||
+    typeof row.sha256!=='string'||!/^[a-f0-9]{64}$/u.test(row.sha256)||typeof row.savedAt!=='string'||
+    row.lastRequestId!==null&&(typeof row.lastRequestId!=='string'||!/^workflow[.]task[.][a-f0-9]{64}$/u.test(row.lastRequestId)))
+  throw replicaUnavailable();
+ return row;
+}

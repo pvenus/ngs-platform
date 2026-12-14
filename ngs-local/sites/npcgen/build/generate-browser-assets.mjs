@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 
 const {SourceTextModule}=vm;
 const root=new URL('./',import.meta.url);
-const entry='local-project-page.html';
+const entry='local-project-page.html',flowEntry='content-flow-page.html';
 const dynamic=/\bimport\s*\(\s*/gu;
 const literal=/^(['"])(\.\/[A-Za-z0-9._-]+)\1\s*\)/u;
 const browserFile=/^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:m?js|css|html)$/u;
@@ -15,7 +15,7 @@ const htmlRefs=/<script\b[^>]*\bsrc=['"]([^'"]+)['"]|<link\b[^>]*\brel=['"]style
 
 export function discoverBrowserAssets(directory=root){
  if(typeof SourceTextModule!=='function')throw Error('NGS_BROWSER_BUILD_VM_MODULES_REQUIRED');
- const queue=[entry],seen=new Set(),rows=[];
+ const queue=[entry,flowEntry],seen=new Set(),rows=[];
  function enqueue(ref,from){
   if(!/^(?:\.\/|\/)/u.test(ref)||!browserFile.test(ref.replace(/^(?:\.\/|\/)/u,'')))
    throw Error('NGS_BROWSER_UNSAFE_DEPENDENCY '+from+' → '+ref);
@@ -49,7 +49,7 @@ export function discoverBrowserAssets(directory=root){
    for(const match of text.matchAll(/@import\s+(?:url\(\s*)?['"]([^'"]+)['"]/gu))enqueue(match[1],file);
   }
  }
- if(!seen.has('local-project-page.js')||!seen.has('local-project-page.css'))throw Error('NGS_BROWSER_ENTRYPOINTS_MISSING');
+ if(!seen.has('local-project-page.js')||!seen.has('local-project-page.css')||!seen.has('content-flow-page.mjs'))throw Error('NGS_BROWSER_ENTRYPOINTS_MISSING');
  return rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
 }
 

@@ -182,3 +182,23 @@ test('map background preload fetches only retained PNG slots, rewrites both trac
  assert.deepEqual(reopen.regions[0].loops,config.regions[0].loops);
  controller.abort();
 });
+
+test('preload fetches the inspected PIN original in addition to the visible scale, without changing catalog URLs',async()=>{
+ const {mapDecorPinKey}=await import('../build/map-contract.mjs');
+ const {decorationPortraitCandidates}=await import('../build/assembly-sprite-layout.mjs');
+ const controller=new AbortController(),received=[];
+ const prop={propId:'broken-jar',revision:2,sha256:sha},key=mapDecorPinKey(prop);
+ const url=name=>'/api/prop-workspace?asset='+name+'&projectId=binari&propId=broken-jar&revision=2&sha256='+sha;
+ const original={detail:{url:url('detail')},variants:new Map([[20,{pixel:{url:url('scale')}}]])};
+ const config={graph:{decorations:[{id:'jar',regionId:'yard',anchor:{x:400,y:500},inspectPortrait:true,visibility:'pixel',imageScalePercent:20,prop}]},
+  decorArt:new Map([[key,original]])};
+ const loader=createAssemblyPlayPreload({signal:controller.signal,parallel:1,request:async()=>({}),fetchMedia:async path=>{received.push(path);return body();},
+  makeUrl:()=> 'blob:'+received.at(-1),revokeUrl:()=>{}});
+ await loader.readPlaybackMedia({active:{},projectId,config});
+ assert.deepEqual(new Set(received),new Set([url('detail'),url('scale')]));
+ assert.equal(original.detail.url,url('detail'));
+ let image;
+ decorationPortraitCandidates(config.graph.decorations,config.decorArt,'yard',false,(_title,art)=>{image=art.url;})[0].activate();
+ assert.equal(image,'blob:'+url('detail'));
+ controller.abort();
+});

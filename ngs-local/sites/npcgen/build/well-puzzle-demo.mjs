@@ -3,7 +3,7 @@ import {createAssemblyOfferingBowl} from './assembly-offering-bowl.mjs';
 import {mountMapBackgroundLoop} from './background-playback.mjs';
 import {mountAssemblySpiritLens} from './assembly-spirit-lens.mjs';
 import {createAssemblySpiritTrail} from './assembly-spirit-trail.mjs';
-import {assemblySpriteBox,applyAssemblySpriteBox,decorationBox,paintDecoration,renderMapDecorations,paintPropDepth,puzzleZOrder} from './assembly-sprite-layout.mjs';
+import {createDecorationPortraitDialog,decorationPortraitCandidates,assemblySpriteBox,applyAssemblySpriteBox,decorationBox,paintDecoration,renderMapDecorations,paintPropDepth,puzzleZOrder} from './assembly-sprite-layout.mjs';
 import {mapDecorPinKey} from './map-contract.mjs';
 import {mountAssemblyActor,mountAssemblyPerspective} from './assembly-actor.mjs';
 import {createPuzzleRuntime,advancePressMeter,prepareCsharpWater} from './puzzle-state-runtime.mjs';
@@ -73,7 +73,9 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
  let actor=null,spirit=false,storyPaused=false;
  const root=el('section',null,'well-demo'),instructions=el('p',useActor?(rehearsal.player?'WASD/방향키 걷기 · Shift 달리기 · Space 공격 · Ctrl 영안 · F 상호작용':'WASD로 8방향 이동 · 포털에 걸어 들어가기 · 프랍 가까이에서 F 또는 그릇 드롭'):'제상이나 우물을 클릭해 대상 선택 · F로 상호작용 시작 · 인벤토리 그릇을 우물이나 제상에 드래그','meta');
  const decorLayer=el('div',null,'map-decoration-layer');
- const scene=el('div',null,'well-demo-scene');scene.tabIndex=0;scene.setAttribute('aria-label','앞마당과 뒤뜰이 있는 테스트 배경');
+ const scene=el('div',null,'well-demo-scene');
+ const portrait=createDecorationPortraitDialog(host,{signal,focusTarget:scene,onChange:open=>actor?.setEnabled(!open&&!storyPaused&&!pressing)});
+ scene.tabIndex=0;scene.setAttribute('aria-label','앞마당과 뒤뜰이 있는 테스트 배경');
  const altar=el('div',null,'well-demo-station well-demo-altar'),well=el('div',null,'well-demo-station well-demo-well');
  const socket=button('', 'well-demo-target well-demo-socket'),water=button('', 'well-demo-target well-demo-water');
  const artImages=[];
@@ -314,6 +316,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
       }
     }]:[]),
     ...spirits.candidates(currentRegion,spirit),
+    ...decorationPortraitCandidates(rehearsal.graph.decorations,rehearsal.decorArt,currentRegion,spirit,(title,art)=>portrait.show(title,art)),
    ],point=>actorTargetDistance(actor,point));
   }
   if(selected===ids.socket&&canPickup)return {id:'pickup',label:'그릇 줍기'};
@@ -357,7 +360,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   return result;
  }
  function interact(){
-  if(pressing||storyPaused)return;
+  if(pressing||storyPaused||portrait.open)return;
   const action=selectedAction();
   if(action?.id==='repick'&&postOffer.pickup()){
    actor?.playInteraction?.();reportBowl('altar-filled','carried-filled');currentSave();
@@ -368,7 +371,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
    if(command({type:'drop',target:action.id==='fill'?ids.well:ids.socket,item:ids.bowl}).ok){held=false;actor?.playInteraction?.();}
   }else if(action?.activate){if(action.activate())tell('영물이 모습을 드러냈어요.');}
   else tell(useActor?'상호작용할 수 있는 프랍 가까이에서 F를 누르세요.':'제상 위의 그릇이나 닫힌 우물을 선택한 뒤 F를 누르세요.');
-  render();if(!storyPaused&&(pressing||useActor))scene.focus();
+  render();if(!storyPaused&&!portrait.open&&(pressing||useActor))scene.focus();
  }
  function force(){
   if(!pressing)return;
@@ -405,7 +408,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
   tell('제상 위의 빈 물그릇을 챙기세요.');if(actor){actor.setEnabled(true);actor.reset();}else if(rehearsal)showRegion(rehearsal.initialRegion);else render();scene.focus();
  },{signal});
  root.addEventListener('keydown',e=>{
-  if(storyPaused)return;
+  if(storyPaused||portrait.open)return;
   if(pressing){
    if(e.code==='Space'){e.preventDefault();if(!e.repeat)force();}
    else if(e.code==='Escape'){e.preventDefault();cancelMeter();}
@@ -439,7 +442,7 @@ export function mountWellPuzzleDemo(host,{signal,rehearsal}={}){
     if(cue.id===epilogue?.afterTriggerId)epilogueEnabled=true;
     syncGround();currentSave();render();
    },setPaused:value=>{
-   storyPaused=value;scene.inert=controls.inert=meterView.inert=value;actor.setEnabled(!value&&!pressing);
+   storyPaused=value;scene.inert=controls.inert=meterView.inert=value;actor.setEnabled(!value&&!pressing&&!portrait.open);
   }});
   if(!rehearsal.resumePlayer||!actor.warpTo(rehearsal.resumePlayer)){
    showRegion(actor.snapshot().regionId);camera?.paint(actor.snapshot());spiritLens?.paint();rehearsal.onPlayerMove?.(actor.snapshot());
@@ -521,6 +524,7 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
  const point=rehearsal?.point??{regionId:'test',x:50,y:56};
  const layers=spiritManifestationLayer(scene,rehearsal?.manifestations??[{...rehearsal,point}],rehearsal?.regions??[]);
  let sight=false,actor,storyPaused=false,regionId=rehearsal?.graph.startRegionId??'test';
+ const portrait=createDecorationPortraitDialog(host,{signal,focusTarget:scene,onChange:open=>actor?.setEnabled(!open&&!storyPaused)});
  const display=()=>{
   switchSight.textContent='서진 능력 · '+(sight?'ON':'OFF');switchSight.setAttribute('aria-pressed',String(sight));
   scene.dataset.region=regionId;
@@ -540,12 +544,15 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
   scene.dataset.spirit=sight?'on':'off';layers.paint(regionId,sight);
  };
  const activate=()=>{
-  const target=nearestPuzzleInteraction(layers.candidates(regionId,sight),p=>actor?actorTargetDistance(actor,p):0);
+  if(storyPaused||portrait.open)return;
+  const candidates=[...layers.candidates(regionId,sight),
+   ...decorationPortraitCandidates(rehearsal?.graph.decorations,rehearsal?.decorArt,regionId,sight,(title,art)=>portrait.show(title,art))];
+  const target=nearestPuzzleInteraction(candidates,p=>actor?actorTargetDistance(actor,p):0);
   if(target?.activate())story.textContent='영물이 모습을 드러냈어요.';
  };
  const toggleSight=()=>{if(!storyPaused){sight=!sight;display();actor?.playSight(sight);}};
  switchSight.setAttribute('aria-label','서진 능력');switchSight.addEventListener('click',()=>{toggleSight();if(!storyPaused)scene.focus({preventScroll:true});},{signal});
- engage.addEventListener('click',()=>{activate();scene.focus({preventScroll:true});},{signal});
+ engage.addEventListener('click',()=>{activate();if(!portrait.open)scene.focus({preventScroll:true});},{signal});
  root.addEventListener('keydown',ev=>{
   if(!storyPaused&&!ev.repeat&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&(ev.code==='KeyF'||ev.key?.toLowerCase()==='f')){ev.preventDefault();activate();}
  },{signal});
@@ -554,7 +561,7 @@ export function mountSpiritManifestation(host,{signal,rehearsal}){
   const camera=mountAssemblyPerspective(scene,controls,rehearsal.graph,signal,undefined,{player:!!rehearsal.player,forceViewport:!!rehearsal.bindStoryStage});
   actor=mountAssemblyActor(scene,{graph:rehearsal.graph,root,signal,player:rehearsal.player,arrows:!!rehearsal.player,onToggleSight:rehearsal.player?toggleSight:undefined,onRegion:id=>{regionId=id;display();},onMove:state=>{camera?.paint(state);spiritLens?.paint();rehearsal.onPlayerMove?.(state);}});
   rehearsal.bindStoryStage?.({surface:scene.parentElement,scene,warpTo:destination=>actor.warpTo(destination),setPaused:value=>{
-   storyPaused=value;scene.inert=controls.inert=value;actor.setEnabled(!value);
+   storyPaused=value;scene.inert=controls.inert=value;actor.setEnabled(!value&&!portrait.open);
   }});
   camera?.paint(actor.snapshot());spiritLens?.paint();rehearsal.onPlayerMove?.(actor.snapshot());
  }

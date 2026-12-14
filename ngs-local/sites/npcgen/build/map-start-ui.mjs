@@ -1,6 +1,6 @@
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {backgroundLayerFamily,backgroundLayerMainRows} from './background-layer-workspace-ui.mjs';
-import {mapStartPath,mapStartRoot,mapStartTarget,validMapStartContent} from './map-start-contract.mjs';
+import {mapStartPath,mapStartRoot,mapStartTarget,validMapStartContent,mapPresentationTarget,validMapPresentation} from './map-start-contract.mjs';
 import {projectMapLayerSnapshot,readMapLayer} from './map-layer-source.mjs';
 import {fileUpdateType,fileUpdateSchema} from './file-update-envelope.mjs';
 import {hashBrowserMap,mapCanonical} from './map-contract.mjs';
@@ -35,7 +35,7 @@ export function preview(plan,url,point,onPoint){
  return view;
 }
 
-export async function mountStartMap({detail,roster,request,submit,projectId,signal}){
+export async function mountStartMap({detail,roster,request,submit,projectId,signal,preferredBundleIds=[]}){
  const query=qstr(projectId), url=mapStartPath+'?'+query;
  const snapshotImage=hash=>mapStartPath+'?'+qstr(projectId,{image:hash});
  const layerImage=hash=>'/api/background-layers?'+qstr(projectId,{assetSha256:hash});
@@ -43,12 +43,56 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
  const initial=await request(url,{signal});
  if(signal?.aborted)return;
  let head=initial.startMap, draft=structuredClone(head?.content??{layers:[],start:null});
- let selected=roster?null:(draft.start?.bundleId??draft.layers[0]?.bundleId??null);
+ let presentation=initial.mapPresentation??null, settings=structuredClone(presentation?.content??{mode:'2d',maps:[]});
+ let settingsBusy=false,settingsStatus='',settingsTimer=null,settingsKey=null;
+ async function savePresentation(){
+  if(!submit||settingsBusy||!head||!validMapPresentation(settings))return;
+  const mode=settings.mode;
+  settingsBusy=true;settingsStatus='배치 방식 저장 요청 중';render();
+  try{
+   const latest=await request(url,{signal});
+   if(!latest.startMap)throw Error('저장된 시작 맵이 없어요.');
+   presentation=latest.mapPresentation??null;
+   const content={mode,maps:structuredClone(presentation?.content?.maps??[])};
+   content.maps=content.maps.filter(m=>latest.startMap.content.layers.some(p=>p.bundleId===m.bundleId));
+   const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:mapStartRoot,path:mapPresentationTarget,kind:'metadata'},
+    expected:{revision:presentation?.revision??0,officialRequestId:presentation?.officialRequestId??null},content};
+   const canon=mapCanonical(payload);
+   if(settingsKey?.canon!==canon)settingsKey={canon,id:'map-presentation:'+crypto.randomUUID()};
+   const r=await submit({requestType:fileUpdateType,idempotencyKey:settingsKey.id,payload});const data=await r.json();
+   if(!isQueuedRequest(r,data))throw Error(data?.error??'MAP_PRESENTATION_SAVE_FAILED');
+   const id=await hashBrowserMap(projectId,data.queueId);
+   settingsStatus='저장 요청 접수. 게시 확인 중';render();
+   async function check(){
+    if(signal?.aborted)return;
+    try{
+     const curr=(await request(mapStartPath+'?'+qstr(projectId,{presentation:'1'}),{signal})).mapPresentation;
+     if(curr?.officialRequestId===id){presentation=curr;settings=structuredClone(curr.content);settingsBusy=false;settingsStatus='Unity 배치 방식이 게시됐어요.';render();return;}
+     if((curr?.revision??0)>(presentation?.revision??0)){settingsBusy=false;settingsStatus='다른 저장이 반영됐어요. 새로고침 후 다시 저장해 주세요.';render();return;}
+    }catch{/* publication may still be pending */}
+    if(!signal?.aborted)settingsTimer=setTimeout(check,2000);
+   }
+   settingsTimer=setTimeout(check,500);
+  }catch(e){settingsBusy=false;settingsStatus='배치 방식 저장 실패: '+e.message;render();}
+ }
+ function presentationEditor(){
+  const box=el('fieldset',undefined,'background-placement-coordinates');
+  box.append(el('legend','프로젝트 공통 Unity 배치 방식'));
+  const modes=el('select');modes.setAttribute('aria-label','Unity 배치 방식');
+  for(const [value,label] of [['2d','2D 배치'],['3d','3D 공간 배치']]){const o=el('option',label);o.value=value;modes.append(o);}
+  const enabled=Boolean(submit&&!settingsBusy&&head);
+  modes.value=settings.mode;modes.disabled=!enabled;modes.onchange=()=>{settings.mode=modes.value;render();};box.append(modes);
+  const save=btn('배치 방식 저장',savePresentation);
+  save.disabled=!enabled||!validMapPresentation(settings)||Boolean(presentation&&settings.mode===presentation.content.mode);
+  box.append(save);if(settingsStatus)box.append(el('p',settingsStatus,'meta'));return box;
+ }
+
+ let selected=roster?null:(preferredBundleIds.find(id=>draft.layers.some(pin=>pin.bundleId===id))??draft.start?.bundleId??draft.layers[0]?.bundleId??null);
  let pending=null, sending=false, conflict=false, modal=null, status='', key=null;
  const picked=new Map();
  let interval=null;
  const close=()=>modal?.close();
- signal?.addEventListener('abort',()=>{clearTimeout(interval);close();},{once:true});
+ signal?.addEventListener('abort',()=>{clearTimeout(interval);clearTimeout(settingsTimer);close();},{once:true});
  const editable=()=>Boolean(submit&&!sending&&!pending&&!conflict);
  const get=(pin)=>{
   if(!pin)return null;
@@ -164,7 +208,7 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   tools.append(el('h3','시작 맵'),saveButton);
   if(pending)tools.append(btn('저장 반영 확인',refresh));
   if(roster){roster.tools.hidden=false;roster.tools.replaceChildren(addButton);}
-  else side.append(el('h4','맵 목록'),addButton,list);
+  else side.append(el('h4','시작 맵 플레이 경로 · '+draft.layers.length+'개'),addButton,list);
   const rows=[];
   if(!draft.layers.length)rows.push(el('li','추가한 맵이 없어요.','meta'));
   for(const pin of draft.layers){
@@ -175,11 +219,14 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   const target=roster?.items??list,top=target.scrollTop;
   if(roster)target.classList.add('map-start-roster');
   target.replaceChildren(...rows);target.scrollTop=top;
-  const source=get(draft.layers.find(pin=>pin.bundleId===selected));
+  const activePin=draft.layers.find(pin=>pin.bundleId===selected);
+  const source=get(activePin);
+  body.append(presentationEditor());
   if(source){
    const point=draft.start?.bundleId===selected?draft.start:null;
    const set=(x,y)=>{if(editable()){draft.start={bundleId:selected,x,y};render();}};
-   body.append(el('h4',source.title),preview(source.plan,source.image,point,editable()?set:null));
+   const picture=preview(source.plan,source.image,point,editable()?set:null);
+   body.append(el('h4',source.title),picture);
    const x=el('input'),y=el('input');
    for(const [i,field] of [x,y].entries()){
     field.type='number';field.min='0';field.max='1000';field.step='1';field.required=true;field.disabled=!editable();
@@ -195,5 +242,5 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   detail.replaceChildren(tools,s,outer);
  }
  render();
- return {canRefresh:()=>!sending&&!pending&&!modal&&mapCanonical(draft)===mapCanonical(head?.content??{layers:[],start:null})};
+ return {canRefresh:()=>!sending&&!pending&&!settingsBusy&&!modal&&(!presentation?settings.mode==='2d':settings.mode===presentation.content.mode)&&mapCanonical(draft)===mapCanonical(head?.content??{layers:[],start:null})};
 }

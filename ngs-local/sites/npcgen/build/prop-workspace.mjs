@@ -1,13 +1,14 @@
 /** Folder identity, latest pointer and immutable package; never a generic file browser. */
-import {propWorkspacePath,propSlug,propRevision,propSha,propAction,validPropPayload,validPropAnimationRemove} from './prop-workspace-contract.mjs';
+import {propWorkspacePath,propSlug,propRevision,propSha,propAction,propBackgroundLayerPin,validPropPayload,validPropAnimationRemove} from './prop-workspace-contract.mjs';
 import {hashReplicaBytes,readReplicaObject,workspaceItemIds} from './workspace-read-storage.mjs';
-import {admitBackgroundSceneReference} from './background-workspace.mjs';
+import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
 import {propDesignPin} from './prop-design-pin.mjs';
 import {parsePropPointer,parsePropPackage,propManifestPath,propPointerPath,propAssetPath,propPackageMediaLimit} from './prop-package-contract.mjs';
 
 const fail=(code,status)=>Object.assign(Error(code),{status});
 const invalid=()=>fail('PROP_WORKSPACE_INPUT_INVALID',400);
 const missing=()=>fail('PROP_WORKSPACE_NOT_FOUND',404);
+const unconfirmedPointer=Symbol('unconfirmedPointer');
 const unavailable=()=>fail('PROP_WORKSPACE_REPLICA_UNAVAILABLE',503);
 const projectId='binari',png=[137,80,78,71,13,10,26,10];
 const relative=path=>path.slice('canonical-files/binari/'.length);
@@ -26,7 +27,8 @@ async function pointer(project,propId,publishedSha){
  let value;
  if(publishedSha!==undefined){
   const bytes=await project.readBytes(path,8192);
-  if(!(bytes instanceof Uint8Array)||bytes.length>8192||await hashReplicaBytes(bytes)!==publishedSha)throw unavailable();
+  if(bytes instanceof Uint8Array&&bytes.length>8192)throw unavailable();
+  if(!(bytes instanceof Uint8Array)||await hashReplicaBytes(bytes)!==publishedSha)return unconfirmedPointer;
   try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw unavailable();}
  }else{
   value=await readReplicaObject(project,path,8192);
@@ -67,10 +69,13 @@ export async function admitPropRequest({openProject,command,actions=[],authorize
  if(!project)throw unavailable();
  if(k==='generate'){
   if(await pointer(project,p.propId))throw fail('PROP_WORKSPACE_TARGET_EXISTS',409);
-  if(p.reference?.backgroundSha256){
-   if(await authorize?.(p.projectId,'backgrounds')===false)throw fail('PROJECT_OR_RESOURCE_DENIED',403);
-   try{await admitBackgroundSceneReference(project,p.reference.backgroundSha256);}
-   catch(error){if(error?.status===404)throw fail('PROP_WORKSPACE_BACKGROUND_STALE',409);throw error;}
+  if(p.reference?.backgroundLayer){
+   if(await authorize?.(p.projectId,'cinematics')===false)throw fail('PROJECT_OR_RESOURCE_DENIED',403);
+   const pin=p.reference.backgroundLayer;
+   const {json}=await backgroundLayerWorkspaceRead({query:new URLSearchParams({projectId:p.projectId}),
+    openProject:async()=>project,authorize:async()=>{}});
+   const current=propBackgroundLayerPin(json.sets.find(s=>s.id===pin.bundleId));
+   if(!current||Object.keys(pin).some(k=>current[k]!==pin[k]))throw fail('PROP_WORKSPACE_BACKGROUND_STALE',409);
   }
   const propRef=p.reference?.prop??(p.reference?.propId?p.reference:null);
   if(propRef){
@@ -84,6 +89,7 @@ export async function admitPropRequest({openProject,command,actions=[],authorize
  }else{
   const {p:current,row}=await selected(project,p.propId);
   if(current.revision!==p.source.revision||current.sha256!==p.source.sha256)throw fail('PROP_WORKSPACE_SOURCE_STALE',409);
+  if(k==='animation'&&!row.media.pixel)throw fail('PROP_WORKSPACE_ACTION_UNAVAILABLE',409);
   if(k==='animation'&&row.animations.some(a=>a?.id===p.motionId))throw fail('PROP_WORKSPACE_MOTION_EXISTS',409);
  }
  if(k==='generate'){
@@ -129,13 +135,16 @@ export async function propWorkspaceRead({query,openProject,authorize}){
   const catalog=await propCatalog(project);
   const ids=catalog?[...catalog.itemIds].sort():(await workspaceItemIds(project,'props',true)).filter(propSlug);
   if(new Set(ids).size!==ids.length)throw unavailable();
-  const props=[];
+  const props=[],pendingPropIds=[];
   for(let i=0;i<ids.length;i+=8){
-   for(const p of await Promise.all(ids.slice(i,i+8).map(id=>pointer(project,id,catalog?.entries[id].sha256)))){
-    if(p)props.push({propId:p.propId,title:p.title,revision:p.revision,sha256:p.sha256});
+   const batch=ids.slice(i,i+8);
+   const pointers=await Promise.all(batch.map(id=>pointer(project,id,catalog?.entries[id].sha256)));
+   for(const [index,p] of pointers.entries()){
+    if(p===unconfirmedPointer)pendingPropIds.push(batch[index]);
+    else if(p)props.push({propId:p.propId,title:p.title,revision:p.revision,sha256:p.sha256,...(p.sourceProp?{sourceProp:p.sourceProp}:{}),...(p.familyProp?{familyProp:p.familyProp}:{})});
    }
   }
-  return {json:{props}};
+  return {json:{props,...(pendingPropIds.length?{pendingPropIds}:{})}};
  }
  let pinned;
  if(exactPin){
@@ -150,7 +159,7 @@ export async function propWorkspaceRead({query,openProject,authorize}){
  }
  const {p,row}=pinned??await selected(project,propId);
  if(asset){
-  const slots=Object.values(row.media).concat(row.animations.flatMap(a=>Object.values(a.media)),
+  const slots=Object.values(row.media).concat(row.renderOriginal?[row.renderOriginal]:[],row.animations.flatMap(a=>Object.values(a.media)),
    (row.scaleVariants??[]).flatMap(v=>[v.pixel,v.spirit]));
   const matches=slots.filter(m=>m.sha256===asset),first=matches[0];
   if(!first||matches.some(m=>m.bytes!==first.bytes||m.mediaType!==first.mediaType))throw missing();
@@ -160,7 +169,7 @@ export async function propWorkspaceRead({query,openProject,authorize}){
   return {bytes,mime:first.mediaType};
  }
  return {json:{prop:{propId,title:p.title,source:{revision:p.revision,sha256:p.sha256},
-  media:publicPair(p,row.media),interaction:row.interaction,
+  media:publicPair(p,row.media),...(row.renderOriginal?{renderOriginal:publicMedia(p,row.renderOriginal)}:{}),interaction:row.interaction,...(row.sourceProp?{sourceProp:row.sourceProp}:{}),...(row.familyProp?{familyProp:row.familyProp}:{}),
   ...(row.defaultScalePercent===undefined?{}:{defaultScalePercent:row.defaultScalePercent}),
   ...(row.scaleVariants?{scaleVariants:row.scaleVariants.map(v=>({scalePercent:v.scalePercent,pixel:publicMedia(p,v.pixel),spirit:publicMedia(p,v.spirit)}))}:{}),
   animations:row.animations.map(a=>({id:a.id,title:a.title,media:publicPair(p,a.media)}))}}};

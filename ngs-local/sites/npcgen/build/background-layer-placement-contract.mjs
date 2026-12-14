@@ -7,7 +7,8 @@ export const isBackgroundPlacementProp=id=>backgroundPlacementIds.indexOf(id)>=3
 const exact=(x,keys)=>Boolean(x)&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const coord=n=>Number.isInteger(n)&&Math.abs(n)<=16384;
 const assetFields=['id','sourceBundleId','sha256','x','y','scale','visible'];
-export function validBackgroundPropHeightBand(b,height=4096,width=4096){
+export const backgroundPropMaxWidth=5120,backgroundPropMaxHeight=2880;
+export function validBackgroundPropHeightBand(b,height=backgroundPropMaxHeight,width=backgroundPropMaxWidth){
  const rotation=b&&Object.hasOwn(b,'angle')?['angle']:[];
  if(rotation.length&&(!Number.isSafeInteger(b.angle)||Math.abs(b.angle)>180))return false;
  const fullWidth=exact(b,['start','end',...rotation]);
@@ -141,14 +142,21 @@ export function validBackgroundPlacementHead(head,set){
 // top-left origin; both renderers consume the same asset order and rectangles.
 export const backgroundPlacementRenderSchema='ngs.background-layer-render-plan.v1';
 const size=n=>Number.isSafeInteger(n)&&n>0&&n<=4096;
+export const backgroundPlacementPngLimit=16*1024*1024;
+export const backgroundPropTexturePngLimit=64*1024*1024;
+export function validBackgroundPlacementTexture(part){
+ if(!part||Object.hasOwn(part,'textureScale')||!Number.isSafeInteger(part.bytes)||part.bytes<57)return false;
+ if(isBackgroundPlacementProp(part.id))return Number.isSafeInteger(part.width)&&part.width>0&&part.width<=backgroundPropMaxWidth&&
+  Number.isSafeInteger(part.height)&&part.height>0&&part.height<=backgroundPropMaxHeight&&part.bytes<=backgroundPropTexturePngLimit;
+ return size(part.width)&&size(part.height)&&part.bytes<=backgroundPlacementPngLimit;
+}
 export function backgroundPlacementFiles(set){
  if(!backgroundPlacementBundleId(set?.id)||set.depthGroup!=='detail-prop-sheet'||
     !Array.isArray(set.assets)||!Array.isArray(set.placementAssets))return null;
  const files=new Map();
  for(const part of [...set.assets,...set.placementAssets]){
   if(!backgroundPlacementIds.includes(part?.id))continue;
-  if(files.has(part.id)||!pin(part.sha256)||!size(part.width)||!size(part.height)||
-     !Number.isSafeInteger(part.bytes)||part.bytes<57||part.bytes>16*1024*1024)return null;
+  if(files.has(part.id)||!pin(part.sha256)||!validBackgroundPlacementTexture(part))return null;
   files.set(part.id,part);
  }
  return files.size===backgroundPlacementIds.length? backgroundPlacementIds.map(id=>files.get(id)):null;
@@ -343,7 +351,7 @@ export function createBackgroundPropInteraction(row,mask){
 // A fixed reference frame prevents feedback: enlarging a prop must never
 // move the threshold used to decide when its perspective effect begins.
 export function backgroundPropPerspective(row,width,height){
- if(!isBackgroundPlacementProp(row?.id)||!row.visible||!size(width)||!size(height)||!validBackgroundPropHeightBand(row.heightBand,height,width))return null;
+ if(!isBackgroundPlacementProp(row?.id)||!row.visible||!validBackgroundPropHeightBand(row.heightBand,height,width))return null;
  const rect=backgroundPlacementRect(row,width,height),span=320;
  // A tall custom-sized prop must not expand upward faster than the actor can rise.
  const increase=Math.min(.01,span/(3*rect.height));

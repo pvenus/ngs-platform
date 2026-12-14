@@ -1,4 +1,5 @@
-import {audioTtsVoiceSummary,audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
+import {conceptUsesItemMetadata,conceptItemMetadata} from './workspace-read-storage.mjs';
+import {audioTtsResultLocation,audioTtsVoiceSummary,audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
 const projectId='binari',icon='/api/project-folders/icon',audio='/api/audio-workspace';
@@ -143,11 +144,13 @@ async function ttsVoiceIndex(replica){
 }
 async function ttsVoiceRecord(replica,id,catalog){
  if(!catalog?.ids.has(id))return null;
- const folder=catalog.root+'/'+id,meta=folder+'/metadata.json',entry=catalog.index.entries[id];
+ const loc=audioTtsResultLocation(catalog.index,catalog.ids,id);
+ if(!loc)return null;
+ const folder=catalog.root+'/'+loc.folder,meta=folder+'/metadata.json';
  const head=await replica.head(meta);
- if(head?.customMetadata?.sha256!==entry.sha256)return null;
- const a=audioTtsVoiceSummary(await recordObject(replica,meta),id);
- return a&&(await replica.head(meta))?.etag===head.etag?{a,wav:folder+'/audio.wav'}:null;
+ if(head?.customMetadata?.sha256!==loc.sha256)return null;
+ const a=audioTtsVoiceSummary(await recordObject(replica,meta),id,loc.voiceId);
+ return a&&(await replica.head(meta))?.etag===head.etag?{a:{...a,deleteExpected:{sha256:loc.sha256}},wav:folder+'/audio.wav'}:null;
 }
 export async function playlist(replica,query){
  const kind=query.get('kind');
@@ -209,14 +212,19 @@ export async function soundConcepts(replica){
   if(id==='group.sound')sound=new Set(categoryIds);
  }
  if(claimed.size!==ids.size)unavailable();
- const markdown=index._markdownSections;
+ const split=conceptUsesItemMetadata(index),markdown=index._markdownSections;
  if(markdown!==undefined&&(!markdown||typeof markdown!=='object'||Array.isArray(markdown)))unavailable();
  const result=[];
  for(const id of ordered){
   if(!sound.has(id))continue;
   const folder='concept/'+id;
   let title;
-  if(markdown&&Object.hasOwn(markdown,id)){
+  if(split){
+   const row=conceptItemMetadata(await recordObject(replica,folder+'/metadata.json'),id);
+   const body=await replica.head(folder+'/content.md');
+   if(body?.customMetadata?.sha256!==row.sha256||body.size===0)continue;
+   title=row.title;
+  }else if(markdown&&Object.hasOwn(markdown,id)){
    const row=markdown[id];
    if(!row||Object.keys(row).sort().join(',')!=='mode,priority,sha256,title'||!digest(row.sha256)||
       !Number.isSafeInteger(row.priority)||!['structured','authored'].includes(row.mode)||
