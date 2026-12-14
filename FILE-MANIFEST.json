@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 39049,
-      "sha256": "8993af2c654442f2c439a166b89081734266e4a7d5487c2acc310ebd1b893c01"
+      "sha256": "18d997f53429243e9a7176168717f1a549a83c96fa6344fb767e64ee467f8bf6"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1308,8 +1308,8 @@
       "sha256": "3206c4e0fa0c41b9a6e8f331b07e4c0b6cad1dd137b5be10cb4d23b33d29d6d6"
     },
     "ngs-local/sites/npcgen/build/object-replica.mjs": {
-      "bytes": 48556,
-      "sha256": "04aae510a728fc306ff88a9670b7135e286a612f511db40feb37912bfa0afde0"
+      "bytes": 48562,
+      "sha256": "b4feec67d258d15cb8f12b3b3a9f1cb8b4878087f21899539c3f9e34fcd04134"
     },
     "ngs-viewer/README.md": {
       "bytes": 7640,
@@ -1920,24 +1920,24 @@
       "sha256": "8b129af2e68665a0c5da7c2bc477461726f5bea4f13881606c24e341851aad4d"
     },
     "ngs-local/docs/story-sync-index.md": {
-      "bytes": 3289,
-      "sha256": "7e4570c619296a9cfd8ff1a5c9b95b5daa6458d26fe27d7518f8eeeddd110f90"
+      "bytes": 3159,
+      "sha256": "0033aad19f969476a637c5b955df59950b5a6928680f0be44ef7ff523e5840ee"
     },
     "ngs-local/sites/npcgen/build/story-sync-index.mjs": {
-      "bytes": 2340,
-      "sha256": "76a3cc828704c304f823deb1e1ad4288f3824204a54a2b092b773eb65c46878c"
+      "bytes": 2113,
+      "sha256": "07f7bac94110bcf8217c037c0dea2adc4ba08529c0a216183015f5990f023976"
     },
     "ngs-viewer/lib/story-sync.mjs": {
-      "bytes": 6399,
-      "sha256": "8bc785e59d4257413224a5d36ebe0a02ecfebb3469500f1807263613788f865c"
+      "bytes": 6257,
+      "sha256": "9613a53352fa123ccebf7e0dc35e392bc0686c356aa5c7a73369be890c53b537"
     },
     "ngs-viewer/tests/story-sync.test.mjs": {
-      "bytes": 9339,
-      "sha256": "e5d9391f112ae645b6211003eeb970883c557b0dd5aa54dd7f60c6cd17f1e0c7"
+      "bytes": 9641,
+      "sha256": "afc9b97de6eff7a5a239492f462050609238b1ee2bf906f4887901123a659649"
     },
     "space-hosting/overlay/build/story-sync-index.mjs": {
-      "bytes": 2340,
-      "sha256": "76a3cc828704c304f823deb1e1ad4288f3824204a54a2b092b773eb65c46878c"
+      "bytes": 2113,
+      "sha256": "07f7bac94110bcf8217c037c0dea2adc4ba08529c0a216183015f5990f023976"
     }
   }
 }
