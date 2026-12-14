@@ -1352,8 +1352,8 @@
       "sha256": "93addea5fd1125ff0a3060561a36a7e66dfd0c1413e0ac68ec35f2a555035765"
     },
     "ngs-viewer/viewer.mjs": {
-      "bytes": 18217,
-      "sha256": "fd838531c0089bd6878e534f74ff4dc2dd01c69119c9c0a580ebdf97a7240ed1"
+      "bytes": 18274,
+      "sha256": "d4a126f0c29bf0f86145ab2ffe02273761b9a4df86db23fc82e1c2dac12dccbf"
     },
     "space-hosting/overlay/build/sites-worker.ts": {
       "bytes": 13589,
@@ -1920,20 +1920,20 @@
       "sha256": "8b129af2e68665a0c5da7c2bc477461726f5bea4f13881606c24e341851aad4d"
     },
     "ngs-local/docs/story-sync-index.md": {
-      "bytes": 2875,
-      "sha256": "cd4d2abd38a8d8ce81aa59bd235237d2609bdc1471a94851bf8f083f0a341876"
+      "bytes": 3289,
+      "sha256": "7e4570c619296a9cfd8ff1a5c9b95b5daa6458d26fe27d7518f8eeeddd110f90"
     },
     "ngs-local/sites/npcgen/build/story-sync-index.mjs": {
       "bytes": 2340,
       "sha256": "76a3cc828704c304f823deb1e1ad4288f3824204a54a2b092b773eb65c46878c"
     },
     "ngs-viewer/lib/story-sync.mjs": {
-      "bytes": 5372,
-      "sha256": "9bcb954c659cfbc13aeb65c9abcae46e349df2305f16a9f964cb33260c642c58"
+      "bytes": 6399,
+      "sha256": "8bc785e59d4257413224a5d36ebe0a02ecfebb3469500f1807263613788f865c"
     },
     "ngs-viewer/tests/story-sync.test.mjs": {
-      "bytes": 8606,
-      "sha256": "5cc34cc11b2e40d4ae203abb946c61ea007ffd351010add15f2c01feb9c484e7"
+      "bytes": 9653,
+      "sha256": "c2e3c38b5bddf17595db3ca58039ef25f85bd82154b7641c24a3a715235bc63e"
     },
     "space-hosting/overlay/build/story-sync-index.mjs": {
       "bytes": 2340,

@@ -1,3 +1,4 @@
+import {prepareStoryMemory} from './lib/story-sync.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {servePuzzleCore,puzzleCoreCsp} from '../ngs-local/sites/npcgen/build/puzzle-core-release.mjs';
 import {openViewerReplica} from './lib/replica.mjs';
