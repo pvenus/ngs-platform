@@ -73,13 +73,17 @@ Legacy `info/` and root header files remain readable during a staged change. A n
 
 ### Inbound Stories synchronization
 
+The v1 protocol uses the dedicated PDS `npc_story_sync_v1_snapshot` tool and receiver
+`ngs_story_sync_v1_index`, `ngs_story_sync_v1_begin`, and
+`ngs_story_sync_v1_commit` tools. The established byte transport is reused.
 PDS publishes a periodically prepared in-memory source index. Local and Space
 object receivers build their own in-memory Stories inventory from D1/R2 file
 metadata (not object bodies), and replace only changed immediate story folders
 and the category digest when the replica advances. No storage schema or file
 write is added. Before opening a transfer the sender requests the receiver's
 category digest and checks it against PDS. On a difference it compares child
-digests and opens one destination session per changed story folder. Failed
+digests and opens one destination session per changed story folder. Commit verifies
+the effective folder digest (or absence for removal) before closing. Failed
 siblings do not stop the others; the next pass compares actual receiver state
 again. File replacement and live source confirmation on deletion keep the
 existing integrity checks.

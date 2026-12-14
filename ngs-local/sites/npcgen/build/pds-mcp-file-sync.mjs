@@ -49,7 +49,7 @@ export function createCanonicalPdsSyncClient({call}){
   return result;
  }};
 }
-const storyTool='npc_stories_sync_snapshot';
+const storyTool='npc_story_sync_v1_snapshot';
 function senderPds(pdsUrl,signal){
  const call=loopbackJsonMCP(pdsUrl,{
   clientName:'pds-canonical-reader',signal,decodeToolError(name,result){
@@ -100,8 +100,12 @@ export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,al
    if(allowLegacy)return push(options);
    throw Error('PDS_STORIES_SNAPSHOT_REQUIRED');
   }
-  const receiver=includeStoriesFolders=>options.ngs('ngs_file_sync_folders',{scope,storyReceiverIndex:true,
-   ...(includeStoriesFolders?{includeStoriesFolders:true}:{})},{limit:16*1024*1024});
+  if(allowLegacy&&typeof options.ngs.listTools==='function'){
+   const tools=await options.ngs.listTools();
+   if(!tools?.tools?.some(tool=>tool.name==='ngs_story_sync_v1_index'))return push(options);
+  }
+  const receiver=includeStoriesFolders=>options.ngs('ngs_story_sync_v1_index',{scope,
+   ...(includeStoriesFolders?{folders:true}:{})},{limit:16*1024*1024});
   let target;
   try{target=await receiver(false);}
   catch(error){
@@ -167,7 +171,12 @@ export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,al
       const ngs=(tool,...args)=>{
        if(tool==='ngs_file_sync_abort')return options.ngs(tool,...args);
        signal.throwIfAborted();
-       if(tool==='ngs_file_sync_finish'||tool==='ngs_file_sync_remove')
+       if(tool==='ngs_file_sync_begin')return options.ngs('ngs_story_sync_v1_begin',...args);
+       if(tool==='ngs_file_sync_finish')return renew().then(()=>{
+        signal.throwIfAborted();
+        return options.ngs('ngs_story_sync_v1_commit',{...args[0],scope,folder:leaf,sha256:expected??null});
+       });
+       if(tool==='ngs_file_sync_remove')
         return renew().then(()=>{signal.throwIfAborted();return options.ngs(tool,...args);});
        return options.ngs(tool,...args);
       };
@@ -389,7 +398,7 @@ export async function watchPdsMcpFileSync({
  coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,pinBackgroundCatalog=false,propAssemblyScopes=false,mapStartScopes=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal,decodeToolError(name,res){
-  if(name!=='ngs_file_sync_folders'||res?.structuredContent?.error!=='NGS_FILE_SYNC_SCOPE_DENIED'||
+  if(name!=='ngs_story_sync_v1_index'||res?.structuredContent?.error!=='NGS_FILE_SYNC_SCOPE_DENIED'||
    res.structuredContent.status!==403)return null;
   return Error('NGS_FILE_SYNC_SCOPE_DENIED');
  }}),

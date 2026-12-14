@@ -35,11 +35,17 @@ const string={type:'string'},integer={type:'integer',minimum:0,maximum:nativeObj
 const tool=(name,description,properties)=>({name,description,inputSchema:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}});
 const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs_file_sync_file_chunk',reset='ngs_file_sync_file_reset',
  remove='ngs_file_sync_remove',finish='ngs_file_sync_finish',abort='ngs_file_sync_abort';
+const storiesIndex='ngs_story_sync_v1_index',storiesBegin='ngs_story_sync_v1_begin',storiesCommit='ngs_story_sync_v1_commit';
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
- {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true},storyReceiverIndex:{const:true},includeStoriesFolders:{const:true}}),
-  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true},storyReceiverIndex:{const:true},includeStoriesFolders:{const:true}}}},
+ {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}}},
+ {...tool(storiesIndex,'Read the version 1 Stories category digest or its folder digest index.',{scope:{const:project},folders:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folders:{const:true}}}},
+ tool(storiesBegin,'Open a Stories v1 transfer for exactly one immediate story folder.',{scope:{const:project},folder:string}),
+ tool(storiesCommit,'Verify the committed folder inventory, then close this Stories v1 transfer.',{
+  scope:{const:project},folder:string,syncId:string,sha256:{type:['string','null']}}),
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -296,13 +302,6 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return rows.map(({path})=>path);
  }
  async function topFolders(args){
-  if(args?.storyReceiverIndex===true){
-   need((exact(args,'scope','storyReceiverIndex')||exact(args,'scope','storyReceiverIndex','includeStoriesFolders')&&args.includeStoriesFolders===true)&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
-   const index=await receiverStories();
-   return {scope:project,sha256:index.sha256,...(args.includeStoriesFolders?{
-    folders:[...index.folders].map(([name,folder])=>({name,sha256:folder.sha256})),
-   }:{})};
-  }
   const motion=args?.motionPresetScopes===true&&exact(args,'scope','motionPresetScopes');
   const actorScopes=args?.actorScopes===true&&args?.catalogScopes===3&&
    (exact(args,'scope','catalogScopes','actorScopes')||args.projectMeta===true&&exact(args,'scope','catalogScopes','actorScopes','projectMeta'));
@@ -767,8 +766,35 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const answer=await first(`SELECT COUNT(*) AS written FROM ${entries} WHERE sync_id=? AND object_key IS NOT NULL`,id);
   return {ok:true,written:answer.written};
  }
+ function storyLeaf(folder){
+  return typeof folder==='string'&&/^stories\/[^/]+$/.test(folder)&&pathOK(folder);
+ }
+ async function storyCall(name,args){
+  if(name===storiesIndex){
+   need((exact(args,'scope')||exact(args,'scope','folders')&&args.folders===true)&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
+   const index=await receiverStories();
+   return {scope:project,sha256:index.sha256,...(args.folders?{
+    folders:[...index.folders].map(([name,folder])=>({name,sha256:folder.sha256})),
+   }:{})};
+  }
+  if(name===storiesBegin){
+   need(exact(args,'scope','folder')&&args.scope===project&&storyLeaf(args.folder),403,'NGS_FILE_SYNC_SCOPE_DENIED');
+   return start(args);
+  }
+  need(exact(args,'scope','folder','syncId','sha256')&&args.scope===project&&storyLeaf(args.folder)&&syncOK(args.syncId)&&
+   (args.sha256===null||hash(args.sha256)),403,'NGS_FILE_SYNC_SCOPE_DENIED');
+  await loadSession(args.syncId);
+  const prefix=args.folder+'/';
+  const escaped=await first(`SELECT path FROM ${entries} WHERE sync_id=? AND (path<? OR path>=?) LIMIT 1`,
+   args.syncId,prefix,args.folder+'0');
+  need(!escaped,409,'NGS_FILE_SYNC_REPLICA_CHANGED');
+  const rows=await list(args.folder);
+  need((rows.length?fromRows(rows).sha256:null)===args.sha256,409,'NGS_FILE_SYNC_REPLICA_CHANGED');
+  return close(finish,args.syncId);
+ }
  async function call(name,args){
   ready();need(readVersion===null);need(names.has(name),404,'NGS_FILE_SYNC_TOOL_UNKNOWN');
+  if([storiesIndex,storiesBegin,storiesCommit].includes(name))return storyCall(name,args);
   if(name===begin)return await start(args);
   if(name===foldersTool)return await topFolders(args);
   need(syncOK(args?.syncId));

@@ -545,6 +545,7 @@ test('sync opens only changed child sessions and verifies the receiver category 
  const jobs=[];
  const wrapped=withStoryFolderSync(async options=>{
   jobs.push(options.folder);
+  await options.ngs('ngs_file_sync_begin',{scope,folder:options.folder});
   const sent=options.folder==='stories/E';
   const known=sent?[]:[{path:d.path,sha256:d.sha256}];
   const initial=await options.pds.compare(scope,known,{folder:options.folder,includeDeleted:true});
@@ -554,11 +555,15 @@ test('sync opens only changed child sessions and verifies the receiver category 
   return {ok:true,written:sent?1:0,failed:0};
  });
  const options={scope,pds,folder:'stories',ngs:async (name,args)=>{
-  if(name==='ngs_file_sync_finish'){events.push(name);return;}
-  assert.equal(name,'ngs_file_sync_folders');
-  events.push(args.includeStoriesFolders?'receiver-folders':'receiver-hash');
-  if(args.includeStoriesFolders)return {scope,sha256:old,folders:[{name:'A',sha256:folderHash(a)},{name:'D',sha256:folderHash(d)}]};
-  if(events.filter(x=>x==='ngs_file_sync_finish').length===2)applied=true;
+  if(name==='ngs_story_sync_v1_begin'){assert(args.folder.startsWith('stories/'));return;}
+  if(name==='ngs_story_sync_v1_commit'){
+   assert.equal(args.sha256,args.folder==='stories/E'?folderHash(e):null);
+   events.push(name);return;
+  }
+  assert.equal(name,'ngs_story_sync_v1_index');
+  events.push(args.folders?'receiver-folders':'receiver-hash');
+  if(args.folders)return {scope,sha256:old,folders:[{name:'A',sha256:folderHash(a)},{name:'D',sha256:folderHash(d)}]};
+  if(events.filter(x=>x==='ngs_story_sync_v1_commit').length===2)applied=true;
   return {scope,sha256:applied?source:old};
  }};
  assert.equal((await wrapped(options)).written,1);
