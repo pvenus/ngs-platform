@@ -68,7 +68,7 @@ export async function mapStartRead({query,openProject,authorize}){
   if(asset===null)return {json:{ritualAssembly:state}};
   const size=images.get(asset);
   if(!size)throw fail(404,'RITUAL_ASSEMBLY_IMAGE_NOT_FOUND');
-  const bytes=await project.readBytes(runtimeBase+'/images/'+asset+'.png',size);
+  const bytes=await project.readBytes(base+'/images/'+asset+'.png',size);
   if(!(bytes instanceof Uint8Array)||bytes.length!==size||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
   return {mime:'image/png',bytes};
  }
