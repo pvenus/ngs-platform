@@ -210,7 +210,7 @@
     "sites/npcgen/build/workspace-map-assembly-admission.mjs": "f0eb9313f8bc516c9a3f623ba4aeb0bcbc9afcf7abce280dc1cc27522d26dce8",
     "sites/npcgen/build/workspace-read-registry.mjs": "12a62468b5406b66f2c9fd29cbdd14c9c8ece4b070713b976fabee53567cb771",
     "sites/npcgen/build/workspace-read-storage.mjs": "7e625c338227dcc41d409e8748686dd6660591b6e0df89c805f4442bf2403285",
-    "sites/npcgen/build/workspace-release-capabilities.mjs": "6e459ae4d5040408be288623bd409b1c2cd2aa229741681391b2a281d72928b2",
+    "sites/npcgen/build/workspace-release-capabilities.mjs": "4d6b6746be6b25283a90f08b2e6111ea2665cc00cc537715f5cfa7b0b3b64e74",
     "sites/npcgen/tests/actor-catalog-delete.mjs": "0dc216dc53b8f7b9bbd60122686693794dcbe0779a9fd90aadf8fafb58e6958b",
     "sites/npcgen/tests/actor-frame-picker-browser.mjs": "bc8b641ac3e17f5e7d18d6a8f60d8c620c3dc9a58117050aef173fbb8883e8ed",
     "sites/npcgen/tests/actor-workspace.mjs": "6f21355b78f1b38d059df582ed69735db2a8a61ad5dc9c9d59ce09b24bc8d0ae",
