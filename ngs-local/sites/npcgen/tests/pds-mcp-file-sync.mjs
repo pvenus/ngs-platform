@@ -623,3 +623,37 @@ test('replica copies top-level scene items before retiring old paths and does no
  assert.ok(scopes.indexOf(item)<scopes.indexOf(legacy));
  assert.ok(scopes.indexOf(item)<scopes.indexOf('cinematics/meta'));
 });
+
+test('source mutation ends the old session without retry, removal, or false permanent file failure',async()=>{
+ const original=row('npcs/meta/content.json',Buffer.from('before'));
+ const old={path:'npcs/meta/old.json',sha256:sha('existing')};
+ const events=[];
+ const result=pushProjectFiles({scope,folder:'npcs/meta',
+  pds:{compare:async()=>({scope,groups:[{folder:'npcs/meta',files:[original]}],deleted:[old]}),
+   file:(_scope,path,pin)=>{events.push(['read',path,pin]);return {body:new ReadableStream({
+    pull(c){c.error(Error('FOLDER_SOURCE_CHANGED'));}})};}},
+  ngs:async(name,args)=>{events.push([name,args]);return name==='ngs_file_sync_begin'?receipt(scope,[old]):{ok:true};},
+  upload:()=>assert.fail('stale source must not open any upload'),
+ });
+ await assert.rejects(result,/FOLDER_SOURCE_CHANGED/);
+ assert.deepEqual(events.map(x=>x[0]),['ngs_file_sync_begin','ngs_file_sync_plan','read','ngs_file_sync_abort']);
+ assert.deepEqual(events.at(-1)[1],{syncId:id,reason:'source-changed'});
+});
+
+test('a stale category yields to other categories and can recover on the next ordinary pass',async()=>{
+ const visited=[],recovering=[];
+ let changed=true;
+ const options={scope,pds:{folders:async()=>({scope,folders:['npcs','props']})},
+  ngs:async()=>({scope,folders:['npcs','props']}),
+  onError:(_scope,error,folder)=>recovering.push([folder,error.message]),
+  sleep:()=>assert.fail('recoverable source change must not block other categories'),
+  push:async({folder})=>{visited.push(folder);
+   if(folder==='npcs'&&changed)throw Error('STORIES_SNAPSHOT_SOURCE_CHANGED');
+   return {written:folder==='npcs'?1:0};}};
+ const before=await syncFolderPass(options);
+ changed=false;
+ const after=await syncFolderPass(options);
+ assert.deepEqual(visited.filter(Boolean),['npcs','props','npcs','props']);
+ assert.equal(after.completedFolders,before.completedFolders+1);
+ assert.deepEqual(recovering,[['npcs','STORIES_SNAPSHOT_SOURCE_CHANGED']]);
+});

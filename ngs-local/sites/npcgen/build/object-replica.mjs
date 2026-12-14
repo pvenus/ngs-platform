@@ -56,7 +56,8 @@ export const objectReplicaSyncTools=Object.freeze([
  tool(reset,'Discard one incomplete file transfer. Its live replica is not altered.',{syncId:string,path:string}),
  tool(remove,'Hide one digest-matched replica file without deleting its earlier bytes.',{syncId:string,path:string,sha256:string}),
  tool(finish,'Close a replica sync pass; report files committed by it.',{syncId:string}),
- tool(abort,'Cancel unfinished replica transfers without altering live files.',{syncId:string}),
+ {...tool(abort,'Cancel unfinished replica transfers without altering live files.',{syncId:string}),
+  inputSchema:{type:'object',additionalProperties:false,required:['syncId'],properties:{syncId:string,reason:{const:'source-changed'}}}},
 ]);
 const names=new Set(objectReplicaSyncTools.map(t=>t.name));
 const decoded=b64=>{
@@ -758,7 +759,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
     percent=pending.size>0?Math.min(99,Math.floor(100*pending.received/pending.size)):0;
    }
   }else if(state==='completed')percent=100;
-  else failed=Math.max(failed,total-completed);
+  else if(state!=='recovering')failed=Math.max(failed,total-completed);
   return {state,fileName,percent,completed,total,failed};
  }
  async function clearPassTransfers(id){
@@ -767,9 +768,11 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   await run(`DELETE FROM ${resets} WHERE sync_id=?`,id);
   for(const f of pending)await releaseTemp(f).catch(()=>{});
  }
- async function close(name,id){
+ async function close(name,id,recovering=false){
   // End the pass before cleanup; other passes and readers remain available.
-  await db.batch([finalizeProgressStatement(id,name===finish),stmt(`DELETE FROM ${passes} WHERE sync_id=?`,id)]);
+  const result=recovering?stmt(`UPDATE ${progressRows} SET state=CASE WHEN failed=0 THEN 'recovering'
+   WHEN completed>0 THEN 'partial' ELSE 'failed' END WHERE sync_id=? AND state='syncing'`,id):finalizeProgressStatement(id,name===finish);
+  await db.batch([result,stmt(`DELETE FROM ${passes} WHERE sync_id=?`,id)]);
   await clearPassTransfers(id);
   if(name===abort)return {ok:true};
   const answer=await first(`SELECT COUNT(*) AS written FROM ${entries} WHERE sync_id=? AND object_key IS NOT NULL`,id);
@@ -816,8 +819,9 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(name==='ngs_file_sync_file_failed')return await recordFailed(args,session);
   if(name===reset)return await resetFile(args,session);
   if(name===remove)return await removeFile(args,session);
-  need(exact(args,'syncId'));
-  return await close(name,args.syncId);
+  const recovering=name===abort&&exact(args,'reason','syncId')&&args.reason==='source-changed';
+  need(recovering||exact(args,'syncId'));
+  return await close(name,args.syncId,recovering);
  }
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
  // Private synchronization index. Its recorded hashes always describe file

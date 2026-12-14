@@ -135,10 +135,10 @@ async function pushDestination({scope,folder,pds,ngs,upload,signal,fileSlot=dire
     try{sent=await prepare();}
     catch(error){
      signal?.throwIfAborted();
-     if(prepared)throw error;
+     if(prepared||error?.message==='FOLDER_SOURCE_CHANGED')throw error;
      reason=error;attempts++;
      try{sent=await prepare();}
-     catch(second){signal?.throwIfAborted();if(prepared)throw second;reason=second;}
+     catch(second){signal?.throwIfAborted();if(prepared||second?.message==='FOLDER_SOURCE_CHANGED')throw second;reason=second;}
     }
     if(sent)return;
     // A reply-lost atomic write may already be visible. Don't fabricate a
@@ -164,7 +164,13 @@ async function pushDestination({scope,folder,pds,ngs,upload,signal,fileSlot=dire
    throw invalid();
   return {...result,failed};
  }catch(error){
-  if(syncId)try{await ngs('ngs_file_sync_abort',{syncId});}catch{}
+  if(syncId)try{
+   const original={syncId};
+   if(destination==='local'&&['FOLDER_SOURCE_CHANGED','STORIES_SNAPSHOT_SOURCE_CHANGED'].includes(error?.message)){
+    try{await ngs('ngs_file_sync_abort',{...original,reason:'source-changed'});}
+    catch{await ngs('ngs_file_sync_abort',original);}
+   }else await ngs('ngs_file_sync_abort',original);
+  }catch{}
   throw error;
  }
 }

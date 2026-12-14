@@ -52,17 +52,19 @@ export function createCanonicalPdsSyncClient({call}){
  }};
 }
 const storyTool='npc_category_sync_v1_snapshot';
+const recoveringSource=error=>['FOLDER_SOURCE_CHANGED','STORIES_SNAPSHOT_SOURCE_CHANGED'].includes(error?.message);
 function senderPds(pdsUrl,signal){
  const call=loopbackJsonMCP(pdsUrl,{
   clientName:'pds-canonical-reader',signal,decodeToolError(name,result){
-   if(!['npc_folders_compare',storyTool].includes(name)||result?.content?.length!==1||result.content[0]?.type!=='text')return null;
+   if(!['npc_folders_compare','npc_folder_file_chunk',storyTool].includes(name)||result?.content?.length!==1||result.content[0]?.type!=='text')return null;
    const text=result.content[0]?.text;
    if(typeof text!=='string'||text.length>100)return null;
    try{
     const value=JSON.parse(text);
     if(!exact(value,'error,status'))return null;
+    if(name==='npc_folder_file_chunk'&&value.status===409&&value.error==='FOLDER_SOURCE_CHANGED')return Error(value.error);
     if(name===storyTool&&[409,503].includes(value.status)&&
-     /^STORIES_SNAPSHOT_(?:NOT_READY|BUSY|LEASE_EXPIRED)$/.test(value.error))return Error(value.error);
+     /^STORIES_SNAPSHOT_(?:NOT_READY|BUSY|LEASE_EXPIRED|SOURCE_CHANGED)$/.test(value.error))return Error(value.error);
     return value.error==='FOLDER_BUSY'&&value.status===503?Error('FOLDER_BUSY'):null;
    }catch{return null;}
   },
@@ -207,7 +209,7 @@ export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parall
    // Background catalog readers only expose items matching each entry's hash.
    if(!failed||folder==='background-layers')await transfer(pending.filter(name=>name==='meta'));
    signal.throwIfAborted();
-   if(failed&&!written&&firstError)throw firstError;
+   if(recoveringSource(firstError)||failed&&!written&&firstError)throw firstError;
    if(!failed){
     const actual=await receiver(false);
     if(actual?.scope!==scope||actual.sha256!==snapshot.sha256)throw Error('NGS_FILE_SYNC_REPLICA_CHANGED');
@@ -399,7 +401,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    let result;
    try{result=await push({scope,folder,pds:pinCatalog&&folder===layerCatalogFolder?catalogPds:pds,ngs,signal,...options});}
    catch(error){
-    if(pinCatalog&&folder===layerCatalogFolder&&error?.message==='PDS_BACKGROUND_CATALOG_ADVANCED'){
+    if(recoveringSource(error)||pinCatalog&&folder===layerCatalogFolder&&error?.message==='PDS_BACKGROUND_CATALOG_ADVANCED'){
      onError(scope,error,folder);return {written:0,deferred:true};
     }
     throw error;

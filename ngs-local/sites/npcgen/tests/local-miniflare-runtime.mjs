@@ -106,6 +106,11 @@ test('real Miniflare keeps data/progress across restart while exact Local auth, 
  const changed='npcs/fixture/metadata.json',updated=Buffer.from('{"id":"fixture","name":"Changed Fixture","kind":"npc"}');
  data.set(changed,updated);
  const delta={...pds,compare:async()=>({scope,deleted:[],groups:[{folder:'npcs',files:[{path:changed,sha256:sha(updated),size:updated.length}]}]})};
+ const stale={...delta,file:()=>({body:new ReadableStream({pull(c){c.error(Error('FOLDER_SOURCE_CHANGED'));}})})};
+ await assert.rejects(pushProjectFiles({scope,pds:stale,ngs,upload}),/FOLDER_SOURCE_CHANGED/);
+ assert.deepEqual(await(await fetch(origin+'/api/ngs-sync-progress?projectId=binari',{headers:cookie})).json(),
+  {state:'recovering',fileName:null,percent:null,completed:0,total:1,failed:0});
+ assert.equal((await (await fetch(origin+route,{headers:cookie})).json()).npc.name,'Fixture Actor');
  const beforeCommit=requests.length;
  assert.deepEqual(await pushProjectFiles({scope,pds:delta,ngs,upload}),{ok:true,written:1,failed:0});
  assert.ok(!requests.slice(beforeCommit).includes('cache-store'),'invalidate without rebuilding during publish');

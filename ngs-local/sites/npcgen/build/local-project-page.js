@@ -66,7 +66,7 @@ function enableQueue(signal){
 }
 
 
-const syncStates=new Set(['idle','syncing','completed','partial','failed']);
+const syncStates=new Set(['idle','syncing','completed','partial','failed','recovering']);
 // Local and Space currently publish sync lifecycle for this configured scope.
 // Endpoint authorization (not catalog visibility) determines who may see it.
 const syncReplicaProject='binari';
@@ -97,7 +97,7 @@ function watchSyncProgress(slot,signal,{home=false}={}){
   for(const entry of entries.values()){
    const row=entry.row;
    if(!row||row.state==='idle'||row.state==='completed'&&Date.now()-entry.terminalAt>=syncProgressDoneMs)continue;
-   const stateLabels={syncing:'동기화 중',completed:'동기화 완료',partial:'일부 파일 미완료',failed:'동기화 실패'};
+   const stateLabels={syncing:'동기화 중',completed:'동기화 완료',partial:'일부 파일 미완료',failed:'동기화 실패',recovering:'원본 변경 감지 · 다시 확인 중'};
    const wrap=nodeOf('div','ngs-sync-progress-row ngs-sync-'+row.state);
    const header=nodeOf('div','ngs-sync-progress-line');
    const prefix=(home&&entry.label?entry.label+' · ':'')+stateLabels[row.state];
