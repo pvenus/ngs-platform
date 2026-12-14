@@ -90,7 +90,7 @@ const layoutRules=[
  {root:'ui-assets',marker:'ui-assets/meta',level:3,cleanup:[]},
  {root:'motion-presets',marker:'motion-presets/meta',level:'motion',cleanup:['motion-presets/assets','motion-presets/presets']},
  {root:'cinematics',marker:'cinematics/meta',level:'catalog',cleanup:[...['scene-index','sources','results','sequences'].map(x=>'cinematics/'+x),cinematicDirectScope]},
- {root:'cinematics/backgrounds',marker:'cinematics/backgrounds/meta',level:2,cleanup:[backgroundDirectScope]},
+ {root:'cinematics/background-archive',marker:'cinematics/background-archive/meta',level:2,cleanup:[backgroundDirectScope]},
  ...['maps','assemblies','assembly-props','background-layer-sets'].map(name=>({root:'cinematics/'+name,marker:'cinematics/'+name+'/meta',level:3,cleanup:[]})),
  {root:'props',marker:'props/meta',level:2,cleanup:[]},
  {root:'ui/assets',marker:'ui/assets/meta',level:'catalog',cleanup:[]},

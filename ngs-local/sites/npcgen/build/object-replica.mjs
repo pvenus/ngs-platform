@@ -325,7 +325,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   }
   if(catalog===3)for(const domain of ['cinematics/maps','cinematics/assemblies','ui-assets'])if(names.has(domain))await collect(domain+'/',true);
   if(catalog>=2&&names.has('props'))await collect('props/',true);
-  if(catalog>=2&&names.has('cinematics/backgrounds'))await collect('cinematics/backgrounds/',true);
+  if(catalog>=2&&names.has('cinematics/background-archive'))await collect('cinematics/background-archive/',true);
   if(catalog===3)for(const root of ['cinematics/background-layer-sets','cinematics/assembly-props'])if(names.has(root))await collect(root+'/',true);
   if(catalog&&names.has('ui')){
    await collect('ui/',true);
@@ -827,7 +827,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  // a non-atomic sync. These versions are server-selected, never query inputs.
  const backgroundCatalogVersions=async through=>(await all(
   `SELECT version FROM ${entries} WHERE path=? AND version<=? ORDER BY version DESC LIMIT 4`,
-  'cinematics/backgrounds/meta/content.json',through)).map(row=>Number(row.version));
+  'cinematics/background-archive/meta/content.json',through)).map(row=>Number(row.version));
  const atVersion=version=>{
   need(safeInt(version,0,Number.MAX_SAFE_INTEGER));
   const reader=createObjectReplica({db,bucket,now,namespace,readVersion:version});

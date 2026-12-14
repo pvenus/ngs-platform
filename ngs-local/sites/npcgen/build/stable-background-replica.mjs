@@ -1,7 +1,7 @@
 import {backgroundWorkspaceRead} from './background-workspace.mjs';
 import {openObjectWorkspaceProject} from './object-workspace-read-storage.mjs';
 
-const projectId='binari', boundary='cinematics/backgrounds/meta/content.json';
+const projectId='binari', boundary='cinematics/background-archive/meta/content.json';
 const listQuery=new URLSearchParams({projectId});
 const transient=error=>error?.status===503||error?.status===409;
 

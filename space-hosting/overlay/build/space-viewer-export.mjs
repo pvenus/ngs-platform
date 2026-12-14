@@ -21,13 +21,13 @@ const scopes=['project','concept','npcs','motion-presets','props','cinematics','
 const encoder=new TextEncoder();
 const headerPaths=['project.json','icon.png'];
 const cinematicDirectScope='cinematics/@root';
-const backgroundDirectScope='cinematics/backgrounds/@root';
+const backgroundDirectScope='cinematics/background-archive/@root';
 const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','npcs','ui-assets'].includes(folder);
-const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/backgrounds':folder;
+const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/background-archive':folder;
 const versionedScope=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const layerScope=/^cinematics\/background-layer-sets(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?$/u;
 const storyScope=/^stories\/(?:directions|request\.official\.[a-f0-9]{64}(?:\/(?:overview|(?:chapters|dialogues|directions)(?:\/request\.official\.[a-f0-9]{64})?))?)$/u;
-const itemScope=/^(?:(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/backgrounds\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|backgrounds|maps|stories|character-designs|meta|scene-index|sources|results|sequences|@root))$/u;
+const itemScope=/^(?:(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|background-archive|maps|stories|character-designs|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
 const oldMotionMetadata=/^motion-presets\/presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/u;
 const oldMotionAsset=/^motion-presets\/assets\/([a-f0-9]{64})\.mp4$/u;
@@ -48,16 +48,16 @@ function legacyMotionProjection(files){
  }
  return [...rows.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
 }
-const backgroundIndex='cinematics/backgrounds/meta/content.json';
-const oldBackgroundSource=/^cinematics\/backgrounds\/([a-f0-9]{64})\.(png|json)$/u;
-const scopedBackgroundSource=/^cinematics\/backgrounds\/([a-f0-9]{64})\/source\.(png|json)$/u;
+const backgroundIndex='cinematics/background-archive/meta/content.json';
+const oldBackgroundSource=/^cinematics\/background-archive\/([a-f0-9]{64})\.(png|json)$/u;
+const scopedBackgroundSource=/^cinematics\/background-archive\/([a-f0-9]{64})\/source\.(png|json)$/u;
 function legacyBackgroundProjection(files){
  if(!files.some(row=>row.path===backgroundIndex))return files;
  const rows=new Map(files.filter(row=>row.path!==backgroundIndex&&!oldBackgroundSource.test(row.path)&&
   !scopedBackgroundSource.test(row.path)).map(row=>[row.path,row]));
  for(const row of files){
   const match=scopedBackgroundSource.exec(row.path);
-  if(match){const path='cinematics/backgrounds/'+match[1]+'.'+match[2];rows.set(path,{...row,path});}
+  if(match){const path='cinematics/background-archive/'+match[1]+'.'+match[2];rows.set(path,{...row,path});}
  }
  return [...rows.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
 }
@@ -198,7 +198,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     if(generic!==3&&list.some(folder=>audioScope.includes(folder))&&!list.includes('audio'))list.push('audio');
     const cinematic=generic&&resources.includes('cinematics')&&list.includes('cinematics/meta');
     const ui=generic&&(list.includes('ui/assets/meta')||list.includes('ui/titles/meta'));
-    const bg=generic>=2&&cinematic&&list.includes('cinematics/backgrounds/meta');
+    const bg=generic>=2&&cinematic&&list.includes('cinematics/background-archive/meta');
     const props=generic>=2&&list.includes('props/meta');
     const layers=generic===3&&resources.includes('cinematics')&&list.includes('cinematics/background-layer-sets/meta');
     const maps=generic===3&&list.includes('cinematics/maps/meta');
@@ -206,7 +206,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     const folders=list.filter(name=>canList(resources,name)&&(!name.startsWith('ui-assets')||generic===3)&&(generic===3||!audioScope.includes(name))&&(!['cinematics/actors','cinematics/character-designs'].includes(name)||layout.actorScopes===true)&&
      (!name.startsWith('motion-presets/')||motion&&list.includes('motion-presets/meta'))&&
      (!name.startsWith('cinematics/')||cinematic||layers&&layerScope.test(name)||generic===3&&['cinematics/actors','cinematics/character-designs'].includes(name)||(assemblies&&name.startsWith('cinematics/assemblies/')))&&(!name.startsWith('ui/')||ui)&&
-     (!name.startsWith('cinematics/backgrounds/')||bg)&&(!layerScope.test(name)||layers)&&(!name.startsWith('props/')||props)&&
+     (!name.startsWith('cinematics/background-archive/')||bg)&&(!layerScope.test(name)||layers)&&(!name.startsWith('props/')||props)&&
      (!name.startsWith('cinematics/maps/')||maps)&&(!name.startsWith('cinematics/assemblies/')||assemblies));
     if(cinematic&&!folders.includes(cinematicDirectScope))folders.push(cinematicDirectScope);
     if(bg&&!folders.includes(backgroundDirectScope))folders.push(backgroundDirectScope);
@@ -241,7 +241,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     files=files.flatMap(item=>audioScope.includes(item.path.split('/')[0])?(keys.has('audio/'+item.path)?[]:[{...item,path:'audio/'+item.path}]):[item]);
    }
    if(!layout||layout.folder==='motion-presets')files=legacyMotionProjection(files);
-   if(!layout||layout.folder==='cinematics'||layout.folder==='cinematics/backgrounds')files=legacyBackgroundProjection(files);
+   if(!layout||layout.folder==='cinematics'||layout.folder==='cinematics/background-archive')files=legacyBackgroundProjection(files);
    if(!layout){
     // Older viewers only accept root metadata. Project new files onto their
     // old names without duplicating canonical objects or changing the grant.
@@ -285,7 +285,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
   if(resource==='cinematics'){
    const background=oldBackgroundSource.exec(path);
    if(background&&await replica.head(backgroundIndex))
-    physicalPath='cinematics/backgrounds/'+background[1]+'/source.'+background[2];
+    physicalPath='cinematics/background-archive/'+background[1]+'/source.'+background[2];
   }
    const alias=audioAlias(path);
    if(alias&&(!await replica.head(physicalPath))&&await replica.head(alias))physicalPath=alias;

@@ -213,7 +213,7 @@ test('generic scope discovery keeps legacy whole reads and maps the cinematic ro
 });
 
 test('catalog v2 requires opt-in for Background and Prop; older Viewer still reads Background aliases',async()=>{
- const root='cinematics/backgrounds',id='b'.repeat(64),canonical=root+'/'+id+'/source.png';
+ const root='cinematics/background-archive',id='b'.repeat(64),canonical=root+'/'+id+'/source.png';
  const entries=[
   {path:root+'/meta/content.json',sha256,size:11},{path:canonical,sha256,size:11},
   {path:root+'/sequences/one/frame.png',sha256,size:11}

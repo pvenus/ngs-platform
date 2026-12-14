@@ -142,7 +142,7 @@ test('native NGS keeps the last verified background catalog across an incomplete
  t.after(async()=>{await running.close();rmSync(root,{recursive:true,force:true});});
  const origin='http://127.0.0.1:'+running.ports.web,endpoint='http://127.0.0.1:'+running.ports.mcp+'/mcp';
  const ngs=loopbackJsonMCP(endpoint),upload=createLoopbackFileUpload(endpoint);
- const dir='cinematics/backgrounds',catalogPath=dir+'/meta/content.json';
+ const dir='cinematics/background-archive',catalogPath=dir+'/meta/content.json';
  const fixture=(id,value)=>{
   const bytes=Buffer.alloc(70,value),asset=sha(bytes);
   const row=Buffer.from(JSON.stringify({schemaVersion:'ngs.background-source-result.v1',projectId:'binari',

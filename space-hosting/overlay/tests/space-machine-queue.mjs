@@ -689,7 +689,7 @@ test('Space browser and Viewer title creation and revision update deliver exact 
  }
 });
 
-test('Space browser and Viewer accept the exact formal background upscale payload and reject variants of its protocol',async t=>{
+test('Space browser and Viewer both reject the retired standalone background upscale payload',async t=>{
  const {spaceViewerMcpResponse}=await import('../build/space-viewer-mcp.mjs');
  const db=store(t),identity=headers('viewer');
  const req={requestType:'background.animation.upscale',idempotencyKey:'background-upscale',
@@ -707,13 +707,9 @@ test('Space browser and Viewer accept the exact formal background upscale payloa
   {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'ngs_viewer_request_submit',arguments:{command}}}),{
    authorizeParticipant:async u=>u.userId==='viewer',requestQueue:(url,h,c)=>send(h,c),
   });
- const web=await send(identity,req);assert.equal(web.status,202);
+ const web=await send(identity,req);assert.equal(web.status,410);
  const response=await (await viewer(identity,{...req,idempotencyKey:'background-upscale-viewer'})).json();
- assert.equal(response.result.structuredContent.status,202);
- for(const queueId of [(await web.json()).queueId,response.result.structuredContent.data.queueId]){
-  const row=await new SpaceRequestQueue(db).get({queueId});
-  assert.equal(row.requestType,req.requestType);assert.deepEqual(row.payload,req.payload);
- }
+ assert.equal(response.result.structuredContent.status,410);
 });
 
 test('formal TTS has one shared payload, is offered to authorized team users, without requiring NPC resource access',async t=>{

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {createLocalProjectPageServer} from '../build/local-project-page-server.mjs';
 import {backgroundResultSchema,backgroundPath} from '../build/cinematic-sequence-contract.mjs';
-const dir='cinematics/backgrounds', index=dir+'/meta/content.json';
+const dir='cinematics/background-archive', index=dir+'/meta/content.json';
 const hash=buffer=>createHash('sha256').update(buffer).digest('hex');
 
 test('Local HTTP retains a verified version even on cold start, then promotes complete files and respects deletes',async t=>{

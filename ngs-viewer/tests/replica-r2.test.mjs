@@ -248,7 +248,7 @@ test('Viewer publishes scene and two UI subgroup catalogs before legacy cinemati
  ]);
  const canonical=new Map([
   ['cinematics/scenes/scene1/source.png',Buffer.from('new')],
-  ['cinematics/backgrounds/sequences/background1/frame.png',Buffer.from('frame')],
+  ['cinematics/background-archive/sequences/background1/frame.png',Buffer.from('frame')],
   ['cinematics/meta/content.json',Buffer.from('cinematic index')],
   ...[...legacy].filter(([path])=>path.startsWith('ui/')),
   ['ui/assets/meta/content.json',Buffer.from('asset index')],
@@ -261,7 +261,7 @@ test('Viewer publishes scene and two UI subgroup catalogs before legacy cinemati
   if(layout==='folder-list'){
    if(current===legacy&&u.searchParams.has('catalogScopes'))return {status:400};
    return wrap({folders:current===legacy?['cinematics','ui']:['cinematics','cinematics/@root',
-    'cinematics/backgrounds','cinematics/meta','cinematics/scenes/scene1','ui','ui/assets','ui/assets/asset1','ui/assets/meta','ui/titles','ui/titles/meta','ui/titles/title1']});
+    'cinematics/background-archive','cinematics/meta','cinematics/scenes/scene1','ui','ui/assets','ui/assets/asset1','ui/assets/meta','ui/titles','ui/titles/meta','ui/titles/title1']});
   }
   if(layout==='folder'){
    if(!seen.includes(folder))seen.push(folder);
@@ -275,7 +275,7 @@ test('Viewer publishes scene and two UI subgroup catalogs before legacy cinemati
  const result=await sync();
  assert.equal(result.removed,2);
  // Sibling manifests may arrive in either order; catalog and cleanup still follow both.
- assert.deepEqual(seen.slice(0,2).sort(),['cinematics/backgrounds','cinematics/scenes/scene1']);
+ assert.deepEqual(seen.slice(0,2).sort(),['cinematics/background-archive','cinematics/scenes/scene1']);
  assert.deepEqual(seen.slice(2),['cinematics/meta','cinematics/sources','cinematics/@root',
   'ui/assets/asset1','ui/assets/meta','ui/titles/title1','ui/titles/meta','']);
  assert.deepEqual((await replica.list()).map(r=>r.path),[...canonical.keys()].sort());
