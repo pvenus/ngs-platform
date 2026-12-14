@@ -45,9 +45,9 @@ test('failed folder keeps its previous published version; independently verified
  const retried=await refreshStoryFolders({...options,baseline:{...partial},pull:async path=>{assert.equal(path,A);return result(nextA,12);},checkpoint:async()=>12});
  assert.equal(retried.failed,0);assert.equal(retried.storySync.folders[A].version,12);assert.equal(retried.storySync.folders[B].version,11);
 });
-test('legacy Space fallback, unsafe paths, incomplete pairs and stale folder manifests',async()=>{
+test('old stories endpoint is not accepted; unsafe paths and incomplete pairs are rejected',async()=>{
  const base={remote:async()=>({status:404}),pull:()=>assert.fail()};
- assert.equal(await refreshStoryFolders(base),null);
+ await assert.rejects(refreshStoryFolders(base),/STORY_INDEX_REQUIRED/);
  await assert.rejects(refreshStoryFolders({...base,remote:async()=>response({cursor:'0',sha256:sha('x'),reset:true,folders:[{path:'stories/../x',sha256:sha('x')}]})}),/INVALID/);
  assert.throws(()=>expectedStoryRows(A,named(A,'old').slice(0,1),sha('x')),/INVALID/);
  assert.throws(()=>expectedStoryRows(A,named(A,'old'),digest(named(A,'new'))),/INVALID/);

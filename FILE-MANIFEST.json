@@ -1444,8 +1444,8 @@
       "sha256": "20b891c1a2a4da620259e313c5c30213fa44afad8b9bdab5f4ee8181ad97b6e0"
     },
     "ngs-viewer/lib/sync.mjs": {
-      "bytes": 25563,
-      "sha256": "d4ead70509851cc6ab1a5c519b6dc9275f23818ccc4be70b0f61a5cb8b8200c8"
+      "bytes": 26024,
+      "sha256": "8bb71e83c27b45a23fe453c109a177b6585f637ad12bc55f2bb11f87c28989a5"
     },
     "ngs-local/sites/npcgen/build/local-project-workspace.mjs": {
       "bytes": 4771,
@@ -1612,8 +1612,8 @@
       "sha256": "76387d81244f3901d5610c5022faa8d73ceee27c6874032951ceab10108ae3b6"
     },
     "ngs-viewer/tests/replica-r2.test.mjs": {
-      "bytes": 39202,
-      "sha256": "d586e0221a605b8b44665af50f2c4bacd7caeefb3d6c6c6fe403fb29c7d6117b"
+      "bytes": 39810,
+      "sha256": "6d6174148561373625d4dd2e77c23eb2fa98eb34148870a232a0a3db9ea20d05"
     },
     "ngs-viewer/update-macos.mjs": {
       "bytes": 7188,
@@ -1920,20 +1920,20 @@
       "sha256": "8b129af2e68665a0c5da7c2bc477461726f5bea4f13881606c24e341851aad4d"
     },
     "ngs-local/docs/story-sync-index.md": {
-      "bytes": 2673,
-      "sha256": "4d03fd1102ce036542db51cd2e714ee9eb3a274d80c1be3b5cb1bbf8ebbb2ade"
+      "bytes": 2741,
+      "sha256": "2a57218cd2eef39fd56d1bdc071f98864f7c1d2f5a847531d9cbeb2ff5967487"
     },
     "ngs-local/sites/npcgen/build/story-sync-index.mjs": {
       "bytes": 1819,
       "sha256": "7fd68b92620305cbf48827bd611723eee133fe10bd65b5af5644fd45299eff0f"
     },
     "ngs-viewer/lib/story-sync.mjs": {
-      "bytes": 5378,
-      "sha256": "72391b14b807eaa4bf8a19684f1693fe2eb1d663fcc687fd44396653a502d0b1"
+      "bytes": 5368,
+      "sha256": "0d2e47a07c00bfcae9d13e5798f51fdede9cb0fbf7f8caffef8a9d09c157a3f5"
     },
     "ngs-viewer/tests/story-sync.test.mjs": {
-      "bytes": 7682,
-      "sha256": "3f59562eda71a9b25bbf8072cee7cee8058ee77b122a3b83bab7580548a7b7bb"
+      "bytes": 7706,
+      "sha256": "d768deeed0ea2359369afc9e42f4aad8c8ab62cb55bb1a6bcf893062d5e4ba8b"
     },
     "space-hosting/overlay/build/story-sync-index.mjs": {
       "bytes": 1819,

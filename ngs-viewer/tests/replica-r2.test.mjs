@@ -469,6 +469,7 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
 });
 
 test('parallel folder reads recover discovery, cap concurrency and release a retry slot without publishing an incomplete snapshot',{skip:!installed,timeout:15000},async t=>{
+ const {storyManifestDigest}=await import('../../ngs-local/sites/npcgen/build/story-sync-index.mjs');
  const {scopeContains}=await import('../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs');
  const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-parallel-r2-'));
  const {replica,close}=await openViewerReplica(join(sandbox,'replica'),{create:true});
@@ -478,6 +479,8 @@ test('parallel folder reads recover discovery, cap concurrency and release a ret
  const story='stories/request.official.'+'a'.repeat(64)+'/overview/story.md';
  const documentPath=folder=>folder==='stories'?story:folder+'/request.official.'+'b'.repeat(64)+'/overview/overview.md';
  const data=new Map(folders.map(f=>[folders.indexOf(f)<3?documentPath(f):f+'/sample.md',Buffer.from(f)]));
+ const storyFolder=story.slice(0,story.lastIndexOf('/'));
+ data.set(storyFolder+'/metadata.json',Buffer.from('{}'));
  const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};};
  const compared=new Set(),seen=new Map(),events=[],retryGate=deferred();
  const both=deferred();
@@ -491,6 +494,11 @@ test('parallel folder reads recover discovery, cap concurrency and release a ret
    if(discovery===2)return {status:429};
    return json({projectId:'binari',resources,folders});
   }
+  if(layout==='story-index'){
+   const rows=[...data].filter(([p])=>p.startsWith(storyFolder+'/')).map(([path,body])=>({path,sha256:digest(body),size:body.length}));
+   return json({cursor:'1',sha256:digest('root'),reset:true,folders:[{path:storyFolder,sha256:storyManifestDigest(digest,rows)}]});
+  }
+  if(layout==='story-files')return manifest([...data].filter(([p])=>p.startsWith(storyFolder+'/')).map(([path,body])=>({path,sha256:digest(body),size:body.length})));
   if(layout==='folder'){
    active++;maxActive=Math.max(active,maxActive);
    try{
@@ -520,7 +528,7 @@ test('parallel folder reads recover discovery, cap concurrency and release a ret
   sleep:async()=>{if(discovery>=3)await retryGate.promise;},
   onDocuments:async candidate=>{
    assert.deepEqual(new Set(candidate.folders),new Set(folders.slice(0,3)));
-   assert.equal(candidate.files.length,3);
+   assert.equal(candidate.files.length,4);
    oldSha=(await replica.atVersion(candidate.version).head(story)).customMetadata.sha256;
    events.push('documents');
   }});
@@ -583,4 +591,12 @@ test('Story folder delta does no root comparison and persists independent pins',
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('layout')==='story-files'));
  assert.ok(snapshot.storySync.folders[B].version>snapshot.storySync.folders[A].version);
  assert.equal(snapshot.storySync.token.cursor,'2');
+ requests=[];
+ const withoutIndex=await pullSpaceToObject({folderMode:true,replica,getSnapshot,
+  remote:async path=>new URL(path,origin).searchParams.get('layout')==='story-index'?{status:404}:remote(path)});
+ assert.equal(withoutIndex.failed,1);
+ assert.equal(withoutIndex.snapshot.storySync.token.cursor,'2');
+ assert.equal(withoutIndex.snapshot.files.filter(r=>r.path.startsWith('stories/')).length,4);
+ assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='projectMeta'));
+ assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
 });

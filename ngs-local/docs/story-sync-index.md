@@ -3,7 +3,8 @@
 The existing folder-list and file transfer routes retain their old contract.
 A Viewer opts into the Story index on the same authorized manifest endpoint
 with `layout=story-index` and an optional last-complete cursor/digest.
-An older Space explicitly rejecting this shape falls back to `stories`.
+New Viewers require this index for Stories and retain their last applied
+Story data when Space does not support it. Other categories still sync.
 An authorization failure is not negotiated away.
 
 The index is separate from authored metadata. Space's object replica keeps
@@ -17,8 +18,8 @@ synchronization namespace; it records relative paths, file hashes and sizes.
 The file is written before publishing the root index and is excluded from its
 own digest. Viewers fetch that saved manifest for a changed scope; a digest
 that no longer matches gets a conflict, never a mixed list. Initial discovery or an expired cursor can
-return all folder digests, not a full list of files. Unknown legacy folder
-structures remain on the existing whole-Story inventory route.
+return all folder digests, not a full list of files. Unindexed historical rows are retained locally, not transferred or deleted
+through the old whole-Story inventory route.
 
 An independent unit is a complete `overview`, `chapters/<id>`,
 `dialogues/<id>` or `directions/<id>` folder. The receiver obtains a file
@@ -33,8 +34,7 @@ authorized display rather than falling back to a less restrictive path.
 
 The Codex-backed Viewer can poll the smaller Story index every 30 seconds
 between ordinary project passes, with no concurrent writer and without
-accelerating other categories. Older peers still use their existing
-interval. Browser Viewer full sync can also negotiate the new index.
+accelerating other categories. Browser Viewer uses the same Story index during its project sync.
 The original Filex → PDS-MCP → Space producer is intentionally unchanged.
 Moving that leg to the same contract requires an authoritative index on
 Filex commits and a policy for external edits, plus a one-time verified
