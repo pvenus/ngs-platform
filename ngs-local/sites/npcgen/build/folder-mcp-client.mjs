@@ -114,6 +114,7 @@ export function catalogSyncScopes(source,destination,{motionPresetScopes=false,c
    for(const direct of rule.cleanup.filter(x=>x.endsWith('/@root')))if(!combined.includes(direct))combined.push(direct);
   }
  }
+ if(catalogScopes&&combined.some(f=>f.startsWith('scenes/')))combined=combined.filter(f=>f!=='scenes');
  if(Number(catalogScopes)<3)remove(mapStartScope);
  const sourceUi=source.some(f=>f==='ui/assets/meta'||f==='ui/titles/meta');
  const destUi=destination.some(f=>f==='ui/assets/meta'||f==='ui/titles/meta');
@@ -139,6 +140,15 @@ export function orderSyncScopes(values){
   const first=folders.findIndex(folder=>folder.startsWith(prefix));
   for(let i=folders.length-1;i>=first;i--)if(folders[i].startsWith(prefix))folders.splice(i,1);
   folders.splice(first,0,...ordered);
+ }
+ // A moved scene must be copied before its old path is cleaned up.
+ if(folders.some(folder=>folder.startsWith('scenes/'))){
+  const old=folders.findIndex(folder=>under(folder,'cinematics'));
+  if(old!==-1){
+   const moved=folders.filter(folder=>folder.startsWith('scenes/'));
+   for(let i=folders.length-1;i>=0;i--)if(folders[i].startsWith('scenes/'))folders.splice(i,1);
+   folders.splice(old,0,...moved);
+  }
  }
  return folders;
 }

@@ -27,7 +27,7 @@ const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===back
 const versionedScope=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const layerScope=/^cinematics\/background-layer-sets(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?$/u;
 const storyScope=/^stories\/(?:directions|request\.official\.[a-f0-9]{64}(?:\/(?:overview|(?:chapters|dialogues|directions)(?:\/request\.official\.[a-f0-9]{64})?))?)$/u;
-const itemScope=/^(?:(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|background-archive|maps|stories|character-designs|meta|scene-index|sources|results|sequences|@root))$/u;
+const itemScope=/^(?:scenes\/[a-f0-9]{64}|(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|background-archive|maps|stories|character-designs|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
 const oldMotionMetadata=/^motion-presets\/presets\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/u;
 const oldMotionAsset=/^motion-presets\/assets\/([a-f0-9]{64})\.mp4$/u;
@@ -81,7 +81,7 @@ const scopedLayout=search=>{
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const canList=(resources,folder)=>((folder==='ui-assets'||folder.startsWith('ui-assets/'))&&resources.includes('ui'))||(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder)||storySyncFolder(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
+const canList=(resources,folder)=>((folder==='scenes'||folder.startsWith('scenes/'))&&resources.includes('cinematics'))||((folder==='ui-assets'||folder.startsWith('ui-assets/'))&&resources.includes('ui'))||(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder)||storySyncFolder(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
@@ -100,6 +100,7 @@ export function viewerResource(path){
  const root=parts[0];
  if(audioScope.includes(root))return 'audio';
  if(root==='ui-assets')return 'ui';
+ if(root==='scenes')return 'cinematics';
  return root==='cinematics'&&parts[1]==='assemblies'?'assembly':
   scopes.includes(root)&&root!=='project'&&root!=='assembly'?root:null;
 }

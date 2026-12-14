@@ -12,14 +12,14 @@ export const viewerFolderPaused=Symbol('viewerFolderPaused');
 const scope='binari', oneMiB=mirrorChunkBytes;
 const folderName=value=>typeof value==='string'&&(value==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
-const readable=(resources,folder)=>((folder==='ui-assets'||folder.startsWith('ui-assets/'))&&resources.includes('ui'))||['character-plans','stories','prop-documents'].includes(folder)&&resources.includes('cinematics')||['projectMeta','info'].includes(folder)&&resources.includes('project')||(folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly')||
+const readable=(resources,folder)=>((folder==='scenes'||folder.startsWith('scenes/'))&&resources.includes('cinematics'))||((folder==='ui-assets'||folder.startsWith('ui-assets/'))&&resources.includes('ui'))||['character-plans','stories','prop-documents'].includes(folder)&&resources.includes('cinematics')||['projectMeta','info'].includes(folder)&&resources.includes('project')||(folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly')||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
 const ownsScope=(folder,path,expected,category)=>expected!==undefined?categorySyncPolicy(category).folderFor(path)===folder:!documentSyncCategoryFor(path);
 const documentTaskRoot=folder=>folder.endsWith('/@indexed')?folder.slice(0,-9):null;
-const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.split('/')[0];
+const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.startsWith('scenes/')?'cinematics':folder.split('/')[0];
 const publicSyncError=error=>/^(?:VIEWER_SPACE_(?:HTTP_[45][0-9]{2}|READ_TIMEOUT|LINK_REQUIRED)|VIEWER_MCP_SYNC_(?:INVALID|FOLDER_PARTIAL)|NGS_FILE_SYNC_FILE_ACK_UNRESOLVED|PDS_NGS_FILE_SYNC_TOMBSTONE_CHANGED)$/u.test(error?.message??'')?error.message:'VIEWER_SPACE_SYNC_FAILED';
 const checkResponse=r=>{if(!r)return require(false);if(r.status!==200){if(Number.isInteger(r.status)&&r.status>=400&&r.status<=599)throw Error('VIEWER_SPACE_HTTP_'+r.status);require(false);}};
 const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');

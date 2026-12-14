@@ -13,13 +13,18 @@ const missing=()=>failure('CINEMATIC_ARTIFACT_NOT_FOUND',404);
 const params=(q,allowed)=>[...q.keys()].every(k=>allowed.includes(k)&&q.getAll(k).length===1);
 const pngMagic=[137,80,78,71,13,10,26,10];
 const mp4=(bytes)=>bytes.length>=24&&String.fromCharCode(...bytes.subarray(4,8))==='ftyp';
-const scenes='cinematics/scenes',locations='cinematics/scene-index';
-const sourceRoot=sha=>scenes+'/'+sha;
+const scenes='scenes',legacyScenes='cinematics/scenes',locations='cinematics/scene-index';
+const sourceRoot=(sha,root=scenes)=>root+'/'+sha;
+async function sceneRoot(project,sha){
+ const current=sourceRoot(sha);
+ return await project.head(current+'/source.json')&&await project.head(current+'/source.png')?current:sourceRoot(sha,legacyScenes);
+}
 const loc=(folder,id)=>locations+'/'+folder+'/'+id+'.json';
 async function sourcePaths(project,sha,catalog){
- const path=sourceRoot(sha)+'/source.png',head=await project.head(path);
- if(head&&await project.head(sourceRoot(sha)+'/source.json'))return {path,head,info:sourceRoot(sha)+'/source.json'};
- if(catalog)return {path,head:null,info:sourceRoot(sha)+'/source.json'};
+ const root=await sceneRoot(project,sha),info=root+'/source.json';
+ const path=root+'/source.png',head=await project.head(path);
+ if(head&&await project.head(info))return {path,head,info};
+ if(catalog)return {path,head:null,info};
  const old=cinematicSourcePath(sha);
  return {path:old,head:await project.head(old),info:cinematicSourcePrefix+'/'+sha+'.json'};
 }
@@ -27,17 +32,17 @@ async function resultRoot(project,folder,id,catalog){
  if(catalog){
   if(folder==='results'){
    const source=Object.hasOwn(catalog.resultLocations,id)?catalog.resultLocations[id]:null;
-   return source===null?null:{source,root:sourceRoot(source)+'/results'};
+   return source===null?null:{source,root:(await sceneRoot(project,source))+'/results'};
   }
   const entry=Object.hasOwn(catalog.sequenceLocations,id)?catalog.sequenceLocations[id]:null;
   if(!entry)return null;
   const {sourceSha256:source,kind}=entry;
-  return {source,kind,root:kind==='background'?cinematicBackgroundSequencePrefix:sourceRoot(source)+'/sequences'};
+  return {source,kind,root:kind==='background'?cinematicBackgroundSequencePrefix:(await sceneRoot(project,source))+'/sequences'};
  }
  const value=await readReplicaObject(project,loc(folder,id),256);
  if(value===null)return {source:null,root:folder==='sequences'?cinematicSequencePrefix:cinematicResultPrefix};
  if(Object.keys(value??{}).length!==1||!cinematicHash(value.sourceSha256))throw replicaUnavailable();
- return {source:value.sourceSha256,root:sourceRoot(value.sourceSha256)+'/'+folder};
+ return {source:value.sourceSha256,root:(await sceneRoot(project,value.sourceSha256))+'/'+folder};
 }
 async function sourceMeta(project,sha,catalog){
  const paths=await sourcePaths(project,sha,catalog);
@@ -179,7 +184,7 @@ async function sceneList(p,sources,clips,sequences,sequenceTimes,details,catalog
     bySource.get(id).title=info.title;
     if(info.storyDirection)bySource.get(id).storyDirection=info.storyDirection;
    }
-   if(path===sourceRoot(id)+'/source.json')bySource.get(id).sceneFolder=true;
+   if([sourceRoot(id),sourceRoot(id,legacyScenes)].some(root=>path===root+'/source.json'))bySource.get(id).sceneFolder=true;
   }),
   ...sequences.map(id=>async()=>{
    const location=await resultRoot(p,'sequences',id,catalog);
@@ -258,7 +263,7 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
     const hdr=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     return {json:{sourceSha256:sha,width:hdr.getUint32(16),height:hdr.getUint32(20)}};
    }
-   return {json:{sourceSha256:sha,title:info?.title??null,...(paths.path===sourceRoot(sha)+'/source.png'?{sceneFolder:true}:{})}};
+   return {json:{sourceSha256:sha,title:info?.title??null,...([sourceRoot(sha),sourceRoot(sha,legacyScenes)].some(root=>paths.path===root+'/source.png')?{sceneFolder:true}:{})}};
   }
   const bytes=await p.readBytes(paths.path,maxCinematicBytes);
   if(!bytes)throw missing();
@@ -274,13 +279,18 @@ export async function cinematicWorkspaceRead({query,openProject,authorize}){
   if(!mp4(bytes)||bytes.length!==m.bytes||await hashReplicaBytes(bytes)!==m.sha256)throw replicaUnavailable();
   return {bytes,mime:'video/mp4'};
  }
+ const collectScenes=async()=>{
+  const current=await p.listChildren(scenes);
+  const legacy=await p.listChildren(legacyScenes);
+  return [...new Map([...legacy,...current].map(row=>[row.name,row])).values()];
+ };
  const [sourceRows,resultRows,physicalScenes,sequenceRows,indexSeq,indexResult]=catalog
-  ?[[],[],await p.listChildren(scenes),[],[],[]]
-  :await Promise.all([cinematicSourcePrefix,cinematicResultPrefix,scenes,cinematicSequencePrefix,locations+'/sequences',locations+'/results'].map(path=>p.listChildren(path)));
+  ?[[],[],await collectScenes(),[],[],[]]
+  :await Promise.all([cinematicSourcePrefix,cinematicResultPrefix,null,cinematicSequencePrefix,locations+'/sequences',locations+'/results'].map(path=>path===null?collectScenes():p.listChildren(path)));
  if([sourceRows,resultRows,physicalScenes,sequenceRows,indexSeq,indexResult].some(rows=>rows.length>4096))throw replicaUnavailable();
  const sourceIds=new Set(sourceRows.flatMap(({name,kind})=>kind==='file'&&name.endsWith('.png')&&cinematicHash(name.slice(0,-4))?[name.slice(0,-4)]:[]));
  for(const {name,kind} of physicalScenes)if(kind==='directory'&&cinematicHash(name)&&
-  await p.head(sourceRoot(name)+'/source.json')&&await p.head(sourceRoot(name)+'/source.png'))sourceIds.add(name);
+  (await sourcePaths(p,name,catalog)).head)sourceIds.add(name);
  const sources=[...sourceIds].sort();
  const videos=new Set(resultRows.filter(r=>r.kind==='file'&&r.name.endsWith('.mp4')).map(r=>r.name.slice(0,-4)));
  const clipIds=new Set(resultRows.flatMap(({name,kind})=>kind==='file'&&name.endsWith('.json')&&cinematicId(name.slice(0,-5))&&videos.has(name.slice(0,-5))?[name.slice(0,-5)]:[]));

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {test} from 'node:test';
-import {createFolderMcpClient} from '../build/folder-mcp-client.mjs';
+import {createFolderMcpClient,orderSyncScopes,catalogSyncScopes} from '../build/folder-mcp-client.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
 import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient,withStoryFolderSync,withCategoryFolderSync} from '../build/pds-mcp-file-sync.mjs';
 
@@ -612,4 +612,14 @@ test('official Concept copies add a scoped pass without replacing legacy scopes'
   });
   assert.deepEqual(jobs,wanted,state);
  }
+});
+
+test('replica copies top-level scene items before retiring old paths and does not compare both root and children',()=>{
+ const item='scenes/'+'d'.repeat(64),legacy='cinematics/'+item;
+ const source=['scenes',item,'cinematics','cinematics/meta'];
+ const receiver=['cinematics','cinematics/meta',legacy];
+ const scopes=orderSyncScopes(catalogSyncScopes(source,receiver,{catalogScopes:3}));
+ assert.equal(scopes.includes('scenes'),false);
+ assert.ok(scopes.indexOf(item)<scopes.indexOf(legacy));
+ assert.ok(scopes.indexOf(item)<scopes.indexOf('cinematics/meta'));
 });
