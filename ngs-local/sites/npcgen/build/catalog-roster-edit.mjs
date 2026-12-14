@@ -14,6 +14,7 @@ const icons=Object.freeze({
  create:'M12 5v14M5 12h14',
  edit:'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',
  refresh:'M20 4v5h-5m5 0a8 8 0 1 0 .5 5',
+ regenerate:'M12 3H5v18h14V12M12 3v5h3M8 13h4m-4 4h7M19 3l.9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z',
  previous:'m15 18-6-6 6-6',
  next:'m9 18 6-6-6-6',
 });
@@ -47,7 +48,7 @@ export function createCatalogRegenerateButton(doc,label,onClick,signal){
  const control=el(doc,'button','category-roster-button category-roster-icon');
  control.type='button';
  control.addEventListener('click',onClick,{signal});
- return decorateIcon(control,label,icons.refresh);
+ return decorateIcon(control,label,icons.regenerate);
 }
 export function createCatalogLinkIcon(doc,label,href){
  const control=el(doc,'a','category-roster-button category-roster-icon');

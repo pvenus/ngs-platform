@@ -58,7 +58,12 @@ test('Prop document Markdown, multi-image design links, and Story document links
   dialog().querySelector('input').value='새 문서';dialog().querySelector('textarea').value='분리 생성';
   button(dialog(),'생성 요청 보내기').click();
   check(await will(()=>sent.length===1&&!dialog())&&sent[0].payload.source===null,'generate type or shape');
-  button(detail,'개요 재생성').click();
+  const regen=button(detail,'개요 재생성'),glyph=control=>control?.querySelector('svg path')?.getAttribute('d');
+  check(glyph(regen)==='M12 3H5v18h14V12M12 3v5h3M8 13h4m-4 4h7M19 3l.9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z'&&regen.title==='개요 재생성','prop document sparkle icon');
+  check(glyph(edit)!==glyph(regen),'edit and regeneration icons must differ');
+  const refresh=get('tools').querySelector('[aria-label="목록 새로고침"]');
+  check(glyph(refresh)==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5','refresh keeps the circular arrow');
+  regen.click();
   dialog().querySelector('textarea').value='기존 본문 보완';
   button(dialog(),'재생성 요청 보내기').click();
   check(await will(()=>sent.length===2&&!dialog())&&sent[1].payload.source.officialRequestId===docId,'exact regeneration pin');

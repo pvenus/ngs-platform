@@ -102,7 +102,7 @@ test('Story UI handles whole-story references, eight tabs, versioned casts, unca
   check(sent[0].payload.references.map(r=>r.id).join(',')===[other].join(','),'whole story reference not preserved');
   check(!detail.querySelector('.npc-detail-heading h3')&&get('items').textContent.includes(row.title),'duplicate story header remains or roster lost its title');
   const regenButton=detail.querySelector('[role=tabpanel] .catalog-detail-panel-actions [aria-label="스토리 재생성"]');
-  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='스토리 재생성','story regeneration icon');
+  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M12 3H5v18h14V12M12 3v5h3M8 13h4m-4 4h7M19 3l.9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z'&&regenButton.title==='스토리 재생성','story regeneration icon');
   regenButton.click();
   const revisedName=dialog().querySelector('input');
   check(revisedName?.value===row.title,'regeneration name must default to the current story name');
@@ -118,7 +118,7 @@ test('Story UI handles whole-story references, eight tabs, versioned casts, unca
   check(chapterMarkdown?.querySelector('ul > li > strong')?.textContent==='온전한 항아리','asset list strong Markdown not rendered');
   check(chapterMarkdown.querySelector('ol > li > strong')?.textContent==='아이가 태어나고 명선이 받아 복을 빈다.','chapter action strong Markdown not rendered');
   check(chapterMarkdown.querySelector('p > strong')?.textContent==='<img src=x onerror=alert(1)>'&&!chapterMarkdown.querySelector('img'),'Markdown must never activate raw HTML');
-  check(detail.querySelector('[aria-label="챕터 재생성"]'),'Markdown chapter regeneration missing');
+  check(detail.querySelector('[aria-label="챕터 재생성"] svg path')?.getAttribute('d')===regenButton.querySelector('svg path').getAttribute('d'),'chapter regeneration should use the same icon');
   detail.querySelector('a[href*="storyChapter='+chapterId+'"]').click();
 
   detail.querySelector('[aria-label="챕터 버전 생성"]').click();
