@@ -50,3 +50,19 @@ test('read local rehearsal data without a root catalog',{skip:!process.env.NGS_C
   assert.ok(!/^<!-- ngs\/(?:category|field):/m.test(response.json.markdown));
  }
 });
+
+test('verified concept map switches the roster to official copies without reading the old catalog',async()=>{
+ const official='request.official.'+'1'.repeat(64),body='# Copy';
+ const project={
+  listChildren:async()=>[official,'meta','world'].map(name=>({name,kind:'directory'})),
+  readBytes:async path=>{
+   assert.notEqual(path,'concept/meta/content.json');
+   if(path.endsWith('/'+official+'/metadata.json'))return bytes(meta(official,'World',100,body));
+   return null;
+  },
+ };
+ const invoke=conceptTargets=>workspaceRead({openProject:async()=>project,query:query(),authorize:()=>{},conceptTargets});
+ const result=await invoke({world:official});
+ assert.deepEqual(result.json.items.map(x=>x.id),[official]);
+ await assert.rejects(invoke({world:'request.official.'+'2'.repeat(64)}),/REPLICA_UNAVAILABLE/);
+});

@@ -1,4 +1,5 @@
 /** Portable project workspace DTOs. The selected store is injected by the frontend. */
+import {activeConceptReplacementIds,officialConceptId} from './concept-reference-roles.mjs';
 import {publishedDocumentMetadata} from './project-document-metadata.mjs';
 import {validConceptGroupId} from './local-concept-category-contract.mjs';
 import {motionCatalogSchema,publishedMotionChoice} from './npc-motion-selection.mjs';
@@ -258,7 +259,7 @@ async function motionSelectionCatalog(project){
  if(unreadable&&(source.canonical||unreadable===ids.length))throw unavailable();
  return {schemaVersion:motionCatalogSchema,presets:out.filter(Boolean)};
 }
-export async function workspaceRead({openProject,query,authorize}){
+export async function workspaceRead({openProject,query,authorize,conceptTargets}){
  const projectId=query.get('projectId'),tab=query.get('tab'),id=query.get('item'),file=query.get('file'),view=query.get('view');
  const keys=[...query.keys()];
  if(keys.length!==new Set(keys).size||keys.some(k=>!['projectId','tab','item','file','view'].includes(k))
@@ -268,14 +269,18 @@ export async function workspaceRead({openProject,query,authorize}){
  const project=await openProject(projectId);
  if(view==='selection')return {json:await motionSelectionCatalog(project)};
  const conceptFolders=project&&tab==='concept'?await workspaceItemIds(project,'concept',true):null;
- const conceptIndex=conceptFolders?.includes('meta')?await readReplicaObject(project,'concept/meta/content.json'):null;
+ const replacements=conceptFolders===null?new Set():activeConceptReplacementIds(conceptTargets);
+ const activated=replacements.size>0;
+ const conceptIndex=!activated&&conceptFolders?.includes('meta')?await readReplicaObject(project,'concept/meta/content.json'):null;
  const flatConcept=conceptFolders!==null&&conceptIndex===null;
+ const flatIds=activated?conceptFolders.filter(officialConceptId):conceptFolders;
+ if(activated&&[...replacements].some(replacement=>!flatIds.includes(replacement)))throw unavailable();
  if(conceptIndex&&(!Array.isArray(conceptIndex.sectionIds)||conceptIndex.sectionIds.some(id=>!itemId(id))||
     new Set(conceptIndex.sectionIds).size!==conceptIndex.sectionIds.length))throw unavailable();
  const conceptState=conceptHierarchy(conceptIndex);
  if(conceptIndex?.document?.hierarchy!==undefined&&!conceptState)throw unavailable();
  const markdownIndex=await conceptMarkdownIndex(project,conceptIndex);
- const items=project?(flatConcept?await readFlatConceptItems(project,conceptFolders):await findItems(project,tab,conceptIndex,conceptState,markdownIndex)):[];
+ const items=project?(flatConcept?await readFlatConceptItems(project,flatIds):await findItems(project,tab,conceptIndex,conceptState,markdownIndex)):[];
  const common={projectId,tab,scope:projectId+'/'+tab,items:items.map(row=>row.item)};
  if(tab==='concept'&&!flatConcept)common.groups=conceptState?.groups??[];
  if(id===null)return {json:common};

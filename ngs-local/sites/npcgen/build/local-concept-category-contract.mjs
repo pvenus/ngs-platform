@@ -1,9 +1,11 @@
+import {conceptReferenceTargets,officialConceptId} from './concept-reference-roles.mjs';
 export const conceptCategoryRequestType='concept.category.workflow';
 const schemaVersion='ngs.concept-category-workflow.v1';
 const categoryId=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const groupId=/^[A-Za-z0-9._:-]{1,180}$/;
 const protectedConceptIds=new Set(['experience','world','story','gameplay','character','timeSpace','expression','governance']);
-export const conceptDeletionProtected=id=>protectedConceptIds.has(id);
+export const conceptDeletionProtected=(id,targets=conceptReferenceTargets)=>protectedConceptIds.has(id)||
+ (officialConceptId(id)&&[...protectedConceptIds].some(old=>Object.hasOwn(targets,old)&&targets[old]===id));
 const newId=/^category\.add\.[a-f0-9]{32}$/;
 const text=(value,min,max)=>{
  if(typeof value!=='string'||value!==value.trim())return false;

@@ -21,3 +21,9 @@ test('the shared NGS validator and roster both protect all eight core concepts, 
  assert.equal(conceptCanRemove(custom),true);
  assert.equal(validConceptCategoryRequest(optional),true);
 });
+
+test('an activated copy of a protected root cannot be removed under its new official identity',()=>{
+ const next='request.official.'+'9'.repeat(64);
+ assert.equal(conceptDeletionProtected(next,{world:next}),true);
+ assert.equal(conceptDeletionProtected(next,{'optional-item':next}),false);
+});
