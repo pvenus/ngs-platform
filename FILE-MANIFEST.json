@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 479,
+  "fileCountIncludingManifest": 482,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1292,8 +1292,8 @@
       "sha256": "c844286625b11d5a655f9dd7de979aeddb1c4269338263e859280d050fbfafb9"
     },
     "ngs-local/source-manifest.json": {
-      "bytes": 38834,
-      "sha256": "0f2f621259ec07f2b7d20057df02f93d0685d920f2ac7452642283c16fe5e103"
+      "bytes": 38939,
+      "sha256": "5d43f4f83cde1086014bf76b1d4a3d3a381f81089c7db47088658a580423e40f"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1918,6 +1918,14 @@
     "ngs-local/sites/npcgen/build/map-start-ui.mjs": {
       "bytes": 15405,
       "sha256": "8b129af2e68665a0c5da7c2bc477461726f5bea4f13881606c24e341851aad4d"
+    },
+    "ngs-local/docs/concept-item-metadata.md": {
+      "bytes": 1837,
+      "sha256": "57bc654faca1507bc4d634657873c55da794fd147e06bbc93642da35ea66788c"
+    },
+    "dev/preview-concept-item-metadata.py": {
+      "bytes": 4329,
+      "sha256": "606dcbf6f4dc8077345223eb78278259cd4e1c5630e7c45df712b2f39bac379e"
     }
   }
 }
