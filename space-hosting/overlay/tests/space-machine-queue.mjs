@@ -455,7 +455,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
  assert.equal((await post('owner',owner,deletes[1],{Origin:'https://other.example'})).status,403);
  for(const root of ['canonical-files/binari/cinematics','canonical-files/binari/cinematics/backgrounds']){
   const cmd=structuredClone(deletes[0]);cmd.payload.target.root=root;
-  assert.equal((await post('owner',owner,cmd)).status,400);
+  assert.equal((await post('owner',owner,cmd)).status,root.endsWith('/backgrounds')?410:400);
  }
  const stale=structuredClone(deletes[1]);stale.payload.expected.revision=0;
  assert.equal((await post('owner',owner,stale)).status,400);
