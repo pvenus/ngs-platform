@@ -156,7 +156,7 @@
     "sites/npcgen/build/pds-mcp-file-sync.mjs": "1bbaf6ed64de7dc324f59d516855dfcde75a71ce2c2b721fd760389b7066c20f",
     "sites/npcgen/build/portrait-eight-contract.mjs": "886699c47328bb75b480eeb9de879814b0bdb0d2ef91fbb596ef0eda0d459b78",
     "sites/npcgen/build/portrait-production-contract.mjs": "ab677a24ef3dc6382ccae4d5836fc0b40f12ae206aa5365baf1c54ab83e33ee6",
-    "sites/npcgen/build/project-workspace-view.mjs": "161c8f6a17b477d9a2a751d9d41077adaa06ec2c8794b7ca91e04969ab1c0104",
+    "sites/npcgen/build/project-workspace-view.mjs": "d061be0dfe944adee43030c4102afea54607e236432af833acfa4235fdb2c3a5",
     "sites/npcgen/build/prop-apng-frames.mjs": "47b5b442aa9d8b1364b2121f8ff024a1d904b20858f5f56891fdc96ffa6237c3",
     "sites/npcgen/build/prop-assembly-contract.mjs": "4f9120e460920d4e93b0c7980e6b753a9fc516d8208cb070751d9e1d6cb9fd47",
     "sites/npcgen/build/prop-assembly-workspace-read.mjs": "f8bf18ca42bacae231c9fb5338a5d0c54d6ba1bab7181722bf81b620a5a77801",
