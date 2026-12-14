@@ -1468,20 +1468,20 @@
       "sha256": "297ca666c421dd36f334a3db448a198c94877da88c2196668d5d52cece364329"
     },
     "ngs-viewer/lib/native-mcp.mjs": {
-      "bytes": 6702,
-      "sha256": "b302a9c003167903062dcc4a7087faf4c5e1c3ce1152a363ee97cb46368943b2"
+      "bytes": 6870,
+      "sha256": "ea818c367df106bf59d1a0c460289f2ac8d9c64c42c0a93a064b613ca10c29c2"
     },
     "ngs-viewer/tests/native-mcp.test.mjs": {
-      "bytes": 9396,
-      "sha256": "e74dd71576352bbebed9abeac57afbc75e714bd49e5afb2c2f7315ab1ed55917"
+      "bytes": 10958,
+      "sha256": "48e9e0220a8871f16c8effe5a617ca12e55fae359bc83ef417424ce03dba9624"
     },
     "space-hosting/overlay/build/space-viewer-mcp.d.mts": {
       "bytes": 390,
       "sha256": "afd686a14699a52537302a68115b94594b61c0511dab7a757ff396cf800263d5"
     },
     "space-hosting/overlay/build/space-viewer-mcp.mjs": {
-      "bytes": 11299,
-      "sha256": "8babe27ac69f71bebf50bb6972020ea727bd44c695be0adaa33d7727e682d3f3"
+      "bytes": 11223,
+      "sha256": "51e2ca0d7f1ca742e00f4aaec942c0c0c6bdb330edd9d1c36335c1849e061f1f"
     },
     "ngs-viewer/lib/codex-transport.mjs": {
       "bytes": 4253,

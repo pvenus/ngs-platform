@@ -1,10 +1,13 @@
-import {categoryForViewerRoute,categorySyncPolicy,storyIndexQuery,validStoryFilePin} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {categoryForViewerRoute,categorySyncPolicy,documentSyncCategories,storyIndexQuery,validStoryFilePin} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 /** Node-only, exact Site-audience transport. No browser cookie or operational key. */
 import {randomUUID} from 'node:crypto';
 import {nestedCatalogScope} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
 const chunkLimit=1024*1024, maxReply=20*1024*1024;
 const tokenSyntax=/^[A-Za-z0-9._~+\/-]+={0,2}$/u;
 const deny=(status=503)=>({status,bytes:Buffer.alloc(0)});
+const documentPolicies=documentSyncCategories.map(categorySyncPolicy);
+const documentManifestTools=new Set(documentPolicies.flatMap(policy=>[policy.indexTool,policy.filesTool]));
+const documentIndexTools=new Set(documentPolicies.map(policy=>policy.indexTool));
 
 async function readReply(response){
  const body=response.body?.getReader();if(!body)return null;
@@ -63,7 +66,7 @@ function decode(result,name,args){
  const raw=result?.structuredContent;
  if(!Number.isInteger(raw?.status)||Boolean(result.isError)!==(raw.status!==200))return deny();
  if(raw.status!==200)return deny([400,401,403,404,409,413,416,429,503].includes(raw.status)?raw.status:503);
- if(['ngs_viewer_manifest','ngs_viewer_story_index_v1','ngs_viewer_story_files_v1','ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1'].includes(name))return {status:200,bytes:Buffer.from(JSON.stringify(raw.manifest))};
+ if((name==='ngs_viewer_manifest'||documentManifestTools.has(name)))return {status:200,bytes:Buffer.from(JSON.stringify(raw.manifest))};
  const {base64,fileSize,fileSha256,fileOffset}=raw;
  if(typeof base64!=='string'||base64.length>Math.ceil(chunkLimit/3)*4||
     typeof fileSize!=='string'||fileSha256!==args.sha256||fileOffset!==String(args.offset))return deny();
@@ -97,7 +100,7 @@ export function nativeViewerRemote({origin,accessToken,request=fetch}){
     body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})});
    if(r.status===401&&attempt===0){await r.body?.cancel();continue;}
    if(!r.ok){await r.body?.cancel();return deny(
-     r.status===400&&(/^ngs_viewer_(?:story|concept)_index_v1$/u.test(name)||name==='ngs_viewer_manifest'&&(args.projectMeta===true||args.motionPresetScopes===true||[true,2,3].includes(args.catalogScopes)))?400:
+     r.status===400&&(documentIndexTools.has(name)||name==='ngs_viewer_manifest'&&(args.projectMeta===true||args.motionPresetScopes===true||[true,2,3].includes(args.catalogScopes)))?400:
      [401,403,429].includes(r.status)?r.status:503);}
    if(!r.headers.get('content-type')?.startsWith('application/json')){await r.body?.cancel();return deny();}
    const packet=await readReply(r);

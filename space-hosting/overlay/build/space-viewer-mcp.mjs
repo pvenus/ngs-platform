@@ -146,7 +146,7 @@ export async function spaceViewerMcpResponse(request,options){
  }
  const result=await spaceViewerResponse(new Request(location,{headers:requestIdentity}),options);
  if(!result?.ok)return fail(id,result?.status??503);
- if(['ngs_viewer_manifest','ngs_viewer_story_index_v1','ngs_viewer_story_files_v1','ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1'].includes(p.name)){
+ if((p.name==='ngs_viewer_manifest'||indexPolicyFor(p.name)||filesPolicyFor(p.name))){
   const body=await result.text();
   if(body.length>manifestLimit)return fail(id,413);
   return rpc(id,{status:200,manifest:JSON.parse(body)});
