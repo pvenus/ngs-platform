@@ -43,8 +43,8 @@ export function makeConceptCategoryRequest({projectId,operation,target,title,gro
  const command={schemaVersion,projectId,operation,categoryId:operation==='add'?'category.add.'+uuid().replaceAll('-',''):target?.id,
   groupId:operation==='add'?group:null,title:(target?.title??title??'').trim(),
   outline:noAuthoring||operation==='update'?'':(outline??'').trim(),requirements:noAuthoring?'':(requirements??'').trim(),
-  ...(operation==='add'?{requiredSections:parseRequiredSections(requiredSections)}:{})};
+  ...(operation==='add'&&typeof requiredSections==='string'&&requiredSections.trim()?{requiredSections:parseRequiredSections(requiredSections)}:{})};
  if(!validConceptCategoryRequest(command))throw Error(operation==='update'?'수정 요청을 1~4,000자로 입력해 주세요.':
-  '카테고리 이름, 상위 그룹과 큰 줄기를 확인해 주세요.');
+  '컨셉 이름과 만들 기준을 확인해 주세요.');
  return command;
 }

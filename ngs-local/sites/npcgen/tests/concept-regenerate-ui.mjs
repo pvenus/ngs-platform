@@ -8,7 +8,8 @@ import {createCatalogRegenerateButton} from '../build/catalog-roster-edit.mjs';
 function miniDOM(){
  const doc={};
  const make=(tag,cls='',text='')=>({
-  tag,cls,text,ownerDocument:doc,children:[],attrs:{},events:{},
+  tag,cls,text,ownerDocument:doc,children:[],attrs:{},events:{},value:'',
+  showModal(){this.opened=true;},close(){this.opened=false;},remove(){},focus(){},
   append(...ns){this.children.push(...ns);},
   replaceChildren(...ns){this.children=ns;},
   setAttribute(key,val){this.attrs[key]=val;},
@@ -52,4 +53,37 @@ test('selected Master Concept detail omits chrome title and Filex badge, retaini
  assert.ok(texts(detail).includes('# 원문 제목\n\n내용'));
  assert.ok(!texts(detail).includes('현재 제목'));
  assert.ok(!texts(detail).includes('Filex 사본 · 읽기 전용'));
+});
+
+test('Concept create asks for two main inputs, displays concise examples, and submits without required topics',async()=>{
+ const {doc,make}=miniDOM(),previous=globalThis.document;
+ globalThis.document=doc;
+ try{
+  const owner=make('main'),sent=[];
+  const actions=createConceptCategoryActions({modalOwner:owner,projectId:'binari',signal:new AbortController().signal,
+   submit:async request=>{sent.push(request);return Response.json({status:'registered',officialRequestId:'request.official.'+'b'.repeat(64)}, {status:201});}});
+  const button=actions.trigger('add',{groups:[{id:'group.planning',title:'기획'}]});
+  assert.equal(button.disabled,false);
+  button.events.click();
+  const [modal]=owner.children;
+  assert.equal(modal.opened,true);
+  const all=root=>[root,...root.children.flatMap(all)];
+  const nodes=all(modal);
+  assert.equal(nodes.filter(n=>n.tag==='select').length,0);
+  assert.equal(nodes.filter(n=>n.tag==='details').length,1);
+  const close=nodes.find(n=>n.text==='×');
+  assert.equal(close.attrs['aria-label'],'닫기');
+  assert.ok(nodes.some(n=>n.tag==='button'&&n.text==='요청'));
+  assert.ok(!nodes.some(n=>['상위 그룹','큰 줄기','필수 구성 항목','추가 요청 (선택)'].includes(n.text)));
+  const name=nodes.find(n=>n.tag==='input');
+  const purpose=nodes.find(n=>n.tag==='textarea'&&n.required);
+  assert.match(name.placeholder,/예:/);
+  assert.match(purpose.placeholder,/예:/);
+  name.value='조명 기준';purpose.value='창틈의 빛만 살려 주세요.';
+  await nodes.find(n=>n.tag==='form').events.submit({preventDefault(){}});
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].payload.outline,'창틈의 빛만 살려 주세요.');
+  assert.equal(sent[0].payload.requirements,'');
+  assert.equal(Object.hasOwn(sent[0].payload,'requiredSections'),false);
+ }finally{globalThis.document=previous;}
 });
