@@ -35,7 +35,7 @@ function fixture(){
  const layers=[{id:'near-01',role:'near',direction:'실제 근경'}];
  const background={id:bg,title:'폐가 진입',scene:'먼 산과 마른 풀',revision:3,publishedAt:4,layers,depthGroup:'near',officialRequestId,
   assets:[{id:'original',role:'original',sha256:hash(sheet),bytes:sheet.length},{id:'near-01',role:'near',sha256,bytes:png.length}]};
- cat('background-layer','ngs.background-layer-folder-catalog.v1',[background]);
+ cat('background-layers','ngs.background-layer-folder-catalog.v1',[background]);
  for(const item of [id,newest,mate])paths.set(propAssemblySubtree+'/'+item+'/'+sha256+'.png',png);
  return {paths,background};
 }

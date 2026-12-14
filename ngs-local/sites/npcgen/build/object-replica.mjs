@@ -343,7 +343,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(catalog===3)for(const domain of ['cinematics/maps','cinematics/assemblies','maps','assemblies','titles','ui-assets',...(actorScopes?['actors']:[])])if(names.has(domain))await collect(domain+'/',true);
   if(catalog>=2&&names.has('props'))await collect('props/',true);
   if(catalog>=2&&names.has('cinematics/background-archive'))await collect('cinematics/background-archive/',true);
-  if(catalog===3)for(const root of ['background-layer','cinematics/assembly-props'])if(names.has(root))await collect(root+'/',true);
+  if(catalog===3)for(const root of ['background-layers','cinematics/assembly-props'])if(names.has(root))await collect(root+'/',true);
   if(catalog&&names.has('ui')){
    await collect('ui/',true);
    if(names.has('ui/assets'))await collect('ui/assets/',true);

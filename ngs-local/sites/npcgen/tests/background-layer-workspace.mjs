@@ -92,7 +92,7 @@ test('Local real HTTP surface rejects before readiness, then queues one distinct
  newLayerModes=true;
  assert.equal((await post('background.layer.workflow',split)).status,409);
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
- const canonicalRoot=join(root,'binari','background-layer');
+ const canonicalRoot=join(root,'binari','background-layers');
  mkdirSync(join(canonicalRoot,'meta'),{recursive:true,mode:0o700});
  mkdirSync(join(canonicalRoot,originalPin.bundleId),{mode:0o700});
  const source=Buffer.from(JSON.stringify({...withAssets(original),id:originalPin.bundleId,officialRequestId:originalPin.officialRequestId,revision:1,publishedAt:1}));
@@ -148,7 +148,7 @@ test('only exact PDS readiness opens the deployed Local layer actions',async()=>
 test('folder roster reads stable per-set source, verifies its catalog pin, and serves only member images',async()=>{
  const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
- const b='background-layer', id='background.layers.'+'f'.repeat(64), paths=new Map();
+ const b='background-layers', id='background.layers.'+'f'.repeat(64), paths=new Map();
  const json=v=>new TextEncoder().encode(JSON.stringify(v));
  const raw=Buffer.alloc(80,3),sha256=await hashReplicaBytes(raw);
  const source={id,title:original.title,scene:original.scene,revision:1,publishedAt:1,layers:original.layers,
@@ -172,7 +172,7 @@ test('folder roster reads stable per-set source, verifies its catalog pin, and s
 
 test('layer folder discovery uses common per-item scopes and syncs index after set folders',async()=>{
  const {nestedCatalogScope,catalogSyncScopes,orderSyncScopes}=await import('../build/folder-mcp-client.mjs');
- const root='background-layer',marker=root+'/meta',id=root+'/background.layers.'+'a'.repeat(64);
+ const root='background-layers',marker=root+'/meta',id=root+'/background.layers.'+'a'.repeat(64);
  assert.equal(nestedCatalogScope(id),true);
  assert.equal(nestedCatalogScope(marker),true);
  assert.equal(nestedCatalogScope(root+'/arbitrary.txt'),false);
@@ -206,7 +206,7 @@ test('formal decomposition catalog accepts 14 semantic parts and rejects invalid
  const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
  const id='background.layers.'+'e'.repeat(64), assetSha='a'.repeat(64);
- const encode=x=>Buffer.from(JSON.stringify(x)), base='background-layer';
+ const encode=x=>Buffer.from(JSON.stringify(x)), base='background-layers';
  const parts=Array.from({length:14},(_,i)=>({id:'part-'+i,order:i,x:i,y:i,width:20,height:20,
   meaning:'폐가 요소 '+i,band:i<4?'far':i<10?'middle':'near',depth:i/13,softness:0,shade:i/13}));
  const row={id,title:'비나리 · 산속 폐가 진입 · 배경 분리 검증',scene:'정식 원본 레이어 분리',revision:1,publishedAt:1,
@@ -362,7 +362,7 @@ test('workspace serves the archived far original from the derived bundle even wi
  const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
  const id='background.layers.'+'e'.repeat(64),raw=Buffer.alloc(80,13),sha256=await hashReplicaBytes(raw);
- const base='background-layer',folder=base+'/'+id;
+ const base='background-layers',folder=base+'/'+id;
  const row={...withAssets({...original,reference:originalPin,depthGroup:sharedFarGroup,
   layers:splitSpec(sharedFarGroup).map(({id,role})=>({id,role,direction:'원경 원본에서 분리'}))}),
   id,revision:1,publishedAt:1,sourceDepthSha256:{far:sha256},
@@ -379,7 +379,7 @@ test('workspace serves verified normal comparison pixels retained by a vision se
  const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
  const id='background.layers.'+'e'.repeat(64),raw=Buffer.alloc(80,19),sha256=await hashReplicaBytes(raw);
- const base='background-layer',folder=base+'/'+id;
+ const base='background-layers',folder=base+'/'+id;
  const {splitSpec}=await import('../build/background-layer-request-contract.mjs');
  const layers=splitSpec('vision-six').map(({id,role})=>({id,role,direction:'영안 변환'}));
  const row={...withAssets({...original,layers,depthGroup:'vision-six',reference:originalPin}),
@@ -538,7 +538,7 @@ test('new native far assets retain provider geometry and only the sky gets displ
  const {appendBackgroundLayerComparison}=await import('../build/background-layer-comparison-ui.mjs');
  const {backgroundLayerWorkspaceRead}=await import('../build/background-layer-workspace-read.mjs');
  const {hashReplicaBytes}=await import('../build/workspace-read-storage.mjs');
- const id='background.layers.'+'f'.repeat(64),base='background-layer',paths=new Map();
+ const id='background.layers.'+'f'.repeat(64),base='background-layers',paths=new Map();
  const raw=Buffer.alloc(80,3),hash=await hashReplicaBytes(raw);
  const native=(idUrl,i)=>({
   id:idUrl,bytes:80,sha256:i===0?hash:String(i+1).repeat(64),

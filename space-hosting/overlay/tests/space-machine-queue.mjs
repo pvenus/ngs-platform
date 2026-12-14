@@ -403,7 +403,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
   ['ui-assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
-  ['background-layer','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
+  ['background-layers','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
  ];
  for(const [index,[root,path,kind,expected]] of deletesWithPin.entries())deletes.push({
   requestType:'file.delete',idempotencyKey:'roster-delete-'+index,
