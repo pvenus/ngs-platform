@@ -1,6 +1,7 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
-import {categorySyncPolicy,storyManifestDigest,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
+import {documentReplicaPolicy} from './replica-whole-file-wire.mjs';
+const {documentSyncCategories,categorySyncPolicy,storyManifestDigest,validStoryCursor,validStoryDigest,validStoryFilePin}=documentReplicaPolicy;
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
 const storyMemoryByDb=new WeakMap();
@@ -14,7 +15,7 @@ const chunkSize=objectReplicaChunkSize,minPart=5*chunkSize,maxParts=10000,wholeT
 const receiverCategoryMemory=new WeakMap();
 const conceptCopyPath=/^concept\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|content\.md)$/u;
 const conceptCopyFolder=/^concept\/request\.official\.[a-f0-9]{64}$/u;
-const syncOwns=(category,path)=>category!=='concept'||conceptCopyPath.test(path);
+const syncOwns=(category,path)=>Boolean(categorySyncPolicy(category)?.folderFor(path));
 const receiverCompare=(a,b)=>{
  const x=encoder.encode(a),y=encoder.encode(b);
  for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]-y[i];
@@ -44,11 +45,11 @@ export const objectReplicaSyncTools=Object.freeze([
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
  {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}}},
- {...tool(categoryIndexTool,'Read a v1 category digest or its folder digest index.',{scope:{const:project},category:{enum:['stories','concept']},folders:{const:true}}),
-  inputSchema:{type:'object',additionalProperties:false,required:['scope','category'],properties:{scope:{const:project},category:{enum:['stories','concept']},folders:{const:true}}}},
- tool(categoryBeginTool,'Open a v1 transfer for exactly one indexed folder.',{scope:{const:project},category:{enum:['stories','concept']},folder:string}),
+ {...tool(categoryIndexTool,'Read a v1 category digest or its folder digest index.',{scope:{const:project},category:{enum:documentSyncCategories},folders:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope','category'],properties:{scope:{const:project},category:{enum:documentSyncCategories},folders:{const:true}}}},
+ tool(categoryBeginTool,'Open a v1 transfer for exactly one indexed folder.',{scope:{const:project},category:{enum:documentSyncCategories},folder:string}),
  tool(categoryCommitTool,'Verify the committed folder inventory, then close this v1 category transfer.',{
-  scope:{const:project},category:{enum:['stories','concept']},folder:string,syncId:string,sha256:{type:['string','null']}}),
+  scope:{const:project},category:{enum:documentSyncCategories},folder:string,syncId:string,sha256:{type:['string','null']}}),
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -418,6 +419,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
      files=snapshot.folders.get(args.folder.slice(category.length+1))?.files??[];
    }
    files??=await list(args.folder??'',false,args.folder===''||directCatalogRoot(args.folder));
+   if(category)files=files.filter(row=>syncOwns(category,row.path));
    if(args.folder===undefined||['audio','bgm'].includes(args.folder))await audioIndex.backfill(files,head,get);
    return {syncId,scope:project,inventoryAt,files};
   }
@@ -773,11 +775,11 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return {ok:true,written:answer.written};
  }
  function categoryLeaf(folder,category){
-  return typeof folder==='string'&&folder.startsWith(category+'/')&&!folder.slice(category.length+1).includes('/')&&pathOK(folder)&&(category!=='concept'||conceptCopyFolder.test(folder));
+  return categorySyncPolicy(category)?.isFolder(folder)&&pathOK(folder);
  }
  async function categorySyncCall(name,args){
   const category=args?.category;
-  need(['stories','concept'].includes(category),403,'NGS_FILE_SYNC_SCOPE_DENIED');
+  need(documentSyncCategories.includes(category),403,'NGS_FILE_SYNC_SCOPE_DENIED');
   if(name===categoryIndexTool){
    need((exact(args,'scope','category')||exact(args,'scope','category','folders')&&args.folders===true)&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
    const index=await receiverCategoryInventory(category);
@@ -796,8 +798,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const escaped=await first(`SELECT path FROM ${entries} WHERE sync_id=? AND (path<? OR path>=?) LIMIT 1`,
    args.syncId,prefix,args.folder+'0');
   need(!escaped,409,'NGS_FILE_SYNC_REPLICA_CHANGED');
-  const rows=await list(args.folder);
-  need(rows.every(row=>syncOwns(category,row.path)),409,'NGS_FILE_SYNC_REPLICA_CHANGED');
+  const rows=(await list(args.folder)).filter(row=>syncOwns(category,row.path));
   need((rows.length?fromRows(rows).sha256:null)===args.sha256,409,'NGS_FILE_SYNC_REPLICA_CHANGED');
   return close(finish,args.syncId);
  }
@@ -823,7 +824,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  const categoryIndex=(category,indexName)=>{
  const policy=categorySyncPolicy(category);
  const storyIndexKey=namespace+'v2/sync-index/'+indexName+'.json';
- const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
+ const storyFilesKey=folder=>namespace+'v2/sync-index/'+indexName+'/'+folder+'/files.json';
  // Share only plain data across requests, never a D1/R2 promise or response.
  // Storage bindings isolate separate replicas; a cold worker loads R2 instead.
  let storyMemory;
@@ -888,16 +889,16 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   // in the committed change rows, even when unrelated project categories move.
   let floor=String(cursor);
   const changed=previous&&Number(previous.cursor)<cursor?
-   new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(policy.folderFor)):null;
+   new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(policy.folderFor).filter(Boolean)):null;
   if(changed&&!changed.has(null)){
    for(const item of Object.entries(previous.folders))folders.set(...item);
    floor=previous.floor;
-   for(const folder of changed)await update(folder,await pinned.listWithSizes(folder));
+   for(const folder of changed)await update(folder,(await pinned.listWithSizes(folder)).filter(row=>policy.folderFor(row.path)===folder));
   }else{
    const grouped=new Map();
    for(const row of await pinned.listWithSizes(category)){
     const folder=policy.folderFor(row.path);
-    if(!folder){if(category==='concept')continue;return null;}
+    if(!folder)continue;
     if(!grouped.has(folder))grouped.set(folder,[]);
     grouped.get(folder).push(row);
    }
@@ -948,14 +949,15 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(base.sha256===token.sha256)return {...token,reset:false,folders:[]};
   const usable=validStoryCursor(base.cursor)&&Number(base.cursor)>=Number(index.floor)&&Number(base.cursor)<Number(index.cursor);
   if(usable){
-   const changed=new Set((await storyRowsAfter(Number(base.cursor),Number(index.cursor))).map(policy.folderFor));
+   const changed=new Set((await storyRowsAfter(Number(base.cursor),Number(index.cursor))).map(policy.folderFor).filter(Boolean));
    if(!changed.has(null))return {...token,reset:false,folders:[...changed].sort().map(path=>({path,sha256:index.folders[path]??null}))};
   }
   return {...token,reset:true,folders:Object.entries(index.folders).map(([path,sha256])=>({path,sha256}))};
  }
  return {index:storySyncIndex,files:storySyncFiles};
  };
- const storyIndex=categoryIndex('stories','story-folders'),conceptIndex=categoryIndex('concept','concept-official-v1-folders');
+ const documentSync=Object.fromEntries(documentSyncCategories.map(category=>[category,categoryIndex(category,'documents-v1-'+category)]));
+ const storyIndex=documentSync.stories,conceptIndex=documentSync.concept;
  const storySyncIndex=storyIndex.index,storySyncFiles=storyIndex.files;
  const conceptSyncIndex=conceptIndex.index,conceptSyncFiles=conceptIndex.files;
  // The public background list can choose an older, complete catalog during
@@ -968,5 +970,5 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const reader=createObjectReplica({db,bucket,now,namespace,readVersion:version});
   return {list:reader.list,listWithSizes:reader.listWithSizes,head:reader.head,get:reader.get};
  };
- return {checkpoint,storySyncIndex,storySyncFiles,conceptSyncIndex,conceptSyncFiles,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ return {checkpoint,documentSync,storySyncIndex,storySyncFiles,conceptSyncIndex,conceptSyncFiles,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

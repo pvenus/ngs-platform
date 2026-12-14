@@ -1,4 +1,4 @@
-import {storyFolderFor,conceptFolderFor} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {categorySyncPolicy,documentSyncCategoryFor} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 // Share the exact Workspace and audio response schemas; data comes only from P2.
 import {openObjectWorkspaceProject} from '../../ngs-local/sites/npcgen/build/object-workspace-read-storage.mjs';
 import {openLocalWorkspaceProject} from '../../ngs-local/sites/npcgen/build/local-project-workspace.mjs';
@@ -91,10 +91,11 @@ function pinnedObject(replica,snapshot){
  const object=replica.atVersion(snapshot.version);
  let index=snapshotInventory.get(snapshot);
  if(!index){index=new Map(snapshot.files.map(row=>[row.path,row]));snapshotInventory.set(snapshot,index);}
- const storyPins=snapshot.storySync?.folders;
+
  const storyReaders=new Map();
  const storageFor=key=>{
-  const pin=storyPins?.[storyFolderFor(key)]??snapshot.conceptSync?.folders?.[conceptFolderFor(key)];
+  const policy=categorySyncPolicy(documentSyncCategoryFor(key));
+  const pin=policy?snapshot[policy.stateKey]?.folders?.[policy.folderFor(key)]:undefined;
   if(!pin)return object;
   if(!storyReaders.has(pin.version))storyReaders.set(pin.version,replica.atVersion(pin.version));
   return storyReaders.get(pin.version);

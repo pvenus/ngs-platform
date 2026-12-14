@@ -83,7 +83,7 @@ test('Space records story digests from storage metadata and caches the unchanged
  write(named(B,'new'));
  const next=await replica.storySyncIndex(first);assert.deepEqual(next.folders,[{path:B,sha256:digest(named(B,'new'))}]);
  assert.equal(next.reset,false);assert.equal(prefixes.length,1);assert.ok(prefixes[0].endsWith(B+'/'));assert.ok(prefixes[0].includes(B));
- assert.ok(reads.every(path=>path.endsWith('/sync-index/story-folders.json')),'index must not read document bodies');
+ assert.ok(reads.every(path=>path.endsWith('/sync-index/documents-v1-stories.json')),'index must not read document bodies');
  prefixes.length=0;
  reads.length=0;
  const fresh=await createObjectReplica({db,bucket}).storySyncFiles(B,digest(named(B,'new')));

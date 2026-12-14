@@ -1,3 +1,4 @@
+import {categorySyncPolicy,documentSyncCategories} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {readStorySync} from './story-sync.mjs';
 /** Viewer owns an independent instance of the same R2/D1 replica as Local NGS. */
 import {constants,mkdirSync,lstatSync,realpathSync,rmdirSync,readFileSync,unlinkSync,writeFileSync,openSync,closeSync,fstatSync,fsyncSync,renameSync} from 'node:fs';
@@ -43,8 +44,12 @@ function savedSnapshots(storage,replica){
  const normalize=raw=>{
   const {version,projectId,resources,files}=raw??{};
   if(!Number.isSafeInteger(version)||version<1||!resources?.includes('project'))throw invalid();
-  const storySync=readStorySync(raw.storySync),conceptSync=readStorySync(raw.conceptSync,'concept');
-  return {version,...validateMirrorManifest({projectId,resources,files}),...(storySync?{storySync}:{}),...(conceptSync?{conceptSync}:{})};
+  const pins={};
+  for(const category of documentSyncCategories){
+   const policy=categorySyncPolicy(category), value=raw[policy.stateKey];
+   if(value!==undefined)pins[policy.stateKey]=readStorySync(value,category);
+  }
+  return {version,...validateMirrorManifest({projectId,resources,files}),...pins};
  };
  const clear=()=>{try{unlinkSync(path);}catch(e){if(e?.code!=='ENOENT')throw e;}};
  const projectHeader=/^(?:(?:projectMeta|info)\/)?project\.json$/u;
@@ -83,7 +88,7 @@ function savedSnapshots(storage,replica){
     if(value?.schema!==snapshotSchema||value.origin!==origin||!value.snapshot)return null;
     const snapshot=normalize(value.snapshot);
     const through=await replica.checkpoint();
-    if(snapshot.version>through||[...Object.values(snapshot.storySync?.folders??{}),...Object.values(snapshot.conceptSync?.folders??{})].some(folder=>folder.version>through))return null;
+    if(snapshot.version>through||documentSyncCategories.flatMap(category=>Object.values(snapshot[categorySyncPolicy(category).stateKey]?.folders??{})).some(folder=>folder.version>through))return null;
     return await hasProject(snapshot)?snapshot:null;
    }catch{return null;}
   },

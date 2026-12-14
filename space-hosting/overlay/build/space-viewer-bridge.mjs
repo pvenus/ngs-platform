@@ -18,6 +18,11 @@ const keysByPath=new Map([
  ['/api/project-folders/icon',new Set(['projectId'])],
  ['/api/cinematic-delete-inventory',new Set(['projectId','sourceSha256'])],
 ]);
+const documentRoutes=Object.freeze({story:'stories',concept:'concept',character:'character-plans','prop-document':'prop-documents'});
+for(const alias of Object.keys(documentRoutes)){
+ keysByPath.set('/api/viewer/'+alias+'-sync/v1/index',new Set(['since','digest']));
+ keysByPath.set('/api/viewer/'+alias+'-sync/v1/files',new Set(['folder','storyDigest']));
+}
 const returnHeaders=new Set(['content-type','content-length','content-range','accept-ranges','etag',
  'x-ngs-file-size','x-ngs-file-sha256','x-ngs-file-offset','retry-after']);
 const csrfPlaceholder='0'.repeat(64),contextPlaceholder='space.'+'0'.repeat(64);
@@ -84,10 +89,14 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
      permitted&&(query.some(k=>!permitted.has(k))||query.length!==new Set(query).size))return null;
   if(url.pathname==='/api/viewer/manifest'&&!validManifestQuery(url.searchParams))return null;
   const q=url.searchParams;
-  if(/^\/api\/viewer\/(?:story|concept)-sync\/v1\/index$/u.test(url.pathname)&&q.size!==0&&
+  if(/^\/api\/viewer\/(?:story|concept|character|prop-document)-sync\/v1\/index$/u.test(url.pathname)&&q.size!==0&&
     !(q.size===2&&/^(?:0|[1-9][0-9]{0,15})$/u.test(q.get('since')??'')&&/^[a-f0-9]{64}$/u.test(q.get('digest')??'')))return null;
-  if(url.pathname==='/api/viewer/concept-sync/v1/files'&&!(q.size===2&&/^concept\/request\.official\.[a-f0-9]{64}$/u.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
-  if(url.pathname==='/api/viewer/story-sync/v1/files'&&!(q.size===2&&storyFolder.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
+  const docFiles=/^\/api\/viewer\/(story|concept|character|prop-document)-sync\/v1\/files$/u.exec(url.pathname);
+  if(docFiles){
+   const [folder,id,...rest]=(q.get('folder')??'').split('/');
+   if(q.size!==2||rest.length||folder!==documentRoutes[docFiles[1]]||!/^request\.official\.[a-f0-9]{64}$/u.test(id??'')||
+      !/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??''))return null;
+  }
   if(url.pathname==='/api/viewer/file'){
    const q=url.searchParams;
    if(!['path','sha256','offset'].every(k=>q.has(k))||q.has('projectMeta')&&q.get('projectMeta')!=='1')return null;

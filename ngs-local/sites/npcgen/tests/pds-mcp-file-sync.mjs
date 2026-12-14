@@ -522,15 +522,17 @@ test('source compare ignores hosted nested history in direct-only published item
 
 
 
-for(const category of ['stories','concept','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
+for(const category of ['stories','concept','character-plans','prop-documents','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
  const tools={index:'fixture_index_v1',begin:'fixture_begin_v1',commit:'fixture_commit_v1'};
  const names=category!=='fixture-assets'?{index:'ngs_category_sync_v1_index',begin:'ngs_category_sync_v1_begin',commit:'ngs_category_sync_v1_commit'}:tools;
  const engine=category!=='fixture-assets'?withStoryFolderSync:push=>withCategoryFolderSync(push,{categories:new Map([[category,{
   ...tools,openSource:(pds,scope)=>args=>pds.categorySnapshot(scope,category,args),
  }]])});
- const a=row(category+'/A/story.md',Buffer.from('same'));
- const d=row(category+'/D/story.md',Buffer.from('removed'));
- const e=row(category+'/E/story.md',Buffer.from('new'));
+ const item=name=>category==='fixture-assets'?name:'request.official.'+name.toLowerCase().repeat(64);
+ const leaf={stories:'overview/story.md',concept:'content.md','character-plans':'overview/overview.md','prop-documents':'overview/overview.md'}[category]??'story.md';
+ const a=row(category+'/'+item('A')+'/'+leaf,Buffer.from('same'));
+ const d=row(category+'/'+item('D')+'/'+leaf,Buffer.from('removed'));
+ const e=row(category+'/'+item('E')+'/'+leaf,Buffer.from('new'));
  const folderHash=r=>sha(JSON.stringify([[r.path,r.sha256]])),old=sha('old'),source=sha('source'),lease=sha('lease'),events=[];
  let applied=false;
  const pds={
@@ -538,9 +540,9 @@ for(const category of ['stories','concept','fixture-assets'])test(category+' use
    assert.equal(c,category);
    assert.equal(s,scope);events.push(args.action+(args.folder?':'+args.folder:''));
    if(args.action==='begin')return args.sha256===source?{sha256:source}:{sha256:source,lease,folders:[
-    {name:'A',sha256:folderHash(a)},{name:'E',sha256:folderHash(e)}]};
+    {name:item('A'),sha256:folderHash(a)},{name:item('E'),sha256:folderHash(e)}]};
    assert.equal(args.lease,lease);
-   if(args.action==='files')return {folder:'E',sha256:folderHash(e),files:[e]};
+   if(args.action==='files')return {folder:item('E'),sha256:folderHash(e),files:[e]};
    return {ok:true};
   },
   async compare(s,known,{folder}){
@@ -552,10 +554,10 @@ for(const category of ['stories','concept','fixture-assets'])test(category+' use
  const wrapped=engine(async options=>{
   jobs.push(options.folder);
   await options.ngs('ngs_file_sync_begin',{scope,folder:options.folder});
-  const sent=options.folder===category+'/E';
+  const sent=options.folder===category+'/'+item('E');
   const known=sent?[]:[{path:d.path,sha256:d.sha256}];
   const initial=await options.pds.compare(scope,known,{folder:options.folder,includeDeleted:true});
-  assert.deepEqual(initial,{scope,groups:sent?[{folder:category+'/E',files:[e]}]:[],deleted:known});
+  assert.deepEqual(initial,{scope,groups:sent?[{folder:category+'/'+item('E'),files:[e]}]:[],deleted:known});
   if(!sent)await options.pds.compare(scope,initial.deleted,{folder:options.folder,includeDeleted:true});
   await options.ngs('ngs_file_sync_finish',{syncId:id});
   return {ok:true,written:sent?1:0,failed:0};
@@ -563,19 +565,19 @@ for(const category of ['stories','concept','fixture-assets'])test(category+' use
  const options={scope,pds,folder:category,ngs:async (name,args)=>{
   if(name===names.begin){assert(args.folder.startsWith(category+'/'));return;}
   if(name===names.commit){
-   assert.equal(args.sha256,args.folder===category+'/E'?folderHash(e):null);
+   assert.equal(args.sha256,args.folder===category+'/'+item('E')?folderHash(e):null);
    events.push(name);return;
   }
   assert.equal(name,names.index);
   events.push(args.folders?'receiver-folders':'receiver-hash');
-  if(args.folders)return {scope,sha256:old,folders:[{name:'A',sha256:folderHash(a)},{name:'D',sha256:folderHash(d)}]};
+  if(args.folders)return {scope,sha256:old,folders:[{name:item('A'),sha256:folderHash(a)},{name:item('D'),sha256:folderHash(d)}]};
   if(events.filter(x=>x===names.commit).length===2)applied=true;
   return {scope,sha256:applied?source:old};
  }};
  assert.equal((await wrapped(options)).written,1);
- assert.deepEqual(jobs,[category+'/D',category+'/E']);
+ assert.deepEqual(jobs,[category+'/'+item('D'),category+'/'+item('E')]);
  assert(!events.includes('files:A'));
- assert(events.includes('live-delete:'+category+'/D'));
+ assert(events.includes('live-delete:'+category+'/'+item('D')));
  assert.equal(events.at(-1),'end');
  events.splice(0);
  assert.equal((await wrapped(options)).written,0);

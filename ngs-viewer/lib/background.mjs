@@ -1,3 +1,4 @@
+import {documentSyncCategories} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pullSpaceToP2,pullSpaceToObject,pullStoriesOnly,viewerFolderPaused} from './sync.mjs';
 
@@ -67,7 +68,7 @@ export function backgroundViewerSync({mirror,replica,remote,getSnapshot,onStoryF
    storyControl=new AbortController();
    const {signal}=storyControl;
    storyPending=(async()=>{
-    for(const category of ['stories','concept']){
+    for(const category of documentSyncCategories){
      if(signal.aborted)break;
      try{await pullStoriesOnly({replica,remote,signal,getSnapshot,onStoryFolder,category});}
      catch(error){

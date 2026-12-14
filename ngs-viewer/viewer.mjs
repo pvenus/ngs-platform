@@ -1,4 +1,4 @@
-import {conceptFolderFor} from '../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {categorySyncPolicy,documentSyncCategories} from '../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {prepareStoryMemory} from './lib/story-sync.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {servePuzzleCore,puzzleCoreCsp} from '../ngs-local/sites/npcgen/build/puzzle-core-release.mjs';
@@ -97,10 +97,11 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  const onManifest=manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))clearSnapshot();};
  const getSnapshot=()=>snapshot;
  const onStoryFolder=(candidate,signal)=>{
-  const category=candidate.conceptSync?'concept':'stories',stateKey=category==='concept'?'conceptSync':'storySync';
-  if(signal?.aborted||!snapshot?.resources.includes(category==='concept'?'concept':'cinematics'))return;
+  const policy=documentSyncCategories.map(categorySyncPolicy).find(policy=>candidate[policy.stateKey]);
+  if(!policy||signal?.aborted||!snapshot?.resources.includes(policy.resource))return;
+  const {stateKey}=policy;
   // Publish the finished story folder without exposing partial sibling writes.
-  const files=[...snapshot.files.filter(r=>!(category==='concept'?conceptFolderFor(r.path):r.path.startsWith('stories/'))),...candidate.files];
+  const files=[...snapshot.files.filter(r=>!policy.folderFor(r.path)),...candidate.files];
   commitSnapshot({...snapshot,files,[stateKey]:candidate[stateKey]});
  };
  const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,getSnapshot,onStoryFolder,onAuthorizedIndex:recoverGranted,categoryGapMs:browserCategoryGapMs,

@@ -33,7 +33,7 @@ export function prepareStoryMemory(baseline,{pause=yieldToViewer,category='stori
    if(++steps%256===0)await pause();
    if(!row.path.startsWith(category+'/'))continue;
    const folder=policy.folderFor(row.path);
-   if(!folder){if(category==='stories')legacy.push(row);continue;}
+   if(!folder)continue;
    if(!rows.has(folder))rows.set(folder,[]);
    rows.get(folder).push(row);
   }

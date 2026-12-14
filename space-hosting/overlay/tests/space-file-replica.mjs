@@ -279,38 +279,39 @@ try{
  const index=folders=>storyRpc('index',{scope:'binari',...(folders?{folders:true}:{})});
  assert.deepEqual(await index(true),{scope:'binari',sha256:digest('[]'),folders:[]});
  const storyData=Buffer.from('story bytes'),storySHA=digest(storyData);
- const aPath='stories/A/overview/story.md',dPath='stories/D/overview/story.md',ePath='stories/E/overview/story.md';
- const storyA=await storyRpc('begin',{scope:'binari',folder:'stories/A'});
+ const storyItemA='request.official.'+'a'.repeat(64),storyItemD='request.official.'+'d'.repeat(64),storyItemE='request.official.'+'e'.repeat(64);
+ const aPath='stories/'+storyItemA+'/overview/story.md',dPath='stories/'+storyItemD+'/overview/story.md',ePath='stories/'+storyItemE+'/overview/story.md';
+ const storyA=await storyRpc('begin',{scope:'binari',folder:'stories/'+storyItemA});
  await rpc('file_chunk',envelope(storyA,aPath,storyData));
  await storyRpc('index',{scope:'binari'},409);
  const stillReadable=await send('read',{path:'raw/good.bin'});
  assert.deepEqual(Buffer.from(await stillReadable.arrayBuffer()),small);
  const aHash=digest(JSON.stringify([[aPath,storySHA]]));
- await storyRpc('commit',{scope:'binari',folder:'stories/A',syncId:storyA.syncId,sha256:'0'.repeat(64)},409);
- assert.deepEqual(await storyRpc('commit',{scope:'binari',folder:'stories/A',syncId:storyA.syncId,sha256:aHash}),{ok:true,written:1});
- const storyD=await storyRpc('begin',{scope:'binari',folder:'stories/D'});
+ await storyRpc('commit',{scope:'binari',folder:'stories/'+storyItemA,syncId:storyA.syncId,sha256:'0'.repeat(64)},409);
+ assert.deepEqual(await storyRpc('commit',{scope:'binari',folder:'stories/'+storyItemA,syncId:storyA.syncId,sha256:aHash}),{ok:true,written:1});
+ const storyD=await storyRpc('begin',{scope:'binari',folder:'stories/'+storyItemD});
  await rpc('file_chunk',envelope(storyD,dPath,storyData));
  const dHash=digest(JSON.stringify([[dPath,storySHA]]));
- await storyRpc('commit',{scope:'binari',folder:'stories/D',syncId:storyD.syncId,sha256:dHash});
+ await storyRpc('commit',{scope:'binari',folder:'stories/'+storyItemD,syncId:storyD.syncId,sha256:dHash});
  const oldIndex=await index(true);
- assert.deepEqual(oldIndex,{scope:'binari',sha256:digest(JSON.stringify([['A',aHash],['D',dHash]])),
-  folders:[{name:'A',sha256:aHash},{name:'D',sha256:dHash}]});
+ assert.deepEqual(oldIndex,{scope:'binari',sha256:digest(JSON.stringify([[storyItemA,aHash],[storyItemD,dHash]])),
+  folders:[{name:storyItemA,sha256:aHash},{name:storyItemD,sha256:dHash}]});
  const indexHit=await send('ngs_category_sync_v1_index',{scope:'binari',category:'stories'});
  assert.deepEqual(await indexHit.json(),{scope:'binari',sha256:oldIndex.sha256});
  assert.equal(indexHit.headers.get('x-test-lists'),'0','hot receiver must not re-list R2');
  const signed=await machine('ngs_category_sync_v1_index',{scope:'binari',category:'stories'});
  assert.deepEqual((await signed.json()).result.structuredContent,{scope:'binari',sha256:oldIndex.sha256});
- const removeD=await storyRpc('begin',{scope:'binari',folder:'stories/D'});
+ const removeD=await storyRpc('begin',{scope:'binari',folder:'stories/'+storyItemD});
  assert.deepEqual(removeD.files,[{path:dPath,sha256:storySHA}]);
  await rpc('remove',{syncId:removeD.syncId,path:dPath,sha256:storySHA});
- await storyRpc('commit',{scope:'binari',folder:'stories/D',syncId:removeD.syncId,sha256:null});
- const storyE=await storyRpc('begin',{scope:'binari',folder:'stories/E'});
+ await storyRpc('commit',{scope:'binari',folder:'stories/'+storyItemD,syncId:removeD.syncId,sha256:null});
+ const storyE=await storyRpc('begin',{scope:'binari',folder:'stories/'+storyItemE});
  assert.deepEqual(storyE.files,[]);
  await rpc('file_chunk',envelope(storyE,ePath,storyData));
  const eHash=digest(JSON.stringify([[ePath,storySHA]]));
- await storyRpc('commit',{scope:'binari',folder:'stories/E',syncId:storyE.syncId,sha256:eHash});
- assert.deepEqual(await index(true),{scope:'binari',sha256:digest(JSON.stringify([['A',aHash],['E',eHash]])),
-  folders:[{name:'A',sha256:aHash},{name:'E',sha256:eHash}]});
+ await storyRpc('commit',{scope:'binari',folder:'stories/'+storyItemE,syncId:storyE.syncId,sha256:eHash});
+ assert.deepEqual(await index(true),{scope:'binari',sha256:digest(JSON.stringify([[storyItemA,aHash],[storyItemE,eHash]])),
+  folders:[{name:storyItemA,sha256:aHash},{name:storyItemE,sha256:eHash}]});
  const copied='request.official.'+'a'.repeat(64),conceptPath='concept/'+copied+'/content.md';
  const legacyConcept=await rpc('begin',{scope:'binari',folder:'concept/world'});
  await rpc('file_chunk',envelope(legacyConcept,'concept/world/content.md',storyData));
@@ -321,9 +322,18 @@ try{
  await storyRpc('commit',{scope:'binari',category:'concept',folder:'concept/'+copied,syncId:firstConcept.syncId,sha256:flatHash});
  assert.deepEqual((await storyRpc('index',{scope:'binari',category:'concept',folders:true})).folders,
   [{name:copied,sha256:flatHash}]);
- assert.deepEqual((await index(true)).folders,[{name:'A',sha256:aHash},{name:'E',sha256:eHash}]);
+ assert.deepEqual((await index(true)).folders,[{name:storyItemA,sha256:aHash},{name:storyItemE,sha256:eHash}]);
  assert.deepEqual(Buffer.from(await (await send('read',{path:'concept/world/content.md'})).arrayBuffer()),storyData);
  await storyRpc('begin',{scope:'binari',category:'concept',folder:'concept/world'},403);
+ for(const category of ['character-plans','prop-documents']){
+  const folder=category+'/'+copied,path=folder+'/overview/overview.md';
+  const before=await storyRpc('begin',{scope:'binari',category,folder});
+  assert.deepEqual(before.files,[]);
+  await rpc('file_chunk',envelope(before,path,storyData));
+  const pin=digest(JSON.stringify([[path,storySHA]]));
+  await storyRpc('commit',{scope:'binari',category,folder,syncId:before.syncId,sha256:pin});
+  assert.deepEqual((await storyRpc('index',{scope:'binari',category,folders:true})).folders,[{name:copied,sha256:pin}]);
+ }
  console.log('Space receiver stories: scoped begin, active fence, D removal + E addition, unchanged A PASS');
 
 }finally{await mini.dispose();}

@@ -1,4 +1,4 @@
-import {categorySyncPolicy,conceptSyncFolder,conceptFolderFor} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {categorySyncPolicy,documentSyncCategories,documentSyncCategoryFor,conceptSyncFolder,conceptFolderFor} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {refreshStoryFolders,expectedStoryRows} from './story-sync.mjs';
 /** Reverse the existing NGS MCP transfer roles: Space reads; P2 receives. */
 import {randomUUID} from 'node:crypto';
@@ -17,6 +17,8 @@ const readable=(resources,folder)=>['character-plans','stories','prop-documents'
 const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
+const ownsScope=(folder,path,expected,category)=>expected!==undefined?categorySyncPolicy(category).folderFor(path)===folder:!documentSyncCategoryFor(path);
+const documentTaskRoot=folder=>folder.endsWith('/@indexed')?folder.slice(0,-9):null;
 const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.split('/')[0];
 const publicSyncError=error=>/^(?:VIEWER_SPACE_(?:HTTP_[45][0-9]{2}|READ_TIMEOUT|LINK_REQUIRED)|VIEWER_MCP_SYNC_(?:INVALID|FOLDER_PARTIAL)|NGS_FILE_SYNC_FILE_ACK_UNRESOLVED|PDS_NGS_FILE_SYNC_TOMBSTONE_CHANGED)$/u.test(error?.message??'')?error.message:'VIEWER_SPACE_SYNC_FAILED';
 const checkResponse=r=>{if(!r)return require(false);if(r.status!==200){if(Number.isInteger(r.status)&&r.status>=400&&r.status<=599)throw Error('VIEWER_SPACE_HTTP_'+r.status);require(false);}};
@@ -37,7 +39,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
     '/api/viewer/'+categorySyncPolicy(syncCategory).route+'/v1/files?'+new URLSearchParams({folder,storyDigest:expectedStory??'-'});
    const r=await remote(path);checkResponse(r);
    const source=validateMirrorManifest(decode(r));
-   if(folder===undefined)source.files=source.files.filter(row=>!row.path.startsWith('stories/')&&!conceptFolderFor(row.path));
+   if(expectedStory===undefined)source.files=source.files.filter(row=>ownsScope(folder,row.path,expectedStory,syncCategory));
    if(expectedStory!==undefined)expectedStoryRows(folder,source.files,expectedStory,syncCategory);
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
    if(folder!==undefined){
@@ -62,7 +64,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
     groups.get(dir).push(item);
    }
    const deleted=args.includeDeleted===true?args.files.filter(row=>
-    !inventory.has(row.path)&&!(folder===undefined&&(row.path.startsWith('stories/')||conceptFolderFor(row.path)))&&allowed.has(replicaPathResource(row.path))):[];
+    !inventory.has(row.path)&&ownsScope(folder,row.path,expectedStory,syncCategory)&&allowed.has(replicaPathResource(row.path))):[];
    return {scope,groups:[...groups].map(([folder,files])=>({folder,files})),deleted};
   }
   require(name==='npc_folder_file_chunk');
@@ -153,6 +155,11 @@ export async function pullSpaceToObject(options){
   }
  }
  if(!conceptIndexed)ordered=ordered.filter(folder=>!conceptSyncFolder(folder));
+ for(const root of ['stories','character-plans','prop-documents']){
+  if(!resources.includes('cinematics')||(!ordered.includes(root)&&!saved?.[categorySyncPolicy(root).stateKey]))continue;
+  if(root==='stories')ordered.push('stories/@indexed'); // directions are still an ordinary pass
+  else ordered=ordered.filter(folder=>folder!==root).concat(root+'/@indexed');
+ }
  const categoryRemote=async(path,options)=>path===conceptProbePath?(conceptProbe??{status:404}):remote(path,options);
 
  // Keep each root contiguous while preserving the scoped items-before-index
@@ -167,7 +174,7 @@ export async function pullSpaceToObject(options){
  categories.delete('projectMeta');
  const folders=[...[...categories.values()].flat(),...headers,''];
  const files=[],canonicalHeaders=new Map();
- let storySync,conceptSync,storyFailures=0;
+ const documentStates={};let storyFailures=0;
  let changed=0,removed=0,previousCategory,completedFolders=0;
  for(const folder of folders){
   const category=categoryFor(folder);
@@ -178,8 +185,8 @@ export async function pullSpaceToObject(options){
    report('category-wait');await betweenCategories();
   }
   previousCategory=category;
-  if(folder==='stories'||folder==='concept/@indexed'){
-   const syncRoot=folder==='stories'?'stories':'concept',policy=categorySyncPolicy(syncRoot);
+  if(documentTaskRoot(folder)){
+   const syncRoot=documentTaskRoot(folder),policy=categorySyncPolicy(syncRoot);
    const baseline=options.getSnapshot?.();
    const result=await refreshStoryFolders({
     baseline,remote:categoryRemote,category:syncRoot,signal,checkpoint:()=>replica.checkpoint(),
@@ -187,10 +194,9 @@ export async function pullSpaceToObject(options){
      onTransferProgress:detail=>onProgress({...info,folder:child,phase:'transferring',...detail})}),
     onFolder:options.onStoryFolder,
    }).catch(error=>{
-    if(error?.message!=='VIEWER_STORY_INDEX_REQUIRED'&&syncRoot!=='concept')throw error;
-    if(syncRoot==='concept'&&['VIEWER_SPACE_HTTP_401','VIEWER_SPACE_HTTP_403'].includes(error?.message))throw error;
+    if(error?.message!=='VIEWER_STORY_INDEX_REQUIRED')throw error;
     report('retrying',{error:error.message});
-    return {files:(baseline?.files??[]).filter(row=>syncRoot==='concept'?conceptFolderFor(row.path):row.path.startsWith('stories/')),
+    return {files:(baseline?.files??[]).filter(row=>Boolean(policy.folderFor(row.path))),
      [policy.stateKey]:baseline?.[policy.stateKey],failed:1,written:0,removed:0};
    });
    files.push(...result.files);if(syncRoot==='concept')conceptSync=result.conceptSync;else storySync=result.storySync;storyFailures+=result.failed;
@@ -225,7 +231,7 @@ export async function pullSpaceToObject(options){
  }
  onProgress({phase:'finalizing',completedFolders,totalFolders:folders.length});
  return {ok:!storyFailures,written:changed,failed:storyFailures,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
-  snapshot:{projectId:scope,resources,files,version:await replica.checkpoint(),...(storySync?{storySync}:{}),...(conceptSync?{conceptSync}:{})}};
+  snapshot:{projectId:scope,resources,files,version:await replica.checkpoint(),...documentStates}};
 }
 async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,expectedStory,syncCategory='stories',onTransferProgress=()=>{}}){
  const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,expectedStory,syncCategory});
@@ -241,6 +247,7 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
    require(!source.rows.has(args.path));
   }
   const result=await replica.call(name,args);
+  if(name==='ngs_file_sync_begin')return {...result,files:result.files.filter(row=>ownsScope(folder,row.path,expectedStory,syncCategory))};
   if(name==='ngs_file_sync_remove'&&result.removed)removed++;
   return result;
  };
@@ -255,7 +262,7 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
  const inventory=new Map(rows.map(row=>[row.path,row.sha256]));
  require(source.manifest.files.every(row=>inventory.get(row.path)===row.sha256));
  const allowed=new Set(source.manifest.resources);
- require([...inventory.keys()].every(path=>folder===undefined&&(path.startsWith('stories/')||conceptFolderFor(path))||!allowed.has(replicaPathResource(path))||source.rows.has(path)));
+ require([...inventory.keys()].every(path=>!ownsScope(folder,path,expectedStory,syncCategory)||!allowed.has(replicaPathResource(path))||source.rows.has(path)));
  return {...result,files:source.manifest.files.length,removed,changed:result.written,
   snapshot:{...source.manifest,version:await replica.checkpoint()}};
 }

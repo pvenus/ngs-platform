@@ -1,3 +1,4 @@
+import {documentSyncCategories,categorySyncPolicy} from './story-sync-index.mjs';
 import {mapStartScope} from './replica-whole-file-wire.mjs';
 /** Push canonical file changes via MCP only, without exposing a Filex path. */
 import {startOpsHealthReport} from './local-ops-health-report.mjs';
@@ -158,14 +159,18 @@ export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parall
      try{
       const list=expected===undefined?{folder:name,sha256:null,files:[]}:await source({action:'files',folder:name,lease});
       if(!exact(list,'files,folder,sha256')||list.folder!==name||list.sha256!==(expected??null)||!Array.isArray(list.files)||list.files.length>maxEntries||
-         list.files.some(row=>!exact(row,'path,sha256,size')||!validFolderPath(row.path)||!row.path.startsWith(leaf+'/')||
+         list.files.some(row=>(profile.owns&&!profile.owns(row.path))||!exact(row,'path,sha256,size')||!validFolderPath(row.path)||!row.path.startsWith(leaf+'/')||
           !digestOk(row.sha256)||!Number.isSafeInteger(row.size)||row.size<0)||expected!==undefined&&folderDigest(list.files)!==expected)
        throw invalid();
       let compared=false;
       const pinned={...pds,async compare(s,stored,opt){
        signal.throwIfAborted();
        if(s!==scope||opt?.folder!==leaf||opt.includeDeleted!==true)throw invalid();
-       if(compared)return pds.compare(s,stored,opt); // live, scoped confirmation of deletions
+       if(compared){
+        const live=await pds.compare(s,stored,opt);
+        if(!profile.owns)return live;
+        return {...live,groups:live.groups.map(group=>({...group,files:group.files.filter(row=>profile.owns(row.path))})),deleted:live.deleted.filter(row=>profile.owns(row.path))};
+       } // live, scoped confirmation of deletions
        compared=true;
        const old=new Map(stored.map(row=>[row.path,row.sha256])),files=[];
        for(const row of list.files){
@@ -211,14 +216,27 @@ export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parall
 
 const categoryProfile=category=>Object.freeze({
  openSource:(pds,scope)=>pds.categorySnapshot?args=>pds.categorySnapshot(scope,category,args):null,
- args:{category},
+ args:{category},owns:categorySyncPolicy(category).folderFor,
  index:'ngs_category_sync_v1_index',
  begin:'ngs_category_sync_v1_begin',
  commit:'ngs_category_sync_v1_commit',
 });
 export function withStoryFolderSync(push,options={}){
- return withCategoryFolderSync(push,{...options,categories:new Map(
-  ['stories','concept'].map(category=>[category,categoryProfile(category)]))});
+ const migrate=withCategoryFolderSync(push,{...options,categories:new Map(documentSyncCategories.map(category=>[category,categoryProfile(category)]))});
+ return async opts=>{
+  if(opts.folder!=='stories'||!options.legacyStoryComplement)return migrate(opts);
+  const policy=categorySyncPolicy('stories'),pds=opts.pds;
+  if(!pds.categorySnapshot)return migrate(opts);
+  // Mixed root: old transfer owns directions and other non-document files.
+  // Both manifests hide documents; only the new pass can report their absence.
+  const docs=await migrate(opts);
+  const legacy=await push({...opts,pds:{...pds,compare:(s,rows,options)=>pds.compare(s,rows,{...options,excludeStoryDocuments:true})},
+   ngs:async(tool,...args)=>{
+    const result=await opts.ngs(tool,...args);
+    return tool==='ngs_file_sync_begin'?{...result,files:result.files.filter(row=>!policy.folderFor(row.path))}:result;
+   }});
+  return {...docs,written:legacy.written+docs.written,failed:(legacy.failed??0)+(docs.failed??0)};
+ };
 }
 
 function folderNames(value,scope){
@@ -503,12 +521,12 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
    const config={...spaceMachineConfiguration(),signal};
    const ngs=createSpaceFileSyncDestination(config),upload=createSpaceFileSyncUpload(config);
-   space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:withStoryFolderSync(pushSpaceProjectFiles),
+   space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:withStoryFolderSync(pushSpaceProjectFiles,{legacyStoryComplement:true}),
     folderMode:true,backgroundLayerScopes:true,pinBackgroundCatalog:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
   }catch{reportFileLoop('space').onError(null,Error('NGS_SPACE_MACHINE_CONFIGURATION_REQUIRED'));}
  }
  try{
   await watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,ngsUrl:NGS_FILE_SYNC_MCP_URL,projects:NGS_FILE_SYNC_PROJECTS?.split(','),
-   pds,signal,fileSlot,parallelism:maxActiveFiles,push:withStoryFolderSync(pushProjectFiles,{allowLegacy:true}),folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,propAssemblyScopes:true,mapStartScopes:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
+   pds,signal,fileSlot,parallelism:maxActiveFiles,push:withStoryFolderSync(pushProjectFiles,{allowLegacy:true,legacyStoryComplement:true}),folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,propAssemblyScopes:true,mapStartScopes:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
  }finally{controller.abort();await space;health.stop();}
 }

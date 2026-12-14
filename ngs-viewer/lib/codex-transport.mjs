@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process';
 
 const failed=()=>Object.assign(Error('VIEWER_CODEX_CONNECTION_REQUIRED'),{status:503});
 const maxLine=24*1024*1024,deadline=60_000;
-const names=new Set(['ngs_viewer_manifest','ngs_viewer_story_index_v1','ngs_viewer_story_files_v1','ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1','ngs_viewer_file_chunk',
+const names=new Set(['ngs_viewer_manifest','ngs_viewer_story_index_v1','ngs_viewer_story_files_v1','ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1','ngs_viewer_character_index_v1','ngs_viewer_character_files_v1','ngs_viewer_prop_document_index_v1','ngs_viewer_prop_document_files_v1','ngs_viewer_file_chunk',
  'ngs_viewer_request_session','ngs_viewer_request_status','ngs_viewer_request_submit']);
 export function codexViewerClient({binary,server,socket,mode='proxy',spawnChild=spawn}){
  if(!['proxy','stdio'].includes(mode)||mode==='stdio'&&socket||typeof binary!=='string'||!binary||typeof server!=='string'||!/^[a-z0-9_.-]{1,160}$/iu.test(server))

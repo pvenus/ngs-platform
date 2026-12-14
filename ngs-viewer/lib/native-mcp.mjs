@@ -1,4 +1,4 @@
-import {categorySyncPolicy,storyIndexQuery,validStoryFilePin} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {categoryForViewerRoute,categorySyncPolicy,storyIndexQuery,validStoryFilePin} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 /** Node-only, exact Site-audience transport. No browser cookie or operational key. */
 import {randomUUID} from 'node:crypto';
 import {nestedCatalogScope} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
@@ -22,9 +22,9 @@ async function readReply(response){
 function toolFor(path,site){
  const route=new URL(path,site);
  if(route.origin!==site.origin||route.pathname+route.search!==path)throw Error('VIEWER_NATIVE_MCP_ROUTE');
- const protocol=/^\/api\/viewer\/(story|concept)-sync\/v1\/(index|files)$/u.exec(route.pathname);
+ const protocol=/^\/api\/viewer\/(story|concept|character|prop-document)-sync\/v1\/(index|files)$/u.exec(route.pathname);
  if(protocol){
-  const policy=categorySyncPolicy(protocol[1]==='concept'?'concept':'stories');
+  const policy=categorySyncPolicy(categoryForViewerRoute(route.pathname));
   if(protocol[2]==='index'){
    const base=storyIndexQuery(route.searchParams);
    if(base)return {name:policy.indexTool,args:base.cursor===undefined?{}:{since:base.cursor,digest:base.sha256}};

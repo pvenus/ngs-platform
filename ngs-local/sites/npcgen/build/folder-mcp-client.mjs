@@ -54,9 +54,9 @@ export function createFolderMcpClient({call}){
   }
   return call('npc_project_sync_folders',{scope});
  };
- async function compare(scope,files,{includeDeleted=false,folder}={}){
+ async function compare(scope,files,{includeDeleted=false,folder,excludeStoryDocuments=false}={}){
   if(typeof includeDeleted!=='boolean')throw rpcError();
-  const params={scope,files,...(includeDeleted?{includeDeleted:true}:{}),...(folder===undefined?{}:{folder})};
+  const params={scope,files,...(includeDeleted?{includeDeleted:true}:{}),...(folder===undefined?{}:{folder}),...(excludeStoryDocuments?{excludeStoryDocuments:true}:{})};
   if(files.length>maxEntries||new TextEncoder().encode(JSON.stringify(params)).byteLength>maxManifest)throw rpcError();
   return call('npc_folders_compare',params,{limit:responseBytes});
  }
