@@ -73,7 +73,7 @@ export function motionFolderDeletePayload({id,expected}){
 export const backgroundDeleteRoot='canonical-files/binari/cinematics/backgrounds';
 const officialId=id=>typeof id==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(id);
 export const uiDeleteRoot='canonical-files/binari/ui-assets';
-export const titleDeleteRoot='canonical-files/binari/ui/titles';
+export const titleDeleteRoot='canonical-files/binari/titles';
 export const ttsDeleteRoot='canonical-files/binari/tts';
 export const effectDeleteRoot='canonical-files/binari/effect';
 function validPublishedFolderDelete(p,root){
@@ -164,7 +164,7 @@ export function validPropAssemblyFolderDelete(p){
 export function propAssemblyFolderDeletePayload({id,expected}){
  return publishedFolderDelete({id,expected},propAssemblyDeleteRoot,validPropAssemblyFolderDelete,'NGS_PROP_ASSEMBLY_DELETE_PAYLOAD_INVALID');
 }
-export const mapDeleteRoot='canonical-files/binari/cinematics/maps';
+export const mapDeleteRoot='canonical-files/binari/maps';
 export function validMapFolderDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
@@ -177,7 +177,7 @@ export function mapFolderDeletePayload({id,expected}){
  return payload;
 }
 
-export const assemblyDeleteRoot='canonical-files/binari/cinematics/assemblies';
+export const assemblyDeleteRoot='canonical-files/binari/assemblies';
 export function validAssemblyFolderDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
@@ -235,7 +235,7 @@ export function characterPlanFolderDeletePayload({parentId,planId,revision,offic
 }
 
 /** Only the existing protected, single-target queue families are allowed on Space. */
-export const actorDeleteRoot='canonical-files/binari/cinematics/actors';
+export const actorDeleteRoot='canonical-files/binari/actors';
 export function validActorFolderDelete(p){
  const t=p?.target,e=p?.expected;
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&

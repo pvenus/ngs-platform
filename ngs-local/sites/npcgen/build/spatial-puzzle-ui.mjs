@@ -1,7 +1,7 @@
 import {spatialPuzzleCamera,spatialObstacleFootprint} from './spatial-puzzle-camera.mjs';
 import {spatialPuzzleTarget,spatialPuzzleBinding,spatialPuzzleMatchesMap,validSpatialPosition,snapSpatial,spatialStep} from './spatial-puzzle-contract.mjs';
 import {recipeDesign} from './puzzle-production-contract.mjs';
-import {mapStartPath,mapStartRoot} from './map-start-contract.mjs';
+import {mapStartPath,runtimeMapStartRoot} from './map-start-contract.mjs';
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
 import {hashBrowserMap,mapCanonical,mapDecorPinKey} from './map-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -68,7 +68,7 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
  const chosen=()=>draft.pieces.find(r=>r.id===selected);
  const edit=()=>ready&&!!submit&&!busy&&!conflict;
  const ident=()=>({revision:remote?.revision??0,officialRequestId:remote?.officialRequestId??null});
- const payload=()=>({schemaVersion:fileUpdateSchema,projectId,target:{root:mapStartRoot,path:target,kind:'metadata'},expected:ident(),content:draft});
+ const payload=()=>({schemaVersion:fileUpdateSchema,projectId,target:{root:runtimeMapStartRoot,path:target,kind:'metadata'},expected:ident(),content:draft});
  const recipeFor=id=>recipes.find(r=>r.id===id);
  const mediaFor=pin=>{
   const pkg=pin&&art.cache.get(mapDecorPinKey(pin));

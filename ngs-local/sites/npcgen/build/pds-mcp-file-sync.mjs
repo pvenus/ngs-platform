@@ -173,12 +173,12 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   projectMeta=stagedHeader?'legacy-held':sourceFolders.includes('projectMeta')?'acknowledged':'not-in-plan';
   const audioScopes=['bgm','effect','tts'];
   const stagedAudio=sourceFolders.some(path=>audioScopes.includes(path))&&destination.catalogScopes!==3;
-  const actorScopes=['cinematics/actors','cinematics/character-designs'],receiverFolders=folderNames(destination,scope);
+  const actorScopes=['actors','cinematics/actors','cinematics/character-designs'],receiverFolders=folderNames(destination,scope);
   const actorsReady=destination.actorScopes===true&&source.actorScopes===true;
   const propRoot='cinematics/assembly-props';
   const propReady=propAssemblyScopes&&(source.propAssemblyScopes===true||sourceFolders.includes(propRoot+'/meta'));
   const startReady=mapStartScopes&&source.mapStartScopes===true&&destination.catalogScopes===3;
- const actorCompatible=path=>(!relativeMatches(path,mapStartScope)||startReady)&&(!actorScopes.includes(path)||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
+ const actorCompatible=path=>(!relativeMatches(path,mapStartScope)||startReady)&&(!actorScopes.some(root=>relativeMatches(path,root))||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
   const paths=orderSyncScopes(catalogSyncScopes(sourceFolders.filter(actorCompatible),receiverFolders.filter(actorCompatible),
    {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}))
    .filter(path=>(!stagedHeader||!['projectMeta','info'].includes(path))&&(!stagedAudio||!['audio',...audioScopes].includes(path)));

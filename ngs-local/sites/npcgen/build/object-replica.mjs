@@ -324,7 +324,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    await collect('cinematics/',true);
    await collect('cinematics/scenes/',true);
   }
-  if(catalog===3)for(const domain of ['cinematics/maps','cinematics/assemblies','ui-assets'])if(names.has(domain))await collect(domain+'/',true);
+  if(catalog===3)for(const domain of ['cinematics/maps','cinematics/assemblies','maps','assemblies','titles','ui-assets',...(actorScopes?['actors']:[])])if(names.has(domain))await collect(domain+'/',true);
   if(catalog>=2&&names.has('props'))await collect('props/',true);
   if(catalog>=2&&names.has('cinematics/background-archive'))await collect('cinematics/background-archive/',true);
   if(catalog===3)for(const root of ['background-layer','cinematics/assembly-props'])if(names.has(root))await collect(root+'/',true);
@@ -333,7 +333,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    if(names.has('ui/assets'))await collect('ui/assets/',true);
    if(names.has('ui/titles'))await collect('ui/titles/',true);
   }
-  return {scope:project,folders:[...names].filter(name=>actorScopes||!['cinematics/actors','cinematics/character-designs'].includes(name)).sort(),...(actorScopes?{actorScopes:true}:{}),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{}),...(canonical?{projectMeta:true}:{})};
+  return {scope:project,folders:[...names].filter(name=>actorScopes||!['actors','cinematics/actors','cinematics/character-designs'].includes(name)).sort(),...(actorScopes?{actorScopes:true}:{}),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{}),...(canonical?{projectMeta:true}:{})};
  }
  async function start(args){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&

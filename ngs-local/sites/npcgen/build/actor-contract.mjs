@@ -2,7 +2,7 @@ import {npcSpriteId} from './npc-spritesheet-contract.mjs';
 export const actorTypes=['actor.generate','actor.update'];
 export const actorSchemas=['ngs.actor-generate.v1','ngs.actor-update.v1'];
 export const actorPath='/api/actor-workspace';
-export const actorRoot='cinematics/actors';
+export const actorRoot='actors';
 export const actorDirections=[['nw','북서'],['n','북'],['ne','북동'],['w','서'],['e','동'],['sw','남서'],['s','남'],['se','남동']];
 export const actorVariants=['pixel','quarter'];
 export const actorDefaultDurationMs=1000;

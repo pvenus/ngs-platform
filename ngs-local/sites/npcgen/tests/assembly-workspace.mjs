@@ -20,7 +20,7 @@ test('Formal assembly update retains explicit complete bindings and permits remo
  assert.ok(assemblyReachable({...graph,connections:[...graph.connections,{from:'b',to:'a'}]},[puzzle]));
 });
 test('Local replica serves the newest exact immutable assembly without rewriting map or props',async()=>{
- const root='cinematics/assemblies',base=root+'/'+id;
+ const root='assemblies',base=root+'/'+id;
  const p={listChildren:async path=>path===root?[{kind:'directory',name:id}]:[{kind:'file',name:'1.json'},{kind:'file',name:'2.json'}],
   readBytes:async path=>path===base+'/1.json'?Buffer.from(JSON.stringify(state)):null};
  const read=query=>assemblyWorkspaceRead({query:new URLSearchParams(query),openProject:()=>p,authorize:()=>{}});
@@ -45,7 +45,7 @@ test('Explicit scales accept each complete bounded ratio and keep older records 
 });
 
 test('canonical assembly catalog reads one verified head and rejects orphan folders',async()=>{
- const root='cinematics/assemblies',orphan='request.official.'+'a'.repeat(64);
+ const root='assemblies',orphan='request.official.'+'a'.repeat(64);
  const head={...state,revision:2},raw=Buffer.from(JSON.stringify(head));
  const path=root+'/'+id+'/2.json';
  const files=new Map([[path,raw],[root+'/'+orphan+'/1.json',Buffer.from(JSON.stringify({...state,assemblyId:orphan}))]]);
@@ -70,7 +70,7 @@ test('published assembly owns a strict independent outro and keeps the versioned
   expected:{revision:1,officialRequestId:id},content:{title:state.title,mapId:id,puzzles:[puzzle],storyFlow:flow,outro:contents.outro}};
  assert.equal(validFileUpdate(edit),true);
  assert.equal(validFileUpdate({...edit,content:{...edit.content,storyFlow:null}}),false);
- const assemblyFolder='cinematics/assemblies/'+id,body=Buffer.from(JSON.stringify(contents));
+ const assemblyFolder='assemblies/'+id,body=Buffer.from(JSON.stringify(contents));
  const project={listChildren:async path=>path===assemblyFolder?[{kind:'file',name:'1.json'}]:[],
   readBytes:async path=>path===assemblyFolder+'/1.json'?body:null};
  const read=await assemblyWorkspaceRead({query:new URLSearchParams({projectId:'binari',item:id}),openProject:()=>project,authorize:()=>{}});

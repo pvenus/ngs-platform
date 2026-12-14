@@ -5,12 +5,12 @@ import {spatialProject,spatialUnproject,mergeSpatialDraft} from '../build/spatia
 import {validFileUpdate,fileUpdateRef} from '../build/file-update-envelope.mjs';
 import {admitWorkspaceMapAssembly} from '../build/workspace-map-assembly-admission.mjs';
 import {mapStartRead} from '../build/map-start-read.mjs';
-import {mapStartRoot} from '../build/map-start-contract.mjs';
+import {runtimeMapStartRoot} from '../build/map-start-contract.mjs';
 import {oid,bid,layer,recipe,catalog,map,pin} from './spatial-puzzle-fixture.mjs';
 const target=spatialPuzzleTarget(map.mapId);
 const row={id:'candle-1',bundleId:layer.bundleId,position:{x:-1.5,y:2,z:3.5},...spatialPuzzleBinding(recipe)};
 const content={mapId:map.mapId,pieces:[row]};
-const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:mapStartRoot,path:target,kind:'metadata'},
+const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:runtimeMapStartRoot,path:target,kind:'metadata'},
  expected:{revision:0,officialRequestId:null},content};
 const state={schemaVersion:spatialPuzzleSchema,projectId:'binari',revision:1,officialRequestId:oid('f'),content};
 const command={requestType:'file.update',payload};

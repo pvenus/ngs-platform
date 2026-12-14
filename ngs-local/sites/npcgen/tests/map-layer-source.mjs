@@ -130,7 +130,7 @@ test('formal start metadata admits only current pins, keeps existing snapshots, 
  await admitWorkspaceMapAssembly({command,read});
  assert.deepEqual(calls,[mapStartPath]);
  const query=new URLSearchParams({projectId:'binari'}), openProject=async()=>({
-  readBytes:async path=>path==='cinematics/map-start/placement.json'?Buffer.from(JSON.stringify(head)):null,
+  readBytes:async path=>path==='maps/start-map-workspace/map-start/placement.json'?Buffer.from(JSON.stringify(head)):null,
  });
  assert.deepEqual((await mapStartRead({query,openProject,authorize:()=>{}})).json.startMap,head);
  query.set('image','e'.repeat(64));

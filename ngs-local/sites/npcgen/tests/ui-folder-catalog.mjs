@@ -34,7 +34,7 @@ test('published UI index is authoritative and exact manifest pins fail closed',a
 });
 
 test('published title index uses exact head bytes and refuses partially synchronized revisions',async()=>{
- const id=ID('2'),root='ui/titles/';
+ const id=ID('2'),root='titles/';
  const content=titleDefaults();content.displayName='테스트 타이틀';
  content.background.sequence={id:ID('3'),sha256:'a'.repeat(64)};
  const body={id,revision:1,officialRequestId:id,content};

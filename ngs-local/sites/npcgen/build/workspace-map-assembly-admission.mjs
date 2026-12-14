@@ -2,7 +2,7 @@ import {isSpatialPuzzleTarget,spatialPuzzleMatchesMap,spatialPuzzleBindingsMatch
 import {puzzleProductionMatches,puzzleRecipeTarget,stablePuzzleData} from './puzzle-production-contract.mjs';
 import {ritualAssemblyTarget,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand} from './background-layer-request-contract.mjs';
-import {mapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart,mapPresentationTarget} from './map-start-contract.mjs';
+import {mapStartRoot,runtimeMapStartRoot,mapStartPath,mapPortalTarget,mapPortalsMatchStart,mapPresentationTarget} from './map-start-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
 import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer-placement-contract.mjs';
 import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
@@ -54,7 +54,7 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
  // using the hosted replica as authority would reject a valid retry after sync.
  if(type===fileDeleteType||type===titleType||type===fileUpdateType&&[titleUpdateRoot,spriteUpdateRoot].includes(p.target.root))return;
  const query=new URLSearchParams({projectId:p.projectId});
- if(type===fileUpdateType&&p.target.root===mapStartRoot){
+ if(type===fileUpdateType&&[mapStartRoot,runtimeMapStartRoot].includes(p.target.root)){
   if(isSpatialPuzzleTarget(p.target.path)){
    const [{map},{spatialPuzzles},{puzzleRecipes}]=await Promise.all([
     read('/api/map-workspace',new URLSearchParams({projectId:p.projectId,item:p.content.mapId})),

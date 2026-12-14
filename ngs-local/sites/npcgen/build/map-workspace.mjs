@@ -27,6 +27,17 @@ async function readMapRevision(project,base,id,rev,expected){
  const stored=await readVersionedFolderHead(project,prefix+'.json',maxMapMetadataBytes,expected);
  if(stored===null)return null;
  if(!stored||stored.mapId!==id||stored.revision!==rev)throw replicaUnavailable();
+ if(stored.schemaVersion==='ngs.map-layout-group.v1'){
+  if(!hash(stored.layoutSha256)||!mapFields(stored,['schemaVersion','projectId','mapId','revision','officialRequestId','updatedAt','layoutSha256']))throw replicaUnavailable();
+  const layout=await project.readBytes(base+'/map-start/'+rev+'.layout.json',maxMapMetadataBytes);
+  if(layout===null){if(expected)throw replicaUnavailable();return null;}
+  if(!(layout instanceof Uint8Array)||layout.length>maxMapMetadataBytes||await hashReplicaBytes(layout)!==stored.layoutSha256)throw replicaUnavailable();
+  let graph;try{graph=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(layout));}catch{throw replicaUnavailable();}
+  const {projectId,mapId,revision,updatedAt,officialRequestId}=stored;
+  const row={schemaVersion:'ngs.map-metadata.v1',projectId,mapId,revision,updatedAt,officialRequestId,graph};
+  if(!validMapState(row))throw replicaUnavailable();
+  return row;
+ }
  if(stored.schemaVersion!=='ngs.map-group.v1'){
   if(!validMapState(stored))throw replicaUnavailable();
   return stored;
@@ -35,7 +46,7 @@ async function readMapRevision(project,base,id,rev,expected){
  if(!mapFields(stored,groupFields)||!mapFields(stored.parts,names)||!names.every(key=>hash(stored.parts[key])))
   throw replicaUnavailable();
  const parts=await Promise.all(names.map(async key=>{
-  const bytes=await project.readBytes(prefix+'.'+key+'.json',maxMapMetadataBytes);
+  const bytes=await project.readBytes(base+'/map-start/'+rev+'.'+key+'.json',maxMapMetadataBytes);
   if(bytes===null)return null;
   if(!(bytes instanceof Uint8Array)||bytes.length>maxMapMetadataBytes||await hashReplicaBytes(bytes)!==stored.parts[key])throw replicaUnavailable();
   try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}

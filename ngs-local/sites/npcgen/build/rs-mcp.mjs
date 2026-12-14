@@ -6,7 +6,7 @@ import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType} from './portrait-eight-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
 import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate,spriteRedrawType as npcSpriteRedrawType,validSpriteRedraw} from './file-update-envelope.mjs';
-import {mapStartRoot,mapPortalTarget,validMapPortalContent} from './map-start-contract.mjs';
+import {mapStartRoot,runtimeMapStartRoot,mapPortalTarget,validMapPortalContent} from './map-start-contract.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
 import {validAssemblyOutro,assemblyTypes,validAssemblyTrailLinks,validStoryFlow} from './assembly-contract.mjs';
@@ -171,7 +171,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    const incomingFlow=row.payload?.content?.storyFlow;
    const incomingOutro=row.payload?.content?.outro;
    const isPlacementSave=row.requestType===fileUpdateType&&row.payload?.target?.root===backgroundPlacementRoot;
-   const isStartMapSave=row.requestType===fileUpdateType&&row.payload?.target?.root===mapStartRoot;
+   const isStartMapSave=row.requestType===fileUpdateType&&[mapStartRoot,runtimeMapStartRoot].includes(row.payload?.target?.root);
    // A first start-map save has no previous official request or revision.
    // Use the same typed file.update admission before handing it to RS.
    if(isStartMapSave&&(!validFileUpdate(row.payload)||

@@ -1,5 +1,5 @@
 /** Transport-neutral folder tool contract for local NGS and approved hosted transport. */
-import {cinematicDirectScope,backgroundDirectScope,mapStartScope} from './replica-whole-file-wire.mjs';
+import {cinematicDirectScope,backgroundDirectScope,mapStartScope,mapWorkspaceSyncFolder} from './replica-whole-file-wire.mjs';
 export {cinematicDirectScope,backgroundDirectScope,nestedCatalogScope,directCatalogRoot,scopeStoragePath,scopeContains} from './replica-whole-file-wire.mjs';
 const maxManifest=16*1024*1024,maxEntries=32768,maxChunk=1024*1024;
 const responseBytes=64*1024*1024; // metadata JSON can include both structured and textual MCP results
@@ -96,12 +96,20 @@ const layoutRules=[
  {root:'props',marker:'props/meta',level:2,cleanup:[]},
  {root:'ui/assets',marker:'ui/assets/meta',level:'catalog',cleanup:[]},
  {root:'ui/titles',marker:'ui/titles/meta',level:'catalog',cleanup:[]},
+ ...['maps','assemblies','titles'].map(root=>({root,marker:root+'/meta',level:3,cleanup:[],independent:true})),
 ];
 export function catalogSyncScopes(source,destination,{motionPresetScopes=false,catalogScopes=false}={}){
  let combined=[...new Set([...source,...destination])];
  const remove=root=>{combined=combined.filter(folder=>!under(folder,root));};
  for(const rule of layoutRules){
   const {root,marker,level}=rule;
+  if(rule.independent&&!source.includes(marker)&&!destination.includes(marker)){
+   if(root==='maps'&&(source.includes(mapWorkspaceSyncFolder)||destination.includes(mapWorkspaceSyncFolder))){
+    remove(root);
+    if(Number(catalogScopes)>=level)combined.push(mapWorkspaceSyncFolder);
+   }
+   continue;
+  }
   const canonical=source.includes(marker),wasCanonical=destination.includes(marker);
   if(!canonical&&!wasCanonical){
    const independentlyGranted=Number(catalogScopes)>=3&&root==='cinematics'?
