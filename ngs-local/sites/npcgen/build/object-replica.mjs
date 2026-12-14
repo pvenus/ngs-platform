@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {storyFolderFor,storySyncFolder,storyManifestDigest,storyChildIsComplete,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
+const storyMemoryByDb=new WeakMap();
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
 const passes='ngs_replica_pass_v2',receives='ngs_replica_receive_v2',entries='ngs_replica_version_v2',resets='ngs_replica_reset_v2';
 const progressRows='ngs_replica_progress_v1',progressResults='ngs_replica_progress_item_v1';
@@ -715,6 +716,24 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  // versions, not the authored metadata JSON. No file bodies are scanned here.
  const storyIndexKey=namespace+'v2/sync-index/stories.json';
  const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
+ // Share only plain data across requests, never a D1/R2 promise or response.
+ // Storage bindings isolate separate replicas; a cold worker loads R2 instead.
+ let storyMemory;
+ if(readVersion===null&&db&&bucket){
+  let byBucket=storyMemoryByDb.get(db);
+  if(!byBucket)storyMemoryByDb.set(db,byBucket=new WeakMap());
+  let byNamespace=byBucket.get(bucket);
+  if(!byNamespace)byBucket.set(bucket,byNamespace=new Map());
+  storyMemory=byNamespace.get(namespace);
+  if(!storyMemory)byNamespace.set(namespace,storyMemory={index:null,files:new Map()});
+ }
+ const remember=(folder,sha256,rows)=>{
+  if(!storyMemory)return;
+  const memo=storyMemory.files;
+  memo.delete(folder);
+  memo.set(folder,{sha256,rows:Object.freeze(rows.map(row=>Object.freeze({...row})))});
+  if(memo.size>maxPaths)memo.delete(memo.keys().next().value);
+ };
  const storyDigest=rows=>storyManifestDigest(value=>createHash('sha256').update(value).digest('hex'),rows);
  const storyRowsAfter=async (after,through)=>(await all(
   `SELECT DISTINCT path FROM ${entries} WHERE path>=? AND path<? AND version>? AND version<=?`,
@@ -735,7 +754,11 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    FROM ${entries} v LEFT JOIN ${passes} p ON p.sync_id=v.sync_id AND p.expiry>? WHERE v.path>=? AND v.path<?`,now(),'stories/','stories0');
   // Never index objects from a Space upload that has not finished.
   const cursor=Number(newest.active===null?newest.v:newest.active-1);
+  const memo=storyMemory?.index;
+  // D1 still certifies freshness. A hot unchanged poll needs no R2 reads.
+  if(memo&&Number(memo.cursor)===cursor)return memo;
   const previous=await loadStoryIndex();
+  if(previous&&storyMemory&&Number(previous.cursor)>=Number(storyMemory.index?.cursor??0))storyMemory.index=previous;
   if(Number.isSafeInteger(newest.active)&&previous&&Number(previous.cursor)<=cursor)return previous;
   if(previous&&Number(previous.cursor)===cursor)return previous;
   const folders=new Map();
@@ -749,6 +772,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    // digest or of the ordinary content inventory. Write leaves before root.
    const written=await bucket.put(storyFilesKey(folder),encoder.encode(JSON.stringify({path:folder,sha256,files:rows})));
    if(!written)unavailable();
+   remember(folder,sha256,rows);
    folders.set(folder,sha256);
   };
   // Initial discovery only. Later rebuilds touch solely the folders mentioned
@@ -777,6 +801,10 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(data.length>maxInventoryBytes)unavailable();
   const record=await bucket.put(storyIndexKey,data);
   if(!record)unavailable();
+  if(storyMemory&&Number(index.cursor)>=Number(storyMemory.index?.cursor??0)){
+   storyMemory.index=index;
+   for(const [path,data] of storyMemory.files)if(index.folders[path]!==data.sha256)storyMemory.files.delete(path);
+  }
   return index;
  }
  const currentStoryIndex=()=>storyIndexPending??=buildStoryIndex().finally(()=>{storyIndexPending=undefined;});
@@ -789,6 +817,8 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    return [];
   }
   need(index.folders[folder]===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
+  const memo=storyMemory?.files.get(folder);
+  if(memo?.sha256===pin)return memo.rows;
   const obj=await bucket.get(storyFilesKey(folder));
   if(!obj||obj.size>8192)unavailable();
   let saved;
@@ -797,6 +827,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   need(exact(saved,'path','sha256','files')&&saved.path===folder&&saved.sha256===pin&&
    Array.isArray(saved.files)&&saved.files.every(row=>exact(row,'path','sha256','size')&&validStoryDigest(row.sha256)&&safeInt(row.size,0,nativeObjectMaximum)&&storyFolderFor(row.path)===folder)&&
    storyChildIsComplete(folder,saved.files)&&storyDigest(saved.files)===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
+  remember(folder,pin,saved.files);
   return saved.files;
  }
  async function storySyncIndex(base={}){

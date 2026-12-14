@@ -1308,8 +1308,8 @@
       "sha256": "3206c4e0fa0c41b9a6e8f331b07e4c0b6cad1dd137b5be10cb4d23b33d29d6d6"
     },
     "ngs-local/sites/npcgen/build/object-replica.mjs": {
-      "bytes": 48553,
-      "sha256": "2172b3d544df239ea7ae343f2da52bcb32b5314cbce642ee68248ecbefc3dd87"
+      "bytes": 50077,
+      "sha256": "ad28659fb0281c7636f7fc1db2b5ef4985e236ee264c12c4ccc07c630d180bc4"
     },
     "ngs-viewer/README.md": {
       "bytes": 7640,
@@ -1932,8 +1932,8 @@
       "sha256": "72391b14b807eaa4bf8a19684f1693fe2eb1d663fcc687fd44396653a502d0b1"
     },
     "ngs-viewer/tests/story-sync.test.mjs": {
-      "bytes": 7682,
-      "sha256": "3f59562eda71a9b25bbf8072cee7cee8058ee77b122a3b83bab7580548a7b7bb"
+      "bytes": 7996,
+      "sha256": "e7055bb82bdedbbaa22431d61ae1a795ab20f8e198051307741f3be890b52854"
     },
     "space-hosting/overlay/build/story-sync-index.mjs": {
       "bytes": 1819,
