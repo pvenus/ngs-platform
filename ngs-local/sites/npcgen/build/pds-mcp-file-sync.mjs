@@ -49,7 +49,7 @@ export function createCanonicalPdsSyncClient({call}){
   return result;
  }};
 }
-const storyTool='npc_story_sync_v1_snapshot';
+const storyTool='npc_category_sync_v1_snapshot';
 function senderPds(pdsUrl,signal){
  const call=loopbackJsonMCP(pdsUrl,{
   clientName:'pds-canonical-reader',signal,decodeToolError(name,result){
@@ -68,10 +68,10 @@ function senderPds(pdsUrl,signal){
  const release=loopbackJsonMCP(pdsUrl,{clientName:'pds-canonical-reader'});
  let advertised;
  return {...createCanonicalPdsSyncClient({call:sharePdsChunkSlots(call)}),
-  async storySnapshot(scope,params){
-   if(params.action==='end')return release(storyTool,{scope,...params});
+  async categorySnapshot(scope,category,params){
+   if(params.action==='end')return release(storyTool,{scope,category,...params});
    if(advertised===undefined)advertised=(await call.listTools())?.tools?.some(t=>t.name===storyTool)===true;
-   return advertised?call(storyTool,{scope,...params},{limit:64*1024*1024}):null;
+   return advertised?call(storyTool,{scope,category,...params},{limit:64*1024*1024}):null;
   },
  };
 }
@@ -111,7 +111,7 @@ export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parall
    const tools=await options.ngs.listTools();
    if(!tools?.tools?.some(tool=>tool.name===profile.index))return push(options);
   }
-  const receiver=includeStoriesFolders=>options.ngs(profile.index,{scope,
+  const receiver=includeStoriesFolders=>options.ngs(profile.index,{scope,...profile.args,
    ...(includeStoriesFolders?{folders:true}:{})},{limit:16*1024*1024});
   let target;
   try{target=await receiver(false);}
@@ -178,10 +178,10 @@ export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parall
       const ngs=(tool,...args)=>{
        if(tool==='ngs_file_sync_abort')return options.ngs(tool,...args);
        signal.throwIfAborted();
-       if(tool==='ngs_file_sync_begin')return options.ngs(profile.begin,...args);
+       if(tool==='ngs_file_sync_begin')return options.ngs(profile.begin,{...args[0],...profile.args},args[1]);
        if(tool==='ngs_file_sync_finish')return renew().then(()=>{
         signal.throwIfAborted();
-        return options.ngs(profile.commit,{...args[0],scope,folder:leaf,sha256:expected??null});
+        return options.ngs(profile.commit,{...args[0],scope,...profile.args,folder:leaf,sha256:expected??null});
        });
        if(tool==='ngs_file_sync_remove')
         return renew().then(()=>{signal.throwIfAborted();return options.ngs(tool,...args);});
@@ -209,14 +209,16 @@ export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parall
  };
 }
 
-const storyProfile=Object.freeze({
- openSource:(pds,scope)=>pds.storySnapshot?args=>pds.storySnapshot(scope,args):null,
- index:'ngs_story_sync_v1_index',
- begin:'ngs_story_sync_v1_begin',
- commit:'ngs_story_sync_v1_commit',
+const categoryProfile=category=>Object.freeze({
+ openSource:(pds,scope)=>pds.categorySnapshot?args=>pds.categorySnapshot(scope,category,args):null,
+ args:{category},
+ index:'ngs_category_sync_v1_index',
+ begin:'ngs_category_sync_v1_begin',
+ commit:'ngs_category_sync_v1_commit',
 });
 export function withStoryFolderSync(push,options={}){
- return withCategoryFolderSync(push,{...options,categories:new Map([['stories',storyProfile]])});
+ return withCategoryFolderSync(push,{...options,categories:new Map(
+  ['stories','concept'].map(category=>[category,categoryProfile(category)]))});
 }
 
 function folderNames(value,scope){
@@ -333,8 +335,17 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   const propReady=propAssemblyScopes&&(source.propAssemblyScopes===true||sourceFolders.includes(propRoot+'/meta'));
   const startReady=mapStartScopes&&source.mapStartScopes===true&&destination.catalogScopes===3;
  const actorCompatible=path=>(!relativeMatches(path,mapStartScope)||startReady)&&(!actorScopes.includes(path)||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
-  const paths=orderSyncScopes(catalogSyncScopes(sourceFolders.filter(actorCompatible),receiverFolders.filter(actorCompatible),
-   {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}))
+  const newConceptScope=path=>/^concept\/request\.official\.[a-f0-9]{64}(?:\/|$)/u.test(path);
+  const conceptTouched=(base===undefined||base==='concept')&&[...sourceFolders,...receiverFolders].some(path=>relativeMatches(path,'concept'));
+  const conceptReady=conceptTouched&&pds.categorySnapshot?await pds.categorySnapshot(scope,'concept',{action:'ready'}):null;
+  if(conceptReady&&!['ready','legacy','not-ready'].includes(conceptReady.state))throw invalid();
+  const conceptChoice=conceptReady?.state;
+  const ordinary=path=>actorCompatible(path)&&(!conceptChoice||!newConceptScope(path));
+  // The transition does not give the new index deletion authority over
+  // older IDs or the old catalog. Their legacy scopes remain independent.
+  const ordered=catalogSyncScopes(sourceFolders.filter(ordinary),receiverFolders.filter(ordinary),
+   {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes});
+  const paths=orderSyncScopes([...ordered,...(conceptChoice==='ready'?['concept']:[])])
    .filter(path=>(!stagedHeader||!['projectMeta','info'].includes(path))&&(!stagedAudio||!['audio',...audioScopes].includes(path)));
   // Registration of a missing project header is a dependency, not an ordinary catalog sweep.
   // Do it on the existing timer before large asset domains, still before retiring info.
@@ -415,7 +426,7 @@ export async function watchPdsMcpFileSync({
  coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,pinBackgroundCatalog=false,propAssemblyScopes=false,mapStartScopes=false,
  pds=senderPds(pdsUrl,signal),
  ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal,decodeToolError(name,res){
-  if(name!=='ngs_story_sync_v1_index'||res?.structuredContent?.error!=='NGS_FILE_SYNC_SCOPE_DENIED'||
+  if(name!=='ngs_category_sync_v1_index'||res?.structuredContent?.error!=='NGS_FILE_SYNC_SCOPE_DENIED'||
    res.structuredContent.status!==403)return null;
   return Error('NGS_FILE_SYNC_SCOPE_DENIED');
  }}),

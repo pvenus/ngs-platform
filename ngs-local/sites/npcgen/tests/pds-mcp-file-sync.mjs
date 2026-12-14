@@ -522,11 +522,11 @@ test('source compare ignores hosted nested history in direct-only published item
 
 
 
-for(const category of ['stories','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
+for(const category of ['stories','concept','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
  const tools={index:'fixture_index_v1',begin:'fixture_begin_v1',commit:'fixture_commit_v1'};
- const names=category==='stories'?{index:'ngs_story_sync_v1_index',begin:'ngs_story_sync_v1_begin',commit:'ngs_story_sync_v1_commit'}:tools;
- const engine=category==='stories'?withStoryFolderSync:push=>withCategoryFolderSync(push,{categories:new Map([[category,{
-  ...tools,openSource:(pds,scope)=>args=>pds.storySnapshot(scope,args),
+ const names=category!=='fixture-assets'?{index:'ngs_category_sync_v1_index',begin:'ngs_category_sync_v1_begin',commit:'ngs_category_sync_v1_commit'}:tools;
+ const engine=category!=='fixture-assets'?withStoryFolderSync:push=>withCategoryFolderSync(push,{categories:new Map([[category,{
+  ...tools,openSource:(pds,scope)=>args=>pds.categorySnapshot(scope,category,args),
  }]])});
  const a=row(category+'/A/story.md',Buffer.from('same'));
  const d=row(category+'/D/story.md',Buffer.from('removed'));
@@ -534,7 +534,8 @@ for(const category of ['stories','fixture-assets'])test(category+' uses the same
  const folderHash=r=>sha(JSON.stringify([[r.path,r.sha256]])),old=sha('old'),source=sha('source'),lease=sha('lease'),events=[];
  let applied=false;
  const pds={
-  async storySnapshot(s,args){
+  async categorySnapshot(s,c,args){
+   assert.equal(c,category);
    assert.equal(s,scope);events.push(args.action+(args.folder?':'+args.folder:''));
    if(args.action==='begin')return args.sha256===source?{sha256:source}:{sha256:source,lease,folders:[
     {name:'A',sha256:folderHash(a)},{name:'E',sha256:folderHash(e)}]};
@@ -586,10 +587,27 @@ test('cold source never opens a receiver pass; older source or receiver keeps le
  const wrapped=withStoryFolderSync(async()=>++pushes,{allowLegacy:true});
  const strict=withStoryFolderSync(async()=>assert.fail('Space must not fall back'));
  const options={scope,folder:'stories',ngs:async()=>({scope,sha256:sha('old')})};
- await assert.rejects(wrapped({...options,pds:{storySnapshot:async()=>{throw Error('not ready');}}}),/not ready/);
+ await assert.rejects(wrapped({...options,pds:{categorySnapshot:async()=>{throw Error('not ready');}}}),/not ready/);
  assert.equal(pushes,0);
- await assert.rejects(strict({...options,pds:{storySnapshot:async()=>null}}),/PDS_CATEGORY_SNAPSHOT_REQUIRED/);
- assert.equal(await wrapped({...options,pds:{storySnapshot:async()=>null}}),1);
+ await assert.rejects(strict({...options,pds:{categorySnapshot:async()=>null}}),/PDS_CATEGORY_SNAPSHOT_REQUIRED/);
+ assert.equal(await wrapped({...options,pds:{categorySnapshot:async()=>null}}),1);
  assert.equal(await wrapped({...options,ngs:async()=>{throw Error('NGS_FILE_SYNC_SCOPE_DENIED');},
-  pds:{storySnapshot:async()=>assert.fail('old receiver should not acquire lease')}}),2);
+  pds:{categorySnapshot:async()=>assert.fail('old receiver should not acquire lease')}}),2);
+});
+
+test('official Concept copies add a scoped pass without replacing legacy scopes',async()=>{
+ const newId='concept/request.official.'+'a'.repeat(64);
+ const discover=()=>({scope,folders:['concept/meta','concept/one',newId]});
+ for(const [state,wanted] of [['legacy',['concept/one','concept/meta']],['not-ready',['concept/one','concept/meta']],
+  ['ready',['concept','concept/one','concept/meta']]]){
+  const jobs=[];
+  await syncFolderPass({scope,base:'concept',retry:false,
+   pds:{folders:async()=>discover(),categorySnapshot:async(_s,category,args)=>{
+    assert.equal(category,'concept');assert.equal(args.action,'ready');return {state};
+   }},
+   ngs:async()=>discover(),
+   push:async options=>{jobs.push(options.folder);return {ok:true,written:0,failed:0};},
+  });
+  assert.deepEqual(jobs,wanted,state);
+ }
 });

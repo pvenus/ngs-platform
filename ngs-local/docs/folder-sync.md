@@ -71,11 +71,11 @@ Legacy `info/` and root header files remain readable during a staged change. A n
 
 프랍 문서의 개요는 `prop-documents/<프랍 문서 ID>/overview/overview.md` 한 개로 유지한다. 같은 폴더의 `metadata.json`에 문서 ID·리비전·공식 요청·원문 해시와 프랍 설계 ID 목록을 둔다. 스토리는 문서 ID만 연결한다. 이미지 원본·변형·축소본은 프랍 설계 저장소에 그대로 있고 복제하거나 삭제하지 않는다. Viewer에는 기존 스토리와 같은 cinematics 권한으로 개요와 메타만 동기화한다.
 
-### Inbound Stories synchronization
+### Inbound document-category synchronization
 
-The v1 protocol uses the dedicated PDS `npc_story_sync_v1_snapshot` tool and receiver
-`ngs_story_sync_v1_index`, `ngs_story_sync_v1_begin`, and
-`ngs_story_sync_v1_commit` tools. The established byte transport is reused.
+The v1 protocol uses the dedicated PDS `npc_category_sync_v1_snapshot` tool and receiver
+`ngs_category_sync_v1_index`, `ngs_category_sync_v1_begin`, and
+`ngs_category_sync_v1_commit` tools. The established byte transport is reused.
 PDS publishes a periodically prepared in-memory source index. Local and Space
 object receivers build their own in-memory Stories inventory from D1/R2 file
 metadata (not object bodies), and replace only changed immediate story folders
@@ -126,3 +126,10 @@ The common protocol must maintain these invariants for every registration:
    existing folder and authoritative file manifest, and verify cross-category concurrency
    limits and independent failures. A synthetic second category proves the
    engine can be reused, not that every live category is ready.
+
+Master Concept uses the same v1 sender and receiver engines. Its new candidate
+scope is only `concept/request.official.<64 hex>/`. The old IDs and legacy
+catalog remain available through the previous path during copying, and the
+new index has no deletion authority over them. A mixed project advertises
+new folders only after a completed source scan; an initial scan is not an
+empty inventory.

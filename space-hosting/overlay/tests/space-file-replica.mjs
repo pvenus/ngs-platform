@@ -273,7 +273,7 @@ try{
  await rpc('finish',{syncId:viewerPass.syncId});
 
  const storyRpc=async(method,args,status=200)=>{
-  const response=await send('ngs_story_sync_v1_'+method,args),body=await response.json();
+  const response=await send('ngs_category_sync_v1_'+method,{category:'stories',...args}),body=await response.json();
   assert.equal(response.status,status,JSON.stringify(body));return body;
  };
  const index=folders=>storyRpc('index',{scope:'binari',...(folders?{folders:true}:{})});
@@ -295,10 +295,10 @@ try{
  const oldIndex=await index(true);
  assert.deepEqual(oldIndex,{scope:'binari',sha256:digest(JSON.stringify([['A',aHash],['D',dHash]])),
   folders:[{name:'A',sha256:aHash},{name:'D',sha256:dHash}]});
- const indexHit=await send('ngs_story_sync_v1_index',{scope:'binari'});
+ const indexHit=await send('ngs_category_sync_v1_index',{scope:'binari',category:'stories'});
  assert.deepEqual(await indexHit.json(),{scope:'binari',sha256:oldIndex.sha256});
  assert.equal(indexHit.headers.get('x-test-lists'),'0','hot receiver must not re-list R2');
- const signed=await machine('ngs_story_sync_v1_index',{scope:'binari'});
+ const signed=await machine('ngs_category_sync_v1_index',{scope:'binari',category:'stories'});
  assert.deepEqual((await signed.json()).result.structuredContent,{scope:'binari',sha256:oldIndex.sha256});
  const removeD=await storyRpc('begin',{scope:'binari',folder:'stories/D'});
  assert.deepEqual(removeD.files,[{path:dPath,sha256:storySHA}]);
@@ -311,6 +311,19 @@ try{
  await storyRpc('commit',{scope:'binari',folder:'stories/E',syncId:storyE.syncId,sha256:eHash});
  assert.deepEqual(await index(true),{scope:'binari',sha256:digest(JSON.stringify([['A',aHash],['E',eHash]])),
   folders:[{name:'A',sha256:aHash},{name:'E',sha256:eHash}]});
+ const copied='request.official.'+'a'.repeat(64),conceptPath='concept/'+copied+'/content.md';
+ const legacyConcept=await rpc('begin',{scope:'binari',folder:'concept/world'});
+ await rpc('file_chunk',envelope(legacyConcept,'concept/world/content.md',storyData));
+ await rpc('finish',{syncId:legacyConcept.syncId});
+ const firstConcept=await storyRpc('begin',{scope:'binari',category:'concept',folder:'concept/'+copied});
+ await rpc('file_chunk',envelope(firstConcept,conceptPath,storyData));
+ const flatHash=digest(JSON.stringify([[conceptPath,storySHA]]));
+ await storyRpc('commit',{scope:'binari',category:'concept',folder:'concept/'+copied,syncId:firstConcept.syncId,sha256:flatHash});
+ assert.deepEqual((await storyRpc('index',{scope:'binari',category:'concept',folders:true})).folders,
+  [{name:copied,sha256:flatHash}]);
+ assert.deepEqual((await index(true)).folders,[{name:'A',sha256:aHash},{name:'E',sha256:eHash}]);
+ assert.deepEqual(Buffer.from(await (await send('read',{path:'concept/world/content.md'})).arrayBuffer()),storyData);
+ await storyRpc('begin',{scope:'binari',category:'concept',folder:'concept/world'},403);
  console.log('Space receiver stories: scoped begin, active fence, D removal + E addition, unchanged A PASS');
 
 }finally{await mini.dispose();}

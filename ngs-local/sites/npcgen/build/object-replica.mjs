@@ -11,7 +11,10 @@ const inactivity=60*60_000,maxPaths=32768,maxInventoryBytes=16*1024*1024;
 export const objectReplicaChunkSize=1024*1024;
 const chunkSize=objectReplicaChunkSize,minPart=5*chunkSize,maxParts=10000,wholeTransfer='whole';
 // Shared wire tolerates the full supported R2 object range, not a product size cap.
-const receiverStoryMemory=new WeakMap();
+const receiverCategoryMemory=new WeakMap();
+const conceptCopyPath=/^concept\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|content\.md)$/u;
+const conceptCopyFolder=/^concept\/request\.official\.[a-f0-9]{64}$/u;
+const syncOwns=(category,path)=>category!=='concept'||conceptCopyPath.test(path);
 const receiverCompare=(a,b)=>{
  const x=encoder.encode(a),y=encoder.encode(b);
  for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]-y[i];
@@ -35,17 +38,17 @@ const string={type:'string'},integer={type:'integer',minimum:0,maximum:nativeObj
 const tool=(name,description,properties)=>({name,description,inputSchema:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}});
 const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs_file_sync_file_chunk',reset='ngs_file_sync_file_reset',
  remove='ngs_file_sync_remove',finish='ngs_file_sync_finish',abort='ngs_file_sync_abort';
-const storiesIndex='ngs_story_sync_v1_index',storiesBegin='ngs_story_sync_v1_begin',storiesCommit='ngs_story_sync_v1_commit';
+const categoryIndex='ngs_category_sync_v1_index',categoryBegin='ngs_category_sync_v1_begin',categoryCommit='ngs_category_sync_v1_commit';
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
  {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}}},
- {...tool(storiesIndex,'Read the version 1 Stories category digest or its folder digest index.',{scope:{const:project},folders:{const:true}}),
-  inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folders:{const:true}}}},
- tool(storiesBegin,'Open a Stories v1 transfer for exactly one immediate story folder.',{scope:{const:project},folder:string}),
- tool(storiesCommit,'Verify the committed folder inventory, then close this Stories v1 transfer.',{
-  scope:{const:project},folder:string,syncId:string,sha256:{type:['string','null']}}),
+ {...tool(categoryIndex,'Read a v1 category digest or its folder digest index.',{scope:{const:project},category:{enum:['stories','concept']},folders:{const:true}}),
+  inputSchema:{type:'object',additionalProperties:false,required:['scope','category'],properties:{scope:{const:project},category:{enum:['stories','concept']},folders:{const:true}}}},
+ tool(categoryBegin,'Open a v1 transfer for exactly one indexed folder.',{scope:{const:project},category:{enum:['stories','concept']},folder:string}),
+ tool(categoryCommit,'Verify the committed folder inventory, then close this v1 category transfer.',{
+  scope:{const:project},category:{enum:['stories','concept']},folder:string,syncId:string,sha256:{type:['string','null']}}),
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
  tool('ngs_file_sync_file_failed','Record one exhausted and unpublished file once.',{syncId:string,path:string}),
@@ -346,12 +349,12 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   }
   return {scope:project,folders:[...names].filter(name=>actorScopes||!['cinematics/actors','cinematics/character-designs'].includes(name)).sort(),...(actorScopes?{actorScopes:true}:{}),...(motion?{motionPresetScopes:true}:catalog?{catalogScopes:catalog}:{}),...(canonical?{projectMeta:true}:{})};
  }
- const receiverMark=()=>first(`SELECT COALESCE(MAX(v.version),0) AS v,
+ const receiverMark=category=>first(`SELECT COALESCE(MAX(v.version),0) AS v,
   MIN(CASE WHEN p.sync_id IS NOT NULL THEN v.version END) AS active
   FROM ${entries} v LEFT JOIN ${passes} p ON p.sync_id=v.sync_id AND p.expiry>?
-  WHERE v.path>=? AND v.path<?`,now(),'stories/','stories0');
- const storyGroup=path=>{
-  const rest=path.slice('stories/'.length),separator=rest.indexOf('/');
+  WHERE v.path>=? AND v.path<?`,now(),category+'/',category+'0');
+ const receiverFolderFor=(category,path)=>{
+  const rest=path.slice(category.length+1),separator=rest.indexOf('/');
   return separator<0?'':rest.slice(0,separator);
  };
  const fromRows=rows=>{
@@ -359,20 +362,22 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return {files:Object.freeze(sorted),sha256:digest(encoder.encode(JSON.stringify(sorted.map(row=>[row.path,row.sha256]))))};
  };
  function receiverState(){
-  let spaces=receiverStoryMemory.get(db);
-  if(!spaces){spaces=new Map();receiverStoryMemory.set(db,spaces);}
+  let spaces=receiverCategoryMemory.get(db);
+  if(!spaces){spaces=new Map();receiverCategoryMemory.set(db,spaces);}
   return spaces;
  }
- async function receiverStories(){
-  const mark=await receiverMark();
+ async function receiverCategoryInventory(category){
+  const key=namespace+category;
+  const mark=await receiverMark(category);
   need(mark.active===null,409,'NGS_FILE_SYNC_BUSY');
-  const state=receiverState(),v=Number(mark.v),old=state.get(namespace);
+  const state=receiverState(),v=Number(mark.v),old=state.get(key);
   if(old?.version===v)return old;
   const folders=new Map();
   if(!old||old.version>v){
    const grouped=new Map();
-   for(const row of await list('stories')){
-    const folder=storyGroup(row.path);
+   for(const row of await list(category)){
+    if(!syncOwns(category,row.path))continue;
+    const folder=receiverFolderFor(category,row.path);
     if(!grouped.has(folder))grouped.set(folder,[]);
     grouped.get(folder).push(row);
    }
@@ -380,22 +385,23 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   }else{
    for(const entry of old.folders)folders.set(...entry);
    const changed=await all(`SELECT DISTINCT path FROM ${entries} WHERE version>? AND version<=? AND path>=? AND path<? LIMIT ?`,
-    old.version,v,'stories/','stories0',maxPaths+1);
-   if(changed.length>maxPaths){state.delete(namespace);return receiverStories();}
-   for(const folder of new Set(changed.map(({path})=>storyGroup(path)))){
-    const rows=folder?await list('stories/'+folder):(await list('stories')).filter(row=>storyGroup(row.path)==='');
-    if(rows.length)folders.set(folder,fromRows(rows));
+    old.version,v,category+'/',category+'0',maxPaths+1);
+   if(changed.length>maxPaths){state.delete(key);return receiverCategoryInventory(category);}
+   for(const folder of new Set(changed.filter(({path})=>syncOwns(category,path)).map(({path})=>receiverFolderFor(category,path)))){
+    const rows=folder?await list(category+'/'+folder):(await list(category)).filter(row=>receiverFolderFor(category,row.path)==='');
+    const owned=rows.filter(row=>syncOwns(category,row.path));
+    if(owned.length)folders.set(folder,fromRows(owned));
     else folders.delete(folder);
    }
   }
-  const after=await receiverMark();
+  const after=await receiverMark(category);
   need(Number(after.v)===v&&after.active===null,409,'NGS_FILE_SYNC_BUSY');
   const ordered=new Map([...folders].sort(([a],[b])=>receiverCompare(a,b)));
   const current={version:v,folders:ordered,sha256:digest(encoder.encode(JSON.stringify([...ordered].map(([name,folder])=>[name,folder.sha256]))))};
-  if((state.get(namespace)?.version??0)<=v)state.set(namespace,current);
+  if((state.get(key)?.version??0)<=v)state.set(key,current);
   return current;
  }
- async function start(args){
+ async function start(args,category){
   need((exact(args,'scope')||exact(args,'scope','folder'))&&args.scope===project&&
    (args.folder===undefined||args.folder===''||pathOK(args.folder)),403,'NGS_FILE_SYNC_SCOPE_DENIED');
   const syncId='ngs.sync.'+makeId(),inventoryAt=now();
@@ -403,13 +409,13 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   try{
    await collectExpired();
    let files;
-   if(/^stories\/[^/]+$/.test(args.folder??'')){
+   if(category){
     // A single top-level story child; use the validated in-memory snapshot
     // if the replica did not advance after that inventory was built.
-    const snapshot=receiverState().get(namespace);
-    const mark=await receiverMark();
+    const snapshot=receiverState().get(namespace+category);
+    const mark=await receiverMark(category);
     if(snapshot?.version===Number(mark.v)&&mark.active===null)
-     files=snapshot.folders.get(args.folder.slice(8))?.files??[];
+     files=snapshot.folders.get(args.folder.slice(category.length+1))?.files??[];
    }
    files??=await list(args.folder??'',false,args.folder===''||directCatalogRoot(args.folder));
    if(args.folder===undefined||['audio','bgm'].includes(args.folder))await audioIndex.backfill(files,head,get);
@@ -766,22 +772,24 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const answer=await first(`SELECT COUNT(*) AS written FROM ${entries} WHERE sync_id=? AND object_key IS NOT NULL`,id);
   return {ok:true,written:answer.written};
  }
- function storyLeaf(folder){
-  return typeof folder==='string'&&/^stories\/[^/]+$/.test(folder)&&pathOK(folder);
+ function categoryLeaf(folder,category){
+  return typeof folder==='string'&&folder.startsWith(category+'/')&&!folder.slice(category.length+1).includes('/')&&pathOK(folder)&&(category!=='concept'||conceptCopyFolder.test(folder));
  }
- async function storyCall(name,args){
-  if(name===storiesIndex){
-   need((exact(args,'scope')||exact(args,'scope','folders')&&args.folders===true)&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
-   const index=await receiverStories();
+ async function categorySyncCall(name,args){
+  const category=args?.category;
+  need(['stories','concept'].includes(category),403,'NGS_FILE_SYNC_SCOPE_DENIED');
+  if(name===categoryIndex){
+   need((exact(args,'scope','category')||exact(args,'scope','category','folders')&&args.folders===true)&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
+   const index=await receiverCategoryInventory(category);
    return {scope:project,sha256:index.sha256,...(args.folders?{
     folders:[...index.folders].map(([name,folder])=>({name,sha256:folder.sha256})),
    }:{})};
   }
-  if(name===storiesBegin){
-   need(exact(args,'scope','folder')&&args.scope===project&&storyLeaf(args.folder),403,'NGS_FILE_SYNC_SCOPE_DENIED');
-   return start(args);
+  if(name===categoryBegin){
+   need(exact(args,'scope','category','folder')&&args.scope===project&&categoryLeaf(args.folder,category),403,'NGS_FILE_SYNC_SCOPE_DENIED');
+   return start({scope:args.scope,folder:args.folder},category);
   }
-  need(exact(args,'scope','folder','syncId','sha256')&&args.scope===project&&storyLeaf(args.folder)&&syncOK(args.syncId)&&
+  need(exact(args,'scope','category','folder','syncId','sha256')&&args.scope===project&&categoryLeaf(args.folder,category)&&syncOK(args.syncId)&&
    (args.sha256===null||hash(args.sha256)),403,'NGS_FILE_SYNC_SCOPE_DENIED');
   await loadSession(args.syncId);
   const prefix=args.folder+'/';
@@ -789,12 +797,13 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    args.syncId,prefix,args.folder+'0');
   need(!escaped,409,'NGS_FILE_SYNC_REPLICA_CHANGED');
   const rows=await list(args.folder);
+  need(rows.every(row=>syncOwns(category,row.path)),409,'NGS_FILE_SYNC_REPLICA_CHANGED');
   need((rows.length?fromRows(rows).sha256:null)===args.sha256,409,'NGS_FILE_SYNC_REPLICA_CHANGED');
   return close(finish,args.syncId);
  }
  async function call(name,args){
   ready();need(readVersion===null);need(names.has(name),404,'NGS_FILE_SYNC_TOOL_UNKNOWN');
-  if([storiesIndex,storiesBegin,storiesCommit].includes(name))return storyCall(name,args);
+  if([categoryIndex,categoryBegin,categoryCommit].includes(name))return categorySyncCall(name,args);
   if(name===begin)return await start(args);
   if(name===foldersTool)return await topFolders(args);
   need(syncOK(args?.syncId));
