@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 482,
+  "fileCountIncludingManifest": 485,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1292,8 +1292,8 @@
       "sha256": "c844286625b11d5a655f9dd7de979aeddb1c4269338263e859280d050fbfafb9"
     },
     "ngs-local/source-manifest.json": {
-      "bytes": 38939,
-      "sha256": "84e5ac2ab85158f9bf1e642b2129b61107a80d7660fcd6886ab419b14e8f4310"
+      "bytes": 39063,
+      "sha256": "f85fb0e641894f6f80f337a73ee365c4674bfdb6a8143b8108a9c09794c9a8e1"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1926,6 +1926,18 @@
     "dev/preview-concept-item-metadata.py": {
       "bytes": 4329,
       "sha256": "606dcbf6f4dc8077345223eb78278259cd4e1c5630e7c45df712b2f39bac379e"
+    },
+    "ngs-local/sites/npcgen/build/project-document-metadata.mjs": {
+      "bytes": 2195,
+      "sha256": "0aab6a80e1f42b0fb056750e7c3249efdf05893d4310b16091f528b46dd862f1"
+    },
+    "ngs-local/docs/project-document-metadata.md": {
+      "bytes": 3240,
+      "sha256": "b49269ec6284acfaafd64c7fa27916e6cee9922e0d8ac51ca67710cef82e7e78"
+    },
+    "dev/preview-project-document-meta.py": {
+      "bytes": 9653,
+      "sha256": "9e58ca03d176fb2e93d0b5a272f26e74442909ec7d7124c972c892cc6cf06e29"
     }
   }
 }

@@ -156,7 +156,7 @@
     "sites/npcgen/build/pds-mcp-file-sync.mjs": "1bbaf6ed64de7dc324f59d516855dfcde75a71ce2c2b721fd760389b7066c20f",
     "sites/npcgen/build/portrait-eight-contract.mjs": "886699c47328bb75b480eeb9de879814b0bdb0d2ef91fbb596ef0eda0d459b78",
     "sites/npcgen/build/portrait-production-contract.mjs": "ab677a24ef3dc6382ccae4d5836fc0b40f12ae206aa5365baf1c54ab83e33ee6",
-    "sites/npcgen/build/project-workspace-view.mjs": "862c2951b4f858f998c0320ac690ce748cd30be20abf27807d2d8d43bcb68212",
+    "sites/npcgen/build/project-workspace-view.mjs": "161c8f6a17b477d9a2a751d9d41077adaa06ec2c8794b7ca91e04969ab1c0104",
     "sites/npcgen/build/prop-apng-frames.mjs": "47b5b442aa9d8b1364b2121f8ff024a1d904b20858f5f56891fdc96ffa6237c3",
     "sites/npcgen/build/prop-assembly-contract.mjs": "4f9120e460920d4e93b0c7980e6b753a9fc516d8208cb070751d9e1d6cb9fd47",
     "sites/npcgen/build/prop-assembly-workspace-read.mjs": "f8bf18ca42bacae231c9fb5338a5d0c54d6ba1bab7181722bf81b620a5a77801",
@@ -330,6 +330,7 @@
     "sites/npcgen/tests/ui-workspace.mjs": "7d740ccbcdcce66d1e6959b8d8f59799658711b688eb771e60e4700684642f96",
     "sites/npcgen/tests/well-assembly.mjs": "dc960a198887e6fe04e8878df798cb9360c93188460e6323453f78630172613f",
     "sites/npcgen/tests/workspace-storage-boundary.mjs": "670e32380fdc50d2d93ed6e369b94fb0f3fb2aff0c0dfc2236196c13af4f012c",
-    "docs/concept-item-metadata.md": "57bc654faca1507bc4d634657873c55da794fd147e06bbc93642da35ea66788c"
+    "docs/concept-item-metadata.md": "57bc654faca1507bc4d634657873c55da794fd147e06bbc93642da35ea66788c",
+    "sites/npcgen/build/project-document-metadata.mjs": "0aab6a80e1f42b0fb056750e7c3249efdf05893d4310b16091f528b46dd862f1"
   }
 }
