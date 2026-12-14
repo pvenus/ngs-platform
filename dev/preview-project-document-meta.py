@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Read-only rehearsal of the common Markdown document metadata contract."""
-from collections import Counter
+from collections import Counter, defaultdict
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
+import sqlite3
 
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 OFFICIAL = re.compile(r"request\.official\.[0-9a-f]{64}")
@@ -18,6 +20,7 @@ DOMAIN_KEYS = {
     "prop": {"imagePropIds"},
 }
 LINEAGE = {"revision", "officialRequestId", "intent", "markdownSha256"}
+REQUIRED = {"id", "title", "updatedAt"} | LINEAGE
 LEGACY_CATEGORY_KEYS = {
     "story": DOMAIN_KEYS["story"],
     "character": {"character"},
@@ -38,7 +41,7 @@ def nonempty(value):
 def valid(kind, row):
     if kind not in DOMAIN_KEYS or type(row) is not dict:
         return False
-    if set(row) not in ({"id", "title", "updatedAt"}, {"id", "title", "updatedAt", "options"}):
+    if set(row) not in (REQUIRED, REQUIRED | {"options"}):
         return False
     if (not isinstance(row["id"], str) or not ID.fullmatch(row["id"])
             or not nonempty(row["title"]) or type(row["updatedAt"]) is not int
@@ -47,9 +50,9 @@ def valid(kind, row):
     opt = row.get("options", {})
     if type(opt) is not dict or "options" in row and not opt:
         return False
-    if not set(opt) <= DOMAIN_KEYS[kind] | (LINEAGE if kind != "concept" else set()):
+    if not set(opt) <= DOMAIN_KEYS[kind]:
         return False
-    for key, value in opt.items():
+    for key, value in {**opt, **{key: row[key] for key in LINEAGE}}.items():
         if key == "revision" and (type(value) is not int or not 1 <= value <= MAX_INTEGER):
             return False
         if key == "officialRequestId" and (not isinstance(value, str) or not OFFICIAL.fullmatch(value)):
@@ -74,18 +77,62 @@ def valid(kind, row):
     return True
 
 
-def project(kind, path):
+def concept_provenance(root, planner):
+    # Bind the published body, durable Filex receipt, and completed Planner task.
+    # A task without a matching committed Filex receipt is not source provenance.
+    index = json.loads((root / "meta/content.json").read_bytes())
+    sections = index["_markdownSections"]
+    with sqlite3.connect(planner.resolve(strict=True).as_uri()+"?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
+        tasks = {row["task_id"]:row for row in db.execute("""
+            SELECT r.official_request_id,r.payload,t.task_id,t.updated_at
+            FROM workflow_runs r JOIN workflow_tasks t USING(official_request_id)
+            WHERE r.project_id='binari' AND r.request_type='concept.category.workflow' AND
+                  t.status='completed' AND t.task_key IN ('category_generate','category_publish')
+        """)}
+    all_saves = defaultdict(list)
+    for path in (root / ".requests").glob("*.json"):
+        receipt = json.loads(path.read_bytes())
+        cid = receipt.get("categoryId")
+        task = tasks.get(receipt.get("requestId"))
+        if (cid not in sections or task is None or receipt.get("status") != "committed"
+                or not isinstance(receipt.get("markdownSha256"), str) or not SHA.fullmatch(receipt["markdownSha256"])):
+            continue
+        payload = json.loads(task["payload"])
+        if payload.get("categoryId") == cid:
+            all_saves[cid].append((task, payload, receipt["markdownSha256"]))
+    out = {}
+    for cid, current in sections.items():
+        matches = [entry for entry in all_saves[cid] if entry[2] == current["sha256"]]
+        need(matches, "no exact completed request for Concept: " + cid)
+        task, payload, _ = max(matches, key=lambda entry: (entry[0]["updated_at"], entry[0]["task_id"]))
+        intent = (payload.get("requirements") or payload.get("outline") or "").strip()
+        if not intent:
+            need(payload.get("operation") == "migrate", "request intent is missing: " + cid)
+            intent = "기존 ‘" + current["title"] + "’ 기준을 유지해 Markdown 문서로 이관"
+        receipts = {entry[0]["official_request_id"] for entry in all_saves[cid] if entry[0]["updated_at"] <= task["updated_at"]}
+        out[cid] = {"officialRequestId": task["official_request_id"],"revision":len(receipts),
+                    "intent":intent,"updatedAt":task["updated_at"]}
+    return out
+
+
+def project(kind, path, provenance):
     legacy = json.loads(path.read_bytes())
     if kind == "concept":
-        need(valid(kind, legacy) and legacy["id"] == path.parent.name, "invalid flat concept: " + str(path))
-        return legacy
+        need(set(legacy)=={"id","title","updatedAt"} and legacy["id"]==path.parent.name
+             and legacy["id"] in provenance, "invalid flat concept: " + str(path))
+        body = (path.parent / "content.md").read_bytes()
+        row = {**legacy, **provenance[legacy["id"]], "markdownSha256":hashlib.sha256(body).hexdigest()}
+        need(valid(kind,row), "invalid common Concept metadata: " + str(path))
+        return row
     need(legacy.get("schemaVersion") == CONTRACT and legacy.get("projectId") == "binari", "invalid legacy document envelope")
     need(set(legacy) <= {"schemaVersion", "projectId", "storyId", "title"} | LINEAGE | LEGACY_CATEGORY_KEYS[kind],
          "unreviewed fields must not disappear: " + str(path))
     identity = path.parent.parent.name
     need(legacy.get("storyId") == identity, "document ID differs from its folder: " + str(path))
     row = {"id": identity, "title": legacy["title"], "updatedAt": path.stat().st_mtime_ns // 1_000_000}
-    options = {key: legacy[key] for key in sorted(LINEAGE & legacy.keys())}
+    row.update({key:legacy[key] for key in sorted(LINEAGE & legacy.keys())})
+    options = {}
     category = legacy if kind == "story" else legacy["character" if kind == "character" else "propDocument"]
     if kind != "story":
         need(set(category) <= DOMAIN_KEYS[kind], "unreviewed category options: " + str(path))
@@ -100,15 +147,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="canonical project root; read only")
     parser.add_argument("--flat-concept", required=True, type=Path, help="previously prepared catalog-free copy")
+    parser.add_argument("--planner", required=True, type=Path, help="read-only Planner database for provenance recovery")
     args = parser.parse_args()
+    provenance = concept_provenance(args.project/"concept",args.planner)
     categories = {"concept": sorted(args.flat_concept.glob("*/metadata.json")),
                   **{kind: sorted((args.project / root).glob("*/overview/metadata.json")) for kind, root in ROOTS.items()}}
     counts, options = {}, {}
     for kind, paths in categories.items():
-        rows = [project(kind, path) for path in paths]
+        rows = [project(kind, path, provenance) for path in paths]
         counts[kind] = len(rows)
         options[kind] = dict(Counter(key for row in rows for key in row.get("options", {})))
-    print(json.dumps({"verified": counts, "options": options, "written": 0}, ensure_ascii=False))
+    print(json.dumps({"verified": counts, "conceptExactOfficialRequests":len(provenance), "options": options, "written": 0}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
