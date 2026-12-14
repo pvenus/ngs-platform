@@ -72,7 +72,7 @@ export function motionFolderDeletePayload({id,expected}){
 
 export const backgroundDeleteRoot='canonical-files/binari/cinematics/backgrounds';
 const officialId=id=>typeof id==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(id);
-export const uiDeleteRoot='canonical-files/binari/ui/assets';
+export const uiDeleteRoot='canonical-files/binari/ui-assets';
 export const titleDeleteRoot='canonical-files/binari/ui/titles';
 export const ttsDeleteRoot='canonical-files/binari/tts';
 export const effectDeleteRoot='canonical-files/binari/effect';

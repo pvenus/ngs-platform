@@ -19,7 +19,7 @@ const read=async(reader,files,id)=>{
 };
 
 test('published UI index is authoritative and exact manifest pins fail closed',async()=>{
- const id=ID('1'),unlisted=ID('9'),root='ui/assets/';
+ const id=ID('1'),unlisted=ID('9'),root='ui-assets/';
  const asset=new Uint8Array(64);
  const art={schemaVersion:'ngs.ui-asset-result.v1',projectId:'binari',officialRequestId:id,kind:'logo',title:'sample',
   sha256:sha(asset),bytes:asset.length,width:1,height:1,origin:'manual',designSha256:null};
