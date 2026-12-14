@@ -10,7 +10,7 @@
     "docs/background-design.md": "eb5bdd5a09452b45e6dd51d7a1d0ac9b4935c354d80a1c2ba5d8a649bb393c63",
     "docs/catalog-roster-edit.md": "ef493b54552be354ce9079c3bf0f3ab62aaa5acc43310b4b5b56288717af3dc8",
     "docs/cinematic-workspace.md": "a7d3160f4e1df104580d07c6f95f650e052dd0364994f050f3f87c1a69b5b775",
-    "docs/folder-sync.md": "4f9db6ffabea15c15b460007d04c7c621817ebe3f065286acbaed03bc8f7b352",
+    "docs/folder-sync.md": "d5d8a0083957aff48661fbd581e18bd3593d719c1a96de5e6486dae46edd469f",
     "docs/instance-mcp-flow.md": "c1b6e4e6755151a29793f2c3e0c2e82cc5aac996320af9ab567b4e0a8745eb6e",
     "docs/local-puzzle-design.md": "80fbb06602f503f32a4187613fa59e3079e1e4b9b1c3a23f00857b136168e262",
     "docs/local-request-queue.md": "25473a038683d49d4185c52555644408735b48a1c17d12ac0653ee80fc6d8c86",
@@ -151,9 +151,9 @@
     "sites/npcgen/build/npc-workflow-retirement.mjs": "c7bf88c072d278467fcc6f675041e0f082d0653f23f6021122268052a4235d67",
     "sites/npcgen/build/npc-workspace.mjs": "dabacf10e04f51a24f8c46af9da88cbbbd3c2e84d63e40b1b648015965a0e656",
     "sites/npcgen/build/object-replica-view.mjs": "4255443ea24a66fd33a0408a3d547f56dc7d1ef62ef71a055fbad0d8b57e7980",
-    "sites/npcgen/build/object-replica.mjs": "e25646552720a0c9f1e0c2dc012a0e14f5af2452f583075148970ebc6dc1a425",
+    "sites/npcgen/build/object-replica.mjs": "5bd0f91528100a1b3a3d0d917296af27c2343ee63ac3a3689feda67a6793b60e",
     "sites/npcgen/build/object-workspace-read-storage.mjs": "fc288052f7595754c2b26f0ca476d53102a0e15d15c0a25e5778531cb69913ef",
-    "sites/npcgen/build/pds-mcp-file-sync.mjs": "f37f2ec7686f2cb98640c34b410e19cbeef4ba54da0ccf66df4b248db16b3d33",
+    "sites/npcgen/build/pds-mcp-file-sync.mjs": "140c04ccdb1e24f9384fd46fff3c8c3f82882df64e1f781b60e5747c086466ca",
     "sites/npcgen/build/portrait-eight-contract.mjs": "886699c47328bb75b480eeb9de879814b0bdb0d2ef91fbb596ef0eda0d459b78",
     "sites/npcgen/build/portrait-production-contract.mjs": "ab677a24ef3dc6382ccae4d5836fc0b40f12ae206aa5365baf1c54ab83e33ee6",
     "sites/npcgen/build/project-workspace-view.mjs": "3fc542f5c01834a4b50298b8fd133810db1ba557f8ee4cf1b35b37d109c9efe0",
@@ -185,7 +185,7 @@
     "sites/npcgen/build/rs-ops-ngs-health.mjs": "94ef987ce3bfb086084cb153bdfbdf32f1263816dbb7880667fc2d8207fb97ff",
     "sites/npcgen/build/space-catalog-owner-mcp.mjs": "cc91e596f50f0b2368e069b52a5ba6a0bd8d52b3a395d0f16203b9e4fd60b25b",
     "sites/npcgen/build/space-catalog-worker.mjs": "80feb13be39eacf2f0a3fd3c500219adc24358938b303e1eea8dc7a886a640a3",
-    "sites/npcgen/build/space-machine-mcp.mjs": "affdae40d35f003622a84c73f5916b30b54b986901a58bc869d6cbaededd00c1",
+    "sites/npcgen/build/space-machine-mcp.mjs": "6e7999bac953eca252ca9da864042fe0468b669c344e32f3315ce3a3ad80b07d",
     "sites/npcgen/build/spatial-puzzle-camera.mjs": "86d51ae5504ec50b79ab5dc9914630e8ca744405a631590af8a199e2edbb6ce5",
     "sites/npcgen/build/spatial-puzzle-contract.mjs": "3bb4abc68d1d1991cfe06d3f438647f2481c0f672b32825c4d320abc4dcd74ec",
     "sites/npcgen/build/spatial-puzzle-ui.mjs": "744004497a8e6854fbcff7583134bd599d0d7539092c8ec3f4d6dde3b401086a",
@@ -282,7 +282,7 @@
     "sites/npcgen/tests/npc-spritesheet-scale-browser.mjs": "cc8915c7fb2af3efccfdfc10557cbf4f517524acdb67d945692f991af9d77668",
     "sites/npcgen/tests/npc-spritesheet-scale-media.mjs": "a544b7bc4c983b4ff1d48b99568d6dff4d23da9a911552de956b80e26a221ad4",
     "sites/npcgen/tests/npc-spritesheet.mjs": "376b41076960627f07f7afb3b52e41ef309bf6ccf60cc322c85563859c33b014",
-    "sites/npcgen/tests/pds-mcp-file-sync.mjs": "df25de849b73eac48b6d6ed387a335fdb5bcad1e5c84cce50091068c3d0d5170",
+    "sites/npcgen/tests/pds-mcp-file-sync.mjs": "453918ae2a8630ea7ddee64a2d1705b03e7085cc4a813b9d060bc7b97018d704",
     "sites/npcgen/tests/pds-ngs-push-e2e.mjs": "47827b3f7a52877575c6b64f0037428c8d93440ebe2b13a8a540765c9d2fc9f0",
     "sites/npcgen/tests/private-lan-http.mjs": "33e0f334441fd39bb7312d9db758041807fa0575fa7141bc0270bfb8a12a7ce0",
     "sites/npcgen/tests/prop-animation-layout-browser.mjs": "707ac99d16c2ada72acc755f26d0bc96df4591189e6a275a6f7f7850a47ba7bf",
@@ -330,7 +330,7 @@
     "sites/npcgen/tests/ui-workspace.mjs": "7d740ccbcdcce66d1e6959b8d8f59799658711b688eb771e60e4700684642f96",
     "sites/npcgen/tests/well-assembly.mjs": "dc960a198887e6fe04e8878df798cb9360c93188460e6323453f78630172613f",
     "sites/npcgen/tests/workspace-storage-boundary.mjs": "670e32380fdc50d2d93ed6e369b94fb0f3fb2aff0c0dfc2236196c13af4f012c",
-    "docs/story-sync-index.md": "39bda59bf6fb0fe38ab9cebd2bd750c81815b2a9502d3664073cfe285fc3927b",
-    "sites/npcgen/build/story-sync-index.mjs": "3d8537ea2736fcfd5437b7c61cd6802a521770ebd105794595b69ada2fc77153"
+    "docs/story-sync-index.md": "cd4d2abd38a8d8ce81aa59bd235237d2609bdc1471a94851bf8f083f0a341876",
+    "sites/npcgen/build/story-sync-index.mjs": "76a3cc828704c304f823deb1e1ad4288f3824204a54a2b092b773eb65c46878c"
   }
 }
