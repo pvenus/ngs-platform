@@ -37,12 +37,12 @@ const mini=new Miniflare({
  import {spaceViewerResponse} from './build/space-viewer-export.mjs';
  export default {async fetch(request,env){
   const url=new URL(request.url),binary=url.pathname==='/api/ngs-file-sync-file';
-  let put=0,multipart=0;
-  const bucket=binary?new Proxy(env.BUCKET,{get(target,key){
+  let put=0,multipart=0,listCalls=0;
+  const bucket=new Proxy(env.BUCKET,{get(target,key){
    const original=target[key];
    if(typeof original!=='function')return original;
-   return (...args)=>{if(key==='put')put++;if(key==='createMultipartUpload')multipart++;return original.apply(target,args);};
-  }}):env.BUCKET;
+   return (...args)=>{if(key==='put')put++;if(key==='createMultipartUpload')multipart++;if(key==='list')listCalls++;return original.apply(target,args);};
+  }});
   const replica=createSpaceFileReplica({db:env.DB,bucket});
   if(url.pathname.startsWith('/api/viewer/'))return spaceViewerResponse(request,{replica,
    authorizeParticipant:async user=>user.userId==='test-team',authorizeResource:async (_,project,resource)=>project==='binari'&&resource==='props'});
@@ -60,7 +60,7 @@ const mini=new Miniflare({
     return item?new Response(item.body):new Response(null,{status:404});
    }
    const result=method==='list'?await replica.list(args?.prefix):method==='progress'?await replica.progress():await replica.call(method,args);
-   return Response.json(result);
+   return Response.json(result,{headers:{'x-test-lists':String(listCalls)}});
   }catch(e){return Response.json({message:e.message},{status:e.status??500});}
  }};
  `},{type:'ESModule',path:'build/space-file-replica.mjs',contents:receiver},
@@ -288,7 +288,9 @@ try{
  const oldIndex=await index(true);
  assert.deepEqual(oldIndex,{scope:'binari',sha256:digest(JSON.stringify([['A',aHash],['D',dHash]])),
   folders:[{name:'A',sha256:aHash},{name:'D',sha256:dHash}]});
- assert.deepEqual(await index(false),{scope:'binari',sha256:oldIndex.sha256});
+ const indexHit=await send('ngs_file_sync_folders',{scope:'binari',storyReceiverIndex:true});
+ assert.deepEqual(await indexHit.json(),{scope:'binari',sha256:oldIndex.sha256});
+ assert.equal(indexHit.headers.get('x-test-lists'),'0','hot receiver must not re-list R2');
  const removeD=await rpc('begin',{scope:'binari',folder:'stories/D'});
  assert.deepEqual(removeD.files,[{path:dPath,sha256:storySHA}]);
  await rpc('remove',{syncId:removeD.syncId,path:dPath,sha256:storySHA});
