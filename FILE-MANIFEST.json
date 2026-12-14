@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 39049,
-      "sha256": "bb25eeed96307c59816f4f18b97a30ee5ab6e2496404cf3854eac28ada3782f0"
+      "sha256": "1dc48ded28b9a967cbf3d6ae645c104078cbaa47003f86ee58a1dcb52432d1e9"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1440,8 +1440,8 @@
       "sha256": "1d5a32eaf1f54c0090cf000136caee01153fd435010513fba6feae4c3340a30d"
     },
     "ngs-local/sites/npcgen/build/pds-mcp-file-sync.mjs": {
-      "bytes": 27753,
-      "sha256": "140c04ccdb1e24f9384fd46fff3c8c3f82882df64e1f781b60e5747c086466ca"
+      "bytes": 28569,
+      "sha256": "3144f6777bacdd50547a7e311fbe4a291ee1840968ba13d6c03eacaccbcf3baa"
     },
     "ngs-viewer/lib/sync.mjs": {
       "bytes": 22021,
