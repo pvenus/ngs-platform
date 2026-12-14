@@ -479,8 +479,8 @@ test('parallel folder reads recover discovery, cap concurrency and release a ret
  const story='stories/request.official.'+'a'.repeat(64)+'/overview/story.md';
  const documentPath=folder=>folder==='stories'?story:folder+'/request.official.'+'b'.repeat(64)+'/overview/overview.md';
  const data=new Map(folders.map(f=>[folders.indexOf(f)<3?documentPath(f):f+'/sample.md',Buffer.from(f)]));
- const storyFolder=story.slice(0,story.lastIndexOf('/'));
- data.set(storyFolder+'/metadata.json',Buffer.from('{}'));
+ const storyFolder=story.split('/').slice(0,2).join('/');
+ data.set(storyFolder+'/overview/metadata.json',Buffer.from('{}'));
  const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};};
  const compared=new Set(),seen=new Map(),events=[],retryGate=deferred();
  const both=deferred();
@@ -537,7 +537,7 @@ test('parallel folder reads recover discovery, cap concurrency and release a ret
  assert.equal(maxActive,3);
  assert.equal(maxChunks,1);
  assert.ok(events.includes('retry-released'));
- assert.equal(result.snapshot.files.length,folders.length);
+ assert.equal(result.snapshot.files.length,data.size);
  assert.equal(result.snapshot.files.find(r=>r.path===story).sha256,oldSha);
 });
 
@@ -557,10 +557,10 @@ test('Story folder delta does no root comparison and persists independent pins',
  const {pullStoriesOnly}=await import('../lib/sync.mjs');
  const {replica,snapshots}=handle;
  const origin='https://binari.example.test',resources=['project','cinematics'];
- const A='stories/request.official.'+'a'.repeat(64)+'/overview',B='stories/request.official.'+'b'.repeat(64)+'/overview';
+ const A='stories/request.official.'+'a'.repeat(64),B='stories/request.official.'+'b'.repeat(64);
  const inventory=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')]]);
  for(const folder of [A,B])for(const [name,body] of [['metadata.json','{}'],['story.md','# original']])
-  inventory.set(folder+'/'+name,Buffer.from(body));
+  inventory.set(folder+'/overview/'+name,Buffer.from(body));
  const rows=folder=>[...inventory].filter(([p])=>p.startsWith(folder+'/')).map(([path,bytes])=>({path,sha256:digest(bytes),size:bytes.length}));
  const groups=folders=>folders.map(path=>({path,sha256:storyManifestDigest(digest,rows(path))}));
  let current='1',changed=[A,B],snapshot,requests=[];
@@ -583,11 +583,11 @@ test('Story folder delta does no root comparison and persists independent pins',
  requests=[];
  await pullStoriesOnly({replica,remote,getSnapshot,onStoryFolder:apply});
  assert.equal(requests.length,1);assert.match(requests[0],/layout=story-index/);
- inventory.set(B+'/story.md',Buffer.from('# edited'));current='2';changed=[B];requests=[];
+ inventory.set(B+'/overview/story.md',Buffer.from('# edited'));current='2';changed=[B];requests=[];
  await pullStoriesOnly({replica,remote,getSnapshot,onStoryFolder:apply});
  assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
  const transfers=requests.filter(path=>path.startsWith('/api/viewer/file?')).map(path=>new URL(path,origin).searchParams.get('path'));
- assert.deepEqual(transfers,[B+'/story.md']);
+ assert.deepEqual(transfers,[B+'/overview/story.md']);
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('layout')==='story-files'));
  assert.ok(snapshot.storySync.folders[B].version>snapshot.storySync.folders[A].version);
  assert.equal(snapshot.storySync.token.cursor,'2');

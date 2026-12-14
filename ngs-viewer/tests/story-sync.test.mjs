@@ -8,10 +8,10 @@ import {storyManifestDigest} from '../../ngs-local/sites/npcgen/build/story-sync
 import {refreshStoryFolders,expectedStoryRows} from '../lib/story-sync.mjs';
 import {spaceViewerResponse} from '../../space-hosting/overlay/build/space-viewer-export.mjs';
 
-const scope=c=>'stories/request.official.'+c.repeat(64)+'/overview';
+const scope=c=>'stories/request.official.'+c.repeat(64);
 const [A,B,C]=['a','b','c'].map(scope);
 const sha=value=>createHash('sha256').update(value).digest('hex');
-const named=(p,tag)=>['metadata.json','story.md'].map(name=>({path:p+'/'+name,sha256:sha(tag+name),size:100}));
+const named=(p,tag)=>['metadata.json','story.md'].map(name=>({path:p+'/overview/'+name,sha256:sha(tag+name),size:100}));
 const digest=rows=>storyManifestDigest(sha,rows);
 const result=(files,version)=>({written:files.length,removed:0,failed:0,snapshot:{files,version}});
 const response=x=>({status:200,bytes:Buffer.from(JSON.stringify(x))});
@@ -52,6 +52,13 @@ test('old stories endpoint is not accepted; unsafe paths and incomplete pairs ar
  assert.throws(()=>expectedStoryRows(A,named(A,'old').slice(0,1),sha('x')),/INVALID/);
  assert.throws(()=>expectedStoryRows(A,named(A,'old'),digest(named(A,'new'))),/INVALID/);
 });
+test('a whole Story includes separate complete child pairs in one manifest',()=>{
+ const path=A+'/chapters/request.official.'+'d'.repeat(64);
+ const chapter=['metadata.json','chapter.md'].map(file=>({path:path+'/'+file,sha256:sha(file),size:10}));
+ const current=[...named(A,'one'),...chapter];
+ assert.doesNotThrow(()=>expectedStoryRows(A,current,digest(current)));
+ for(const bad of [current.slice(0,3),[...current,...named(B,'two')]])assert.throws(()=>expectedStoryRows(A,bad,digest(bad)),/INVALID/);
+});
 test('Space records story digests from storage metadata and caches the unchanged root',async t=>{
  const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
  sqlite.exec(readFileSync(new URL('../../ngs-local/dev/0014_space_file_replica_versions.sql',import.meta.url),'utf8'));
@@ -72,8 +79,8 @@ test('Space records story digests from storage metadata and caches the unchanged
  const same=await replica.storySyncIndex(first);assert.equal(same.sha256,first.sha256);assert.deepEqual(same.folders,[]);assert.deepEqual(prefixes,[]);
  write(named(B,'new'));
  const next=await replica.storySyncIndex(first);assert.deepEqual(next.folders,[{path:B,sha256:digest(named(B,'new'))}]);
- assert.equal(next.reset,false);assert.equal(prefixes.length,1);assert.match(prefixes[0],/\/overview\/$/);assert.ok(prefixes[0].includes(B));
- assert.ok(reads.every(path=>path.endsWith('/sync-index/stories.json')),'index must not read document bodies');
+ assert.equal(next.reset,false);assert.equal(prefixes.length,1);assert.ok(prefixes[0].endsWith(B+'/'));assert.ok(prefixes[0].includes(B));
+ assert.ok(reads.every(path=>path.endsWith('/sync-index/story-folders.json')),'index must not read document bodies');
  prefixes.length=0;
  const fresh=await replica.storySyncFiles(B,digest(named(B,'new')));
  assert.deepEqual(fresh,named(B,'new'));

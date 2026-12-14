@@ -21,8 +21,9 @@ that no longer matches gets a conflict, never a mixed list. Initial discovery or
 return all folder digests, not a full list of files. Unindexed historical rows are retained locally, not transferred or deleted
 through the old whole-Story inventory route.
 
-An independent unit is a complete `overview`, `chapters/<id>`,
-`dialogues/<id>` or `directions/<id>` folder. The receiver obtains a file
+An independent unit is `stories/<story-id>`, or a historical standalone
+`stories/directions/<id>` folder. Each nested overview, chapter, dialogue
+and direction must still contain its complete metadata and body pair. The receiver obtains a file
 manifest only for an affected unit, matches it to the offered digest, and
 uses the existing verified transfer and two-look deletion protocol. An
 empty folder means a confirmed deletion. A partly present pair is not

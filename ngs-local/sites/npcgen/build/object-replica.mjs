@@ -713,7 +713,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
  // Private synchronization index. Its recorded hashes always describe file
  // versions, not the authored metadata JSON. No file bodies are scanned here.
- const storyIndexKey=namespace+'v2/sync-index/stories.json';
+ const storyIndexKey=namespace+'v2/sync-index/story-folders.json';
  const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
  const storyDigest=rows=>storyManifestDigest(value=>createHash('sha256').update(value).digest('hex'),rows);
  const storyRowsAfter=async (after,through)=>(await all(
@@ -726,7 +726,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   try{
    const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));
    if(!validStoryCursor(p.cursor)||!validStoryCursor(p.floor)||Number(p.floor)>Number(p.cursor)||
-      !validStoryDigest(p.sha256)||!p.folders||Object.entries(p.folders).some(([path,digest])=>!storyFolderFor(path+'/metadata.json')||!validStoryDigest(digest)))return null;
+      !validStoryDigest(p.sha256)||!p.folders||Object.entries(p.folders).some(([path,digest])=>!storySyncFolder(path)||!validStoryDigest(digest)))return null;
    return p;
   }catch{return null;}
  }
@@ -790,7 +790,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   }
   need(index.folders[folder]===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
   const obj=await bucket.get(storyFilesKey(folder));
-  if(!obj||obj.size>8192)unavailable();
+  if(!obj||obj.size>maxInventoryBytes)unavailable();
   let saved;
   try{saved=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));}
   catch{unavailable();}
