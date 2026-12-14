@@ -86,7 +86,7 @@ export function replicaPathResource(path){
  if(/^stories\/request\.official\.[a-f0-9]{64}\/(?:overview\/(?:metadata\.json|story\.md)|chapters\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|chapter\.md)|dialogues\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|dialogue\.md)|directions\/request\.official\.[a-f0-9]{64}\/(?:metadata\.json|source\.png))$/u.test(path))return 'cinematics';
  if(/^(?:(?:projectMeta|info)\/)?(?:project\.json|icon\.png)$/u.test(path))return 'project';
  if(path.includes('/')&&part==='ui-assets')return 'ui';
- if(path.includes('/')&&['scenes','background-layer'].includes(part))return 'cinematics';
+ if(path.includes('/')&&['scenes','background-layers'].includes(part))return 'cinematics';
  if(path.includes('/')&&part==='titles')return 'ui';
  if(path.includes('/')&&['maps','actors'].includes(part))return 'cinematics';
  if(path.includes('/')&&part==='assemblies')return 'assembly';

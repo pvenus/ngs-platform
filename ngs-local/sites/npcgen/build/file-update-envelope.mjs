@@ -43,7 +43,7 @@ const targets=Object.freeze({
  },
  [backgroundPlacementRoot]:{
   id:backgroundPlacementBundleId,content:validateBackgroundPlacement,
-  ref:(id,revision)=>'binari/background-layer/'+id+'/placement.json',
+  ref:(id,revision)=>'binari/background-layers/'+id+'/placement.json',
  },
  [spriteUpdateRoot]:{id:id=>spriteTargetId(id)||spriteSequenceTargetId(id),content:(content,id)=>spriteSequenceTargetId(id)?spriteSequenceContent(content):spriteUpdateContent(content),ref:id=>'binari/npcs/'+id},
  [titleUpdateRoot]:{id:officialTitleId,content:validTitleMeta,ref:(id,revision)=>'binari/titles/'+id+'/revisions/'+revision+'.json'},

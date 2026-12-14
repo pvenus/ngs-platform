@@ -308,7 +308,7 @@ test('Actor and Story catalogs appear only on negotiated Viewer discovery and us
 });
 
 test('authorized Viewer sync can discover and read pinned detailed background set folders',async()=>{
- const root='background-layer',bundle=root+'/background.layers.'+'b'.repeat(64);
+ const root='background-layers',bundle=root+'/background.layers.'+'b'.repeat(64);
  const files=[{path:root+'/meta/content.json',sha256,size:32},{path:bundle+'/placement.json',sha256,size:64}];
  const options={authorizeResource:async (_user,_id,resource)=>resource==='cinematics',
   replica:{call:async()=>({scope:'binari',folders:[root,root+'/meta',bundle]}),

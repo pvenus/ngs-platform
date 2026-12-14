@@ -26,7 +26,7 @@ const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','
 const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/background-archive':folder;
 const versionedScope=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const productionScope=/^(?:(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})|(?:titles|actors)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})$/u;
-const layerScope=/^background-layer(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?$/u;
+const layerScope=/^background-layers(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?$/u;
 const storyScope=/^stories\/(?:directions|request\.official\.[a-f0-9]{64}(?:\/(?:overview|(?:chapters|dialogues|directions)(?:\/request\.official\.[a-f0-9]{64})?))?)$/u;
 const itemScope=/^(?:scenes\/[a-f0-9]{64}|(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|background-archive|maps|stories|character-designs|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
@@ -82,7 +82,7 @@ const scopedLayout=search=>{
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const productionGrants=Object.freeze({titles:'ui','ui-assets':'ui',scenes:'cinematics','background-layer':'cinematics',assemblies:'assembly',maps:'cinematics',actors:'cinematics'});
+const productionGrants=Object.freeze({titles:'ui','ui-assets':'ui',scenes:'cinematics','background-layers':'cinematics',assemblies:'assembly',maps:'cinematics',actors:'cinematics'});
 const canList=(resources,folder)=>(Object.hasOwn(productionGrants,folder.split('/')[0])?resources.includes(productionGrants[folder.split('/')[0]]):ordinaryReadable(resources,folder));
 const ordinaryReadable=(resources,folder)=>(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder)||storySyncFolder(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
@@ -203,7 +203,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     const ui=generic&&(list.includes('ui/assets/meta')||list.includes('ui/titles/meta'));
     const bg=generic>=2&&cinematic&&list.includes('cinematics/background-archive/meta');
     const props=generic>=2&&list.includes('props/meta');
-    const layers=generic===3&&resources.includes('cinematics')&&list.includes('background-layer/meta');
+    const layers=generic===3&&resources.includes('cinematics')&&list.includes('background-layers/meta');
     const maps=generic===3&&list.includes('cinematics/maps/meta');
     const assemblies=generic===3&&list.includes('cinematics/assemblies/meta');
     const folders=list.filter(name=>canList(resources,name)&&(!Object.hasOwn(productionGrants,name.split('/')[0])||generic===3&&(name.split('/')[0]!=='actors'||layout.actorScopes===true))&&(generic===3||!audioScope.includes(name))&&(!['cinematics/actors','cinematics/character-designs'].includes(name)||layout.actorScopes===true)&&

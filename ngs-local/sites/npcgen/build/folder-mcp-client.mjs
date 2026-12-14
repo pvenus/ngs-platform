@@ -92,7 +92,7 @@ const layoutRules=[
  {root:'cinematics',marker:'cinematics/meta',level:'catalog',cleanup:[...['scene-index','sources','results','sequences'].map(x=>'cinematics/'+x),cinematicDirectScope]},
  {root:'cinematics/background-archive',marker:'cinematics/background-archive/meta',level:2,cleanup:[backgroundDirectScope]},
  ...['maps','assemblies','assembly-props'].map(name=>({root:'cinematics/'+name,marker:'cinematics/'+name+'/meta',level:3,cleanup:[]})),
- {root:'background-layer',marker:'background-layer/meta',level:3,cleanup:[]},
+ {root:'background-layers',marker:'background-layers/meta',level:3,cleanup:[]},
  {root:'props',marker:'props/meta',level:2,cleanup:[]},
  {root:'ui/assets',marker:'ui/assets/meta',level:'catalog',cleanup:[]},
  {root:'ui/titles',marker:'ui/titles/meta',level:'catalog',cleanup:[]},

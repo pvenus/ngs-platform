@@ -4,7 +4,7 @@ import {backgroundPlacementRenderPlan,validBackgroundPlacementHead,validBackgrou
 import {backgroundPublishedSplitSpec,groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
-const base='background-layer',catalogPath=base+'/meta/content.json';
+const base='background-layers',catalogPath=base+'/meta/content.json';
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 const setId=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v);
 const key=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,35}$/u.test(v);

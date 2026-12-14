@@ -28,7 +28,7 @@ export const viewerPort=5281;
 export const validViewerPort=port=>Number.isInteger(port)&&port>=1024&&port<=65535;
 export const binariSpace='https://vinus-npcgen.park-venus0518.chatgpt.site';
 const oneMiB=1024*1024;
-const backgroundRoute='/api/background-layers',backgroundManifest='cinematics/background-layer-sets/meta/content.json';
+const backgroundRoute='/api/background-layers',backgroundManifest='background-layers/meta/content.json';
 const fault=(code,status)=>Object.assign(Error(code),{status});
 const sourceHeaders={'Cache-Control':'private, no-store','X-Frame-Options':'DENY',
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
