@@ -20,9 +20,9 @@ export const readPropDesignCatalog=async(request,projectId,signal)=>{
 export function originalPropId(id,byId){
  const seen=new Set();
  let current=id;
- while(propSlug(byId.get(current)?.sourceProp?.propId)){
+ while(propSlug((byId.get(current)?.familyProp??byId.get(current)?.sourceProp)?.propId)){
   if(seen.has(current))return id;
-  seen.add(current);current=byId.get(current).sourceProp.propId;
+  seen.add(current);current=(byId.get(current).familyProp??byId.get(current).sourceProp).propId;
  }
  return current;
 }

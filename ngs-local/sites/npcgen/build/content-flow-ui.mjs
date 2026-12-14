@@ -635,7 +635,8 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
     target.dataset.propDocumentTarget=node.id;heading(target,node);lane.append(target);
     // A linked variant belongs to its source frame, not a second top-level frame.
     const ids=[...new Set((node.raw.propDocument?.imagePropIds??[]).map(id=>{
-     const source=graph.nodes.get(flowKey('prop',id))?.raw.sourceProp?.propId;
+     const row=graph.nodes.get(flowKey('prop',id))?.raw;
+     const source=(row?.familyProp??row?.sourceProp)?.propId;
      return source&&graph.nodes.has(flowKey('prop',source))?source:id;
     }))];
     pairs.push({key:node.key,source:frame,target,index,total:propDocs.length,propDocument:true});
@@ -646,7 +647,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
      const image=el('section','flow-peer-frame flow-prop-image-frame'),key=node.key+':'+design.key;
      image.dataset.propImageTarget=id;heading(image,design,key);
      const original=el('figure','flow-prop-original');image.append(original);
-     const variants=(state.prop?.props??[]).filter(row=>row.sourceProp?.propId===id)
+     const variants=(state.prop?.props??[]).filter(row=>(row.familyProp??row.sourceProp)?.propId===id)
       .map(row=>graph.nodes.get(flowKey('prop',row.propId))).filter(Boolean);
      let variantPanel,fixed;
      const drawVariants=()=>propVariantList(fixed?[fixed,...variants]:variants,variantPanel);

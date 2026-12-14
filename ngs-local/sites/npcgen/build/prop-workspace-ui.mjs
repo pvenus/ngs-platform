@@ -75,6 +75,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  const sectionUrl=(id,key=tab,clip,variant)=>navigate({item:id,propTab:key==='basic'?'':key,
   propAnimation:key==='animation'&&clip?clip:'',propVariant:key==='variants'&&variant?variant:''});
  const rowTop=row=>row.getBoundingClientRect().top-items.getBoundingClientRect().top+items.scrollTop;
+ const variantOwner=row=>(row?.familyProp??row?.sourceProp)?.propId;
  const rowLinks=new Map(),variantSelections=new Map();
  let pendingPropIds=new Set(),syncTimer;
  let saved,detailAbort,openRequest,pending,selectedItem=item,selectedAnimation=propAnimation,selectedVariant=propVariant;
@@ -107,10 +108,10 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
  function normalizeVariantRoute(){
   const variant=rows.find(row=>row.propId===selectedItem&&row.sourceProp);
   if(variant){
-   selectedItem=variant.sourceProp.propId;selectedVariant=variant.propId;selectedAnimation=null;tab='variants';
+   selectedItem=variantOwner(variant);selectedVariant=variant.propId;selectedAnimation=null;tab='variants';
    globalThis.history?.replaceState(globalThis.history.state,'',sectionUrl(selectedItem,'variants',undefined,selectedVariant));
   }
-  if(tab==='variants'&&rows.some(row=>row.propId===selectedVariant&&row.sourceProp?.propId===selectedItem))
+  if(tab==='variants'&&rows.some(row=>row.propId===selectedVariant&&variantOwner(row)===selectedItem))
    variantSelections.set(selectedItem,selectedVariant);
  }
  normalizeVariantRoute();
@@ -227,7 +228,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const sourceId=prop.propId;
   const principal=rows.find(r=>r.propId===sourceId&&!r.sourceProp);
   const fixedId='@normalized',fixed=prop.renderOriginal?{propId:fixedId,title:'1024 × 1024 후처리본',fixed:true}:null;
-  const variants=[...(fixed?[fixed]:[]),...rows.filter(r=>r.sourceProp?.propId===sourceId)];
+  const variants=[...(fixed?[fixed]:[]),...rows.filter(r=>variantOwner(r)===sourceId)];
   const pin=principal&&{propId:principal.propId,revision:principal.revision,sha256:principal.sha256};
   if(!validPropGenerateReference(pin)){
    panel.append(node('p','기준 원본을 찾지 못했습니다.','meta'));return;
@@ -252,7 +253,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    try{
     const {prop:result}=await request(api({propId:row.propId}),{signal:childSignal});
     if(childSignal.aborted)return;
-    if(result?.propId!==row.propId||result.sourceProp?.propId!==sourceId)throw Error('PROP_WORKSPACE_INVALID');
+    if(result?.propId!==row.propId||variantOwner(result)!==sourceId)throw Error('PROP_WORKSPACE_INVALID');
     status.remove();
     showBasic(viewer,result,false,childSignal);
    }catch{if(!childSignal.aborted)status.textContent='변형 이미지를 열지 못했습니다.';}
@@ -262,7 +263,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
    deleteItem,canDelete:row=>row.id!==fixedId,confirmDelete:true,deleteMessage:'선택한 변형 이미지에만 삭제 요청을 접수합니다. 기준 원본과 기본 후처리본은 그대로 둡니다.',
    create:can('generate')?()=>{
     const add=node('button');add.type='button';
-    add.addEventListener('click',()=>open('generate',principal),{signal});return add;
+    add.addEventListener('click',()=>open('generate',principal,active),{signal});return add;
    }:undefined,onChange:draw});
   function draw(){
    const words=(list.query??'').trim().split(/\s+/u).filter(Boolean);
@@ -578,7 +579,7 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   });
  }
 
- function open(action,variantBase){
+ function open(action,variantBase,activeVariant){
   if(!can(action)||action!=='generate'&&!selected)return;
   const original=selected;
   const modal=node('dialog',null,'prop-workspace-dialog'),form=node('form');
@@ -588,15 +589,24 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const id=action==='generate'?input('예: paper-collar-candle',80):null;
   const motionId=action==='animation'?input('예: candle-flicker',80):null;
   const intent=action==='scale'?null:textarea(action==='animation'?'어떻게 움직이는지 적어 주세요.':'용도, 형태, 상태를 적어 주세요.',action==='animation'?2000:4000);
-  const variantPin=variantBase&&{propId:variantBase.propId,revision:variantBase.revision,sha256:variantBase.sha256};
-  let environmentSelect,environmentOptions;
-  if(id){
-   form.append(field('프랍 폴더 이름',id));
-   if(variantBase)form.append(node('p','기준 원본: '+variantBase.title+' · r'+variantBase.revision,'meta'));
+  let referenceSelect,environmentSelect,environmentOptions;
+  const ownReferences=new Map();
+  if(id)form.append(field('\ud504\ub78d \ud3f4\ub354 \uc774\ub984',id));
+  if(variantBase){
+   referenceSelect=node('select');
+   for(const row of [variantBase,...rows.filter(r=>variantOwner(r)===variantBase.propId)]){
+    const pin={propId:row.propId,revision:row.revision,sha256:row.sha256};
+    if(!validPropGenerateReference(pin))continue;
+    ownReferences.set(pin.propId,pin);
+    const option=node('option',row===variantBase?'\uc6d0\ubcf8:'+' '+row.title:row.title);
+    option.value=pin.propId;referenceSelect.append(option);
+   }
+   referenceSelect.value=ownReferences.has(activeVariant)?activeVariant:variantBase.propId;
+   form.append(field('\ucc38\uc870 \ud504\ub78d \uc774\ubbf8\uc9c0',referenceSelect),node('p','\uac19\uc740 \ud504\ub78d\uc758 \uc6d0\ubcf8\uacfc \ubcc0\ud615 \uc911\uc5d0\uc11c\ub9cc \uc120\ud0dd\ud569\ub2c8\ub2e4.','meta'));
+  }else if(id){
    environmentOptions=new Map();environmentSelect=node('select');
    const noEnvironment=node('option','배경 없음');noEnvironment.value='';environmentSelect.append(noEnvironment);
-   const note=node('p',variantBase?'기준 원본은 바뀌지 않고 새 이미지가 변형 목록에 추가됩니다. 배경은 선택 사항입니다.':
-    '배경 레이어 세트의 원본 이미지로 시점과 빛을 맞출 수 있어요. 프랍에서 파생하려면 원본의 변형 이미지 목록을 사용하세요.','meta');
+   const note=node('p','\ubc30\uacbd \ub808\uc774\uc5b4 \uc138\ud2b8\uc758 \uc6d0\ubcf8 \uc774\ubbf8\uc9c0\ub85c \uc2dc\uc810\uacfc \ube5b\uc744 \ub9de\ucd9c \uc218 \uc788\uc5b4\uc694. \ud504\ub78d\uc5d0\uc11c \ud30c\uc0dd\ud558\ub824\uba74 \uc6d0\ubcf8\uc758 \ubcc0\ud615 \uc774\ubbf8\uc9c0 \ubaa9\ub85d\uc744 \uc0ac\uc6a9\ud558\uc138\uc694.','meta');
    form.append(field('레퍼런스 배경 레이어 (선택)',environmentSelect),note);
    const bgLoad=new AbortController();
    modal.addEventListener('close',()=>bgLoad.abort(),{once:true});
@@ -618,8 +628,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const useScales=action==='scale';
   const scaleBoxes=[],imageBoxes=[];
   if(useScales){
-   const family=original.sourceProp?.propId??original.propId;
-   const choices=rows.filter(r=>r.propId===family||r.sourceProp?.propId===family);
+   const family=variantOwner(original)??original.propId;
+   const choices=rows.filter(r=>r.propId===family||variantOwner(r)===family);
    if(choices.length>1){
     const images=node('fieldset',null,'prop-scale-options');
     images.append(node('legend','축소할 메인·변형 이미지'));
@@ -675,8 +685,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     const type=propTypes[action],body={propId};
     if(action!=='generate')body.source=original.source;
     else {
-     const chosen=variantPin,environment=environmentOptions.get(environmentSelect.value);
-     if(chosen&&!validPropGenerateReference(chosen)||environmentSelect.value&&!environment)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
+     const chosen=referenceSelect&&ownReferences.get(referenceSelect.value),environment=environmentOptions?.get(environmentSelect?.value);
+     if(referenceSelect&&!validPropGenerateReference(chosen)||environmentSelect?.value&&!environment)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
      if(chosen?.propId===propId){info.textContent='기준 원본과 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
      if(chosen||environment)body.reference=chosen&&environment?{...environment,prop:chosen}:chosen??environment;
     }

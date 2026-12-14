@@ -258,10 +258,13 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   const submissions=[];
   const variantPin={propId,revision:pointer.revision,sha256:pointer.sha256};
   const variant={...pointer,propId:'cracked-bell',title:'깨진 등롱',sourceProp:variantPin};
+  const linkedGrandchild={...pointer,propId:'nested-bell',title:'Nested prop image',
+   sourceProp:{...variantPin,propId:'deleted-direct-reference'},familyProp:variantPin};
   const unrelated={...pointer,propId:'other-variant',title:'다른 원본의 결과',sourceProp:{...variantPin,propId:'other-base'}};
-  const request=async path=>path.includes('/api/background-layers?')?{sets:[{id:layerPin.bundleId,title:'달빛굿 세트',revision:3,officialRequestId:layerPin.officialRequestId,assets:[{id:'original',role:'original',sha256:layerPin.sha256,bytes:240}]}]}:path.includes('view=design')?{designContextSha256:pin}:path.includes('propId=cracked-bell')?
+  const rosterRequests=[];
+  const request=async path=>(rosterRequests.push(path),path.includes('/api/background-layers?')?{sets:[{id:layerPin.bundleId,title:'달빛굿 세트',revision:3,officialRequestId:layerPin.officialRequestId,assets:[{id:'original',role:'original',sha256:layerPin.sha256,bytes:240}]}]}:path.includes('view=design')?{designContextSha256:pin}:path.includes('propId=cracked-bell')?
    {prop:{...body.json.prop,propId:variant.propId,sourceProp:variantPin,media:{detail:{...body.json.prop.media.detail,url:'/api/prop-workspace?asset=cracked'}}}}:
-   path.includes('propId=')?{prop:body.json.prop}:{props:[pointer,variant,unrelated]};
+   path.includes('propId=')?{prop:body.json.prop}:{props:[pointer,variant,unrelated]});
   const submit=async request=>{submissions.push(request);return new Response(JSON.stringify({status:'queued',queueId:'ngs.local.11111111-1111-4111-8111-111111111111'}),{status:202});};
   const modalFixture=await mount({request,submit});
   assert.equal(walk(modalFixture.detail,x=>x.classList.contains('prop-detail-heading')).length,0);
@@ -308,10 +311,14 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   variantAdd.click();
   let modal=document.body.children[0];
   assert.equal(walk(modal,x=>x.tag==='select').length,1);
+  const [refPicker]=walk(modal,x=>x.tag==='select');
+  assert.equal(refPicker.value,variant.propId);
+  assert.deepEqual(refPicker.children.map(x=>x.value),[propId,variant.propId]);
+  assert.equal(rosterRequests.filter(x=>x.includes('/api/background-layers?')).length,0);
   walk(modal,x=>x.tag==='input')[0].value='new-bell-prop';
   walk(modal,x=>x.tag==='textarea')[0].value='몸체는 그대로, 방울 하나만 추가';
   await modal.children[0].events.submit({preventDefault(){}});
-  assert.deepEqual(submissions[0].payload.reference,variantPin);
+  assert.deepEqual(submissions[0].payload.reference,{propId:variant.propId,revision:variant.revision,sha256:variant.sha256});
   assert.equal(submissions[0].payload.propId,'new-bell-prop');
   assert.equal(submissions[0].payload.presentationProfile,'original');
   assert.equal(Object.hasOwn(submissions[0].payload,'scalePercents'),false);
@@ -322,7 +329,7 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   walk(modal,x=>x.tag==='textarea')[0].value='새 등롱';
   await modal.children[0].events.submit({preventDefault(){}});
   assert.equal(Object.hasOwn(submissions[1].payload,'reference'),false);
-  variantAdd.click();
+  walk(modalFixture.tools,x=>x.attributes['aria-label']==='\ud504\ub78d \uc0dd\uc131')[0].click();
   modal=document.body.children[0];
   await new Promise(resolve=>setImmediate(resolve));
   const [backgroundPicker]=walk(modal,x=>x.tag==='select');
@@ -331,7 +338,17 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   walk(modal,x=>x.tag==='input')[0].value='matched-lid';
   walk(modal,x=>x.tag==='textarea')[0].value='장소의 톤을 따르는 맞춤 뚜껑';
   await modal.children[0].events.submit({preventDefault(){}});
-  assert.deepEqual(submissions[2].payload.reference,{backgroundLayer:layerPin,prop:variantPin});
+  assert.deepEqual(submissions[2].payload.reference,{backgroundLayer:layerPin});
+
+  const family=await mount({propTab:'variants',request:async path=>path.includes('propId=nested-bell')?
+    {prop:{...body.json.prop,...linkedGrandchild,media:{detail:body.json.prop.media.detail}}}:
+    path.includes('propId=')?{prop:body.json.prop}:{props:[pointer,linkedGrandchild,unrelated]}});
+  assert.equal(walk(family.detail,x=>x.textContent==='Nested prop image').length,1);
+  walk(family.detail,x=>x.attributes['aria-label']===variantAdd.attributes['aria-label'])[0].click();
+  const nestedDialog=document.body.children[0], [nestedPicker]=walk(nestedDialog,x=>x.tag==='select');
+  assert.deepEqual(nestedPicker.children.map(x=>x.value),[propId,linkedGrandchild.propId]);
+  assert.equal(nestedPicker.value,linkedGrandchild.propId);
+  family.controller.abort();
 
   assert.equal(walk(modalFixture.detail,x=>x.textContent==='재생성 요청').length,0);
   const scaleRequests=[];let publishedScales=[20];
