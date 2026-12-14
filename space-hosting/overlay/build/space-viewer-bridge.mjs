@@ -30,7 +30,7 @@ const fail=(status,error)=>Response.json({error},{status});
 const maxResponse=24*1024*1024;
 const encoder=new TextEncoder();
 
-const folder=/^(?:scenes\/[a-f0-9]{64}|[a-z][a-z0-9-]{0,63}|projectMeta|(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:@root|actors|assemblies|background-archive|maps|stories|character-designs|meta|scene-index|sources|results|sequences|scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)|background-layer-sets(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?|(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})))$/u;
+const folder=/^(?:background-layer\/(?:meta|background\.layers\.[a-f0-9]{64})|scenes\/[a-f0-9]{64}|[a-z][a-z0-9-]{0,63}|projectMeta|(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:@root|actors|assemblies|background-archive|maps|stories|character-designs|meta|scene-index|sources|results|sequences|scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)|(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})))$/u;
 const storyFolder=/^stories\/(?:directions\/)?request\.official\.[a-f0-9]{64}$/u;
 function validManifestQuery(q){
  if(!q.size)return true; // old browser clients

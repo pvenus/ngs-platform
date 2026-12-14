@@ -25,7 +25,7 @@ const backgroundDirectScope='cinematics/background-archive/@root';
 const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','npcs','ui-assets'].includes(folder);
 const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/background-archive':folder;
 const versionedScope=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
-const layerScope=/^cinematics\/background-layer-sets(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?$/u;
+const layerScope=/^background-layer(?:\/(?:meta|background\.layers\.[a-f0-9]{64}))?$/u;
 const storyScope=/^stories\/(?:directions|request\.official\.[a-f0-9]{64}(?:\/(?:overview|(?:chapters|dialogues|directions)(?:\/request\.official\.[a-f0-9]{64})?))?)$/u;
 const itemScope=/^(?:scenes\/[a-f0-9]{64}|(?:concept|npcs|motion-presets|props|ui-assets)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/scenes\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}|cinematics\/background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)|ui\/(?:assets|titles)(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?|cinematics\/(?:actors|assemblies|background-archive|maps|stories|character-designs|meta|scene-index|sources|results|sequences|@root))$/u;
 const motionIndex='motion-presets/meta/content.json';
@@ -81,7 +81,7 @@ const scopedLayout=search=>{
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const canList=(resources,folder)=>((folder==='scenes'||folder.startsWith('scenes/'))&&resources.includes('cinematics'))||((folder==='ui-assets'||folder.startsWith('ui-assets/'))&&resources.includes('ui'))||(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder)||storySyncFolder(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
+const canList=(resources,folder)=>((['scenes','background-layer'].includes(folder.split('/')[0]))&&resources.includes('cinematics'))||((folder==='ui-assets'||folder.startsWith('ui-assets/'))&&resources.includes('ui'))||(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder)||storySyncFolder(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
@@ -100,7 +100,7 @@ export function viewerResource(path){
  const root=parts[0];
  if(audioScope.includes(root))return 'audio';
  if(root==='ui-assets')return 'ui';
- if(root==='scenes')return 'cinematics';
+ if(['scenes','background-layer'].includes(root))return 'cinematics';
  return root==='cinematics'&&parts[1]==='assemblies'?'assembly':
   scopes.includes(root)&&root!=='project'&&root!=='assembly'?root:null;
 }
@@ -201,7 +201,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     const ui=generic&&(list.includes('ui/assets/meta')||list.includes('ui/titles/meta'));
     const bg=generic>=2&&cinematic&&list.includes('cinematics/background-archive/meta');
     const props=generic>=2&&list.includes('props/meta');
-    const layers=generic===3&&resources.includes('cinematics')&&list.includes('cinematics/background-layer-sets/meta');
+    const layers=generic===3&&resources.includes('cinematics')&&list.includes('background-layer/meta');
     const maps=generic===3&&list.includes('cinematics/maps/meta');
     const assemblies=generic===3&&list.includes('cinematics/assemblies/meta');
     const folders=list.filter(name=>canList(resources,name)&&(!name.startsWith('ui-assets')||generic===3)&&(generic===3||!audioScope.includes(name))&&(!['cinematics/actors','cinematics/character-designs'].includes(name)||layout.actorScopes===true)&&

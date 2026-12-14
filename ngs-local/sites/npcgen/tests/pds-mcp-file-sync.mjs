@@ -426,7 +426,7 @@ test('scheduled folder progress is reported by domain without exposing item path
 });
 
 test('published layer scopes are opt-in and their catalog transfers after all set assets',async()=>{
- const base='cinematics/background-layer-sets';
+ const base='background-layer';
  const set=base+'/background.layers.'+'a'.repeat(64);
  const pds=createFolderMcpClient({call:async (name,args)=>{
   assert.equal(name,'npc_project_sync_folders');
@@ -460,7 +460,7 @@ test('start-map metadata and pinned image subtree sync only to a negotiated Loca
 });
 
 test('Space keeps the prior background catalog if the canonical catalog advances mid-pass',async()=>{
- const base='cinematics/background-layer-sets';
+ const base='background-layer';
  const set=base+'/background.layers.'+'a'.repeat(64);
  const folder=base+'/meta',path=folder+'/content.json';
  let sha='a'.repeat(64),writes=[],deferred=[];
@@ -483,7 +483,7 @@ test('Space keeps the prior background catalog if the canonical catalog advances
 });
 
 test('source compare ignores hosted nested history in direct-only published item scopes without sending tombstones for it',async()=>{
- const roots=['cinematics/background-layer-sets/background.layers.','cinematics/assembly-props/prop.assembly.'];
+ const roots=['background-layer/background.layers.','cinematics/assembly-props/prop.assembly.'];
  for(const root of roots){
   const folder=root+'a'.repeat(64);
   const active={path:folder+'/source.json',sha256:sha('source')};
