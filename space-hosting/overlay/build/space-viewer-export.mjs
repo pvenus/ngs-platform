@@ -82,7 +82,7 @@ const scopedLayout=search=>{
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const productionGrants=Object.freeze({titles:'ui','ui-assets':'ui',scenes:'cinematics','background-layers':'cinematics',assemblies:'assembly',maps:'cinematics',actors:'cinematics'});
+const productionGrants=Object.freeze({titles:'ui','ui-assets':'ui',scenes:'cinematics','background-layers':'cinematics',assemblies:'assembly',maps:'cinematics',actors:'cinematics',bgm:'audio',effect:'audio',tts:'audio'});
 const canList=(resources,folder)=>(Object.hasOwn(productionGrants,folder.split('/')[0])?resources.includes(productionGrants[folder.split('/')[0]]):ordinaryReadable(resources,folder));
 const ordinaryReadable=(resources,folder)=>(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder)||storySyncFolder(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
