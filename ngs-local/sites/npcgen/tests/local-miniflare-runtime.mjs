@@ -10,7 +10,7 @@ import {startLocalMiniflareNgs} from '../build/local-miniflare-app.mjs';
 import {openLocalMiniflareReplica} from '../build/local-miniflare-runtime.mjs';
 import {loopbackJsonMCP} from '../build/folder-mcp-loopback.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
-import {pushProjectFiles} from '../build/pds-mcp-file-sync.mjs';
+import {pushProjectFiles,withStoryFolderSync} from '../build/pds-mcp-file-sync.mjs';
 
 const dependency=process.env.NGS_MINIFLARE_TEST_PACKAGE_JSON;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -173,4 +173,37 @@ test('native NGS keeps the last verified background catalog across an incomplete
  assert.equal(complete.syncPending,undefined);
  const image=await fetch(listurl+'&image='+b.asset,{headers});
  assert.equal(image.status,200);assert.deepEqual(Buffer.from(await image.arrayBuffer()),b.bytes);
+});
+
+test('indexed scene folder uses native begin, pinned upload and one unchanged digest check',
+ {skip:!dependency,timeout:40_000},async t=>{
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'ngs-index-scene-')));
+ const running=await startLocalMiniflareNgs({env:{NGS_FILE_SYNC_MODE:'push',NGS_FILE_SYNC_PROJECTS:'binari',
+  NGS_LOCAL_MINIFLARE_ROOT:root,NGS_REQUEST_QUEUE_DB:join(root,'queue.sqlite')},fixture:true,
+  load:async()=>createRequire(dependency)('miniflare').Miniflare,browserPort:0,receiverPort:0});
+ t.after(async()=>{await running.close();rmSync(root,{recursive:true,force:true});});
+ const endpoint='http://127.0.0.1:'+running.ports.mcp+'/mcp';
+ const ngs=loopbackJsonMCP(endpoint),upload=createLoopbackFileUpload(endpoint);
+ const scope='binari',folder='scenes',name='e'.repeat(64),path=folder+'/'+name+'/source.png';
+ const art=Buffer.from('representative payload for one immutable media file');
+ const row={path,sha256:sha(art),size:art.length};
+ const leaf=sha(JSON.stringify([[path,row.sha256]])),digest=sha(JSON.stringify([[name,leaf]]));
+ const lease='a'.repeat(64),actions=[];
+ const pds={
+  async categorySnapshot(project,category,args){
+   assert.equal(project,scope);assert.equal(category,folder);actions.push(args.action);
+   if(args.action==='begin')return args.sha256===digest?{sha256:digest}:{sha256:digest,lease,folders:[{name,sha256:leaf}]};
+   assert.equal(args.lease,lease);
+   if(args.action==='files')return {folder:name,sha256:leaf,files:[row]};
+   return {ok:true};
+  },
+  compare:async()=>assert.fail('unchanged or added file needs no generic inventory'),
+  file:(_scope,file,hash)=>{assert.equal(file,path);assert.equal(hash,row.sha256);return body(art);},
+ };
+ const push=withStoryFolderSync(pushProjectFiles);
+ assert.equal((await push({scope,folder,pds,ngs,upload})).written,1);
+ assert.deepEqual(await ngs('ngs_category_sync_v1_index',{scope,category:folder}),{scope,sha256:digest});
+ actions.splice(0);
+ assert.equal((await push({scope,folder,pds,ngs,upload})).written,0);
+ assert.deepEqual(actions,['begin']);
 });

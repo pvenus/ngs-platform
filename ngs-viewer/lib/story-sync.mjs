@@ -74,19 +74,19 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
  if(manifest.reset)for(const f of new Set([...rows.keys(),...pins.keys()]))if(!entries.has(f))entries.set(f,null);
  if(!manifest.reset&&old.token?.sha256===manifest.sha256&&entries.size)throw invalid();
  const jobs=[...entries].filter(([folder,expected])=>!pins.has(folder)||pins.get(folder).sha256!==expected);
- let written=0,removed=0,failed=0,next=0;
+ let written=0,removed=0,failed=0;
  const view=token=>{
   const next={token,folders:Object.fromEntries(pins)};
   const result={files:[...legacy,...[...rows.values()].flat()],[policy.stateKey]:next};
   prepared.set(next,new Map([[category,Promise.resolve({rows:new Map(rows),pins:new Map(pins),legacy})]]));
   return result;
  };
- const run=async()=>{
+ const run=async(list,next)=>{
   for(;;){
    signal?.throwIfAborted();
-   const i=next++;
-   if(i>=jobs.length)return;
-   const [folder,expected]=jobs[i];
+   const i=next();
+   if(i>=list.length)return;
+   const [folder,expected]=list[i];
    try{
     const payload=await pull(folder,{expected,signal});
     if(payload.failed)throw invalid();
@@ -108,9 +108,14 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
    }
   }
  };
- const settled=await Promise.allSettled(Array.from({length:Math.min(jobs.length,concurrency)},run));
- const aborted=settled.find(x=>x.status==='rejected');
- if(aborted)throw aborted.reason;
+ const pass=async list=>{
+  let offset=0;
+  const settled=await Promise.allSettled(Array.from({length:Math.min(list.length,concurrency)},()=>run(list,()=>offset++)));
+  const aborted=settled.find(x=>x.status==='rejected');
+  if(aborted)throw aborted.reason;
+ };
+ await pass(jobs.filter(([folder])=>!folder.endsWith('/meta')));
+ if(!failed)await pass(jobs.filter(([folder])=>folder.endsWith('/meta')));
  // With no work this returns the prior stored list without listing R2/D1.
  const result=view(failed?old.token:tokenOf(manifest));
  return {...result,written,removed,failed,version:jobs.length?await checkpoint():baseline?.version??0};

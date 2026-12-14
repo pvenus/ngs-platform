@@ -25,10 +25,9 @@ async function readReply(response){
 function toolFor(path,site){
  const route=new URL(path,site);
  if(route.origin!==site.origin||route.pathname+route.search!==path)throw Error('VIEWER_NATIVE_MCP_ROUTE');
- const protocol=/^\/api\/viewer\/(story|concept|character|prop-document)-sync\/v1\/(index|files)$/u.exec(route.pathname);
- if(protocol){
-  const policy=categorySyncPolicy(categoryForViewerRoute(route.pathname));
-  if(protocol[2]==='index'){
+ const policy=categorySyncPolicy(categoryForViewerRoute(route.pathname));
+ if(policy){
+  if(route.pathname.endsWith('/index')){
    const base=storyIndexQuery(route.searchParams);
    if(base)return {name:policy.indexTool,args:base.cursor===undefined?{}:{since:base.cursor,digest:base.sha256}};
   }else if(route.searchParams.size===2){
