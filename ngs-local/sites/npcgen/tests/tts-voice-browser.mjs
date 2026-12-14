@@ -132,10 +132,9 @@ test('TTS voices own their exact-pinned dialogues and keep distinct formal reque
   select(speaker,actorId);
   check(storyPick.options[2].textContent.includes('연결된 대사 없음'),'unbound story should explain why it has no selectable lines');
   select(storyPick,unbound.storyId);
-  const assembly=()=>dialog2.querySelector('a[href*="catalogArea=story-assembly"]:not([hidden])');
-  for(let i=0;i<30&&!assembly();i++)await new Promise(resolve=>setTimeout(resolve,5));
-  check(assembly()?.href.includes(unbound.storyId)&&line.disabled&&dialog2.querySelector('button[type=submit]').disabled,
-    'unbound story must link to its assembly and cannot submit a request');
+  for(let i=0;i<30&&!dialog2.textContent.includes('직접 입력을 사용할 수 있어요.');i++)await new Promise(resolve=>setTimeout(resolve,5));
+  check(!dialog2.querySelector('a[href*="catalogArea=story-assembly"]')&&line.disabled&&dialog2.querySelector('button[type=submit]').disabled,
+    'unbound story may use direct input, but cannot submit a story line');
   select(storyPick,storyId);
   for(let i=0;i<30&&line.options.length<2;i++)await new Promise(resolve=>setTimeout(resolve,5));
   check(line.options.length===2&&!line.querySelector('[value=intro]')&&line.options[1].textContent.includes('두려움을 누르며'),'story line and emotion were not paired');

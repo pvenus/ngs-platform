@@ -388,7 +388,7 @@ export function mountSpatialPuzzleEditor({owner,map,request,submit,signal,storag
    for(const [i,pin] of map.graph.layers.entries())layerSelect.append(option(pin.bundleId,titles.get(pin.bundleId)??'구역 '+(i+1)));
    recipeSelect.append(option('','게시된 제작 퍼즐 선택'),...recipes.map(r=>option(r.id,r.title+' · '+recipeDesign(r).title)));
    workspace.hidden=footer.hidden=false;ready=true;
-   say(conflict?'다른 배치가 먼저 게시됐어요. 이 화면의 초안은 보관했어요.':(pending?'정식 요청 접수됨 · 게시 확인 중':(!recipes.length?'퍼즐 제작에서 ON 프랍을 연결한 퍼즐을 먼저 게시하세요.':(current?'퍼즐 배치 r'+current.revision+' · 게시본':'아직 게시된 퍼즐 배치가 없어요.'))));
+   say(conflict?'다른 배치가 먼저 게시됐어요. 이 화면의 초안은 보관했어요.':(pending?'정식 요청 접수됨 · 게시 확인 중':(!recipes.length?'이 맵에 사용할 게시된 퍼즐이 없습니다.':(current?'퍼즐 배치 r'+current.revision+' · 게시본':'아직 게시된 퍼즐 배치가 없어요.'))));
    draw();void showMap();if(pending&&!conflict)timer=setTimeout(check,1200);
   }catch(e){if(!signal?.aborted){say('3D 배치를 불러오지 못했어요: '+e.message);status.append(button('재시도',()=>void start()));}}
  }

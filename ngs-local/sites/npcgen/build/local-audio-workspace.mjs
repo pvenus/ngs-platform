@@ -856,11 +856,10 @@ async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted,p
   modes.setAttribute('role','group');modes.setAttribute('aria-label','대사 입력 방법');
   storyMode.type=directMode.type='button';modes.append(storyMode,directMode);
   performanceRequest.rows=3;performanceRequest.maxLength=3200;
-  const assembly=node('a','prop-control','스토리 조립에서 연결하기');assembly.hidden=true;
   storyPane.append(field('스토리',story),field('대사와 연기 지시',line),
    node('h4','','실제로 발화할 대사'),speech,node('h4','','감정·상황·연기 지시'),direction,
    field('별도 연기 요청 사항 (선택)',performanceRequest),
-   node('p','meta','스토리 조립에 연결된 액터와 대사를 선택하세요. Codex가 스토리 전문과 선택한 대사·지문을 참고해 감정과 말투를 정리해요. 실제 대사는 바꾸지 않습니다.'),assembly);
+   node('p','meta','연결된 액터와 대사를 선택하세요. Codex가 스토리 전문과 선택한 대사·지문을 참고해 감정과 말투를 정리해요. 실제 대사는 바꾸지 않습니다.'));
   directText.rows=3;directText.maxLength=3200;directDirection.rows=4;directDirection.maxLength=16384;
   directPane.append(field('실제로 발화할 대사',directText),field('별도 연기 요청 사항 (선택)',directDirection),
    node('p','meta','일반 연기 지시를 쓰거나, 같은 대사에 태그를 붙여 ‘큐시트: 그리고, [thoughtful pause] 다시 왔지.’처럼 입력하세요. 태그를 뺀 문장은 실제 대사와 같아야 해요.'));
@@ -891,7 +890,6 @@ async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted,p
    if(stories.some(row=>row.storyId===current))story.value=current;
   };
   function noticeForMode(){
-   assembly.hidden=true;assembly.removeAttribute('href');
    if(actorState==='loading'){notice.textContent='게시 Actor 목록을 읽는 중입니다.';return;}
    if(actorState==='failed'){notice.textContent='게시 Actor 또는 기준 목소리 목록을 읽지 못했습니다.';return;}
    if(!actors.length){
@@ -908,9 +906,7 @@ async function ttsDialogueForm({dialog,signal,request,submit,status,onAccepted,p
    if(detailState==='failed'){notice.textContent='선택한 스토리의 대사를 읽지 못했습니다.';return;}
    if(!actor.value){notice.textContent='스토리 '+total+'개가 있습니다. 발화 Actor를 선택하면 연결된 대사를 확인할 수 있어요.';return;}
    if(record&&!dialogueRows(record).length){
-    notice.textContent='선택한 스토리에 이 Actor와 연결된 대사가 없습니다. 스토리 조립에서 해당 배역에 Actor를 연결해 주세요.';
-    assembly.href='/?'+new URLSearchParams({projectId:'binari',catalogArea:'story-assembly',item:record.storyId});
-    assembly.hidden=false;return;
+    notice.textContent='선택한 스토리에 이 Actor와 연결된 대사가 없습니다. 직접 입력을 사용할 수 있어요.';return;
    }
    notice.textContent=record?'':'스토리 '+total+'개 · 이 Actor와 연결된 스토리 '+linked+'개';
   }

@@ -96,7 +96,7 @@ test('a recipe contains only resource slots, imports as one immutable publicatio
  assert.equal(puzzleProductionMatches(prod,head),true);
  const payload={schemaVersion:fileUpdateSchema,projectId:'binari',target:{root:mapStartRoot,path:puzzleRecipeTarget,kind:'metadata'},
   expected:{revision:0,officialRequestId:null},content:head.content};
- assert.equal(validFileUpdate(payload),true);
+ assert.equal(validFileUpdate(payload),false);
  const misplaced=structuredClone(head.content);misplaced.recipes[0].layout={x:20,y:30};
  assert.equal(validPuzzleRecipes(misplaced),false);
  head.content.recipes[0].resources.bell.on.sha256='d'.repeat(64);

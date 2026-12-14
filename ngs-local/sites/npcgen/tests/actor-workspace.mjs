@@ -74,7 +74,7 @@ test('Actor request contracts and read adapter reject unstable references and re
 
 test('Actor metadata is synced as a scoped cinematics folder even before the first map exists',async()=>{
  const {nestedCatalogScope,catalogSyncScopes}=await import('../build/folder-mcp-client.mjs');
- const folder='actors/'+id;
+ const folder='actors/request.official.'+'d'.repeat(64);
  assert.equal(nestedCatalogScope(folder),true);
  assert.deepEqual(catalogSyncScopes(['actors',folder],[],{catalogScopes:3}),['actors',folder]);
 });

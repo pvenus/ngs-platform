@@ -40,7 +40,6 @@ test('NGS live-read rehearsal: current placement, Blueprint, published asset pin
  }
  const script=String.raw`
 import {mountRitualGrid} from '/ritual-grid-ui.mjs';
-import {mountPuzzleProduction} from '/puzzle-production-ui.mjs';
 import {validFileUpdate} from '/file-update-envelope.mjs';
 const detail=document.querySelector('main'),end=document.querySelector('output');
 const btn=label=>[...detail.querySelectorAll('button')].find(x=>x.textContent===label);
@@ -59,29 +58,20 @@ const request=async path=>{
 let saved;
 const submit=async p=>{
  ensure(validFileUpdate(p.payload),'official file envelope invalid');
- if(p.payload.target.path==='puzzle-recipes')recipes={schemaVersion:'ngs.puzzle-production-catalog',revision:(recipes?.revision??0)+1,officialRequestId:'request.official.'+'d'.repeat(64),content:p.payload.content};
- else saved=p.payload.content;
+ saved=p.payload.content;
  return Response.json({queueId:'ngs.local.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});
 };
 try{
- const ac=new AbortController(),items=document.querySelector('ul'),tools=document.querySelector('aside');
- await mountPuzzleProduction({items,tools,detail,request,projectId:'binari',signal:ac.signal,submit});
  const assets=[...(await request('/api/prop-workspace?projectId=binari')).props],variants={};
- const find=pattern=>assets.find(x=>pattern.test(x.propId)).propId;
- const wait=async f=>{for(let n=0;n<75;n++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('publication timed out');};
- for(const [role,art] of [['bell',find(/eave-bell/)],['candle',find(/seal-candle/)],['blocker',find(/hanji-charm/)],['goal',find(/seal-altar/)],['relay',find(/seal-candle/)],['bell',find(/seal-candle/)]]){
-  const add=tools.querySelector('[aria-label="퍼즐 추가"]');add.click();
-  const popup=document.querySelector('dialog[open]'),select=popup.querySelector('select');
-  select.value='binari.resonance-'+role;select.dispatchEvent(new Event('change'));
-  const name=popup.querySelector('input');name.value=role+' 외형 '+(recipes?.revision??0);name.dispatchEvent(new Event('input'));
-  const on=popup.querySelectorAll('select')[1];on.value=art;on.dispatchEvent(new Event('change'));
-  popup.querySelector('button[type=submit]').click();
-  await wait(()=>!document.querySelector('dialog')&&!add.disabled);
-  (variants[role]??=[]).push(recipes.content.recipes.at(-1).id);
- }
- ensure(recipes?.content.recipes.length===6,'component production did not publish');
- ensure(!('layout' in recipes.content.recipes[0]),'production contained map coordinates');
- ac.abort();
+ const find=pattern=>assets.find(x=>pattern.test(x.propId));
+ const roles=['bell','candle','relay','blocker','goal'];
+ const cases=[['bell',find(/eave-bell/)],['candle',find(/seal-candle/)],['blocker',find(/hanji-charm/)],['goal',find(/seal-altar/)],['relay',find(/seal-candle/)],['bell',find(/seal-candle/)]];
+ recipes={schemaVersion:'ngs.puzzle-production-catalog',revision:6,officialRequestId:'request.official.'+'d'.repeat(64),content:{recipes:cases.map(([role,art],i)=>{
+  const id=role+'-fixture-'+i;
+  (variants[role]??=[]).push(id);
+  return {id,title:role+' 외형 '+i,design:{id:'binari.resonance-'+role,revision:1},
+   resources:Object.fromEntries(roles.map(r=>[r,{on:r===role?{propId:art.propId,revision:art.revision,sha256:art.sha256}:null,off:null}]))};
+ })}};
  await mountRitualGrid({detail,request,projectId:'binari',signal:new AbortController().signal,submit});
  ensure(btn('울림 예시 배치에 제작본 연결'),detail.textContent.slice(0,180));
  select('맵 제작 게시본','published');
