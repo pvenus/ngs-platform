@@ -38,7 +38,7 @@ Stories can opt into a separate [folder-digest protocol](story-sync-index.md); o
 
 Deploy compatible readers and the scoped PDS/receiver before enabling the
 sender. `NGS_FILE_SYNC_FOLDER_MODE=1` opts in Local, and the separate
-`NGS_SPACE_FILE_SYNC_FOLDER_MODE=1` opts in Space after its own rollout.
+Space always uses folder-scoped passes.
 Local and Space both discover published background layer set folders. Send each set
 before the shared background-layer catalog so both browsers see complete entries.
 Validate an unchanged second sweep transfers no bytes and a removed folder
@@ -70,3 +70,19 @@ Legacy `info/` and root header files remain readable during a staged change. A n
 최초 스토리 생성에서는 캐릭터 설계 참조를 받지 않는다. 이전 스토리, 챕터, 독립 대사 참조만 선택할 수 있다. 게시된 스토리의 등장인물 연결은 별도 메타 수정 요청이다. 캐릭터 기획 재생성 역시 새 정식 요청이지만 새 기획을 만들지 않는다. 정확한 현재 `plan.md`와 수정 지시만으로 같은 기획 폴더의 다음 리비전을 게시하고, 개요의 현재 리비전이나 기획에 기록된 생성 당시 개요는 바꾸지 않는다.
 
 프랍 문서의 개요는 `prop-documents/<프랍 문서 ID>/overview/overview.md` 한 개로 유지한다. 같은 폴더의 `metadata.json`에 문서 ID·리비전·공식 요청·원문 해시와 프랍 설계 ID 목록을 둔다. 스토리는 문서 ID만 연결한다. 이미지 원본·변형·축소본은 프랍 설계 저장소에 그대로 있고 복제하거나 삭제하지 않는다. Viewer에는 기존 스토리와 같은 cinematics 권한으로 개요와 메타만 동기화한다.
+
+### Inbound Stories synchronization
+
+PDS publishes a periodically prepared in-memory source index. Local and Space
+object receivers build their own in-memory Stories inventory from D1/R2 file
+metadata (not object bodies), and replace only changed immediate story folders
+and the category digest when the replica advances. No storage schema or file
+write is added. Before opening a transfer the sender requests the receiver's
+category digest and checks it against PDS. On a difference it compares child
+digests and opens one destination session per changed story folder. Failed
+siblings do not stop the others; the next pass compares actual receiver state
+again. File replacement and live source confirmation on deletion keep the
+existing integrity checks.
+
+Space has no whole-category Stories fallback. Local can temporarily keep its
+existing category path until its source and object receiver are updated.

@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {test} from 'node:test';
 import {createFolderMcpClient} from '../build/folder-mcp-client.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
-import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient,withSpaceStorySnapshot} from '../build/pds-mcp-file-sync.mjs';
+import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient,withStoryFolderSync} from '../build/pds-mcp-file-sync.mjs';
 
 const id='ngs.sync.6f56d34f-62ca-42a7-a173-14700d922865',scope='binari',MiB=1024*1024;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -521,52 +521,65 @@ test('source compare ignores hosted nested history in direct-only published item
 });
 
 
-test('Space uses a leased stories snapshot, reads only changed folder files, and remembers only success',async()=>{
+
+test('sync opens only changed child sessions and verifies the receiver category digest',async()=>{
  const a=row('stories/A/story.md',Buffer.from('same'));
  const d=row('stories/D/story.md',Buffer.from('removed'));
  const e=row('stories/E/story.md',Buffer.from('new'));
- const folderHash=r=>sha(JSON.stringify([[r.path,r.sha256]]));
- const source=sha('source'),lease=sha('lease'),events=[];
- let fail=true;
+ const folderHash=r=>sha(JSON.stringify([[r.path,r.sha256]])),old=sha('old'),source=sha('source'),lease=sha('lease'),events=[];
+ let applied=false;
  const pds={
   async storySnapshot(s,args){
-   assert.equal(s,scope);
-   events.push(args.action+(args.folder?':'+args.folder:''));
+   assert.equal(s,scope);events.push(args.action+(args.folder?':'+args.folder:''));
    if(args.action==='begin')return args.sha256===source?{sha256:source}:{sha256:source,lease,folders:[
     {name:'A',sha256:folderHash(a)},{name:'E',sha256:folderHash(e)}]};
    assert.equal(args.lease,lease);
    if(args.action==='files')return {folder:'E',sha256:folderHash(e),files:[e]};
    return {ok:true};
   },
-  async compare(s,known){
-   events.push('live-delete-check');
+  async compare(s,known,{folder}){
+   events.push('live-delete:'+folder);
    return {scope:s,groups:[],deleted:known};
   },
  };
- const wrapped=withSpaceStorySnapshot(async options=>{
-  const known=[a,d].map(({path,sha256})=>({path,sha256}));
-  const initial=await options.pds.compare(scope,known,{folder:'stories',includeDeleted:true});
-  assert.deepEqual(initial,{scope,groups:[{folder:'stories',files:[e]}],deleted:[known[1]]});
-  if(fail)throw Error('upload failed');
-  await options.pds.compare(scope,initial.deleted,{folder:'stories',includeDeleted:true});
+ const jobs=[];
+ const wrapped=withStoryFolderSync(async options=>{
+  jobs.push(options.folder);
+  const sent=options.folder==='stories/E';
+  const known=sent?[]:[{path:d.path,sha256:d.sha256}];
+  const initial=await options.pds.compare(scope,known,{folder:options.folder,includeDeleted:true});
+  assert.deepEqual(initial,{scope,groups:sent?[{folder:'stories/E',files:[e]}]:[],deleted:known});
+  if(!sent)await options.pds.compare(scope,initial.deleted,{folder:options.folder,includeDeleted:true});
   await options.ngs('ngs_file_sync_finish',{syncId:id});
-  return {ok:true,written:1,failed:0};
+  return {ok:true,written:sent?1:0,failed:0};
  });
- const options={scope,pds,folder:'stories',ngs:async name=>{events.push(name);assert.equal(name,'ngs_file_sync_finish');}};
- await assert.rejects(wrapped(options),/upload failed/);
- assert.deepEqual(events.splice(0),['begin','files:E','end']);
- fail=false;
+ const options={scope,pds,folder:'stories',ngs:async (name,args)=>{
+  if(name==='ngs_file_sync_finish'){events.push(name);return;}
+  assert.equal(name,'ngs_file_sync_folders');
+  events.push(args.includeStoriesFolders?'receiver-folders':'receiver-hash');
+  if(args.includeStoriesFolders)return {scope,sha256:old,folders:[{name:'A',sha256:folderHash(a)},{name:'D',sha256:folderHash(d)}]};
+  if(events.filter(x=>x==='ngs_file_sync_finish').length===2)applied=true;
+  return {scope,sha256:applied?source:old};
+ }};
  assert.equal((await wrapped(options)).written,1);
- assert.deepEqual(events.splice(0),['begin','files:E','live-delete-check','renew','ngs_file_sync_finish','end']);
+ assert.deepEqual(jobs,['stories/D','stories/E']);
+ assert(!events.includes('files:A'));
+ assert(events.includes('live-delete:stories/D'));
+ assert.equal(events.at(-1),'end');
+ events.splice(0);
  assert.equal((await wrapped(options)).written,0);
- assert.deepEqual(events,['begin']);
+ assert.deepEqual(events,['receiver-hash','begin']);
 });
 
-test('cold source never opens a Space pass; an older source still uses the old route',async()=>{
+test('cold source never opens a receiver pass; older source or receiver keeps legacy',async()=>{
  let pushes=0;
- const wrapped=withSpaceStorySnapshot(async()=>++pushes);
- const options={scope,folder:'stories'};
+ const wrapped=withStoryFolderSync(async()=>++pushes,{allowLegacy:true});
+ const strict=withStoryFolderSync(async()=>assert.fail('Space must not fall back'));
+ const options={scope,folder:'stories',ngs:async()=>({scope,sha256:sha('old')})};
  await assert.rejects(wrapped({...options,pds:{storySnapshot:async()=>{throw Error('not ready');}}}),/not ready/);
  assert.equal(pushes,0);
+ await assert.rejects(strict({...options,pds:{storySnapshot:async()=>null}}),/PDS_STORIES_SNAPSHOT_REQUIRED/);
  assert.equal(await wrapped({...options,pds:{storySnapshot:async()=>null}}),1);
+ assert.equal(await wrapped({...options,ngs:async()=>{throw Error('NGS_FILE_SYNC_SCOPE_DENIED');},
+  pds:{storySnapshot:async()=>assert.fail('old receiver should not acquire lease')}}),2);
 });
