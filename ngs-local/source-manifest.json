@@ -330,7 +330,7 @@
     "sites/npcgen/tests/ui-workspace.mjs": "7d740ccbcdcce66d1e6959b8d8f59799658711b688eb771e60e4700684642f96",
     "sites/npcgen/tests/well-assembly.mjs": "dc960a198887e6fe04e8878df798cb9360c93188460e6323453f78630172613f",
     "sites/npcgen/tests/workspace-storage-boundary.mjs": "670e32380fdc50d2d93ed6e369b94fb0f3fb2aff0c0dfc2236196c13af4f012c",
-    "docs/story-sync-index.md": "cd4d2abd38a8d8ce81aa59bd235237d2609bdc1471a94851bf8f083f0a341876",
+    "docs/story-sync-index.md": "7e4570c619296a9cfd8ff1a5c9b95b5daa6458d26fe27d7518f8eeeddd110f90",
     "sites/npcgen/build/story-sync-index.mjs": "76a3cc828704c304f823deb1e1ad4288f3824204a54a2b092b773eb65c46878c"
   }
 }
