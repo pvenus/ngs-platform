@@ -1,3 +1,4 @@
+import {soundGuideIds,conceptReferenceTargets} from './concept-reference-roles.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {mountCatalogDetailTabs,mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster,setCatalogRosterCurrent,styleCategoryCreate,styleCategoryEdit,styleCategoryRefresh} from './catalog-roster-edit.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -123,12 +124,15 @@ export function validLocalAudioPayload(v){
  return v.durationSeconds===null?(v.text===''||validLyrics(v.text)):
   v.text===''&&!requested&&Number.isFinite(v.durationSeconds)&&v.durationSeconds>=10&&v.durationSeconds<=30;
 }
-export function soundConceptOptions(index){
- if(index?.projectId!=='binari'||index.tab!=='concept'||!Array.isArray(index.groups)||!index.groups.some(group=>group?.id==='group.sound')||
-    !Array.isArray(index.items))return [];
+export function soundConceptOptions(index,targets=conceptReferenceTargets){
+ if(index?.projectId!=='binari'||index.tab!=='concept'||!Array.isArray(index.items))return [];
+ const switched=Object.keys(targets).length>0;
+ const ids=switched?soundGuideIds.map(id=>targets[id]):soundGuideIds;
+ const flat=switched||!Object.hasOwn(index,'groups');
+ if(!flat&&(!Array.isArray(index.groups)||!index.groups.some(group=>group?.id==='group.sound')))return [];
  const found=new Set();
  return index.items.flatMap(row=>{
-  if(row?.groupId!=='group.sound'||row.archived===true||row.id===directConcept||typeof row.id!=='string'||!id.test(row.id)||
+  if((flat?!ids.includes(row?.id):row?.groupId!=='group.sound')||row.archived===true||row.id===directConcept||typeof row.id!=='string'||!id.test(row.id)||
      typeof row.label!=='string'||!row.label.trim()||found.has(row.id))return [];
   found.add(row.id);return [{id:row.id,label:row.label}];
  });
@@ -177,7 +181,9 @@ export async function readAudioSoundConcepts({post,request,signal}){
  const scope='binari/concept',comparison=await post('compare',{scope});
  if(signal.aborted)return [];
  if(comparison.unavailable?.includes(''))throw Error('AUDIO_SOUND_CONCEPTS_UNAVAILABLE');
- if(comparison.groups.some(row=>row.folder===''))await post('refresh',{scope,folder:''});
+ for(const row of comparison.groups){
+  if(row.folder===''||soundGuideIds.some(id=>(conceptReferenceTargets[id]??id)===row.folder))await post('refresh',{scope,folder:row.folder});
+ }
  if(signal.aborted)return [];
  return soundConceptOptions(await request('/api/project-workspace?projectId=binari&tab=concept'));
 }
