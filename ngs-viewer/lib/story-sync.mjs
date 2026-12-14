@@ -1,38 +1,39 @@
 /** Story folder jobs operate on one scope, and never read siblings' files. */
 import {setImmediate as yieldToViewer} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
-import {storySyncFolder,storyFolderFor,storyManifestDigest,validStorySyncToken,validStoryDigest,storyManifestRowsValid} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {categorySyncPolicy,storyManifestDigest,validStorySyncToken,validStoryDigest} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 const digest=rows=>storyManifestDigest(x=>createHash('sha256').update(x).digest('hex'),rows);
-const storyPath=p=>p.startsWith('stories/');
 const invalid=()=>Error('VIEWER_STORY_SYNC_INVALID');
 const pinnedVersion=v=>Number.isSafeInteger(v)&&v>=0;
 const tokenOf=x=>({cursor:x.cursor,sha256:x.sha256});
-export function readStorySync(raw){
+export function readStorySync(raw,category='stories'){
+ const policy=categorySyncPolicy(category);
  if(raw===undefined)return undefined;
  if(!raw||Object.keys(raw).sort().join(',')!=='folders,token'||
     raw.token!==null&&!validStorySyncToken(raw.token)||!raw.folders||Array.isArray(raw.folders))throw invalid();
  const entries=Object.entries(raw.folders);
- if(entries.length>32768||entries.some(([path,v])=>!storySyncFolder(path)||!v||
+ if(entries.length>32768||entries.some(([path,v])=>!policy.isFolder(path)||!v||
     Object.keys(v).sort().join(',')!=='sha256,version'||!(v.sha256===null||validStoryDigest(v.sha256))||!pinnedVersion(v.version)))throw invalid();
  return {token:raw.token,folders:Object.fromEntries(entries)};
 }
 // Keep the verified disk snapshot available to the UI while the separate
 // sync lookup is built. Only a complete draft enters the cache.
 const prepared=new WeakMap();
-export function prepareStoryMemory(baseline,{pause=yieldToViewer}={}){
+export function prepareStoryMemory(baseline,{pause=yieldToViewer,category='stories'}={}){
  if(!baseline)return Promise.resolve({rows:new Map(),pins:new Map(),legacy:[]});
- const key=baseline.storySync??baseline;
- let pending=prepared.get(key);
+ const policy=categorySyncPolicy(category),key=baseline[policy.stateKey]??baseline;
+ let cached=prepared.get(key);if(!cached)prepared.set(key,cached=new Map());
+ let pending=cached.get(category);
  if(pending)return pending;
  pending=(async()=>{
   await pause();
-  const rows=new Map(),pins=new Map(Object.entries(baseline.storySync?.folders??{})),legacy=[];
+  const rows=new Map(),pins=new Map(Object.entries(baseline[policy.stateKey]?.folders??{})),legacy=[];
   let steps=0;
   for(const row of baseline.files??[]){
    if(++steps%256===0)await pause();
-   if(!storyPath(row.path))continue;
-   const folder=storyFolderFor(row.path);
-   if(!folder){legacy.push(row);continue;}
+   if(!row.path.startsWith(category+'/'))continue;
+   const folder=policy.folderFor(row.path);
+   if(!folder){if(category==='stories')legacy.push(row);continue;}
    if(!rows.has(folder))rows.set(folder,[]);
    rows.get(folder).push(row);
   }
@@ -41,19 +42,20 @@ export function prepareStoryMemory(baseline,{pause=yieldToViewer}={}){
    if(!pins.has(folder))pins.set(folder,{sha256:digest(files),version:baseline.version});
   }
   return {rows,pins,legacy};
- })().catch(error=>{prepared.delete(key);throw error;});
- prepared.set(key,pending);
+ })().catch(error=>{cached.delete(category);throw error;});
+ cached.set(category,pending);
  return pending;
 }
-export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoint,onFolder=()=>{},concurrency=3}){
+export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoint,onFolder=()=>{},concurrency=3,category='stories'}){
  if(!Number.isSafeInteger(concurrency)||concurrency<1||concurrency>3)throw invalid();
- const memory=await prepareStoryMemory(baseline);
+ const policy=categorySyncPolicy(category);
+ const memory=await prepareStoryMemory(baseline,{category});
  signal?.throwIfAborted();
- const old=baseline?.storySync??{token:null,folders:{}};
+ const old=baseline?.[policy.stateKey]??{token:null,folders:{}};
  const q=new URLSearchParams();
  if(old.token){q.set('since',old.token.cursor);q.set('digest',old.token.sha256);}
  let reply;
- try{reply=await remote('/api/viewer/story-sync/v1/index'+(q.size?'?'+q:''),{signal});}
+ try{reply=await remote('/api/viewer/'+policy.route+'/v1/index'+(q.size?'?'+q:''),{signal});}
  catch(error){if(error?.message==='VIEWER_RELAY_ROUTE_DENIED')throw Error('VIEWER_STORY_INDEX_REQUIRED');throw error;}
  if([400,404].includes(reply.status))throw Error('VIEWER_STORY_INDEX_REQUIRED');
  if(reply.status!==200)throw Error('VIEWER_SPACE_HTTP_'+reply.status);
@@ -63,7 +65,7 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
     !old.token&&!manifest.reset)throw invalid();
  const entries=new Map();
  for(const row of manifest.folders){
-  if(!row||Object.keys(row).sort().join(',')!=='path,sha256'||!storySyncFolder(row.path)||
+  if(!row||Object.keys(row).sort().join(',')!=='path,sha256'||!policy.isFolder(row.path)||
      !(row.sha256===null&&!manifest.reset||validStoryDigest(row.sha256))||entries.has(row.path))throw invalid();
   entries.set(row.path,row.sha256);
  }
@@ -74,9 +76,9 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
  const jobs=[...entries].filter(([folder,expected])=>!pins.has(folder)||pins.get(folder).sha256!==expected);
  let written=0,removed=0,failed=0,next=0;
  const view=token=>{
-  const storySync={token,folders:Object.fromEntries(pins)};
-  const result={files:[...legacy,...[...rows.values()].flat()],storySync};
-  prepared.set(storySync,Promise.resolve({rows:new Map(rows),pins:new Map(pins),legacy}));
+  const next={token,folders:Object.fromEntries(pins)};
+  const result={files:[...legacy,...[...rows.values()].flat()],[policy.stateKey]:next};
+  prepared.set(next,new Map([[category,Promise.resolve({rows:new Map(rows),pins:new Map(pins),legacy})]]));
   return result;
  };
  const run=async()=>{
@@ -89,7 +91,7 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
     const payload=await pull(folder,{expected,signal});
     if(payload.failed)throw invalid();
     const files=payload.snapshot.files;
-    if(!storyManifestRowsValid(folder,files)||
+    if(!policy.validRows(folder,files)||
        (files.length?digest(files):null)!==expected)throw invalid();
     const version=payload.snapshot.version;
     if(!pinnedVersion(version))throw invalid();
@@ -113,7 +115,8 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
  const result=view(failed?old.token:tokenOf(manifest));
  return {...result,written,removed,failed,version:jobs.length?await checkpoint():baseline?.version??0};
 }
-export function expectedStoryRows(folder,rows,expected){
- if(!storyManifestRowsValid(folder,rows)||
+export function expectedStoryRows(folder,rows,expected,category='stories'){
+ const policy=categorySyncPolicy(category);
+ if(!policy.validRows(folder,rows)||
     (rows.length?digest(rows):null)!==expected)throw invalid();
 }

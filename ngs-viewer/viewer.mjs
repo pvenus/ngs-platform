@@ -96,10 +96,11 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  const onManifest=manifest=>{if(snapshot?.resources.some(r=>!manifest.resources.includes(r)))clearSnapshot();};
  const getSnapshot=()=>snapshot;
  const onStoryFolder=(candidate,signal)=>{
-  if(signal?.aborted||!snapshot?.resources.includes('cinematics'))return;
+  const category=candidate.conceptSync?'concept':'stories',stateKey=category==='concept'?'conceptSync':'storySync';
+  if(signal?.aborted||!snapshot?.resources.includes(category==='concept'?'concept':'cinematics'))return;
   // Publish the finished story folder without exposing partial sibling writes.
-  const files=[...snapshot.files.filter(r=>!r.path.startsWith('stories/')),...candidate.files];
-  commitSnapshot({...snapshot,files,storySync:candidate.storySync});
+  const files=[...snapshot.files.filter(r=>!r.path.startsWith(category+'/')),...candidate.files];
+  commitSnapshot({...snapshot,files,[stateKey]:candidate[stateKey]});
  };
  const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,getSnapshot,onStoryFolder,onAuthorizedIndex:recoverGranted,categoryGapMs:browserCategoryGapMs,
   onFinish:value=>commitSnapshot(replica?value.snapshot:receiver.snapshot()),onAccessLost:clearSnapshot,onManifest});

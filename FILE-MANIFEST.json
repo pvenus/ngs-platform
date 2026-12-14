@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 484,
+  "fileCountIncludingManifest": 485,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 39049,
-      "sha256": "69f94dd12da0eb8f1f1a62a60b843fd9ea7fccaf0338efee3e491926e95f3ed2"
+      "sha256": "01c327ba7f379196fd76350b1ef6a98a3bdf99ca0afbcad1ff8241799dd6d129"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1308,8 +1308,8 @@
       "sha256": "3206c4e0fa0c41b9a6e8f331b07e4c0b6cad1dd137b5be10cb4d23b33d29d6d6"
     },
     "ngs-local/sites/npcgen/build/object-replica.mjs": {
-      "bytes": 56494,
-      "sha256": "77ad32616242a4a030b970c7b546c31c7f46de0e0121ed83d43a9713fbcad5d3"
+      "bytes": 55703,
+      "sha256": "816d9d81ecef2f39357413b59fcc1153d6ea0844c4ddc7122a559a4f9a0c63ea"
     },
     "ngs-viewer/README.md": {
       "bytes": 7640,
@@ -1324,8 +1324,8 @@
       "sha256": "714408c8d07bbf72b59bd4caabcfe72daa543715deb436d583b3ceb9a5e1e755"
     },
     "ngs-viewer/lib/projections.mjs": {
-      "bytes": 10612,
-      "sha256": "5a6baf252164ed8c3a9a45a3c7455aa39682d5a2e01e658972e841f7021f759c"
+      "bytes": 10685,
+      "sha256": "0aee25db55d506d498c0f3ed9cd3bdc36051da30e1194539415457bf9f14f6b4"
     },
     "ngs-viewer/package.json": {
       "bytes": 240,
@@ -1352,8 +1352,8 @@
       "sha256": "93addea5fd1125ff0a3060561a36a7e66dfd0c1413e0ac68ec35f2a555035765"
     },
     "ngs-viewer/viewer.mjs": {
-      "bytes": 18274,
-      "sha256": "d4a126f0c29bf0f86145ab2ffe02273761b9a4df86db23fc82e1c2dac12dccbf"
+      "bytes": 18424,
+      "sha256": "aaa4eb9492cbdb08e778a615622e91753f378972b9b108ced3ef39027376e41e"
     },
     "space-hosting/overlay/build/sites-worker.ts": {
       "bytes": 13589,
@@ -1364,20 +1364,20 @@
       "sha256": "c7b48a128764036d14cb88cb5a4c865c958a51802856b60d09abefc4da1b9d99"
     },
     "space-hosting/overlay/build/space-viewer-bridge.mjs": {
-      "bytes": 11866,
-      "sha256": "6fe79c3bb17b49df678f7649b133bb3511182b1b7725c1f3a2084a7cfc09893c"
+      "bytes": 12263,
+      "sha256": "254bfac1c0cff820caeec2b5bb9fd29b1e559dd0489e7adca37e483f1ca39632"
     },
     "space-hosting/overlay/build/space-viewer-export.d.mts": {
       "bytes": 396,
       "sha256": "b081f73fcc7cd6911be88821bfdba07f3ec558e5cfafebba9ac0094f64360f7c"
     },
     "space-hosting/overlay/build/space-viewer-export.mjs": {
-      "bytes": 20900,
-      "sha256": "e0bbc1ac6a271febf1e061975ded9db58987c9d3708235b4308d6c839ce15c3b"
+      "bytes": 21317,
+      "sha256": "8a7e08298fc2363caa47fa97ee68c7026cb1450f61f4dbceaeec141482b38ca1"
     },
     "space-hosting/overlay/tests/space-file-replica.mjs": {
-      "bytes": 24262,
-      "sha256": "9832972f244a9fe5024d6d8a275e3d843b854f4edcf14e4120352a809563fac2"
+      "bytes": 23060,
+      "sha256": "5dba7622bbfb0748d55525e1e1b51ef7f043444647dbb4de6086c07e443091e9"
     },
     "space-hosting/overlay/tests/space-viewer-export.mjs": {
       "bytes": 20703,
@@ -1440,12 +1440,12 @@
       "sha256": "1d5a32eaf1f54c0090cf000136caee01153fd435010513fba6feae4c3340a30d"
     },
     "ngs-local/sites/npcgen/build/pds-mcp-file-sync.mjs": {
-      "bytes": 29570,
-      "sha256": "29022d23e680cd200df7a2cd3fd05218a6574d5bb38b3093fc309595c0bee9a1"
+      "bytes": 28569,
+      "sha256": "3144f6777bacdd50547a7e311fbe4a291ee1840968ba13d6c03eacaccbcf3baa"
     },
     "ngs-viewer/lib/sync.mjs": {
-      "bytes": 22021,
-      "sha256": "5f8303a9ab110663c0ca26ec0c3a1303326647042ef0132fa047cc75c31bcf94"
+      "bytes": 23805,
+      "sha256": "a010c5ad9db6d1229b2d34d21c30798f8e785a9562b79f20f5331792dfd6cc29"
     },
     "ngs-local/sites/npcgen/build/local-project-workspace.mjs": {
       "bytes": 4771,
@@ -1464,28 +1464,28 @@
       "sha256": "68062726f78c07efd903cdaea4ad3de25c8d2e2dee0abe9c00f304c57d0f701c"
     },
     "ngs-viewer/lib/background.mjs": {
-      "bytes": 4400,
-      "sha256": "454445df9ef2901cd32f3b8b97248f776eb254968f29bca3ca1c405312bf4287"
+      "bytes": 4690,
+      "sha256": "1daf29ea53c5e40a059df1635a9dd70c11cb7258b6b03e95530087a40d019785"
     },
     "ngs-viewer/lib/native-mcp.mjs": {
-      "bytes": 6475,
-      "sha256": "50f86a238749c6e451ce409467ae28efcc8ed7420f02c8292610a3b6329f32fe"
+      "bytes": 6660,
+      "sha256": "d3ae434c5d03ceb1fb7b583c0618e1c5aeac298ce5cedcdbcc1642c4b9572aba"
     },
     "ngs-viewer/tests/native-mcp.test.mjs": {
-      "bytes": 8122,
-      "sha256": "8d0e500ffdd746cba3a0de69ee0795d0bca48c58b6946acd97620cd30d4ae121"
+      "bytes": 9344,
+      "sha256": "ef1a3bbb093d7a952b99c0a801ed321217599830b01f69510736fb6e96c7794d"
     },
     "space-hosting/overlay/build/space-viewer-mcp.d.mts": {
       "bytes": 390,
       "sha256": "afd686a14699a52537302a68115b94594b61c0511dab7a757ff396cf800263d5"
     },
     "space-hosting/overlay/build/space-viewer-mcp.mjs": {
-      "bytes": 10665,
-      "sha256": "a738f749bc39141679296fe7a3561cf3e678669448cad31f72ee9a444d09af48"
+      "bytes": 11584,
+      "sha256": "25f3c73f782bd5190241e95950ceea6b30f4dd6f63d555f13202e337fc703492"
     },
     "ngs-viewer/lib/codex-transport.mjs": {
-      "bytes": 4057,
-      "sha256": "a804023720ef9ddd8ee2c05f9d20545d6b1ea66b357fb74b17fd0b396311c0de"
+      "bytes": 4117,
+      "sha256": "423e30255841d83d3ad380e4bce8829f97a9284754e473cd4936e54e35cdaab2"
     },
     "ngs-viewer/tests/codex-transport.test.mjs": {
       "bytes": 3300,
@@ -1608,12 +1608,12 @@
       "sha256": "be0a551b301320d33e33557e349078a04a06ae4e401eacefa6b59a0abb862bb5"
     },
     "ngs-viewer/lib/replica.mjs": {
-      "bytes": 5789,
-      "sha256": "76387d81244f3901d5610c5022faa8d73ceee27c6874032951ceab10108ae3b6"
+      "bytes": 5933,
+      "sha256": "54d4fcc6817f14b93a13adc93834d84d8a1b17189191713c4d5cea9199d473cc"
     },
     "ngs-viewer/tests/replica-r2.test.mjs": {
-      "bytes": 33663,
-      "sha256": "4bef0ba6de1207a7a0912cd0cb24ed57fbaa8363e7ca402b608b0e4cd7f90a1f"
+      "bytes": 36716,
+      "sha256": "96e722f06691441d4e3e0b3539b1409d8b2b9e270cc89b3bc03fb46c6ed8601c"
     },
     "ngs-viewer/update-macos.mjs": {
       "bytes": 7188,
@@ -1920,24 +1920,24 @@
       "sha256": "8b129af2e68665a0c5da7c2bc477461726f5bea4f13881606c24e341851aad4d"
     },
     "ngs-local/docs/story-sync-index.md": {
-      "bytes": 3159,
-      "sha256": "0033aad19f969476a637c5b955df59950b5a6928680f0be44ef7ff523e5840ee"
+      "bytes": 3725,
+      "sha256": "dc8e1ff6c54d6a8fb4a428909fb5b971a6faf4dd5dfc8f7c25eddfb01f164de2"
     },
     "ngs-local/sites/npcgen/build/story-sync-index.mjs": {
-      "bytes": 2113,
-      "sha256": "07f7bac94110bcf8217c037c0dea2adc4ba08529c0a216183015f5990f023976"
+      "bytes": 3320,
+      "sha256": "cbda7451146de55265ebc2d7784f42757d8adebe03a2d96fcc2fa476ff76fab0"
     },
     "ngs-viewer/lib/story-sync.mjs": {
-      "bytes": 6257,
-      "sha256": "9613a53352fa123ccebf7e0dc35e392bc0686c356aa5c7a73369be890c53b537"
+      "bytes": 6599,
+      "sha256": "ffca9828bd610af37a1a1c339744ec9f699c3bf1df3f8208e48f9af5e842ebb1"
     },
     "ngs-viewer/tests/story-sync.test.mjs": {
-      "bytes": 9955,
-      "sha256": "61d70c18a5f7934c519f47cff5ad94b168578874d845b9a290080f60d8bf6ea1"
+      "bytes": 12671,
+      "sha256": "7829d10511378a841aa7dba77fcab25ebfb0149750d3d117622a72f3f58dab6c"
     },
     "space-hosting/overlay/build/story-sync-index.mjs": {
-      "bytes": 2113,
-      "sha256": "07f7bac94110bcf8217c037c0dea2adc4ba08529c0a216183015f5990f023976"
+      "bytes": 3320,
+      "sha256": "cbda7451146de55265ebc2d7784f42757d8adebe03a2d96fcc2fa476ff76fab0"
     }
   }
 }

@@ -8,6 +8,8 @@ const noQuery=new Set(['/__npcgen_session','/api/project-folders','/api/space/au
 const keysByPath=new Map([
  ['/api/viewer/file',new Set(['path','sha256','offset','projectMeta'])],
  ['/api/viewer/manifest',new Set(['layout','folder','projectMeta','actorScopes','catalogScopes','motionPresetScopes'])],
+ ['/api/viewer/concept-sync/v1/index',new Set(['since','digest'])],
+ ['/api/viewer/concept-sync/v1/files',new Set(['folder','storyDigest'])],
  ['/api/viewer/story-sync/v1/index',new Set(['since','digest'])],
  ['/api/viewer/story-sync/v1/files',new Set(['folder','storyDigest'])],
  ['/api/requests',new Set(['queueId'])],
@@ -82,8 +84,9 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
      permitted&&(query.some(k=>!permitted.has(k))||query.length!==new Set(query).size))return null;
   if(url.pathname==='/api/viewer/manifest'&&!validManifestQuery(url.searchParams))return null;
   const q=url.searchParams;
-  if(url.pathname==='/api/viewer/story-sync/v1/index'&&q.size!==0&&
+  if(/^\/api\/viewer\/(?:story|concept)-sync\/v1\/index$/u.test(url.pathname)&&q.size!==0&&
     !(q.size===2&&/^(?:0|[1-9][0-9]{0,15})$/u.test(q.get('since')??'')&&/^[a-f0-9]{64}$/u.test(q.get('digest')??'')))return null;
+  if(url.pathname==='/api/viewer/concept-sync/v1/files'&&!(q.size===2&&/^concept\/(?!meta$|groups$)[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
   if(url.pathname==='/api/viewer/story-sync/v1/files'&&!(q.size===2&&storyFolder.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
   if(url.pathname==='/api/viewer/file'){
    const q=url.searchParams;

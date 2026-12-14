@@ -490,3 +490,50 @@ test('Story folder delta does no root comparison and persists independent pins',
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='projectMeta'));
  assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
 });
+
+test('Concept Viewer switches only after v1 capability and persists changed item pins',{skip:!installed,timeout:15000},async t=>{
+ const {storyManifestDigest}=await import('../../ngs-local/sites/npcgen/build/story-sync-index.mjs');
+ const home=await mkdtemp(join(await realpath(tmpdir()),'viewer-concept-index-r2-'));
+ const {replica,snapshots,close}=await openViewerReplica(join(home,'replica'),{create:true});
+ t.after(async()=>{try{await close();}finally{await rm(home,{recursive:true,force:true});}});
+ const origin='https://binari.example.test',resources=['project','concept'];
+ const A='concept/color',B='concept/voice',requests=[];
+ const inventory=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')],[A+'/content.md',Buffer.from('first')],[B+'/content.md',Buffer.from('same')]]);
+ const rows=folder=>[...inventory].filter(([p])=>p.startsWith(folder+'/')).map(([path,bytes])=>({path,sha256:digest(bytes),size:bytes.length}));
+ const grouped=folders=>folders.map(path=>({path,sha256:storyManifestDigest(digest,rows(path))}));
+ let enabled=false,snapshot,cursor='1';
+ const remote=async path=>{
+  const u=new URL(path,origin),q=u.searchParams;
+  requests.push(u);
+  const json=value=>({status:200,bytes:Buffer.from(JSON.stringify(value))});
+  if(q.get('layout')==='folder-list')return json({projectId:'binari',resources,folders:[A,B,'projectMeta',...(!enabled?['concept/meta']:[])]});
+  if(u.pathname==='/api/viewer/concept-sync/v1/index'){
+   if(!enabled)return {status:404};
+   return json({cursor,sha256:digest(cursor),reset:!q.has('since'),folders:grouped(!q.has('since')?[A,B]:q.get('since')===cursor?[]:[A])});
+  }
+  if(u.pathname==='/api/viewer/concept-sync/v1/files'||q.get('layout')==='folder')
+   return json({projectId:'binari',resources,files:rows(q.get('folder'))});
+  const bytes=inventory.get(q.get('path'));assert.ok(bytes,path);
+  const offset=Number(q.get('offset'));
+  return {status:200,bytes:bytes.subarray(offset),fileSize:String(bytes.length),fileSha256:digest(bytes),fileOffset:String(offset)};
+ };
+ const sync=async()=>{
+  const result=await pullSpaceToObject({folderMode:true,replica,remote,getSnapshot:()=>snapshot});
+  snapshot=result.snapshot;
+  return result;
+ };
+ await sync();
+ assert.equal(snapshot.conceptSync,undefined);
+ assert.ok(requests.some(u=>u.searchParams.get('folder')===A));
+ enabled=true;requests.length=0;
+ await sync();
+ assert.equal(snapshot.conceptSync.token.cursor,'1');
+ assert.ok(!requests.some(u=>u.searchParams.get('layout')==='folder'&&u.searchParams.get('folder')===A));
+ cursor='2';inventory.set(A+'/content.md',Buffer.from('changed'));requests.length=0;
+ await sync();
+ assert.equal(snapshot.conceptSync.token.cursor,'2');
+ assert.deepEqual(requests.filter(u=>u.pathname.endsWith('/concept-sync/v1/files')).map(u=>u.searchParams.get('folder')),[A]);
+ assert.equal(snapshot.conceptSync.folders[B].version<snapshot.conceptSync.folders[A].version,true);
+ snapshots.save(origin,snapshot);
+ assert.equal((await snapshots.read(origin)).conceptSync.token.cursor,'2');
+});

@@ -1,7 +1,7 @@
-import {storySyncFolder,storyIndexQuery,validStoryFilePin} from './story-sync-index.mjs';
+import {categorySyncPolicy,storySyncFolder,storyIndexQuery,validStoryFilePin} from './story-sync-index.mjs';
 /** Read-only exports of committed replica objects to an authenticated team viewer. */
 const projectId='binari';
-const routes=new Set(['/viewer/bridge','/viewer/bridge.js','/api/viewer/manifest','/api/viewer/file','/api/viewer/story-sync/v1/index','/api/viewer/story-sync/v1/files']);
+const routes=new Set(['/viewer/bridge','/viewer/bridge.js','/api/viewer/manifest','/api/viewer/file','/api/viewer/story-sync/v1/index','/api/viewer/story-sync/v1/files','/api/viewer/concept-sync/v1/index','/api/viewer/concept-sync/v1/files']);
 const sizeMax=5*1024**4;
 const chunkLimit=1024*1024;
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
@@ -157,22 +157,26 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    return new Response(bridgeScript,{headers:{...privateHeaders,'content-type':'text/javascript; charset=utf-8'}});
   }
   need(replica,503,'VIEWER_EXPORT_UNAVAILABLE');
-  if(route==='/api/viewer/story-sync/v1/files'){
+  const category=route.startsWith('/api/viewer/concept-sync/v1/')?'concept':route.startsWith('/api/viewer/story-sync/v1/')?'stories':null;
+  const indexPolicy=categorySyncPolicy(category);
+  const syncIndex=category==='concept'?replica.conceptSyncIndex:replica.storySyncIndex;
+  const syncFiles=category==='concept'?replica.conceptSyncFiles:replica.storySyncFiles;
+  if(indexPolicy&&route.endsWith('/files')){
     const q=url.searchParams,folder=q.get('folder'),pin=q.get('storyDigest');
-    need(q.size===2&&storySyncFolder(folder)&&validStoryFilePin(pin));
-    need(await granted('cinematics'),403,'PROJECT_OR_RESOURCE_DENIED');
-    if(typeof replica.storySyncFiles!=='function')return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
-    const files=await replica.storySyncFiles(folder,pin);
+    need(q.size===2&&indexPolicy.isFolder(folder)&&validStoryFilePin(pin));
+    need(await granted(indexPolicy.resource),403,'PROJECT_OR_RESOURCE_DENIED');
+    if(typeof syncFiles!=='function')return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
+    const files=await syncFiles(folder,pin);
     if(!files)return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
     const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
     return Response.json({projectId,resources,files},{headers:privateHeaders});
    }
-  if(route==='/api/viewer/story-sync/v1/index'){
+  if(indexPolicy&&route.endsWith('/index')){
     const base=storyIndexQuery(url.searchParams);
     need(base);
-    need(await granted('cinematics'),403,'PROJECT_OR_RESOURCE_DENIED');
-    if(typeof replica.storySyncIndex!=='function')return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
-    const index=await replica.storySyncIndex(base);
+    need(await granted(indexPolicy.resource),403,'PROJECT_OR_RESOURCE_DENIED');
+    if(typeof syncIndex!=='function')return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
+    const index=await syncIndex(base);
     if(!index)return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
     return Response.json(index,{headers:privateHeaders});
    }
