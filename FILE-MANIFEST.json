@@ -1440,8 +1440,8 @@
       "sha256": "1d5a32eaf1f54c0090cf000136caee01153fd435010513fba6feae4c3340a30d"
     },
     "ngs-local/sites/npcgen/build/pds-mcp-file-sync.mjs": {
-      "bytes": 15957,
-      "sha256": "20b891c1a2a4da620259e313c5c30213fa44afad8b9bdab5f4ee8181ad97b6e0"
+      "bytes": 25737,
+      "sha256": "ea5574f19368431472be6a9803b1951117d88efb52622f8105466db280113f5a"
     },
     "ngs-viewer/lib/sync.mjs": {
       "bytes": 22031,

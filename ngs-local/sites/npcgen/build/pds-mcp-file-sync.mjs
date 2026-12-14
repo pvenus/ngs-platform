@@ -49,18 +49,121 @@ export function createCanonicalPdsSyncClient({call}){
   return result;
  }};
 }
+const storyTool='npc_stories_sync_snapshot';
 function senderPds(pdsUrl,signal){
- return createCanonicalPdsSyncClient({call:sharePdsChunkSlots(loopbackJsonMCP(pdsUrl,{
+ const call=loopbackJsonMCP(pdsUrl,{
   clientName:'pds-canonical-reader',signal,decodeToolError(name,result){
-   if(name!=='npc_folders_compare'||result?.content?.length!==1||result.content[0]?.type!=='text')return null;
+   if(!['npc_folders_compare',storyTool].includes(name)||result?.content?.length!==1||result.content[0]?.type!=='text')return null;
    const text=result.content[0]?.text;
    if(typeof text!=='string'||text.length>100)return null;
    try{
     const value=JSON.parse(text);
-    return exact(value,'error,status')&&value.error==='FOLDER_BUSY'&&value.status===503?Error('FOLDER_BUSY'):null;
+    if(!exact(value,'error,status'))return null;
+    if(name===storyTool&&[409,503].includes(value.status)&&
+     /^STORIES_SNAPSHOT_(?:NOT_READY|BUSY|LEASE_EXPIRED)$/.test(value.error))return Error(value.error);
+    return value.error==='FOLDER_BUSY'&&value.status===503?Error('FOLDER_BUSY'):null;
    }catch{return null;}
   },
- }))});
+ });
+ const release=loopbackJsonMCP(pdsUrl,{clientName:'pds-canonical-reader'});
+ let advertised;
+ return {...createCanonicalPdsSyncClient({call:sharePdsChunkSlots(call)}),
+  async storySnapshot(scope,params){
+   if(params.action==='end')return release(storyTool,{scope,...params});
+   if(advertised===undefined)advertised=(await call.listTools())?.tools?.some(t=>t.name===storyTool)===true;
+   return advertised?call(storyTool,{scope,...params},{limit:64*1024*1024}):null;
+  },
+ };
+}
+
+const digestOk=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+const folderOf=path=>path.slice(8).split('/').length>1?path.slice(8).split('/')[0]:'';
+const folderDigest=rows=>createHash('sha256').update(JSON.stringify(rows.map(({path,sha256})=>[path,sha256])
+ .sort((a,b)=>Buffer.compare(Buffer.from(a[0]),Buffer.from(b[0]))))).digest('hex');
+
+// Space's source-side lease brackets inventory, transfers, and final acknowledgement.
+export function withSpaceStorySnapshot(push=pushSpaceProjectFiles,{renewEvery=30_000}={}){
+ const applied=new Map();
+ return async options=>{
+  const {scope,folder,pds}=options;
+  if(folder!=='stories'||!pds.storySnapshot)return push(options);
+  const previous=applied.get(scope);
+  const snapshot=await pds.storySnapshot(scope,{action:'begin',...(previous?{sha256:previous}:{})});
+  if(snapshot===null)return push(options); // positively identified older PDS
+  if(exact(snapshot,'sha256')&&previous&&snapshot.sha256===previous)return {ok:true,written:0,failed:0};
+  if(!digestOk(snapshot?.lease))throw invalid();
+  const {lease}=snapshot;
+  const controller=new AbortController();
+  const signal=options.signal?AbortSignal.any([controller.signal,options.signal]):controller.signal;
+  let timer,inFlight;
+  const renew=()=>inFlight??=(async()=>{
+   try{
+    const result=await pds.storySnapshot(scope,{action:'renew',lease});
+    if(!exact(result,'ok')||result.ok!==true)throw invalid();
+   }catch(error){controller.abort(error);throw error;}
+  })().finally(()=>{inFlight=undefined;});
+  try{
+   if(!exact(snapshot,'folders,lease,sha256')||!digestOk(snapshot.sha256)||!Array.isArray(snapshot.folders)||snapshot.folders.length>maxEntries)throw invalid();
+   const expected=new Map();
+   for(const row of snapshot.folders){
+    if(!exact(row,'name,sha256')||typeof row.name!=='string'||row.name!==''&&(!validFolderPath(row.name)||row.name.includes('/'))||!digestOk(row.sha256)||expected.has(row.name))throw invalid();
+    expected.set(row.name,row.sha256);
+   }
+   timer=setInterval(()=>void renew().catch(()=>{}),renewEvery).unref();
+   let compared=false;
+   const pinned={...pds,async compare(s,stored,opt){
+    signal.throwIfAborted();
+    if(s!==scope||opt?.folder!==folder||opt.includeDeleted!==true)throw invalid();
+    if(compared){
+     // A retained snapshot alone cannot prove that a deleted file has not
+     // since been restored. Keep the existing live deletion confirmation.
+     return pds.compare(s,stored,opt);
+    }
+    compared=true;
+    const buckets=new Map();
+    for(const row of stored){
+     const name=folderOf(row.path);
+     if(!buckets.has(name))buckets.set(name,[]);
+     buckets.get(name).push(row);
+    }
+    const files=[],deleted=[];
+    for(const [name,sha256] of expected){
+     signal.throwIfAborted();
+     const known=buckets.get(name)??[];
+     buckets.delete(name);
+     if(folderDigest(known)===sha256)continue;
+     const list=await pds.storySnapshot(scope,{action:'files',folder:name,lease});
+     if(!exact(list,'files,folder,sha256')||list.folder!==name||list.sha256!==sha256||!Array.isArray(list.files)||list.files.length>maxEntries||
+        list.files.some(row=>!exact(row,'path,sha256,size')||!validFolderPath(row.path)||!row.path.startsWith('stories/')||folderOf(row.path)!==name||
+         !digestOk(row.sha256)||!Number.isSafeInteger(row.size)||row.size<0)||folderDigest(list.files)!==sha256)throw invalid();
+     const old=new Map(known.map(row=>[row.path,row.sha256]));
+     for(const row of list.files){
+      if(old.get(row.path)!==row.sha256)files.push(row);
+      old.delete(row.path);
+     }
+     for(const [path,sha256] of old)deleted.push({path,sha256});
+    }
+    for(const rows of buckets.values())deleted.push(...rows);
+    return {scope,groups:files.length?[{folder,files}]:[],deleted};
+   }};
+   const ngs=(name,...args)=>{
+    if(name==='ngs_file_sync_abort')return options.ngs(name,...args);
+    signal.throwIfAborted();
+    if(name==='ngs_file_sync_finish'||name==='ngs_file_sync_remove')
+     return renew().then(()=>{signal.throwIfAborted();return options.ngs(name,...args);});
+    return options.ngs(name,...args);
+   };
+   const result=await push({...options,pds:pinned,ngs,signal});
+   if(result.ok===true&&!result.failed)applied.set(scope,snapshot.sha256);
+   else applied.delete(scope);
+   return result;
+  }catch(error){applied.delete(scope);throw error;}
+  finally{
+   clearInterval(timer);
+   await inFlight?.catch(()=>{});
+   await pds.storySnapshot(scope,{action:'end',lease});
+  }
+ };
 }
 
 function folderNames(value,scope){
@@ -332,7 +435,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
    const config={...spaceMachineConfiguration(),signal};
    const ngs=createSpaceFileSyncDestination(config),upload=createSpaceFileSyncUpload(config);
-   space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:pushSpaceProjectFiles,
+   space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:withSpaceStorySnapshot(),
     folderMode:process.env.NGS_SPACE_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,pinBackgroundCatalog:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
   }catch{reportFileLoop('space').onError(null,Error('NGS_SPACE_MACHINE_CONFIGURATION_REQUIRED'));}
  }
