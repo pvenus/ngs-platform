@@ -1,0 +1,1 @@
+{"name": "Vinus.Binari.ViewerAsset.Editor", "rootNamespace": "Vinus.Binari.ViewerAsset.Editor", "references": ["Vinus.Binari.ViewerAsset"], "autoReferenced": true, "includePlatforms": ["Editor"]}

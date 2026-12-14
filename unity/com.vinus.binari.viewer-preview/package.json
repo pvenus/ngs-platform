@@ -1,0 +1,14 @@
+{
+  "name": "com.vinus.binari.viewer-preview",
+  "version": "0.1.0",
+  "displayName": "Binari Viewer 3D Preview",
+  "description": "Unity sample scene that reads published maps from a synced local NGS Viewer.",
+  "unity": "6000.0",
+  "samples": [
+    {
+      "displayName": "3D Map Preview",
+      "description": "Published map traversal and 3D colliders using local Viewer data.",
+      "path": "Samples~/3D Map Preview"
+    }
+  ]
+}
