@@ -90,3 +90,39 @@ existing integrity checks.
 
 Space has no whole-category Stories fallback. Local can temporarily keep its
 existing category path until its source and object receiver are updated.
+
+### Common category contract before the all-category cutover
+
+A category's caller supplies the registered category ID only. The registered
+adapter can specify its canonical root, what constitutes one independently
+publishable folder, the files required for a complete folder, and the scoped
+read/write grant. Category code does not choose comparisons, digests, retry,
+deletion policy, scheduling, progress or cache invalidation. The inbound sender
+already uses the same `withCategoryFolderSync` engine for Stories and the
+`fixture-assets` conformance case. Viewer/receiver and PDS registries are still
+Stories-specific in this candidate; do not assume other live catalogs are enabled.
+
+The common protocol must maintain these invariants for every registration:
+
+1. Compare the category digest first. A match reads no per-folder inventory and
+   opens no receive session. On a difference, compare folder digests and request
+   file lists and bytes only for mismatched folders.
+2. Keep a reusable versioned interface for category index, folder inventory,
+   begin, verified commit and abort; use identical wire normalization for every
+   category. Sort stable keys by UTF-8 byte order, hash exact JSON tuples without
+   extra whitespace, pin manifests to the source snapshot, and test with
+   Unicode paths and removals. Path/identity rules and empty-folder behavior are
+   explicit; no viewer transport silently falls back to a bulk read.
+3. Treat a folder as the completion unit. Only a verified folder commit can
+   advance its applied head; completing B must not advance or invalidate A if A
+   failed. The engine handles live deletion confirmation. Missing, incomplete,
+   unauthorized and definitely deleted are different states.
+4. Keep ready state separate from saved content. Build indexes off to the side,
+   publish the immutable memory view only when complete, and discard it if an
+   overlapping source pass invalidates the scan. On restart, only sync waits;
+   the last verified permitted data remains available to the app.
+5. Before an all-category cutover, run the same contract suite against both
+   transports for each registered policy, record dry-run coverage for every
+   existing folder and required file set, and verify cross-category concurrency
+   limits and independent failures. A synthetic second category proves the
+   engine can be reused, not that every live category is ready.

@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {test} from 'node:test';
 import {createFolderMcpClient} from '../build/folder-mcp-client.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
-import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient,withStoryFolderSync} from '../build/pds-mcp-file-sync.mjs';
+import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient,withStoryFolderSync,withCategoryFolderSync} from '../build/pds-mcp-file-sync.mjs';
 
 const id='ngs.sync.6f56d34f-62ca-42a7-a173-14700d922865',scope='binari',MiB=1024*1024;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -522,10 +522,15 @@ test('source compare ignores hosted nested history in direct-only published item
 
 
 
-test('sync opens only changed child sessions and verifies the receiver category digest',async()=>{
- const a=row('stories/A/story.md',Buffer.from('same'));
- const d=row('stories/D/story.md',Buffer.from('removed'));
- const e=row('stories/E/story.md',Buffer.from('new'));
+for(const category of ['stories','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
+ const tools={index:'fixture_index_v1',begin:'fixture_begin_v1',commit:'fixture_commit_v1'};
+ const names=category==='stories'?{index:'ngs_story_sync_v1_index',begin:'ngs_story_sync_v1_begin',commit:'ngs_story_sync_v1_commit'}:tools;
+ const engine=category==='stories'?withStoryFolderSync:push=>withCategoryFolderSync(push,{categories:new Map([[category,{
+  ...tools,openSource:(pds,scope)=>args=>pds.storySnapshot(scope,args),
+ }]])});
+ const a=row(category+'/A/story.md',Buffer.from('same'));
+ const d=row(category+'/D/story.md',Buffer.from('removed'));
+ const e=row(category+'/E/story.md',Buffer.from('new'));
  const folderHash=r=>sha(JSON.stringify([[r.path,r.sha256]])),old=sha('old'),source=sha('source'),lease=sha('lease'),events=[];
  let applied=false;
  const pds={
@@ -543,33 +548,33 @@ test('sync opens only changed child sessions and verifies the receiver category 
   },
  };
  const jobs=[];
- const wrapped=withStoryFolderSync(async options=>{
+ const wrapped=engine(async options=>{
   jobs.push(options.folder);
   await options.ngs('ngs_file_sync_begin',{scope,folder:options.folder});
-  const sent=options.folder==='stories/E';
+  const sent=options.folder===category+'/E';
   const known=sent?[]:[{path:d.path,sha256:d.sha256}];
   const initial=await options.pds.compare(scope,known,{folder:options.folder,includeDeleted:true});
-  assert.deepEqual(initial,{scope,groups:sent?[{folder:'stories/E',files:[e]}]:[],deleted:known});
+  assert.deepEqual(initial,{scope,groups:sent?[{folder:category+'/E',files:[e]}]:[],deleted:known});
   if(!sent)await options.pds.compare(scope,initial.deleted,{folder:options.folder,includeDeleted:true});
   await options.ngs('ngs_file_sync_finish',{syncId:id});
   return {ok:true,written:sent?1:0,failed:0};
  });
- const options={scope,pds,folder:'stories',ngs:async (name,args)=>{
-  if(name==='ngs_story_sync_v1_begin'){assert(args.folder.startsWith('stories/'));return;}
-  if(name==='ngs_story_sync_v1_commit'){
-   assert.equal(args.sha256,args.folder==='stories/E'?folderHash(e):null);
+ const options={scope,pds,folder:category,ngs:async (name,args)=>{
+  if(name===names.begin){assert(args.folder.startsWith(category+'/'));return;}
+  if(name===names.commit){
+   assert.equal(args.sha256,args.folder===category+'/E'?folderHash(e):null);
    events.push(name);return;
   }
-  assert.equal(name,'ngs_story_sync_v1_index');
+  assert.equal(name,names.index);
   events.push(args.folders?'receiver-folders':'receiver-hash');
   if(args.folders)return {scope,sha256:old,folders:[{name:'A',sha256:folderHash(a)},{name:'D',sha256:folderHash(d)}]};
-  if(events.filter(x=>x==='ngs_story_sync_v1_commit').length===2)applied=true;
+  if(events.filter(x=>x===names.commit).length===2)applied=true;
   return {scope,sha256:applied?source:old};
  }};
  assert.equal((await wrapped(options)).written,1);
- assert.deepEqual(jobs,['stories/D','stories/E']);
+ assert.deepEqual(jobs,[category+'/D',category+'/E']);
  assert(!events.includes('files:A'));
- assert(events.includes('live-delete:stories/D'));
+ assert(events.includes('live-delete:'+category+'/D'));
  assert.equal(events.at(-1),'end');
  events.splice(0);
  assert.equal((await wrapped(options)).written,0);
@@ -583,7 +588,7 @@ test('cold source never opens a receiver pass; older source or receiver keeps le
  const options={scope,folder:'stories',ngs:async()=>({scope,sha256:sha('old')})};
  await assert.rejects(wrapped({...options,pds:{storySnapshot:async()=>{throw Error('not ready');}}}),/not ready/);
  assert.equal(pushes,0);
- await assert.rejects(strict({...options,pds:{storySnapshot:async()=>null}}),/PDS_STORIES_SNAPSHOT_REQUIRED/);
+ await assert.rejects(strict({...options,pds:{storySnapshot:async()=>null}}),/PDS_CATEGORY_SNAPSHOT_REQUIRED/);
  assert.equal(await wrapped({...options,pds:{storySnapshot:async()=>null}}),1);
  assert.equal(await wrapped({...options,ngs:async()=>{throw Error('NGS_FILE_SYNC_SCOPE_DENIED');},
   pds:{storySnapshot:async()=>assert.fail('old receiver should not acquire lease')}}),2);

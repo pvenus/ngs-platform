@@ -80,9 +80,14 @@ const digestOk=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const folderDigest=rows=>createHash('sha256').update(JSON.stringify(rows.map(({path,sha256})=>[path,sha256])
  .sort((a,b)=>Buffer.compare(Buffer.from(a[0]),Buffer.from(b[0]))))).digest('hex');
 
-// Both object receivers use the same per-story session protocol. Older
-// PDS/receiver pairs keep using the existing category pass during rollout.
-export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,allowLegacy=false}={}){
+// Category adapters select scope/transport only. Diffing, leases, transfer
+// integrity and independent sibling progress are owned by one engine.
+export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parallelFolders=3,allowLegacy=false}){
+ if(!(categories instanceof Map)||!Number.isInteger(parallelFolders)||parallelFolders<1||parallelFolders>4||
+    !Number.isSafeInteger(renewEvery)||renewEvery<1)throw invalid();
+ const profiles=new Map(categories);
+ for(const [root,profile] of profiles)if(!validFolderPath(root)||typeof profile?.openSource!=='function'||
+  ![profile.index,profile.begin,profile.commit].every(name=>typeof name==='string'&&name.length>0))throw invalid();
  const folderMap=rows=>{
   if(!Array.isArray(rows)||rows.length>maxEntries)throw invalid();
   const found=new Map();
@@ -95,16 +100,18 @@ export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,al
  };
  return async options=>{
   const {scope,folder,pds}=options;
-  if(folder!=='stories')return push(options);
-  if(!pds.storySnapshot){
+  const profile=profiles.get(folder);
+  if(!profile)return push(options);
+  const source=profile.openSource(pds,scope);
+  if(!source){
    if(allowLegacy)return push(options);
-   throw Error('PDS_STORIES_SNAPSHOT_REQUIRED');
+   throw Error('PDS_CATEGORY_SNAPSHOT_REQUIRED');
   }
   if(allowLegacy&&typeof options.ngs.listTools==='function'){
    const tools=await options.ngs.listTools();
-   if(!tools?.tools?.some(tool=>tool.name==='ngs_story_sync_v1_index'))return push(options);
+   if(!tools?.tools?.some(tool=>tool.name===profile.index))return push(options);
   }
-  const receiver=includeStoriesFolders=>options.ngs('ngs_story_sync_v1_index',{scope,
+  const receiver=includeStoriesFolders=>options.ngs(profile.index,{scope,
    ...(includeStoriesFolders?{folders:true}:{})},{limit:16*1024*1024});
   let target;
   try{target=await receiver(false);}
@@ -113,10 +120,10 @@ export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,al
    throw error;
   }
   if(!exact(target,'scope,sha256')||target.scope!==scope||!digestOk(target.sha256))throw invalid();
-  const snapshot=await pds.storySnapshot(scope,{action:'begin',sha256:target.sha256});
+  const snapshot=await source({action:'begin',sha256:target.sha256});
   if(snapshot===null){
    if(allowLegacy)return push(options);
-   throw Error('PDS_STORIES_SNAPSHOT_REQUIRED');
+   throw Error('PDS_CATEGORY_SNAPSHOT_REQUIRED');
   }
   if(exact(snapshot,'sha256')&&snapshot.sha256===target.sha256)return {ok:true,written:0,failed:0};
   if(!digestOk(snapshot?.lease))throw invalid();
@@ -126,30 +133,30 @@ export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,al
   let timer,inFlight;
   const renew=()=>inFlight??=(async()=>{
    try{
-    const result=await pds.storySnapshot(scope,{action:'renew',lease});
+    const result=await source({action:'renew',lease});
     if(!exact(result,'ok')||result.ok!==true)throw invalid();
    }catch(error){controller.abort(error);throw error;}
   })().finally(()=>{inFlight=undefined;});
   try{
    if(!exact(snapshot,'folders,lease,sha256')||!digestOk(snapshot.sha256))throw invalid();
-   const source=folderMap(snapshot.folders);
+   const sourceFolders=folderMap(snapshot.folders);
    timer=setInterval(()=>void renew().catch(()=>{}),renewEvery).unref();
    const baseline=await receiver(true);
    if(!exact(baseline,'folders,scope,sha256')||baseline.scope!==scope||baseline.sha256!==target.sha256)throw Error('NGS_FILE_SYNC_REPLICA_CHANGED');
    const destination=folderMap(baseline.folders);
    // Direct files are historical anomalies and cannot use a child session.
-   if(source.has('')||destination.has('')){
+   if(sourceFolders.has('')||destination.has('')){
     if(allowLegacy)return await push(options);
-    throw Error('PDS_STORIES_DIRECT_FILES_UNSUPPORTED');
+    throw Error('PDS_CATEGORY_DIRECT_FILES_UNSUPPORTED');
    }
-   const pending=[...new Set([...source.keys(),...destination.keys()])].filter(name=>source.get(name)!==destination.get(name));
+   const pending=[...new Set([...sourceFolders.keys(),...destination.keys()])].filter(name=>sourceFolders.get(name)!==destination.get(name));
    let written=0,failed=0,index=0,firstError;
    await Promise.all(Array.from({length:Math.min(parallelFolders,pending.length)},async()=>{
     for(let n;(n=index++)<pending.length;){
      if(signal.aborted)return;
-     const name=pending[n],leaf='stories/'+name,expected=source.get(name);
+     const name=pending[n],leaf=folder+'/'+name,expected=sourceFolders.get(name);
      try{
-      const list=expected===undefined?{folder:name,sha256:null,files:[]}:await pds.storySnapshot(scope,{action:'files',folder:name,lease});
+      const list=expected===undefined?{folder:name,sha256:null,files:[]}:await source({action:'files',folder:name,lease});
       if(!exact(list,'files,folder,sha256')||list.folder!==name||list.sha256!==(expected??null)||!Array.isArray(list.files)||list.files.length>maxEntries||
          list.files.some(row=>!exact(row,'path,sha256,size')||!validFolderPath(row.path)||!row.path.startsWith(leaf+'/')||
           !digestOk(row.sha256)||!Number.isSafeInteger(row.size)||row.size<0)||expected!==undefined&&folderDigest(list.files)!==expected)
@@ -171,10 +178,10 @@ export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,al
       const ngs=(tool,...args)=>{
        if(tool==='ngs_file_sync_abort')return options.ngs(tool,...args);
        signal.throwIfAborted();
-       if(tool==='ngs_file_sync_begin')return options.ngs('ngs_story_sync_v1_begin',...args);
+       if(tool==='ngs_file_sync_begin')return options.ngs(profile.begin,...args);
        if(tool==='ngs_file_sync_finish')return renew().then(()=>{
         signal.throwIfAborted();
-        return options.ngs('ngs_story_sync_v1_commit',{...args[0],scope,folder:leaf,sha256:expected??null});
+        return options.ngs(profile.commit,{...args[0],scope,folder:leaf,sha256:expected??null});
        });
        if(tool==='ngs_file_sync_remove')
         return renew().then(()=>{signal.throwIfAborted();return options.ngs(tool,...args);});
@@ -197,9 +204,19 @@ export function withStoryFolderSync(push,{renewEvery=30_000,parallelFolders=3,al
   }finally{
    clearInterval(timer);
    await inFlight?.catch(()=>{});
-   await pds.storySnapshot(scope,{action:'end',lease});
+   await source({action:'end',lease});
   }
  };
+}
+
+const storyProfile=Object.freeze({
+ openSource:(pds,scope)=>pds.storySnapshot?args=>pds.storySnapshot(scope,args):null,
+ index:'ngs_story_sync_v1_index',
+ begin:'ngs_story_sync_v1_begin',
+ commit:'ngs_story_sync_v1_commit',
+});
+export function withStoryFolderSync(push,options={}){
+ return withCategoryFolderSync(push,{...options,categories:new Map([['stories',storyProfile]])});
 }
 
 function folderNames(value,scope){
