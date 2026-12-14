@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as policy from '../build/story-sync-index.mjs';
-import {documentReplicaPolicy as embedded} from '../build/replica-whole-file-wire.mjs';
+import {documentReplicaPolicy as embedded,nestedCatalogScope} from '../build/replica-whole-file-wire.mjs';
 
 const item='request.official.'+'a'.repeat(64),child='request.official.'+'b'.repeat(64);
 const paths={
@@ -37,4 +37,9 @@ test('pinned Workerd wire and Space overlay policy match the browser source verb
  assert.ok(wire.includes(source.replaceAll('export ','')));
  const hosted=await read('../../../../space-hosting/overlay/build/story-sync-index.mjs').catch(error=>{if(error.code!=='ENOENT')throw error;return null;});
  if(hosted!==null)assert.equal(hosted,source);
+});
+
+test('known historical Space story folder is a valid Viewer inventory scope',()=>{
+ assert.equal(nestedCatalogScope('cinematics/stories'),true);
+ assert.equal(nestedCatalogScope('cinematics/stories-private'),false);
 });
