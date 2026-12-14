@@ -377,7 +377,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
  const graph={title:'Map',startRegionId:'a',regions:[room('a','a'),room('b','b')],connections:[
   {id:'portal',from:'a',to:'b',hit:null,spawn:null,label:'Portal'}]};
  const map={requestType:'map.generate',idempotencyKey:'map-generate',payload:{
-  schemaVersion:'ngs.map-generate.v1',projectId:'binari',graph,intent:'Fixture'}};
+  schemaVersion:'ngs.map-generate.v1',projectId:'binari',graph:{title:'Map',mode:'3d',layers:[{bundleId:'background.layers.'+'a'.repeat(64),placementRevision:1,placementOfficialRequestId:fixtureId}]}}};
  const mapUpdate={requestType:'map.update',idempotencyKey:'map-update',payload:{
   schemaVersion:'ngs.map-update.v1',projectId:'binari',mapId:fixtureId,expectedRevision:1,
   graph:{...graph,connections:[{...graph.connections[0],hit:{x:500,y:500,width:10,height:10},spawn:{x:200,y:500}}]}}};
@@ -390,7 +390,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
  const assemblyUpdate={requestType:'assembly.update',idempotencyKey:'assembly-update',payload:{
   schemaVersion:'ngs.assembly-update.v1',projectId:'binari',assemblyId:fixtureId,expectedRevision:1,puzzles:[]}};
  const deletes=['maps','assemblies'].map(kind=>({requestType:'file.delete',idempotencyKey:'delete-'+kind,payload:{
-  schemaVersion:'ngs.file-delete.v1',projectId:'binari',target:{root:'canonical-files/binari/cinematics/'+kind,path:fixtureId,kind:'directory'},
+  schemaVersion:'ngs.file-delete.v1',projectId:'binari',target:{root:'canonical-files/binari/'+kind,path:fixtureId,kind:'directory'},
   expected:{revision:1,officialRequestId:fixtureId}}}));
  const deletesWithPin=[
   ['npcs','character.fixture','directory',{creationTaskId:'workflow.task.'+'d'.repeat(64)}],
@@ -404,7 +404,6 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['ui-assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['background-layer','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
-  ['cinematics/backgrounds','b'.repeat(64),'directory',{sourceRequestId:fixtureId}],
  ];
  for(const [index,[root,path,kind,expected]] of deletesWithPin.entries())deletes.push({
   requestType:'file.delete',idempotencyKey:'roster-delete-'+index,
@@ -420,7 +419,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   assert.equal(s.assemblyEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.mapDeleteEnabled,who!=='queue-only'?true:undefined);
   assert.equal(s.assemblyDeleteEnabled,who!=='queue-only'?true:undefined);
-  for(const cap of ['npcFolderDeleteEnabled','npcAnimationItemDeleteEnabled','npcPortraitGroupDeleteEnabled','effectFolderDeleteEnabled','propAssemblyDeleteEnabled','propFolderDeleteEnabled','backgroundLayerDeleteEnabled','backgroundDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
+  for(const cap of ['npcFolderDeleteEnabled','npcAnimationItemDeleteEnabled','npcPortraitGroupDeleteEnabled','effectFolderDeleteEnabled','propAssemblyDeleteEnabled','propFolderDeleteEnabled','backgroundLayerDeleteEnabled','uiFolderDeleteEnabled','titleFolderDeleteEnabled'])
    assert.equal(s[cap],who!=='queue-only'?true:undefined);
   assert.equal(s.motionFolderDeleteEnabled,who==='queue-only'?undefined:true);
   for(const cmd of [map,mapUpdate,fileUpdate,assembly,assemblyUpdate]){
@@ -545,7 +544,7 @@ test('Space browser and Viewer MCP share background vision and animation admissi
   if(group!=='tts')assert.equal(versioned.result.structuredContent.data[cap],undefined);
   assert.equal(motionSession.result.structuredContent.data[cap],true);
   const command={requestType:'file.delete',idempotencyKey:'viewer-delete-'+group,payload:{schemaVersion:'ngs.file-delete.v1',projectId:'binari',
-   target:{root:'canonical-files/binari/'+(group==='tts'?'tts':'ui/'+group),path:'request.official.'+'c'.repeat(64),kind:'directory'},expected:{sha256:'b'.repeat(64)}}};
+   target:{root:'canonical-files/binari/'+(group==='assets'?'ui-assets':group),path:'request.official.'+'c'.repeat(64),kind:'directory'},expected:{sha256:'b'.repeat(64)}}};
   const read=async cmd=>(await (await macMcp('ngs_viewer_request_submit',{command:cmd})).json()).result.structuredContent.status;
   assert.equal(await read(command),202);
   assert.equal(await read({...command,payload:{...command.payload,expected:{sha256:'BAD'}}}),400);
