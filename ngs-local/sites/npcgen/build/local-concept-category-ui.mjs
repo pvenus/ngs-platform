@@ -222,10 +222,10 @@ export function conceptMarkdown(source){
 }
 
 
-// Filex appends newly added sections to its authoritative list and preserves
-// that order on edits. Reverse the publication order only for this display.
 export function conceptRosterRows(items,query=''){
- return searchCatalogRoster(items,query,['label']).reverse();
+ const result=searchCatalogRoster(items,query,['label']);
+ // Flat item results are already ordered by source save time.
+ return items.every(item=>Number.isSafeInteger(item.updatedAt))?result:result.reverse();
 }
 export function conceptRosterPage(items,query='',requestedPage=null,selected=null){
  return paginateCatalogRoster(conceptRosterRows(items,query),requestedPage,selected);

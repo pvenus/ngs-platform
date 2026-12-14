@@ -1,43 +1,37 @@
-# Master Concept without a shared content index
+# Flat Master Concept
 
-The target contract keeps both existing category IDs and existing Markdown
-paths. A display name is metadata, never a folder name.
+The target keeps existing item IDs and Markdown paths. New metadata has only
+`id`, `title` and `updatedAt` (source save time, epoch milliseconds).
 
 ```text
-concept/
-  <category-id>/
-    content.md
-    metadata.json           # item ID, name, placement/order, archive, body hash, revision
-  groups/<group-id>/
-    metadata.json           # group ID, title and group order; no category membership list
+concept/<item-id>/
+  content.md
+  metadata.json
 ```
 
-The group is an independently editable entity. Store each item's group
-membership and position on that item, not in a shared category list. A group
-without members must still survive. Root title/note/revision receipts used for
-history remain in project metadata or existing private revision history, not
-in a new mandatory public root catalog. Keep legacy history as an archive; a
-new writer must not keep publishing the old shared catalog.
+There is no root `content.json`, group data, manual ordering, `mode`, or duplicated
+source hash. The roster reads item metadata and sorts by source save time
+descending, then by ID. Body absence never hides a metadata-backed row. The
+sync engine continues to transfer any changed file independently.
 
-The read model derives category/group lists in memory from item and group
-metadata. Callers that need a specific Story, TTS, or Prop guide resolve the
-item ID, check active state / expected group and use its independently pinned
-Markdown. Format and body-hash checks are consumer checks, not file-sync pair
-requirements. The file synchronizer compares individual paths and SHA-256;
-it does not inspect these JSON fields.
+The rehearsal tool verifies legacy metadata and Markdown hashes without
+writing to the source. An optional new output directory receives only the
+flat structure. Eight converted Markdown files had legacy category/field
+markers removed without removing content or markers inside fenced code.
+New writes must set source save time explicitly. The old catalog lacks
+per-item savedAt, so the staging copy seeds it using the canonical body mtime;
+the display does not use replica/download mtime.
 
-## Before switching the live tree
+## Cutover checks
 
-- The dry run (`dev/preview-concept-item-metadata.py`) reconstructs placement,
-  order, archived fields, and existing body hashes. It detects missing or
-  changed Markdown, duplicate IDs and ambiguous membership. It never writes
-  to the canonical tree.
-- Adapt Filex mutations and revisions, PDS guide resolution (Story, TTS,
-  image/Prop/UI/background consumers), and NGS/Space/Viewer projections.
-  Replace any PDS domain-checkpoint dependency on the old catalog with a
-  publish/journal fence independent of UI metadata.
-- Verify the new read and mutation paths on a copy without
-  `concept/meta/content.json`. Cover add, rename, move, reorder, archive,
-  restore and empty groups; ensure visual and guide requests still resolve
-  existing IDs and hashes. Do not remove the live catalog before the
-  replacement services have been verified together.
+- Shared NGS/Space/Viewer reading supports the flat source. The prior
+  presentation is used only while the live source still has the old catalog.
+- Story and TTS can resolve their flat guides by stable item ID and compute a
+  digest from the actual guide text. Keep the active guide contract in request
+  consumers, not the file synchronizer.
+- Before replacing the live canonical tree, update Filex create/edit/delete,
+  request UI, and remaining guide consumers (including image/Prop/UI and
+  BGM selection); remove their root catalog/hierarchy dependencies. Replace
+  any PDS publish fence tied to the catalog. Keep existing private audit
+  history readable. Verify each reader and writer against the catalog-free
+  staging layout and retire the old branches during the coordinated switch.

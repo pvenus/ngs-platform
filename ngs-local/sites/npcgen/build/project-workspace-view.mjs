@@ -165,6 +165,22 @@ async function findItems(root,tab,conceptIndex,conceptState,markdownIndex){
  }
  return rows;
 }
+async function readFlatConceptItems(project,ids){
+ const rows=[];
+ for(let i=0;i<ids.length;i+=12){
+  const items=await Promise.all(ids.slice(i,i+12).map(async id=>{
+   const folder='concept/'+id;
+   const meta=await readReplicaObject(project,folder+'/metadata.json',64*1024);
+   if(meta===null)return null; // The body may arrive first; it is not a catalog entry.
+   if(Object.keys(meta).sort().join(',')!=='id,title,updatedAt'||meta.id!==id||
+      typeof meta.title!=='string'||!meta.title.trim()||!meta.title.isWellFormed()||
+      !Number.isSafeInteger(meta.updatedAt)||meta.updatedAt<0)throw unavailable();
+   return {item:{id,label:label(meta.title,id),title:meta.title,updatedAt:meta.updatedAt,scope:'binari/'+folder},folder,flatConcept:true};
+  }));
+  rows.push(...items.filter(Boolean));
+ }
+ return rows.sort((a,b)=>b.item.updatedAt-a.item.updatedAt||(a.item.id<b.item.id?-1:a.item.id>b.item.id?1:0));
+}
 const conceptKeys=['id','title','description','priority','summary','fieldIds'];
 const fieldKeys=['id','label','title','priority','status','summary','value'];
 export const npcKeys=Object.freeze(['id','name','role','kind','chapters','status','summary','publicFace','actualTruth','arc',
@@ -187,7 +203,15 @@ async function motionDirectionRows(root,{meta,item,scopedMotion}){
   return {direction,path:path&&await publishedMedia(root,path)?path:null,sha:d?.sha256};
  }));
 }
-async function visibleFiles(root,tab,{item,path,meta,markdown,folder}){
+async function visibleFiles(root,tab,{item,path,meta,markdown,folder,flatConcept}){
+ if(flatConcept){
+  const documentPath=folder+'/content.md',bytes=await root.readBytes(documentPath,1024*1024);
+  if(bytes===null)return [];
+  if(!(bytes instanceof Uint8Array)||bytes.length>1024*1024)throw unavailable();
+  let source;
+  try{source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw unavailable();}
+  return [{path:documentPath,label:'카테고리 본문',kind:'markdown',body:{markdown:source}}];
+ }
  const sub=folder+(tab==='concept'?'/fields':'/planning');
  const rows=[metaRow(path,item.label,select(meta,tab==='concept'?conceptKeys:npcKeys))];
  if(markdown){
@@ -243,15 +267,17 @@ export async function workspaceRead({openProject,query,authorize}){
  if(projectId!=='binari')throw missing();
  const project=await openProject(projectId);
  if(view==='selection')return {json:await motionSelectionCatalog(project)};
- const conceptIndex=project&&tab==='concept'?await readReplicaObject(project,'concept/meta/content.json'):null;
+ const conceptFolders=project&&tab==='concept'?await workspaceItemIds(project,'concept',true):null;
+ const flatConcept=conceptFolders!==null&&!conceptFolders.includes('meta');
+ const conceptIndex=conceptFolders&&!flatConcept?await readReplicaObject(project,'concept/meta/content.json'):null;
  if(conceptIndex&&(!Array.isArray(conceptIndex.sectionIds)||conceptIndex.sectionIds.some(id=>!itemId(id))||
     new Set(conceptIndex.sectionIds).size!==conceptIndex.sectionIds.length))throw unavailable();
  const conceptState=conceptHierarchy(conceptIndex);
  if(conceptIndex?.document?.hierarchy!==undefined&&!conceptState)throw unavailable();
  const markdownIndex=await conceptMarkdownIndex(project,conceptIndex);
- const items=project?await findItems(project,tab,conceptIndex,conceptState,markdownIndex):[];
+ const items=project?(flatConcept?await readFlatConceptItems(project,conceptFolders):await findItems(project,tab,conceptIndex,conceptState,markdownIndex)):[];
  const common={projectId,tab,scope:projectId+'/'+tab,items:items.map(row=>row.item)};
- if(tab==='concept')common.groups=conceptState?.groups??[];
+ if(tab==='concept'&&!flatConcept)common.groups=conceptState?.groups??[];
  if(id===null)return {json:common};
  const selection=items.find(row=>row.item.id===id);
  if(!selection)throw missing();
