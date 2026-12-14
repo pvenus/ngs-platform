@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {test} from 'node:test';
-import {createFolderMcpClient} from '../build/folder-mcp-client.mjs';
+import {createFolderMcpClient,orderSyncScopes,catalogSyncScopes} from '../build/folder-mcp-client.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
 import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient} from '../build/pds-mcp-file-sync.mjs';
 

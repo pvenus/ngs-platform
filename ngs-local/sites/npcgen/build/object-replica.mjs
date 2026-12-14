@@ -319,6 +319,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   await collect('');
   for(const domain of ['concept','npcs'])if(names.has(domain))await collect(domain+'/');
   if((motion||catalog)&&names.has('motion-presets'))await collect('motion-presets/');
+  if(catalog&&names.has('scenes'))await collect('scenes/',true);
   if(catalog&&names.has('cinematics')){
    await collect('cinematics/',true);
    await collect('cinematics/scenes/',true);

@@ -336,3 +336,26 @@ test('prop documents export only exact overview and metadata to a cinematics gra
  assert.deepEqual((await (await get('cinematics',discovery)).json()).folders,['prop-documents']);
  assert.deepEqual((await (await get('props',discovery)).json()).folders,[]);
 });
+
+test('independent production roots reuse existing grants in discovery, export and browser relay',async()=>{
+ const id='request.official.'+'f'.repeat(64);
+ const scopes=[['scenes/'+'f'.repeat(64),'cinematics','source.png'],['maps/'+id,'cinematics','map-start/2.start.json'],
+  
+  
+  ['ui-assets/'+id,'ui','manifest.json']];
+ const folders=scopes.map(([folder])=>folder);
+ const entries=scopes.map(([folder,,file])=>({path:folder+'/'+file,sha256,size:11}));
+ const replica={call:async()=>({scope:'binari',folders}),listWithSizes:async()=>entries};
+ const opts=resource=>({replica,authorizeResource:async(_,__,r)=>r===(resource==='ui'?'ui-assets':resource)});
+ for(const [i,[folder,grant]] of scopes.entries()){
+  const index=await viewer('/api/viewer/manifest?layout=folder-list&catalogScopes=3&actorScopes=1',opts(grant));
+  assert.equal(index.status,200);
+  assert.deepEqual((await index.json()).folders,scopes.filter(([,r])=>grant===r).map(([f])=>f));
+  const path='/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder});
+  assert.ok(checkedRelay({method:'GET',path},space));
+  assert.equal((await viewer(path,opts(grant==='cinematics'?'ui':'cinematics'))).status,403);
+  const list=await viewer(path,opts(grant));
+  assert.equal(list.status,200);
+  assert.deepEqual((await list.json()).files,[entries[i]]);
+ }
+});

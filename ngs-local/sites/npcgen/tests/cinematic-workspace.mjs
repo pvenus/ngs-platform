@@ -530,7 +530,7 @@ test('canonical catalog resolves pinned sequence and grouped playback without le
  const catalog={schemaVersion:'ngs.cinematic-folder-catalog.v1',sequenceLocations:{
   [sceneId]:{kind:'scene',sourceSha256:source},[backgroundId]:{kind:'background',sourceSha256:bgSource},
   },resultLocations:{[id]:source},archiveSequenceIds:[retiredId]};
- const scene='cinematics/scenes/'+source,normal=scene+'/sequences/'+sceneId,background='cinematics/background-archive/sequences/'+backgroundId;
+ const scene='scenes/'+source,normal=scene+'/sequences/'+sceneId,background='cinematics/background-archive/sequences/'+backgroundId;
  const filesystem=new Map();
  const json=(p,v)=>filesystem.set(p,Buffer.from(JSON.stringify(v)));
  json('cinematics/meta/content.json',catalog);
@@ -545,7 +545,7 @@ test('canonical catalog resolves pinned sequence and grouped playback without le
  filesystem.set(scene+'/results/'+id+'.mp4',mp4);
  const reads=[];
  const project={
-  listChildren(path){assert.equal(path,'cinematics/scenes');return [{name:source,kind:'directory'}];},
+  listChildren(path){assert.ok(['scenes','cinematics/scenes'].includes(path));return path==='scenes'?[{name:source,kind:'directory'}]:[];},
   async readBytes(path){reads.push(path);return filesystem.get(path)??null;},
   async head(path){return filesystem.get(path)?{size:filesystem.get(path).length}:null;},
  };
