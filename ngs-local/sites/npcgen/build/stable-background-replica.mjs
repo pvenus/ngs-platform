@@ -1,3 +1,4 @@
+import {withBackgroundArchiveReadFallback} from './workspace-read-registry.mjs';
 import {backgroundWorkspaceRead} from './background-workspace.mjs';
 import {openObjectWorkspaceProject} from './object-workspace-read-storage.mjs';
 
@@ -10,7 +11,7 @@ const transient=error=>error?.status===503||error?.status===409;
 export function stableBackgroundReplicaRead(replica){
  if(!replica||['checkpoint','atVersion','backgroundCatalogVersions'].some(k=>typeof replica[k]!=='function'))return undefined;
  let lastGood=null;const pending=new Map();
- const open=(version,id)=>openObjectWorkspaceProject(replica.atVersion(version),id);
+ const open=(version,id)=>withBackgroundArchiveReadFallback(openObjectWorkspaceProject(replica.atVersion(version),id));
  function list(version){
   if(!pending.has(version)){
    const task=backgroundWorkspaceRead({query:listQuery,authorize:()=>{},openProject:id=>open(version,id)});
@@ -26,7 +27,7 @@ export function stableBackgroundReplicaRead(replica){
   for(const version of [...candidates].filter(v=>v>=0&&v<latest).sort((a,b)=>b-a)){
    try{
     // A pre-catalog empty scan must not masquerade as a saved list.
-    if(!await replica.atVersion(version).head(boundary))continue;
+    if(!await open(version,projectId).head(boundary))continue;
     const result=await list(version);
     if(lastGood===null||version>lastGood)lastGood=version;
     return {version,result};

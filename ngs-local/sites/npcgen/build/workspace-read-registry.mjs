@@ -46,10 +46,32 @@ export function workspaceReadResource(view){
 export function workspaceReadRoute(pathname){
  return Object.hasOwn(workspaceReadRegistry,pathname)?workspaceReadRegistry[pathname]:null;
 }
+// Keep previously published background playback available while immutable
+// archive files arrive under their new prefix. No write or sync permission.
+export function withBackgroundArchiveReadFallback(project){
+ if(!project)return project;
+ const next='cinematics/background-archive',old='cinematics/backgrounds';
+ const legacy=path=>typeof path==='string'&&(path===next||path.startsWith(next+'/'))?old+path.slice(next.length):null;
+ return {...project,
+  async head(path){
+   const value=await project.head(path),previous=legacy(path);
+   return value??(previous?await project.head(previous):null);
+  },
+  async readBytes(path,max){
+   const value=await project.readBytes(path,max),previous=legacy(path);
+   return value??(previous?await project.readBytes(previous,max):null);
+  },
+  async listChildren(path){
+   const value=await project.listChildren(path),previous=legacy(path);
+   return previous&&!value.length?project.listChildren(previous):value;
+  }
+ };
+}
 export async function dispatchWorkspaceRead({pathname,query,openProject,authorize,backgroundRead=backgroundWorkspaceRead,npcRead=npcWorkspaceRead,mediaCache=false}){
  const route=workspaceReadRoute(pathname);
  if(!route)return null;
  const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundRead:route==='map'?mapWorkspaceRead:route==='map-start'?mapStartRead:route==='background-layers'?backgroundLayerWorkspaceRead:route==='assembly-props'?propAssemblyWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
  if(typeof handler!=='function')throw Object.assign(Error('PROJECT_WORKSPACE_REPLICA_UNAVAILABLE'),{status:503});
- return handler({query,openProject,authorize,...(route==='npc'?{mediaCache}:{})});
+ const open=route==='background'||route==='cinematic'?async id=>withBackgroundArchiveReadFallback(await openProject(id)):openProject;
+ return handler({query,openProject:open,authorize,...(route==='npc'?{mediaCache}:{})});
 }

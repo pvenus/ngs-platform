@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 524,
+  "fileCountIncludingManifest": 525,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 40330,
-      "sha256": "dc0c51ba429485ce001eca178b8807357012a5c3b016a9ed6fcbdc6c94647975"
+      "sha256": "1af6978c4a633d53cb9be1a22c9b3b92e8b819a5b590a274fac1f61f64607f35"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 28049,
@@ -2016,8 +2016,8 @@
       "sha256": "377171ce66fac4443b5842f88b39e2621a5cf15cb867b3e51face8b4cd5902be"
     },
     "ngs-local/sites/npcgen/build/stable-background-replica.mjs": {
-      "bytes": 2946,
-      "sha256": "e9bacd49c9f16d1688f9f31332dfdf074f7aa65b3f48c6c222c594ccbea57228"
+      "bytes": 3059,
+      "sha256": "6798588747902a0467060ff56f6a7029a17f525dda638959f595eb5040e175ff"
     },
     "ngs-local/sites/npcgen/build/story-workspace-ui.mjs": {
       "bytes": 60341,
@@ -2030,6 +2030,10 @@
     "ngs-local/sites/npcgen/build/ui-workspace.mjs": {
       "bytes": 5546,
       "sha256": "c3f71af5aae743f426cbd39658d215788df2f25858e90c3cb2a1ce8961a743be"
+    },
+    "ngs-local/sites/npcgen/build/workspace-read-registry.mjs": {
+      "bytes": 4471,
+      "sha256": "12a62468b5406b66f2c9fd29cbdd14c9c8ece4b070713b976fabee53567cb771"
     },
     "ngs-local/sites/npcgen/tests/actor-workspace.mjs": {
       "bytes": 9313,
