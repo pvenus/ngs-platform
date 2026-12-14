@@ -1,6 +1,6 @@
 {
   "scope": "source-only-unconfigured-frontend-and-prerequisites",
-  "fileCountIncludingManifest": 494,
+  "fileCountIncludingManifest": 495,
   "backendConnected": false,
   "files": {
     ".gitignore": {
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 40359,
-      "sha256": "c1346edea0539a5b214e5fa8692d0b89d35b5c915d940ad68bf03cccc65ef1e6"
+      "sha256": "309007c7688827a38cf703b7375e2e0d27831cedadb30d9dea2c7f0b71eb567c"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 27999,
@@ -1964,16 +1964,20 @@
       "sha256": "9808653b46bb918bd64c4f7bf2504e188c0aa017c887e71e0802c603b4734bd4"
     },
     "ngs-local/sites/npcgen/build/replica-whole-file-wire.mjs": {
-      "bytes": 8561,
-      "sha256": "76bb4e874b72ae9cc46b642ee226f7e6ab205afaa4920456e5ee80d88a4cd057"
+      "bytes": 8550,
+      "sha256": "8f132e9c6d68abb9d2937c81793c438975050d250da2e4bc7d62957a27b803c2"
     },
     "ngs-local/sites/npcgen/tests/document-sync-scope.mjs": {
-      "bytes": 2120,
-      "sha256": "8afdeb7b955925aabc0137d7c8fc2c7299b5a603121da7f3bbb4bdd6242aa4c7"
+      "bytes": 2245,
+      "sha256": "76f1da6273cb3633664e582a6312727ec748156a6153a8c8e2bc30c422259346"
     },
     "ngs-local/sites/npcgen/tests/pds-mcp-file-sync.mjs": {
       "bytes": 37481,
       "sha256": "88c584fe6c5876e6744549d14483e6b45838cb156b3d2918c80c958ba86e8165"
+    },
+    ".github/workflows/prepare-ngs-release.yml": {
+      "bytes": 2115,
+      "sha256": "50bb9d599571ebc63c73e43233acab925788d5ceaee8203bcb0e6a49f2fda757"
     }
   }
 }

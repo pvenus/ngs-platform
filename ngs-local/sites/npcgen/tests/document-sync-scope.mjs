@@ -32,6 +32,7 @@ test('pinned Workerd wire and Space overlay policy match the browser source verb
  const source=await read('../build/story-sync-index.mjs');
  const wire=await read('../build/replica-whole-file-wire.mjs');
  assert.ok(wire.includes(source.replaceAll('export ','')));
+ assert.doesNotMatch(wire,/^import\s.*story-sync-index/mu,'the pinned Local Workerd graph has no standalone policy module');
  const hosted=await read('../../../../space-hosting/overlay/build/story-sync-index.mjs').catch(error=>{if(error.code!=='ENOENT')throw error;return null;});
  if(hosted!==null)assert.equal(hosted,source);
 });

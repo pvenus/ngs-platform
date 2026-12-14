@@ -27,6 +27,12 @@ jobs:
       # checks; the packaging command still enforces source and manifest integrity.
       - name: Check shared browser graph
         run: node --experimental-vm-modules ngs-local/sites/npcgen/build/generate-browser-assets.mjs --check
+      - name: Install locked replica test runtime
+        run: npm ci --prefix ngs-local/local-miniflare --ignore-scripts --no-audit --no-fund
+      - name: Boot the actual Local Workerd graph without production storage
+        env:
+          NGS_MINIFLARE_TEST_PACKAGE_JSON: ${{ github.workspace }}/ngs-local/local-miniflare/package.json
+        run: node --test ngs-local/sites/npcgen/tests/local-miniflare-runtime.mjs ngs-local/sites/npcgen/tests/document-sync-scope.mjs
       - name: Prepare the source-only candidate
         run: python3 tools/release/prepare-ngs-release.py "$RUNNER_TEMP/ngs-candidate"
       - name: Publish immutable candidate for OPS review
