@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {createObjectReplica} from '../../ngs-local/sites/npcgen/build/object-replica.mjs';
 import {storyManifestDigest} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
-import {refreshStoryFolders,expectedStoryRows} from '../lib/story-sync.mjs';
+import {refreshStoryFolders,expectedStoryRows,prepareStoryMemory} from '../lib/story-sync.mjs';
 import {spaceViewerResponse} from '../../space-hosting/overlay/build/space-viewer-export.mjs';
 
 const scope=c=>'stories/request.official.'+c.repeat(64);
@@ -102,4 +102,26 @@ test('story index export keeps the existing cinematics grant and old manifest co
  assert.equal((await call(filesRoute,false)).status,403);
  assert.deepEqual((await (await call(filesRoute,true)).json()).files,named(A,'a'));
  assert.deepEqual(Object.keys(await (await call('/manifest?layout=folder&folder=stories',true)).json()).sort(),['files','projectId','resources']);
+});
+
+test('cold memory build gates only synchronization and preserves the verified display snapshot',async()=>{
+ const baseline={resources:['project','cinematics'],version:10,files:named(A,'saved')};
+ let ready;
+ const gate=new Promise(resolve=>{ready=resolve;});
+ const warming=prepareStoryMemory(baseline,{pause:()=>gate});
+ let requested=0;
+ const job=refreshStoryFolders({baseline,remote:async()=>{
+  requested++;
+  return response({cursor:'1',sha256:sha('root'),reset:true,folders:[{path:A,sha256:digest(baseline.files)}]});
+ },pull:()=>assert.fail('matching verified folder must not transfer'),checkpoint:()=>assert.fail()});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(requested,0);
+ assert.deepEqual(baseline.files,named(A,'saved'));
+ ready();
+ await warming;
+ const result=await job;
+ assert.equal(requested,1);
+ assert.deepEqual(result.files,baseline.files);
+ assert.equal(result.storySync.folders[A].version,10);
+ assert.deepEqual((await prepareStoryMemory(result)).rows.get(A),baseline.files);
 });

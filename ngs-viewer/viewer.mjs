@@ -1,3 +1,4 @@
+import {prepareStoryMemory} from './lib/story-sync.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
 import {servePuzzleCore,puzzleCoreCsp} from '../ngs-local/sites/npcgen/build/puzzle-core-release.mjs';
 import {openViewerReplica} from './lib/replica.mjs';
@@ -75,6 +76,9 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  const replica=storage?.replica;
  const snapshots=storage?.snapshots;
  let snapshot=await snapshots?.read(origin)??null, backgroundLayers=null, documents=null;
+ // A cold Viewer renders the verified saved projection immediately; only
+ // sync waits for the yielded in-memory Story index to become complete.
+ if(snapshot?.resources.includes('cinematics'))void prepareStoryMemory(snapshot).catch(()=>{});
  const backgroundSha=value=>value?.files.find(row=>row.path===backgroundManifest)?.sha256;
  const documentSha=files=>{
   const rows=files.filter(row=>viewerDocumentFolders.includes(row.path.split('/')[0])).map(row=>row.path+':'+row.sha256).sort();

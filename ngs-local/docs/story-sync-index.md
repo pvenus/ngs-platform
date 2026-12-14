@@ -41,3 +41,10 @@ Moving that leg to the same contract requires an authoritative index on
 Filex commits and a policy for external edits, plus a one-time verified
 bootstrap. No project content, IDs, or authored metadata are migrated by
 the Viewer change.
+
+On restart Viewer renders the previously verified disk projection without
+waiting for its in-memory Story lookup. Only Story sync waits for that lookup,
+which is built in short yielded batches. Each successful folder publishes a
+new prepared view and persists the verified snapshot; failed siblings keep
+their previous pins. The next pass reuses the prepared view rather than
+recalculating earlier folder hashes.
