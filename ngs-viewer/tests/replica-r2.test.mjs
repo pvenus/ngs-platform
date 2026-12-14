@@ -591,12 +591,20 @@ test('Story folder delta does no root comparison and persists independent pins',
  assert.ok(requests.some(path=>new URL(path,origin).pathname.endsWith('/story-sync/v1/files')));
  assert.ok(snapshot.storySync.folders[B].version>snapshot.storySync.folders[A].version);
  assert.equal(snapshot.storySync.token.cursor,'2');
+ // A metadata removal does not require touching its neighbouring Markdown.
+ inventory.delete(B+'/overview/metadata.json');current='3';changed=[B];requests=[];
+ const single=await pullStoriesOnly({replica,remote,getSnapshot,onStoryFolder:apply});
+ assert.equal(single.failed,0);
+ assert.equal(single.removed,1);
+ assert.equal(requests.some(path=>path.startsWith('/api/viewer/file?')),false);
+ assert.deepEqual(snapshot.files.filter(r=>r.path.startsWith(B+'/')).map(r=>r.path),[B+'/overview/story.md']);
+ assert.equal(snapshot.storySync.token.cursor,'3');
  requests=[];
  const withoutIndex=await pullSpaceToObject({folderMode:true,replica,getSnapshot,
   remote:async path=>new URL(path,origin).pathname.endsWith('/story-sync/v1/index')?{status:404}:remote(path)});
  assert.equal(withoutIndex.failed,1);
- assert.equal(withoutIndex.snapshot.storySync.token.cursor,'2');
- assert.equal(withoutIndex.snapshot.files.filter(r=>r.path.startsWith('stories/')).length,4);
+ assert.equal(withoutIndex.snapshot.storySync.token.cursor,'3');
+ assert.equal(withoutIndex.snapshot.files.filter(r=>r.path.startsWith('stories/')).length,3);
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='projectMeta'));
  assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
 });
