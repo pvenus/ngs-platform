@@ -269,7 +269,7 @@ test('catalog v3 grants map and assembly item folders independently',async()=>{
  const folders=['cinematics','cinematics/meta',maps,maps+'/meta',map,assemblies,assemblies+'/meta',assembly];
  const entries=[map+'/4.json',assembly+'/5.json'].map(path=>({path,sha256,size:11}));
  const replica={call:async(_name,a)=>{assert.equal(a.catalogScopes,3);return {scope:'binari',folders};},listWithSizes:async()=>entries};
- const req=(suffix,resource)=>viewer(base+suffix,{replica,authorizeResource:(_,__,r)=>r===resource});
+ const req=(suffix,resource)=>viewer(base+suffix,{replica,authorizeResource:(_,__,r)=>r===(resource==='ui'?'ui-assets':resource)});
  const list=await (await req('folder-list&catalogScopes=3','assembly')).json();
  assert.deepEqual(list.folders,['cinematics',assemblies+'/meta',assembly]);
  const cinema=await (await req('folder-list&catalogScopes=3','cinematics')).json();
@@ -339,10 +339,10 @@ test('prop documents export only exact overview and metadata to a cinematics gra
 
 test('independent production roots reuse existing grants in discovery, export and browser relay',async()=>{
  const id='request.official.'+'f'.repeat(64);
- const scopes=[['scenes/'+'f'.repeat(64),'cinematics','source.png'],['maps/'+id,'cinematics','map-start/2.start.json'],
-  
-  
-  ['ui-assets/'+id,'ui','manifest.json']];
+ const scopes=[['scenes/'+'f'.repeat(64),'cinematics','source.png'],['ui-assets/'+id,'ui','manifest.json'],['maps/'+id,'cinematics','map-start/2.start.json'],
+  ['maps/start-map-workspace','cinematics','map-start/placement.json'],
+  ['actors/'+id,'cinematics','metadata.json'],['assemblies/'+id,'assembly','3.json'],
+  ['titles/'+id,'ui','metadata.json']];
  const folders=scopes.map(([folder])=>folder);
  const entries=scopes.map(([folder,,file])=>({path:folder+'/'+file,sha256,size:11}));
  const replica={call:async()=>({scope:'binari',folders}),listWithSizes:async()=>entries};
