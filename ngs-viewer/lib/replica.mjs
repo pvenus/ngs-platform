@@ -1,4 +1,3 @@
-import {combinedSnapshotFileLimit} from './mirror.mjs';
 import {categorySyncPolicy,documentSyncCategories} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {readStorySync} from './story-sync.mjs';
 /** Viewer owns an independent instance of the same R2/D1 replica as Local NGS. */
@@ -39,7 +38,7 @@ function lock(path){
 // inventory. An interrupted sync can have partially published objects.
 // Legacy recovery uses a freshly authenticated grant for fixed Binari Space
 // and only the published version ledger before the new pull transfers files.
-const snapshotSchema='ngs-viewer.verified-snapshot.v1', snapshotLimit=35*1024*1024;
+const snapshotSchema='ngs-viewer.verified-snapshot.v1';
 function savedSnapshots(storage,replica){
  const path=join(storage,'verified-snapshot.json');
  const normalize=raw=>{
@@ -68,7 +67,7 @@ function savedSnapshots(storage,replica){
    const version=await replica.checkpoint();
    if(!Number.isSafeInteger(version)||version<1)return null;
    const rows=await replica.committedInventory(version);
-   if(!Array.isArray(rows)||rows.length>combinedSnapshotFileLimit)return null;
+   if(!Array.isArray(rows))return null;
    signal?.throwIfAborted();
    const snapshot=normalize({projectId,resources,version,
     files:rows.filter(row=>grants.has(replicaPathResource(row.path)))});
@@ -77,7 +76,7 @@ function savedSnapshots(storage,replica){
   async read(origin){
    try{
     const info=lstatSync(path);
-    if(!info.isFile()||info.isSymbolicLink()||info.nlink!==1||!canonical(path)||info.size<2||info.size>snapshotLimit||
+    if(!info.isFile()||info.isSymbolicLink()||info.nlink!==1||!canonical(path)||info.size<2||
        (!nativeWindows&&(info.uid!==process.getuid()||info.mode&0o077)))return null;
     const fd=openSync(path,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
     let value;
@@ -96,7 +95,6 @@ function savedSnapshots(storage,replica){
   save(origin,value){
    const snapshot=normalize(value);
    const bytes=JSON.stringify({schema:snapshotSchema,origin,snapshot});
-   if(Buffer.byteLength(bytes)>snapshotLimit)throw invalid();
    const temp=join(storage,'.verified-snapshot-'+randomUUID());
    const fd=openSync(temp,'wx',0o600);
    try{

@@ -1320,8 +1320,8 @@
       "sha256": "1e8a6f2a8a62193f6df1245b752f8b1b7d05cb4cf92e45bc2ffca5822ae78dcf"
     },
     "ngs-viewer/lib/mirror.mjs": {
-      "bytes": 24547,
-      "sha256": "b4fa50a235f8f81be37b4fd91f71bd25a5c91910b69445437231480bd6b86606"
+      "bytes": 24417,
+      "sha256": "efd1d26a7d0c63ca01c07ad43baa75310588061c2410d71061089681c19ab368"
     },
     "ngs-viewer/lib/projections.mjs": {
       "bytes": 11184,
@@ -1344,8 +1344,8 @@
       "sha256": "e6ff5c0aa64d3e510d790a5650ec299de40747e14b3ad33273a32d8828be3b5e"
     },
     "ngs-viewer/tests/mirror.test.mjs": {
-      "bytes": 10397,
-      "sha256": "b65e00dc0206f9edb43ddee6a084f254ea470f61e75daadd3867c97c80f51a82"
+      "bytes": 10385,
+      "sha256": "2a787fc7d8225b7be8c1f4f5f3c7415586bbb5bbda531a761af7768e006a6e13"
     },
     "ngs-viewer/tests/viewer.test.mjs": {
       "bytes": 16188,
@@ -1608,8 +1608,8 @@
       "sha256": "be0a551b301320d33e33557e349078a04a06ae4e401eacefa6b59a0abb862bb5"
     },
     "ngs-viewer/lib/replica.mjs": {
-      "bytes": 6225,
-      "sha256": "6922bd78b77954d5cacc7b1e707261369cdcb0435d8cb5b84748ce183d73204f"
+      "bytes": 6015,
+      "sha256": "7201559952ad9321c720a1b771a6d8f90308f3780d7e0d7c17328cb00db239b8"
     },
     "ngs-viewer/tests/replica-r2.test.mjs": {
       "bytes": 49171,

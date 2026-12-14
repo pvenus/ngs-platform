@@ -101,13 +101,10 @@ const allowedBy=(resource,resources)=>resources.has(resource);
 const validFile=x=>exact(x,['path','sha256','size'])&&validWorkspacePath(x.path)&&
  typeof x.sha256==='string'&&hashRE.test(x.sha256)&&integer(x.size,0,maxFile);
 
-export const combinedSnapshotFileLimit=131_072;
 export function validateMirrorManifest(value,{combinedSnapshot=false}={}){
- const fileLimit=combinedSnapshot?combinedSnapshotFileLimit:maxFiles;
- const byteLimit=combinedSnapshot?32*mirrorChunkBytes:manifestBytes;
  const supplied=Object.hasOwn(value??{},'resources');
  assert(exact(value,supplied?['projectId','files','resources']:['projectId','files'])&&value.projectId==='binari'&&
-  Array.isArray(value.files)&&value.files.length<=fileLimit,'VIEWER_MIRROR_BAD_MANIFEST',400);
+  Array.isArray(value.files)&&(combinedSnapshot||value.files.length<=maxFiles),'VIEWER_MIRROR_BAD_MANIFEST',400);
  const resources=supplied?value.resources:[];
  assert(Array.isArray(resources)&&resources.length<=scopeNames.size&&resources.every(r=>scopeNames.has(r))&&
   new Set(resources).size===resources.length,'VIEWER_MIRROR_BAD_RESOURCES',400);
@@ -117,8 +114,11 @@ export function validateMirrorManifest(value,{combinedSnapshot=false}={}){
   assert(validFile(file)&&replicaPathResource(file.path)&&!paths.has(file.path),'VIEWER_MIRROR_BAD_FILE',400);
   if(nativeWindows)assert(file.path.split('/').every(windowsFileSegment),'VIEWER_P2_NTFS_UNSAFE_NAME',400);
   if(supplied)assert(allowedBy(replicaPathResource(file.path),scope),'VIEWER_MIRROR_FILE_OUTSIDE_GRANT',400);
-  paths.add(file.path);length+=Buffer.byteLength(JSON.stringify(file));
-  assert(length<=byteLimit,'VIEWER_MIRROR_MANIFEST_TOO_LARGE',413);
+  paths.add(file.path);
+  if(!combinedSnapshot){
+   length+=Buffer.byteLength(JSON.stringify(file));
+   assert(length<=manifestBytes,'VIEWER_MIRROR_MANIFEST_TOO_LARGE',413);
+  }
   const parts=file.path.split('/');
   let key='',name='';
   for(let i=0;i<parts.length;i++){
