@@ -95,8 +95,8 @@ existing category path until its source and object receiver are updated.
 
 A category's caller supplies the registered category ID only. The registered
 adapter can specify its canonical root, what constitutes one independently
-publishable folder, the files required for a complete folder, and the scoped
-read/write grant. Category code does not choose comparisons, digests, retry,
+publishable folder, and the scoped read/write grant. The authoritative manifest
+identifies individual files; matching the manifest is sufficient for completion. Category code does not choose comparisons, digests, retry,
 deletion policy, scheduling, progress or cache invalidation. The inbound sender
 already uses the same `withCategoryFolderSync` engine for Stories and the
 `fixture-assets` conformance case. Viewer/receiver and PDS registries are still
@@ -123,6 +123,6 @@ The common protocol must maintain these invariants for every registration:
    the last verified permitted data remains available to the app.
 5. Before an all-category cutover, run the same contract suite against both
    transports for each registered policy, record dry-run coverage for every
-   existing folder and required file set, and verify cross-category concurrency
+   existing folder and authoritative file manifest, and verify cross-category concurrency
    limits and independent failures. A synthetic second category proves the
    engine can be reused, not that every live category is ready.

@@ -26,18 +26,14 @@ export function storyIndexQuery(q){
   return {cursor:q.get('since'),sha256:q.get('digest')};
  return null;
 }
-export function storyChildIsComplete(folder,rows){
- if(!rows.length)return true; // confirmed deletion
- const groups=new Map();
+/** A manifest describes individual files, not required content pairs. */
+export function storyManifestRowsValid(folder,rows){
+ if(!Array.isArray(rows))return false;
+ const seen=new Set();
  for(const row of rows){
-  const leaf=artifactFor(row.path);
-  if(!leaf||storyFolderFor(row.path)!==folder)return false;
-  if(!groups.has(leaf))groups.set(leaf,[]);
-  groups.get(leaf).push(row.path);
- }
- for(const [leaf,paths] of groups){
-  const body=leaf.endsWith('/overview')?'story.md':leaf.includes('/chapters/')?'chapter.md':leaf.includes('/dialogues/')?'dialogue.md':'source.png';
-  if(paths.length!==2||!paths.includes(leaf+'/metadata.json')||!paths.includes(leaf+'/'+body))return false;
+  if(!row||storyFolderFor(row.path)!==folder||!validStoryDigest(row.sha256)||
+     !Number.isSafeInteger(row.size)||row.size<0||seen.has(row.path))return false;
+  seen.add(row.path);
  }
  return true;
 }
