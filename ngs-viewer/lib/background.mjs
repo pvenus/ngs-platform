@@ -1,10 +1,10 @@
 import {setTimeout as delay} from 'node:timers/promises';
-import {pullSpaceToP2,pullSpaceToObject,viewerFolderPaused} from './sync.mjs';
+import {pullSpaceToP2,pullSpaceToObject,pullStoriesOnly,viewerFolderPaused} from './sync.mjs';
 
 /** Single pull loop, independent of the browser and request relay. */
-export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,categoryGapMs=30_000,sleep=delay,schedule=setTimeout,cancel=clearTimeout,onSnapshot=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},onDocuments=()=>{},onState=()=>{}}){
+export function backgroundViewerSync({mirror,replica,remote,getSnapshot,onStoryFolder,intervalMs=300_000,storyIntervalMs=30_000,categoryGapMs=30_000,sleep=delay,schedule=setTimeout,cancel=clearTimeout,onSnapshot=()=>{},onManifest=()=>{},onAuthorizedIndex=()=>{},onBackgroundLayers=()=>{},onDocuments=()=>{},onState=()=>{}}){
  let granted=null;
- let control=null,timer=null,closed=false,pending=null,paused=false,gap=null;
+ let control=null,timer=null,storyTimer=null,closed=false,pending=null,paused=false,gap=null,storyPending=null,storyControl=null;
  const arm=()=>{
   cancel(timer);
   timer=schedule(start,intervalMs);
@@ -12,13 +12,14 @@ export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,c
  };
  const start=()=>{
   if(closed||paused||pending)return pending;
+  if(storyPending)return storyPending.finally(()=>{if(!closed&&!paused)start();});
   cancel(timer);
   control=new AbortController();
   const {signal}=control;
   pending=Promise.resolve().then(async()=>{
    onState({state:'running'});
    try{
-    const result=await (replica?pullSpaceToObject:pullSpaceToP2)({mirror,replica,signal,folderMode:Boolean(replica),shouldPause:()=>paused,onAuthorizedIndex,onBackgroundLayers,onDocuments,betweenCategories:async()=>{
+    const result=await (replica?pullSpaceToObject:pullSpaceToP2)({mirror,replica,signal,getSnapshot,onStoryFolder,folderMode:Boolean(replica),shouldPause:()=>paused,onAuthorizedIndex,onBackgroundLayers,onDocuments,betweenCategories:async()=>{
      if(!(categoryGapMs>0)||paused)return;
      const waiting=new AbortController();gap=waiting;
      try{await sleep(categoryGapMs,undefined,{signal:AbortSignal.any([signal,waiting.signal])});}
@@ -58,15 +59,31 @@ export function backgroundViewerSync({mirror,replica,remote,intervalMs=300_000,c
   });
   return pending;
  };
+ const armStories=()=>{
+  if(closed||paused||!replica||!getSnapshot||!onStoryFolder)return;
+  cancel(storyTimer);
+  storyTimer=schedule(()=>{
+   if(closed||paused||pending||storyPending){armStories();return;}
+   storyControl=new AbortController();
+   const {signal}=storyControl;
+   storyPending=pullStoriesOnly({replica,remote,signal,getSnapshot,onStoryFolder}).catch(error=>{
+    if(['VIEWER_SPACE_HTTP_401','VIEWER_SPACE_HTTP_403','VIEWER_CODEX_CONNECTION_REQUIRED'].includes(error?.message)){
+     granted=null;onSnapshot(null);
+    }
+   }).finally(()=>{storyPending=null;storyControl=null;armStories();});
+  },storyIntervalMs);
+  storyTimer?.unref?.();
+ };
+ armStories();
  const pause=({atFolderBoundary=false}={})=>{
   if(closed||pending&&(!atFolderBoundary||!replica))return false;
-  paused=true;cancel(timer);gap?.abort();return true;
+  paused=true;cancel(timer);cancel(storyTimer);storyControl?.abort(viewerFolderPaused);gap?.abort();return true;
  };
- const isPaused=()=>paused&&!pending&&!closed;
+ const isPaused=()=>paused&&!pending&&!storyPending&&!closed;
  const resume=()=>{
   if(!paused||closed)return;
-  paused=false;if(!pending)arm();
+  paused=false;armStories();if(!pending)arm();
  };
- const close=async()=>{closed=true;cancel(timer);control?.abort(Error('VIEWER_SYNC_CLOSED'));await pending;};
+ const close=async()=>{closed=true;cancel(timer);cancel(storyTimer);control?.abort(Error('VIEWER_SYNC_CLOSED'));storyControl?.abort(Error('VIEWER_SYNC_CLOSED'));await Promise.allSettled([pending,storyPending]);};
  return {start,pause,isPaused,resume,close};
 }

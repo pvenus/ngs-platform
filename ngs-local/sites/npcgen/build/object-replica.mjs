@@ -1,5 +1,6 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
+import {storyFolderFor,storyManifestDigest,storyChildIsComplete,validStoryCursor,validStoryDigest} from './story-sync-index.mjs';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
@@ -710,6 +711,80 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   return await close(name,args.syncId);
  }
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
+ // Private synchronization index. Its recorded hashes always describe file
+ // versions, not the authored metadata JSON. No file bodies are scanned here.
+ const storyIndexKey=namespace+'v2/sync-index/stories.json';
+ const storyDigest=rows=>storyManifestDigest(value=>createHash('sha256').update(value).digest('hex'),rows);
+ const storyRowsAfter=async (after,through)=>(await all(
+  `SELECT DISTINCT path FROM ${entries} WHERE path>=? AND path<? AND version>? AND version<=?`,
+  'stories/','stories0',after,through)).map(r=>r.path);
+ let storyIndexPending;
+ async function loadStoryIndex(){
+  const obj=await bucket.get(storyIndexKey);
+  if(!obj||obj.size>maxInventoryBytes)return null;
+  try{
+   const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));
+   if(!validStoryCursor(p.cursor)||!validStoryCursor(p.floor)||Number(p.floor)>Number(p.cursor)||
+      !validStoryDigest(p.sha256)||!p.folders||Object.entries(p.folders).some(([path,digest])=>!storyFolderFor(path+'/metadata.json')||!validStoryDigest(digest)))return null;
+   return p;
+  }catch{return null;}
+ }
+ async function buildStoryIndex(){
+  const newest=await first(`SELECT COALESCE(MAX(v.version),0) AS v, MIN(CASE WHEN p.sync_id IS NOT NULL THEN v.version END) AS active
+   FROM ${entries} v LEFT JOIN ${passes} p ON p.sync_id=v.sync_id AND p.expiry>? WHERE v.path>=? AND v.path<?`,now(),'stories/','stories0');
+  // Never index objects from a Space upload that has not finished.
+  const cursor=Number(newest.active===null?newest.v:newest.active-1);
+  const previous=await loadStoryIndex();
+  if(Number.isSafeInteger(newest.active)&&previous&&Number(previous.cursor)<=cursor)return previous;
+  if(previous&&Number(previous.cursor)===cursor)return previous;
+  const folders=new Map();
+  const pinned=createObjectReplica({db,bucket,now,namespace,readVersion:cursor});
+  const update=(folder,rows)=>{
+   if(!storyChildIsComplete(folder,rows))unavailable();
+   if(rows.length)folders.set(folder,storyDigest(rows));else folders.delete(folder);
+  };
+  // Initial discovery only. Later rebuilds touch solely the folders mentioned
+  // in the committed change rows, even when unrelated project categories move.
+  let floor=String(cursor);
+  if(previous&&Number(previous.cursor)<cursor){
+   for(const item of Object.entries(previous.folders))folders.set(...item);
+   floor=previous.floor;
+   const changed=new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(storyFolderFor));
+   if(changed.has(null))return null; // Unknown historical layout: legacy mode.
+   for(const folder of changed)update(folder,await pinned.listWithSizes(folder));
+  }else{
+   const grouped=new Map();
+   for(const row of await pinned.listWithSizes('stories')){
+    const folder=storyFolderFor(row.path);
+    if(!folder)return null;
+    if(!grouped.has(folder))grouped.set(folder,[]);
+    grouped.get(folder).push(row);
+   }
+   for(const [folder,rows] of grouped)update(folder,rows);
+  }
+  const sorted=[...folders].sort(([a],[b])=>a<b?-1:a>b?1:0);
+  const sha256=storyDigest(sorted.map(([path,sha256])=>({path,sha256})));
+  const index={cursor:String(cursor),floor,sha256,folders:Object.fromEntries(sorted)};
+  const data=encoder.encode(JSON.stringify(index));
+  if(data.length>maxInventoryBytes)unavailable();
+  const record=await bucket.put(storyIndexKey,data);
+  if(!record)unavailable();
+  return index;
+ }
+ async function storySyncIndex(base={}){
+  ready();need(readVersion===null);
+  const pending=storyIndexPending??=buildStoryIndex().finally(()=>{storyIndexPending=undefined;});
+  const index=await pending;
+  if(!index)return null;
+  const token={cursor:index.cursor,sha256:index.sha256};
+  if(base.sha256===token.sha256)return {...token,reset:false,folders:[]};
+  const usable=validStoryCursor(base.cursor)&&Number(base.cursor)>=Number(index.floor)&&Number(base.cursor)<Number(index.cursor);
+  if(usable){
+   const changed=new Set((await storyRowsAfter(Number(base.cursor),Number(index.cursor))).map(storyFolderFor));
+   if(!changed.has(null))return {...token,reset:false,folders:[...changed].sort().map(path=>({path,sha256:index.folders[path]??null}))};
+  }
+  return {...token,reset:true,folders:Object.entries(index.folders).map(([path,sha256])=>({path,sha256}))};
+ }
  // The public background list can choose an older, complete catalog during
  // a non-atomic sync. These versions are server-selected, never query inputs.
  const backgroundCatalogVersions=async through=>(await all(
@@ -718,7 +793,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  const atVersion=version=>{
   need(safeInt(version,0,Number.MAX_SAFE_INTEGER));
   const reader=createObjectReplica({db,bucket,now,namespace,readVersion:version});
-  return {list:reader.list,head:reader.head,get:reader.get};
+  return {list:reader.list,listWithSizes:reader.listWithSizes,head:reader.head,get:reader.get};
  };
- return {checkpoint,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ return {checkpoint,storySyncIndex,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

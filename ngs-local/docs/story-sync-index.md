@@ -1,0 +1,38 @@
+# Story diff index (Space → Viewer)
+
+The existing folder-list and file transfer routes retain their old contract.
+A Viewer opts into the Story index on the same authorized manifest endpoint
+with `layout=story-index` and an optional last-complete cursor/digest.
+An older Space explicitly rejecting this shape falls back to `stories`.
+An authorization failure is not negotiated away.
+
+The index is separate from authored metadata. Space's object replica keeps
+a private derived synchronization index on R2. It uses stored D1 file
+versions (and the stored metadata of legacy objects during bootstrap),
+not files decoded from the project. An unchanged cursor does not enumerate
+Story file objects. After a change the server recomputes only the affected
+folder digests from path and file SHA-256. The root digest is derived from
+the ordered folder digests. Initial discovery or an expired cursor can
+return all folder digests, not a full list of files. Unknown legacy folder
+structures remain on the existing whole-Story inventory route.
+
+An independent unit is a complete `overview`, `chapters/<id>`,
+`dialogues/<id>` or `directions/<id>` folder. The receiver obtains a file
+manifest only for an affected unit, matches it to the offered digest, and
+uses the existing verified transfer and two-look deletion protocol. An
+empty folder means a confirmed deletion. A partly present pair is not
+published. Successful folders keep their own locally pinned replica
+versions even if another folder fails. The root cursor advances only
+after all changes are resolved; successful siblings retain their digest
+so they are not rechecked on retry. Permission revocation clears the
+authorized display rather than falling back to a less restrictive path.
+
+The Codex-backed Viewer can poll the smaller Story index every 30 seconds
+between ordinary project passes, with no concurrent writer and without
+accelerating other categories. Older peers still use their existing
+interval. Browser Viewer full sync can also negotiate the new index.
+The original Filex → PDS-MCP → Space producer is intentionally unchanged.
+Moving that leg to the same contract requires an authoritative index on
+Filex commits and a policy for external edits, plus a one-time verified
+bootstrap. No project content, IDs, or authored metadata are migrated by
+the Viewer change.

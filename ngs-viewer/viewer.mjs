@@ -126,13 +126,20 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
   const rows=[...snapshot.files.filter(row=>!candidate.folders.includes(row.path.split('/')[0])),...candidate.files];
   documents={...candidate,sha:documentSha(rows)};
  };
- const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,onAuthorizedIndex:recoverGranted,categoryGapMs:browserCategoryGapMs,
+ const getSnapshot=()=>snapshot;
+ const onStoryFolder=(candidate,signal)=>{
+  if(signal?.aborted||!snapshot?.resources.includes('cinematics'))return;
+  // Publish the finished story folder without exposing partial sibling writes.
+  const files=[...snapshot.files.filter(r=>!r.path.startsWith('stories/')),...candidate.files];
+  commitSnapshot({...snapshot,files,storySync:candidate.storySync});
+ };
+ const sync=codexClient?null:createViewerSyncQueue(receiver,{replica,getSnapshot,onStoryFolder,onAuthorizedIndex:recoverGranted,categoryGapMs:browserCategoryGapMs,
   onFinish:value=>commitSnapshot(replica?value.snapshot:receiver.snapshot()),onAccessLost:clearSnapshot,onManifest,onBackgroundLayers,onDocuments});
  const browser=Boolean(sync&&replica);
  let state={state:'waiting'}, updating=false, submissions=0, lease=null, pauseId=null, pauseConfirmed=false;
  const releasePause=()=>{clearTimeout(lease);updating=false;pauseId=null;pauseConfirmed=false;(background??sync)?.resume();};
  const armPauseLease=()=>{clearTimeout(lease);lease=setTimeout(releasePause,120_000);lease.unref();};
- const background=codexClient&&backgroundViewerSync({mirror:receiver,replica,remote:codexViewerRemote({origin,client:codexClient}),
+ const background=codexClient&&backgroundViewerSync({mirror:receiver,replica,getSnapshot,onStoryFolder,remote:codexViewerRemote({origin,client:codexClient}),
   onSnapshot:commitSnapshot,onAuthorizedIndex:recoverGranted,onManifest,onBackgroundLayers,onDocuments,onState:v=>{state=v;}});
 
  const server=createServer(async(req,res)=>{

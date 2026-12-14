@@ -1,3 +1,4 @@
+import {storyFolderFor} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 // Share the exact Workspace and audio response schemas; data comes only from P2.
 import {openObjectWorkspaceProject} from '../../ngs-local/sites/npcgen/build/object-workspace-read-storage.mjs';
 import {openLocalWorkspaceProject} from '../../ngs-local/sites/npcgen/build/local-project-workspace.mjs';
@@ -92,22 +93,34 @@ function pinnedObject(replica,snapshot,documents){
  if(!index){index=new Map(snapshot.files.map(row=>[row.path,row]));snapshotInventory.set(snapshot,index);}
  const primary=documents?pinnedObject(replica,documents):null;
  const inDocuments=key=>Boolean(primary&&documents.folders.includes(key.split('/')[0]));
+ const storyPins=snapshot.storySync?.folders;
+ const storyReaders=new Map();
+ const storageFor=key=>{
+  const pin=storyPins?.[storyFolderFor(key)];
+  if(!pin)return object;
+  if(!storyReaders.has(pin.version))storyReaders.set(pin.version,replica.atVersion(pin.version));
+  return storyReaders.get(pin.version);
+ };
  const matches=(key,metadata)=>metadata?.customMetadata?.sha256===index.get(key)?.sha256;
  return {async head(key){
   if(inDocuments(key))return primary.head(key);
   if(!index.has(key))return null;
-  const meta=await object.head(key);
+  const meta=await storageFor(key).head(key);
   return matches(key,meta)?meta:null;
  },async get(key,opts){
   if(inDocuments(key))return primary.get(key,opts);
   if(!index.has(key))return null;
-  const result=await object.get(key,opts);
+  const result=await storageFor(key).get(key,opts);
   if(matches(key,result))return result;
   await result?.body?.cancel();
   return null;
  },async list(...args){
   if(inDocuments(args[0]??''))return primary.list(...args);
-  const older=(await object.list(...args)).filter(r=>!inDocuments(r.path)&&r.sha256===index.get(r.path)?.sha256);
+  const folder=args[0]??'';
+  const storyRows=()=>[...index.values()].filter(r=>r.path.startsWith('stories/')&&(!folder||r.path.startsWith(folder+'/'))).map(({path,sha256})=>({path,sha256}));
+  if(storyPins&&(folder==='stories'||folder.startsWith('stories/')))return storyRows();
+  const older=(await object.list(...args)).filter(r=>!inDocuments(r.path)&&(!storyPins||!r.path.startsWith('stories/'))&&r.sha256===index.get(r.path)?.sha256);
+  if(storyPins&&!folder&&!inDocuments('stories/'))older.push(...storyRows());
   return primary?[...older,...(await primary.list(...args)).filter(r=>inDocuments(r.path))]:older;
  },async audioIndex({projectId,resultId,cursor}){
   const boundary=cursor?parseAudioCursor(cursor):null;

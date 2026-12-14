@@ -1,3 +1,4 @@
+import {storySyncFolder,storyIndexQuery} from './story-sync-index.mjs';
 /** Read-only exports of committed replica objects to an authenticated team viewer. */
 const projectId='binari';
 const routes=new Set(['/viewer/bridge','/viewer/bridge.js','/api/viewer/manifest','/api/viewer/file']);
@@ -71,12 +72,12 @@ const scopedLayout=search=>{
  }
  const folder=search.get('folder');
  need(layout==='folder'&&search.size===2+extra&&folder!==null&&
-  (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)||versionedScope.test(folder)||layerScope.test(folder)||storyScope.test(folder)));
+  (folder===''||canonical&&folder==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(folder)||itemScope.test(folder)||versionedScope.test(folder)||layerScope.test(folder)||storyScope.test(folder)||storySyncFolder(folder)));
  return {folder,canonical};
 };
 const audioScope=['bgm','effect','tts'];
 const audioAlias=path=>path.startsWith('audio/')&&audioScope.includes(path.split('/')[1])?path.slice(6):null;
-const canList=(resources,folder)=>(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
+const canList=(resources,folder)=>(['character-plans','stories','prop-documents'].includes(folder)||storyScope.test(folder)||storySyncFolder(folder))&&resources.includes('cinematics')||['info','projectMeta'].includes(folder)&&resources.includes('project')||
  ((folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly'))||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
 const headerFolder=async replica=>await replica.head('projectMeta/project.json')?'projectMeta/':
@@ -157,6 +158,15 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
   }
   need(replica,503,'VIEWER_EXPORT_UNAVAILABLE');
   if(route==='/api/viewer/manifest'){
+   if(url.searchParams.get('layout')==='story-index'){
+    const base=storyIndexQuery(url.searchParams);
+    need(base);
+    need(await granted('cinematics'),403,'PROJECT_OR_RESOURCE_DENIED');
+    if(typeof replica.storySyncIndex!=='function')return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
+    const index=await replica.storySyncIndex(base);
+    if(!index)return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
+    return Response.json(index,{headers:privateHeaders});
+   }
    const layout=scopedLayout(url.searchParams);
    const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
    if(layout?.discover){

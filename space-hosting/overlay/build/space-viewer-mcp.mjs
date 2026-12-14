@@ -1,3 +1,4 @@
+import {storySyncFolder,validStoryCursor,validStoryDigest} from './story-sync-index.mjs';
 /** The platform-authenticated native MCP port. Never grants a second identity. */
 import {spaceViewerResponse} from './space-viewer-export.mjs';
 
@@ -13,7 +14,7 @@ const exportsByTool=new Map([
 const schema=(properties,required=[])=>({type:'object',additionalProperties:false,properties,required});
 export const spaceViewerMcpTools=[
  {name:'ngs_viewer_manifest',description:'Read only the Binari replica inventory visible to the currently signed-in team member.',
-  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder']},folder:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
+  inputSchema:schema({layout:{type:'string',enum:['folder-list','folder','story-index']},folder:{type:'string'},since:{type:'string'},digest:{type:'string'},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),annotations:{readOnlyHint:true,destructiveHint:false}},
  {name:'ngs_viewer_file_chunk',description:'Read a bounded file chunk from the granted Binari replica, pinned to SHA-256.',
   inputSchema:schema({path:{type:'string'},sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},offset:{type:'integer',minimum:0},projectMeta:{const:true}},['path','sha256','offset']),
   annotations:{readOnlyHint:true,destructiveHint:false}},
@@ -64,10 +65,11 @@ function base64(bytes){
 }
 
 const validManifest=(a,canonical=false)=>keys(a,'')||
+ (a.layout==='story-index'&&(keys(a,'layout')||keys(a,'digest,layout,since')&&validStoryCursor(a.since)&&validStoryDigest(a.digest)))||
  (keys(a,'layout')||keys(a,'layout,motionPresetScopes')&&a.motionPresetScopes===true||
   keys(a,'catalogScopes,layout')&&[true,2,3].includes(a.catalogScopes)||
   keys(a,'actorScopes,catalogScopes,layout')&&a.actorScopes===true&&a.catalogScopes===3)&&a.layout==='folder-list'||
- keys(a,'folder,layout')&&a.layout==='folder'&&typeof a.folder==='string'&&a.folder.length<=146&&
+ keys(a,'folder,layout')&&a.layout==='folder'&&typeof a.folder==='string'&&(a.folder.length<=146||storySyncFolder(a.folder))&&
   (a.folder!=='projectMeta'||canonical);
 const validArgs=(name,a)=>name==='ngs_viewer_manifest'?
  record(a)&&(Object.hasOwn(a,'projectMeta')?a.projectMeta===true&&typeof a.layout==='string'&&
@@ -92,6 +94,7 @@ export async function spaceViewerMcpResponse(request,options){
  const location=new URL(route,url.origin);
  if(p.name==='ngs_viewer_manifest'&&a.layout){
   location.searchParams.set('layout',a.layout);
+  if(a.layout==='story-index'&&a.since!==undefined){location.searchParams.set('since',a.since);location.searchParams.set('digest',a.digest);}
   if(a.layout==='folder')location.searchParams.set('folder',a.folder);
   if(a.motionPresetScopes===true)location.searchParams.set('motionPresetScopes','1');
   if(a.actorScopes===true)location.searchParams.set('actorScopes','1');

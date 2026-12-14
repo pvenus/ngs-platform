@@ -1,0 +1,87 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {createObjectReplica} from '../../ngs-local/sites/npcgen/build/object-replica.mjs';
+import {storyManifestDigest} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {refreshStoryFolders,expectedStoryRows} from '../lib/story-sync.mjs';
+import {spaceViewerResponse} from '../../space-hosting/overlay/build/space-viewer-export.mjs';
+
+const scope=c=>'stories/request.official.'+c.repeat(64)+'/overview';
+const [A,B,C]=['a','b','c'].map(scope);
+const sha=value=>createHash('sha256').update(value).digest('hex');
+const named=(p,tag)=>['metadata.json','story.md'].map(name=>({path:p+'/'+name,sha256:sha(tag+name),size:100}));
+const digest=rows=>storyManifestDigest(sha,rows);
+const result=(files,version)=>({written:files.length,removed:0,failed:0,snapshot:{files,version}});
+const response=x=>({status:200,bytes:Buffer.from(JSON.stringify(x))});
+
+test('unchanged stories asks for one small token only; changed B lists no file in A or C',async()=>{
+ const files=[...named(A,'old'),...named(B,'old'),...named(C,'old')];
+ const b={version:40,files,storySync:{token:{cursor:'7',sha256:sha('old-root')},folders:{}}};
+ const calls=[], pulls=[];
+ const remote=async path=>{calls.push(path);return response({...b.storySync.token,reset:false,folders:[]});};
+ const options={baseline:b,remote,pull:async folder=>{pulls.push(folder);throw Error();},checkpoint:()=>assert.fail('no local checkpoint on no-op')};
+ const noop=await refreshStoryFolders(options);
+ assert.equal(calls.length,1);assert.equal(pulls.length,0);assert.deepEqual(noop.files,files);
+ const next=named(B,'new');
+ const refreshed=await refreshStoryFolders({...options,remote:async()=>response({
+  cursor:'8',sha256:sha('new-root'),reset:false,folders:[{path:B,sha256:digest(next)}],
+ }),pull:async(path,{expected})=>{pulls.push(path);expectedStoryRows(path,next,expected);return result(next,41);},checkpoint:async()=>41});
+ assert.deepEqual(pulls,[B]);assert.equal(refreshed.storySync.folders[A].version,40);
+ assert.equal(refreshed.storySync.folders[B].version,41);assert.equal(refreshed.storySync.token.cursor,'8');
+});
+test('failed folder keeps its previous published version; independently verified sibling can publish',async()=>{
+ const files=[...named(A,'old'),...named(B,'old')],nextA=named(A,'new'),nextB=named(B,'new');
+ const token={cursor:'10',sha256:sha('10')};
+ const snapshots=[];
+ const remote=async()=>response({cursor:'11',sha256:sha('11'),reset:false,folders:[{path:A,sha256:digest(nextA)},{path:B,sha256:digest(nextB)}]});
+ const options={baseline:{version:10,files,storySync:{token,folders:{}}},remote,
+  pull:async path=>{if(path===A)throw Error('fixture');return result(nextB,11);},
+  checkpoint:async()=>11,onFolder:state=>snapshots.push(state)};
+ const partial=await refreshStoryFolders(options);
+ assert.equal(partial.failed,1);assert.equal(snapshots.length,1);
+ assert.deepEqual(partial.storySync.token,token);assert.deepEqual(partial.files,[...named(A,'old'),...nextB]);
+ const retried=await refreshStoryFolders({...options,baseline:{...partial},pull:async path=>{assert.equal(path,A);return result(nextA,12);},checkpoint:async()=>12});
+ assert.equal(retried.failed,0);assert.equal(retried.storySync.folders[A].version,12);assert.equal(retried.storySync.folders[B].version,11);
+});
+test('legacy Space fallback, unsafe paths, incomplete pairs and stale folder manifests',async()=>{
+ const base={remote:async()=>({status:404}),pull:()=>assert.fail()};
+ assert.equal(await refreshStoryFolders(base),null);
+ await assert.rejects(refreshStoryFolders({...base,remote:async()=>response({cursor:'0',sha256:sha('x'),reset:true,folders:[{path:'stories/../x',sha256:sha('x')}]})}),/INVALID/);
+ assert.throws(()=>expectedStoryRows(A,named(A,'old').slice(0,1),sha('x')),/INVALID/);
+ assert.throws(()=>expectedStoryRows(A,named(A,'old'),digest(named(A,'new'))),/INVALID/);
+});
+test('Space records story digests from storage metadata and caches the unchanged root',async t=>{
+ const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
+ sqlite.exec(readFileSync(new URL('../../ngs-local/dev/0014_space_file_replica_versions.sql',import.meta.url),'utf8'));
+ const db={prepare(sql){return {bind(...args){const stmt=sqlite.prepare(sql);return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)})};}};}};
+ const kv=new Map(),prefixes=[],reads=[];
+ const bucket={
+  async list({prefix}){prefixes.push(prefix);return {objects:[],truncated:false};},
+  async get(key){reads.push(key);const body=kv.get(key);return body?{size:body.length,arrayBuffer:async()=>body.buffer.slice(body.byteOffset,body.byteOffset+body.byteLength)}:null;},
+  async put(key,body){kv.set(key,Buffer.from(body));return {key};}
+ };
+ const ins=sqlite.prepare('INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id) VALUES(?,?,?,?,?)');
+ let sequence=0;
+ function write(rows){for(const row of rows)ins.run(row.path,row.sha256,'ngs-replica/v1/binari/v2/objects/00000000-0000-4000-8000-'+String(++sequence).padStart(12,'0'),row.size,'fixture');}
+ write([...named(A,'old'),...named(B,'old'),...named(C,'old')]);
+ const replica=createObjectReplica({db,bucket});
+ const first=await replica.storySyncIndex();assert.equal(first.reset,true);assert.equal(first.folders.length,3);
+ prefixes.length=0;
+ const same=await replica.storySyncIndex(first);assert.equal(same.sha256,first.sha256);assert.deepEqual(same.folders,[]);assert.deepEqual(prefixes,[]);
+ write(named(B,'new'));
+ const next=await replica.storySyncIndex(first);assert.deepEqual(next.folders,[{path:B,sha256:digest(named(B,'new'))}]);
+ assert.equal(next.reset,false);assert.equal(prefixes.length,1);assert.match(prefixes[0],/\/overview\/$/);assert.ok(prefixes[0].includes(B));
+ assert.ok(reads.every(path=>path.endsWith('/sync-index/stories.json')),'must not read document bodies');
+});
+test('story index export keeps the existing cinematics grant and old manifest contract',async()=>{
+ const headers={'oai-authenticated-user-id':'editor','oai-authenticated-user-email':'editor@example.test'};
+ const call=(query,allow)=>spaceViewerResponse(new Request('https://binari.example.test/api/viewer/manifest'+query,{headers}),{
+  authorizeParticipant:async()=>true,authorizeResource:async(_user,_project,kind)=>allow&&kind==='cinematics',
+  replica:{storySyncIndex:async()=>({cursor:'0',sha256:sha('0'),reset:true,folders:[]}),listWithSizes:async()=>[]}
+ });
+ assert.equal((await call('?layout=story-index',false)).status,403);
+ assert.deepEqual(Object.keys(await (await call('?layout=story-index',true)).json()).sort(),['cursor','folders','reset','sha256']);
+ assert.deepEqual(Object.keys(await (await call('?layout=folder&folder=stories',true)).json()).sort(),['files','projectId','resources']);
+});

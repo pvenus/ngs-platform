@@ -1,3 +1,4 @@
+import {storyIndexQuery} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 /** Node-only, exact Site-audience transport. No browser cookie or operational key. */
 import {randomUUID} from 'node:crypto';
 import {nestedCatalogScope} from '../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs';
@@ -24,6 +25,10 @@ function toolFor(path,site){
  if(route.pathname==='/api/viewer/manifest'){
   const layout=route.searchParams.get('layout'),folder=route.searchParams.get('folder');
   if(!route.search)return {name:'ngs_viewer_manifest',args:{}};
+  if(layout==='story-index'){
+   const base=storyIndexQuery(route.searchParams);
+   if(base)return {name:'ngs_viewer_manifest',args:{layout,...(base.cursor===undefined?{}:{since:base.cursor,digest:base.sha256})}};
+  }
   const canonical=route.searchParams.get('projectMeta')==='1',extra=canonical?1:0;
   const manifest=args=>({name:'ngs_viewer_manifest',args:{...args,...(canonical?{projectMeta:true}:{})}});
   if(layout==='folder-list'){
@@ -85,7 +90,7 @@ export function nativeViewerRemote({origin,accessToken,request=fetch}){
     body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})});
    if(r.status===401&&attempt===0){await r.body?.cancel();continue;}
    if(!r.ok){await r.body?.cancel();return deny(
-     r.status===400&&name==='ngs_viewer_manifest'&&(args.projectMeta===true||args.motionPresetScopes===true||[true,2,3].includes(args.catalogScopes))?400:
+     r.status===400&&name==='ngs_viewer_manifest'&&(args.layout==='story-index'||args.projectMeta===true||args.motionPresetScopes===true||[true,2,3].includes(args.catalogScopes))?400:
      [401,403,429].includes(r.status)?r.status:503);}
    if(!r.headers.get('content-type')?.startsWith('application/json')){await r.body?.cancel();return deny();}
    const packet=await readReply(r);

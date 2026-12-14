@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {posix} from 'node:path';
 
 const here=base=>new URL(base,import.meta.url);
 const {Miniflare}=createRequire(process.env.SPACE_TEST_PACKAGE_JSON??here('../../../sites/npcgen/package.json'))('miniflare');
@@ -14,12 +15,23 @@ const schema=['0014_space_file_replica_versions.sql','0015_replica_sync_progress
  .flatMap(file=>readFileSync(here(base+'ngs-local/dev/'+file),'utf8').split('--> statement-breakpoint'));
 const module=(path,relative)=>({type:'ESModule',path,contents:readFileSync(here(relative),'utf8')});
 const localBuild='ngs-local/sites/npcgen/build/';
+function withImports(entries){
+ const byPath=new Map(entries.map(entry=>[entry.path,entry]));
+ for(const entry of byPath.values())for(const match of entry.contents.matchAll(/(?:\bfrom\s*|\bimport\s*)['"](\.[^'"]+\.mjs)['"]/g)){
+  const path=posix.normalize(posix.join(posix.dirname(entry.path),match[1]));
+  if(!byPath.has(path)){
+   assert.ok(path.startsWith('build/')||path.startsWith(localBuild),path);
+   byPath.set(path,module(path,(path.startsWith(localBuild)?base:'../')+path));
+  }
+ }
+ return [...byPath.values()];
+}
 const token='a'.repeat(64); // fixture only, no external access
 
 const root='ngs-replica/v1/binari/',other='legacy/untouched';
 const mini=new Miniflare({
  d1Databases:['DB'],r2Buckets:['BUCKET'],compatibilityDate:'2025-11-01',compatibilityFlags:['nodejs_compat'],
- modules:[{type:'ESModule',path:'test.mjs',contents:`
+ modules:withImports([{type:'ESModule',path:'test.mjs',contents:`
  import {createSpaceFileReplica,spaceFileSyncTools} from './build/space-file-replica.mjs';
  import {machineResponse} from './build/space-machine-routes.mjs';
  import {spaceViewerResponse} from './build/space-viewer-export.mjs';
@@ -56,10 +68,11 @@ const mini=new Miniflare({
  module('build/space-machine-routes.mjs','../build/space-machine-routes.mjs'),
  module('build/space-browser-auth.mjs','../build/space-browser-auth.mjs'),
  module('build/space-viewer-export.mjs','../build/space-viewer-export.mjs'),
+ module('build/story-sync-index.mjs','../build/story-sync-index.mjs'),
  module('build/space-request-queue.mjs','../build/space-request-queue.mjs'),
  module('build/space-map-assembly.mjs','../build/space-map-assembly.mjs'),
- ...['actor-contract.mjs','story-contract.mjs','npc-spritesheet-contract.mjs','title-contract.mjs','ui-asset-contract.mjs','workspace-read-storage.mjs','browser-sha256.mjs','browser-request-id.mjs','cinematic-sequence-contract.mjs','cinematic-timeline.mjs','cinematic-player.mjs','cinematic-contract.mjs','prop-workspace-contract.mjs','map-contract.mjs','map-start-contract.mjs','map-layer-source.mjs','assembly-contract.mjs','file-update-envelope.mjs','assembly-sprite-layout.mjs','prop-folder-delete-contract.mjs','workspace-map-assembly-admission.mjs','audio-result-index.mjs','replica-whole-file-wire.mjs','local-concept-category-contract.mjs','npc-workflow-retirement.mjs','npc-image-design-contract.mjs','local-concept-category-ui.mjs',
-     'local-request-queue-browser.mjs','catalog-roster-edit.mjs','local-audio-workspace.mjs','motion-preset-generate.mjs','npc-motion-selection.mjs','portrait-production-contract.mjs','named-portrait-contract.mjs','portrait-eight-contract.mjs'].map(f=>module(localBuild+f,base+localBuild+f)),],
+ ...['actor-contract.mjs','story-contract.mjs','npc-spritesheet-contract.mjs','title-contract.mjs','ui-asset-contract.mjs','workspace-read-storage.mjs','browser-sha256.mjs','browser-request-id.mjs','cinematic-sequence-contract.mjs','cinematic-timeline.mjs','cinematic-player.mjs','cinematic-contract.mjs','prop-workspace-contract.mjs','map-contract.mjs','map-start-contract.mjs','map-layer-source.mjs','assembly-contract.mjs','file-update-envelope.mjs','assembly-sprite-layout.mjs','prop-folder-delete-contract.mjs','workspace-map-assembly-admission.mjs','audio-result-index.mjs','replica-whole-file-wire.mjs','story-sync-index.mjs','local-concept-category-contract.mjs','npc-workflow-retirement.mjs','npc-image-design-contract.mjs','local-concept-category-ui.mjs',
+     'local-request-queue-browser.mjs','catalog-roster-edit.mjs','local-audio-workspace.mjs','motion-preset-generate.mjs','npc-motion-selection.mjs','portrait-production-contract.mjs','named-portrait-contract.mjs','portrait-eight-contract.mjs'].map(f=>module(localBuild+f,base+localBuild+f)),]),
 });
 const send=(method,args)=>mini.dispatchFetch('http://receiver.invalid',{method:'POST',body:JSON.stringify({method,args})});
 const rpc=async (method,args,status=200)=>{

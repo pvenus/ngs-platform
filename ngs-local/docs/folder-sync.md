@@ -32,6 +32,8 @@ Viewer removes those aliases only after confirming the matching canonical
 `info/` copies in its R2 mirror; the Space snapshot/manifest need not be
 atomically updated across the migration.
 
+Stories can opt into a separate [folder-digest protocol](story-sync-index.md); older Viewers still receive the existing folder list.
+
 ## Staged migration
 
 Deploy compatible readers and the scoped PDS/receiver before enabling the
