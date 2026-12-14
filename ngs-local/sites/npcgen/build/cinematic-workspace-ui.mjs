@@ -708,7 +708,7 @@ export async function mountBackgroundWorkspace({items,detail,tools,request,submi
   }
   // Standalone published sources are concepts, not gameplay variants.
   // Keep the preview here: no fallback in runtime, maps, or animation admission.
-  if(!available.length&&selected.schemaVersion===backgroundResultSchema){
+  if(!variants.pixel&&!variants.spiritual&&selected.schemaVersion===backgroundResultSchema){
    section.append(stillCard('original',selected));
    return;
   }
