@@ -494,11 +494,17 @@ test('parallel folder reads recover discovery, cap concurrency and release a ret
    if(discovery===2)return {status:429};
    return json({projectId:'binari',resources,folders});
   }
-  if(u.pathname.endsWith('/story-sync/v1/index')){
-   const rows=[...data].filter(([p])=>p.startsWith(storyFolder+'/')).map(([path,body])=>({path,sha256:digest(body),size:body.length}));
-   return json({cursor:'1',sha256:digest('root'),reset:true,folders:[{path:storyFolder,sha256:storyManifestDigest(digest,rows)}]});
+  const supported={
+   'story-sync':'stories','character-sync':'character-plans','prop-document-sync':'prop-documents',
+  };
+  const kind=supported[u.pathname.split('/')[3]];
+  if(kind){
+   const candidate=documentPath(kind).split('/').slice(0,2).join('/');
+   const rows=[...data].filter(([p])=>p.startsWith(candidate+'/')).map(([path,body])=>({path,sha256:digest(body),size:body.length}));
+   if(u.pathname.endsWith('/index'))return json({cursor:'1',sha256:digest(kind),reset:true,folders:[{path:candidate,sha256:storyManifestDigest(digest,rows)}]});
+   return manifest(rows);
   }
-  if(u.pathname.endsWith('/story-sync/v1/files'))return manifest([...data].filter(([p])=>p.startsWith(storyFolder+'/')).map(([path,body])=>({path,sha256:digest(body),size:body.length})));
+  if(u.pathname.endsWith('/concept-sync/v1/index'))return {status:404};
   if(layout==='folder'){
    active++;maxActive=Math.max(active,maxActive);
    try{
@@ -558,11 +564,12 @@ test('Story folder delta does no root comparison and persists independent pins',
  const {replica,snapshots}=handle;
  const origin='https://binari.example.test',resources=['project','cinematics'];
  const A='stories/request.official.'+'a'.repeat(64),B='stories/request.official.'+'b'.repeat(64);
- const inventory=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')]]);
+ const media=A+'/directions/request.official.'+'c'.repeat(64)+'/source.png';
+ const inventory=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')],[media,Buffer.from('unchanged image')]]);
  for(const folder of [A,B])for(const [name,body] of [['metadata.json','{}'],['story.md','# original']])
   inventory.set(folder+'/overview/'+name,Buffer.from(body));
- const rows=folder=>[...inventory].filter(([p])=>p.startsWith(folder+'/')).map(([path,bytes])=>({path,sha256:digest(bytes),size:bytes.length}));
- const groups=folders=>folders.map(path=>({path,sha256:storyManifestDigest(digest,rows(path))}));
+ const rows=(folder,documents=false)=>[...inventory].filter(([p])=>p.startsWith(folder+'/')&&(!documents||p!==media)).map(([path,bytes])=>({path,sha256:digest(bytes),size:bytes.length}));
+ const groups=folders=>folders.map(path=>({path,sha256:storyManifestDigest(digest,rows(path,true))}));
  let current='1',changed=[A,B],snapshot,requests=[];
  const remote=async path=>{
   requests.push(path);
@@ -570,14 +577,14 @@ test('Story folder delta does no root comparison and persists independent pins',
   if(q.get('layout')==='folder-list')return json({projectId:'binari',resources,folders:['stories','projectMeta']});
   if(new URL(path,origin).pathname.endsWith('/story-sync/v1/index'))return json({cursor:current,sha256:digest(current),reset:!q.has('since'),
    folders:groups(q.get('since')===current?[]:q.has('since')?changed:[A,B])});
-  if(q.get('layout')==='folder'||new URL(path,origin).pathname.endsWith('/story-sync/v1/files'))return json({projectId:'binari',resources,files:rows(q.get('folder'))});
+  if(q.get('layout')==='folder'||new URL(path,origin).pathname.endsWith('/story-sync/v1/files'))return json({projectId:'binari',resources,files:rows(q.get('folder'),new URL(path,origin).pathname.endsWith('/story-sync/v1/files'))});
   const p=q.get('path'),bytes=inventory.get(p),offset=Number(q.get('offset'));
   return {status:200,bytes:bytes.subarray(offset),fileSize:String(bytes.length),fileSha256:digest(bytes),fileOffset:String(offset)};
  };
  const getSnapshot=()=>snapshot;
- const apply=async result=>{snapshot={...snapshot,files:[...snapshot.files.filter(r=>!r.path.startsWith('stories/')),...result.files],storySync:result.storySync};};
+ const apply=async result=>{snapshot={...snapshot,files:[...snapshot.files.filter(r=>!r.path.startsWith('stories/')||r.path===media),...result.files],storySync:result.storySync};};
  const first=await pullSpaceToObject({folderMode:true,replica,remote,getSnapshot,onStoryFolder:()=>{}});
- snapshot=first.snapshot;assert.equal(snapshot.storySync.token.cursor,'1');
+ snapshot=first.snapshot;assert.ok(snapshot.files.some(row=>row.path===media));assert.equal(snapshot.storySync.token.cursor,'1');
  snapshots.save(origin,snapshot);
  snapshot=await snapshots.read(origin);assert.equal(snapshot.storySync.token.cursor,'1');
  requests=[];
@@ -603,10 +610,12 @@ test('Story folder delta does no root comparison and persists independent pins',
  const withoutIndex=await pullSpaceToObject({folderMode:true,replica,getSnapshot,
   remote:async path=>new URL(path,origin).pathname.endsWith('/story-sync/v1/index')?{status:404}:remote(path)});
  assert.equal(withoutIndex.failed,1);
+ assert.ok(withoutIndex.snapshot.files.some(row=>row.path===media));
+ assert.ok((await replica.head(media)));
  assert.equal(withoutIndex.snapshot.storySync.token.cursor,'3');
- assert.equal(withoutIndex.snapshot.files.filter(r=>r.path.startsWith('stories/')).length,3);
+ assert.equal(withoutIndex.snapshot.files.filter(r=>r.path.startsWith('stories/')).length,4);
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='projectMeta'));
- assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
+ assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),true,'regular pass retains a distinct legacy Story media scan');
 });
 
 test('Concept Viewer keeps legacy rows alongside v1 copies and persists independent new-ID pins',{skip:!installed,timeout:15000},async t=>{

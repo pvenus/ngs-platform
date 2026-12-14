@@ -1,7 +1,11 @@
-import {categorySyncPolicy,storySyncFolder,storyIndexQuery,validStoryFilePin} from './story-sync-index.mjs';
+import {categoryForViewerRoute,documentSyncCategories,categorySyncPolicy,storySyncFolder,storyIndexQuery,validStoryFilePin} from './story-sync-index.mjs';
 /** Read-only exports of committed replica objects to an authenticated team viewer. */
 const projectId='binari';
 const routes=new Set(['/viewer/bridge','/viewer/bridge.js','/api/viewer/manifest','/api/viewer/file','/api/viewer/story-sync/v1/index','/api/viewer/story-sync/v1/files','/api/viewer/concept-sync/v1/index','/api/viewer/concept-sync/v1/files']);
+for(const category of documentSyncCategories){
+ const policy=categorySyncPolicy(category);
+ for(const verb of ['files','index'])routes.add('/api/viewer/'+policy.route+'/v1/'+verb);
+}
 const sizeMax=5*1024**4;
 const chunkLimit=1024*1024;
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
@@ -157,10 +161,10 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    return new Response(bridgeScript,{headers:{...privateHeaders,'content-type':'text/javascript; charset=utf-8'}});
   }
   need(replica,503,'VIEWER_EXPORT_UNAVAILABLE');
-  const category=route.startsWith('/api/viewer/concept-sync/v1/')?'concept':route.startsWith('/api/viewer/story-sync/v1/')?'stories':null;
+  const category=categoryForViewerRoute(route);
   const indexPolicy=categorySyncPolicy(category);
-  const syncIndex=category==='concept'?replica.conceptSyncIndex:replica.storySyncIndex;
-  const syncFiles=category==='concept'?replica.conceptSyncFiles:replica.storySyncFiles;
+  const syncIndex=replica.documentSync?.[category]?.index??(category==='concept'?replica.conceptSyncIndex:category==='stories'?replica.storySyncIndex:null);
+  const syncFiles=replica.documentSync?.[category]?.files??(category==='concept'?replica.conceptSyncFiles:category==='stories'?replica.storySyncFiles:null);
   if(indexPolicy&&route.endsWith('/files')){
     const q=url.searchParams,folder=q.get('folder'),pin=q.get('storyDigest');
     need(q.size===2&&indexPolicy.isFolder(folder)&&validStoryFilePin(pin));

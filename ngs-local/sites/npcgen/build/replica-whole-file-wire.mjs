@@ -57,3 +57,87 @@ export const directCatalogRoot=scope=>['concept','npcs',cinematicDirectScope,bac
 export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope===backgroundDirectScope?'cinematics/backgrounds':scope;
 export const scopeContains=(path,scope)=>scope===undefined||(scope===''?!path.includes('/'):
  directCatalogRoot(scope)?path.startsWith(scopeStoragePath(scope)+'/')&&!path.slice(scopeStoragePath(scope).length+1).includes('/'):path.startsWith(scope+'/'));
+
+// BEGIN GENERATED DOCUMENT SYNC POLICY
+export const documentReplicaPolicy=(()=>{
+/** One independently publishable file group per Story ID. No body reads. */
+const oid='request\\.official\\.[a-f0-9]{64}';
+const hash=/^[a-f0-9]{64}$/u;
+const id=new RegExp('^'+oid+'$','u');
+const branches=Object.freeze({
+ stories:{overview:'story.md',chapters:'chapter.md',dialogues:'dialogue.md'},
+ 'character-plans':{overview:'overview.md',plans:'plan.md'},
+ 'prop-documents':{overview:'overview.md'},
+});
+const documentSyncCategories=Object.freeze(['stories','concept','character-plans','prop-documents']);
+const folderForCategory=(category,path)=>{
+ if(typeof path!=='string')return null;
+ const [root,item,branch,...tail]=path.split('/');
+ if(root!==category||!id.test(item))return null;
+ if(category==='concept')return !tail.length&&['metadata.json','content.md'].includes(branch)?root+'/'+item:null;
+ const branchFile=branches[category]?.[branch];
+ if(!branchFile)return null;
+ if(branch!=='overview'&&!id.test(tail.shift()))return null;
+ return tail.length===1&&[branchFile,'metadata.json'].includes(tail[0])?root+'/'+item:null;
+};
+const isCategoryFolder=(category,value)=>typeof value==='string'&&
+ value.startsWith(category+'/')&&id.test(value.slice(category.length+1));
+const storySyncFolder=value=>isCategoryFolder('stories',value);
+const storyFolderFor=path=>folderForCategory('stories',path);
+function storyManifestDigest(hashString,rows){
+ return hashString(JSON.stringify(rows.map(r=>[r.path,r.sha256]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)));
+}
+const validStoryCursor=x=>typeof x==='string'&&/^(0|[1-9][0-9]{0,15})$/u.test(x)&&Number.isSafeInteger(Number(x));
+const validStoryDigest=x=>typeof x==='string'&&hash.test(x);
+const validStorySyncToken=t=>t&&Object.keys(t).sort().join(',')==='cursor,sha256'&&validStoryCursor(t.cursor)&&validStoryDigest(t.sha256);
+function storyIndexQuery(q){
+ if(q.size===0)return {};
+ if(q.size===2&&validStoryCursor(q.get('since'))&&validStoryDigest(q.get('digest')))
+  return {cursor:q.get('since'),sha256:q.get('digest')};
+ return null;
+}
+/** A manifest describes individual files, not required content pairs. */
+function rowsValid(folder,rows,folderFor){
+ if(!Array.isArray(rows))return false;
+ const seen=new Set();
+ for(const row of rows){
+  if(!row||folderFor(row.path)!==folder||!validStoryDigest(row.sha256)||
+     !Number.isSafeInteger(row.size)||row.size<0||seen.has(row.path))return false;
+  seen.add(row.path);
+ }
+ return true;
+}
+
+const validStoryFilePin=value=>value==='-'||validStoryDigest(value);
+
+const storyManifestRowsValid=(folder,rows)=>rowsValid(folder,rows,storyFolderFor);
+const conceptSyncFolder=value=>isCategoryFolder('concept',value);
+const conceptFolderFor=path=>folderForCategory('concept',path);
+const conceptManifestRowsValid=(folder,rows)=>rowsValid(folder,rows,conceptFolderFor);
+const aliases={
+ stories:['story','storySync'],
+ concept:['concept','conceptSync'],
+ 'character-plans':['character','characterSync'],
+ 'prop-documents':['prop-document','propDocumentSync'],
+};
+const policies=Object.fromEntries(documentSyncCategories.map(category=>{
+ const [alias,stateKey]=aliases[category],toolAlias=alias.replaceAll('-','_');
+ const folderFor=path=>folderForCategory(category,path);
+ return [category,Object.freeze({
+  root:category,resource:category==='concept'?'concept':'cinematics',stateKey,route:alias+'-sync',
+  indexTool:'ngs_viewer_'+toolAlias+'_index_v1',filesTool:'ngs_viewer_'+toolAlias+'_files_v1',
+  isFolder:value=>isCategoryFolder(category,value),folderFor,validRows:(folder,rows)=>rowsValid(folder,rows,folderFor),
+ })];
+}));
+const categorySyncPolicy=category=>Object.hasOwn(policies,category)?policies[category]:null;
+const documentSyncCategoryFor=path=>{
+ const category=typeof path==='string'?path.split('/')[0]:null;
+ return categorySyncPolicy(category)?.folderFor(path)?category:null;
+};
+const categoryForViewerRoute=pathname=>documentSyncCategories.find(category=>{
+ const prefix='/api/viewer/'+policies[category].route+'/v1/';
+ return pathname===prefix+'index'||pathname===prefix+'files';
+})??null;
+return {documentSyncCategories,categorySyncPolicy,storyManifestDigest,validStoryCursor,validStoryDigest,validStoryFilePin};
+})();
+// END GENERATED DOCUMENT SYNC POLICY

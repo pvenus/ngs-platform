@@ -1,3 +1,4 @@
+import {documentSyncCategories,categorySyncPolicy} from './story-sync-index.mjs';
 import {mapStartScope} from './replica-whole-file-wire.mjs';
 /** Push canonical file changes via MCP only, without exposing a Filex path. */
 import {startOpsHealthReport} from './local-ops-health-report.mjs';

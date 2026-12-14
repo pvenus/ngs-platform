@@ -1,6 +1,7 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
-import {categorySyncPolicy,storyManifestDigest,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
+import {documentReplicaPolicy} from './replica-whole-file-wire.mjs';
+const {documentSyncCategories,categorySyncPolicy,storyManifestDigest,validStoryCursor,validStoryDigest,validStoryFilePin}=documentReplicaPolicy;
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
@@ -716,7 +717,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  const categoryIndex=(category,indexName)=>{
  const policy=categorySyncPolicy(category);
  const storyIndexKey=namespace+'v2/sync-index/'+indexName+'.json';
- const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
+ const storyFilesKey=folder=>namespace+'v2/sync-index/'+indexName+'/'+folder+'/files.json';
  const storyDigest=rows=>storyManifestDigest(value=>createHash('sha256').update(value).digest('hex'),rows);
  const range=category==='concept'?['concept/request.official.','concept/request.official/']:[category+'/',category+'0'];
  const storyRowsAfter=async (after,through)=>(await all(
@@ -758,16 +759,16 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   // in the committed change rows, even when unrelated project categories move.
   let floor=String(cursor);
   const changed=previous&&Number(previous.cursor)<cursor?
-   new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(policy.folderFor)):null;
+   new Set((await storyRowsAfter(Number(previous.cursor),cursor)).map(policy.folderFor).filter(Boolean)):null;
   if(changed&&!changed.has(null)){
    for(const item of Object.entries(previous.folders))folders.set(...item);
    floor=previous.floor;
-   for(const folder of changed)await update(folder,await pinned.listWithSizes(folder));
+   for(const folder of changed)await update(folder,(await pinned.listWithSizes(folder)).filter(row=>policy.folderFor(row.path)===folder));
   }else{
    const grouped=new Map();
    for(const row of await pinned.listWithSizes(category)){
     const folder=policy.folderFor(row.path);
-    if(!folder){if(category==='concept')continue;return null;}
+    if(!folder)continue;
     if(!grouped.has(folder))grouped.set(folder,[]);
     grouped.get(folder).push(row);
    }
@@ -811,14 +812,15 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   if(base.sha256===token.sha256)return {...token,reset:false,folders:[]};
   const usable=validStoryCursor(base.cursor)&&Number(base.cursor)>=Number(index.floor)&&Number(base.cursor)<Number(index.cursor);
   if(usable){
-   const changed=new Set((await storyRowsAfter(Number(base.cursor),Number(index.cursor))).map(policy.folderFor));
+   const changed=new Set((await storyRowsAfter(Number(base.cursor),Number(index.cursor))).map(policy.folderFor).filter(Boolean));
    if(!changed.has(null))return {...token,reset:false,folders:[...changed].sort().map(path=>({path,sha256:index.folders[path]??null}))};
   }
   return {...token,reset:true,folders:Object.entries(index.folders).map(([path,sha256])=>({path,sha256}))};
  }
  return {index:storySyncIndex,files:storySyncFiles};
  };
- const storyIndex=categoryIndex('stories','story-folders'),conceptIndex=categoryIndex('concept','concept-official-v1-folders');
+ const documentSync=Object.fromEntries(documentSyncCategories.map(category=>[category,categoryIndex(category,'documents-v1-'+category)]));
+ const storyIndex=documentSync.stories,conceptIndex=documentSync.concept;
  const storySyncIndex=storyIndex.index,storySyncFiles=storyIndex.files;
  const conceptSyncIndex=conceptIndex.index,conceptSyncFiles=conceptIndex.files;
  // The public background list can choose an older, complete catalog during
@@ -831,5 +833,5 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const reader=createObjectReplica({db,bucket,now,namespace,readVersion:version});
   return {list:reader.list,listWithSizes:reader.listWithSizes,head:reader.head,get:reader.get};
  };
- return {checkpoint,storySyncIndex,storySyncFiles,conceptSyncIndex,conceptSyncFiles,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
+ return {checkpoint,documentSync,storySyncIndex,storySyncFiles,conceptSyncIndex,conceptSyncFiles,backgroundCatalogVersions,atVersion,call,list:(scope,opts)=>list(scope,false,opts?.rootOnly===true),listWithSizes:(scope,opts)=>list(scope,true,opts?.rootOnly===true),head,get,progress,receiveWholeFile,npcCache,readVerifiedPng,audioIndex:audioIndex.read};
 }

@@ -1,19 +1,27 @@
 /** One independently publishable file group per Story ID. No body reads. */
 const oid='request\\.official\\.[a-f0-9]{64}';
-const artifact=new RegExp('^stories/(?:'+oid+'/(?:overview|(?:chapters|dialogues|directions)/'+oid+')|directions/'+oid+')$','u');
-const own=new RegExp('^stories/(?:'+oid+'|directions/'+oid+')$','u');
 const hash=/^[a-f0-9]{64}$/u;
-export const storySyncFolder=value=>typeof value==='string'&&own.test(value);
-function artifactFor(path){
+const id=new RegExp('^'+oid+'$','u');
+const branches=Object.freeze({
+ stories:{overview:'story.md',chapters:'chapter.md',dialogues:'dialogue.md'},
+ 'character-plans':{overview:'overview.md',plans:'plan.md'},
+ 'prop-documents':{overview:'overview.md'},
+});
+export const documentSyncCategories=Object.freeze(['stories','concept','character-plans','prop-documents']);
+const folderForCategory=(category,path)=>{
  if(typeof path!=='string')return null;
- const slash=path.lastIndexOf('/'),folder=path.slice(0,slash);
- return artifact.test(folder)&&/^(?:metadata\.json|story\.md|chapter\.md|dialogue\.md|source\.png)$/u.test(path.slice(slash+1))?folder:null;
-}
-export function storyFolderFor(path){
- const folder=artifactFor(path);
- if(!folder)return null;
- return folder.startsWith('stories/directions/')?folder:folder.split('/').slice(0,2).join('/');
-}
+ const [root,item,branch,...tail]=path.split('/');
+ if(root!==category||!id.test(item))return null;
+ if(category==='concept')return !tail.length&&['metadata.json','content.md'].includes(branch)?root+'/'+item:null;
+ const branchFile=branches[category]?.[branch];
+ if(!branchFile)return null;
+ if(branch!=='overview'&&!id.test(tail.shift()))return null;
+ return tail.length===1&&[branchFile,'metadata.json'].includes(tail[0])?root+'/'+item:null;
+};
+const isCategoryFolder=(category,value)=>typeof value==='string'&&
+ value.startsWith(category+'/')&&id.test(value.slice(category.length+1));
+export const storySyncFolder=value=>isCategoryFolder('stories',value);
+export const storyFolderFor=path=>folderForCategory('stories',path);
 export function storyManifestDigest(hashString,rows){
  return hashString(JSON.stringify(rows.map(r=>[r.path,r.sha256]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)));
 }
@@ -41,18 +49,30 @@ function rowsValid(folder,rows,folderFor){
 export const validStoryFilePin=value=>value==='-'||validStoryDigest(value);
 
 export const storyManifestRowsValid=(folder,rows)=>rowsValid(folder,rows,storyFolderFor);
-const conceptId=new RegExp('^concept/'+oid+'$','u');
-export const conceptSyncFolder=value=>typeof value==='string'&&conceptId.test(value);
-export const conceptFolderFor=path=>{
- if(typeof path!=='string')return null;
- const slash=path.lastIndexOf('/'),parent=path.slice(0,slash);
- return conceptSyncFolder(parent)&&/^(?:content\.md|metadata\.json)$/u.test(path.slice(slash+1))?parent:null;
-};
+export const conceptSyncFolder=value=>isCategoryFolder('concept',value);
+export const conceptFolderFor=path=>folderForCategory('concept',path);
 export const conceptManifestRowsValid=(folder,rows)=>rowsValid(folder,rows,conceptFolderFor);
-export const categorySyncPolicy=category=>category==='concept'?{
- root:'concept',resource:'concept',stateKey:'conceptSync',route:'concept-sync',indexTool:'ngs_viewer_concept_index_v1',filesTool:'ngs_viewer_concept_files_v1',
- isFolder:conceptSyncFolder,folderFor:conceptFolderFor,validRows:conceptManifestRowsValid,
-}:category==='stories'?{
- root:'stories',resource:'cinematics',stateKey:'storySync',route:'story-sync',indexTool:'ngs_viewer_story_index_v1',filesTool:'ngs_viewer_story_files_v1',
- isFolder:storySyncFolder,folderFor:storyFolderFor,validRows:storyManifestRowsValid,
-}:null;
+const aliases={
+ stories:['story','storySync'],
+ concept:['concept','conceptSync'],
+ 'character-plans':['character','characterSync'],
+ 'prop-documents':['prop-document','propDocumentSync'],
+};
+const policies=Object.fromEntries(documentSyncCategories.map(category=>{
+ const [alias,stateKey]=aliases[category],toolAlias=alias.replaceAll('-','_');
+ const folderFor=path=>folderForCategory(category,path);
+ return [category,Object.freeze({
+  root:category,resource:category==='concept'?'concept':'cinematics',stateKey,route:alias+'-sync',
+  indexTool:'ngs_viewer_'+toolAlias+'_index_v1',filesTool:'ngs_viewer_'+toolAlias+'_files_v1',
+  isFolder:value=>isCategoryFolder(category,value),folderFor,validRows:(folder,rows)=>rowsValid(folder,rows,folderFor),
+ })];
+}));
+export const categorySyncPolicy=category=>Object.hasOwn(policies,category)?policies[category]:null;
+export const documentSyncCategoryFor=path=>{
+ const category=typeof path==='string'?path.split('/')[0]:null;
+ return categorySyncPolicy(category)?.folderFor(path)?category:null;
+};
+export const categoryForViewerRoute=pathname=>documentSyncCategories.find(category=>{
+ const prefix='/api/viewer/'+policies[category].route+'/v1/';
+ return pathname===prefix+'index'||pathname===prefix+'files';
+})??null;
