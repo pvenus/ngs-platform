@@ -27,6 +27,12 @@ test('viewer uses same shared app shell but exposes neither request nor OPS/serv
  assert.equal(config.spaceOrigin,binariSpace);
  assert.match(await (await get('/')).text(),/NGS Viewer/);
  assert.match(await (await get('/local-project-page.js')).text(),/submitQueuedRequest/);
+ const flow=await get('/content-flow-page.html?projectId=binari&item=story-1',{redirect:'manual'});
+ assert.equal(flow.status,302);
+ assert.equal(flow.headers.get('location'),'/?projectId=binari&catalogArea=content-flow&item=story-1');
+ const dashboard=await get(flow.headers.get('location'));
+ assert.equal(dashboard.status,200);
+ assert.match(await dashboard.text(),/src="\/__viewer\/browser\.mjs"/u);
  assert.equal((await get('/local-project-page-server.mjs')).status,404);
  assert.equal((await get('/api/requests')).status,404);
  assert.equal((await get('/__npcgen_session')).status,404);
@@ -272,7 +278,7 @@ test('Viewer serves the verified background catalog and map start only with the 
   if(granted){
    assert.deepEqual((await list.json()).sets,[set]);
    assert.deepEqual(Buffer.from(await image.arrayBuffer()),art);
-   assert.deepEqual(await start.json(),{startMap:null});
+   assert.deepEqual(await start.json(),{startMap:null,mapPresentation:null});
   }else{
    for(const res of [list,image,start])assert.deepEqual(await res.json(),{error:'PROJECT_OR_RESOURCE_DENIED'});
   }

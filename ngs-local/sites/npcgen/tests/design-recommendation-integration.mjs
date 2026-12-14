@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {npcRecommendationAdapter,spaceRecommendationViewerUrl} from '../build/local-npc-workspace-ui.mjs';
 import {npcBasicFieldDefinitions} from '../build/local-npc-one-stop-ui.mjs';
-import {validNpcBasicRequest} from '../build/npc-motion-selection.mjs';
+import {npcImageDesignType,validNpcImageDesign} from '../build/npc-image-design-contract.mjs';
 import {recommendationRoute,relayDesignRecommendation} from '../build/design-recommendation-relay.mjs';
 
 test('NPC recommendation exports current form fields and preserves reference identity',async()=>{
@@ -17,7 +17,7 @@ test('NPC recommendation exports current form fields and preserves reference ide
  assert.equal(fields.chapterId.value,'chapter05');
  assert.equal(fields.appearance.required,true);
 });
-test('One real-form payload per candidate, fresh NPC ID, exact idempotent retry',async()=>{
+test('One current image-design request per candidate with exact idempotent retry',async()=>{
  const sent=[];
  const adapter=npcRecommendationAdapter({makeId:()=> '01234567-89ab-4def-89ab-cdef01234567',submit:async value=>{
   sent.push(value);
@@ -30,10 +30,10 @@ test('One real-form payload per candidate, fresh NPC ID, exact idempotent retry'
  await assert.rejects(adapter.submit(v,selection),/response lost/u);
  assert.equal((await adapter.submit(v,selection)).status,'registered');
  assert.deepEqual(sent[0],sent[1]);
- assert.equal(sent[0].requestType,'npc.workflow');
- assert.match(sent[0].payload.character.npcId,/^npc\.gyeol-/u);
- assert.equal(sent[0].payload.character.name,'결');
- assert.equal(validNpcBasicRequest(sent[0].payload),true);
+ assert.equal(sent[0].requestType,npcImageDesignType);
+ assert.equal(sent[0].payload.kind,'original');
+ assert.equal(validNpcImageDesign(sent[0].payload),true);
+ assert.match(sent[0].payload.intent,/이름: 결/u);
  assert.match(sent[0].payload.intent,/외형·복식의 단서: 새 복식/u);
 });
 test('Recommendation relay permits only declared local routes and disables on disconnection',async()=>{

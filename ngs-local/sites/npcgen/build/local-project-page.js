@@ -223,9 +223,9 @@ const spaceTicket=/^space\.catalog\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][
 const exact=(row,keys)=>row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).sort().join(',')===keys;
 const queueSpaceSession='backend,contextId,csrfToken,queueEnabled,readOnly,requestWritable,state';
 const spaceSession=value=>{
- const {puzzleCoreVersion,ttsVoiceEnabled,npcNamedPortraitEnabled,npcScopedPortraitEnabled,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundVisionEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,storyEnabled,actorEnabled,actorDeleteEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,npcDesignVariantDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,ttsFolderDeleteEnabled,propAssemblyDeleteEnabled,propFolderDeleteEnabled,backgroundLayerDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
+ const {puzzleCoreVersion,ttsVoiceEnabled,npcNamedPortraitEnabled,npcScopedPortraitEnabled,audioFullLengthEnabled,npcBasicPortraitEnabled,poseSelectionV2Enabled,propActions,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundVisionEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled,mapReadEnabled,assemblyReadEnabled,fileUpdateEnabled,storyEnabled,actorEnabled,actorDeleteEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,npcDesignVariantDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,ttsFolderDeleteEnabled,storyDeleteEnabled,propDocumentDeleteEnabled,characterPlanDeleteEnabled,propAssemblyDeleteEnabled,propFolderDeleteEnabled,backgroundLayerDeleteEnabled,backgroundDeleteEnabled,...session}=value??{};
  if([mapReadEnabled,assemblyReadEnabled].some(v=>v!==undefined&&(v!==true||session.workspaceReady!==true)))return false;
- if([ttsVoiceEnabled,npcNamedPortraitEnabled,npcScopedPortraitEnabled,audioFullLengthEnabled,fileUpdateEnabled,storyEnabled,actorEnabled,actorDeleteEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,npcDesignVariantDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,ttsFolderDeleteEnabled,propAssemblyDeleteEnabled,propFolderDeleteEnabled,backgroundLayerDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundVisionEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
+ if([ttsVoiceEnabled,npcNamedPortraitEnabled,npcScopedPortraitEnabled,audioFullLengthEnabled,fileUpdateEnabled,storyEnabled,actorEnabled,actorDeleteEnabled,mapEnabled,assemblyEnabled,mapDeleteEnabled,assemblyDeleteEnabled,npcFolderDeleteEnabled,npcAnimationItemDeleteEnabled,npcPortraitGroupDeleteEnabled,npcDesignVariantDeleteEnabled,motionFolderDeleteEnabled,uiFolderDeleteEnabled,titleFolderDeleteEnabled,effectFolderDeleteEnabled,ttsFolderDeleteEnabled,storyDeleteEnabled,propDocumentDeleteEnabled,characterPlanDeleteEnabled,propAssemblyDeleteEnabled,propFolderDeleteEnabled,backgroundLayerDeleteEnabled,backgroundDeleteEnabled,npcBasicPortraitEnabled,cinematicEnabled,cinematicSequenceEnabled,cinematicUpscaleEnabled,cinematicPlaybackEnabled,cinematicSourceEnabled,cinematicCropEnabled,backgroundVisionEnabled,backgroundAnimationEnabled,backgroundAnimationUpscaleEnabled,cinematicRemoveEnabled,cinematicDeleteEnabled,propAnimationRemoveEnabled].some(v=>v!==undefined&&(v!==true||session.requestWritable!==true||session.workspaceReady!==true)))return false;
  if(propActions!==undefined&&(!validPropActions(propActions)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(puzzleCoreVersion!==undefined&&(!/^[a-f0-9]{64}$/u.test(puzzleCoreVersion)||session.requestWritable!==true||session.workspaceReady!==true))return false;
  if(poseSelectionV2Enabled!==undefined&&poseSelectionV2Enabled!==true)return false;
@@ -455,6 +455,7 @@ async function load(){
 }
 
 const areaGroups=[
+ ['dashboard','대시보드',[['content-flow','콘텐츠 흐름',true]]],
  ['making','제작',[
   ['assembly','조립 플레이',true],['maps','맵 제작',true],['puzzle-production','퍼즐 제작',true],['title','타이틀 제작',true],['actors','Actor 제작',true],['story-assembly','스토리 조립',true],
  ]],
@@ -471,6 +472,8 @@ const areaGroups=[
 ];
 const areas=areaGroups.flatMap(([, , entries])=>entries);
 const iconPaths={
+ dashboard:'M3 4h8v7H3z M14 4h7v7h-7z M3 14h8v6H3z M14 14h7v6h-7z',
+ 'content-flow':'M3 4h6v5H3z M15 15h6v5h-6z M9 6.5h3v11h3',
  making:'M4 8h16v12H4z M8 8V5h8v3 M4 13h16 M10 13v3h4v-3',
  documents:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6',
  images:'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 5 M15 9h.01',
@@ -522,7 +525,7 @@ async function loadWorkspace(search){
  detail.className='surface catalog-detail';
  detail.removeAttribute('aria-busy');
  let conceptActions=null,motionSubmit,motionDelete;
- const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','character-design','prop-documents','story-assembly','props','cinematic','ui','title'].includes(area)||projectId==='binari');
+ const supported=(area,enabled)=>enabled&&(!['bgm','effect','tts','production','assembly','actors','story','character-design','prop-documents','story-assembly','props','cinematic','ui','title','content-flow'].includes(area)||projectId==='binari');
  const [_,label,enabled]=areas.find(([id])=>id===tab)??['','프로젝트',false];
  const itemsTitle=document.querySelector('#items-title');
  itemsTitle.hidden=hasSharedRoster;
@@ -530,7 +533,10 @@ async function loadWorkspace(search){
  document.querySelector('#app').classList.remove('project-home');
  workspace.classList.toggle('catalog-roster-workspace',hasSharedRoster);
  workspace.classList.toggle('map-workspace-surface',tab==='maps');
+ const isFlow=tab==='content-flow';
+ workspace.classList.toggle('content-flow-workspace',isFlow);
  const itemsPane=items.closest('aside');
+ itemsPane.hidden=isFlow;
  if(tab==='maps'){itemsPane?.removeAttribute('aria-labelledby');itemsPane?.setAttribute('aria-label','맵 목록');}
  else{itemsPane?.removeAttribute('aria-label');itemsPane?.setAttribute('aria-labelledby','items-title');}
  workspace.classList.toggle('npc-folder-workspace',['props','resources','background-layers','maps','production'].includes(tab));
@@ -845,6 +851,13 @@ async function loadWorkspace(search){
   // Same metadata and workspace routes in both environments; only the replica
   // transfer differs. Hosted receives already-published versions from Mac.
   void request('/api/project-folders').then(data=>showHeader(data.projects?.find(row=>row.projectId===projectId))).catch(()=>{});
+  if(isFlow){
+   const {mountContentFlow}=await import('./content-flow-ui.mjs');
+   if(signal.aborted)return;
+   note('');
+   await mountContentFlow({detail,projectId,request,submit,signal,item,session,hosted,navigate:next});
+   return;
+  }
   if(tab==='maps'){
    // Old bookmarks now open the Start Map tab in the normal roster.
    const initialTab=item==='start'?'start':undefined;

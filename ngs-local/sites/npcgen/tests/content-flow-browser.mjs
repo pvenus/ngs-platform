@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {accessSync,createReadStream} from 'node:fs';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {workspaceReleaseCapabilities} from '../build/workspace-release-capabilities.mjs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
@@ -341,5 +342,68 @@ test('one-story canvas, in-place expanded content, formal chapter request and pu
  const {stdout}=await exec(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,
   '--window-size='+size,'--dump-dom','--virtual-time-budget=10000','http://127.0.0.1:'+server.address().port+'/?catalogArea=content-flow'],{timeout:25000,maxBuffer:2*1024*1024});
  assert.match(stdout,/<p id="result">PASS<\/p>/u,size+' '+stdout.match(/<p id="result">[^<]*<\/p>/u)?.[0]);
+ }
+});
+
+test('dashboard opens content flow in the shared shell with the active channel session', {skip:!available()},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'dashboard-chrome-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const page=await readFile(new URL('../build/local-project-page.html',import.meta.url),'utf8');
+ const id='request.official.'+'a'.repeat(64);
+ const base={state:'authenticated',storyEnabled:true,csrfToken:'a'.repeat(64),contextId:'local',backend:'local'};
+ const hosted={backend:'space',state:'authenticated',readOnly:false,queueEnabled:true,workspaceReady:true,requestWritable:true,csrfToken:'b'.repeat(64),contextId:'space.'+'c'.repeat(64),...workspaceReleaseCapabilities};
+ const readonly={backend:'space',state:'authenticated',readOnly:false,queueEnabled:true,workspaceReady:true,requestWritable:false,csrfToken:'0'.repeat(64),contextId:'space.'+'0'.repeat(64)};
+ const html=page.replace('</body>',`<p id="dashboard-check">START</p><script type="module">
+ const check=(v,msg)=>{if(!v)throw Error(msg)};
+ const until=async fn=>{for(let i=0;i<100;i++){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,30));}};
+ try{
+  const rail=document.querySelector('#project-category-groups');
+  const dashboard=await until(()=>rail.querySelector('button[aria-label="대시보드"]'));
+  check(dashboard&&rail.firstElementChild===dashboard,'dashboard not first');
+  dashboard.click();
+  const link=document.querySelector('nav[aria-label="대시보드 메뉴"] a');
+  check(link?.textContent==='콘텐츠 흐름','content flow link missing');
+  const marker=window;
+  marker.dashboardWindow=true;
+  link.click();
+  const board=await until(()=>document.querySelector('.flow-board'));
+  check(board&&marker.dashboardWindow&&location.pathname==='/','flow did not open in the same shell');
+  check(new URL(location.href).searchParams.get('catalogArea')==='content-flow','wrong flow route');
+  check(document.querySelector('.catalog-list').hidden,'extra roster must be hidden');
+  check(board.getBoundingClientRect().height>50,'canvas has no available height');
+  check(await until(()=>document.querySelector('.flow-select option[value="${id}"]')),'published story missing');
+  const writable=location.search.includes('fixture=')||window.dashboardWritable;
+  check(Boolean(document.querySelector('.flow-actions button'))===Boolean(writable),'request buttons mismatched');
+  document.querySelector('#dashboard-check').textContent='PASS';
+ }catch(error){document.querySelector('#dashboard-check').textContent='FAIL '+error.message;}
+ </script></body>`);
+ const server=createServer((req,res)=>{
+  const u=new URL(req.url,'http://127.0.0.1');
+  if(u.pathname==='/'){
+   res.setHeader('content-type','text/html; charset=utf-8');
+   const fixture=u.searchParams.get('fixture');
+   return res.end(html.replace('<body>','<body><script>window.dashboardWritable='+String(fixture!=='viewer-offline')+'</script>'));
+  }
+  if(u.pathname==='/__npcgen_session'||u.pathname.startsWith('/api/')){
+   res.setHeader('content-type','application/json');
+   const fixture=new URL(req.headers.referer??'http://127.0.0.1').searchParams.get('fixture')
+     ??req.headers.cookie?.match(/fixture=([\w-]+)/)?.[1];
+   if(u.pathname==='/__npcgen_session'){
+    if(fixture)res.setHeader('set-cookie','fixture='+fixture+'; Path=/');
+    return res.end(JSON.stringify(fixture==='viewer-offline'?readonly:fixture==='space'?hosted:base));
+   }
+   if(u.pathname==='/api/story-workspace'&&!u.searchParams.has('view'))
+    return res.end(JSON.stringify({stories:[{storyId:id,officialRequestId:id,revision:1,title:'대시보드 검증 이야기',markdown:'# 기존 원본'}],variants:[]}));
+   return res.end('{}');
+  }
+  if(!/^\/[a-z0-9.-]+\.(?:js|mjs|css)$/u.test(u.pathname)){res.writeHead(404).end();return;}
+  res.setHeader('content-type',u.pathname.endsWith('.css')?'text/css':'text/javascript');
+  const stream=createReadStream(new URL('../build'+u.pathname,import.meta.url));
+  stream.on('error',()=>res.end(''));stream.pipe(res);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ for(const fixture of ['local','space','viewer-offline']){
+  const {stdout}=await exec(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,
+   '--window-size=1440,900','--dump-dom','--virtual-time-budget=10000','http://127.0.0.1:'+server.address().port+'/?projectId=binari&fixture='+fixture],{timeout:25000,maxBuffer:2*1024*1024});
+  assert.match(stdout,/<p id="dashboard-check">PASS<\/p>/u,fixture+' '+stdout.match(/<p id="dashboard-check">[^<]*<\/p>/u)?.[0]);
  }
 });

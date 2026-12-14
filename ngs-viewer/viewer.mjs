@@ -232,6 +232,12 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     if(!snapshot)throw fault('VIEWER_SYNC_REQUIRED',503);
     return await send(res,await localProjection({root,snapshot,url,method,range:req.headers.range,openProject:receiver.openProject,replica}),method);
    }
+   // Open saved flow links in the Viewer shell, which owns the approved Space bridge.
+   if(path==='/content-flow-page.html'&&assets.has(path)&&['GET','HEAD'].includes(method)){
+    const params=new URLSearchParams({projectId:url.searchParams.get('projectId')??'binari',catalogArea:'content-flow'});
+    const item=url.searchParams.get('item');if(item)params.set('item',item);
+    res.writeHead(302,{Location:'/?'+params});return res.end();
+   }
    const asset=assets.get(path);
    if(!asset)throw fault('NOT_FOUND',404);
    if(!['GET','HEAD'].includes(method))throw fault('METHOD_NOT_ALLOWED',405);
