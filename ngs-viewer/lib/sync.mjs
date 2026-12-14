@@ -36,6 +36,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
     '/api/viewer/manifest?'+new URLSearchParams({layout:'story-files',folder,storyDigest:expectedStory??'-'});
    const r=await remote(path);checkResponse(r);
    const source=validateMirrorManifest(decode(r));
+   if(folder===undefined)source.files=source.files.filter(row=>!row.path.startsWith('stories/'));
    if(expectedStory!==undefined)expectedStoryRows(folder,source.files,expectedStory);
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
    if(folder!==undefined){
@@ -60,7 +61,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
     groups.get(dir).push(item);
    }
    const deleted=args.includeDeleted===true?args.files.filter(row=>
-    !inventory.has(row.path)&&allowed.has(replicaPathResource(row.path))):[];
+    !inventory.has(row.path)&&!(folder===undefined&&row.path.startsWith('stories/'))&&allowed.has(replicaPathResource(row.path))):[];
    return {scope,groups:[...groups].map(([folder,files])=>({folder,files})),deleted};
   }
   require(name==='npc_folder_file_chunk');
@@ -156,18 +157,22 @@ export async function pullSpaceToObject(options){
    report('category-wait');await betweenCategories();
   }
   previousCategory=category;
-  if(folder==='stories'&&options.getSnapshot){
+  if(folder==='stories'){
+   const baseline=options.getSnapshot?.();
    const result=await refreshStoryFolders({
-    baseline:options.getSnapshot(),remote,signal,checkpoint:()=>replica.checkpoint(),
+    baseline,remote,signal,checkpoint:()=>replica.checkpoint(),
     pull:(child,{expected,signal})=>pullObjectSlice({...options,signal,folder:child,resources,canonicalHeaders,canonical,expectedStory:expected,
      onTransferProgress:detail=>onProgress({...info,folder:child,phase:'transferring',...detail})}),
     onFolder:options.onStoryFolder,
+   }).catch(error=>{
+    if(error?.message!=='VIEWER_STORY_INDEX_REQUIRED')throw error;
+    report('retrying',{error:error.message});
+    return {files:(baseline?.files??[]).filter(row=>row.path.startsWith('stories/')),
+     storySync:baseline?.storySync,failed:1,written:0,removed:0};
    });
-   if(result){
-    files.push(...result.files);storySync=result.storySync;storyFailures=result.failed;
-    changed+=result.written;removed+=result.removed;completedFolders++;
-    continue;
-   }
+   files.push(...result.files);storySync=result.storySync;storyFailures=result.failed;
+   changed+=result.written;removed+=result.removed;completedFolders++;
+   continue;
   }
   let retries=0,retryError;
   for(;;){
@@ -227,7 +232,7 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
  const inventory=new Map(rows.map(row=>[row.path,row.sha256]));
  require(source.manifest.files.every(row=>inventory.get(row.path)===row.sha256));
  const allowed=new Set(source.manifest.resources);
- require([...inventory.keys()].every(path=>!allowed.has(replicaPathResource(path))||source.rows.has(path)));
+ require([...inventory.keys()].every(path=>folder===undefined&&path.startsWith('stories/')||!allowed.has(replicaPathResource(path))||source.rows.has(path)));
  return {...result,files:source.manifest.files.length,removed,changed:result.written,
   snapshot:{...source.manifest,version:await replica.checkpoint()}};
 }

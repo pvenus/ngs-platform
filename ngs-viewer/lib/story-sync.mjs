@@ -22,8 +22,8 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
  if(old.token){q.set('since',old.token.cursor);q.set('digest',old.token.sha256);}
  let reply;
  try{reply=await remote('/api/viewer/manifest?'+q,{signal});}
- catch(error){if(error?.message==='VIEWER_RELAY_ROUTE_DENIED')return null;throw error;}
- if([400,404].includes(reply.status))return null; // explicit older protocol
+ catch(error){if(error?.message==='VIEWER_RELAY_ROUTE_DENIED')throw Error('VIEWER_STORY_INDEX_REQUIRED');throw error;}
+ if([400,404].includes(reply.status))throw Error('VIEWER_STORY_INDEX_REQUIRED');
  if(reply.status!==200)throw Error('VIEWER_SPACE_HTTP_'+reply.status);
  const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(reply.bytes));
  if(!manifest||Object.keys(manifest).sort().join(',')!=='cursor,folders,reset,sha256'||!validStorySyncToken(tokenOf(manifest))||
@@ -44,9 +44,8 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
   if(!rows.has(folder))rows.set(folder,[]);
   rows.get(folder).push(row);
  }
- // Historical flat files need the existing root comparison once. They must
- // not vanish silently because they are not in the new folder manifest.
- if(legacy.length)return null;
+ // Unindexed historical rows remain readable locally, but are not synced
+ // or deleted through a legacy root request.
  if(manifest.reset)for(const f of new Set([...rows.keys(),...pins.keys()]))if(!entries.has(f))entries.set(f,null);
  if(!manifest.reset&&old.token?.sha256===manifest.sha256&&entries.size)throw invalid();
  for(const [folder,files] of rows){
@@ -54,7 +53,7 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
  }
  const jobs=[...entries].filter(([folder,expected])=>!pins.has(folder)||pins.get(folder).sha256!==expected);
  let written=0,removed=0,failed=0,next=0;
- const view=token=>({files:[...rows.values()].flat(),storySync:{token,folders:Object.fromEntries(pins)}});
+ const view=token=>({files:[...legacy,...[...rows.values()].flat()],storySync:{token,folders:Object.fromEntries(pins)}});
  const run=async()=>{
   for(;;){
    signal?.throwIfAborted();

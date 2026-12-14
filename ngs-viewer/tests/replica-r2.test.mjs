@@ -473,4 +473,12 @@ test('Story folder delta does no root comparison and persists independent pins',
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('layout')==='story-files'));
  assert.ok(snapshot.storySync.folders[B].version>snapshot.storySync.folders[A].version);
  assert.equal(snapshot.storySync.token.cursor,'2');
+ requests=[];
+ const withoutIndex=await pullSpaceToObject({folderMode:true,replica,getSnapshot,
+  remote:async path=>new URL(path,origin).searchParams.get('layout')==='story-index'?{status:404}:remote(path)});
+ assert.equal(withoutIndex.failed,1);
+ assert.equal(withoutIndex.snapshot.storySync.token.cursor,'2');
+ assert.equal(withoutIndex.snapshot.files.filter(r=>r.path.startsWith('stories/')).length,4);
+ assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='projectMeta'));
+ assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
 });
