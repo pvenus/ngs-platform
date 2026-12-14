@@ -1,7 +1,7 @@
 import {storySyncFolder,storyIndexQuery,validStoryFilePin} from './story-sync-index.mjs';
 /** Read-only exports of committed replica objects to an authenticated team viewer. */
 const projectId='binari';
-const routes=new Set(['/viewer/bridge','/viewer/bridge.js','/api/viewer/manifest','/api/viewer/file']);
+const routes=new Set(['/viewer/bridge','/viewer/bridge.js','/api/viewer/manifest','/api/viewer/file','/api/viewer/story-sync/v1/index','/api/viewer/story-sync/v1/files']);
 const sizeMax=5*1024**4;
 const chunkLimit=1024*1024;
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
@@ -157,10 +157,9 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
    return new Response(bridgeScript,{headers:{...privateHeaders,'content-type':'text/javascript; charset=utf-8'}});
   }
   need(replica,503,'VIEWER_EXPORT_UNAVAILABLE');
-  if(route==='/api/viewer/manifest'){
-   if(url.searchParams.get('layout')==='story-files'){
+  if(route==='/api/viewer/story-sync/v1/files'){
     const q=url.searchParams,folder=q.get('folder'),pin=q.get('storyDigest');
-    need(q.size===3&&storySyncFolder(folder)&&validStoryFilePin(pin));
+    need(q.size===2&&storySyncFolder(folder)&&validStoryFilePin(pin));
     need(await granted('cinematics'),403,'PROJECT_OR_RESOURCE_DENIED');
     if(typeof replica.storySyncFiles!=='function')return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
     const files=await replica.storySyncFiles(folder,pin);
@@ -168,7 +167,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
     return Response.json({projectId,resources,files},{headers:privateHeaders});
    }
-   if(url.searchParams.get('layout')==='story-index'){
+  if(route==='/api/viewer/story-sync/v1/index'){
     const base=storyIndexQuery(url.searchParams);
     need(base);
     need(await granted('cinematics'),403,'PROJECT_OR_RESOURCE_DENIED');
@@ -177,6 +176,7 @@ export async function spaceViewerResponse(request,{replica,authorizeParticipant,
     if(!index)return problem(404,'VIEWER_STORY_INDEX_UNAVAILABLE');
     return Response.json(index,{headers:privateHeaders});
    }
+  if(route==='/api/viewer/manifest'){
    const layout=scopedLayout(url.searchParams);
    const resources=(await Promise.all(scopes.map(async r=>await granted(r)?r:null))).filter(Boolean);
    if(layout?.discover){

@@ -33,7 +33,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
   if(name==='npc_folders_compare'){
    require(args.folder===folder);
    const path=expectedStory===undefined?manifestPath(folder,canonical):
-    '/api/viewer/manifest?'+new URLSearchParams({layout:'story-files',folder,storyDigest:expectedStory??'-'});
+    '/api/viewer/story-sync/v1/files?'+new URLSearchParams({folder,storyDigest:expectedStory??'-'});
    const r=await remote(path);checkResponse(r);
    const source=validateMirrorManifest(decode(r));
    if(folder===undefined)source.files=source.files.filter(row=>!row.path.startsWith('stories/'));

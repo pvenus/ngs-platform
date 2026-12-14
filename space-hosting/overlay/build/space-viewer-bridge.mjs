@@ -7,7 +7,9 @@ const prefix='ngs-viewer.';
 const noQuery=new Set(['/__npcgen_session','/api/project-folders','/api/space/audio-concepts']);
 const keysByPath=new Map([
  ['/api/viewer/file',new Set(['path','sha256','offset','projectMeta'])],
- ['/api/viewer/manifest',new Set(['layout','folder','projectMeta','actorScopes','catalogScopes','motionPresetScopes','since','digest','storyDigest'])],
+ ['/api/viewer/manifest',new Set(['layout','folder','projectMeta','actorScopes','catalogScopes','motionPresetScopes'])],
+ ['/api/viewer/story-sync/v1/index',new Set(['since','digest'])],
+ ['/api/viewer/story-sync/v1/files',new Set(['folder','storyDigest'])],
  ['/api/requests',new Set(['queueId'])],
  ['/api/space/project-catalog',new Set(['requestId'])],
  ['/api/ngs-sync-progress',new Set(['projectId'])],
@@ -27,8 +29,6 @@ function validManifestQuery(q){
  if(!q.size)return true; // old browser clients
  const canonical=q.get('projectMeta')==='1',extra=canonical?1:0;
  const layout=q.get('layout');
- if(layout==='story-index')return q.size===1||q.size===3&&/^(?:0|[1-9][0-9]{0,15})$/u.test(q.get('since')??'')&&/^[a-f0-9]{64}$/u.test(q.get('digest')??'');
- if(layout==='story-files')return q.size===3&&storyFolder.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'');
  if(layout==='folder-list')return q.size===3+extra&&q.get('catalogScopes')==='3'&&q.get('actorScopes')==='1'||q.size===1+extra||q.size===2+extra&&
   (['1','2','3'].includes(q.get('catalogScopes'))||q.get('motionPresetScopes')==='1');
  const path=q.get('folder');
@@ -81,6 +81,10 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
   if(!noQuery.has(url.pathname)&&!permitted||noQuery.has(url.pathname)&&url.search||
      permitted&&(query.some(k=>!permitted.has(k))||query.length!==new Set(query).size))return null;
   if(url.pathname==='/api/viewer/manifest'&&!validManifestQuery(url.searchParams))return null;
+  const q=url.searchParams;
+  if(url.pathname==='/api/viewer/story-sync/v1/index'&&q.size!==0&&
+    !(q.size===2&&/^(?:0|[1-9][0-9]{0,15})$/u.test(q.get('since')??'')&&/^[a-f0-9]{64}$/u.test(q.get('digest')??'')))return null;
+  if(url.pathname==='/api/viewer/story-sync/v1/files'&&!(q.size===2&&storyFolder.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
   if(url.pathname==='/api/viewer/file'){
    const q=url.searchParams;
    if(!['path','sha256','offset'].every(k=>q.has(k))||q.has('projectMeta')&&q.get('projectMeta')!=='1')return null;

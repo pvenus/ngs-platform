@@ -95,14 +95,15 @@ test('Space records story digests from storage metadata and caches the unchanged
 });
 test('story index export keeps the existing cinematics grant and old manifest contract',async()=>{
  const headers={'oai-authenticated-user-id':'editor','oai-authenticated-user-email':'editor@example.test'};
- const call=(query,allow)=>spaceViewerResponse(new Request('https://binari.example.test/api/viewer/manifest'+query,{headers}),{
+ const call=(query,allow)=>spaceViewerResponse(new Request('https://binari.example.test/api/viewer'+query,{headers}),{
   authorizeParticipant:async()=>true,authorizeResource:async(_user,_project,kind)=>allow&&kind==='cinematics',
   replica:{storySyncIndex:async()=>({cursor:'0',sha256:sha('0'),reset:true,folders:[]}),storySyncFiles:async()=>named(A,'a'),listWithSizes:async()=>[]}
  });
- assert.equal((await call('?layout=story-index',false)).status,403);
- assert.deepEqual(Object.keys(await (await call('?layout=story-index',true)).json()).sort(),['cursor','folders','reset','sha256']);
- const filesRoute='?'+new URLSearchParams({layout:'story-files',folder:A,storyDigest:digest(named(A,'a'))});
+ assert.equal((await call('/story-sync/v1/index',false)).status,403);
+ assert.equal((await call('/manifest?layout=story-index',true)).status,400);
+ assert.deepEqual(Object.keys(await (await call('/story-sync/v1/index',true)).json()).sort(),['cursor','folders','reset','sha256']);
+ const filesRoute='/story-sync/v1/files?'+new URLSearchParams({folder:A,storyDigest:digest(named(A,'a'))});
  assert.equal((await call(filesRoute,false)).status,403);
  assert.deepEqual((await (await call(filesRoute,true)).json()).files,named(A,'a'));
- assert.deepEqual(Object.keys(await (await call('?layout=folder&folder=stories',true)).json()).sort(),['files','projectId','resources']);
+ assert.deepEqual(Object.keys(await (await call('/manifest?layout=folder&folder=stories',true)).json()).sort(),['files','projectId','resources']);
 });

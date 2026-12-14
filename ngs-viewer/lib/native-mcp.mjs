@@ -22,15 +22,17 @@ async function readReply(response){
 function toolFor(path,site){
  const route=new URL(path,site);
  if(route.origin!==site.origin||route.pathname+route.search!==path)throw Error('VIEWER_NATIVE_MCP_ROUTE');
+ if(route.pathname==='/api/viewer/story-sync/v1/index'){
+  const base=storyIndexQuery(route.searchParams);
+  if(base)return {name:'ngs_viewer_story_index_v1',args:base.cursor===undefined?{}:{since:base.cursor,digest:base.sha256}};
+ }
+ if(route.pathname==='/api/viewer/story-sync/v1/files'&&route.searchParams.size===2){
+  const folder=route.searchParams.get('folder'),storyDigest=route.searchParams.get('storyDigest');
+  if(storySyncFolder(folder)&&validStoryFilePin(storyDigest))return {name:'ngs_viewer_story_files_v1',args:{folder,storyDigest}};
+ }
  if(route.pathname==='/api/viewer/manifest'){
   const layout=route.searchParams.get('layout'),folder=route.searchParams.get('folder');
   if(!route.search)return {name:'ngs_viewer_manifest',args:{}};
-  if(layout==='story-files'&&route.searchParams.size===3&&storySyncFolder(folder)&&validStoryFilePin(route.searchParams.get('storyDigest')))
-   return {name:'ngs_viewer_manifest',args:{layout,folder,storyDigest:route.searchParams.get('storyDigest')}};
-  if(layout==='story-index'){
-   const base=storyIndexQuery(route.searchParams);
-   if(base)return {name:'ngs_viewer_manifest',args:{layout,...(base.cursor===undefined?{}:{since:base.cursor,digest:base.sha256})}};
-  }
   const canonical=route.searchParams.get('projectMeta')==='1',extra=canonical?1:0;
   const manifest=args=>({name:'ngs_viewer_manifest',args:{...args,...(canonical?{projectMeta:true}:{})}});
   if(layout==='folder-list'){
@@ -58,7 +60,7 @@ function decode(result,name,args){
  const raw=result?.structuredContent;
  if(!Number.isInteger(raw?.status)||Boolean(result.isError)!==(raw.status!==200))return deny();
  if(raw.status!==200)return deny([400,401,403,404,409,413,416,429,503].includes(raw.status)?raw.status:503);
- if(name==='ngs_viewer_manifest')return {status:200,bytes:Buffer.from(JSON.stringify(raw.manifest))};
+ if(['ngs_viewer_manifest','ngs_viewer_story_index_v1','ngs_viewer_story_files_v1'].includes(name))return {status:200,bytes:Buffer.from(JSON.stringify(raw.manifest))};
  const {base64,fileSize,fileSha256,fileOffset}=raw;
  if(typeof base64!=='string'||base64.length>Math.ceil(chunkLimit/3)*4||
     typeof fileSize!=='string'||fileSha256!==args.sha256||fileOffset!==String(args.offset))return deny();
@@ -92,7 +94,7 @@ export function nativeViewerRemote({origin,accessToken,request=fetch}){
     body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})});
    if(r.status===401&&attempt===0){await r.body?.cancel();continue;}
    if(!r.ok){await r.body?.cancel();return deny(
-     r.status===400&&name==='ngs_viewer_manifest'&&(args.layout==='story-index'||args.projectMeta===true||args.motionPresetScopes===true||[true,2,3].includes(args.catalogScopes))?400:
+     r.status===400&&(name==='ngs_viewer_story_index_v1'||name==='ngs_viewer_manifest'&&(args.projectMeta===true||args.motionPresetScopes===true||[true,2,3].includes(args.catalogScopes)))?400:
      [401,403,429].includes(r.status)?r.status:503);}
    if(!r.headers.get('content-type')?.startsWith('application/json')){await r.body?.cancel();return deny();}
    const packet=await readReply(r);

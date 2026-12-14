@@ -96,3 +96,26 @@ test('native Codex MCP negotiates case-sensitive projectMeta under original proj
  const data=await remote('/api/viewer/file?'+new URLSearchParams({path:modern.path,sha256:hash,offset:0,projectMeta:1}));
  assert.equal(data.status,200);assert.deepEqual(data.bytes,payload);
 });
+
+test('versioned Story routes use dedicated native tools and browser admission',async()=>{
+ const {checkedRelay}=await import('../../space-hosting/overlay/build/space-viewer-bridge.mjs');
+ const folder='stories/request.official.'+'a'.repeat(64);
+ const prefix='/api/viewer/story-sync/v1/';
+ const index=prefix+'index?'+new URLSearchParams({since:'3',digest:hash});
+ const files=prefix+'files?'+new URLSearchParams({folder,storyDigest:hash});
+ const tools=[];
+ const settings={...options,authorizeResource:async(_actor,_project,resource)=>resource==='cinematics',
+  replica:{...options.replica,storySyncIndex:async base=>{assert.deepEqual(base,{cursor:'3',sha256:hash});return {cursor:'4',sha256:hash,reset:false,folders:[]};},
+   storySyncFiles:async(path,pin)=>{assert.equal(path,folder);assert.equal(pin,hash);return [];}}};
+ const remote=nativeViewerRemote({origin,accessToken:async()=>'test.token',request:(url,init)=>{
+  tools.push(JSON.parse(init.body).params.name);
+  return spaceViewerMcpResponse(new Request(url,{...init,headers:{...init.headers,...actor}}),settings);
+ }});
+ assert.equal((await remote(index)).status,200);
+ assert.equal((await remote(files)).status,200);
+ assert.deepEqual(tools,['ngs_viewer_story_index_v1','ngs_viewer_story_files_v1']);
+ for(const path of [index,files])assert.ok(checkedRelay({method:'GET',path},origin));
+ assert.equal(checkedRelay({method:'GET',path:'/api/viewer/manifest?layout=story-index'},origin),null);
+ assert.equal(checkedRelay({method:'GET',path:files+'&storyDigest='+hash},origin),null);
+ await assert.rejects(remote('/api/viewer/manifest?layout=story-index'),/VIEWER_NATIVE_MCP_ROUTE/);
+});
