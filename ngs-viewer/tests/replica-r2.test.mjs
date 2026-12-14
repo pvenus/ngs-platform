@@ -554,3 +554,45 @@ test('Concept Viewer keeps legacy rows alongside v1 copies and persists independ
  assert.ok(await replica.head('concept/meta/content.json'));
 
 });
+
+test('Viewer imports all independent production paths through Space without requesting root contents',{skip:!installed},async t=>{
+ const {spaceViewerResponse}=await import('../../space-hosting/overlay/build/space-viewer-export.mjs');
+ const {scopeContains}=await import('../../ngs-local/sites/npcgen/build/folder-mcp-client.mjs');
+ const sandbox=await mkdtemp(join(await realpath(tmpdir()),'viewer-production-catalog-r2-'));
+ const {replica,close}=await openViewerReplica(join(sandbox,'replica'),{create:true});
+ t.after(async()=>{try{await close();}finally{await rm(sandbox,{recursive:true,force:true});}});
+ const id='request.official.'+'e'.repeat(64);
+ const assets=new Map([
+  ['projectMeta/project.json','{"title":"비나리"}'],
+  ['maps/'+id+'/1.json','map revision'],
+  ['maps/'+id+'/map-start/1.start.json','start pins'],
+  ['maps/start-map-workspace/map-start/portals.json','workspace portals'],
+  ['maps/meta/content.json','map catalog'],
+  ['assemblies/'+id+'/1.json','assembly revision'],
+  ['assemblies/meta/content.json','assembly catalog'],
+  ['actors/'+id+'/metadata.json','actor record'],
+  ['titles/'+id+'/metadata.json','title record'],
+  ['titles/meta/content.json','title catalog']
+ ].map(([key,text])=>[key,Buffer.from(text)]));
+ const folders=['projectMeta','maps','maps/'+id,'maps/start-map-workspace','maps/meta','assemblies','assemblies/'+id,'assemblies/meta','actors','actors/'+id,'titles','titles/'+id,'titles/meta'];
+ const head=key=>{const data=assets.get(key);return data?{size:data.length,etag:digest(data),customMetadata:{sha256:digest(data)}}:null;};
+ const seen=[];
+ const source={call:async name=>{assert.equal(name,'ngs_file_sync_folders');return {scope:'binari',folders};},
+  listWithSizes:async folder=>{assert.notEqual(folder,undefined);seen.push(folder);return [...assets]
+   .filter(([path])=>scopeContains(path,folder)).map(([path,data])=>({path,size:data.length,sha256:digest(data)}));},
+  head,get:async (key,{range:{offset,length}})=>({...head(key),body:new Response(assets.get(key).subarray(offset,offset+length)).body})};
+ const remote=async path=>{
+  const response=await spaceViewerResponse(new Request(new URL(path,'https://production.example.test'),{headers:{
+   'oai-authenticated-user-id':'viewer-fixture','oai-authenticated-user-email':'viewer@sample.test'}}),{
+   replica:source,authorizeParticipant:async()=>true,authorizeResource:async(_,__,scope)=>['cinematics','assembly','ui-assets'].includes(scope)});
+  return {status:response.status,bytes:Buffer.from(await response.arrayBuffer()),fileSize:response.headers.get('x-ngs-file-size'),
+   fileSha256:response.headers.get('x-ngs-file-sha256'),fileOffset:response.headers.get('x-ngs-file-offset')};
+ };
+ const result=await pullSpaceToObject({replica,remote,parallelism:2,folderMode:true,sleep:()=>{throw Error('unexpected production folder failure');}});
+ assert.equal(result.failed,0);
+ assert.deepEqual((await replica.list()).map(x=>x.path).sort(),[...assets.keys()].sort());
+ assert.ok(seen.includes('maps/start-map-workspace'));
+ assert.ok(seen.indexOf('titles/'+id)<seen.indexOf('titles/meta'));
+ assert.ok(seen.indexOf('assemblies/'+id)<seen.indexOf('assemblies/meta'));
+ assert.ok(seen.indexOf('maps/'+id)<seen.indexOf('maps/meta'));
+});
