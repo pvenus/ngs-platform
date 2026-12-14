@@ -115,7 +115,9 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
   if(aborted)throw aborted.reason;
  };
  await pass(jobs.filter(([folder])=>!folder.endsWith('/meta')));
- if(!failed)await pass(jobs.filter(([folder])=>folder.endsWith('/meta')));
+ // The background list validates each item independently, so its index
+ // may advance even while one item is retryable; item digests stay pinned.
+ if(!failed||category==='background-layers')await pass(jobs.filter(([folder])=>folder.endsWith('/meta')));
  // With no work this returns the prior stored list without listing R2/D1.
  const result=view(failed?old.token:tokenOf(manifest));
  return {...result,written,removed,failed,version:jobs.length?await checkpoint():baseline?.version??0};

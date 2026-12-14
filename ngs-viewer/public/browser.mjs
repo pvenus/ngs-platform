@@ -10,11 +10,11 @@ const key=config.guardKey, space=config.spaceOrigin, modern=config.backend==='br
 const storageKey='ngs-viewer.bridge-nonce.v1';
 const port=Number(location.port)||config.port||5281;
 let nonce=sessionStorage.getItem(storageKey),popup,ready=false,booted=false,syncing=false,timer=null,deadline;
-let reset=Promise.resolve(),sessionRetry=null,backgroundCatalogSha=config.backgroundCatalogSha??null,documentCatalogSha=config.documentCatalogSha??null;
+let reset=Promise.resolve(),sessionRetry=null,backgroundCatalogSha=config.backgroundListingSha??config.backgroundCatalogSha??null,documentCatalogSha=config.documentCatalogSha??null;
 const sessionChanged=()=>{if(booted)window.dispatchEvent(new Event('ngs-session-changed'));};
 const startUi=async()=>{if(!booted){booted=true;await import('/local-project-page.js');}};
 function catalogChanged(view){
- const sha=view.backgroundCatalogSha??null,docs=view.documentCatalogSha??null;
+ const sha=view.backgroundListingSha??view.backgroundCatalogSha??null,docs=view.documentCatalogSha??null;
  if(sha===backgroundCatalogSha&&docs===documentCatalogSha)return;
  const area=new URLSearchParams(location.search).get('catalogArea');
  if(booted&&(sha!==backgroundCatalogSha&&area==='background-layers'||docs!==documentCatalogSha)){

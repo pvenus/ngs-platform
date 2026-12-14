@@ -46,6 +46,7 @@ const documentTaskRoot=folder=>folder.endsWith('/@indexed')?folder.slice(0,-9):n
 const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.startsWith('scenes/')?'cinematics':folder.split('/')[0];
 const publicSyncError=error=>/^(?:VIEWER_SPACE_(?:HTTP_[45][0-9]{2}|READ_TIMEOUT|LINK_REQUIRED)|VIEWER_MCP_SYNC_(?:INVALID|FOLDER_PARTIAL)|NGS_FILE_SYNC_FILE_ACK_UNRESOLVED|PDS_NGS_FILE_SYNC_TOMBSTONE_CHANGED)$/u.test(error?.message??'')?error.message:'VIEWER_SPACE_SYNC_FAILED';
 const checkResponse=r=>{if(!r)return require(false);if(r.status!==200){if(Number.isInteger(r.status)&&r.status>=400&&r.status<=599)throw Error('VIEWER_SPACE_HTTP_'+r.status);require(false);}};
+const retryableCategoryIndex=error=>/^(?:VIEWER_SPACE_HTTP_5[0-9]{2}|VIEWER_SPACE_READ_TIMEOUT|VIEWER_STORY_INDEX_REQUIRED)$/u.test(error?.message??'');
 const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
@@ -182,7 +183,11 @@ export async function pullSpaceToObject(options){
   if(token){q.set('since',token.cursor);q.set('digest',token.sha256);}
   conceptProbePath='/api/viewer/concept-sync/v1/index'+(q.size?'?'+q:'');
   try{conceptProbe=await remote(conceptProbePath,{signal});}
-  catch(error){if(error?.message!=='VIEWER_RELAY_ROUTE_DENIED')throw error;}
+  catch(error){
+   signal?.throwIfAborted();
+   if(error?.message==='VIEWER_SPACE_READ_TIMEOUT')conceptProbe={status:503};
+   else if(error?.message!=='VIEWER_RELAY_ROUTE_DENIED')throw error;
+  }
   if([401,403].includes(conceptProbe?.status))checkResponse(conceptProbe);
   conceptIndexed=Boolean(saved?.conceptSync)||Boolean(conceptProbe&&![400,404].includes(conceptProbe.status));
   if(conceptIndexed){
@@ -207,7 +212,11 @@ export async function pullSpaceToObject(options){
   const q=token?'?'+new URLSearchParams({since:token.cursor,digest:token.sha256}):'';
   assetProbePath='/api/viewer/'+policy.route+'/v1/index'+q;
   try{assetProbe=await remote(assetProbePath,{signal});}
-  catch(error){if(error?.message!=='VIEWER_RELAY_ROUTE_DENIED')throw error;}
+  catch(error){
+   signal?.throwIfAborted();
+   if(error?.message==='VIEWER_SPACE_READ_TIMEOUT')assetProbe={status:503};
+   else if(error?.message!=='VIEWER_RELAY_ROUTE_DENIED')throw error;
+  }
   if([401,403].includes(assetProbe?.status))checkResponse(assetProbe);
  }
  const indexedAssets=Boolean(assetProbe&&![400,404].includes(assetProbe.status))||
@@ -255,7 +264,8 @@ export async function pullSpaceToObject(options){
      onTransferProgress:detail=>onProgress({folder:child,category,completedFolders,totalFolders:folders.length,phase:'transferring',...detail})})),
     onFolder:indexedAssetCategories.includes(syncRoot)?undefined:options.onStoryFolder,
    }).catch(error=>{
-    if(error?.message!=='VIEWER_STORY_INDEX_REQUIRED')throw error;
+    signal?.throwIfAborted();
+    if(!retryableCategoryIndex(error))throw error;
     report('retrying',{error:error.message});
     return {files:(baseline?.files??[]).filter(row=>Boolean(policy.folderFor(row.path))),
      [policy.stateKey]:baseline?.[policy.stateKey],failed:1,written:0,removed:0};

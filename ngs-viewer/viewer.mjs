@@ -80,15 +80,25 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  // A cold Viewer renders the verified saved projection immediately; only
  // sync waits for the yielded in-memory Story index to become complete.
  for(const category of documentSyncCategories)if(snapshot?.resources.includes(categorySyncPolicy(category).resource))void prepareStoryMemory(snapshot,{category}).catch(()=>{});
- const backgroundSha=value=>value?.files.find(row=>row.path===backgroundManifest)?.sha256;
+ const backgroundFingerprints=new WeakMap();
+ const backgroundCatalogSha=value=>value?.files.find(row=>row.path===backgroundManifest)?.sha256;
+ const backgroundSha=value=>{
+  if(!value)return undefined;
+  if(backgroundFingerprints.has(value))return backgroundFingerprints.get(value);
+  const rows=value.files.filter(row=>row.path===backgroundManifest||
+   row.path.startsWith('background-layers/')&&row.path.endsWith('/source.json'));
+  const sha=rows.some(row=>row.path===backgroundManifest)?createHash('sha256').update(JSON.stringify(
+   rows.map(row=>row.path+':'+row.sha256).sort())).digest('hex'):undefined;
+  backgroundFingerprints.set(value,sha);return sha;
+ };
  const documentSha=files=>{
   const rows=files.filter(row=>viewerDocumentFolders.includes(row.path.split('/')[0])).map(row=>row.path+':'+row.sha256).sort();
   return rows.length?createHash('sha256').update(JSON.stringify(rows)).digest('hex'):null;
  };
  let baseDocumentSha=snapshot?documentSha(snapshot.files):null;
  const catalogStatus=()=>{
-  const sha=backgroundSha(backgroundLayers??snapshot),docs=documents?documents.sha:baseDocumentSha;
-  return {...(sha?{backgroundCatalogSha:sha}:{}),...(docs?{documentCatalogSha:docs}:{})};
+  const current=backgroundLayers??snapshot,sha=backgroundCatalogSha(current),listing=backgroundSha(current),docs=documents?documents.sha:baseDocumentSha;
+  return {...(sha?{backgroundCatalogSha:sha,backgroundListingSha:listing}:{}),...(docs?{documentCatalogSha:docs}:{})};
  };
  const clearSnapshot=()=>{snapshot=null;backgroundLayers=null;documents=null;baseDocumentSha=null;snapshots?.clear();};
  const commitSnapshot=value=>{
@@ -115,8 +125,8 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
  };
  const onBackgroundLayers=async (candidate,signal)=>{
   if(!snapshot||!candidate.resources.includes('cinematics')||!candidate.files.some(row=>row.path===backgroundManifest))return;
-  // Verify that every catalog pointer resolves to the source hash before
-  // replacing the previously served background projection.
+  // Validate the catalog shape before replacing the projection. The list
+  // itself only emits items matching their pinned source hash.
   try{
    const url=new URL(backgroundRoute+'?projectId=binari','http://127.0.0.1');
    await (await localProjection({root,snapshot:candidate,url,method:'GET',replica})).json();

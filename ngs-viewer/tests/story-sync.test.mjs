@@ -45,6 +45,27 @@ test('failed folder keeps its previous published version; independently verified
  const retried=await refreshStoryFolders({...options,baseline:{...partial},pull:async path=>{assert.equal(path,A);return result(nextA,12);},checkpoint:async()=>12});
  assert.equal(retried.failed,0);assert.equal(retried.storySync.folders[A].version,12);assert.equal(retried.storySync.folders[B].version,11);
 });
+test('background index advances around a failed item without marking that folder current',async()=>{
+ const category='background-layers',meta=category+'/meta';
+ const A=category+'/background.layers.'+'a'.repeat(64),B=category+'/background.layers.'+'b'.repeat(64);
+ const rows=(p,rev)=>[{path:p+(p===meta?'/content.json':'/source.json'),sha256:sha(p+rev),size:20}];
+ const expected=new Map([A,B,meta].map(p=>[p,rows(p,'next')]));
+ const token={cursor:'4',sha256:sha('base')};
+ const nextToken={cursor:'5',sha256:sha('next')};
+ const remote=async()=>response({...nextToken,reset:false,folders:[...expected].map(([path,files])=>({path,sha256:digest(files)}))});
+ const {stateKey:key}=(await import('../../ngs-local/sites/npcgen/build/story-sync-index.mjs')).categorySyncPolicy(category);
+ const baseline={version:10,files:[...rows(A,'old'),...rows(B,'old'),...rows(meta,'old')],[key]:{token,folders:{}}};
+ const partial=await refreshStoryFolders({category,baseline,remote,pull:async p=>{
+  if(p===A)throw Error('incomplete');return result(expected.get(p),11);
+ },checkpoint:async()=>11});
+ assert.deepEqual(partial[key].token,token);
+ assert.equal(partial.failed,1);assert.ok(partial.files.some(r=>r.sha256===rows(A,'old')[0].sha256));
+ assert.equal(partial[key].folders[meta].sha256,digest(expected.get(meta)));
+ const retry=await refreshStoryFolders({category,baseline:partial,remote,pull:async p=>{
+  assert.equal(p,A);return result(expected.get(p),12);
+ },checkpoint:async()=>12});
+ assert.equal(retry.failed,0);assert.deepEqual(retry[key].token,nextToken);
+});
 test('old stories endpoint is not accepted; unsafe paths and mismatched digests are rejected',async()=>{
  const base={remote:async()=>({status:404}),pull:()=>assert.fail()};
  await assert.rejects(refreshStoryFolders(base),/STORY_INDEX_REQUIRED/);

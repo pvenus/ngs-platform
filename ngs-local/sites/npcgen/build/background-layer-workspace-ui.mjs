@@ -506,7 +506,8 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
     if(signal.aborted)return;
     if(next===null)throw Error('BACKGROUND_LAYER_LIST_INVALID');
     rows=next;ready=hostedGeneration||value.createEnabled===true;splitReady=hostedGeneration||value.detailSplitEnabled===true;replaceReady=hostedGeneration||value.replaceEnabled===true;regenerateReady=hostedGeneration||value.regenerateEnabled===true;deleteReady=Boolean(deleteItem)&&(hostedGeneration||value.deleteEnabled===true);
-    notice.textContent=ready?'':'배경 레이어 목록은 볼 수 있어요. 생성은 제작 서비스 연결 후 열립니다.';
+    notice.textContent=Number.isSafeInteger(value.unavailableSets)&&value.unavailableSets>0?
+     '아직 불러올 수 없는 배경 '+value.unavailableSets+'개를 제외하고 표시합니다.':ready?'':'배경 레이어 목록은 볼 수 있어요. 생성은 제작 서비스 연결 후 열립니다.';
    }catch{
     if(signal.aborted)return;
     ready=hostedGeneration;splitReady=replaceReady=regenerateReady=deleteReady=false;
