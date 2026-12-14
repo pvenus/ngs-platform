@@ -38,16 +38,16 @@ const string={type:'string'},integer={type:'integer',minimum:0,maximum:nativeObj
 const tool=(name,description,properties)=>({name,description,inputSchema:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}});
 const begin='ngs_file_sync_begin',foldersTool='ngs_file_sync_folders',chunk='ngs_file_sync_file_chunk',reset='ngs_file_sync_file_reset',
  remove='ngs_file_sync_remove',finish='ngs_file_sync_finish',abort='ngs_file_sync_abort';
-const categoryIndex='ngs_category_sync_v1_index',categoryBegin='ngs_category_sync_v1_begin',categoryCommit='ngs_category_sync_v1_commit';
+const categoryIndexTool='ngs_category_sync_v1_index',categoryBeginTool='ngs_category_sync_v1_begin',categoryCommitTool='ngs_category_sync_v1_commit';
 export const objectReplicaSyncTools=Object.freeze([
  {...tool(begin,'Open a Binari replica sync pass and read its scoped digest inventory.',{scope:{const:project},folder:string}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},folder:string}}},
  {...tool(foldersTool,'List top-level Binari replica folders without reading their files.',{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope'],properties:{scope:{const:project},motionPresetScopes:{const:true},catalogScopes:{oneOf:[{const:true},{const:2},{const:3}]},projectMeta:{const:true},actorScopes:{const:true}}}},
- {...tool(categoryIndex,'Read a v1 category digest or its folder digest index.',{scope:{const:project},category:{enum:['stories','concept']},folders:{const:true}}),
+ {...tool(categoryIndexTool,'Read a v1 category digest or its folder digest index.',{scope:{const:project},category:{enum:['stories','concept']},folders:{const:true}}),
   inputSchema:{type:'object',additionalProperties:false,required:['scope','category'],properties:{scope:{const:project},category:{enum:['stories','concept']},folders:{const:true}}}},
- tool(categoryBegin,'Open a v1 transfer for exactly one indexed folder.',{scope:{const:project},category:{enum:['stories','concept']},folder:string}),
- tool(categoryCommit,'Verify the committed folder inventory, then close this v1 category transfer.',{
+ tool(categoryBeginTool,'Open a v1 transfer for exactly one indexed folder.',{scope:{const:project},category:{enum:['stories','concept']},folder:string}),
+ tool(categoryCommitTool,'Verify the committed folder inventory, then close this v1 category transfer.',{
   scope:{const:project},category:{enum:['stories','concept']},folder:string,syncId:string,sha256:{type:['string','null']}}),
  tool(chunk,'Write one bounded piece to a private, per-file replica transfer.',{syncId:string,path:string,sha256:string,size:integer,offset:integer,dataBase64:string}),
  tool('ngs_file_sync_plan','Set the changed-file count once for the active serial pass.',{syncId:string,totalFiles:{type:'integer',minimum:0,maximum:maxPaths}}),
@@ -778,14 +778,14 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  async function categorySyncCall(name,args){
   const category=args?.category;
   need(['stories','concept'].includes(category),403,'NGS_FILE_SYNC_SCOPE_DENIED');
-  if(name===categoryIndex){
+  if(name===categoryIndexTool){
    need((exact(args,'scope','category')||exact(args,'scope','category','folders')&&args.folders===true)&&args.scope===project,403,'NGS_FILE_SYNC_SCOPE_DENIED');
    const index=await receiverCategoryInventory(category);
    return {scope:project,sha256:index.sha256,...(args.folders?{
     folders:[...index.folders].map(([name,folder])=>({name,sha256:folder.sha256})),
    }:{})};
   }
-  if(name===categoryBegin){
+  if(name===categoryBeginTool){
    need(exact(args,'scope','category','folder')&&args.scope===project&&categoryLeaf(args.folder,category),403,'NGS_FILE_SYNC_SCOPE_DENIED');
    return start({scope:args.scope,folder:args.folder},category);
   }
@@ -803,7 +803,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function call(name,args){
   ready();need(readVersion===null);need(names.has(name),404,'NGS_FILE_SYNC_TOOL_UNKNOWN');
-  if([categoryIndex,categoryBegin,categoryCommit].includes(name))return categorySyncCall(name,args);
+  if([categoryIndexTool,categoryBeginTool,categoryCommitTool].includes(name))return categorySyncCall(name,args);
   if(name===begin)return await start(args);
   if(name===foldersTool)return await topFolders(args);
   need(syncOK(args?.syncId));
