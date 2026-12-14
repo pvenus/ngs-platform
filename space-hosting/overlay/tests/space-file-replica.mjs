@@ -283,6 +283,8 @@ try{
  const storyA=await storyRpc('begin',{scope:'binari',folder:'stories/A'});
  await rpc('file_chunk',envelope(storyA,aPath,storyData));
  await storyRpc('index',{scope:'binari'},409);
+ const stillReadable=await send('read',{path:'raw/good.bin'});
+ assert.deepEqual(Buffer.from(await stillReadable.arrayBuffer()),small);
  const aHash=digest(JSON.stringify([[aPath,storySHA]]));
  await storyRpc('commit',{scope:'binari',folder:'stories/A',syncId:storyA.syncId,sha256:'0'.repeat(64)},409);
  assert.deepEqual(await storyRpc('commit',{scope:'binari',folder:'stories/A',syncId:storyA.syncId,sha256:aHash}),{ok:true,written:1});
@@ -296,6 +298,8 @@ try{
  const indexHit=await send('ngs_story_sync_v1_index',{scope:'binari'});
  assert.deepEqual(await indexHit.json(),{scope:'binari',sha256:oldIndex.sha256});
  assert.equal(indexHit.headers.get('x-test-lists'),'0','hot receiver must not re-list R2');
+ const signed=await machine('ngs_story_sync_v1_index',{scope:'binari'});
+ assert.deepEqual((await signed.json()).result.structuredContent,{scope:'binari',sha256:oldIndex.sha256});
  const removeD=await storyRpc('begin',{scope:'binari',folder:'stories/D'});
  assert.deepEqual(removeD.files,[{path:dPath,sha256:storySHA}]);
  await rpc('remove',{syncId:removeD.syncId,path:dPath,sha256:storySHA});
