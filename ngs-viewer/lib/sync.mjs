@@ -14,7 +14,7 @@ const backgroundCatalog='background-layers';
 const backgroundFolder=folder=>folder.startsWith(backgroundCatalog+'/');
 const folderName=value=>typeof value==='string'&&(value==='projectMeta'||/^[a-z][a-z0-9-]{0,63}$/u.test(value)||nestedCatalogScope(value));
 const knownResources=new Set(['project','concept','npcs','motion-presets','props','cinematics','assembly','audio','ui']);
-const productionGrants=Object.freeze({titles:'ui','ui-assets':'ui',scenes:'cinematics','background-layers':'cinematics',assemblies:'assembly',maps:'cinematics',actors:'cinematics'});
+const productionGrants=Object.freeze({titles:'ui','ui-assets':'ui',scenes:'cinematics','background-layers':'cinematics',assemblies:'assembly',maps:'cinematics',actors:'cinematics',bgm:'audio',effect:'audio',tts:'audio'});
 const readable=(resources,folder)=>(Object.hasOwn(productionGrants,folder.split('/')[0])?resources.includes(productionGrants[folder.split('/')[0]]):ordinaryReadable(resources,folder));
 const ordinaryReadable=(resources,folder)=>['character-plans','stories','prop-documents'].includes(folder)&&resources.includes('cinematics')||['projectMeta','info'].includes(folder)&&resources.includes('project')||(folder==='cinematics'||folder==='cinematics/assemblies'||folder.startsWith('cinematics/assemblies/'))&&resources.includes('assembly')||
  resources.includes(folder.split('/')[0])&&!['project','assembly','cinematics/assemblies'].includes(folder)&&!folder.startsWith('cinematics/assemblies/');
