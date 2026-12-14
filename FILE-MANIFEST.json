@@ -1612,8 +1612,8 @@
       "sha256": "76387d81244f3901d5610c5022faa8d73ceee27c6874032951ceab10108ae3b6"
     },
     "ngs-viewer/tests/replica-r2.test.mjs": {
-      "bytes": 33108,
-      "sha256": "50ec67072de9bfee077f3f92da1912f3de8bfa1a4fb8faf285dc3a5a784cb734"
+      "bytes": 33663,
+      "sha256": "4bef0ba6de1207a7a0912cd0cb24ed57fbaa8363e7ca402b608b0e4cd7f90a1f"
     },
     "ngs-viewer/update-macos.mjs": {
       "bytes": 7188,
