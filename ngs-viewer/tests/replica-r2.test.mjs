@@ -430,7 +430,7 @@ test('browser restores an R2 snapshot, upgrades existing caches before the folde
  // while an unrelated folder is still waiting and the full snapshot is old.
  const backgroundUrl='/api/background-layers?projectId=binari';
  assert.deepEqual((await (await local(backgroundUrl)).json()).sets,[]);
- const base='cinematics/background-layer-sets',bundleId='background.layers.'+'a'.repeat(64),bundle=base+'/'+bundleId;
+ const base='background-layer',bundleId='background.layers.'+'a'.repeat(64),bundle=base+'/'+bundleId;
  backgroundFolders=['cinematics',base,bundle,base+'/meta'];
  const art=Buffer.alloc(80,12),layers=[{id:'far',role:'far',direction:'원경'},{id:'whole-ground',role:'middle',direction:'지면'},{id:'whole-props',role:'near',direction:'프랍'}];
  const set={id:bundleId,title:'Viewer 신규 숲길',scene:'검증용',revision:1,publishedAt:1,layers,assets:[
