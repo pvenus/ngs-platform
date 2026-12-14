@@ -514,7 +514,7 @@ test('Space browser and Viewer MCP share background vision and animation admissi
  const call=(path,method,headers,body,changes={})=>browserQueueResponse(request(path,method,headers,body),{...opts,...changes});
  const on=await (await call('/__npcgen_session','GET',a)).json();
  const off=await (await call('/__npcgen_session','GET',a,undefined,{backgroundGenerationEnabled:false})).json();
- assert.equal(on.backgroundVisionEnabled,true);assert.equal(on.backgroundAnimationEnabled,true);
+ assert.equal(on.backgroundVisionEnabled,undefined);assert.equal(on.backgroundAnimationEnabled,undefined);
  assert.equal(off.backgroundVisionEnabled,undefined);
  const macMcp=async(name,args,identity=a)=>spaceViewerMcpResponse(request('/mcp','POST',identity,
   {jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}),{
@@ -528,8 +528,8 @@ test('Space browser and Viewer MCP share background vision and animation admissi
  assert.equal(legacyBridge.result.structuredContent.data.backgroundSourceEnabled,undefined);
  assert.equal(legacyBridge.result.structuredContent.data.backgroundVisionEnabled,undefined);
  const bridge=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:2})).json();
- assert.equal(bridge.result.structuredContent.data.backgroundVisionEnabled,true);
- assert.equal(bridge.result.structuredContent.data.backgroundAnimationEnabled,true);
+ assert.equal(bridge.result.structuredContent.data.backgroundVisionEnabled,undefined);
+ assert.equal(bridge.result.structuredContent.data.backgroundAnimationEnabled,undefined);
  assert.equal(bridge.result.structuredContent.data.csrfToken,undefined);
  assert.equal(bridge.result.structuredContent.data.puzzleCoreVersion,undefined);
  const versioned=await (await macMcp('ngs_viewer_request_session',{workspaceProtocol:3})).json();
@@ -562,13 +562,12 @@ test('Space browser and Viewer MCP share background vision and animation admissi
  ];
  const auth={...a,Origin:origin,'X-NPCGen-Csrf':on.csrfToken,'X-NPCGen-Frontend-Context':on.contextId};
  for(const cmd of inputs){
-  assert.equal((await call('/api/requests','POST',auth,cmd,{backgroundGenerationEnabled:false})).status,404);
-  assert.equal((await call('/api/requests','POST',auth,cmd)).status,202);
+  assert.equal((await call('/api/requests','POST',auth,cmd,{backgroundGenerationEnabled:false})).status,410);
+  assert.equal((await call('/api/requests','POST',auth,cmd)).status,410);
   const bridged=await (await macMcp('ngs_viewer_request_submit',{command:cmd})).json();
-  assert.equal(bridged.result.structuredContent.status,202);
+  assert.equal(bridged.result.structuredContent.status,410);
  }
- assert.equal((await call('/api/requests','POST',auth,{...inputs[1],payload:{...inputs[1].payload,motionPrompt:'non loop'}})).status,400);
- assert.deepEqual(seen,inputs.flatMap(cmd=>[cmd.requestType,cmd.requestType]));
+ assert.deepEqual(seen,[]);
 });
 
 test('cinematic scene folder deletion uses one protected file.delete for every team role',async t=>{
@@ -700,7 +699,7 @@ test('Space browser and Viewer both reject the retired standalone background ups
   async admitCinematic(_u,command){assert.deepEqual(command.payload,req.payload);}};
  const browser=(...args)=>browserQueueResponse(request(...args),options);
  const session=await (await browser('/__npcgen_session','GET',identity)).json();
- assert.equal(session.backgroundAnimationUpscaleEnabled,true);
+ assert.equal(session.backgroundAnimationUpscaleEnabled,undefined);
  const send=(h,command)=>browser('/api/requests','POST',{...h,Origin:origin,'X-NPCGen-Csrf':session.csrfToken,
   'X-NPCGen-Frontend-Context':session.contextId},command);
  const viewer=(h,command)=>spaceViewerMcpResponse(request('/mcp','POST',h,
