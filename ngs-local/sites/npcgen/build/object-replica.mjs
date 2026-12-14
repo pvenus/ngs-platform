@@ -785,7 +785,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  const checkpoint=async()=>Number((await first(`SELECT COALESCE(MAX(version),0) AS v FROM ${entries}`)).v);
  // Private synchronization index. Its recorded hashes always describe file
  // versions, not the authored metadata JSON. No file bodies are scanned here.
- const storyIndexKey=namespace+'v2/sync-index/stories.json';
+ const storyIndexKey=namespace+'v2/sync-index/story-folders.json';
  const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
  // Share only plain data across requests, never a D1/R2 promise or response.
  // Storage bindings isolate separate replicas; a cold worker loads R2 instead.
@@ -816,7 +816,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   try{
    const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));
    if(!validStoryCursor(p.cursor)||!validStoryCursor(p.floor)||Number(p.floor)>Number(p.cursor)||
-      !validStoryDigest(p.sha256)||!p.folders||Object.entries(p.folders).some(([path,digest])=>!storyFolderFor(path+'/metadata.json')||!validStoryDigest(digest)))return null;
+      !validStoryDigest(p.sha256)||!p.folders||Object.entries(p.folders).some(([path,digest])=>!storySyncFolder(path)||!validStoryDigest(digest)))return null;
    return p;
   }catch{return null;}
  }
@@ -891,7 +891,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const memo=storyMemory?.files.get(folder);
   if(memo?.sha256===pin)return memo.rows;
   const obj=await bucket.get(storyFilesKey(folder));
-  if(!obj||obj.size>8192)unavailable();
+  if(!obj||obj.size>maxInventoryBytes)unavailable();
   let saved;
   try{saved=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await obj.arrayBuffer()));}
   catch{unavailable();}

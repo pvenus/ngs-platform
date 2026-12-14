@@ -439,10 +439,10 @@ test('Story folder delta does no root comparison and persists independent pins',
  const {pullStoriesOnly}=await import('../lib/sync.mjs');
  const {replica,snapshots}=handle;
  const origin='https://binari.example.test',resources=['project','cinematics'];
- const A='stories/request.official.'+'a'.repeat(64)+'/overview',B='stories/request.official.'+'b'.repeat(64)+'/overview';
+ const A='stories/request.official.'+'a'.repeat(64),B='stories/request.official.'+'b'.repeat(64);
  const inventory=new Map([['projectMeta/project.json',Buffer.from('{"title":"비나리"}')]]);
  for(const folder of [A,B])for(const [name,body] of [['metadata.json','{}'],['story.md','# original']])
-  inventory.set(folder+'/'+name,Buffer.from(body));
+  inventory.set(folder+'/overview/'+name,Buffer.from(body));
  const rows=folder=>[...inventory].filter(([p])=>p.startsWith(folder+'/')).map(([path,bytes])=>({path,sha256:digest(bytes),size:bytes.length}));
  const groups=folders=>folders.map(path=>({path,sha256:storyManifestDigest(digest,rows(path))}));
  let current='1',changed=[A,B],snapshot,requests=[];
@@ -465,11 +465,11 @@ test('Story folder delta does no root comparison and persists independent pins',
  requests=[];
  await pullStoriesOnly({replica,remote,getSnapshot,onStoryFolder:apply});
  assert.equal(requests.length,1);assert.match(requests[0],/layout=story-index/);
- inventory.set(B+'/story.md',Buffer.from('# edited'));current='2';changed=[B];requests=[];
+ inventory.set(B+'/overview/story.md',Buffer.from('# edited'));current='2';changed=[B];requests=[];
  await pullStoriesOnly({replica,remote,getSnapshot,onStoryFolder:apply});
  assert.equal(requests.some(path=>new URL(path,origin).searchParams.get('folder')==='stories'),false);
  const transfers=requests.filter(path=>path.startsWith('/api/viewer/file?')).map(path=>new URL(path,origin).searchParams.get('path'));
- assert.deepEqual(transfers,[B+'/story.md']);
+ assert.deepEqual(transfers,[B+'/overview/story.md']);
  assert.ok(requests.some(path=>new URL(path,origin).searchParams.get('layout')==='story-files'));
  assert.ok(snapshot.storySync.folders[B].version>snapshot.storySync.folders[A].version);
  assert.equal(snapshot.storySync.token.cursor,'2');
