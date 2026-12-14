@@ -1268,8 +1268,8 @@
       "sha256": "2d32f024874ec4a4b664d8cbf9d5a53946ba31d1a3750d18bc886820a0617710"
     },
     "ngs-local/sites/npcgen/build/local-project-page.css": {
-      "bytes": 105491,
-      "sha256": "5f9ab01557d8d661eff0ba24990509c76b5df808d8b71d454a31aceacf2814a5"
+      "bytes": 105573,
+      "sha256": "e9f4c8b2fe26d376fbfc0480fb06fbdf4d13ef718a3d4a21b3daa427cc49bb6a"
     },
     "ngs-local/sites/npcgen/build/map-contract.mjs": {
       "bytes": 14773,
@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 38939,
-      "sha256": "43d7e69462b4d1498c423a9e0c0f8ae7bcd5cd8e86cb170ea7e308e6d3cc7ac0"
+      "sha256": "84e5ac2ab85158f9bf1e642b2129b61107a80d7660fcd6886ab419b14e8f4310"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,
@@ -1524,8 +1524,8 @@
       "sha256": "f944aa5e487777f4e188faf001ef1b227ee9099260c7e38fd7cbe531e929f234"
     },
     "ngs-local/sites/npcgen/build/local-project-page.js": {
-      "bytes": 67951,
-      "sha256": "ba699ef465c7be12ae314ececc28c3c638f051f05a7f044148a92d48156c575e"
+      "bytes": 68008,
+      "sha256": "9a79149995026cc8efce89fbf933723053e5968e6353f37e47381d5fe9ec4298"
     },
     "ngs-local/sites/npcgen/build/prop-folder-delete-contract.mjs": {
       "bytes": 18202,
