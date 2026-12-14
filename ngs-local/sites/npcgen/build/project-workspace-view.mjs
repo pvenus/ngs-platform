@@ -268,8 +268,8 @@ export async function workspaceRead({openProject,query,authorize}){
  const project=await openProject(projectId);
  if(view==='selection')return {json:await motionSelectionCatalog(project)};
  const conceptFolders=project&&tab==='concept'?await workspaceItemIds(project,'concept',true):null;
- const flatConcept=conceptFolders!==null&&!conceptFolders.includes('meta');
- const conceptIndex=conceptFolders&&!flatConcept?await readReplicaObject(project,'concept/meta/content.json'):null;
+ const conceptIndex=conceptFolders?.includes('meta')?await readReplicaObject(project,'concept/meta/content.json'):null;
+ const flatConcept=conceptFolders!==null&&conceptIndex===null;
  if(conceptIndex&&(!Array.isArray(conceptIndex.sectionIds)||conceptIndex.sectionIds.some(id=>!itemId(id))||
     new Set(conceptIndex.sectionIds).size!==conceptIndex.sectionIds.length))throw unavailable();
  const conceptState=conceptHierarchy(conceptIndex);
