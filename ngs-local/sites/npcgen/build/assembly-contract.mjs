@@ -2,7 +2,7 @@ import {exactScale} from './assembly-sprite-layout.mjs';
 import {mapFields,officialId,mapText,regionId,validRoleZOrder,validImageScalePercent} from './map-contract.mjs';
 import {propSlug,propSha,propRevision} from './prop-workspace-contract.mjs';
 export const assemblyTypes=['assembly.generate','assembly.update'];
-export const assemblyPath='/api/assembly-workspace',assemblyRoot='cinematics/assemblies';
+export const assemblyPath='/api/assembly-workspace',assemblyRoot='assemblies';
 export const assemblyPds='/v1/assemblies/ownership/workflow-assembly',assemblyCapability='workflow.assembly.v1';
 export const assemblyPuzzleType='binari.ritual-well-water-demo',spiritPuzzleType='binari.ritual-spirit-manifestation';
 const coordinate=(p,lo,hi)=>['x','y'].every(k=>Number.isInteger(p[k])&&p[k]>=lo&&p[k]<=hi);

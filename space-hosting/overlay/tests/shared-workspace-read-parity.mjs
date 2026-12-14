@@ -221,7 +221,7 @@ test('published Actor metadata has identical Local and Space rows with the cinem
  const {root,space,add}=fixture(t);
  const row={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:official,officialRequestId:official,revision:1,
   settings:{npcId:'da',name:'다정',tts:null,motions:[]},intent:'대사 톤을 작성',characterNotes:'부드럽고 또렷하다.'};
- add('cinematics/actors/'+official+'/metadata.json',row);
+ add('actors/'+official+'/metadata.json',row);
  const pathname='/api/actor-workspace',query=new URLSearchParams({projectId:'binari'});
  const local=await dispatchWorkspaceRead({pathname,query,authorize:()=>{},openProject:id=>openLocalWorkspaceProject(root,id)});
  const response=await spaceWorkspaceReadResponse(new Request('https://fixture.invalid'+pathname+'?'+query,{

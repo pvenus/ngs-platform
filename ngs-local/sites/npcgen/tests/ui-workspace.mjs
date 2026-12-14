@@ -72,10 +72,11 @@ test('published folder DTOs pin raw metadata bytes and never select UI resources
  const write=(path,value)=>files.set(path,Buffer.from(JSON.stringify(value)+'\n'));
  write('ui-assets/'+id+'/manifest.json',manifest);
  write('ui-assets/'+free+'/manifest.json',{...manifest,officialRequestId:free});
- write('ui/titles/'+titleId+'/metadata.json',pub);
+ write('titles/'+titleId+'/metadata.json',pub);
  for(const [group,ids,path] of [['assets',[id,free],'manifest.json'],['titles',[titleId],'metadata.json']]){
-  write('ui/'+group+'/meta/content.json',{schemaVersion:'ngs.ui-folder-catalog.v1',group,itemIds:ids,
-   entries:Object.fromEntries(ids.map(r=>[r,{sha256:digest(files.get('ui/'+group+'/'+r+'/'+path))}]))});
+  const groupRoot=group==='titles'?'titles':'ui/assets';
+  write(groupRoot+'/meta/content.json',{schemaVersion:'ngs.ui-folder-catalog.v1',group,itemIds:ids,
+   entries:Object.fromEntries(ids.map(r=>[r,{sha256:digest(files.get(groupRoot+'/'+r+'/'+path))}]))});
  }
  const project={readBytes:path=>files.get(path)??null,head:path=>path.endsWith('/asset.png')?{size:png.length}:null,
   listChildren(){throw Error('should use folder indexes');}};
@@ -83,8 +84,8 @@ test('published folder DTOs pin raw metadata bytes and never select UI resources
  const rows=(await list(uiPath)).assets;
  assert.equal(rows.find(r=>r.id===id).deleteExpected,undefined);
  assert.deepEqual(rows.find(r=>r.id===free).deleteExpected,{sha256:digest(files.get('ui-assets/'+free+'/manifest.json'))});
- assert.deepEqual((await list(titlePath)).titles[0].deleteExpected,{sha256:digest(files.get('ui/titles/'+titleId+'/metadata.json'))});
- files.delete('ui/titles/'+titleId+'/metadata.json'); // Another scope has not arrived yet.
+ assert.deepEqual((await list(titlePath)).titles[0].deleteExpected,{sha256:digest(files.get('titles/'+titleId+'/metadata.json'))});
+ files.delete('titles/'+titleId+'/metadata.json'); // Another scope has not arrived yet.
  assert((await list(uiPath)).assets.every(r=>!r.deleteExpected));
  await assert.rejects(list(titlePath),{status:503});
 });

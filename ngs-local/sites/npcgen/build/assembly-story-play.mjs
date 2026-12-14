@@ -622,7 +622,7 @@ export async function mountAssemblyStoryEditor({parent,projectId,request,submit,
    .map(edge=>authoredTransitions.get(transitionKey(edge))).filter(Boolean):null;
   if(transitionPayload&&!validCinematicTransitions(transitionPayload,flow,assembly.outro)){status.textContent='컷 전환의 연결 또는 시간을 확인하세요.';return;}
   const payload={schemaVersion:'ngs.file-update.v1',projectId,
-   target:{root:'canonical-files/binari/cinematics/assemblies',path:assembly.assemblyId,kind:'metadata'},
+   target:{root:'canonical-files/binari/assemblies',path:assembly.assemblyId,kind:'metadata'},
    expected:{revision:assembly.revision,officialRequestId:assembly.officialRequestId},
    content:{title:assembly.title,mapId:assembly.map.mapId,puzzles:assembly.puzzles,...(dirty||transitionPayload?{storyFlow:flow}:{}),
     ...(transitionPayload?{cinematicTransitions:transitionPayload,...(assembly.outro?{outro:assembly.outro}:{})}:{}),

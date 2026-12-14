@@ -347,7 +347,7 @@ test('Local relay hands over the exact saved perspective graph in a formal file 
  const region={id:'yard',name:'Yard',description:'Gate to house',backgroundId:'background.'+'a'.repeat(64),imageSha256:'b'.repeat(64),perspective};
  const row={...makeQueue(),requestType:'file.update',payload:{
   schemaVersion:'ngs.file-update.v1',projectId:'binari',
-  target:{root:'canonical-files/binari/cinematics/maps',path:oid,kind:'metadata'},
+  target:{root:'canonical-files/binari/maps',path:oid,kind:'metadata'},
   expected:{revision:1,officialRequestId:oid},content:{title:'Yard',startRegionId:'yard',regions:[region],connections:[]},
  }};
  const reject={...row,...Object.fromEntries(['queueId','idempotencyKey'].map(k=>[k,'ngs.local.'+'133adb87-6749-4e12-9499-be08e5a8ac22']))};

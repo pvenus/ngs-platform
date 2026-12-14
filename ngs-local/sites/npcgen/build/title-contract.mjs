@@ -3,7 +3,7 @@ export const titlePath='/api/title-workspace';
 export const titleType='title.generate';
 export const titleGenerateSchema='ngs.title-generate.v1';
 export const titleSchema='ngs.title-meta.v1';
-export const titleGroup='ui/titles';
+export const titleGroup='titles';
 export const titleUpdateRoot='canonical-files/binari/'+titleGroup;
 export const officialTitleId=v=>typeof v==='string'&&v.length===81&&/^request\.official\.[a-f0-9]{64}$/u.test(v);
 const audioId=v=>officialTitleId(v)||typeof v==='string'&&v.length===77&&/^audio\.import\.[a-f0-9]{64}$/u.test(v);

@@ -3,7 +3,7 @@ import {decorationsLoader,propImageVariantArt} from './assembly-sprite-layout.mj
 import {mapDecorPinKey} from './map-contract.mjs';
 import {fileUpdateSchema,fileUpdateType,validFileUpdate} from './file-update-envelope.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
-import {mapStartRoot} from './map-start-contract.mjs';
+import {runtimeMapStartRoot} from './map-start-contract.mjs';
 import {puzzleAssetRoles,puzzleDesigns,puzzleRecipeTarget,recipeDesign,validPuzzleRecipe,stablePuzzleData} from './puzzle-production-contract.mjs';
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -143,7 +143,7 @@ export async function mountPuzzleProduction({items,tools,detail,projectId,reques
   if(remove&&!window.confirm('제작 목록에서 이 퍼즐만 제거할까요? 이미 조립한 맵은 저장된 퍼즐을 유지해요.'))return;
   const recipes=(head?.content.recipes??[]).filter(r=>r.id!==data.id);
   if(!remove)recipes.push(structuredClone(data));
-  const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:mapStartRoot,path:puzzleRecipeTarget,kind:'metadata'},
+  const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:runtimeMapStartRoot,path:puzzleRecipeTarget,kind:'metadata'},
    expected:{revision:head?.revision??0,officialRequestId:head?.officialRequestId??null},content:{recipes}};
   if(!validFileUpdate(payload)){statusText('제작 카탈로그의 저장 규격을 확인하세요.');return;}
   const key=stablePuzzleData(payload);

@@ -1,12 +1,12 @@
 import {spatialPuzzleSchema,spatialPuzzleTarget,validSpatialPuzzles} from './spatial-puzzle-contract.mjs';
 import {puzzleRecipeSchema,validPuzzleRecipes} from './puzzle-production-contract.mjs';
 import {ritualAssemblySchema,validRitualAssembly} from './ritual-assembly-contract.mjs';
-import {mapStartPath,mapStartSchema,mapStartExpected,validMapStartContent,mapPortalSchema,validMapPortalContent,mapPresentationSchema,validMapPresentation} from './map-start-contract.mjs';
+import {mapStartPath,mapStartFolder,runtimeMapStartFolder,mapStartSchema,mapStartExpected,validMapStartContent,mapPortalSchema,validMapPortalContent,mapPresentationSchema,validMapPresentation} from './map-start-contract.mjs';
 import {projectMapLayerSnapshot} from './map-layer-source.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 
 export {mapStartPath};
-const base='cinematics/map-start';
+const base=mapStartFolder,runtimeBase=runtimeMapStartFolder;
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/u.test(v);
 
@@ -28,20 +28,20 @@ export async function mapStartRead({query,openProject,authorize}){
  if(!project)throw replicaUnavailable();
  if(spatial!==null){
   const target=spatialPuzzleTarget(spatial);
-  const state=await readReplicaObject(project,base+'/'+target+'.json',64*1024);
+  const state=await readReplicaObject(project,runtimeBase+'/'+target+'.json',64*1024);
   if(state!==null&&(state.schemaVersion!==spatialPuzzleSchema||state.projectId!=='binari'||!state.revision||
    !mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||!validSpatialPuzzles(state.content,target)))throw replicaUnavailable();
   return {json:{spatialPuzzles:state}};
  }
  if(puzzles!==null){
-  const state=await readReplicaObject(project,base+'/puzzle-recipes.json',64*1024);
+  const state=await readReplicaObject(project,runtimeBase+'/puzzle-recipes.json',64*1024);
   if(state!==null&&(state.schemaVersion!==puzzleRecipeSchema||state.projectId!=='binari'||
    state.revision<1||!mapStartExpected({revision:state.revision,officialRequestId:state.officialRequestId})||
    !validPuzzleRecipes(state.content)))throw replicaUnavailable();
   return {json:{puzzleRecipes:state}};
  }
  if(ritual!==null){
-  const state=await readReplicaObject(project,base+'/ritual-assembly.json',512*1024);
+  const state=await readReplicaObject(project,runtimeBase+'/ritual-assembly.json',512*1024);
   if(state===null){
    if(asset!==null)throw fail(404,'RITUAL_ASSEMBLY_IMAGE_NOT_FOUND');
    return {json:{ritualAssembly:null}};
@@ -68,7 +68,7 @@ export async function mapStartRead({query,openProject,authorize}){
   if(asset===null)return {json:{ritualAssembly:state}};
   const size=images.get(asset);
   if(!size)throw fail(404,'RITUAL_ASSEMBLY_IMAGE_NOT_FOUND');
-  const bytes=await project.readBytes(base+'/images/'+asset+'.png',size);
+  const bytes=await project.readBytes(runtimeBase+'/images/'+asset+'.png',size);
   if(!(bytes instanceof Uint8Array)||bytes.length!==size||await hashReplicaBytes(bytes)!==asset)throw replicaUnavailable();
   return {mime:'image/png',bytes};
  }

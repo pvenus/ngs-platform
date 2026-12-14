@@ -348,12 +348,12 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   projectMeta=stagedHeader?'legacy-held':sourceFolders.includes('projectMeta')?'acknowledged':'not-in-plan';
   const audioScopes=['bgm','effect','tts'];
   const stagedAudio=sourceFolders.some(path=>audioScopes.includes(path))&&destination.catalogScopes!==3;
-  const actorScopes=['cinematics/actors','cinematics/character-designs'],receiverFolders=folderNames(destination,scope);
+  const actorScopes=['actors','cinematics/actors','cinematics/character-designs'],receiverFolders=folderNames(destination,scope);
   const actorsReady=destination.actorScopes===true&&source.actorScopes===true;
   const propRoot='cinematics/assembly-props';
   const propReady=propAssemblyScopes&&(source.propAssemblyScopes===true||sourceFolders.includes(propRoot+'/meta'));
   const startReady=mapStartScopes&&source.mapStartScopes===true&&destination.catalogScopes===3;
- const actorCompatible=path=>(!relativeMatches(path,mapStartScope)||startReady)&&(!actorScopes.includes(path)||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
+ const actorCompatible=path=>(!relativeMatches(path,mapStartScope)||startReady)&&(!actorScopes.some(root=>relativeMatches(path,root))||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
   const newConceptScope=path=>/^concept\/request\.official\.[a-f0-9]{64}(?:\/|$)/u.test(path);
   const conceptTouched=(base===undefined||base==='concept')&&[...sourceFolders,...receiverFolders].some(path=>relativeMatches(path,'concept'));
   const conceptReady=conceptTouched&&pds.categorySnapshot?await pds.categorySnapshot(scope,'concept',{action:'ready'}):null;

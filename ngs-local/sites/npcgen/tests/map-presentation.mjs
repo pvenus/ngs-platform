@@ -8,13 +8,13 @@ const canvas={width:2560,height:1440};
 const map={bundleId:id,strength:.82,depthUnits:27,obstacles:[{shape:'ellipse',x:100,y:1100,width:90,height:75,angle:25},{shape:'box',x:190,y:1120,width:60,height:80,angle:-17}]};
 const content={mode:'3d',maps:[map]};
 const state={schemaVersion:'ngs.map-presentation',projectId:'binari',revision:1,officialRequestId:oid,content};
-const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/cinematics/map-start',path:'map-presentation',kind:'metadata'},
+const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/maps/start-map-workspace/map-start',path:'map-presentation',kind:'metadata'},
  expected:{revision:0,officialRequestId:null},content};
 test('same independent selection contract at every hop',async()=>{
  {
   const {validFileUpdate,fileUpdateRef}=await import('../build/file-update-envelope.mjs');
   assert.equal(validFileUpdate(payload),true);
-  assert.equal(fileUpdateRef(payload),'binari/cinematics/map-start/map-presentation.json');
+  assert.equal(fileUpdateRef(payload),'binari/maps/start-map-workspace/map-start/map-presentation.json');
   assert.equal(validFileUpdate({...payload,content:{...content,mode:'unsupported'}}),false);
   assert.equal(validFileUpdate({...payload,content:{...content,maps:[{...map,depthUnits:2}]}}),false);
   assert.equal(validFileUpdate({...payload,content:{...content,maps:[{...map,obstacles:[{...map.obstacles[0],shape:'clearance'}]}]}}),false);

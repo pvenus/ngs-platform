@@ -16,9 +16,9 @@ function fixture(){
  const write=(path,data)=>{fs.set(path,raw(data));return sha(fs.get(path));};
  const add=(revision,officialRequestId,graph)=>{
   const path=base+'/'+revision;
-  const parts={start:write(path+'.start.json',{startRegionId:graph.startRegionId,...(graph.startPoint?{startPoint:graph.startPoint}:{})}),
-   portals:write(path+'.portals.json',{connections:graph.connections}),
-   collisions:write(path+'.collisions.json',Object.hasOwn(graph,'colliders')?{colliders:graph.colliders}:{})};
+  const parts={start:write(base+'/map-start/'+revision+'.start.json',{startRegionId:graph.startRegionId,...(graph.startPoint?{startPoint:graph.startPoint}:{})}),
+   portals:write(base+'/map-start/'+revision+'.portals.json',{connections:graph.connections}),
+   collisions:write(base+'/map-start/'+revision+'.collisions.json',Object.hasOwn(graph,'colliders')?{colliders:graph.colliders}:{})};
   write(path+'.json',{schemaVersion:'ngs.map-group.v1',projectId:'binari',mapId,revision,updatedAt:revision,officialRequestId,
    title:graph.title,regions:graph.regions,parts});
  };
@@ -39,7 +39,7 @@ test('legacy and completed split revisions provide the same validated consumer p
 });
 test('replica falls back on incomplete arrival and never reads orphan parts as a revision',async()=>{
  const f=fixture();f.add(1,oid('a'),graph);f.add(2,oid('b'),{...graph,startRegionId:'end',colliders:[wall]});
- f.fs.delete(base+'/2.portals.json');f.write(base+'/3.start.json',{startRegionId:'end'});
+ f.fs.delete(base+'/map-start/2.portals.json');f.write(base+'/map-start/3.start.json',{startRegionId:'end'});
  assert.deepEqual((await f.get()).json.map,state(1,mapId,graph));
  assert.equal((await f.get(null)).json.maps[0].revision,1);
  f.fs.delete(base+'/1.json');
@@ -47,7 +47,7 @@ test('replica falls back on incomplete arrival and never reads orphan parts as a
 });
 test('corrupted or mismatched bytes do not silently become map metadata',async()=>{
  const f=fixture();f.add(1,mapId,graph);
- f.write(base+'/1.start.json',{startRegionId:'end'});
+ f.write(base+'/map-start/1.start.json',{startRegionId:'end'});
  await assert.rejects(f.get(),error=>error.status===503);
 });
 test('published perspective survives split storage and returns with its exact region image pin',async()=>{
@@ -69,6 +69,6 @@ test('canonical map catalog lists only current heads and rejects old exact reque
  f.fs.delete(base+'/1.json');
  await assert.rejects(f.get(mapId,1),{status:409,message:'MAP_REVISION_STALE'});
  await assert.rejects(f.get(mapId,3),{status:409,message:'MAP_REVISION_STALE'});
- f.fs.delete(base+'/2.start.json');
+ f.fs.delete(base+'/map-start/2.start.json');
  await assert.rejects(f.get(mapId,2),{status:503});
 });

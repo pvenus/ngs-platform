@@ -382,7 +382,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   schemaVersion:'ngs.map-update.v1',projectId:'binari',mapId:fixtureId,expectedRevision:1,
   graph:{...graph,connections:[{...graph.connections[0],hit:{x:500,y:500,width:10,height:10},spawn:{x:200,y:500}}]}}};
  const fileUpdate={requestType:'file.update',idempotencyKey:'file-update',payload:{
-  schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/cinematics/maps',path:fixtureId,kind:'metadata'},
+  schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/maps',path:fixtureId,kind:'metadata'},
   expected:{revision:1,officialRequestId:fixtureId},content:mapUpdate.payload.graph}};
  const assembly={requestType:'assembly.generate',idempotencyKey:'assembly-generate',payload:{
   schemaVersion:'ngs.assembly-generate.v1',projectId:'binari',mapId:fixtureId,title:'Assembly',
@@ -402,7 +402,7 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['props','test-prop','directory',{revision:1,sha256:'a'.repeat(64)}],
   ['motion-presets','test-motion','directory',{presetSha256:'a'.repeat(64)}],
   ['ui-assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
-  ['ui/titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
+  ['titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['background-layer','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
   ['cinematics/backgrounds','b'.repeat(64),'directory',{sourceRequestId:fixtureId}],
  ];

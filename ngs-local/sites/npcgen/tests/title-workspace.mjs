@@ -23,7 +23,7 @@ test('title creation and revision update share strict immutable pin/asset contra
  const row=defaults(),create={schemaVersion:'ngs.title-generate.v1',projectId:'binari',title:row.content.displayName,intent:'타이틀 씬을 준비합니다.',content:row.content};
  assert(validTitlePublication(row,row.id));assert(validTitleGenerate(create));
  assert(validWorkspaceMapAssemblyCommand(titleType,create));
- const update={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/ui/titles',path:row.id,kind:'metadata'},
+ const update={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/titles',path:row.id,kind:'metadata'},
   expected:{revision:row.revision,officialRequestId:row.officialRequestId},content:row.content};
  assert(validWorkspaceMapAssemblyCommand('file.update',update));
  const read=()=>assert.fail('published title authoring uses backend authoritative pins, not a startup replica lookup');
@@ -40,8 +40,8 @@ test('title creation and revision update share strict immutable pin/asset contra
 });
 test('catalog reads only its UI-scoped published titles and validates before returning',async()=>{
  const row=defaults(),p={
- listChildren:async path=>{assert.equal(path,'ui/titles');return [{name:row.id,kind:'directory'}];},
- readBytes:async path=>{if(path==='ui/titles/meta/content.json')return null;assert.equal(path,'ui/titles/'+row.id+'/metadata.json');return enc.encode(JSON.stringify(row));}
+ listChildren:async path=>{assert.equal(path,'titles');return [{name:row.id,kind:'directory'}];},
+ readBytes:async path=>{if(path==='titles/meta/content.json')return null;assert.equal(path,'titles/'+row.id+'/metadata.json');return enc.encode(JSON.stringify(row));}
  };
  const input={pathname:titlePath,query:new URLSearchParams({projectId:'binari'}),openProject:async id=>{assert.equal(id,'binari');return p;},
   authorize:async (id,resource)=>id==='binari'&&resource==='ui-assets'};

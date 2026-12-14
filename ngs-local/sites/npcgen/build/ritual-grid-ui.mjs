@@ -3,7 +3,7 @@ import {appliedRecipeGraphics,puzzleDesigns,puzzleProductionFrom,recipeDesign} f
 import {mapDecorPinKey} from './map-contract.mjs';
 import {decorationsLoader,propImageVariantArt} from './assembly-sprite-layout.mjs';
 import {fileUpdateType,fileUpdateSchema,validFileUpdate} from './file-update-envelope.mjs';
-import {mapStartRoot} from './map-start-contract.mjs';
+import {runtimeMapStartRoot} from './map-start-contract.mjs';
 import {ritualAssemblyTarget,ritualExternalType,validRitualAssembly} from './ritual-assembly-contract.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {readMapLayer,projectMapLayerSnapshot} from './map-layer-source.mjs';
@@ -371,7 +371,7 @@ export async function mountRitualGrid({detail,request,projectId,signal,submit=nu
  async function publish(){
   if(!submit||!headChecked||sending||pendingSave||!packageState.production)return;
   try{
-   const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:mapStartRoot,path:ritualAssemblyTarget,kind:'metadata'},
+   const payload={schemaVersion:fileUpdateSchema,projectId,target:{root:runtimeMapStartRoot,path:ritualAssemblyTarget,kind:'metadata'},
     expected:{revision:head?.revision??0,officialRequestId:head?.officialRequestId??null},content:structuredClone(packageState)};
    if(!validRitualAssembly(payload.content,start,portals)||!validFileUpdate(payload))
     throw Error('각 퍼즐의 활성 목표와 연결·기준을 확인하세요. 검증을 통과한 배치만 게시할 수 있어요.');

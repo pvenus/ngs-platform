@@ -41,16 +41,18 @@ export function wholeFileError(error){
 export const cinematicDirectScope='cinematics/@root';
 export const backgroundDirectScope='cinematics/background-archive/@root';
 const item='[A-Za-z0-9][A-Za-z0-9._-]{0,127}';
-const immediate=new RegExp('^(?:concept|npcs|motion-presets|props|ui-assets)/'+item+'$','u');
+const immediate=new RegExp('^(?:concept|npcs|motion-presets|props|ui-assets|titles|actors)/'+item+'$','u');
 const scene=new RegExp('^(?:cinematics/scenes/'+item+'|scenes/[a-f0-9]{64})$','u');
 const uiItem=new RegExp('^ui/(?:assets|titles)/'+item+'$','u');
 const background=/^cinematics\/background-archive\/(?:[a-f0-9]{64}|meta|sequences|@root)$/u;
 const versionedCinematic=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
+export const mapWorkspaceSyncFolder='maps/start-map-workspace';
+const productionMapAssembly=/^(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const backgroundLayers=/^background-layer\/(?:meta|background\.layers\.[a-f0-9]{64})$/u;
 const propAssembly=/^cinematics\/assembly-props\/(?:meta|prop\.assembly\.[a-f0-9]{64})$/u;
 export const mapStartScope='cinematics/map-start';
 const cineFolders=['map-start','actors','assemblies','assembly-props','character-designs','background-archive','maps','meta','scene-index','sources','results','sequences'];
-export const nestedCatalogScope=v=>typeof v==='string'&&(documentReplicaPolicy.categorySyncPolicy('stories').isFolder(v)||immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||propAssembly.test(v)||versionedCinematic.test(v)||
+export const nestedCatalogScope=v=>typeof v==='string'&&(documentReplicaPolicy.categorySyncPolicy('stories').isFolder(v)||immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||propAssembly.test(v)||versionedCinematic.test(v)||productionMapAssembly.test(v)||v===mapWorkspaceSyncFolder||
  /^ui\/(?:assets|titles)$/u.test(v)||v===cinematicDirectScope||cineFolders.some(id=>v==='cinematics/'+id));
 export const directCatalogRoot=scope=>['concept','npcs','ui-assets',cinematicDirectScope,backgroundDirectScope].includes(scope);
 export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope===backgroundDirectScope?'cinematics/background-archive':scope;
