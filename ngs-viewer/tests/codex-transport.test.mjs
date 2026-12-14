@@ -1,3 +1,4 @@
+import {indexedAssetCategories,categorySyncPolicy} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';

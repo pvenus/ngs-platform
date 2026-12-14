@@ -1,4 +1,4 @@
-import {categorySyncPolicy,documentSyncCategories,documentSyncCategoryFor,conceptSyncFolder,conceptFolderFor} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {categorySyncPolicy,documentSyncCategories,indexedAssetCategories,documentSyncCategoryFor,conceptSyncFolder,conceptFolderFor} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {refreshStoryFolders,expectedStoryRows} from './story-sync.mjs';
 /** Reverse the existing NGS MCP transfer roles: Space reads; P2 receives. */
 import {randomUUID} from 'node:crypto';
@@ -19,7 +19,12 @@ const ordinaryReadable=(resources,folder)=>['character-plans','stories','prop-do
 const manifestPath=(folder,canonical)=>folder===undefined?'/api/viewer/manifest':'/api/viewer/manifest?'+new URLSearchParams({layout:'folder',folder,...(canonical?{projectMeta:'1'}:{})});
 const decode=r=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(r.bytes));
 export const viewerDownloadFileLimit=10;
-const ownsScope=(folder,path,expected,category)=>expected!==undefined?categorySyncPolicy(category).folderFor(path)===folder:!documentSyncCategoryFor(path);
+const ownsScope=(folder,path,expected,category,indexedAssets=false)=>{
+ if(expected!==undefined)return categorySyncPolicy(category).folderFor(path)===folder;
+ const owner=documentSyncCategoryFor(path);
+ return !owner||!indexedAssets&&(indexedAssetCategories.includes(owner)||
+  owner==='stories'&&/(?:^|\/)directions\//u.test(path));
+};
 const documentTaskRoot=folder=>folder.endsWith('/@indexed')?folder.slice(0,-9):null;
 const categoryFor=folder=>['','info','projectMeta'].includes(folder)?'projectMeta':folder.startsWith('scenes/')?'cinematics':folder.split('/')[0];
 const publicSyncError=error=>/^(?:VIEWER_SPACE_(?:HTTP_[45][0-9]{2}|READ_TIMEOUT|LINK_REQUIRED)|VIEWER_MCP_SYNC_(?:INVALID|FOLDER_PARTIAL)|NGS_FILE_SYNC_FILE_ACK_UNRESOLVED|PDS_NGS_FILE_SYNC_TOMBSTONE_CHANGED)$/u.test(error?.message??'')?error.message:'VIEWER_SPACE_SYNC_FAILED';
@@ -28,7 +33,7 @@ const invalid=()=>Error('VIEWER_MCP_SYNC_INVALID');
 const require=value=>{if(!value)throw invalid();};
 const match=(item,meta)=>item.path===meta.path&&item.sha256===meta.sha256&&item.size===meta.size;
 
-function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,expectedStory,syncCategory='stories'}={}){
+function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,indexedAssets,expectedStory,syncCategory='stories'}={}){
  const rows=new Map();
  const chunkSlot=shareFileTransferSlot(sourceParallelism);
  let manifest,comparisonCount=0;
@@ -41,7 +46,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
     '/api/viewer/'+categorySyncPolicy(syncCategory).route+'/v1/files?'+new URLSearchParams({folder,storyDigest:expectedStory??'-'});
    const r=await remote(path);checkResponse(r);
    const source=validateMirrorManifest(decode(r));
-   if(expectedStory===undefined)source.files=source.files.filter(row=>ownsScope(folder,row.path,expectedStory,syncCategory));
+   if(expectedStory===undefined)source.files=source.files.filter(row=>ownsScope(folder,row.path,expectedStory,syncCategory,indexedAssets));
    if(expectedStory!==undefined)expectedStoryRows(folder,source.files,expectedStory,syncCategory);
    require(Array.isArray(source.resources)&&source.resources.includes('project'));
    if(folder!==undefined){
@@ -66,7 +71,7 @@ function viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHe
     groups.get(dir).push(item);
    }
    const deleted=args.includeDeleted===true?args.files.filter(row=>
-    !inventory.has(row.path)&&ownsScope(folder,row.path,expectedStory,syncCategory)&&allowed.has(replicaPathResource(row.path))):[];
+    !inventory.has(row.path)&&ownsScope(folder,row.path,expectedStory,syncCategory,indexedAssets)&&allowed.has(replicaPathResource(row.path))):[];
    return {scope,groups:[...groups].map(([folder,files])=>({folder,files})),deleted};
   }
   require(name==='npc_folder_file_chunk');
@@ -162,7 +167,28 @@ export async function pullSpaceToObject(options){
   if(root==='stories')ordered.push('stories/@indexed'); // directions are still an ordinary pass
   else ordered=ordered.filter(folder=>folder!==root).concat(root+'/@indexed');
  }
- const categoryRemote=async(path,options)=>path===conceptProbePath?(conceptProbe??{status:404}):remote(path,options);
+ const indexedCandidates=options.getSnapshot?indexedAssetCategories.filter(root=>
+  resources.includes(categorySyncPolicy(root).resource)&&
+  (index.folders.includes(root)||saved?.[categorySyncPolicy(root).stateKey])):[];
+ const assetProbeCategory=indexedCandidates[0];
+ let assetProbePath,assetProbe;
+ if(assetProbeCategory){
+  const policy=categorySyncPolicy(assetProbeCategory),token=saved?.[policy.stateKey]?.token;
+  const q=token?'?'+new URLSearchParams({since:token.cursor,digest:token.sha256}):'';
+  assetProbePath='/api/viewer/'+policy.route+'/v1/index'+q;
+  try{assetProbe=await remote(assetProbePath,{signal});}
+  catch(error){if(error?.message!=='VIEWER_RELAY_ROUTE_DENIED')throw error;}
+  if([401,403].includes(assetProbe?.status))checkResponse(assetProbe);
+ }
+ const indexedAssets=Boolean(assetProbe&&![400,404].includes(assetProbe.status))||
+  indexedCandidates.some(root=>saved?.[categorySyncPolicy(root).stateKey]);
+ if(indexedAssets){
+  const picked=new Set(indexedCandidates);
+  ordered=ordered.filter(f=>(f==='cinematics/@root'||!picked.has(f.split('/')[0]))&&f!=='stories');
+  ordered.push(...indexedCandidates.map(root=>root+'/@indexed'));
+ }
+ const categoryRemote=(path,options)=>path===conceptProbePath?(conceptProbe??{status:404}):
+  path===assetProbePath?(assetProbe??{status:404}):remote(path,options);
 
  // Keep each root contiguous while preserving the scoped items-before-index
  // order. Project header aliases remain last; canonical headers precede them.
@@ -233,9 +259,9 @@ export async function pullSpaceToObject(options){
  }
  onProgress({phase:'finalizing',completedFolders,totalFolders:folders.length});
  return {ok:!storyFailures,written:changed,failed:storyFailures,files:files.length,removed,changed,syncMode:'folders',completedFolders:folders.length,
-  snapshot:{projectId:scope,resources,files,version:await replica.checkpoint(),...documentStates}};
+  snapshot:{projectId:scope,resources,files:[...new Map(files.map(row=>[row.path,row])).values()],version:await replica.checkpoint(),...documentStates}};
 }
-async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,expectedStory,syncCategory='stories',onTransferProgress=()=>{}}){
+async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownloadFileLimit,sourceParallelism=parallelism,onFileError=()=>{},onManifest=()=>{},folder,resources,canonicalHeaders,canonical,indexedAssets,expectedStory,syncCategory='stories',onTransferProgress=()=>{}}){
  const source=viewerPullSource(remote,sourceParallelism,{folder,resources,canonicalHeaders,onManifest,canonical,expectedStory,syncCategory});
  const fileSlot=shareFileTransferSlot(parallelism);
  let failed=0,removed=0,totalFiles=0,completedFiles=0,lastFileError;
@@ -249,7 +275,7 @@ async function pullObjectSlice({replica,remote,signal,parallelism=viewerDownload
    require(!source.rows.has(args.path));
   }
   const result=await replica.call(name,args);
-  if(name==='ngs_file_sync_begin')return {...result,files:result.files.filter(row=>ownsScope(folder,row.path,expectedStory,syncCategory))};
+  if(name==='ngs_file_sync_begin')return {...result,files:result.files.filter(row=>ownsScope(folder,row.path,expectedStory,syncCategory,indexedAssets))};
   if(name==='ngs_file_sync_remove'&&result.removed)removed++;
   return result;
  };

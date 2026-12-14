@@ -18,7 +18,9 @@ const keysByPath=new Map([
  ['/api/project-folders/icon',new Set(['projectId'])],
  ['/api/cinematic-delete-inventory',new Set(['projectId','sourceSha256'])],
 ]);
-const documentRoutes=Object.freeze({story:'stories',concept:'concept',character:'character-plans','prop-document':'prop-documents'});
+const artifactRoots=['cinematics','titles','assemblies','actors','maps','scenes','background-layers','ui-assets','npcs','props','motion-presets','tts','bgm','effect'];
+const documentRoutes=Object.freeze({story:'stories',concept:'concept',character:'character-plans','prop-document':'prop-documents',
+ ...Object.fromEntries(artifactRoots.map(root=>[root,root]))});
 for(const alias of Object.keys(documentRoutes)){
  keysByPath.set('/api/viewer/'+alias+'-sync/v1/index',new Set(['since','digest']));
  keysByPath.set('/api/viewer/'+alias+'-sync/v1/files',new Set(['folder','storyDigest']));
@@ -89,12 +91,13 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
      permitted&&(query.some(k=>!permitted.has(k))||query.length!==new Set(query).size))return null;
   if(url.pathname==='/api/viewer/manifest'&&!validManifestQuery(url.searchParams))return null;
   const q=url.searchParams;
-  if(/^\/api\/viewer\/(?:story|concept|character|prop-document)-sync\/v1\/index$/u.test(url.pathname)&&q.size!==0&&
+  const route=/^\/api\/viewer\/([a-z-]+)-sync\/v1\/(index|files)$/u.exec(url.pathname);
+  if(route?.[2]==='index'&&Object.hasOwn(documentRoutes,route[1])&&q.size!==0&&
     !(q.size===2&&/^(?:0|[1-9][0-9]{0,15})$/u.test(q.get('since')??'')&&/^[a-f0-9]{64}$/u.test(q.get('digest')??'')))return null;
-  const docFiles=/^\/api\/viewer\/(story|concept|character|prop-document)-sync\/v1\/files$/u.exec(url.pathname);
+  const docFiles=route?.[2]==='files'&&Object.hasOwn(documentRoutes,route[1])?route:null;
   if(docFiles){
    const [folder,id,...rest]=(q.get('folder')??'').split('/');
-   if(q.size!==2||rest.length||folder!==documentRoutes[docFiles[1]]||!/^request\.official\.[a-f0-9]{64}$/u.test(id??'')||
+   if(q.size!==2||rest.length||folder!==documentRoutes[docFiles[1]]||!(artifactRoots.includes(folder)?/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(id??''):folder==='stories'&&id==='directions'||/^request\.official\.[a-f0-9]{64}$/u.test(id??''))||
       !/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??''))return null;
   }
   if(url.pathname==='/api/viewer/file'){

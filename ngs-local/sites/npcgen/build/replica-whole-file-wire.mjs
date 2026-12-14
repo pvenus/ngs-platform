@@ -52,7 +52,7 @@ const backgroundLayers=/^background-layers\/(?:meta|background\.layers\.[a-f0-9]
 const propAssembly=/^cinematics\/assembly-props\/(?:meta|prop\.assembly\.[a-f0-9]{64})$/u;
 export const mapStartScope='cinematics/map-start';
 const cineFolders=['map-start','actors','assemblies','assembly-props','character-designs','background-archive','maps','meta','scene-index','sources','results','sequences'];
-export const nestedCatalogScope=v=>typeof v==='string'&&(documentReplicaPolicy.categorySyncPolicy('stories').isFolder(v)||immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||propAssembly.test(v)||versionedCinematic.test(v)||productionMapAssembly.test(v)||v===mapWorkspaceSyncFolder||
+export const nestedCatalogScope=v=>typeof v==='string'&&(documentReplicaPolicy.documentSyncCategories.some(category=>documentReplicaPolicy.categorySyncPolicy(category).isFolder(v))||immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||propAssembly.test(v)||versionedCinematic.test(v)||productionMapAssembly.test(v)||v===mapWorkspaceSyncFolder||
  /^ui\/(?:assets|titles)$/u.test(v)||v===cinematicDirectScope||cineFolders.some(id=>v==='cinematics/'+id));
 export const directCatalogRoot=scope=>['concept','npcs','ui-assets','maps','actors','assemblies','titles',cinematicDirectScope,backgroundDirectScope].includes(scope);
 export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope===backgroundDirectScope?'cinematics/background-archive':scope;
@@ -65,24 +65,35 @@ export const documentReplicaPolicy=(()=>{
 const oid='request\\.official\\.[a-f0-9]{64}';
 const hash=/^[a-f0-9]{64}$/u;
 const id=new RegExp('^'+oid+'$','u');
+const catalogItem=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const catalogRules=Object.freeze({"cinematics": "cinematics","titles": "ui", "assemblies": "assembly", "actors": "cinematics", "maps": "cinematics", "scenes": "cinematics", "background-layers": "cinematics", "ui-assets": "ui", "npcs": "npcs", "props": "props", "motion-presets": "motion-presets", "tts": "audio", "bgm": "audio", "effect": "audio"});
+const indexedAssetCategories=Object.freeze(Object.keys(catalogRules));
+const cinemaItems=new Set(['map-start','character-designs','assembly-props','background-archive','meta','scene-index','sources','results','sequences','stories']);
+const catalogId=(category,item)=>category==='cinematics'?cinemaItems.has(item):category==='scenes'?hash.test(item):category==='maps'?item==='meta'||item==='start-map-workspace'||id.test(item):category==='background-layers'?item==='meta'||/^background[.]layers[.][a-f0-9]{64}$/u.test(item):catalogItem.test(item);
 const branches=Object.freeze({
  stories:{overview:'story.md',chapters:'chapter.md',dialogues:'dialogue.md'},
  'character-plans':{overview:'overview.md',plans:'plan.md'},
  'prop-documents':{overview:'overview.md'},
 });
-const documentSyncCategories=Object.freeze(['stories','concept','character-plans','prop-documents']);
+const documentSyncCategories=Object.freeze(['stories','concept','character-plans','prop-documents',...indexedAssetCategories]);
 const folderForCategory=(category,path)=>{
  if(typeof path!=='string')return null;
  const [root,item,branch,...tail]=path.split('/');
- if(root!==category||!id.test(item))return null;
+ if(root!==category)return null;
+ if(Object.hasOwn(catalogRules,category))return catalogId(category,item)&&branch&&(category!=='background-layers'||!tail.length)&&[branch,...tail].every(v=>v&&!v.startsWith('.')&&!/[\\\u0000-\u001f\u007f]/u.test(v))?root+'/'+item:null;
+ if(category==='stories'&&item==='directions')
+  return id.test(branch)&&tail.length===1&&['metadata.json','source.png'].includes(tail[0])?root+'/'+item:null;
+ if(!id.test(item))return null;
  if(category==='concept')return !tail.length&&['metadata.json','content.md'].includes(branch)?root+'/'+item:null;
  const branchFile=branches[category]?.[branch];
+ if(category==='stories'&&branch==='directions')return id.test(tail[0])&&tail.length===2&&['metadata.json','source.png'].includes(tail[1])?root+'/'+item:null;
  if(!branchFile)return null;
  if(branch!=='overview'&&!id.test(tail.shift()))return null;
  return tail.length===1&&[branchFile,'metadata.json'].includes(tail[0])?root+'/'+item:null;
 };
 const isCategoryFolder=(category,value)=>typeof value==='string'&&
- value.startsWith(category+'/')&&id.test(value.slice(category.length+1));
+ value.startsWith(category+'/')&&((category==='stories'&&value===category+'/directions')||
+  (Object.hasOwn(catalogRules,category)?catalogId(category,value.slice(category.length+1)):id.test(value.slice(category.length+1))));
 const storySyncFolder=value=>isCategoryFolder('stories',value);
 const storyFolderFor=path=>folderForCategory('stories',path);
 function storyManifestDigest(hashString,rows){
@@ -122,10 +133,10 @@ const aliases={
  'prop-documents':['prop-document','propDocumentSync'],
 };
 const policies=Object.fromEntries(documentSyncCategories.map(category=>{
- const [alias,stateKey]=aliases[category],toolAlias=alias.replaceAll('-','_');
+ const [alias,stateKey]=aliases[category]??[category,'categorySync:'+category],toolAlias=alias.replaceAll('-','_');
  const folderFor=path=>folderForCategory(category,path);
  return [category,Object.freeze({
-  root:category,resource:category==='concept'?'concept':'cinematics',stateKey,route:alias+'-sync',
+  root:category,resource:catalogRules[category]??(category==='concept'?'concept':'cinematics'),stateKey,route:alias+'-sync',
   indexTool:'ngs_viewer_'+toolAlias+'_index_v1',filesTool:'ngs_viewer_'+toolAlias+'_files_v1',
   isFolder:value=>isCategoryFolder(category,value),folderFor,validRows:(folder,rows)=>rowsValid(folder,rows,folderFor),
  })];

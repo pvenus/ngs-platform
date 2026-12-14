@@ -522,13 +522,13 @@ test('source compare ignores hosted nested history in direct-only published item
 
 
 
-for(const category of ['stories','concept','character-plans','prop-documents','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
+for(const category of ['stories','concept','character-plans','prop-documents','background-layers','scenes','maps','assemblies','bgm','tts','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
  const tools={index:'fixture_index_v1',begin:'fixture_begin_v1',commit:'fixture_commit_v1'};
  const names=category!=='fixture-assets'?{index:'ngs_category_sync_v1_index',begin:'ngs_category_sync_v1_begin',commit:'ngs_category_sync_v1_commit'}:tools;
  const engine=category!=='fixture-assets'?withStoryFolderSync:push=>withCategoryFolderSync(push,{categories:new Map([[category,{
   ...tools,openSource:(pds,scope)=>args=>pds.categorySnapshot(scope,category,args),
  }]])});
- const item=name=>category==='fixture-assets'?name:'request.official.'+name.toLowerCase().repeat(64);
+ const item=name=>category==='fixture-assets'?name:(category==='scenes'?'':category==='background-layers'?'background.layers.':'request.official.')+name.toLowerCase().repeat(64);
  const leaf={stories:'overview/story.md',concept:'content.md','character-plans':'overview/overview.md','prop-documents':'overview/overview.md'}[category]??'story.md';
  const a=row(category+'/'+item('A')+'/'+leaf,Buffer.from('same'));
  const d=row(category+'/'+item('D')+'/'+leaf,Buffer.from('removed'));
