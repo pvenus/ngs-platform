@@ -45,19 +45,20 @@ test('failed folder keeps its previous published version; independently verified
  const retried=await refreshStoryFolders({...options,baseline:{...partial},pull:async path=>{assert.equal(path,A);return result(nextA,12);},checkpoint:async()=>12});
  assert.equal(retried.failed,0);assert.equal(retried.storySync.folders[A].version,12);assert.equal(retried.storySync.folders[B].version,11);
 });
-test('old stories endpoint is not accepted; unsafe paths and incomplete pairs are rejected',async()=>{
+test('old stories endpoint is not accepted; unsafe paths and mismatched digests are rejected',async()=>{
  const base={remote:async()=>({status:404}),pull:()=>assert.fail()};
  await assert.rejects(refreshStoryFolders(base),/STORY_INDEX_REQUIRED/);
  await assert.rejects(refreshStoryFolders({...base,remote:async()=>response({cursor:'0',sha256:sha('x'),reset:true,folders:[{path:'stories/../x',sha256:sha('x')}]})}),/INVALID/);
  assert.throws(()=>expectedStoryRows(A,named(A,'old').slice(0,1),sha('x')),/INVALID/);
  assert.throws(()=>expectedStoryRows(A,named(A,'old'),digest(named(A,'new'))),/INVALID/);
 });
-test('a whole Story includes separate complete child pairs in one manifest',()=>{
+test('each Story file is independent; cross-folder paths and duplicates still fail',()=>{
  const path=A+'/chapters/request.official.'+'d'.repeat(64);
  const chapter=['metadata.json','chapter.md'].map(file=>({path:path+'/'+file,sha256:sha(file),size:10}));
  const current=[...named(A,'one'),...chapter];
  assert.doesNotThrow(()=>expectedStoryRows(A,current,digest(current)));
- for(const bad of [current.slice(0,3),[...current,...named(B,'two')]])assert.throws(()=>expectedStoryRows(A,bad,digest(bad)),/INVALID/);
+ for(const files of [current.slice(0,3),[current[1]],[chapter[0]],[chapter[1]]])assert.doesNotThrow(()=>expectedStoryRows(A,files,digest(files)));
+ for(const bad of [[...current,current[0]],[...current,...named(B,'two')]])assert.throws(()=>expectedStoryRows(A,bad,digest(bad)),/INVALID/);
 });
 test('Space records story digests from storage metadata and caches the unchanged root',async t=>{
  const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
@@ -72,9 +73,11 @@ test('Space records story digests from storage metadata and caches the unchanged
  const ins=sqlite.prepare('INSERT INTO ngs_replica_version_v2(path,sha256,object_key,size,sync_id) VALUES(?,?,?,?,?)');
  let sequence=0;
  function write(rows){for(const row of rows)ins.run(row.path,row.sha256,'ngs-replica/v1/binari/v2/objects/00000000-0000-4000-8000-'+String(++sequence).padStart(12,'0'),row.size,'fixture');}
- write([...named(A,'old'),...named(B,'old'),...named(C,'old')]);
+ write([...named(A,'old').slice(0,1),...named(B,'old'),...named(C,'old')]);
  const replica=createObjectReplica({db,bucket});
  const first=await replica.storySyncIndex();assert.equal(first.reset,true);assert.equal(first.folders.length,3);
+ assert.deepEqual(await replica.storySyncFiles(A,digest(named(A,'old').slice(0,1))),named(A,'old').slice(0,1));
+ reads.length=0;
  prefixes.length=0;
  const same=await replica.storySyncIndex(first);assert.equal(same.sha256,first.sha256);assert.deepEqual(same.folders,[]);assert.deepEqual(prefixes,[]);
  write(named(B,'new'));

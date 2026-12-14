@@ -1,6 +1,6 @@
 /** Shared object replica: temporary data becomes visible only through the version CAS. */
 import {createHash} from 'node:crypto';
-import {storyFolderFor,storySyncFolder,storyManifestDigest,storyChildIsComplete,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
+import {storyFolderFor,storySyncFolder,storyManifestDigest,storyManifestRowsValid,validStoryCursor,validStoryDigest,validStoryFilePin} from './story-sync-index.mjs';
 import {audioIndexPath,audioSummaryLimit,createAudioResultIndex,readAudioIndexBytes} from './audio-result-index.mjs';
 import {wholeFileObjectMaximum,nestedCatalogScope,directCatalogRoot,scopeContains,scopeStoragePath,cinematicDirectScope,backgroundDirectScope} from './replica-whole-file-wire.mjs';
 const project='binari',defaultNamespace='ngs-replica/v1/binari/';
@@ -741,7 +741,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   const folders=new Map();
   const pinned=createObjectReplica({db,bucket,now,namespace,readVersion:cursor});
   const update=async(folder,rows)=>{
-   if(!storyChildIsComplete(folder,rows))unavailable();
+   if(!storyManifestRowsValid(folder,rows))unavailable();
    if(!rows.length){folders.delete(folder);return;}
    const sha256=storyDigest(rows);
    if(folders.get(folder)===sha256)return;
@@ -796,7 +796,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
   catch{unavailable();}
   need(exact(saved,'path','sha256','files')&&saved.path===folder&&saved.sha256===pin&&
    Array.isArray(saved.files)&&saved.files.every(row=>exact(row,'path','sha256','size')&&validStoryDigest(row.sha256)&&safeInt(row.size,0,nativeObjectMaximum)&&storyFolderFor(row.path)===folder)&&
-   storyChildIsComplete(folder,saved.files)&&storyDigest(saved.files)===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
+   storyManifestRowsValid(folder,saved.files)&&storyDigest(saved.files)===pin,409,'VIEWER_STORY_FOLDER_CHANGED');
   return saved.files;
  }
  async function storySyncIndex(base={}){

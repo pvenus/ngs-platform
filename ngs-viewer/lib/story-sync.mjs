@@ -1,7 +1,7 @@
 /** Story folder jobs operate on one scope, and never read siblings' files. */
 import {setImmediate as yieldToViewer} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
-import {storySyncFolder,storyFolderFor,storyManifestDigest,validStorySyncToken,validStoryDigest,storyChildIsComplete} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
+import {storySyncFolder,storyFolderFor,storyManifestDigest,validStorySyncToken,validStoryDigest,storyManifestRowsValid} from '../../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 const digest=rows=>storyManifestDigest(x=>createHash('sha256').update(x).digest('hex'),rows);
 const storyPath=p=>p.startsWith('stories/');
 const invalid=()=>Error('VIEWER_STORY_SYNC_INVALID');
@@ -89,7 +89,7 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
     const payload=await pull(folder,{expected,signal});
     if(payload.failed)throw invalid();
     const files=payload.snapshot.files;
-    if(!Array.isArray(files)||files.some(row=>storyFolderFor(row.path)!==folder)||!storyChildIsComplete(folder,files)||
+    if(!storyManifestRowsValid(folder,files)||
        (files.length?digest(files):null)!==expected)throw invalid();
     const version=payload.snapshot.version;
     if(!pinnedVersion(version))throw invalid();
@@ -114,6 +114,6 @@ export async function refreshStoryFolders({baseline,remote,signal,pull,checkpoin
  return {...result,written,removed,failed,version:jobs.length?await checkpoint():baseline?.version??0};
 }
 export function expectedStoryRows(folder,rows,expected){
- if(!Array.isArray(rows)||rows.some(row=>storyFolderFor(row.path)!==folder)||!storyChildIsComplete(folder,rows)||
+ if(!storyManifestRowsValid(folder,rows)||
     (rows.length?digest(rows):null)!==expected)throw invalid();
 }

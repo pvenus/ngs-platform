@@ -22,12 +22,13 @@ return all folder digests, not a full list of files. Unindexed historical rows a
 through the old whole-Story inventory route.
 
 An independent unit is `stories/<story-id>`, or a historical standalone
-`stories/directions/<id>` folder. Each nested overview, chapter, dialogue
-and direction must still contain its complete metadata and body pair. The receiver obtains a file
-manifest only for an affected unit, matches it to the offered digest, and
-uses the existing verified transfer and two-look deletion protocol. An
-empty folder means a confirmed deletion. A partly present pair is not
-published. Successful folders keep their own locally pinned replica
+`stories/directions/<id>` folder. The receiver obtains a file manifest only
+for an affected unit, matches it to the offered digest, and uses the existing
+verified transfer and two-look deletion protocol. Every listed file is
+independent: metadata, Markdown, and images may be added, updated, or removed
+without companions. A folder is caught up only when its result matches the
+authoritative manifest, including confirmed deletions. Successful folders keep
+their own locally pinned replica
 versions even if another folder fails. The root cursor advances only
 after all changes are resolved; successful siblings retain their digest
 so they are not rechecked on retry. Permission revocation clears the
@@ -36,11 +37,8 @@ authorized display rather than falling back to a less restrictive path.
 The Codex-backed Viewer can poll the smaller Story index every 30 seconds
 between ordinary project passes, with no concurrent writer and without
 accelerating other categories. Browser Viewer uses the same Story index during its project sync.
-The original Filex → PDS-MCP → Space producer is intentionally unchanged.
-Moving that leg to the same contract requires an authoritative index on
-Filex commits and a policy for external edits, plus a one-time verified
-bootstrap. No project content, IDs, or authored metadata are migrated by
-the Viewer change.
+The inbound source path is documented separately in folder-sync.md. No project
+content, IDs, or authored metadata are migrated by the Viewer change.
 
 On restart Viewer renders the previously verified disk projection without
 waiting for its in-memory Story lookup. Only Story sync waits for that lookup,
