@@ -41,8 +41,8 @@ function rowsValid(folder,rows,folderFor){
 export const validStoryFilePin=value=>value==='-'||validStoryDigest(value);
 
 export const storyManifestRowsValid=(folder,rows)=>rowsValid(folder,rows,storyFolderFor);
-const conceptId=/^concept\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
-export const conceptSyncFolder=value=>typeof value==='string'&&conceptId.test(value)&&!/^concept\/(?:meta|groups)$/u.test(value);
+const conceptId=new RegExp('^concept/'+oid+'$','u');
+export const conceptSyncFolder=value=>typeof value==='string'&&conceptId.test(value);
 export const conceptFolderFor=path=>{
  if(typeof path!=='string')return null;
  const slash=path.lastIndexOf('/'),parent=path.slice(0,slash);

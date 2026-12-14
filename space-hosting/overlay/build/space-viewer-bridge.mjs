@@ -86,7 +86,7 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
   const q=url.searchParams;
   if(/^\/api\/viewer\/(?:story|concept)-sync\/v1\/index$/u.test(url.pathname)&&q.size!==0&&
     !(q.size===2&&/^(?:0|[1-9][0-9]{0,15})$/u.test(q.get('since')??'')&&/^[a-f0-9]{64}$/u.test(q.get('digest')??'')))return null;
-  if(url.pathname==='/api/viewer/concept-sync/v1/files'&&!(q.size===2&&/^concept\/(?!meta$|groups$)[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
+  if(url.pathname==='/api/viewer/concept-sync/v1/files'&&!(q.size===2&&/^concept\/request\.official\.[a-f0-9]{64}$/u.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
   if(url.pathname==='/api/viewer/story-sync/v1/files'&&!(q.size===2&&storyFolder.test(q.get('folder')??'')&&/^(?:-|[a-f0-9]{64})$/u.test(q.get('storyDigest')??'')))return null;
   if(url.pathname==='/api/viewer/file'){
    const q=url.searchParams;

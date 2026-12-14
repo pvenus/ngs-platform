@@ -718,9 +718,10 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  const storyIndexKey=namespace+'v2/sync-index/'+indexName+'.json';
  const storyFilesKey=folder=>namespace+'v2/sync-index/'+folder+'/files.json';
  const storyDigest=rows=>storyManifestDigest(value=>createHash('sha256').update(value).digest('hex'),rows);
+ const range=category==='concept'?['concept/request.official.','concept/request.official/']:[category+'/',category+'0'];
  const storyRowsAfter=async (after,through)=>(await all(
   `SELECT DISTINCT path FROM ${entries} WHERE path>=? AND path<? AND version>? AND version<=?`,
-  category+'/',category+'0',after,through)).map(r=>r.path);
+  ...range,after,through)).map(r=>r.path);
  let storyIndexPending;
  async function loadStoryIndex(){
   const obj=await bucket.get(storyIndexKey);
@@ -734,7 +735,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  async function buildStoryIndex(){
   const newest=await first(`SELECT COALESCE(MAX(v.version),0) AS v, MIN(CASE WHEN p.sync_id IS NOT NULL THEN v.version END) AS active
-   FROM ${entries} v LEFT JOIN ${passes} p ON p.sync_id=v.sync_id AND p.expiry>? WHERE v.path>=? AND v.path<?`,now(),category+'/',category+'0');
+   FROM ${entries} v LEFT JOIN ${passes} p ON p.sync_id=v.sync_id AND p.expiry>? WHERE v.path>=? AND v.path<?`,now(),...range);
   // Never index objects from a Space upload that has not finished.
   const cursor=Number(newest.active===null?newest.v:newest.active-1);
   const previous=await loadStoryIndex();
@@ -766,10 +767,11 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
    const grouped=new Map();
    for(const row of await pinned.listWithSizes(category)){
     const folder=policy.folderFor(row.path);
-    if(!folder)return null;
+    if(!folder){if(category==='concept')continue;return null;}
     if(!grouped.has(folder))grouped.set(folder,[]);
     grouped.get(folder).push(row);
    }
+   if(category==='concept'&&!previous&&!grouped.size)return null;
    for(const [folder,rows] of grouped)await update(folder,rows);
   }
   const sorted=[...folders].sort(([a],[b])=>a<b?-1:a>b?1:0);
@@ -816,7 +818,7 @@ export function createObjectReplica({db,bucket,now=Date.now,uuid=()=>crypto.rand
  }
  return {index:storySyncIndex,files:storySyncFiles};
  };
- const storyIndex=categoryIndex('stories','story-folders'),conceptIndex=categoryIndex('concept','concept-folders');
+ const storyIndex=categoryIndex('stories','story-folders'),conceptIndex=categoryIndex('concept','concept-official-v1-folders');
  const storySyncIndex=storyIndex.index,storySyncFiles=storyIndex.files;
  const conceptSyncIndex=conceptIndex.index,conceptSyncFiles=conceptIndex.files;
  // The public background list can choose an older, complete catalog during
