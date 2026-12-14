@@ -151,7 +151,7 @@
     "sites/npcgen/build/npc-workflow-retirement.mjs": "c7bf88c072d278467fcc6f675041e0f082d0653f23f6021122268052a4235d67",
     "sites/npcgen/build/npc-workspace.mjs": "dabacf10e04f51a24f8c46af9da88cbbbd3c2e84d63e40b1b648015965a0e656",
     "sites/npcgen/build/object-replica-view.mjs": "4255443ea24a66fd33a0408a3d547f56dc7d1ef62ef71a055fbad0d8b57e7980",
-    "sites/npcgen/build/object-replica.mjs": "77ad32616242a4a030b970c7b546c31c7f46de0e0121ed83d43a9713fbcad5d3",
+    "sites/npcgen/build/object-replica.mjs": "7741520a8ac7e77dc7c89aef2591929ddca2e8fe0764dc9a00e7d80de0107abe",
     "sites/npcgen/build/object-workspace-read-storage.mjs": "fc288052f7595754c2b26f0ca476d53102a0e15d15c0a25e5778531cb69913ef",
     "sites/npcgen/build/pds-mcp-file-sync.mjs": "29022d23e680cd200df7a2cd3fd05218a6574d5bb38b3093fc309595c0bee9a1",
     "sites/npcgen/build/portrait-eight-contract.mjs": "886699c47328bb75b480eeb9de879814b0bdb0d2ef91fbb596ef0eda0d459b78",
@@ -330,7 +330,7 @@
     "sites/npcgen/tests/ui-workspace.mjs": "7d740ccbcdcce66d1e6959b8d8f59799658711b688eb771e60e4700684642f96",
     "sites/npcgen/tests/well-assembly.mjs": "dc960a198887e6fe04e8878df798cb9360c93188460e6323453f78630172613f",
     "sites/npcgen/tests/workspace-storage-boundary.mjs": "670e32380fdc50d2d93ed6e369b94fb0f3fb2aff0c0dfc2236196c13af4f012c",
-    "docs/story-sync-index.md": "0033aad19f969476a637c5b955df59950b5a6928680f0be44ef7ff523e5840ee",
-    "sites/npcgen/build/story-sync-index.mjs": "07f7bac94110bcf8217c037c0dea2adc4ba08529c0a216183015f5990f023976"
+    "docs/story-sync-index.md": "0713808a5ca3715db7091a9b3599a6d81aeee4de7d3ff2fcc2e84cee86bfd608",
+    "sites/npcgen/build/story-sync-index.mjs": "faca45aca0bb95e8ddb80d0764eb9d1eda0e3ff2361d7dd211ee647e2cf69c08"
   }
 }
