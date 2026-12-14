@@ -1,3 +1,5 @@
+import {soundGuideIds,conceptReferenceTargets} from './concept-reference-roles.mjs';
+import {publishedDocumentMetadata} from './project-document-metadata.mjs';
 import {conceptUsesItemMetadata,conceptItemMetadata} from './workspace-read-storage.mjs';
 import {audioTtsResultLocation,audioTtsVoiceSummary,audioIndexQuery,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 /** Verified-object projections reused by Mac S3 and Space R2. Callers enforce their own session policy. */
@@ -188,9 +190,23 @@ export async function playlist(replica,query){
  }
  return {projectId,results:[...indexed.values()].sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))};
 }
-export async function soundConcepts(replica){
- const index=await recordObject(replica,'concept/meta/content.json',2*1024*1024);
- if(!index)unavailable();
+export async function soundConcepts(replica,targets=conceptReferenceTargets){
+ const switched=Object.keys(targets).length>0;
+ const idsToRead=switched?soundGuideIds.map(id=>targets[id]):soundGuideIds;
+ if(switched&&(!idsToRead.every(id=>typeof id==='string'&&/^request\.official\.[a-f0-9]{64}$/u.test(id))||
+    new Set(idsToRead).size!==idsToRead.length))unavailable();
+ const index=switched?null:await recordObject(replica,'concept/meta/content.json',2*1024*1024);
+ if(!index){
+  const concepts=[];
+  for(const id of idsToRead){
+   const folder='concept/'+id,meta=await recordObject(replica,folder+'/metadata.json',64*1024);
+   if(!meta){if(switched)unavailable();continue;}
+   const row=publishedDocumentMetadata(meta,'concept',id);
+   const body=await replica.head(folder+'/content.md');
+   if(body?.customMetadata?.sha256===row.markdownSha256&&body.size>0)concepts.push({id,label:row.title});
+  }
+  return {concepts};
+ }
  const hierarchy=index.document?.hierarchy,ordered=index.sectionIds;
  if(hierarchy===undefined)return {concepts:[]};
  const groups=hierarchy?.groups,archives=hierarchy?.archivedCategoryIds??[];
