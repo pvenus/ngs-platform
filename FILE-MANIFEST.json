@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 38834,
-      "sha256": "3cb9284ffbfd6ea0516eab22f1b9d911aa5b6283afb629bb4af7ff3048b0a180"
+      "sha256": "97b3e66205c61cd0687bf4b92f7014e0a4328e0cea93c67f0b546998d0a8bff8"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 22936,

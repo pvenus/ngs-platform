@@ -216,3 +216,13 @@ test('Prop documents are independent published Markdown, use exact revision, and
  markdown=Buffer.from('# altered');
  await assert.rejects(service(propsQuery),{status:503});
 });
+
+test('main Story revision accepts an explicit valid display name without weakening the revision pin',()=>{
+ const revision={schemaVersion:'ngs.story-revise.v1',projectId:'binari',storyId:'request.official.'+'a'.repeat(64),
+  expectedRevision:3,expectedOfficialRequestId:'request.official.'+'b'.repeat(64),instructions:'본문 개정',cast:[]};
+ assert.equal(validStoryRequest({...revision,title:'새 표시 이름'},'story.revise'),true);
+ assert.equal(validStoryRequest(revision,'story.revise'),true);
+ for(const title of ['', ' ', ' 앞 공백','x'.repeat(101),null])
+  assert.equal(validStoryRequest({...revision,title},'story.revise'),false);
+ assert.equal(validStoryRequest({...revision,title:'이름',expectedRevision:0},'story.revise'),false);
+});

@@ -200,8 +200,8 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  }
  function create(){
   const d=dialog('스토리 생성 요청',storyTypes[0]);if(!d)return;
-  const title=text('',100),intent=text('',4000,true);intent.rows=6;
-  d.body.append(field('제목',title),field('메인 스토리 요청 사항',intent),
+  const title=text('',100),intent=text('',4000,true);title.required=true;intent.rows=6;
+  d.body.append(field('스토리 이름',title),field('메인 스토리 요청 사항',intent),
    el('p','세계관, 주요 사건, 주인공의 선택과 결말 방향을 적어 주세요. 세부 챕터와 대사는 나중에 따로 만듭니다.','meta'));
   const refs=referenceEditor({...d,storyOnly:true});
   d.submitWith(()=>({schemaVersion:storySchemas[0],projectId,title:title.value.trim(),intent:intent.value.trim(),...refs()}));
@@ -211,12 +211,12 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  add.addEventListener('click',create,{signal});
  function revise(row){
   const d=dialog('스토리 재생성 요청',storyTypes[2]);if(!d)return;
-  const instructions=text('',4000,true);instructions.rows=6;
-  d.body.append(field('수정 요청 사항',instructions),el('p','현재 메인 스토리를 바탕으로 같은 원문의 리비전을 갱신합니다. 기존 챕터·대사 결과는 바뀌지 않습니다.','meta'));
+  const title=text(row.title,100),instructions=text('',4000,true);title.required=false;instructions.rows=6;
+  d.body.append(field('스토리 이름',title),field('수정 요청 사항',instructions),el('p','이름을 비우면 현재 이름을 유지합니다. 제목이나 본문을 바꿔도 스토리 ID와 기존 챕터·대사 결과는 유지됩니다.','meta'));
   const draft=[],refs=referenceEditor(d,requestPins(row.references),row.storyId);
   instructions.value='주요 사건과 인물의 선택을 간결한 메인 스토리로 다시 구성해 주세요.';
   d.submitWith(()=>({schemaVersion:storySchemas[2],projectId,storyId:row.storyId,
-   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,instructions:instructions.value.trim(),cast:draft,...refs()}));
+   expectedRevision:row.revision,expectedOfficialRequestId:row.officialRequestId,title:title.value.trim()||row.title,instructions:instructions.value.trim(),cast:draft,...refs()}));
   instructions.focus();
  }
  function referenceEditor(d,initial=[],...excluded){

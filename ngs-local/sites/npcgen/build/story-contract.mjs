@@ -90,7 +90,8 @@ export function validStoryRequest(v,type){
  if(i===0){const has=Object.hasOwn(v,'cast');return ex(v,[...base,'title','intent',...(has?['cast']:[])])&&text(v.title,100)&&text(v.intent,4000)&&(!has||validStoryCast(v.cast));}
  if(!actorOfficialId(v.storyId)||!actorRevision(v.expectedRevision)||!actorOfficialId(v.expectedOfficialRequestId))return false;
  return i===1?ex(v,[...base,...pin,'script','bindings'])&&validStoryScript(v.script)&&validStoryBindings(v.bindings,v.script):
-  ex(v,[...base,...pin,'instructions','cast'])&&text(v.instructions,4000)&&validStoryCast(v.cast);
+  ex(v,[...base,...pin,'instructions','cast',...(Object.hasOwn(v,'title')?['title']:[])])&&
+  (!Object.hasOwn(v,'title')||text(v.title,100))&&text(v.instructions,4000)&&validStoryCast(v.cast);
 }
 export const storyMarkdownLimit=40*1024;
 export function validStoryMarkdown(value){
