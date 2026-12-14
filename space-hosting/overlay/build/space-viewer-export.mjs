@@ -22,7 +22,7 @@ const encoder=new TextEncoder();
 const headerPaths=['project.json','icon.png'];
 const cinematicDirectScope='cinematics/@root';
 const backgroundDirectScope='cinematics/background-archive/@root';
-const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','npcs','ui-assets'].includes(folder);
+const directRoot=folder=>[cinematicDirectScope,backgroundDirectScope,'concept','npcs','ui-assets','maps','actors','assemblies','titles'].includes(folder);
 const realScope=folder=>folder===cinematicDirectScope?'cinematics':folder===backgroundDirectScope?'cinematics/background-archive':folder;
 const versionedScope=/^cinematics\/(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})$/u;
 const productionScope=/^(?:(?:maps|assemblies)\/(?:meta|request\.official\.[a-f0-9]{64})|(?:titles|actors)\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})$/u;

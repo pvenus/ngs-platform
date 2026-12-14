@@ -55,7 +55,7 @@ export const mapStartScope='cinematics/map-start';
 const cineFolders=['map-start','actors','assemblies','assembly-props','character-designs','background-archive','maps','meta','scene-index','sources','results','sequences'];
 export const nestedCatalogScope=v=>typeof v==='string'&&(storySyncFolder(v)||immediate.test(v)||scene.test(v)||uiItem.test(v)||background.test(v)||backgroundLayers.test(v)||propAssembly.test(v)||versionedCinematic.test(v)||productionMapAssembly.test(v)||v===mapWorkspaceSyncFolder||
  /^ui\/(?:assets|titles)$/u.test(v)||v===cinematicDirectScope||cineFolders.some(id=>v==='cinematics/'+id));
-export const directCatalogRoot=scope=>['concept','npcs','ui-assets',cinematicDirectScope,backgroundDirectScope].includes(scope);
+export const directCatalogRoot=scope=>['concept','npcs','ui-assets','maps','actors','assemblies','titles',cinematicDirectScope,backgroundDirectScope].includes(scope);
 export const scopeStoragePath=scope=>scope===cinematicDirectScope?'cinematics':scope===backgroundDirectScope?'cinematics/background-archive':scope;
 export const scopeContains=(path,scope)=>scope===undefined||(scope===''?!path.includes('/'):
  directCatalogRoot(scope)?path.startsWith(scopeStoragePath(scope)+'/')&&!path.slice(scopeStoragePath(scope).length+1).includes('/'):path.startsWith(scope+'/'));

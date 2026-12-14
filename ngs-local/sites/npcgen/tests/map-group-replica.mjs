@@ -72,3 +72,15 @@ test('canonical map catalog lists only current heads and rejects old exact reque
  f.fs.delete(base+'/map-start/2.start.json');
  await assert.rejects(f.get(mapId,2),{status:503});
 });
+
+test('a layout manifest can pin one independently stored map-start layout',async()=>{
+ const f=fixture();
+ const layout={title:'맵 작업공간',mode:'3d',layers:[{bundleId:'background.layers.'+'d'.repeat(64),placementRevision:1,placementOfficialRequestId:mapId}]};
+ const layoutBytes=f.write(base+'/map-start/1.layout.json',layout);
+ f.write(base+'/1.json',{schemaVersion:'ngs.map-layout-group.v1',projectId:'binari',mapId,revision:1,updatedAt:1,officialRequestId:mapId,layoutSha256:layoutBytes});
+ assert.deepEqual((await f.get()).json.map,state(1,mapId,layout));
+ f.write(base+'/map-start/1.layout.json',{...layout,title:'Unexpected edit'});
+ await assert.rejects(f.get(),{status:503});
+ f.fs.delete(base+'/map-start/1.layout.json');
+ await assert.rejects(f.get(),{status:404});
+});
