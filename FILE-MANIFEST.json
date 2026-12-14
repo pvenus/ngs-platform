@@ -1348,8 +1348,8 @@
       "sha256": "a062a67ba0e9e8b58b8b183af5cbcd232dd2e0fec81b69eddc681eff03dc94f5"
     },
     "ngs-viewer/tests/viewer.test.mjs": {
-      "bytes": 16107,
-      "sha256": "93addea5fd1125ff0a3060561a36a7e66dfd0c1413e0ac68ec35f2a555035765"
+      "bytes": 16203,
+      "sha256": "cb7fc39809ff2251e19c9301ec07ba8fbb2c85ce5212d12ecc241a0533e7bb1b"
     },
     "ngs-viewer/viewer.mjs": {
       "bytes": 21309,
@@ -1456,8 +1456,8 @@
       "sha256": "6e8e33e0a309a6844c0e743bd22936f799102e3d339221f3f469577697228933"
     },
     "ngs-viewer/tests/sync.test.mjs": {
-      "bytes": 5246,
-      "sha256": "41a624b47cebbe7de952cedc7f92c83d03c28aaea500107b72db9c261d683bc9"
+      "bytes": 5866,
+      "sha256": "819067d2a997b25b9412b5e7f2f8092bf107de9be57c36fb4cf30bd0a32dfd68"
     },
     "ngs-viewer/tests/windows-storage.test.mjs": {
       "bytes": 3095,
@@ -1468,28 +1468,28 @@
       "sha256": "55c72d802b6d3d1e611374f2b517f60aca06964aa1b4eadd8ddb2c87c046a042"
     },
     "ngs-viewer/lib/native-mcp.mjs": {
-      "bytes": 6702,
-      "sha256": "b302a9c003167903062dcc4a7087faf4c5e1c3ce1152a363ee97cb46368943b2"
+      "bytes": 6870,
+      "sha256": "ea818c367df106bf59d1a0c460289f2ac8d9c64c42c0a93a064b613ca10c29c2"
     },
     "ngs-viewer/tests/native-mcp.test.mjs": {
-      "bytes": 9396,
-      "sha256": "e74dd71576352bbebed9abeac57afbc75e714bd49e5afb2c2f7315ab1ed55917"
+      "bytes": 10958,
+      "sha256": "48e9e0220a8871f16c8effe5a617ca12e55fae359bc83ef417424ce03dba9624"
     },
     "space-hosting/overlay/build/space-viewer-mcp.d.mts": {
       "bytes": 390,
       "sha256": "afd686a14699a52537302a68115b94594b61c0511dab7a757ff396cf800263d5"
     },
     "space-hosting/overlay/build/space-viewer-mcp.mjs": {
-      "bytes": 11299,
-      "sha256": "8babe27ac69f71bebf50bb6972020ea727bd44c695be0adaa33d7727e682d3f3"
+      "bytes": 11223,
+      "sha256": "51e2ca0d7f1ca742e00f4aaec942c0c0c6bdb330edd9d1c36335c1849e061f1f"
     },
     "ngs-viewer/lib/codex-transport.mjs": {
       "bytes": 4253,
       "sha256": "00f27de6db1dfa900a28febeee21864a1ec754b655f7e5ff404f0b65c0d3477c"
     },
     "ngs-viewer/tests/codex-transport.test.mjs": {
-      "bytes": 3300,
-      "sha256": "fe503412abd4e965abf51620f2a1f2c781571eb1a49b4a0a31c189b1b8c6f5fe"
+      "bytes": 3561,
+      "sha256": "e7b54dc120c1a83587064eeae021d289eb6a24c19e248b87dbb1aa36d9ae4fa2"
     },
     "ngs-viewer/lib/request-forward.mjs": {
       "bytes": 850,

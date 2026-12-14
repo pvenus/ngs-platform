@@ -45,6 +45,9 @@ test('native discovery augments only successful authenticated discovery',async()
   body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})});
  const reply=()=>Response.json({jsonrpc:'2.0',id:1,result:{tools:[{name:'existing'}]}});
  const approved=await appendViewerDiscovery(fixture({'oai-authenticated-user-id':'test','oai-authenticated-user-email':'test@example.test'}),reply());
- assert.deepEqual((await approved.json()).result.tools.map(x=>x.name),['existing','ngs_viewer_manifest','ngs_viewer_file_chunk','ngs_viewer_request_session','ngs_viewer_request_status','ngs_viewer_request_submit']);
+ assert.deepEqual((await approved.json()).result.tools.map(x=>x.name),['existing','ngs_viewer_manifest',
+  'ngs_viewer_story_index_v1','ngs_viewer_story_files_v1','ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1',
+  'ngs_viewer_character_index_v1','ngs_viewer_character_files_v1','ngs_viewer_prop_document_index_v1','ngs_viewer_prop_document_files_v1',
+  'ngs_viewer_file_chunk','ngs_viewer_request_session','ngs_viewer_request_status','ngs_viewer_request_submit']);
  assert.equal((await (await appendViewerDiscovery(fixture({}),reply())).json()).result.tools.length,1);
 });

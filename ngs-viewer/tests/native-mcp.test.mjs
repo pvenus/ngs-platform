@@ -138,3 +138,22 @@ test('Master Concept v1 stays isolated from Stories and uses the Concept grant',
  assert.equal((await remote('/api/viewer/story-sync/v1/index')).status,403);
  assert.deepEqual(seen,['ngs_viewer_concept_index_v1','ngs_viewer_concept_files_v1','ngs_viewer_story_index_v1']);
 });
+
+for(const [category,route] of [['character-plans','character-sync'],['prop-documents','prop-document-sync']])test(category+' index and files are JSON across both native endpoints',async()=>{
+ const {checkedRelay}=await import('../../space-hosting/overlay/build/space-viewer-bridge.mjs');
+ const folder=category+'/request.official.'+'c'.repeat(64);
+ const value={cursor:'2',sha256:hash,reset:true,folders:[{path:folder,sha256:hash}]};
+ const documentSync={[category]:{index:async()=>value,files:async(path,pin)=>{
+  assert.equal(path,folder);assert.equal(pin,hash);return [{path:folder+'/overview/overview.md',size:4,sha256:hash}];
+ }}};
+ const settings={...options,authorizeResource:async(_actor,_project,resource)=>resource==='cinematics',
+  replica:{...options.replica,documentSync}};
+ const remote=nativeViewerRemote({origin,accessToken:async()=>'test.token',request:(url,init)=>
+  spaceViewerMcpResponse(new Request(url,{...init,headers:{...init.headers,...actor}}),settings)});
+ const prefix='/api/viewer/'+route+'/v1/';
+ const index=await remote(prefix+'index');assert.equal(index.status,200);assert.deepEqual(JSON.parse(index.bytes),value);
+ const url=prefix+'files?'+new URLSearchParams({folder,storyDigest:hash});
+ const files=await remote(url);assert.equal(files.status,200);assert.equal(JSON.parse(files.bytes).files.length,1);
+ assert.ok(checkedRelay({method:'GET',path:url},origin));
+ assert.equal(checkedRelay({method:'GET',path:prefix+'files?'+new URLSearchParams({folder:folder.replace(category,'stories'),storyDigest:hash})},origin),null);
+});

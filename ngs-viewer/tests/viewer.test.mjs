@@ -199,6 +199,7 @@ test('an update reserves the next R2 folder boundary without interrupting the cu
  const blocked=new Promise(resolve=>{release=resolve;}),first=new Promise(resolve=>{entered=resolve;});
  const seen=[],resources=['project','concept','npcs'];
  const client={close:release,async tool(name,{layout,folder}){
+  if(name==='ngs_viewer_concept_index_v1')return {isError:true,structuredContent:{status:404}};
   assert.equal(name,'ngs_viewer_manifest');
   let manifest={projectId:'binari',resources};
   if(layout==='folder-list')manifest={...manifest,folders:['concept/first','npcs/next']};
