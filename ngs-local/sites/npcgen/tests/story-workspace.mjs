@@ -227,3 +227,29 @@ test('main Story revision accepts an explicit valid display name without weakeni
   assert.equal(validStoryRequest({...revision,title},'story.revise'),false);
  assert.equal(validStoryRequest({...revision,title:'이름',expectedRevision:0},'story.revise'),false);
 });
+
+test('dialogue request pins the chosen chapter and viewer reads dialogue.md without cast or runtime bindings',async()=>{
+ const children='request.official.'+'c'.repeat(64),dialogueId='request.official.'+'d'.repeat(64);
+ const design={kind:'dialogue',story:{id,revision:2,officialRequestId:oid},chapter:{id:children,revision:3,officialRequestId:children}};
+ const request={schemaVersion:'ngs.story-derive',projectId:'binari',title:'태항아리 앞',intent:'손에 남은 기억을 떠올린다.',design};
+ assert.equal(validStoryRequest(request,'story.derive'),true);
+ assert.equal(validStoryRequest({...request,cast:[]},'story.derive'),false);
+ assert.equal(validStoryRequest({...request,design:{...design,chapter:null}},'story.derive'),false);
+ const text='- **명선** [감정: 주저함]: 잠깐, 여기 좀 서 있으마.\n';
+ const raw=Buffer.from(text);
+ const {script,bindings,...metadata}=story;
+ const main={...metadata,markdown:'# 스토리\n'};
+ const stored={...metadata,storyId:dialogueId,officialRequestId:dialogueId,revision:1,design};
+ const map=new Map();
+ const mainRoot=storyRoot+'/'+id;
+ const childRoot=mainRoot+'/dialogues/'+dialogueId;
+ map.set(mainRoot+'/overview/metadata.json',Buffer.from(JSON.stringify(main)));
+ map.set(childRoot+'/metadata.json',Buffer.from(JSON.stringify({...stored,markdownSha256:createHash('sha256').update(raw).digest('hex')})));
+ map.set(childRoot+'/dialogue.md',raw);
+ const result=await storyWorkspaceRead({query:new URLSearchParams({projectId:'binari'}),authorize:()=>true,
+  openProject:async()=>({
+    listChildren:async path=>path===storyRoot?[{name:id,kind:'directory'}]:path===mainRoot+'/dialogues'?[{name:dialogueId,kind:'directory'}]:[],
+    readBytes:async path=>map.get(path)??null,
+  })});
+ assert.deepEqual(result.json.variants,[{...stored,markdown:text}]);
+});

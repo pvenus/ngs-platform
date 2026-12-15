@@ -296,7 +296,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  }
  function derive(row,chapter=null,reviseChapter=null){
   const label=chapter?'대사':'챕터';
-  const d=dialog(reviseChapter?'챕터 재생성':label+' 버전 생성',storyTypes[3]);if(!d)return;
+  const d=dialog(reviseChapter?'챕터 재생성':chapter?'대사 생성':label+' 버전 생성',storyTypes[3]);if(!d)return;
   if(reviseChapter)d.send.textContent='재생성 요청 보내기';
   const title=text('',100),intent=text('',4000,true);intent.rows=5;
   title.placeholder=chapter?'예: 명선 오프닝 · 고백 버전':'예: 프롤로그 · 여섯 방울';
@@ -310,15 +310,9 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
      storyId:reviseChapter.storyId,expectedRevision:reviseChapter.revision,expectedOfficialRequestId:reviseChapter.officialRequestId}:{} )}));
    (reviseChapter?intent:title).focus();return;
   }
-  const basis=chapter;
-  const existing=(basis.script?.roles??[]).slice(0,16).map(role=>({...role,description:role.description.slice(0,300),
-   npcId:basis.cast?.find(r=>r.id===role.id)?.npcId??null}));
-  const cast=castEditor(d,existing);
-  const inherited=new Map(characterRefs(row).map(ref=>[ref.id,ref]));
-  for(const ref of characterRefs(chapter))inherited.set(ref.id,ref);
-  const refs=referenceEditor(d,requestPins([...inherited.values()]),[row.storyId,chapter?.storyId]);
-  d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim(),cast,...refs(),
-   design:{kind:chapter?'dialogue':'chapter',story:pin(row),chapter:chapter?pin(chapter):null}}));
+  d.body.append(el('p','선택한 스토리 원문과 챕터를 읽습니다. 기존 대사 대신, 새 대사가 필요한 상황과 감정을 적어 주세요. 결과에는 화자·감정·대사만 남습니다.','meta'));
+  d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim(),
+   design:{kind:'dialogue',story:pin(row),chapter:pin(chapter)}}));
   title.focus();
  }
  function storyboard(story,chapters,preferred){
