@@ -187,7 +187,7 @@
     "sites/npcgen/build/ritual-element-play.mjs": "17b3de03e8cd212071b2a22c87876d5d7b96aae4a0fb3676692b7b1fb83450f2",
     "sites/npcgen/build/ritual-grid-ui.mjs": "2f5114723a4bfdbb6a3c2ad0ace58d01c15bca25d495315e194b14ccc4ba4d0f",
     "sites/npcgen/build/ritual-grid.mjs": "484b0f3446004543890c976e266ade135a21a068587bb6d96d096682af0b4466",
-    "sites/npcgen/build/rs-mcp.mjs": "19664d3f99139c9e8c054fbbc5fa0006c9e8290280f7eaac2a255b86c16f1b98",
+    "sites/npcgen/build/rs-mcp.mjs": "237eadde1ca02d4c18cc9eb0df527f3c46a3accacfb1ac8d8757474171e81605",
     "sites/npcgen/build/rs-ops-ngs-health.mjs": "94ef987ce3bfb086084cb153bdfbdf32f1263816dbb7880667fc2d8207fb97ff",
     "sites/npcgen/build/space-catalog-owner-mcp.mjs": "cc91e596f50f0b2368e069b52a5ba6a0bd8d52b3a395d0f16203b9e4fd60b25b",
     "sites/npcgen/build/space-catalog-worker.mjs": "80feb13be39eacf2f0a3fd3c500219adc24358938b303e1eea8dc7a886a640a3",

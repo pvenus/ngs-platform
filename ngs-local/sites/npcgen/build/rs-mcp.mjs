@@ -82,6 +82,13 @@ const chapterProbe={schemaVersion:'ngs.story-derive',projectId:'binari',title:'C
 if(!validStoryRequest(chapterProbe,'story.derive')||!validStoryRequest({...chapterProbe,storyId:childChapterId,
  expectedRevision:1,expectedOfficialRequestId:childChapterId},'story.derive')||
  validStoryRequest({...chapterProbe,cast:[]},'story.derive'))throw Error('NGS_RS_CHAPTER_MARKDOWN_CONTRACT_MISSING');
+// Refuse a stale relay bundle that would discard valid Markdown dialogue requests.
+const dialogueProbe={...chapterProbe,design:{...chapterProbe.design,kind:'dialogue',
+ chapter:{id:childChapterId,revision:1,officialRequestId:childChapterId}}};
+if(!validStoryRequest(dialogueProbe,'story.derive')||
+ validStoryRequest({...dialogueProbe,cast:[]},'story.derive')||
+ validStoryRequest({...dialogueProbe,design:{...dialogueProbe.design,chapter:null}},'story.derive'))
+ throw Error('NGS_RS_DIALOGUE_MARKDOWN_CONTRACT_MISSING');
 const planRegenerateProbe={...characterContractProbe,action:'regenerate-plan',parentId:'request.official.'+'8'.repeat(64),
  source:{id:'request.official.'+'9'.repeat(64),revision:1,officialRequestId:'request.official.'+'9'.repeat(64)}};
 if(!validStoryRequest(planRegenerateProbe,characterDesignRequest)||
