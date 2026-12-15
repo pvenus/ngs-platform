@@ -89,15 +89,26 @@ function objectView(local){
 const snapshotInventory=new WeakMap();
 function pinnedObject(replica,snapshot,documents){
  const object=replica.atVersion(snapshot.version);
- let index=snapshotInventory.get(snapshot);
- if(!index){index=new Map(snapshot.files.map(row=>[row.path,row]));snapshotInventory.set(snapshot,index);}
+ let inventory=snapshotInventory.get(snapshot);
+ if(!inventory){
+  const index=new Map(),roots=new Map(),pinned=new Map();
+  for(const row of snapshot.files){
+   const root=row.path.split('/')[0];
+   if(!roots.has(root))roots.set(root,[]);
+   roots.get(root).push(row);index.set(row.path,row);
+   const policy=categorySyncPolicy(documentSyncCategoryFor(row.path));
+   const pin=policy?snapshot[policy.stateKey]?.folders?.[policy.folderFor(row.path)]:null;
+   if(pin)pinned.set(row.path,pin);
+  }
+  inventory={index,roots,pinned};snapshotInventory.set(snapshot,inventory);
+ }
+ const {index,roots,pinned}=inventory;
  const primary=documents?pinnedObject(replica,documents):null;
  const inDocuments=key=>Boolean(primary&&documents.folders.includes(key.split('/')[0]));
 
  const storyReaders=new Map();
  const storageFor=key=>{
-  const policy=categorySyncPolicy(documentSyncCategoryFor(key));
-  const pin=policy?snapshot[policy.stateKey]?.folders?.[policy.folderFor(key)]:undefined;
+  const pin=pinned.get(key);
   if(!pin)return object;
   if(!storyReaders.has(pin.version))storyReaders.set(pin.version,replica.atVersion(pin.version));
   return storyReaders.get(pin.version);
@@ -118,11 +129,18 @@ function pinnedObject(replica,snapshot,documents){
  },async list(...args){
   if(inDocuments(args[0]??''))return primary.list(...args);
   const folder=args[0]??'';
-  const storyRows=()=>[...index.values()].filter(r=>r.path.startsWith('stories/')&&(!folder||r.path.startsWith(folder+'/'))).map(({path,sha256})=>({path,sha256}));
-  if(storyPins&&(folder==='stories'||folder.startsWith('stories/')))return storyRows();
-  const older=(await object.list(...args)).filter(r=>!inDocuments(r.path)&&(!storyPins||!r.path.startsWith('stories/'))&&r.sha256===index.get(r.path)?.sha256);
-  if(storyPins&&!folder&&!inDocuments('stories/'))older.push(...storyRows());
-  return primary?[...older,...(await primary.list(...args)).filter(r=>inDocuments(r.path))]:older;
+  const scope=folder?(roots.get(folder.split('/')[0])??[]).filter(row=>row.path.startsWith(folder+'/')):index.values();
+  // A newer, independently approved folder may not exist in the base R2 listing.
+  const approved=[];
+  let needsBase=false;
+  for(const row of scope){
+   if(inDocuments(row.path))continue;
+   if(pinned.has(row.path))approved.push({path:row.path,sha256:row.sha256});
+   else needsBase=true;
+  }
+  const base=needsBase?(await object.list(...args)).filter(row=>
+   !inDocuments(row.path)&&!pinned.has(row.path)&&row.sha256===index.get(row.path)?.sha256):[];
+  return primary?[...base,...approved,...(await primary.list(...args)).filter(row=>inDocuments(row.path))]:[...base,...approved];
  },async audioIndex({projectId,resultId,cursor}){
   const boundary=cursor?parseAudioCursor(cursor):null;
   if(!boundary&&cursor)throw fault('NGS_AUDIO_CURSOR_INVALID',400);
