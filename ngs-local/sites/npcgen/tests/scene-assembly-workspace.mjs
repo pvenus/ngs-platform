@@ -92,3 +92,20 @@ test('shared assembly reader returns nested state JSON from the published files'
  try{assert.deepEqual((await read({item:id})).json.assembly.content,content);}
  finally{files.set(key,old);files.set(metaKey,oldMeta);}
 });
+test('player Actor ID returns from the verified actor bindings file without changing dialogue bindings',async()=>{
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs,storyId:oid,playerActorId:oid});
+ const {title,references,playerActorId,actorBindings,dialogueBindings,storyId,mapBindings,...stateFile}=content;
+ const entry=ver+'actor-bindings.json',stateKey=ver+'scene-states.json',metaKey=root+'/metadata.json';
+ const old=files.get(metaKey),oldState=files.get(stateKey);
+ const meta=JSON.parse(old);
+ const update=(name,body)=>{
+  const bytes=json(body);files.set(ver+name,bytes);meta.files[name]=createHash('sha256').update(bytes).digest('hex');files.set(metaKey,json(meta));
+ };
+ try{
+  update('scene-states.json',stateFile);
+  update('actor-bindings.json',{actorBindings:[],playerActorId});
+  assert.deepEqual((await read({item:id})).json.assembly.content,{title,references,...stateFile,actorBindings:[],playerActorId});
+  update('actor-bindings.json',{actorBindings:[],playerActorId:'myeongseon'});
+  await assert.rejects(read({item:id}),{status:503});
+ }finally{files.set(stateKey,oldState);files.set(metaKey,old);files.delete(entry);}
+});

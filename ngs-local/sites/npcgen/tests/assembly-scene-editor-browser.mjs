@@ -24,6 +24,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
+ const playerId='request.official.'+'0'.repeat(64);
+ const player={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:playerId,officialRequestId:playerId,
+  revision:1,settings:{name:'명선 플레이',npcId,tts:null,motions:[]},intent:'플레이 테스트',characterNotes:'플레이 테스트'};
  const propDocumentId='request.official.'+'6'.repeat(64);
  const directionA='request.official.'+'5'.repeat(64),directionB='request.official.'+'4'.repeat(64);
  const directionSha='c'.repeat(64);
@@ -94,6 +97,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        {referenceType:'portrait',direction:'ne',label:'6방향',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait-production%2Fcalm%2Fne%2Foriginal&sha256='+portraitSha},
        {referenceType:'pixel',direction:'center',label:'픽셀 변환',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait%2Fidle%2Fpixel&sha256='+portraitSha}]};
      }
+     if(url.pathname==='/api/actor-workspace')return {actors:[player,{actorId:oid,settings:{name:'미게시 액터'}}]};
      if(url.pathname==='/api/prop-workspace')return {props:[]};
      if(url.pathname==='/api/audio-workspace'){
       const kind=url.searchParams.get('kind');
@@ -382,10 +386,16 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('시네마틱 묶음 적용',cine).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-cinematic-group="'+sub2+'"]')&&document.querySelector('[data-cinematic-from="'+sub2+'"]'),'State cinematic frame and arrow not rendered');
   expect(!find('저장').disabled,'Broken reference blocks save');
+  const selectPlayer=()=>document.querySelector('[data-resource-frame="player-actor"] select');
+  await wait(()=>selectPlayer()&&!selectPlayer().disabled);
+  expect(selectPlayer().options.length===2,'Unpublished Actor became selectable');
+  selectPlayer().value=playerId;selectPlayer().dispatchEvent(new Event('change',{bubbles:true}));
+  expect(document.querySelector('[data-player-actor="'+playerId+'"]'),'Player Actor is not connected to scene start');
   phase='save';
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
+  expect(sent.content.playerActorId===playerId&&selectPlayer().value===playerId,'Player Actor ID did not round-trip');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const savedCinematic=sent.content.cinematicBindings[0];
   expect(savedCinematic.stateId===sub2&&savedCinematic.fadeOutMs===800&&savedCinematic.bgm.id===audioPin&&
