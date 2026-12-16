@@ -44,3 +44,9 @@
 .scene-editor-arrows>.scene-dialogue-edge { stroke:#c3a3ff; stroke-dasharray:7 4; }
 .scene-dialogue-inspector-row { display:flex; gap:.25rem; align-items:center; margin:.45rem 0; font-size:.84rem; }
 .scene-dialogue-inspector-row span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.scene-editor .scene-editor-field { grid-template-columns:minmax(0,1fr); min-width:0; }
+.scene-editor .scene-editor-field > :is(input,select) { width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+.scene-editor .scene-editor-field > select { text-overflow:ellipsis; }
+.scene-editor-story-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .85rem; margin-bottom:.45rem; }
+.scene-editor-story-bar .scene-editor-field { width:min(100%,28rem); }
+.scene-editor-story-help { margin:0; color:#becde3; font-size:.83rem; }

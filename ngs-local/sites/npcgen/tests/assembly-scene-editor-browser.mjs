@@ -21,7 +21,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
- const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사',
+ const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사'+(' 길게 작성한 대사 원본 제목').repeat(8),
    design:{kind:'dialogue',story:{id:storyId}},markdown:Array.from({length:10},(_,i)=>'- **명선** [감정: 차분함]: 대사 원본 '+(i+1)).join(String.fromCharCode(10))};
 
  try {
@@ -29,7 +29,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     projectId:'binari',navigate:({item})=>item?'/?item='+item:'/',signal:new AbortController().signal,
     request:async path=>{
      const url=new URL(path,location.href);
-     if(url.pathname==='/api/story-workspace')return {stories:[{storyId,title:'프롤로그'}],variants:[source]};
+     if(url.pathname==='/api/story-workspace'){
+      const view=url.searchParams.get('view');
+      if(view==='scene-story-roster')return {stories:[{storyId,title:'프롤로그'}]};
+      expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
+      return {stories:[{storyId,title:'프롤로그'}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+     }
      if(url.pathname==='/api/prop-workspace')return {props:[]};
      if(url.searchParams.has('item')){expect(url.searchParams.get('item')===id,'Wrong published ID');return {assembly:stored};}
      return {assemblies:stored?[{id,title:stored.content.title}]:[]};
@@ -39,6 +44,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       return Response.json({queueId,status:'queued'},{status:202});
     },
   });
+  expect(find('메인 상태 추가').disabled&&find('저장').disabled,'Scene creation is enabled before linking a story');
+  const storySelect=document.querySelector('select[aria-label="연결 스토리"]');
+  await wait(()=>[...storySelect.options].some(x=>x.value===storyId));
+  storySelect.value=storyId;storySelect.dispatchEvent(new Event('change',{bubbles:true}));
   find('메인 상태 추가').click();
   const first=document.querySelector('.scene-editor-card').dataset.stateId;
   find('메인 상태 추가').click();
@@ -96,8 +105,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   inspector.querySelectorAll('input')[1].value='missing.prop';
   find('참조 연결',inspector).click();
   await wait(()=>inspector.textContent.includes('참조 없음'));
-  find('대사 목록 열기',inspector).click();
   await wait(()=>inspector.textContent.includes('프롤로그 대사'));
+  expect(!inspector.textContent.includes('범위 밖 대사'),'Another story leaked into the dialogue picker');
   const toggle=(label,value)=>{
    const field=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent===label);
    const select=field.querySelector('select');select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));
@@ -106,6 +115,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   toggle('대사 한 줄','line-1');find('대사 줄 연결',inspector).click();
   toggle('대사 한 줄','line-2');find('대사 줄 연결',inspector).click();
   toggle('대사 표시 방식','billboard');
+  const picker=[...inspector.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value===docId));
+  await wait(()=>getComputedStyle(picker).boxSizing==='border-box');
+  expect(picker.getBoundingClientRect().right<=inspector.getBoundingClientRect().right,'Dialogue select extends outside inspector');
   const groupId='dialogue-'+sub1;
   let group=document.querySelector('[data-dialogue-group-id="'+groupId+'"]');
   expect(group.querySelectorAll('.scene-dialogue-tile').length===2,'Grouped dialogue has the wrong line count');
@@ -120,6 +132,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
+  expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const binding=sent.content.dialogueBindings[0];
   expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');
   expect(binding.lines.map(l=>l.lineId).join(',')==='line-2,line-1'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');

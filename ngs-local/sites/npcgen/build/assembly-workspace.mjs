@@ -54,7 +54,7 @@ async function readSceneAssembly({query,openProject,authorize}){
    if(!bytes||await hashReplicaBytes(bytes)!==meta.files?.[name])throw replicaUnavailable();
    try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw replicaUnavailable();}
   }));
-  if(names.length===3&&(!Array.isArray(values[2]?.dialogueBindings)||Object.keys(values[2]).length!==1))throw replicaUnavailable();
+  if(names.length===3&&(!Array.isArray(values[2]?.dialogueBindings)||Object.keys(values[2]).some(k=>!['storyId','dialogueBindings'].includes(k))))throw replicaUnavailable();
   const content={title:meta.title,...values[0],...values[1],...(values[2]??{})};
   if(!validSceneAssemblyGraph(content)&&!validSceneAssemblyLayout(content))throw replicaUnavailable();
   return {...meta,content};

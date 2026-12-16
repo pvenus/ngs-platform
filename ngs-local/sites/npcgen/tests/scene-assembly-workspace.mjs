@@ -50,6 +50,14 @@ test('scene graph has separate main and substate transitions with a scoped entry
   assert.equal(validSceneAssemblyGraph(candidate),false);
  }
 });
+test('new scene save must first name its linked story',async()=>{
+ const {validFileUpdate}=await import('../build/file-update-envelope.mjs');
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
+ const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},
+   expected:{revision:0,officialRequestId:null},content};
+ assert.equal(validFileUpdate(payload),false);
+ assert.equal(validFileUpdate({...payload,content:{...content,storyId:oid}}),true);
+});
 test('shared assembly reader returns pinned dialogue bindings from their separate hashed file',async()=>{
  const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
  const {title,references,dialogueBindings,...stateFile}=content;

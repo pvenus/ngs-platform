@@ -19,9 +19,9 @@ export function edgePath(from,to){
  const cx=(x1+x2)/2-dy/len*bend,cy=(y1+y2)/2+dx/len*bend;
  return 'M '+x1+' '+y1+' Q '+cx+' '+cy+' '+x2+' '+y2;
 }
-const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[]});
+const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[]}){
+export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[],storyId=null}){
  const byId=new Map(states.map(s=>[s.id,s]));
  const mainStates=states.filter(s=>!s.parentId).map(main=>({
   ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
@@ -29,7 +29,7 @@ export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,
   subTransitions:transitions.filter(e=>byId.get(e.from)?.parentId===main.id),
  }));
  return {title,initialMainStateId:initialStateId,mainStates,
-   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings};
+   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,...(storyId?{storyId}:{})};
 }
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
 export async function mountAssemblySceneEditor({items,detail,tools,request,projectId,item,navigate,signal,submit}){
@@ -46,11 +46,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const status=el('p','','flow-status');status.setAttribute('role','status');
  const title=el('input');title.maxLength=100;title.setAttribute('aria-label','조립 이름');
  const sheet=el('link');sheet.rel='stylesheet';sheet.href=new URL('./assembly-scene-editor.css',import.meta.url).href;
+ const storySelect=el('select');storySelect.setAttribute('aria-label','연결 스토리');
+ const storyBar=el('div',undefined,'scene-editor-story-bar');
+ const storyHelp=el('p','','scene-editor-story-help');storyHelp.setAttribute('aria-live','polite');
+ const retryStories=button('스토리 목록 다시 읽기',()=>void readStories());
+ storyBar.append(field('연결 스토리',storySelect),storyHelp,retryStories);
  const bar=el('header',undefined,'flow-toolbar'),layout=el('div',undefined,'scene-editor-layout');
  const divider=el('div',undefined,'scene-editor-divider');
  divider.tabIndex=0;divider.setAttribute('role','separator');divider.setAttribute('aria-orientation','vertical');
  divider.setAttribute('aria-label','상세 보기 너비 조절');inspector.id='scene-editor-inspector';divider.setAttribute('aria-controls',inspector.id);
- const shell=el('section',undefined,'scene-editor');layout.append(canvas,divider,inspector);shell.append(sheet,bar,status,hint,layout);
+ const shell=el('section',undefined,'scene-editor');layout.append(canvas,divider,inspector);shell.append(sheet,storyBar,bar,status,hint,layout);
  bindFlowDivider({workspace:layout,divider,signal});
  detail.replaceChildren(shell);
  const ro=el('ul',undefined,'scene-editor-roster');items.replaceChildren(ro);
@@ -65,11 +70,18 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal});
  let graph=empty(),record=null,selected=null,changed=false,busy=false,pending=null,results=new Map(),catalog=[],lastSave=null;
  let dialogueDocs=[],dialogueCatalogState='idle',dialogueSourceSelection=new Map();
+ let storyCatalog=[],storyCatalogState='idle',dialogueStoryScope=null;
  const setStatus=text=>{status.textContent=text;};
- const allowed=()=>Boolean(submit&&!busy&&!pending);
+ const writable=()=>Boolean(submit&&!busy&&!pending);
+ const allowed=()=>writable()&&Boolean(graph.storyId);
  const choose=id=>{selected=id;paint();};
  function setDirty(){changed=true;results=new Map();save.disabled=!allowed();}
- function load(row){record=row;graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);dialogueSourceSelection.clear();paint();if(graph.dialogueBindings.length&&dialogueCatalogState==='idle')void readDialogue();}
+ function load(row){
+  record=row;graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();
+  title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;
+  graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);
+  dialogueSourceSelection.clear();paint();if(graph.storyId)void readDialogue();
+ }
  function newGraph(){
   if(pending)return;
   if(changed&&!doc.defaultView.confirm('저장하지 않은 편집 내용을 버리고 새 조립을 열까요?'))return;
@@ -107,14 +119,46 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const select=el('select');for(const [v,t] of [['',placeholder],...rows]){const option=el('option',t);option.value=v;select.append(option);}
   return select;
  }
- async function readDialogue(){
-  if(dialogueCatalogState==='loading')return;
-  dialogueCatalogState='loading';paint();
+ async function readStories(){
+  if(storyCatalogState==='loading')return;
+  storyCatalogState='loading';drawStoryChoice();
   try{
-   const rows=await get(storyPath);
+   const data=await get(storyPath,{view:'scene-story-roster'});
    if(signal.aborted)return;
-   dialogueDocs=sceneDialogueDocuments(rows);dialogueCatalogState='ready';
-  }catch{if(signal.aborted)return;dialogueCatalogState='error';}
+   storyCatalog=data.stories??[];storyCatalogState='ready';
+  }catch{if(signal.aborted)return;storyCatalogState='error';}
+  drawStoryChoice();
+ }
+ function drawStoryChoice(){
+  const visible=storyCatalog.map(story=>[story.storyId,story.title]);
+  if(graph.storyId&&!visible.some(([id])=>id===graph.storyId))visible.push([graph.storyId,'기존 연결 스토리 (목록에서 확인 필요)']);
+  const emptyLabel=storyCatalogState==='loading'?'스토리 목록 읽는 중…':!visible.length&&storyCatalogState==='ready'?'게시된 스토리 없음':'스토리를 먼저 선택하세요';
+  const choice=options(visible,emptyLabel);
+  storySelect.replaceChildren(...choice.children);
+  storySelect.value=graph.storyId??'';
+  if(graph.storyId)storySelect.querySelector('option[value=""]').disabled=true;
+  const locked=Boolean(record?.content.storyId&&graph.dialogueBindings.length);
+  storySelect.disabled=!writable()||storyCatalogState!=='ready'||!visible.length||locked;
+  retryStories.hidden=storyCatalogState!=='error';
+  storyHelp.textContent=locked?'연결한 대사를 모두 해제하면 스토리를 변경할 수 있어요.':
+   storyCatalogState==='error'?'스토리 목록을 불러오지 못했어요.':
+   !graph.storyId?'스토리 연결이 씬 생성·저장의 첫 단계예요.':'이 스토리에 게시된 대사만 선택할 수 있어요.';
+ }
+ storySelect.addEventListener('change',()=>{
+  const id=storySelect.value;
+  if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&graph.dialogueBindings.length))return;
+  graph.storyId=id;dialogueDocs=[];dialogueSourceSelection.clear();setDirty();void readDialogue();
+ },{signal});
+ async function readDialogue(){
+  const scope=graph.storyId;
+  if(!scope)return;
+  if(dialogueStoryScope===scope&&['loading','ready'].includes(dialogueCatalogState))return;
+  dialogueDocs=[];dialogueStoryScope=scope;dialogueCatalogState='loading';paint();
+  try{
+   const rows=await get(storyPath,{view:'scene-dialogue-sources',item:scope});
+   if(signal.aborted||graph.storyId!==scope)return;
+   dialogueDocs=sceneDialogueDocuments({...rows,variants:(rows.variants??[]).filter(r=>r.design?.story?.id===scope)});dialogueCatalogState='ready';
+  }catch{if(signal.aborted||graph.storyId!==scope)return;dialogueCatalogState='error';}
   paint();
  }
  const sourceFor=ref=>dialogueDocs.find(x=>sceneDialogueDocKey(x)===sceneDialogueDocKey(ref));
@@ -134,6 +178,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   return list;
  }
  function paint(){
+  drawStoryChoice();
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
   check.disabled=!graph.references.length;
   const byId=new Map(graph.states.map(s=>[s.id,s]));
@@ -346,7 +391,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  function drawDialogueControls(s){
   const binding=graph.dialogueBindings.find(x=>x.stateId===s.id);
   inspector.append(el('h4','대사 연결'));
-  if(dialogueCatalogState!=='ready'){
+  if(!graph.storyId){
+   inspector.append(el('p','위에서 연결 스토리를 먼저 선택하세요.','meta'));
+  }else if(dialogueCatalogState!=='ready'){
    const load=button(dialogueCatalogState==='error'?'대사 목록 다시 읽기':'대사 목록 열기',()=>void readDialogue());
    load.disabled=dialogueCatalogState==='loading';
    if(load.disabled)load.textContent='대사 목록 읽는 중…';
@@ -357,7 +404,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    source.addEventListener('change',()=>{dialogueSourceSelection.set(s.id,source.value);paint();},{signal});
    source.disabled=!allowed()||!dialogueDocs.length;
    inspector.append(field('대사 원본',source));
-   if(!dialogueDocs.length)inspector.append(el('p','게시된 대사 문서가 없습니다.','meta'));
+   if(!dialogueDocs.length)inspector.append(el('p','연결한 스토리에 게시된 대사가 없습니다.','meta'));
    const row=dialogueDocs.find(x=>x.id===source.value);
    if(row){
     const line=options(row.lines.map(x=>[x.id,x.ordinal+'. '+x.speaker+' · '+x.text]),'연결할 대사 한 줄 선택');
@@ -461,6 +508,6 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  load(sceneAssemblyId(item)?(await getAssembly({item})).assembly:null);
  if(item&&!sceneAssemblyId(item))setStatus('기존 조립본은 새 씬 상태 편집기로 가져오지 않아요.');
- await refresh();void checkRefs();
+ await refresh();void checkRefs();void readStories();
  if(!submit)setStatus('현재 권한에서는 조립 흐름을 읽을 수만 있어요.');
 }

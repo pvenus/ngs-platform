@@ -34,9 +34,11 @@ const error=(message,status)=>Object.assign(Error(message),{status});
 export async function storyWorkspaceRead({query,openProject,authorize}){
  const projectId=query.get('projectId'),item=query.get('item'),view=query.get('view'),keys=[...query.keys()];
  const isDirection=view==='directions',direction=query.get('direction');
+ const isSceneStoryRoster=view==='scene-story-roster',isSceneDialogueSources=view==='scene-dialogue-sources';
  const isCharacter=view==='characters',isProp=view===propDocumentView,root=isProp?propDocumentRoot:isCharacter?'cinematics/character-designs':storyRoot;
  if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view',...(isDirection?['direction']:[])].includes(k))||
-   view!==null&&!isCharacter&&!isDirection&&!isProp||item!==null&&!actorOfficialId(item)||
+   view!==null&&!isCharacter&&!isDirection&&!isProp&&!isSceneStoryRoster&&!isSceneDialogueSources||item!==null&&!actorOfficialId(item)||
+   isSceneStoryRoster&&item!==null||isSceneDialogueSources&&item===null||
    isDirection&&direction!==null&&!actorOfficialId(direction))throw error('STORY_QUERY_INVALID',400);
  if(await authorize(projectId,'cinematics')===false)throw error('PROJECT_OR_RESOURCE_DENIED',403);
  const project=await openProject(projectId);
@@ -67,6 +69,38 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   if(!Array.isArray(dirs)||dirs.length>4096)throw replicaUnavailable();
   return dirs.filter(x=>x.kind==='directory'&&actorOfficialId(x.name)).map(x=>x.name);
  };
+ if(isSceneStoryRoster){
+  const stories=[],parents=await ids(storyRoot);
+  for(let i=0;i<parents.length;i+=12)await Promise.all(parents.slice(i,i+12).map(async id=>{
+   const head=await readReplicaObject(project,storyRoot+'/'+id+'/overview/metadata.json',64*1024);
+   if(head!==null&&head.storyId===id&&!head.design&&typeof head.title==='string'&&head.projectId===projectId)
+    stories.push({storyId:id,title:head.title});
+  }));
+  return {json:{stories:stories.sort((a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId))}};
+ }
+ if(isSceneDialogueSources){
+  const path=storyRoot+'/'+item;
+  const story=await readReplicaObject(project,path+'/overview/metadata.json',64*1024);
+  if(story===null||story.design||story.storyId!==item||typeof story.title!=='string')throw error('STORY_NOT_FOUND',404);
+  const variants=[],chapters=[],seen=new Set();
+  for(const [kind,rows] of [['chapter',chapters],['dialogue',variants]]){
+   const folder=path+'/'+kind+'s',children=await ids(folder);
+   for(let i=0;i<children.length;i+=12)await Promise.all(children.slice(i,i+12).map(async id=>{
+    if(seen.has(id))return;
+    seen.add(id);
+    const meta=await readReplicaObject(project,folder+'/'+id+'/metadata.json',64*1024);
+    if(!meta||meta.storyId!==id||meta.design?.kind!==kind||meta.design?.story?.id!==item)return;
+    if(kind==='chapter'){
+     if(typeof meta.title==='string')rows.push({storyId:id,title:meta.title});
+    }else{
+     const row=await latest(id,false,folder+'/'+id+'/metadata.json');
+     if(row?.design?.kind===kind&&row.design.story.id===item)rows.push(row);
+    }
+   }));
+  }
+  const sort=(a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId);
+  return {json:{stories:[{storyId:item,title:story.title},...chapters.sort(sort)],variants:variants.sort(sort)}};
+ }
  if(isProp){
   const filename=id=>root+'/'+id+'/overview/metadata.json';
   if(item!==null){

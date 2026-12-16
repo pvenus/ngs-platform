@@ -252,4 +252,22 @@ test('dialogue request pins the chosen chapter and viewer reads dialogue.md with
     readBytes:async path=>map.get(path)??null,
   })});
  assert.deepEqual(result.json.variants,[{...stored,markdown:text}]);
+ const other='request.official.'+'e'.repeat(64);
+ const otherRoot=storyRoot+'/'+other;
+ map.set(otherRoot+'/overview/metadata.json',Buffer.from(JSON.stringify({...main,storyId:other,title:'다른 스토리'})));
+ const reads=[];
+ const sceneQuery=(view,item,allow=true)=>storyWorkspaceRead({
+  query:new URLSearchParams({projectId:'binari',view,...(item?{item}:{})}),authorize:()=>allow,
+  openProject:async()=>({listChildren:async path=>path===storyRoot?[id,other].map(name=>({name,kind:'directory'})):path===mainRoot+'/dialogues'?[{name:dialogueId,kind:'directory'}]:[],
+   readBytes:async path=>{reads.push(path);return map.get(path)??null;}})
+ });
+ assert.deepEqual(new Set((await sceneQuery('scene-story-roster')).json.stories.map(x=>x.storyId)),new Set([id,other]));
+ assert(reads.every(path=>path.endsWith('/overview/metadata.json')));
+ reads.length=0;
+ assert.deepEqual((await sceneQuery('scene-dialogue-sources',id)).json.variants,[{...stored,markdown:text}]);
+ assert(reads.every(path=>path.startsWith(mainRoot+'/')));
+ assert.deepEqual((await sceneQuery('scene-dialogue-sources',other)).json.variants,[]);
+ await assert.rejects(sceneQuery('scene-dialogue-sources',null),{status:400});
+ await assert.rejects(sceneQuery('scene-dialogue-sources',id,false),{status:403});
+
 });

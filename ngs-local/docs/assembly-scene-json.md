@@ -14,7 +14,8 @@
 
 ## 씬에서 대사를 줄 단위로 연결
 
-`dialogue-bindings.json`은 상태별 대사 묶음과 재생 순서를 보관한다. 한 상태에는 순서가 있는 묶음 한 개를 연결한다.
+`dialogue-bindings.json`은 씬의 연결 스토리 `storyId`와 상태별 대사 묶음·재생 순서를 보관한다.
+새 씬을 만들거나 저장하려면 연결 스토리를 먼저 선택한다. 대사 목록은 해당 스토리 아래 게시본만 읽으며 다른 스토리의 원문은 조회하지 않는다. 한 상태에는 순서가 있는 묶음 한 개를 연결한다.
 묶음의 `id`는 `dialogue-<stateId>`여서 화면의 연결 지점과 완료 신호의 식별자로 쓸 수 있다.
 `trigger`는 `onEnter`, `presentation`은 `portrait` 또는 `billboard`다.
 각 줄 참조는 `dialogueId`, `revision`, `officialRequestId`, `lineId`를 사용한다.
