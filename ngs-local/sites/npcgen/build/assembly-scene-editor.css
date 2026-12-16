@@ -67,3 +67,6 @@
 .scene-map-preview { display:grid; place-items:center; width:100%; aspect-ratio:16/9; overflow:hidden; margin:.45rem 0; border-radius:.35rem; background:#13272b; }
 .scene-map-preview canvas { display:block; width:100%; height:auto; }
 .scene-map-preview span { text-align:center; padding:.35rem; }
+
+.scene-editor-arrows>.scene-map-travel-edge { stroke:#9de869; stroke-width:3; }
+.scene-map-travel-label { fill:#b6f188; stroke:#141d2b; stroke-width:4; paint-order:stroke; font:600 13px system-ui,sans-serif; }

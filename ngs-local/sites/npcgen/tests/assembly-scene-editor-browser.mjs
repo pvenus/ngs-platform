@@ -27,6 +27,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const mapRow={backgroundId:'background.layers.'+'2'.repeat(64),bundleId:'background.layers.'+'1'.repeat(64),
     backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
  const mapVariant={...mapRow,bundleId:'background.layers.'+'3'.repeat(64),title:'같은 배경 다른 배치',placementRevision:4};
+ const rearMap={...mapVariant,backgroundId:'background.layers.'+'4'.repeat(64),bundleId:'background.layers.'+'5'.repeat(64),backgroundTitle:'폐가 뒷마당'};
+ const portalRows=[{id:'path-out',from:mapRow.bundleId,to:rearMap.bundleId},{id:'path-back',from:rearMap.bundleId,to:mapRow.bundleId},
+   {id:'scripted',from:mapVariant.bundleId,to:rearMap.bundleId,sceneOnly:true}];
  const previewAssets=backgroundPlacementIds.map((id,index)=>({id,sha256:String(index+1).repeat(64),width:30,height:40,bytes:57}));
  const set={id:mapRow.bundleId,revision:1,officialRequestId:docId,depthGroup:'detail-prop-sheet',assets:previewAssets.slice(0,2),placementAssets:previewAssets.slice(2)};
  const placement={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:set.id,revision:mapRow.placementRevision,officialRequestId:oid,updatedAt:2,
@@ -55,12 +58,13 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
       return {stories:[{storyId,title:'프롤로그'}],characters:[character],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
      }
+     if(url.pathname==='/api/map-start')return {mapPortals:{content:{portals:portalRows}}};
      if(url.pathname==='/api/background-layers'){
       const bundle=url.searchParams.get('placementBundleId');
       if(bundle===mapRow.bundleId)return {set,placement};
       if(bundle===mapVariant.bundleId)return {set:{...set,id:bundle},placement:{...placement,bundleId:bundle,revision:999}};
       expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
-      return {storyId,maps:[mapRow,mapVariant]};
+      return {storyId,maps:[mapRow,mapVariant,rearMap]};
      }
      if(url.pathname==='/api/npc-workspace'){
       expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
@@ -200,6 +204,26 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const dialogueLeft=dragResource(dialogue,60,20);
   expect(beforeMap!==document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d'),'Map arrow did not follow frame');
   expect(beforeActor!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Actor arrow did not follow dialogue frame');
+  document.querySelector('[data-state-id="'+second+'"]').click();
+  const rearSelect=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
+  rearSelect.selectedIndex=3;rearSelect.dispatchEvent(new Event('change',{bubbles:true}));
+  const addWarp=id=>{
+   [...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='warp')).value='warp';
+   inspector.querySelector('input[placeholder="원본 ID"]').value=id;find('참조 연결',inspector).click();
+  };
+  addWarp('path-out');
+  await wait(()=>inspector.textContent.includes('연결 확인')||inspector.textContent.includes('path-out'));
+  expect(!document.querySelector('.scene-map-travel-edge'),'A one-way portal must not appear as reciprocal travel');
+  addWarp('path-back');addWarp('scripted');
+  await wait(()=>document.querySelector('.scene-map-travel-edge')?.getAttribute('d'));
+  const travels=[...document.querySelectorAll('.scene-map-travel-edge')];
+  expect(travels.length===1&&travels[0].getAttribute('marker-start')&&travels[0].getAttribute('marker-end')&&
+   travels[0].dataset.mapTravelFrom===mapRow.bundleId&&travels[0].dataset.mapTravelTo===rearMap.bundleId,
+   'The reciprocal map route must use a distinct two-headed connector');
+  const oldTravelPath=travels[0].getAttribute('d');
+  const rearFrame=document.querySelector('[data-background-frame="'+rearMap.backgroundId+'"]');
+  dragResource(rearFrame,70,15);
+  expect(oldTravelPath!==travels[0].getAttribute('d'),'Travel path did not follow its map frame');
   expect(!find('저장').disabled,'Broken reference blocks save');
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');

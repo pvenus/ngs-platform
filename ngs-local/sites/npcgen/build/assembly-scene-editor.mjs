@@ -20,6 +20,19 @@ export function edgePath(from,to){
  const cx=(x1+x2)/2-dy/len*bend,cy=(y1+y2)/2+dx/len*bend;
  return 'M '+x1+' '+y1+' Q '+cx+' '+cy+' '+x2+' '+y2;
 }
+// The assembly's saved refs select portal IDs only. Direction and endpoints
+// come from the map route; a scene-state edge never implies map travel.
+export function reciprocalMapRoutes(portals,references,maps){
+ const selected=new Set(references.filter(r=>r.kind==='warp').map(r=>r.id));
+ const backgroundOf=new Map(maps.map(r=>[r.bundleId,r.backgroundId]));
+ const directed=new Map();
+ for(const p of portals){
+  if(!p||!selected.has(p.id)||p.sceneOnly||p.from===p.to||!backgroundOf.has(p.from)||!backgroundOf.has(p.to)||backgroundOf.get(p.from)===backgroundOf.get(p.to))continue;
+  directed.set(JSON.stringify([p.from,p.to]),p);
+ }
+ return [...directed.values()].filter(p=>p.from<p.to&&directed.has(JSON.stringify([p.to,p.from])))
+  .map(p=>({from:p.from,to:p.to,forward:p.id,returnPortal:directed.get(JSON.stringify([p.to,p.from])).id}));
+}
 const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
 export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],storyId=null}){
@@ -73,7 +86,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  let dialogueDocs=[],dialogueCatalogState='idle',dialogueSourceSelection=new Map();
  let storyCatalog=[],storyCatalogState='idle',dialogueStoryScope=null,storyCharacters=[];
  const npcPortraitChoices=new Map();
- let placementCatalog=[],placementState="idle",placementStoryScope=null;
+ let placementCatalog=[],placementState="idle",placementStoryScope=null,mapPortals=[];
  // Resource-frame positions are a personal canvas preference, not scene playback data.
  let positions=new Map(),sizeObserver=null;
  const positionKey=id=>'ngs.scene.frame-layout.v1:'+JSON.stringify([projectId,id]);
@@ -260,7 +273,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
   check.disabled=!graph.references.length;
   const byId=new Map(graph.states.map(s=>[s.id,s]));
-  const mainStates=childrenOf(undefined),frames=new Map(),resourceFrames=[],resourceLinks=[];
+  const mainStates=childrenOf(undefined),frames=new Map(),resourceFrames=[],resourceLinks=[],mapRoutes=[];
   sizeObserver?.disconnect();
   function geometry(s){
    const p=byId.get(s.parentId);
@@ -293,13 +306,29 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const from=source?box(source):geometry(byId.get(binding.stateId));
     path.setAttribute('d',edgePath(from,box(target)));
    }
+   for(const {source,target,path,label} of mapRoutes){
+    const a=box(source),b=box(target),rightA=a.x+a.width,rightB=b.x+b.width;
+    const stacked=Math.min(rightA,rightB)>Math.max(a.x,b.x);
+    if(stacked){
+     // Route outside both thumbnails when the background panels are stacked.
+     const y1=a.y+27,y2=b.y+27,bend=Math.max(rightA,rightB)+42;
+     path.setAttribute('d',`M ${rightA} ${y1} C ${bend} ${y1} ${bend} ${y2} ${rightB} ${y2}`);
+     w=Math.max(w,bend+90);
+    }else path.setAttribute('d',edgePath({...a,height:54},{...b,height:54}));
+    const at=path.getPointAtLength(path.getTotalLength()/2);
+    label.setAttribute('text-anchor',stacked?'start':'middle');
+    label.setAttribute('x',String(at.x+(stacked?6:0)));label.setAttribute('y',String(at.y-7));
+   }
    world.style.width=w+'px';world.style.height=h+'px';
   }
   const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),defs=doc.createElementNS(ns,'defs'),marker=doc.createElementNS(ns,'marker');
   svg.classList.add('scene-editor-arrows');svg.setAttribute('aria-label','씬 상태 전이 방향');
   for(const [k,v] of Object.entries({id:'scene-assembly-arrow',markerWidth:'8',markerHeight:'8',refX:'7',refY:'4',orient:'auto',viewBox:'0 0 8 8'}))marker.setAttribute(k,v);
   const arrow=doc.createElementNS(ns,'path');arrow.setAttribute('d','M0 0 L8 4 L0 8 Z');arrow.setAttribute('fill','currentColor');
-  marker.append(arrow);defs.append(marker);svg.append(defs);
+  marker.append(arrow);defs.append(marker);
+  const travelMarker=marker.cloneNode(true);
+  travelMarker.id='scene-map-travel-arrow';travelMarker.setAttribute('orient','auto-start-reverse');
+  travelMarker.style.color='#9de869';defs.append(travelMarker);svg.append(defs);
   for(const e of graph.transitions){
    const path=doc.createElementNS(ns,'path');path.setAttribute('d',edgePath(geometry(byId.get(e.from)),geometry(byId.get(e.to))));
    path.setAttribute('marker-end','url(#scene-assembly-arrow)');path.dataset.from=e.from;path.dataset.to=e.to;svg.append(path);
@@ -400,6 +429,20 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    const {header,box}=card.placements.get(key);box.append(button(state.title,()=>choose(state.id)));
    resourceEdge('scene-map-edge',{'data-map-from':state.id,'data-map-to':bundleId},{binding,target:header});
+  }
+  const routeBackground=new Map(graph.mapBindings.map(row=>[row.bundleId,row.backgroundId]));
+  for(const route of reciprocalMapRoutes(mapPortals,graph.references,graph.mapBindings)){
+   const source=backgrounds.get(routeBackground.get(route.from))?.frame;
+   const target=backgrounds.get(routeBackground.get(route.to))?.frame;
+   if(!source||!target)continue;
+   const path=doc.createElementNS(ns,'path');
+   path.classList.add('scene-map-travel-edge');
+   path.setAttribute('data-map-travel-from',route.from);path.setAttribute('data-map-travel-to',route.to);
+   path.setAttribute('aria-label',source.getAttribute('aria-label')+' ↔ '+target.getAttribute('aria-label')+' 양방향 맵 이동');
+   for(const side of ['start','end'])path.setAttribute('marker-'+side,'url(#scene-map-travel-arrow)');
+   const label=doc.createElementNS(ns,'text');label.classList.add('scene-map-travel-label');label.textContent='맵 이동 ↔';
+   label.setAttribute('text-anchor','middle');label.setAttribute('aria-hidden','true');
+   svg.append(path,label);mapRoutes.push({source,target,path,label});
   }
   const actorHeaders=new Map(),actorElements=el('div');
   if(graph.dialogueBindings.length||graph.actorBindings.length)renderActorFrames(actorElements);
@@ -683,19 +726,26 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
  }
  async function checkRefs(){
-  const refs=graph.references.slice(),kinds=new Set(refs.map(r=>r.kind)),sets={};
+  const scannedGraph=graph,refs=graph.references.slice(),kinds=new Set(refs.map(r=>r.kind)),sets={};
+  let portals=[];
   const read=async(k,fn)=>{try{sets[k]=new Set(await fn());}catch{sets[k]=null;}};
   await Promise.all([
    kinds.has('prop')&&read('prop',async()=>(await get('/api/prop-workspace')).props.map(x=>x.propId)),
    kinds.has('map')&&read('map',async()=>(await get('/api/map-workspace')).maps.map(x=>x.mapId)),
-   kinds.has('warp')&&read('warp',async()=>(await get('/api/map-start',{portals:'1'})).mapPortals.content.portals.map(x=>x.id)),
+   kinds.has('warp')&&read('warp',async()=>{
+    const rows=(await get('/api/map-start',{portals:'1'})).mapPortals?.content?.portals;
+    portals=Array.isArray(rows)?rows:[];
+    return portals.map(x=>x.id);
+   }),
    (kinds.has('scene')||kinds.has('cinematic'))&&read('scene',async()=>{
     const {scenes}=await get('/api/cinematic-workspace',{grouped:'1'});sets.cinematic=new Set(scenes.flatMap(x=>[...x.sequences,...x.clips]));
     return scenes.map(x=>x.sourceSha256);
    }),
   ]);
-  if(signal.aborted)return;
+  if(signal.aborted||graph!==scannedGraph)return;
+  const changedRoutes=JSON.stringify(portals)!==JSON.stringify(mapPortals);mapPortals=portals;
   results=new Map(refs.map(r=>[r.kind+'|'+r.id,sets[r.kind]?sets[r.kind].has(r.id)?'ok':'missing':'unknown']));
+  if(changedRoutes&&graph.mapBindings.length){paint();return;}
   const byId=new Map(graph.states.map(s=>[s.id,s]));drawInspector(byId);
   for(const card of world.querySelectorAll('[data-state-id]')){
    card.querySelector('.scene-editor-reference-badge')?.remove();
