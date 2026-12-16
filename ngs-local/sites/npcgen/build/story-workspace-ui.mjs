@@ -294,30 +294,46 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   }
   owner.append(beats);
  }
- function derive(row,chapter=null,reviseChapter=null){
-  const label=chapter?'대사':'챕터';
-  const d=dialog(reviseChapter?'챕터 재생성':chapter?'챕터 전체 대사 생성':label+' 버전 생성',storyTypes[3]);if(!d)return;
+ function derive(row,reviseChapter=null){
+  const d=dialog(reviseChapter?'챕터 재생성':'챕터 버전 생성',storyTypes[3]);if(!d)return;
   if(reviseChapter)d.send.textContent='재생성 요청 보내기';
   const title=text('',100),intent=text('',4000,true);intent.rows=5;
-  if(chapter){
-   title.value=chapter.title.slice(0,92).replace(/[\uD800-\uDBFF]$/u,'')+' · 전체 대사';
-   intent.required=false;
-  }
-  title.placeholder=chapter?'예: 1챕터 · 전체 대사':'예: 프롤로그 · 여섯 방울';
-  intent.placeholder=chapter?'예: 명선은 감정을 숨기려 할수록 말이 짧아져요.':'예: 마마의 첫 징후부터 손목의 무구를 물려받는 장면까지.';
-  d.body.append(el('p','기준: '+row.title+' r'+row.revision+(chapter?' / '+chapter.title+' r'+chapter.revision:''),'meta'),
+  title.placeholder='예: 프롤로그 · 여섯 방울';
+  intent.placeholder='예: 마마의 첫 징후부터 손목의 무구를 물려받는 장면까지.';
+  d.body.append(el('p','기준: '+row.title+' r'+row.revision,'meta'),
    ...(reviseChapter?[el('p','현재 챕터 원문을 바탕으로 같은 챕터를 수정합니다.','meta')]:[field('버전 이름',title)]),
-   field(reviseChapter?'수정 요청 사항':chapter?'말투·감정·강조점 (선택)':'생성 요청 사항',intent));
-  if(!chapter){
-   d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:reviseChapter?.title??title.value.trim(),intent:intent.value.trim(),
-    design:{kind:'chapter',story:pin(row),chapter:null},...(reviseChapter?{
-     storyId:reviseChapter.storyId,expectedRevision:reviseChapter.revision,expectedOfficialRequestId:reviseChapter.officialRequestId}:{} )}));
-   (reviseChapter?intent:title).focus();return;
-  }
-  d.body.append(el('p','선택한 챕터의 처음부터 끝까지 실제 발화가 필요한 장면을 순서대로 한 문서에 담습니다. 결과에는 화자·감정·대사만 남습니다.','meta'));
-  d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim()||'선택한 챕터 전체의 대사를 작성해 주세요.',
-   design:{kind:'dialogue',story:pin(row),chapter:pin(chapter)}}));
-  title.focus();
+   field(reviseChapter?'수정 요청 사항':'생성 요청 사항',intent));
+  d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:reviseChapter?.title??title.value.trim(),intent:intent.value.trim(),
+   design:{kind:'chapter',story:pin(row),chapter:null},...(reviseChapter?{
+    storyId:reviseChapter.storyId,expectedRevision:reviseChapter.revision,expectedOfficialRequestId:reviseChapter.officialRequestId}:{} )}));
+  (reviseChapter?intent:title).focus();
+ }
+ function deriveDialogue(row,chapters,preferred){
+  const d=dialog('챕터 전체 대사 생성',storyTypes[3]);if(!d)return;
+  const chooser=select([['','챕터 선택'],...chapters.map(x=>[x.storyId,x.title+' · r'+x.revision])],
+   preferred?.storyId??(chapters.length===1?chapters[0].storyId:''));
+  chooser.required=true;
+  const title=text('',100),intent=text('',4000,true);intent.rows=5;intent.required=false;
+  title.placeholder='예: 1챕터 · 전체 대사';
+  intent.placeholder='예: 명선은 감정을 숨기려 할수록 말이 짧아져요.';
+  let previousDefault='';
+  const selected=()=>chapters.find(x=>x.storyId===chooser.value);
+  const syncTitle=()=>{
+   const chapter=selected();
+   const nextDefault=chapter?chapter.title.slice(0,92).replace(/[\uD800-\uDBFF]$/u,'')+' · 전체 대사':'';
+   if(!title.value.trim()||title.value===previousDefault)title.value=nextDefault;
+   previousDefault=nextDefault;
+  };
+  chooser.addEventListener('change',syncTitle,{signal:d.signal});
+  d.body.append(el('p','기준 스토리: '+row.title+' r'+row.revision,'meta'),field('참조 챕터 버전',chooser),
+   field('버전 이름',title),field('말투·감정·강조점 (선택)',intent),
+   el('p','선택한 챕터의 처음부터 끝까지 실제 발화가 필요한 장면을 순서대로 한 문서에 담습니다. 결과에는 화자·감정·대사만 남습니다.','meta'));
+  d.submitWith(()=>{
+   const chapter=selected();if(!chapter)return null;
+   return {schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim()||'선택한 챕터 전체의 대사를 작성해 주세요.',
+    design:{kind:'dialogue',story:pin(row),chapter:pin(chapter)}};
+  });
+  syncTitle();(selected()?title:chooser).focus();
  }
  function storyboard(story,chapters,preferred){
   const d=dialog('연출 이미지 생성',cinematicSourceGenerateType);if(!d)return;
@@ -728,22 +744,15 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
   if(page==='characters'){characterView(panel,row,life);return;}
   if(page==='story-links'){storyReferenceView(panel,row,life);return;}
   if(page==='props'||page==='backgrounds'){void resourceView(panel,row,life,page);return;}
-  if(page==='dialogue'){
-   const names=chapters.map(x=>[x.storyId,x.title+' · r'+x.revision]);
-   const chooser=select([['','챕터 선택'],...names],chapter?.storyId??'');
-   chooser.addEventListener('change',()=>pick(row.storyId,page,chooser.value),{signal:life});
-   panel.append(field('참조 챕터 버전',chooser));
-   if(!chapter)panel.append(el('p','새 '+(page==='dialogue'?'대사':'연출 이미지')+'를 생성할 때만 챕터를 선택해 주세요.','meta'));
-  }
   const label={chapter:'챕터',dialogue:'대사',direction:'연출 이미지'}[page];
   const {viewer,tools,rows:items}=mountCatalogMediaSplit(panel,{...(page==='direction'?{}:{title:label+' 목록'}),kind:'story-'+page});
-  const create=submit&&(page==='chapter'||chapter||page==='direction'&&(chapters.length||directions.some(r=>r.storyOwnerId===row.storyId)))?()=>{
-   const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(row,chapters,chapter):derive(row,page==='dialogue'?chapter:null),{signal:life});return b;
+  const create=submit&&(page==='chapter'||page==='dialogue'&&chapters.length||page==='direction'&&(chapters.length||directions.some(r=>r.storyOwnerId===row.storyId)))?()=>{
+   const b=btn('+');b.addEventListener('click',()=>page==='direction'?storyboard(row,chapters,chapter):page==='dialogue'?deriveDialogue(row,chapters,chapter):derive(row),{signal:life});return b;
   }:undefined;
   let choices=page==='chapter'?chapters:page==='dialogue'?variants.filter(x=>x.design.kind==='dialogue'&&x.design.story.id===row.storyId):
    directions.filter(x=>x.storyOwnerId===row.storyId).map(x=>({...x,id:x.officialRequestId}));
   const nested=mountCatalogRosterLayout({items,tools,signal:life,create,paged:page!=='direction',createLabel:label+' 버전 생성',
-   searchLabel:label+' 검색',searchKey:'ngs:story-design:'+row.storyId+':'+page+(page==='dialogue'?':'+(chapter?.storyId??''):''),refresh:load,onChange:drawChoices,deleteItem:deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true,
+   searchLabel:label+' 검색',searchKey:'ngs:story-design:'+row.storyId+':'+page,refresh:load,onChange:drawChoices,deleteItem:deleteStory?({id,expected})=>deleteStory({storyId:id,...expected}):undefined,confirmDelete:true,
    ...(page==='direction'?{deleteMessage:'선택한 연출 이미지마다 정식 삭제 요청 1건을 접수합니다. 스토리와 다른 연출 이미지는 그대로 남습니다.'}:{})});
   function drawChoices(){
    const selectedId=page==='chapter'?chapterPick:variantPick;
@@ -759,7 +768,7 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
    }):[el('li',nested.query.trim()?'검색 결과가 없습니다.':'게시된 '+label+'가 없습니다.','meta')]);
    viewer.replaceChildren();
    if(!selected){viewer.append(el('p','목록에서 '+label+'를 선택해 주세요.','meta'));return;}
-   if(page==='chapter'&&submit)appendCatalogDetailAction(viewer,createCatalogRegenerateButton(doc,'챕터 재생성',()=>derive(row,null,selected),life));
+   if(page==='chapter'&&submit)appendCatalogDetailAction(viewer,createCatalogRegenerateButton(doc,'챕터 재생성',()=>derive(row,selected),life));
    if(!selected.markdown)viewer.append(el('h4',selected.title));
    if(page==='direction'){
     const img=el('img');img.alt=selected.title;img.src=q(storyPath,{view:'directions',direction:selected.id});img.style.maxWidth='100%';
