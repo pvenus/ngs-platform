@@ -50,6 +50,22 @@ test('scene graph has separate main and substate transitions with a scoped entry
   assert.equal(validSceneAssemblyGraph(candidate),false);
  }
 });
+test('shared assembly reader returns pinned dialogue bindings from their separate hashed file',async()=>{
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
+ const {title,references,dialogueBindings,...stateFile}=content;
+ const line={dialogueId:oid,officialRequestId:oid,revision:1,lineId:'line-1'};
+ const bindings=[{id:'dialogue-'+node,stateId:node,trigger:'onEnter',presentation:'portrait',lines:[line]}];
+ const key=ver+'scene-states.json',metaKey=root+'/metadata.json',bindKey=ver+'dialogue-bindings.json',old=files.get(key),oldMeta=files.get(metaKey);
+ const bytes=json(stateFile),bindBytes=json({dialogueBindings:bindings});
+ files.set(key,bytes);files.set(bindKey,bindBytes);const meta=JSON.parse(oldMeta);
+ meta.files['scene-states.json']=createHash('sha256').update(bytes).digest('hex');
+ meta.files['dialogue-bindings.json']=createHash('sha256').update(bindBytes).digest('hex');files.set(metaKey,json(meta));
+ try{
+  assert.deepEqual((await read({item:id})).json.assembly.content,{...content,dialogueBindings:bindings});
+  files.set(bindKey,json({dialogueBindings:[]}));
+  await assert.rejects(read({item:id}),{status:503});
+ }finally{files.set(key,old);files.set(metaKey,oldMeta);files.delete(bindKey);}
+});
 test('shared assembly reader returns nested state JSON from the published files',async()=>{
  const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
  const {title,references,...stateFile}=content;

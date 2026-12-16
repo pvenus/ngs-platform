@@ -20,11 +20,16 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
+ const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
+ const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사',
+   design:{kind:'dialogue',story:{id:storyId}},markdown:Array.from({length:10},(_,i)=>'- **명선** [감정: 차분함]: 대사 원본 '+(i+1)).join(String.fromCharCode(10))};
+
  try {
   await mountAssemblySceneEditor({items:document.querySelector('#items'),tools:document.querySelector('#tools'),detail:document.querySelector('#detail'),
     projectId:'binari',navigate:({item})=>item?'/?item='+item:'/',signal:new AbortController().signal,
     request:async path=>{
      const url=new URL(path,location.href);
+     if(url.pathname==='/api/story-workspace')return {stories:[{storyId,title:'프롤로그'}],variants:[source]};
      if(url.pathname==='/api/prop-workspace')return {props:[]};
      if(url.searchParams.has('item')){expect(url.searchParams.get('item')===id,'Wrong published ID');return {assembly:stored};}
      return {assemblies:stored?[{id,title:stored.content.title}]:[]};
@@ -91,10 +96,34 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   inspector.querySelectorAll('input')[1].value='missing.prop';
   find('참조 연결',inspector).click();
   await wait(()=>inspector.textContent.includes('참조 없음'));
+  find('대사 목록 열기',inspector).click();
+  await wait(()=>inspector.textContent.includes('프롤로그 대사'));
+  const toggle=(label,value)=>{
+   const field=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent===label);
+   const select=field.querySelector('select');select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  toggle('대사 원본',docId);
+  toggle('대사 한 줄','line-1');find('대사 줄 연결',inspector).click();
+  toggle('대사 한 줄','line-2');find('대사 줄 연결',inspector).click();
+  toggle('대사 표시 방식','billboard');
+  const groupId='dialogue-'+sub1;
+  let group=document.querySelector('[data-dialogue-group-id="'+groupId+'"]');
+  expect(group.querySelectorAll('.scene-dialogue-tile').length===2,'Grouped dialogue has the wrong line count');
+  const wire=document.querySelector('[data-dialogue-to="'+groupId+'"]');
+  expect(wire.dataset.dialogueFrom===sub1&&wire.getAttribute('marker-end'),'State must point at group rather than line');
+  expect(document.querySelectorAll('.scene-dialogue-source .scene-dialogue-tile').length===10&&document.querySelectorAll('.scene-dialogue-source .scene-dialogue-line-arrow').length===9,'Source line chain not preserved');
+  inspector.querySelector('[aria-label="2번째 대사 위로"]').click();
+  group=document.querySelector('[data-dialogue-group-id="'+groupId+'"]');
+  expect(group.querySelector('.scene-dialogue-tile').textContent.includes('대사 원본 2'),'Group line order did not update');
+
   expect(!find('저장').disabled,'Broken reference blocks save');
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
+  const binding=sent.content.dialogueBindings[0];
+  expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');
+  expect(binding.lines.map(l=>l.lineId).join(',')==='line-2,line-1'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');
+  expect(document.querySelectorAll('[data-dialogue-group-id]').length===1,'Dialogue group missing after save readback');
   const savedMain=sent.content.mainStates.find(s=>s.id===first);
   expect(savedMain.x===140&&savedMain.subStates.find(s=>s.id===sub1).x===25,'Frame/child drag coordinates were not saved independently');
   expect(savedMain.entryStateId===sub1&&savedMain.exitStateId===sub2,'Wrong substate start/end');

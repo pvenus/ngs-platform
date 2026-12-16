@@ -31,3 +31,16 @@
 .scene-editor-roster { list-style:none; padding:0; }
 .scene-editor-roster a { display:block; padding:.45rem; }
 @media(max-width:830px){.scene-editor-layout{grid-template-columns:minmax(0,1fr);gap:10px}.scene-editor-divider{display:none}.scene-editor-canvas{min-height:390px}}
+.scene-dialogue-area { position:absolute; top:36px; width:690px; padding:.8rem; box-sizing:border-box; border:1px solid #8072b4; border-radius:.7rem; background:#241e35; }
+.scene-dialogue-area h3,.scene-dialogue-area h4,.scene-dialogue-area h5 { margin:0 0 .55rem; }
+.scene-dialogue-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.8rem; }
+.scene-dialogue-group,.scene-dialogue-source { position:relative; margin-bottom:.75rem; padding:.45rem; border:1px solid #66558d; border-radius:.55rem; background:#302640; }
+.scene-dialogue-group-head { display:flex; flex-direction:column; align-items:flex-start; width:100%; text-align:left; position:relative; z-index:2; }
+.scene-dialogue-group-head small,.scene-dialogue-tile small { color:#d3bafa; }
+.scene-dialogue-sequence { display:grid; margin-top:.4rem; }
+.scene-dialogue-tile { min-width:0; padding:.4rem; background:#392e4d; border:1px solid #736295; border-radius:.4rem; }
+.scene-dialogue-tile small,.scene-dialogue-tile span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.scene-dialogue-line-arrow { text-align:center; color:#d3bafa; line-height:1.2; }
+.scene-editor-arrows>.scene-dialogue-edge { stroke:#c3a3ff; stroke-dasharray:7 4; }
+.scene-dialogue-inspector-row { display:flex; gap:.25rem; align-items:center; margin:.45rem 0; font-size:.84rem; }
+.scene-dialogue-inspector-row span { flex:1; min-width:0; overflow-wrap:anywhere; }

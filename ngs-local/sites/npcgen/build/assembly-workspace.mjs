@@ -48,12 +48,14 @@ async function readSceneAssembly({query,openProject,authorize}){
      !officialId(meta.officialRequestId)||!Number.isSafeInteger(meta.updatedAt)||typeof meta.title!=='string')throw replicaUnavailable();
   if(item===null)return {id,title:meta.title,revision:meta.revision,updatedAt:meta.updatedAt};
   const names=['scene-states.json','references.json'];
+  if(Object.hasOwn(meta.files??{},'dialogue-bindings.json'))names.push('dialogue-bindings.json');
   const values=await Promise.all(names.map(async name=>{
    const bytes=await project.readBytes(root+'/data/'+meta.revision+'/'+name,64*1024);
    if(!bytes||await hashReplicaBytes(bytes)!==meta.files?.[name])throw replicaUnavailable();
    try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw replicaUnavailable();}
   }));
-  const content={title:meta.title,...values[0],...values[1]};
+  if(names.length===3&&(!Array.isArray(values[2]?.dialogueBindings)||Object.keys(values[2]).length!==1))throw replicaUnavailable();
+  const content={title:meta.title,...values[0],...values[1],...(values[2]??{})};
   if(!validSceneAssemblyGraph(content)&&!validSceneAssemblyLayout(content))throw replicaUnavailable();
   return {...meta,content};
  };

@@ -386,6 +386,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/scene-dialogue-lines.mjs",
+  "scene-dialogue-lines.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/spatial-puzzle-camera.mjs",
   "spatial-puzzle-camera.mjs",
   "text/javascript; charset=utf-8"

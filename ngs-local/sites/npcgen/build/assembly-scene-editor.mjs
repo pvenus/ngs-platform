@@ -1,3 +1,5 @@
+import {storyPath} from './story-contract.mjs';
+import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine} from './scene-dialogue-lines.mjs';
 import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
 import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph} from './file-update-envelope.mjs';
@@ -17,9 +19,9 @@ export function edgePath(from,to){
  const cx=(x1+x2)/2-dy/len*bend,cy=(y1+y2)/2+dx/len*bend;
  return 'M '+x1+' '+y1+' Q '+cx+' '+cy+' '+x2+' '+y2;
 }
-const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[]});
+const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[]});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references}){
+export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[]}){
  const byId=new Map(states.map(s=>[s.id,s]));
  const mainStates=states.filter(s=>!s.parentId).map(main=>({
   ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
@@ -27,7 +29,7 @@ export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,
   subTransitions:transitions.filter(e=>byId.get(e.from)?.parentId===main.id),
  }));
  return {title,initialMainStateId:initialStateId,mainStates,
-   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references};
+   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings};
 }
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
 export async function mountAssemblySceneEditor({items,detail,tools,request,projectId,item,navigate,signal,submit}){
@@ -62,11 +64,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  reset.setAttribute('aria-label','캔버스 위치와 확대 초기화');
  const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal});
  let graph=empty(),record=null,selected=null,changed=false,busy=false,pending=null,results=new Map(),catalog=[],lastSave=null;
+ let dialogueDocs=[],dialogueCatalogState='idle',dialogueSourceSelection=new Map();
  const setStatus=text=>{status.textContent=text;};
  const allowed=()=>Boolean(submit&&!busy&&!pending);
  const choose=id=>{selected=id;paint();};
  function setDirty(){changed=true;results=new Map();save.disabled=!allowed();}
- function load(row){record=row;graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;paint();}
+ function load(row){record=row;graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);dialogueSourceSelection.clear();paint();if(graph.dialogueBindings.length&&dialogueCatalogState==='idle')void readDialogue();}
  function newGraph(){
   if(pending)return;
   if(changed&&!doc.defaultView.confirm('저장하지 않은 편집 내용을 버리고 새 조립을 열까요?'))return;
@@ -104,11 +107,38 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const select=el('select');for(const [v,t] of [['',placeholder],...rows]){const option=el('option',t);option.value=v;select.append(option);}
   return select;
  }
+ async function readDialogue(){
+  if(dialogueCatalogState==='loading')return;
+  dialogueCatalogState='loading';paint();
+  try{
+   const rows=await get(storyPath);
+   if(signal.aborted)return;
+   dialogueDocs=sceneDialogueDocuments(rows);dialogueCatalogState='ready';
+  }catch{if(signal.aborted)return;dialogueCatalogState='error';}
+  paint();
+ }
+ const sourceFor=ref=>dialogueDocs.find(x=>sceneDialogueDocKey(x)===sceneDialogueDocKey(ref));
+ function dialogueTile(line,ordinal){
+  const tile=el('div',undefined,'scene-dialogue-tile');
+  tile.append(el('small',ordinal+'. '+(line?[line.speaker,line.emotion].filter(Boolean).join(' · '):'원본 줄 확인 필요')),
+              el('span',line?.text??'선택한 대사 버전을 확인할 수 없어요.'));
+  if(line)tile.title=line.text;
+  return tile;
+ }
+ function dialogueSequence(rows){
+  const list=el('div',undefined,'scene-dialogue-sequence');
+  rows.forEach((row,i)=>{
+   if(i){const link=el('span','↓','scene-dialogue-line-arrow');link.setAttribute('aria-label','다음 대사');list.append(link);}
+   list.append(dialogueTile(row.line,row.ordinal));
+  });
+  return list;
+ }
  function paint(){
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
   check.disabled=!graph.references.length;
   const byId=new Map(graph.states.map(s=>[s.id,s]));
-  const mainStates=childrenOf(undefined),frames=new Map();
+  const mainStates=childrenOf(undefined),frames=new Map(),dialogueLinks=[];
+  let dialogueArea=null;
   function geometry(s){
    const p=byId.get(s.parentId);
    return p?{x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y}:{...s,width:bounds(s).width};
@@ -120,8 +150,22 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const size=bounds(main);
     Object.assign(frame.style,{left:main.x+'px',top:main.y+'px',width:size.width+'px',height:size.height+'px'});
    }
-   world.style.width=Math.max(790,...mainStates.map(s=>s.x+bounds(s).width+30))+'px';
-   world.style.height=Math.max(440,...mainStates.map(s=>s.y+bounds(s).height+30))+'px';
+   let w=Math.max(790,...mainStates.map(s=>s.x+bounds(s).width+30));
+   let h=Math.max(440,...mainStates.map(s=>s.y+bounds(s).height+30));
+   if(dialogueArea){
+    const x=w+44;
+    dialogueArea.style.left=x+'px';
+    w=x+dialogueArea.offsetWidth+30;h=Math.max(h,dialogueArea.offsetHeight+66);
+    for(const {binding,group,path} of dialogueLinks){
+     const from=geometry(byId.get(binding.stateId));
+     const canvasRect=dialogueArea.getBoundingClientRect(),headerRect=group.querySelector('.scene-dialogue-group-head').getBoundingClientRect();
+     const x1=from.x+(from.width??176),y1=from.y+32;
+     const x2=x+(headerRect.left-canvasRect.left)/camera.zoom,y2=36+(headerRect.top+headerRect.height/2-canvasRect.top)/camera.zoom;
+     const bend=Math.min(132,(x2-x1)/2);
+     path.setAttribute('d','M '+x1+' '+y1+' C '+(x1+bend)+' '+y1+' '+(x2-bend)+' '+y2+' '+x2+' '+y2);
+    }
+   }
+   world.style.width=w+'px';world.style.height=h+'px';
   }
   const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),defs=doc.createElementNS(ns,'defs'),marker=doc.createElementNS(ns,'marker');
   svg.classList.add('scene-editor-arrows');svg.setAttribute('aria-label','씬 상태 전이 방향');
@@ -166,6 +210,41 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(graph.references.some(r=>r.stateId===s.id&&results.get(r.kind+'|'+r.id)==='missing'))card.append(el('small','참조 확인 필요','scene-editor-reference-badge'));
    if(parent)card.addEventListener('pointerdown',event=>startDrag(event,s,card),{signal});
    frames.get(parent?.id??s.id).append(card);
+  }
+  if(graph.dialogueBindings.length||dialogueSourceSelection.get(selected)){
+   dialogueArea=el('section',undefined,'scene-dialogue-area');
+   dialogueArea.setAttribute('aria-label','대사 프레임');
+   dialogueArea.append(el('h3','대사 프레임'));
+   const columns=el('div',undefined,'scene-dialogue-columns'),groups=el('div'),sources=el('div');
+   groups.append(el('h4','씬 상태별 대사 묶음'));sources.append(el('h4','대사 원본 순서'));
+   const linkedSources=new Map();
+   for(const binding of graph.dialogueBindings){
+    const state=byId.get(binding.stateId);if(!state)continue;
+    const group=el('section',undefined,'scene-dialogue-group');
+    group.dataset.dialogueGroupId=binding.id;
+    const header=button(state.title,()=>choose(binding.stateId));header.classList.add('scene-dialogue-group-head');
+    header.prepend(el('small',binding.presentation==='portrait'?'포트레이트':'빌보드 독백'));
+    group.append(header,dialogueSequence(binding.lines.map((ref,i)=>{
+     const source=sourceFor(ref);if(source)linkedSources.set(sceneDialogueDocKey(source),source);
+     const line=displaySceneDialogueLine(source,ref);
+     return {ordinal:i+1,line:line?{...line,speaker:'원본 '+line.ordinal+'번 · '+line.speaker}:null};
+    })));
+    groups.append(group);
+    const path=doc.createElementNS(ns,'path');path.classList.add('scene-dialogue-edge');
+    path.dataset.dialogueFrom=binding.stateId;path.dataset.dialogueTo=binding.id;
+    path.setAttribute('aria-label',state.title+' 대사 묶음 연결');path.setAttribute('marker-end','url(#scene-assembly-arrow)');
+    svg.append(path);dialogueLinks.push({binding,group,path});
+   }
+   const preview=dialogueDocs.find(r=>r.id===dialogueSourceSelection.get(selected));
+   if(preview)linkedSources.set(sceneDialogueDocKey(preview),preview);
+   for(const source of linkedSources.values()){
+    const block=el('section',undefined,'scene-dialogue-source');
+    block.append(el('h5',sceneDialogueDocumentLabel(source)),dialogueSequence(source.lines.map(line=>({line,ordinal:line.ordinal}))));
+    sources.append(block);
+   }
+   if(!linkedSources.size)sources.append(el('p',dialogueCatalogState==='loading'?'대사 원본을 읽는 중…':'연결된 원본을 확인할 수 없어요.','meta'));
+   columns.append(groups,sources);dialogueArea.append(columns);world.append(dialogueArea);layoutWorld();
+   doc.defaultView.requestAnimationFrame(()=>{if(world.contains(dialogueArea))layoutWorld();});
   }
   function startDrag(event,s,handle){
    if(!allowed()||event.button!==0)return;
@@ -262,6 +341,55 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const del=button('참조 해제',()=>{graph.references=graph.references.filter(q=>q!==r);setDirty();paint();});del.disabled=!allowed();
    row.append(del);inspector.append(row);
   }
+  drawDialogueControls(s);
+ }
+ function drawDialogueControls(s){
+  const binding=graph.dialogueBindings.find(x=>x.stateId===s.id);
+  inspector.append(el('h4','대사 연결'));
+  if(dialogueCatalogState!=='ready'){
+   const load=button(dialogueCatalogState==='error'?'대사 목록 다시 읽기':'대사 목록 열기',()=>void readDialogue());
+   load.disabled=dialogueCatalogState==='loading';
+   if(load.disabled)load.textContent='대사 목록 읽는 중…';
+   inspector.append(load);
+  }else{
+   const source=options(dialogueDocs.map(x=>[x.id,sceneDialogueDocumentLabel(x)]),'스토리 대사 문서 선택');
+   source.value=dialogueSourceSelection.get(s.id)??'';
+   source.addEventListener('change',()=>{dialogueSourceSelection.set(s.id,source.value);paint();},{signal});
+   source.disabled=!allowed()||!dialogueDocs.length;
+   inspector.append(field('대사 원본',source));
+   if(!dialogueDocs.length)inspector.append(el('p','게시된 대사 문서가 없습니다.','meta'));
+   const row=dialogueDocs.find(x=>x.id===source.value);
+   if(row){
+    const line=options(row.lines.map(x=>[x.id,x.ordinal+'. '+x.speaker+' · '+x.text]),'연결할 대사 한 줄 선택');
+    const addLine=button('대사 줄 연결',()=>{
+     const picked=row.lines.find(x=>x.id===line.value);
+     if(!allowed()||!picked||graph.dialogueBindings.reduce((count,b)=>count+b.lines.length,0)>=240)return;
+     if(binding)binding.lines.push(sceneDialogueLineRef(row,picked));
+     else graph.dialogueBindings.push({id:'dialogue-'+s.id,stateId:s.id,trigger:'onEnter',presentation:'portrait',lines:[sceneDialogueLineRef(row,picked)]});
+     setDirty();paint();
+    });
+    line.disabled=addLine.disabled=!allowed();inspector.append(field('대사 한 줄',line),addLine);
+   }
+  }
+  if(!binding)return;
+  const mode=options([['portrait','포트레이트'],['billboard','빌보드 독백']],'표시 방식');
+  mode.querySelector('option').remove();mode.value=binding.presentation;mode.disabled=!allowed();
+  mode.addEventListener('change',()=>{binding.presentation=mode.value;setDirty();paint();},{signal});
+  inspector.append(field('대사 표시 방식',mode));
+  binding.lines.forEach((ref,i)=>{
+   const line=displaySceneDialogueLine(sourceFor(ref),ref);
+   const row=el('div',undefined,'scene-dialogue-inspector-row');
+   row.append(el('span',(i+1)+'. '+(line?.text??ref.lineId+' · 원본 버전 확인 필요')));
+   const move=delta=>{[binding.lines[i],binding.lines[i+delta]]=[binding.lines[i+delta],binding.lines[i]];setDirty();paint();};
+   const up=button('↑',()=>move(-1)),down=button('↓',()=>move(1)),remove=button('해제',()=>{
+    binding.lines.splice(i,1);if(!binding.lines.length)graph.dialogueBindings=graph.dialogueBindings.filter(b=>b!==binding);
+    setDirty();paint();
+   });
+   up.setAttribute('aria-label',(i+1)+'번째 대사 위로');down.setAttribute('aria-label',(i+1)+'번째 대사 아래로');
+   remove.setAttribute('aria-label',(i+1)+'번째 대사 해제');
+   up.disabled=!allowed()||i===0;down.disabled=!allowed()||i===binding.lines.length-1;remove.disabled=!allowed();
+   row.append(up,down,remove);inspector.append(row);
+  });
  }
  async function checkRefs(){
   const refs=graph.references.slice(),kinds=new Set(refs.map(r=>r.kind)),sets={};

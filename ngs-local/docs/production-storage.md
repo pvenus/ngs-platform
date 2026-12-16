@@ -3,7 +3,7 @@
 | 메뉴 | 프로젝트 루트 | 항목 구조 |
 |---|---|---|
 | 타이틀 제작 | `titles/` | `<타이틀 ID>/metadata.json`, 리비전과 게시 목록 |
-| 조립 플레이 | `assemblies/` | `<조립 ID>/metadata.json`, `<조립 ID>/data/<리비전>/scene-states.json`, `<조립 ID>/data/<리비전>/references.json` |
+| 조립 플레이 | `assemblies/` | `<조립 ID>/metadata.json`, `<조립 ID>/data/<리비전>/scene-states.json`, `<조립 ID>/data/<리비전>/references.json`, `<조립 ID>/data/<리비전>/dialogue-bindings.json` |
 | Actor 제작 | `actors/` | `<Actor ID>/metadata.json` |
 | 맵 제작 | `maps/` | `<맵 ID>/<리비전>.json`; 시작점·포털·충돌 등 하위 파일은 `<맵 ID>/map-start/` |
 
