@@ -316,6 +316,15 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>obj.querySelector('canvas'));
   clickOn(obj.querySelector('canvas'),.3,.8);find('씬 종료 워프 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   const endArrow=document.querySelector('[data-ends-state="'+sub1+'"]');
+  expect(document.querySelector('[data-scene-end-warp]'),'End warp edit card is missing');
+  document.querySelector('[data-scene-end-warp] button').click();
+  obj=document.querySelector('dialog[open]');
+  const times=[...obj.querySelectorAll('fieldset input')];
+  expect(times.map(i=>i.value).join(',')==='240,280','Warp must start with fast fade defaults');
+  times[0].value='-1';times[0].dispatchEvent(new Event('input',{bubbles:true}));
+  expect(find('씬 종료 워프 적용',obj).disabled,'Invalid fade was not rejected');
+  times[0].value='350';times[0].dispatchEvent(new Event('input',{bubbles:true}));
+  find('씬 종료 워프 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(endArrow?.getAttribute('marker-end')&&endArrow.getAttribute('d')?.length>5,'No directed arrival into the state being ended');
   document.querySelector('[data-state-id="'+sub2+'"]').click();
   const lock=inspector.querySelector('input[type=checkbox]');
@@ -340,7 +349,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const objects=sent.content.mapObjects;
   const endWarp=objects.stateWarps[0];
-  expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===6&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
+  expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
   const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);
   expect(staging.movementLocked===true&&staging.onEnterActions.map(x=>x.type).join(',')==='fadeOut,align,walk,dialogue'&&
     staging.onEnterActions[2].durationMs===2000&&staging.onEnterActions[2].direction==='ne','Movement lock and ordered actions were not saved');
@@ -350,10 +359,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     objects.events[0].sourceId===objects.zones[0].id&&objects.events[0].when==='enter','Scoped prop, rectangle and authored scene trigger did not round-trip');
 
   expect(sent.content.mapWarps.length===2&&sent.content.mapWarps[0].from===mapRow.backgroundId&&sent.content.mapWarps[0].to===rearMap.backgroundId&&
-    sent.content.mapWarps.every(r=>Math.abs(r.point.x-250)<=4&&Math.abs(r.arrival.y-750)<=4&&!Object.hasOwn(r,'placementRevision')),'Warps must persist logical maps, their two points, and no artwork pin');
+    sent.content.mapWarps.every(r=>r.fade?.outMs===240&&r.fade?.inMs===280&&Math.abs(r.point.x-250)<=4&&Math.abs(r.arrival.y-750)<=4&&!Object.hasOwn(r,'placementRevision')),'Warps must persist logical maps, their two points, and no artwork pin');
 
   expect(sent.content.mapArrivals.length===2&&sent.content.mapArrivals.every(a=>a.backgroundId===mapRow.backgroundId&&Math.abs(a.x-500)<=3&&Math.abs(a.y-500)<=3&&!Object.hasOwn(a,'bundleId'))&&
-   sent.content.mapArrivals[0].facing==='ne'&&sent.content.mapArrivals[1].facing==='s','Scene arrivals must store only logical frame ID, relative point and direction');
+   sent.content.mapArrivals[0].facing==='ne'&&!Object.hasOwn(sent.content.mapArrivals[0],'fade')&&sent.content.mapArrivals[1].facing==='s'&&sent.content.mapArrivals[1].fade.outMs===240&&sent.content.mapArrivals[1].fade.inMs===280,'Scene arrivals must store only logical frame ID, relative point and direction');
 
   const binding=sent.content.dialogueBindings[0];
   expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');

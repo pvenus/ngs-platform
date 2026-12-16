@@ -211,6 +211,19 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const objectBehaviors=[['inspect','상세 팝업'],['switch','상호작용으로 상태 변경'],['puzzle','퍼즐 완료']];
  const triggerLabels={interact:'상호작용',close:'상세 닫힘',complete:'퍼즐 완료',enter:'구역 진입'};
  const objectTriggers=r=>r.id.startsWith('zone-')?['enter']:r.behavior==='inspect'?['interact','close']:r.behavior==='switch'?['interact']:['complete'];
+ const defaultWarpFade=Object.freeze({outMs:240,inMs:280});
+ const fadeText=row=>{const f=row?.fade??defaultWarpFade;return '페이드 '+f.outMs+'ms → 이동 → '+f.inMs+'ms';};
+ function warpFadeControls(prior,life,change){
+  const group=el('fieldset');group.append(el('legend','워프 페이드'));
+  const inputs={};
+  for(const [key,label] of [['outMs','페이드아웃 (ms)'],['inMs','페이드인 (ms)']]){
+   const fieldInput=el('input');fieldInput.type='number';fieldInput.min='0';fieldInput.max='30000';fieldInput.step='1';fieldInput.required=true;
+   fieldInput.value=String(prior?.outMs!==undefined?prior[key]:defaultWarpFade[key]);fieldInput.disabled=!allowed();
+   fieldInput.addEventListener('input',change,{signal:life});inputs[key]=fieldInput;group.append(field(label,fieldInput));
+  }
+  const valid=()=>Object.values(inputs).every(i=>Number.isInteger(i.valueAsNumber)&&i.valueAsNumber>=0&&i.valueAsNumber<=30000);
+  return {group,valid,value:()=>({outMs:inputs.outMs.valueAsNumber,inMs:inputs.inMs.valueAsNumber})};
+ }
  function editMapObject(backgroundId,kind,prior=null){
   const maps=logicalMapChoices(),art=maps.get(backgroundId),scope=graph;
   const dialog=el('dialog',undefined,'scene-map-detail-dialog'),ctl=new AbortController(),local=AbortSignal.any([signal,ctl.signal]);
@@ -231,6 +244,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const select=options(rows,placeholder);select.value=id??'';return select;
   };
   const ends=boundary(prior?.endsStateId,'종료할 씬 상태 선택');
+  const snap=options(arrivalDirections,'위치 보정 안 함');snap.value=prior?.snapFacing??'';
+  const fades=stateWarp?warpFadeControls(prior?.fade,local,refresh):null;
   const activation=boundary(prior?.activationStateId,'처음부터 활성화'),deactivation=boundary(prior?.deactivationStateId,'종료 상태 없음');
   const lifecycle=el('p','켜진 프랍은 다음 상태로 넘어가도 유지돼요. 지정한 종료 상태에 진입하면 비활성화돼요.','meta');
   const stage=el('div',undefined,'scene-arrival-stage'),host=el('div',undefined,'scene-map-preview'),mark=el('span');
@@ -242,7 +257,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const save=button(stateWarp?'씬 종료 워프 적용':kind==='prop'?'프랍 적용':'구역 적용',()=>{
    if(save.disabled||!allowed()||graph!==scope)return;
    const title=titleInput.value.trim(),rows=graph.mapObjects[key]??=[];
-   const item={id:prior?.id??kind+'-'+crypto.randomUUID().replaceAll('-',''),backgroundId,title,...coords,...(stateWarp?{endsStateId:ends.value}:{}),
+   const item={id:prior?.id??kind+'-'+crypto.randomUUID().replaceAll('-',''),backgroundId,title,...coords,...(stateWarp?{endsStateId:ends.value,fade:fades.value(),...(snap.value?{snapFacing:snap.value}:{})}:{}),
     ...(kind==='prop'?{propDocumentId:prop.value,behavior:behavior.value,
       ...(activation.value?{activationStateId:activation.value}:{}),
       ...(deactivation.value?{deactivationStateId:deactivation.value}:{})}:{})};
@@ -260,7 +275,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(duplicate)lifecycle.textContent='켜지는 상태와 꺼지는 상태는 서로 달라야 해요.';
    else if(missing)lifecycle.textContent='연결 확인 필요: 삭제되었거나 찾을 수 없는 씬 상태가 있어요.';
    else lifecycle.textContent='켜진 프랍은 중간 상태에서도 유지되고, 꺼지는 상태에 진입하면 비활성화돼요.';
-   save.disabled=!allowed()||!coords||!titleInput.value.trim()||stateWarp&&!ends.value||kind==='prop'&&(!storyProps.some(x=>x.storyId===prop.value)||duplicate);
+   save.disabled=!allowed()||!coords||!titleInput.value.trim()||stateWarp&&(!ends.value||!fades.valid())||kind==='prop'&&(!storyProps.some(x=>x.storyId===prop.value)||duplicate);
    briefing.textContent=stateWarp&&ends.value&&!graph.states.some(s=>s.id===ends.value)?'종료할 씬 상태 연결 확인 필요':coords?(pointOnly?coords.x+', '+coords.y:coords.x+', '+coords.y+' · '+coords.width+' × '+coords.height):
     pointOnly?'맵에서 배치 지점을 클릭하세요.':corner?'구역의 반대쪽 모서리를 클릭하세요.':'맵에서 구역 모서리 두 곳을 클릭하세요.';
    mark.hidden=!coords;if(!coords)return;
@@ -288,7 +303,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
   if(stateWarp){
    ends.addEventListener('change',refresh,{signal:local});
-   dialog.append(field('종료할 씬 상태',ends),el('p','상호작용하면 지정한 상태를 끝내요. 도착지나 다음 상태는 지정하지 않아요.','meta'));
+   snap.addEventListener('change',refresh,{signal:local});
+   dialog.append(field('종료할 씬 상태',ends),field('발동점으로 제자리 보정할 때의 방향',snap),fades.group,
+    el('p','보정 방향을 고르면 페이드아웃 → 발동점으로 보정 → 페이드인 뒤 상태를 끝내요. 위치 보정 안 함은 종료 신호만 보내요.','meta'));
   }
   dialog.append(stage,briefing,save);
   if(prior){
@@ -316,13 +333,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    body.replaceChildren();if(!link){body.append(el('p','이 배경에 연결된 일반 이동 워프가 없어요.','meta'));return;}
    const draft=structuredClone(link),names=[...maps.values()].map(p=>[p.backgroundId,p.backgroundTitle]);
    const controls=el('div',undefined,'map-row'),boards=el('div',undefined,'map-portal-boards'),notice=el('p','','meta');
+   const fades=warpFadeControls(draft.fade,local,()=>update());
    const save=button('워프 적용',()=>{
     if(graph!==graphAtOpen||!allowed()||save.disabled)return;
-    graph.mapWarps=[...(graph.mapWarps??[]).filter(p=>p.id!==draft.id),structuredClone(draft)];
+    graph.mapWarps=[...(graph.mapWarps??[]).filter(p=>p.id!==draft.id),{...structuredClone(draft),fade:fades.value()}];
     setDirty();dialog.close();paint();
    });
    const update=()=>{
-    save.disabled=!allowed()||draft.from===draft.to||!maps.has(draft.from)||!maps.has(draft.to)||!draft.point||!draft.arrival;
+    save.disabled=!allowed()||draft.from===draft.to||!maps.has(draft.from)||!maps.has(draft.to)||!draft.point||!draft.arrival||!fades.valid();
     notice.textContent=save.disabled?'두 맵을 고른 뒤 출발점과 도착점을 찍으세요.':'조립을 저장하면 워프 위치가 게시돼요.';
    };
    const board=(key,coord,caption)=>{
@@ -354,7 +372,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const range=el('input');range.type='number';range.min=8;range.max=360;range.value=draft.range;range.disabled=!allowed();
    range.addEventListener('change',()=>{if(range.checkValidity())draft.range=range.valueAsNumber;else range.value=draft.range;},{signal:local});
    controls.append(field('도착 방향',direction),field('진입 반경 (QHD px)',range));
-   boards.append(board('from','point','출발점'),board('to','arrival','도착점'));body.append(controls,boards,notice,save);
+   boards.append(board('from','point','출발점'),board('to','arrival','도착점'));body.append(controls,boards,fades.group,notice,save);
    if(graph.mapWarps?.some(p=>p.id===draft.id)){
     const remove=button('이 방향 연결 해제',()=>{
      if(graph!==graphAtOpen||!allowed()||!doc.defaultView.confirm('이 방향의 워프 연결을 해제할까요?'))return;
@@ -689,6 +707,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const edit=button(caption+' 편집',()=>editMapArrival(state,arrival.kind));
    edit.disabled=placementState!=='ready';panel.append(edit);
    panel.append(el('small',arrival.x+', '+arrival.y+' · '+arrivalDirections.find(([id])=>id===arrival.facing)?.[1],'meta'));
+   if(arrival.kind==='travel')panel.append(el('small',fadeText(arrival),'meta'));
    card.frame.append(panel);
    resourceEdge('scene-map-arrival-edge',{'data-arrival-from':state.id,'data-arrival-to':arrival.backgroundId,'aria-label':state.title+' → '+caption},{binding:arrival,target:edit});
   }
@@ -699,7 +718,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const state=byId.get(warp.endsStateId);
    const edit=button(warp.title,()=>editMapObject(warp.backgroundId,'state-warp',warp));
    edit.disabled=placementState!=='ready'||!logicalMapChoices().has(warp.backgroundId);
-   panel.append(edit,el('small',state?'씬 종료: '+state.title:'종료 상태 연결 확인 필요','meta'));card.frame.append(panel);
+   panel.append(edit,el('small',state?'씬 종료: '+state.title:'종료 상태 연결 확인 필요','meta'));if(warp.snapFacing)panel.append(el('small',fadeText(warp),'meta'));
+   card.frame.append(panel);
    const target=world.querySelector('[data-state-id="'+warp.endsStateId+'"]');
    if(target)resourceEdge('scene-end-warp-edge',{'data-end-warp':warp.id,'data-ends-state':warp.endsStateId,'aria-label':warp.title+' → '+state.title+' 종료'},{source:edit,target});
   }
@@ -945,7 +965,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
   drawStaging(s);drawDialogueControls(s);drawMapControls(s);drawArrivalControls(s);drawObjectEventControls(s);
  }
- const cueTypes=[['fadeOut','페이드 아웃'],['align','씬 이동 위치·방향으로 정렬'],['fadeIn','페이드 인'],['walk','자동 걷기'],['dialogue','연결된 대사 재생']];
+ const cueTypes=[['fadeOut','페이드 아웃'],['align','씬 이동 워프 실행'],['fadeIn','페이드 인'],['walk','자동 걷기'],['dialogue','연결된 대사 재생']];
  function drawStaging(s){
   inspector.append(el('h4','씬 진입 연출'));
   const lock=el('input');lock.type='checkbox';lock.checked=s.movementLocked===true;lock.disabled=!allowed();
@@ -1076,10 +1096,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const pin=el('span','','scene-arrival-pin'),previous=el('span','시작','scene-arrival-pin scene-arrival-start-pin');
   const host=el('div',undefined,'scene-map-preview');
   const message=el('p','','meta');
+  const fades=kind==='travel'?warpFadeControls(prior?.fade,local,()=>update()):null;
   const save=button('위치 적용',()=>{
-   if(graph!==graphAtOpen||!allowed()||!point||!maps.has(pick.value))return;
+   if(graph!==graphAtOpen||!allowed()||save.disabled||!point||!maps.has(pick.value))return;
    const {x,y}=point;
-   graph.mapArrivals=[...graph.mapArrivals.filter(r=>!(r.stateId===state.id&&r.kind===kind)),{stateId:state.id,backgroundId:pick.value,kind,x,y,facing:facing.value}];
+   graph.mapArrivals=[...graph.mapArrivals.filter(r=>!(r.stateId===state.id&&r.kind===kind)),{stateId:state.id,backgroundId:pick.value,kind,x,y,facing:facing.value,...(fades?{fade:fades.value()}:{})}];
    setDirty();dialog.close();paint();
   });
   const update=()=>{
@@ -1093,7 +1114,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    previous.hidden=kind!=='travel'||!start;
    if(!previous.hidden)Object.assign(previous.style,{left:start.x/10+'%',top:start.y/10+'%'});
    coordinates.textContent=valid?'좌표 '+point.x+', '+point.y+' / 1000':'이미지에서 위치를 찍으세요.';
-   save.disabled=!valid||!allowed();
+   save.disabled=!valid||!allowed()||Boolean(fades&&!fades.valid());
   };
   const renderMap=()=>{
    // Replace the host when switching so an older async image cannot reappear.
@@ -1113,7 +1134,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    point={x:Math.round((e.clientX-b.left)*1000/b.width),y:Math.round((e.clientY-b.top)*1000/b.height)};update();
   },{signal:local});
   const heading=el('header');heading.append(el('h2',arrivalNames[kind]+' · '+state.title),button('닫기',()=>dialog.close()));
-  dialog.append(heading,field('맵 프레임',pick),stage,field('바라볼 방향',facing),coordinates,message,save);
+  dialog.append(heading,field('맵 프레임',pick),stage,field('바라볼 방향',facing),coordinates,message);
+  if(fades)dialog.append(fades.group);
+  dialog.append(save);
   dialog.addEventListener('close',()=>{life.abort();dialog.remove();},{once:true});
   signal.addEventListener('abort',()=>{life.abort();dialog.remove();},{once:true,signal:life.signal});
   shell.append(dialog);dialog.showModal();renderMap();
