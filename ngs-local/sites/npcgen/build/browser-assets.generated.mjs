@@ -31,11 +31,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/assembly-catalog-ui.mjs",
-  "assembly-catalog-ui.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
   "/assembly-contract.mjs",
   "assembly-contract.mjs",
   "text/javascript; charset=utf-8"
@@ -46,28 +41,13 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/assembly-outro.mjs",
-  "assembly-outro.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/assembly-play-preload.mjs",
-  "assembly-play-preload.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/assembly-scene-graph.css",
-  "assembly-scene-graph.css",
+  "/assembly-scene-editor.css",
+  "assembly-scene-editor.css",
   "text/css; charset=utf-8"
  ],
  [
-  "/assembly-scene-graph.mjs",
-  "assembly-scene-graph.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/assembly-scene-state.mjs",
-  "assembly-scene-state.mjs",
+  "/assembly-scene-editor.mjs",
+  "assembly-scene-editor.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -83,11 +63,6 @@ export const browserAssets = Object.freeze([
  [
   "/assembly-sprite-layout.mjs",
   "assembly-sprite-layout.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/assembly-story-play.mjs",
-  "assembly-story-play.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -128,11 +103,6 @@ export const browserAssets = Object.freeze([
  [
   "/background-spatial-placement.mjs",
   "background-spatial-placement.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/binari-resonance-prologue.mjs",
-  "binari-resonance-prologue.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -386,11 +356,6 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
-  "/puzzle-production-ui.mjs",
-  "puzzle-production-ui.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
   "/puzzle-state-runtime.mjs",
   "puzzle-state-runtime.mjs",
   "text/javascript; charset=utf-8"
@@ -408,11 +373,6 @@ export const browserAssets = Object.freeze([
  [
   "/ritual-element-play.mjs",
   "ritual-element-play.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/ritual-grid-ui.mjs",
-  "ritual-grid-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [
@@ -468,11 +428,6 @@ export const browserAssets = Object.freeze([
  [
   "/ui-workspace-ui.mjs",
   "ui-workspace-ui.mjs",
-  "text/javascript; charset=utf-8"
- ],
- [
-  "/well-assembly-ui.mjs",
-  "well-assembly-ui.mjs",
   "text/javascript; charset=utf-8"
  ],
  [

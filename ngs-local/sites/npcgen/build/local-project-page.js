@@ -942,10 +942,12 @@ async function loadWorkspace(search){
    return;
   }
   if(tab==='assembly'){
-   const {mountAssemblyCatalog}=await import('./assembly-catalog-ui.mjs');
-   const deleteItem=session.assemblyDeleteEnabled===true&&submit?row=>submitFolderDelete(submit,assemblyFolderDeletePayload(row)):undefined;
-   if(!signal.aborted)await mountAssemblyCatalog({items,detail,tools:listToolbar,request,projectId,item,panel:search.get('assemblyTab'),navigate:next,signal,deleteItem,submit:session.assemblyEnabled?submit:undefined,submitRitual:session.fileUpdateEnabled===true?submit:undefined,updateEnabled:session.fileUpdateEnabled===true,puzzleCoreVersion:session.puzzleCoreVersion,onPlayLoading:showAssemblyPreload});
-   if(!signal.aborted)note('');
+   const {mountAssemblySceneEditor}=await import('./assembly-scene-editor.mjs');
+   if(!signal.aborted){
+    note('');
+    await mountAssemblySceneEditor({items,detail,tools:listToolbar,request,projectId,item,navigate:next,signal,
+     submit:session.fileUpdateEnabled===true?submit:undefined});
+   }
    return;
   }
   if(tab==='production'){

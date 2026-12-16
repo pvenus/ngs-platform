@@ -1,9 +1,11 @@
 import {assemblyRoot,validAssemblyState} from './assembly-contract.mjs';
 import {officialId} from './map-contract.mjs';
 import {readVersionedFolderCatalog,readVersionedFolderHead} from './map-workspace.mjs';
-import {replicaUnavailable} from './workspace-read-storage.mjs';
+import {sceneAssemblyId,sceneAssemblySchema,validSceneAssemblyGraph} from './file-update-envelope.mjs';
+import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 const error=(message,status)=>Object.assign(Error(message),{status});
 export async function assemblyWorkspaceRead({query,openProject,authorize}){
+ if(query.get('view')==='scene-graph')return readSceneAssembly({query,openProject,authorize});
  const projectId=query.get('projectId'),item=query.get('item'),keys=[...query.keys()];
  if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item'].includes(k))||item!==null&&!officialId(item))throw error('ASSEMBLY_QUERY_INVALID',400);
  await authorize(projectId);const p=await openProject(projectId);if(!p)throw replicaUnavailable();
@@ -29,4 +31,36 @@ export async function assemblyWorkspaceRead({query,openProject,authorize}){
  for(let i=0;i<ids.length;i+=12)assemblies.push(...(await Promise.all(ids.slice(i,i+12).map(latest))).filter(Boolean)
   .map(({assemblyId,title,revision,updatedAt,map,officialRequestId})=>({assemblyId,title,revision,updatedAt,officialRequestId,mapId:map.mapId})));
  return {json:{assemblies:assemblies.sort((a,b)=>b.updatedAt-a.updatedAt||a.assemblyId.localeCompare(b.assemblyId))}};
+}
+
+// The editor does not load, migrate, or delete published legacy puzzle assemblies.
+async function readSceneAssembly({query,openProject,authorize}){
+ const projectId=query.get('projectId'),item=query.get('item'),keys=[...query.keys()];
+ if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view'].includes(k))||
+   item!==null&&!sceneAssemblyId(item))throw error('ASSEMBLY_QUERY_INVALID',400);
+ await authorize(projectId);
+ const project=await openProject(projectId);if(!project)throw replicaUnavailable();
+ const read=async id=>{
+  const root=assemblyRoot+'/'+id;
+  const meta=await readReplicaObject(project,root+'/metadata.json',4096);
+  if(meta===null)return null;
+  if(meta.id!==id||meta.projectId!==projectId||meta.schemaVersion!==sceneAssemblySchema||!Number.isSafeInteger(meta.revision)||meta.revision<1||
+     !officialId(meta.officialRequestId)||!Number.isSafeInteger(meta.updatedAt)||typeof meta.title!=='string')throw replicaUnavailable();
+  if(item===null)return {id,title:meta.title,revision:meta.revision,updatedAt:meta.updatedAt};
+  const names=['scene-states.json','references.json'];
+  const values=await Promise.all(names.map(async name=>{
+   const bytes=await project.readBytes(root+'/data/'+meta.revision+'/'+name,64*1024);
+   if(!bytes||await hashReplicaBytes(bytes)!==meta.files?.[name])throw replicaUnavailable();
+   try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw replicaUnavailable();}
+  }));
+  const content={title:meta.title,...values[0],...values[1]};
+  if(!validSceneAssemblyGraph(content))throw replicaUnavailable();
+  return {...meta,content};
+ };
+ if(item!==null){const assembly=await read(item);if(!assembly)throw error('ASSEMBLY_NOT_FOUND',404);return {json:{assembly}};}
+ const ids=(await project.listChildren(assemblyRoot)).filter(x=>x.kind==='directory'&&sceneAssemblyId(x.name)).map(x=>x.name);
+ if(ids.length>4096)throw replicaUnavailable();
+ const assemblies=[];
+ for(let i=0;i<ids.length;i+=12)assemblies.push(...(await Promise.all(ids.slice(i,i+12).map(read))).filter(Boolean));
+ return {json:{assemblies:assemblies.sort((a,b)=>b.updatedAt-a.updatedAt||a.id.localeCompare(b.id))}};
 }
