@@ -60,7 +60,7 @@ async function readSceneAssembly({query,openProject,authorize}){
   const dialogue=parts['dialogue-bindings.json'],actors=parts['actor-bindings.json'],maps=parts['map-bindings.json'];
   if(names.includes('dialogue-bindings.json')&&(!Array.isArray(dialogue?.dialogueBindings)||Object.keys(dialogue).some(k=>!['storyId','dialogueBindings'].includes(k))))throw replicaUnavailable();
   if(names.includes('actor-bindings.json')&&(!Array.isArray(actors?.actorBindings)||Object.keys(actors).length!==1))throw replicaUnavailable();
-  if(names.includes('map-bindings.json')&&(!Array.isArray(maps?.mapBindings)||Object.keys(maps).length!==1))throw replicaUnavailable();
+  if(names.includes('map-bindings.json')&&(!Array.isArray(maps?.mapBindings)||Object.keys(maps).some(k=>!['mapBindings','mapArrivals'].includes(k))))throw replicaUnavailable();
   const content={title:meta.title,...values[0],...values[1],...(dialogue??{}),...(actors??{}),...(maps??{})};
   if(!validSceneAssemblyGraph(content)&&!validSceneAssemblyLayout(content))throw replicaUnavailable();
   return {...meta,content};

@@ -162,7 +162,7 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
    maps.push({backgroundId:parent.id,backgroundTitle:parent.title,bundleId:set.id,title:set.title,sourceSha256:placement.source.sha256,
     placementRevision:placement.revision,placementOfficialRequestId:placement.officialRequestId});
   }));
-  return {json:{storyId:mapStoryId,maps:maps.sort((a,b)=>a.backgroundTitle.localeCompare(b.backgroundTitle,'ko')||a.title.localeCompare(b.title,'ko')||a.bundleId.localeCompare(b.bundleId))}};
+  return {json:{storyId:mapStoryId,backgroundForBundle:Object.fromEntries(candidates.map(({set,parent})=>[set.id,parent.id])),maps:maps.sort((a,b)=>a.backgroundTitle.localeCompare(b.backgroundTitle,'ko')||a.title.localeCompare(b.title,'ko')||a.bundleId.localeCompare(b.bundleId))}};
  }
  if(placementBundle!==null){
   const set=sets.find(s=>s.id===placementBundle);

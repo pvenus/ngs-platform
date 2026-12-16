@@ -70,3 +70,25 @@
 
 .scene-editor-arrows>.scene-map-travel-edge { stroke:#9de869; stroke-width:3; }
 .scene-map-travel-label { fill:#b6f188; stroke:#141d2b; stroke-width:4; paint-order:stroke; font:600 13px system-ui,sans-serif; }
+
+button.scene-map-preview { padding:0; border:1px solid #548d8c; }
+button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
+.scene-map-detail-dialog { box-sizing:border-box; color:#e6e9f0; background:#182437; border:1px solid #597589; border-radius:.8rem; width:min(1080px,96vw); max-height:90vh; padding:1.2rem; }
+.scene-map-detail-dialog::backdrop { background:#0b1321cb; }
+.scene-map-detail-dialog > header { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.scene-map-detail-dialog > header h2 { margin:0; font-size:1.16rem; }
+.scene-map-detail-dialog .map-portal-boards { display:flex; gap:.8rem; flex-wrap:wrap; }
+.scene-map-detail-dialog .map-portal-boards>section { flex:1 1 min(20rem,100%); min-width:0; }
+.scene-map-detail-dialog .map-row,.scene-map-detail-dialog .map-portal-list li { display:flex; gap:.5rem; flex-wrap:wrap; }
+.scene-map-detail-dialog .map-portal-boards label { display:inline-flex; align-items:center; gap:.35rem; margin:.35rem .8rem 0 0; }
+.scene-map-detail-dialog .map-portal-boards label input { width:6ch; }
+
+.scene-arrival-stage { position:relative; }
+.scene-arrival-stage>.scene-map-preview { margin:0; cursor:crosshair; }
+.scene-arrival-pin { position:absolute; transform:translate(-50%,-50%); border-radius:999px; background:#a3e96d; color:#152b21; box-shadow:0 0 0 2px #142a1d; min-width:1.55rem; text-align:center; pointer-events:none; font-weight:800; }
+.scene-arrival-start-pin { background:#8cccfb; padding:0 .35rem; }
+.scene-map-detail-dialog output { display:block; margin:.5rem 0; }
+
+.scene-map-warp-card { display:grid; gap:.3rem; margin:.42rem 0; padding:.4rem; border:1px solid #74b084; border-radius:.4rem; background:#233e32; }
+.scene-map-warp-card button { text-align:left; }
+.scene-editor-arrows>.scene-map-arrival-edge { stroke:#ffd685; stroke-dasharray:3 3; }

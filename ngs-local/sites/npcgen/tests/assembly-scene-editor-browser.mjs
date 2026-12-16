@@ -16,7 +16,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  import {backgroundPlacementIds} from '/background-layer-placement-contract.mjs';
  const find=(text,root=document)=>[...root.querySelectorAll('button')].find(x=>x.textContent===text);
  const expect=(v,m)=>{if(!v)throw Error(m);};
- const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout');};
+ let phase='initial';
+ const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout '+phase+' '+(document.querySelector('dialog[open]')?.textContent?.slice(0,180)??''));};
  let sent,stored;
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
@@ -28,13 +29,22 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
  const mapVariant={...mapRow,bundleId:'background.layers.'+'3'.repeat(64),title:'같은 배경 다른 배치',placementRevision:4};
  const rearMap={...mapVariant,backgroundId:'background.layers.'+'4'.repeat(64),bundleId:'background.layers.'+'5'.repeat(64),backgroundTitle:'폐가 뒷마당'};
- const portalRows=[{id:'path-out',from:mapRow.bundleId,to:rearMap.bundleId},{id:'path-back',from:rearMap.bundleId,to:mapRow.bundleId},
+ const portalPosition={point:{x:260,y:470},arrival:{x:650,y:830},range:80};
+ const portalRows=[{...portalPosition,id:'path-out',from:mapRow.bundleId,to:rearMap.bundleId},{...portalPosition,id:'path-back',from:rearMap.bundleId,to:mapRow.bundleId},
    {id:'scripted',from:mapVariant.bundleId,to:rearMap.bundleId,sceneOnly:true}];
  const previewAssets=backgroundPlacementIds.map((id,index)=>({id,sha256:String(index+1).repeat(64),width:30,height:40,bytes:57}));
  const set={id:mapRow.bundleId,revision:1,officialRequestId:docId,depthGroup:'detail-prop-sheet',assets:previewAssets.slice(0,2),placementAssets:previewAssets.slice(2)};
  const placement={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:set.id,revision:mapRow.placementRevision,officialRequestId:oid,updatedAt:2,
    source:{bundleId:set.id,revision:set.revision,officialRequestId:set.officialRequestId,sha256:mapRow.sourceSha256},
    content:{canvas:{width:2560,height:1440},assets:previewAssets.map(({id,sha256})=>({id,sha256,sourceBundleId:set.id,x:0,y:0,scale:100,visible:true}))}};
+ const snap=(row)=>{
+  const binding={bundleId:row.bundleId,placementRevision:row.placementRevision,placementOfficialRequestId:row.placementOfficialRequestId};
+  const layer={...set,id:row.bundleId};
+  return {binding,title:row.title,set:layer,placement:{...placement,bundleId:row.bundleId,revision:row.placementRevision,
+    source:{...placement.source,bundleId:row.bundleId},content:{...placement.content,assets:placement.content.assets.map(a=>({...a,sourceBundleId:row.bundleId}))}}};
+ };
+ const snapshots=Object.fromEntries([mapRow,rearMap].map(row=>[row.bundleId,snap(row)]));
+ const startMap={revision:1,officialRequestId:oid,content:{layers:Object.values(snapshots).map(x=>x.binding),start:{bundleId:mapRow.bundleId,x:500,y:900}},snapshots};
  const image=document.createElement('canvas');image.width=30;image.height=40;
  const paint=image.getContext('2d');paint.fillStyle='#36c489';paint.fillRect(0,0,30,40);
  const png=await new Promise(resolve=>image.toBlob(resolve));
@@ -58,7 +68,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
       return {stories:[{storyId,title:'프롤로그'}],characters:[character],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
      }
-     if(url.pathname==='/api/map-start')return {mapPortals:{content:{portals:portalRows}}};
+     if(url.pathname==='/api/map-start')return url.searchParams.has('portals')?{mapPortals:{revision:1,officialRequestId:oid,content:{portals:portalRows}}}:{startMap};
      if(url.pathname==='/api/background-layers'){
       const bundle=url.searchParams.get('placementBundleId');
       if(bundle===mapRow.bundleId)return {set,placement};
@@ -226,11 +236,44 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const rearFrame=document.querySelector('[data-background-frame="'+rearMap.backgroundId+'"]');
   dragResource(rearFrame,70,15);
   expect(oldTravelPath!==travels[0].getAttribute('d'),'Travel path did not follow its map frame');
+  phase='portal dialog';
+  const mapThumb=document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview');
+  mapThumb.click();
+  const portalDialog=await wait(()=>document.querySelector('dialog[open] .map-portal-boards')).then(()=>document.querySelector('dialog[open]'));
+  expect(portalDialog.querySelectorAll('.map-start-preview').length===2,'Map detail must show both placement images');
+  const depart=portalDialog.querySelector('.map-start-preview'),r1=depart.getBoundingClientRect();
+  depart.dispatchEvent(new MouseEvent('click',{clientX:r1.left+r1.width*.25,clientY:r1.top+r1.height*.75,bubbles:true}));
+  expect(!![...portalDialog.querySelectorAll('input[type="number"]')].find(e=>Math.abs(Number(e.value)-250)<=3),'Click must set a map-relative portal point');
+  window.confirm=()=>true;
+  find('닫기',portalDialog).click();
+  phase='portal close';
+  await wait(()=>!document.querySelector('dialog[open]'));
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  async function arrival(label,facing){
+   find(label,inspector).click();
+   phase='arrival image';
+   const d=document.querySelector('dialog[open]'),select=d.querySelector('select');
+   select.value=mapRow.backgroundId;select.dispatchEvent(new Event('change',{bubbles:true}));
+   await wait(()=>d.querySelector('canvas'));
+   const c=d.querySelector('canvas'),bounds=c.getBoundingClientRect();
+   c.dispatchEvent(new MouseEvent('click',{clientX:bounds.left+bounds.width*.5,clientY:bounds.top+bounds.height*.5,bubbles:true}));
+   d.querySelectorAll('select')[1].value=facing;d.querySelectorAll('select')[1].dispatchEvent(new Event('change',{bubbles:true}));
+   expect(!find('위치 적용',d).disabled,'Arrival point could not be picked from image');
+   phase='arrival close';
+   find('위치 적용',d).click();await wait(()=>!document.querySelector('dialog[open]'));
+  }
+  await arrival('씬 시작 위치 편집','ne');
+  document.querySelector('[data-state-id="'+second+'"]').click();
+  await arrival('연출 이동 도착 위치 편집','s');
   expect(!find('저장').disabled,'Broken reference blocks save');
+  phase='save';
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
+  expect(sent.content.mapArrivals.length===2&&sent.content.mapArrivals.every(a=>a.backgroundId===mapRow.backgroundId&&Math.abs(a.x-500)<=3&&Math.abs(a.y-500)<=3&&!Object.hasOwn(a,'bundleId'))&&
+   sent.content.mapArrivals[0].facing==='ne'&&sent.content.mapArrivals[1].facing==='s','Scene arrivals must store only logical frame ID, relative point and direction');
+
   const binding=sent.content.dialogueBindings[0];
   expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');
   expect(binding.lines.map(l=>l.lineId).join(',')==='line-1,line-2,line-3'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');

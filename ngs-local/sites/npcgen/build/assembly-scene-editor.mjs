@@ -1,3 +1,4 @@
+import {mountMapPortals} from './map-portal-ui.mjs';
 import {drawSavedBackgroundPlacement} from './background-layer-placement-ui.mjs';
 import {storyPath} from './story-contract.mjs';
 import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine,sceneDialogueSpeakers,sceneActorPortraitOptions,scenePortraitKey,scenePortraitUrl,scenePortraitTabMedia} from './scene-dialogue-lines.mjs';
@@ -33,9 +34,9 @@ export function reciprocalMapRoutes(portals,references,maps){
  return [...directed.values()].filter(p=>p.from<p.to&&directed.has(JSON.stringify([p.to,p.from])))
   .map(p=>({from:p.from,to:p.to,forward:p.id,returnPortal:directed.get(JSON.stringify([p.to,p.from])).id}));
 }
-const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],storyId:null});
+const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],storyId=null}){
+export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],storyId=null}){
  const byId=new Map(states.map(s=>[s.id,s]));
  const mainStates=states.filter(s=>!s.parentId).map(main=>({
   ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
@@ -43,7 +44,7 @@ export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,
   subTransitions:transitions.filter(e=>byId.get(e.from)?.parentId===main.id),
  }));
  return {title,initialMainStateId:initialStateId,mainStates,
-   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(storyId?{storyId}:{})};
+   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(storyId?{storyId}:{})};
 }
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
 export async function mountAssemblySceneEditor({items,detail,tools,request,projectId,item,navigate,signal,submit}){
@@ -86,7 +87,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  let dialogueDocs=[],dialogueCatalogState='idle',dialogueSourceSelection=new Map();
  let storyCatalog=[],storyCatalogState='idle',dialogueStoryScope=null,storyCharacters=[];
  const npcPortraitChoices=new Map();
- let placementCatalog=[],placementState="idle",placementStoryScope=null,mapPortals=[];
+ let placementCatalog=[],placementState="idle",placementStoryScope=null,mapPortals=[],backgroundForBundle={};
  // Resource-frame positions are a personal canvas preference, not scene playback data.
  let positions=new Map(),sizeObserver=null;
  const positionKey=id=>'ngs.scene.frame-layout.v1:'+JSON.stringify([projectId,id]);
@@ -114,8 +115,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   record=row;retainPositions();graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();
   title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;
   graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);
-  graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);
-  dialogueSourceSelection.clear();paint();if(graph.storyId)void readDialogue();if(graph.storyId&&graph.mapBindings.length)void readPlacements();
+  graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);graph.mapArrivals=structuredClone(row?.content.mapArrivals??[]);
+  dialogueSourceSelection.clear();paint();if(graph.storyId)void readDialogue();if(graph.storyId&&(graph.mapBindings.length||graph.mapArrivals.length))void readPlacements();
  }
  function newGraph(){
   if(pending)return;
@@ -172,7 +173,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   storySelect.replaceChildren(...choice.children);
   storySelect.value=graph.storyId??'';
   if(graph.storyId)storySelect.querySelector('option[value=""]').disabled=true;
-  const locked=Boolean(record?.content.storyId&&(graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length));
+  const locked=Boolean(record?.content.storyId&&(graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length));
   storySelect.disabled=!writable()||storyCatalogState!=='ready'||!visible.length||locked;
   retryStories.hidden=storyCatalogState!=='error';
   storyHelp.textContent=locked?'대사·액터·맵 연결을 해제하면 스토리를 변경할 수 있어요.':
@@ -181,7 +182,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  storySelect.addEventListener('change',()=>{
   const id=storySelect.value;
-  if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&(graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length)))return;
+  if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&(graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length)))return;
   graph.storyId=id;dialogueDocs=[];storyCharacters=[];placementCatalog=[];placementStoryScope=null;placementState="idle";dialogueSourceSelection.clear();setDirty();void readDialogue();
  },{signal});
  async function readDialogue(){
@@ -198,6 +199,28 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  const placementKey=m=>[m.bundleId,m.placementRevision,m.placementOfficialRequestId,m.sourceSha256].join('|');
  const placementFor=m=>placementCatalog.find(row=>placementKey(row)===placementKey(m));
+ async function openMapPlacement(binding,label,focusPortalId){
+  const dialog=el('dialog',undefined,'scene-map-detail-dialog');
+  dialog.setAttribute('aria-label','맵 상세 편집');
+  const life=new AbortController(),local=AbortSignal.any([signal,life.signal]);
+  const heading=el('header'),body=el('section'),status=el('p','포털을 불러오는 중…','meta');
+  let editor=null;
+  function close(){
+   if(editor?.isBusy()){status.textContent='저장 결과를 확인하는 중이에요.';return;}
+   if(editor?.hasDraft()&&!doc.defaultView.confirm('저장하지 않은 포털 위치를 버릴까요?'))return;
+   dialog.close();
+  }
+  heading.append(el('h2',label+' · 맵 상세'),button('닫기',close));
+  dialog.append(heading,el('p','일반 이동 포털의 출발점과 도착점을 맵 이미지에서 지정하세요. 씬 시작점과 연출 복귀점은 씬 상태의 ‘씬 시작·이동 위치’에서 편집해요.','meta'),status,body);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();close();},{signal:local});
+  dialog.addEventListener('close',()=>{life.abort();dialog.remove();},{once:true});
+  signal.addEventListener('abort',()=>{life.abort();dialog.remove();},{once:true,signal:life.signal});
+  shell.append(dialog);dialog.showModal();
+  try{
+   editor=await mountMapPortals({detail:body,projectId,request,submit,signal:local,focus:binding,focusPortalId,onPublished:()=>void checkRefs()});
+   if(!local.aborted)status.textContent='';
+  }catch{if(!local.aborted)status.textContent='맵 포털 정보를 불러오지 못했어요.';}
+ }
  const placementPreviews=new Map();
  let previewQueue=Promise.resolve();
  function drawMapPreview(binding,host){
@@ -207,7 +230,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const previewStory=graph.storyId;
    job=previewQueue.then(async()=>{
     signal.throwIfAborted();
-    if(graph.storyId!==previewStory||!graph.mapBindings.some(m=>placementKey(m)===key))return null;
+    if(graph.storyId!==previewStory||!placementFor(binding))return null;
     const {set,placement}=await request('/api/background-layers?'+new URLSearchParams({projectId,placementBundleId:binding.bundleId}),{signal});
     if(set?.id!==binding.bundleId||placement?.bundleId!==binding.bundleId||
      placement.revision!==binding.placementRevision||placement.officialRequestId!==binding.placementOfficialRequestId||
@@ -235,8 +258,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const data=await get('/api/background-layers',{mapStoryId:scope});
    if(signal.aborted||graph.storyId!==scope)return;
    if(data.storyId!==scope||!Array.isArray(data.maps))throw Error('MAP_STORY_SCOPE_MISMATCH');
-   placementCatalog=data.maps;placementState='ready';
-  }catch{if(signal.aborted||graph.storyId!==scope)return;placementCatalog=[];placementState='error';}
+   placementCatalog=data.maps;backgroundForBundle=data.backgroundForBundle??{};placementState='ready';
+  }catch{if(signal.aborted||graph.storyId!==scope)return;placementCatalog=[];backgroundForBundle={};placementState='error';}
   paint();
  }
  async function readCharacterPortraits(character){
@@ -311,7 +334,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const stacked=Math.min(rightA,rightB)>Math.max(a.x,b.x);
     if(stacked){
      // Route outside both thumbnails when the background panels are stacked.
-     const y1=a.y+27,y2=b.y+27,bend=Math.max(rightA,rightB)+42;
+     const y1=a.y+Math.min(a.height/2,27),y2=b.y+Math.min(b.height/2,27),bend=Math.max(rightA,rightB)+42;
      path.setAttribute('d',`M ${rightA} ${y1} C ${bend} ${y1} ${bend} ${y2} ${rightB} ${y2}`);
      w=Math.max(w,bend+90);
     }else path.setAttribute('d',edgePath({...a,height:54},{...b,height:54}));
@@ -407,9 +430,15 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    path.setAttribute('marker-end','url(#scene-assembly-arrow)');
    svg.append(path);resourceLinks.push({...link,path});
   }
-  const backgrounds=new Map();
-  for(const binding of graph.mapBindings){
-   const state=byId.get(binding.stateId);if(!state)continue;
+  const backgrounds=new Map(),displayRows=[...graph.mapBindings];
+  for(const arrival of graph.mapArrivals){
+   if(!displayRows.some(row=>row.backgroundId===arrival.backgroundId)){
+    const placement=placementCatalog.find(row=>row.backgroundId===arrival.backgroundId);
+    displayRows.push(placement??{backgroundId:arrival.backgroundId,bundleId:null});
+   }
+  }
+  for(const binding of displayRows){
+   const state=byId.get(binding.stateId);
    const {backgroundId,bundleId}=binding,known=placementFor(binding),key=placementKey(binding);
    let card=backgrounds.get(backgroundId);
    if(!card){
@@ -418,27 +447,53 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     frameHeader(frame,'background:'+backgroundId,'background',known?.backgroundTitle??'배경 프레임');
     card={frame,placements:new Map()};backgrounds.set(backgroundId,card);
    }
+   if(!bundleId)continue;
    if(!card.placements.has(key)){
     const box=el('section',undefined,'scene-map-placement');box.dataset.mapPlacement=bundleId;
     const header=el('strong',known?.title??(placementState==='loading'?'배치 맵 읽는 중…':'저장한 배치 버전 확인 필요'));
-    const preview=el('div',undefined,'scene-map-preview');
+    const preview=button('',()=>void openMapPlacement(binding,known?.title??'배경 배치'));
+    preview.classList.add('scene-map-preview');preview.title='맵 상세 편집';
+    preview.setAttribute('aria-label',(known?.title??'배경 배치')+' · 맵 상세 편집');preview.disabled=!known;
     preview.append(el('span',known?'배치 미리보기 불러오는 중…':'연결된 배치 버전 확인 필요','meta'));
     box.append(header,preview,el('p','배치 r'+binding.placementRevision,'meta'));
     if(known)drawMapPreview(binding,preview);
     card.frame.append(box);card.placements.set(key,header);
    }
    const header=card.placements.get(key);
-   resourceEdge('scene-map-edge',{'data-map-from':state.id,'data-map-to':bundleId,'aria-label':state.title+' → '+header.textContent},{binding,target:header});
+   if(state)resourceEdge('scene-map-edge',{'data-map-from':state.id,'data-map-to':bundleId,'aria-label':state.title+' → '+header.textContent},{binding,target:header});
   }
-  const routeBackground=new Map(graph.mapBindings.map(row=>[row.bundleId,row.backgroundId]));
-  for(const route of reciprocalMapRoutes(mapPortals,graph.references,graph.mapBindings)){
-   const source=backgrounds.get(routeBackground.get(route.from))?.frame;
-   const target=backgrounds.get(routeBackground.get(route.to))?.frame;
-   if(!source||!target)continue;
+  for(const arrival of graph.mapArrivals){
+   const card=backgrounds.get(arrival.backgroundId),state=byId.get(arrival.stateId);
+   if(!card||!state)continue;
+   const panel=el('section',undefined,'scene-map-warp-card');
+   panel.dataset.mapArrivalKind=arrival.kind;
+   const caption=arrivalNames[arrival.kind];
+   const edit=button(caption+' 편집',()=>editMapArrival(state,arrival.kind));
+   edit.disabled=placementState!=='ready';panel.append(edit);
+   panel.append(el('small',arrival.x+', '+arrival.y+' · '+arrivalDirections.find(([id])=>id===arrival.facing)?.[1],'meta'));
+   card.frame.append(panel);
+   resourceEdge('scene-map-arrival-edge',{'data-arrival-from':state.id,'data-arrival-to':arrival.backgroundId,'aria-label':state.title+' → '+caption},{binding:arrival,target:edit});
+  }
+  const routeRows=new Map(graph.mapBindings.map(row=>[row.bundleId,row.backgroundId]));
+  for(const [bundle,background] of Object.entries(backgroundForBundle))if(backgrounds.has(background))routeRows.set(bundle,background);
+  const activeRoutes=[...routeRows].map(([bundleId,backgroundId])=>({bundleId,backgroundId}));
+  const seenRoutes=new Set();
+  for(const route of reciprocalMapRoutes(mapPortals,graph.references,activeRoutes)){
+   const home=backgrounds.get(routeRows.get(route.from))?.frame;
+   const target=backgrounds.get(routeRows.get(route.to))?.frame;
+   if(!home||!target)continue;
+   const key=[routeRows.get(route.from),routeRows.get(route.to)].sort().join('|');
+   if(seenRoutes.has(key))continue;
+   seenRoutes.add(key);
+   const pin={bundleId:route.from};
+   const source=el('section',undefined,'scene-map-warp-card');
+   source.dataset.mapTravelCard=route.forward;
+   source.append(button('양방향 이동 포털 편집',()=>void openMapPlacement(pin,home.getAttribute('aria-label'),route.forward)));
+   home.append(source);
    const path=doc.createElementNS(ns,'path');
    path.classList.add('scene-map-travel-edge');
    path.setAttribute('data-map-travel-from',route.from);path.setAttribute('data-map-travel-to',route.to);
-   path.setAttribute('aria-label',source.getAttribute('aria-label')+' ↔ '+target.getAttribute('aria-label')+' 양방향 맵 이동');
+   path.setAttribute('aria-label',home.getAttribute('aria-label')+' ↔ '+target.getAttribute('aria-label')+' 양방향 맵 이동');
    for(const side of ['start','end'])path.setAttribute('marker-'+side,'url(#scene-map-travel-arrow)');
    const label=doc.createElementNS(ns,'text');label.classList.add('scene-map-travel-label');label.textContent='맵 이동 ↔';
    label.setAttribute('text-anchor','middle');label.setAttribute('aria-hidden','true');
@@ -638,7 +693,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const del=button('참조 해제',()=>{graph.references=graph.references.filter(q=>q!==r);setDirty();paint();});del.disabled=!allowed();
    row.append(del);inspector.append(row);
   }
-  drawDialogueControls(s);drawMapControls(s);
+  drawDialogueControls(s);drawMapControls(s);drawArrivalControls(s);
  }
  function drawDialogueControls(s){
   const binding=graph.dialogueBindings.find(x=>x.stateId===s.id);
@@ -697,6 +752,91 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   });
   remove.disabled=!allowed();
   inspector.append(field('대사 표시 방식',mode),el('p','연결된 대사 '+binding.lines.length+'줄 · 원문 순서','meta'),remove);
+ }
+ const arrivalDirections=[['n','↑ 북'],['ne','↗ 북동'],['e','→ 동'],['se','↘ 남동'],['s','↓ 남'],['sw','↙ 남서'],['w','← 서'],['nw','↖ 북서']];
+ const arrivalNames={start:'씬 시작 위치',travel:'연출 이동 도착 위치'};
+ function editMapArrival(state,kind){
+  const graphAtOpen=graph,prior=graph.mapArrivals.find(r=>r.stateId===state.id&&r.kind===kind);
+  const maps=new Map();
+  for(const layer of placementCatalog){
+   const previous=maps.get(layer.backgroundId);
+   if(!previous||previous.placementRevision<layer.placementRevision)maps.set(layer.backgroundId,layer);
+  }
+  // Prefer the artwork already shown in this assembly; the position never stores that pin.
+  const shown=new Set();
+  for(const row of graph.mapBindings){
+   const known=placementFor(row);
+   if(known&&(!shown.has(row.backgroundId)||row.stateId===state.id)){maps.set(row.backgroundId,known);shown.add(row.backgroundId);}
+  }
+  const dialog=el('dialog',undefined,'scene-map-detail-dialog'),life=new AbortController(),local=AbortSignal.any([signal,life.signal]);
+  dialog.setAttribute('aria-label',arrivalNames[kind]);
+  const pick=options([...maps.values()].map(row=>[row.backgroundId,row.backgroundTitle]),'도착 맵 선택');
+  const facing=options(arrivalDirections,'바라볼 방향');facing.firstElementChild.remove();
+  let point=prior?{x:prior.x,y:prior.y}:null;
+  pick.value=prior?.backgroundId??'';facing.value=prior?.facing??'s';
+  const coordinates=el('output','','meta'),stage=el('div',undefined,'scene-arrival-stage');
+  const pin=el('span','','scene-arrival-pin'),previous=el('span','시작','scene-arrival-pin scene-arrival-start-pin');
+  const host=el('div',undefined,'scene-map-preview');
+  const message=el('p','','meta');
+  const save=button('위치 적용',()=>{
+   if(graph!==graphAtOpen||!allowed()||!point||!maps.has(pick.value))return;
+   const {x,y}=point;
+   graph.mapArrivals=[...graph.mapArrivals.filter(r=>!(r.stateId===state.id&&r.kind===kind)),{stateId:state.id,backgroundId:pick.value,kind,x,y,facing:facing.value}];
+   setDirty();dialog.close();paint();
+  });
+  const update=()=>{
+   const valid=point&&maps.has(pick.value);
+   pin.hidden=!valid;
+   if(valid){
+    Object.assign(pin.style,{left:point.x/10+'%',top:point.y/10+'%'});
+    pin.textContent=arrivalDirections.find(([dir])=>dir===facing.value)?.[1].split(' ')[0]??'↓';
+   }
+   const start=graph.mapArrivals.find(r=>r.kind==='start'&&r.backgroundId===pick.value);
+   previous.hidden=kind!=='travel'||!start;
+   if(!previous.hidden)Object.assign(previous.style,{left:start.x/10+'%',top:start.y/10+'%'});
+   coordinates.textContent=valid?'좌표 '+point.x+', '+point.y+' / 1000':'이미지에서 위치를 찍으세요.';
+   save.disabled=!valid||!allowed();
+  };
+  const renderMap=()=>{
+   // Replace the host when switching so an older async image cannot reappear.
+   const next=host.cloneNode(false);stage.replaceChildren(next,previous,pin);
+   const layer=maps.get(pick.value);
+   next.append(el('span',layer?'배경 이미지를 읽는 중…':'도착 맵을 선택하세요.','meta'));
+   if(layer)drawMapPreview(layer,next);
+   message.textContent=prior&&!maps.has(prior.backgroundId)?'기존 배경 프레임을 확인할 수 없어요. 기존 좌표는 유지돼요.':'';
+   update();
+  };
+  pick.addEventListener('change',()=>{point=null;renderMap();},{signal:local});
+  facing.addEventListener('change',update,{signal:local});
+  stage.addEventListener('click',e=>{
+   const canvas=stage.querySelector('canvas');if(!canvas||!allowed())return;
+   const b=canvas.getBoundingClientRect();
+   if(!b.width||!b.height||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)return;
+   point={x:Math.round((e.clientX-b.left)*1000/b.width),y:Math.round((e.clientY-b.top)*1000/b.height)};update();
+  },{signal:local});
+  const heading=el('header');heading.append(el('h2',arrivalNames[kind]+' · '+state.title),button('닫기',()=>dialog.close()));
+  dialog.append(heading,field('맵 프레임',pick),stage,field('바라볼 방향',facing),coordinates,message,save);
+  dialog.addEventListener('close',()=>{life.abort();dialog.remove();},{once:true});
+  signal.addEventListener('abort',()=>{life.abort();dialog.remove();},{once:true,signal:life.signal});
+  shell.append(dialog);dialog.showModal();renderMap();
+ }
+ function drawArrivalControls(state){
+  const root=graph.states.find(s=>s.id===graph.initialStateId);
+  const startId=root?.entryStateId??root?.id;
+  inspector.append(el('h4','씬 시작·이동 위치'));
+  for(const kind of state.id===startId?['start','travel']:['travel']){
+   const row=graph.mapArrivals.find(p=>p.stateId===state.id&&p.kind===kind);
+   const open=button(arrivalNames[kind]+' 편집',()=>editMapArrival(state,kind));
+   open.disabled=!allowed()||placementState!=='ready'||!placementCatalog.length;
+   inspector.append(open);
+   if(!row)continue;
+   const label=placementCatalog.find(m=>m.backgroundId===row.backgroundId)?.backgroundTitle??'연결된 배경 확인 필요';
+   const del=button(arrivalNames[kind]+' 해제',()=>{if(!allowed())return;graph.mapArrivals=graph.mapArrivals.filter(p=>p!==row);setDirty();paint();});
+   del.disabled=!allowed();
+   const summary=el('p',label+' · '+row.x+', '+row.y+' · '+arrivalDirections.find(([id])=>id===row.facing)?.[1],'scene-editor-row');
+   summary.append(del);inspector.append(summary);
+  }
+  inspector.append(el('p','2↔3처럼 플레이어가 쓰는 포털은 배경 이미지의 맵 상세에서 편집해요.','meta'));
  }
  function drawMapControls(state){
   const binding=graph.mapBindings.find(b=>b.stateId===state.id);
