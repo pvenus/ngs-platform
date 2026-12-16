@@ -400,14 +400,9 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const session=auth.read(req);
     if(!session)throw failure('LOCAL_SIGN_IN_REQUIRED',401);
     if(req.method==='GET'){
+     if(url.search)throw failure('NGS_QUEUE_QUERY_INVALID',400);
      if(!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
      const allowed=new Set(session.principal.projects.map(project=>project.id));
-     if(url.search){
-      if([...url.searchParams.keys()].join(',')!=='queueId')throw failure('NGS_QUEUE_QUERY_INVALID',400);
-      const receipt=queue.read(url.searchParams.get('queueId'),allowed);
-      if(!receipt)throw failure('NGS_REQUEST_QUEUE_NOT_FOUND',404);
-      return json(200,receipt);
-     }
      return json(200,{requests:queue.pendingSummary().filter(item=>allowed.has(item.projectId))});
     }
     if(req.method!=='POST'||url.search)throw failure('METHOD_NOT_ALLOWED',405);

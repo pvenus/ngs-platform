@@ -88,10 +88,10 @@ export function openLocalRequestQueue(dbPath,{now=Date.now}={}){
     return queued(queueId);
    });
   },
-  read(queueId,allowedProjects){
+  read(queueId){
    if(!secretId.test(queueId??''))return undefined;
    const row=byId.get(queueId);
-   if(!row||allowedProjects&&!allowedProjects.has(row.project_id))return undefined;
+   if(!row)return undefined;
    if(row.official_id){
     if(row.receipt_expires_ms<=now())return undefined;
     return {queueId,status:'registered',receipt:{officialRequestId:row.official_id,status:'registered'}};

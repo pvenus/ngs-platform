@@ -12,24 +12,26 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const profile=await mkdtemp(join(tmpdir(),'assembly-chrome-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><aside><ul id="items"></ul></aside><div id="tools"></div><main id="detail"></main><p id="result">working</p><script type="module">
  import {mountAssemblySceneEditor} from '/assembly-scene-editor.mjs';
+ import {sha256Hex} from '/browser-sha256.mjs';
  const find=(text,root=document)=>[...root.querySelectorAll('button')].find(x=>x.textContent===text);
  const expect=(v,m)=>{if(!v)throw Error(m);};
  const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout');};
  let sent,stored;
- const oid='request.official.'+'a'.repeat(64),id='assembly.scene.'+'a'.repeat(64);
+ const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
+ const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
+ const oid='request.official.'+sha,id='assembly.scene.'+sha;
  try {
   await mountAssemblySceneEditor({items:document.querySelector('#items'),tools:document.querySelector('#tools'),detail:document.querySelector('#detail'),
     projectId:'binari',navigate:({item})=>item?'/?item='+item:'/',signal:new AbortController().signal,
     request:async path=>{
      const url=new URL(path,location.href);
-     if(url.pathname==='/api/requests')return {receipt:{officialRequestId:oid}};
      if(url.pathname==='/api/prop-workspace')return {props:[]};
-     if(url.searchParams.has('item'))return {assembly:stored};
+     if(url.searchParams.has('item')){expect(url.searchParams.get('item')===id,'Wrong published ID');return {assembly:stored};}
      return {assemblies:stored?[{id,title:stored.content.title}]:[]};
     },
     submit:async ({payload})=>{
       sent=payload;stored={id,revision:1,officialRequestId:oid,content:payload.content};
-      return Response.json({queueId:'ngs.space.00000000-0000-4000-8000-000000000000',status:'queued'},{status:202});
+      return Response.json({queueId,status:'queued'},{status:202});
     },
   });
   find('상태 추가').click();

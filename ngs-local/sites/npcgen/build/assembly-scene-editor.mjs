@@ -1,6 +1,7 @@
 import {assemblyPath} from './assembly-contract.mjs';
 import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph} from './file-update-envelope.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
+import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
 export function edgePath(from,to){
@@ -190,7 +191,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const answer=await submit({requestType:fileUpdateType,idempotencyKey:lastSave.key,payload});
    const value=await answer.json().catch(()=>null);
    if(!isQueuedRequest(answer,value))throw Error(value?.error??'ASSEMBLY_SAVE_NOT_ACCEPTED');
-   pending={queueId:value.queueId,previousId:record?.id};setStatus('저장 요청 접수됨 · 게시를 기다리는 중');void poll();
+   // Local and Space issue the same deterministic official ID from their queue
+   // envelope. This is only a readback pin, not evidence of registration.
+   const sourceId=value.queueId.split('.')[1];
+   const oid='request.official.'+await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1',sourceId,projectId,value.queueId])));
+   pending={oid,id:record?.id??sceneAssemblyFromRequest(oid)};
+   setStatus('저장 요청 접수됨 · 게시를 기다리는 중');void poll();
   }catch(e){setStatus('저장 요청 실패: '+e.message);}
   finally{busy=false;paint();}
  }
@@ -199,15 +205,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  async function poll(){
   if(signal.aborted||!pending)return;
   try{
-   const receipt=await request('/api/requests?'+new URLSearchParams({queueId:pending.queueId}),{trackStatus:false});
-   const oid=receipt.receipt?.officialRequestId;
-   if(oid){
-    const id=pending.previousId??sceneAssemblyFromRequest(oid);
-    const {assembly}=await getAssembly({item:id});
-    if(assembly.officialRequestId===oid){
-     load(assembly);setStatus('저장 완료');doc.defaultView.history.replaceState(null,'',navigate({item:id}));
-     await refresh();void checkRefs();return;
-    }
+   const {id,oid}=pending;
+   const {assembly}=await getAssembly({item:id});
+   if(assembly.officialRequestId===oid){
+    load(assembly);setStatus('저장 완료');doc.defaultView.history.replaceState(null,'',navigate({item:id}));
+    await refresh();void checkRefs();return;
    }
   }catch{if(signal.aborted)return;}
   if(!signal.aborted)timer=setTimeout(poll,1800);
