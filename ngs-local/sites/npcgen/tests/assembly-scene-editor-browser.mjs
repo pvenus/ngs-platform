@@ -299,8 +299,14 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   setBoundary(activation,sub1);setBoundary(deactivation,sub1);
   expect(find('프랍 적용',obj).disabled,'Same state cannot simultaneously turn prop on and off');
   setBoundary(deactivation,sub2);
+  setBoundary(boundary('종료할 씬 상태'),sub1);
+  expect(find('프랍 적용',obj).disabled,'Configured state ending needs a prop event');
+  setBoundary(boundary('씬 종료 시점'),'close');
   find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
+  const endProp=document.querySelector('[data-end-prop][data-ends-state="'+sub1+'"]');
+  expect(endProp?.getAttribute('marker-end')&&endProp.getAttribute('d')?.length>5,'End prop arrow did not point to selected state');
+  expect(endProp.getAttribute('aria-label').includes('상세 닫힘'),'End prop arrow missed its trigger');
   openMap();find('이벤트 구역 추가',document.querySelector('dialog[open]')).click();
   obj=document.querySelector('dialog[aria-label="이벤트 구역 편집"][open]');
   const name=obj.querySelector('input');name.value='굿 시작 지점';name.dispatchEvent(new Event('input',{bubbles:true}));
@@ -354,6 +360,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(staging.movementLocked===true&&staging.onEnterActions.map(x=>x.type).join(',')==='fadeOut,align,walk,dialogue'&&
     staging.onEnterActions[2].durationMs===2000&&staging.onEnterActions[2].direction==='ne','Movement lock and ordered actions were not saved');
   expect(objects.props[0].activationStateId===sub1&&objects.props[0].deactivationStateId===sub2,'Prop boundaries did not round-trip');
+  expect(objects.props[0].endSceneOn?.stateId===sub1&&objects.props[0].endSceneOn.when==='close'&&
+   Object.keys(objects.props[0].endSceneOn).length===2,'End prop event must save no next state');
   expect(document.querySelector('[data-scene-prop]').textContent.includes('켜짐:'),'Saved prop frame lost its lifecycle');
   expect(objects.props[0].propDocumentId===propDocumentId&&objects.zones[0].width>290&&objects.events[0].from===sub1&&objects.events[0].to===sub2&&
     objects.events[0].sourceId===objects.zones[0].id&&objects.events[0].when==='enter','Scoped prop, rectangle and authored scene trigger did not round-trip');

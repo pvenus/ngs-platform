@@ -244,6 +244,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const select=options(rows,placeholder);select.value=id??'';return select;
   };
   const ends=boundary(prior?.endsStateId,'종료할 씬 상태 선택');
+  const propEnd=boundary(prior?.endSceneOn?.stateId,'씬을 종료하지 않음');
+  const propEndWhen=options([],'종료 시점 선택');
+  const propEndStatus=el('p','','meta');
+  function refreshEndWhen(value=propEndWhen.value){
+   const triggers=objectTriggers({id:'prop-',behavior:behavior.value});
+   const choice=options(triggers.map(k=>[k,triggerLabels[k]]),'종료 시점 선택');
+   propEndWhen.replaceChildren(...choice.childNodes);
+   propEndWhen.value=triggers.includes(value)?value:triggers.length===1?triggers[0]:'';
+  }
+  if(kind==='prop')refreshEndWhen(prior?.endSceneOn?.when);
   const snap=options(arrivalDirections,'위치 보정 안 함');snap.value=prior?.snapFacing??'';
   const fades=stateWarp?warpFadeControls(prior?.fade,local,refresh):null;
   const activation=boundary(prior?.activationStateId,'처음부터 활성화'),deactivation=boundary(prior?.deactivationStateId,'종료 상태 없음');
@@ -260,7 +270,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const item={id:prior?.id??kind+'-'+crypto.randomUUID().replaceAll('-',''),backgroundId,title,...coords,...(stateWarp?{endsStateId:ends.value,fade:fades.value(),...(snap.value?{snapFacing:snap.value}:{})}:{}),
     ...(kind==='prop'?{propDocumentId:prop.value,behavior:behavior.value,
       ...(activation.value?{activationStateId:activation.value}:{}),
-      ...(deactivation.value?{deactivationStateId:deactivation.value}:{})}:{})};
+      ...(deactivation.value?{deactivationStateId:deactivation.value}:{}),
+      ...(propEnd.value?{endSceneOn:{stateId:propEnd.value,when:propEndWhen.value}}:{})}:{})};
    if(prior){
     // Changing a behavior may invalidate its completion triggers; explicitly avoid an implicit unlink.
     const actions=stateWarp?[]:objectTriggers(item);
@@ -275,7 +286,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(duplicate)lifecycle.textContent='켜지는 상태와 꺼지는 상태는 서로 달라야 해요.';
    else if(missing)lifecycle.textContent='연결 확인 필요: 삭제되었거나 찾을 수 없는 씬 상태가 있어요.';
    else lifecycle.textContent='켜진 프랍은 중간 상태에서도 유지되고, 꺼지는 상태에 진입하면 비활성화돼요.';
-   save.disabled=!allowed()||!coords||!titleInput.value.trim()||stateWarp&&(!ends.value||!fades.valid())||kind==='prop'&&(!storyProps.some(x=>x.storyId===prop.value)||duplicate);
+   const doubleEnd=Boolean(propEnd.value&&prior&&graph.mapObjects.events.some(e=>e.sourceId===prior.id&&e.from===propEnd.value&&e.when===propEndWhen.value));
+   propEndWhen.disabled=!allowed()||!propEnd.value;
+   propEndStatus.textContent=doubleEnd?'같은 동작에 다음 상태 전이가 연결돼 있어요. 기존 전이를 먼저 해제하세요.':
+    propEnd.value&&!graph.states.some(s=>s.id===propEnd.value)?'종료할 씬 상태 연결 확인 필요':
+    '지정한 상태가 진행 중일 때만 종료해요. 다음 상태는 여기서 선택하지 않아요.';
+   save.disabled=!allowed()||!coords||!titleInput.value.trim()||stateWarp&&(!ends.value||!fades.valid())||
+    kind==='prop'&&(!storyProps.some(x=>x.storyId===prop.value)||duplicate||Boolean(propEnd.value&&!propEndWhen.value)||doubleEnd);
    briefing.textContent=stateWarp&&ends.value&&!graph.states.some(s=>s.id===ends.value)?'종료할 씬 상태 연결 확인 필요':coords?(pointOnly?coords.x+', '+coords.y:coords.x+', '+coords.y+' · '+coords.width+' × '+coords.height):
     pointOnly?'맵에서 배치 지점을 클릭하세요.':corner?'구역의 반대쪽 모서리를 클릭하세요.':'맵에서 구역 모서리 두 곳을 클릭하세요.';
    mark.hidden=!coords;if(!coords)return;
@@ -297,8 +314,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   if(kind==='prop'){
    lifecycle.setAttribute('role','status');
    activation.addEventListener('change',refresh,{signal:local});deactivation.addEventListener('change',refresh,{signal:local});
+   behavior.addEventListener('change',()=>{refreshEndWhen();refresh();},{signal:local});
+   propEnd.addEventListener('change',refresh,{signal:local});propEndWhen.addEventListener('change',refresh,{signal:local});
+   propEndStatus.setAttribute('role','status');
    dialog.append(field('스토리 프랍',prop),field('프랍 동작',behavior),
-    field('켜지는 씬 상태',activation),field('꺼지는 씬 상태',deactivation),lifecycle);
+    field('켜지는 씬 상태',activation),field('꺼지는 씬 상태',deactivation),lifecycle,
+    field('종료할 씬 상태',propEnd),field('씬 종료 시점',propEndWhen),propEndStatus);
    if(!storyProps.length)dialog.append(el('p','연결 스토리의 프랍 목록에 등록된 문서가 없어요.','meta'));
   }
   if(stateWarp){
@@ -763,6 +784,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    frame.append(el('p',description+' · '+(objectBehaviors.find(([k])=>k===prop.behavior)?.[1]??''),'meta'),edit);
    const boundaryLabel=(id,fallback)=>id?(byId.get(id)?.title??'연결 확인 필요'):fallback;
    frame.append(el('p','켜짐: '+boundaryLabel(prop.activationStateId,'처음부터')+' / 꺼짐: '+boundaryLabel(prop.deactivationStateId,'지정 없음'),'meta'));
+   if(prop.endSceneOn){
+    const {stateId,when}=prop.endSceneOn,state=byId.get(stateId);
+    const caption=state?'씬 종료: '+state.title+' · '+triggerLabels[when]:'종료 상태 연결 확인 필요';
+    const trigger=button(caption,()=>editMapObject(prop.backgroundId,'prop',prop));trigger.disabled=edit.disabled;
+    frame.append(trigger);
+    const target=state&&world.querySelector('[data-state-id="'+stateId+'"]');
+    if(target)resourceEdge('scene-end-prop-edge',{'data-end-prop':prop.id,'data-ends-state':stateId,'aria-label':prop.title+' · '+triggerLabels[when]+' → '+state.title+' 종료'},{source:trigger,target});
+   }
    if(map)resourceEdge('scene-prop-edge',{'data-prop-map':prop.backgroundId,'aria-label':prop.title+' · 배치 맵 연결'},{source:title,target:map.firstElementChild});
    for(const e of graph.mapObjects.events.filter(e=>e.sourceId===prop.id)){
     const from=byId.get(e.from),to=byId.get(e.to);
@@ -1005,6 +1034,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   inspector.append(field('진입 액션',controls),add);
   for(const warp of (graph.mapObjects.stateWarps??[]).filter(w=>w.endsStateId===s.id))
    inspector.append(el('p','이 상태 종료: '+warp.title,'meta'));
+  for(const prop of graph.mapObjects.props.filter(p=>p.endSceneOn?.stateId===s.id))
+   inspector.append(el('p','이 상태 종료: '+prop.title+' · '+triggerLabels[prop.endSceneOn.when],'meta'));
  }
  function drawDialogueControls(s){
   const binding=graph.dialogueBindings.find(x=>x.stateId===s.id);
@@ -1175,7 +1206,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   function active(){join.disabled=!allowed()||!choose.value||!when.value||!dest.value||graph.mapObjects.events.length>=64;}
   choose.addEventListener('change',()=>{
    const row=sources.find(r=>r.id===choose.value);
-   const selected=options(row?objectTriggers(row).map(k=>[k,triggerLabels[k]]):[],'발동 조건 선택');
+   const selected=options(row?objectTriggers(row).filter(k=>row.endSceneOn?.stateId!==from||row.endSceneOn.when!==k)
+    .map(k=>[k,triggerLabels[k]]):[],'발동 조건 선택');
    when.replaceChildren(...selected.childNodes);active();
   },{signal});
   for(const input of [when,dest])input.addEventListener('change',active,{signal});

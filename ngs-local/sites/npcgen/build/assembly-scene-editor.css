@@ -110,3 +110,5 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 
 .scene-editor-arrows>.scene-end-warp-edge { stroke:#81e4d4; stroke-width:2.5; stroke-dasharray:7 3; }
 .scene-map-event-pin[data-event-kind="state-warp"] { background:#6de0cf; color:#112d2c; }
+
+.scene-editor-arrows>.scene-end-prop-edge { stroke:#e5acf9; stroke-width:2.5; stroke-dasharray:7 3; }
