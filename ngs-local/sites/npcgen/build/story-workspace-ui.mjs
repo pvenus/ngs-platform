@@ -296,22 +296,26 @@ export async function mountStoryWorkspace({items,detail,tools,projectId,request,
  }
  function derive(row,chapter=null,reviseChapter=null){
   const label=chapter?'대사':'챕터';
-  const d=dialog(reviseChapter?'챕터 재생성':chapter?'대사 생성':label+' 버전 생성',storyTypes[3]);if(!d)return;
+  const d=dialog(reviseChapter?'챕터 재생성':chapter?'챕터 전체 대사 생성':label+' 버전 생성',storyTypes[3]);if(!d)return;
   if(reviseChapter)d.send.textContent='재생성 요청 보내기';
   const title=text('',100),intent=text('',4000,true);intent.rows=5;
-  title.placeholder=chapter?'예: 명선 오프닝 · 고백 버전':'예: 프롤로그 · 여섯 방울';
-  intent.placeholder=chapter?'예: 후반의 고백은 짧게, 침묵을 남겨 주세요.':'예: 마마의 첫 징후부터 손목의 무구를 물려받는 장면까지.';
+  if(chapter){
+   title.value=chapter.title.slice(0,92).replace(/[\uD800-\uDBFF]$/u,'')+' · 전체 대사';
+   intent.required=false;
+  }
+  title.placeholder=chapter?'예: 1챕터 · 전체 대사':'예: 프롤로그 · 여섯 방울';
+  intent.placeholder=chapter?'예: 명선은 감정을 숨기려 할수록 말이 짧아져요.':'예: 마마의 첫 징후부터 손목의 무구를 물려받는 장면까지.';
   d.body.append(el('p','기준: '+row.title+' r'+row.revision+(chapter?' / '+chapter.title+' r'+chapter.revision:''),'meta'),
    ...(reviseChapter?[el('p','현재 챕터 원문을 바탕으로 같은 챕터를 수정합니다.','meta')]:[field('버전 이름',title)]),
-   field(reviseChapter?'수정 요청 사항':'생성 요청 사항',intent));
+   field(reviseChapter?'수정 요청 사항':chapter?'말투·감정·강조점 (선택)':'생성 요청 사항',intent));
   if(!chapter){
    d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:reviseChapter?.title??title.value.trim(),intent:intent.value.trim(),
     design:{kind:'chapter',story:pin(row),chapter:null},...(reviseChapter?{
      storyId:reviseChapter.storyId,expectedRevision:reviseChapter.revision,expectedOfficialRequestId:reviseChapter.officialRequestId}:{} )}));
    (reviseChapter?intent:title).focus();return;
   }
-  d.body.append(el('p','선택한 스토리 원문과 챕터를 읽습니다. 기존 대사 대신, 새 대사가 필요한 상황과 감정을 적어 주세요. 결과에는 화자·감정·대사만 남습니다.','meta'));
-  d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim(),
+  d.body.append(el('p','선택한 챕터의 처음부터 끝까지 실제 발화가 필요한 장면을 순서대로 한 문서에 담습니다. 결과에는 화자·감정·대사만 남습니다.','meta'));
+  d.submitWith(()=>({schemaVersion:storySchemas[3],projectId,title:title.value.trim(),intent:intent.value.trim()||'선택한 챕터 전체의 대사를 작성해 주세요.',
    design:{kind:'dialogue',story:pin(row),chapter:pin(chapter)}}));
   title.focus();
  }
