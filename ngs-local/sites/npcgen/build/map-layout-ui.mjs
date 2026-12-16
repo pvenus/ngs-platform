@@ -1,5 +1,4 @@
 import {mountStartMap} from './map-start-ui.mjs';
-import {mountMapPortals} from './map-portal-ui.mjs';
 import {mountSpatialPuzzleEditor} from './spatial-puzzle-ui.mjs';
 import {mapCreateSchema,mapTypes,validMapRequest,mapCanonical,hashBrowserMap} from './map-contract.mjs';
 import {readMapLayer} from './map-layer-source.mjs';
@@ -23,9 +22,13 @@ export function renderPublishedMapLayout(detail,map,options={}){
  // The roster stays mounted while each editor keeps its own draft and
  // official save target. No read-only summary or second editing route.
  const specs=[
-  ['start','시작 맵',panel=>mountStartMap({detail:panel,projectId,request,submit,signal,
-   preferredBundleIds:map?.graph.layers.map(x=>x.bundleId)})],
-  ['links','이동 연결',panel=>mountMapPortals({detail:panel,projectId,request,submit,signal})],
+  ['links','워프 설정',panel=>{
+   const jump=el('a','조립 플레이에서 워프 편집');
+   jump.href='/?'+new URLSearchParams({projectId,catalogArea:'assembly'});
+   panel.replaceChildren(el('p','워프는 조립 플레이의 배경 프레임에서 편집해요.'),jump);
+   return {canRefresh:()=>true};
+  }],
+  ['presentation','Unity 배치 방식',panel=>mountStartMap({detail:panel,projectId,request,submit,signal,settingsOnly:true})],
   ...(map?.graph.mode==='3d'?[['puzzles','3D 퍼즐 배치',panel=>mountSpatialPuzzleEditor({
    owner:panel,map,request,submit,signal,storage})]]:[]),
  ];
@@ -35,7 +38,7 @@ export function renderPublishedMapLayout(detail,map,options={}){
  const entries=[];
  let active=initialTab;
  if(!active)try{active=storage?.getItem(key);}catch{}
- if(!specs.some(([id])=>id===active))active='start';
+ if(!specs.some(([id])=>id===active))active='links';
  async function open(entry){
   if(entry.editor||entry.loading||signal?.aborted)return;
   entry.loading=true;

@@ -72,6 +72,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
      if(url.pathname==='/api/background-layers'){
       const bundle=url.searchParams.get('placementBundleId');
       if(bundle===mapRow.bundleId)return {set,placement};
+      if(bundle===rearMap.bundleId)return {set:snapshots[bundle].set,placement:snapshots[bundle].placement};
       if(bundle===mapVariant.bundleId)return {set:{...set,id:bundle},placement:{...placement,bundleId:bundle,revision:999}};
       expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
       return {storyId,maps:[mapRow,mapVariant,rearMap]};
@@ -230,24 +231,36 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>document.querySelector('.scene-map-travel-edge')?.getAttribute('d'));
   const travels=[...document.querySelectorAll('.scene-map-travel-edge')];
   expect(travels.length===1&&travels[0].getAttribute('marker-start')&&travels[0].getAttribute('marker-end')&&
-   travels[0].dataset.mapTravelFrom===mapRow.bundleId&&travels[0].dataset.mapTravelTo===rearMap.bundleId,
+   travels[0].dataset.mapTravelFrom===mapRow.backgroundId&&travels[0].dataset.mapTravelTo===rearMap.backgroundId,
    'The reciprocal map route must use a distinct two-headed connector');
   const oldTravelPath=travels[0].getAttribute('d');
   const rearFrame=document.querySelector('[data-background-frame="'+rearMap.backgroundId+'"]');
   dragResource(rearFrame,70,15);
   expect(oldTravelPath!==travels[0].getAttribute('d'),'Travel path did not follow its map frame');
   phase='portal dialog';
-  const mapThumb=document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview');
-  mapThumb.click();
-  const portalDialog=await wait(()=>document.querySelector('dialog[open] .map-portal-boards')).then(()=>document.querySelector('dialog[open]'));
-  expect(portalDialog.querySelectorAll('.map-start-preview').length===2,'Map detail must show both placement images');
-  const depart=portalDialog.querySelector('.map-start-preview'),r1=depart.getBoundingClientRect();
-  depart.dispatchEvent(new MouseEvent('click',{clientX:r1.left+r1.width*.25,clientY:r1.top+r1.height*.75,bubbles:true}));
-  expect(!![...portalDialog.querySelectorAll('input[type="number"]')].find(e=>Math.abs(Number(e.value)-250)<=3),'Click must set a map-relative portal point');
-  window.confirm=()=>true;
-  find('닫기',portalDialog).click();
-  phase='portal close';
-  await wait(()=>!document.querySelector('dialog[open]'));
+  let legacyReads=0;
+  const mockFetch=globalThis.fetch;
+  globalThis.fetch=(url,opts)=>{if(new URL(url,location.href).pathname==='/api/map-start')legacyReads++;return mockFetch(url,opts);};
+  async function warp(origin,direction){
+   document.querySelector('[data-map-placement="'+origin.bundleId+'"] .scene-map-preview').click();
+   const dialog=document.querySelector('dialog[open]');
+   find('일반 이동 워프 추가',dialog).click();
+   await wait(()=>dialog.querySelectorAll('.map-portal-boards canvas').length===2);
+   for(const panel of dialog.querySelectorAll('.map-portal-boards')){
+    for(const [index,c] of [...panel.querySelectorAll('canvas')].entries()){
+     const box=c.getBoundingClientRect();
+     c.dispatchEvent(new MouseEvent('click',{clientX:box.left+box.width*.25,clientY:box.top+box.height*.75,bubbles:true}));
+    }
+   }
+   const facing=[...dialog.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value==='nw'));
+   facing.value=direction;facing.dispatchEvent(new Event('change',{bubbles:true}));
+   expect(!find('워프 적용',dialog).disabled,'Image clicks must supply both normalized points');
+   find('워프 적용',dialog).click();
+   await wait(()=>!document.querySelector('dialog[open]'));
+  }
+  await warp(mapRow,'ne');await warp(rearMap,'sw');
+  expect(document.querySelectorAll('.scene-map-travel-edge').length===1,'Logical reverse links should share one two-headed line');
+  expect(legacyReads===0,'Logical warp editor must not fetch start-map assets');
   document.querySelector('[data-state-id="'+sub1+'"]').click();
   async function arrival(label,facing){
    find(label,inspector).click();
@@ -275,6 +288,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
+  expect(sent.content.mapWarps.length===2&&sent.content.mapWarps[0].from===mapRow.backgroundId&&sent.content.mapWarps[0].to===rearMap.backgroundId&&
+    sent.content.mapWarps.every(r=>Math.abs(r.point.x-250)<=4&&Math.abs(r.arrival.y-750)<=4&&!Object.hasOwn(r,'placementRevision')),'Warps must persist logical maps, their two points, and no artwork pin');
+
   expect(sent.content.mapArrivals.length===2&&sent.content.mapArrivals.every(a=>a.backgroundId===mapRow.backgroundId&&Math.abs(a.x-500)<=3&&Math.abs(a.y-500)<=3&&!Object.hasOwn(a,'bundleId'))&&
    sent.content.mapArrivals[0].facing==='ne'&&sent.content.mapArrivals[1].facing==='s','Scene arrivals must store only logical frame ID, relative point and direction');
 

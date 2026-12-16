@@ -1,6 +1,4 @@
 import {mountMapLayoutCreation, renderPublishedMapLayout} from './map-layout-ui.mjs';
-import {mountMapPortals} from './map-portal-ui.mjs';
-import {mountStartMap} from './map-start-ui.mjs';
 import {loadMapBackgroundTracks,mapBackgroundVariantsForGroups,mountMapBackgroundLoop} from './background-playback.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {fileUpdateType,fileUpdateSchema,mapUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
@@ -258,9 +256,9 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  if(published)graph.title=published.graph.title;
  // Only the classic map editor has placed props. Do not add its controls to
  // the separate layer-backed/3D start-map editor.
- const visibleMapTabs=mapTabs.filter(([key])=>['start','links','background'].includes(key)||
+ const visibleMapTabs=mapTabs.filter(([key])=>(published?['links','background']:['start','links','background']).includes(key)||
   key==='decorations'&&published?.graph.regions.some(region=>assets.has(region.backgroundId)));
- let tab=visibleMapTabs.some(([key])=>key===saved?.tab)?saved.tab:'start',submission=draft.done?null:saved?.submission??null;
+ let tab=visibleMapTabs.some(([key])=>key===saved?.tab)?saved.tab:published?'links':'start',submission=draft.done?null:saved?.submission??null;
  let collisionRegion=graph.startRegionId,collisionId=null,drawingCollider=false,newColliderShape='rect';
  let refreshAction=()=>{},renderScope=new AbortController(),backgroundMode='pixel';
  const catalogGroups=new Map(),tracksByPin=new Map();
@@ -277,31 +275,6 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
  const aspectOf=r=>{const a=r&&assets.get(r.backgroundId);return a?.width>0&&a?.height>0?a.width/a.height:1;};
  const region=id=>graph.regions.find(r=>r.id===id), regionIds=()=>graph.regions.map(r=>r.id), title=id=>region(id)?.name??'구역 미선택';
  const dirty=key=>published&&key!=='start'&&key!=='links'&&tabChanged(published.graph,graph,key);
- const sharedStartPanel=published?el('section',undefined,'map-start-tab-content'):null;
- let startEditor=null,startMounting=false;
- function openSharedStart(){
-  if(!sharedStartPanel||startEditor||startMounting||signal?.aborted)return;
-  startMounting=true;
-  sharedStartPanel.replaceChildren(el('p','시작 맵을 불러오는 중…','meta'));
-  void mountStartMap({detail:sharedStartPanel,projectId,request,submit:enabled?submit:undefined,signal})
-   .then(editor=>{startEditor=editor;})
-   .catch(()=>{
-    if(!signal?.aborted)sharedStartPanel.replaceChildren(el('p','시작 맵을 불러오지 못했어요.','meta'),
-     button('다시 불러오기',openSharedStart));
-   }).finally(()=>{startMounting=false;});
- }
- const portalPanel=published?el('section',undefined,'map-portal-tab-content'):null;
- let portalEditor=null,portalMounting=false;
- function openPortals(){
-  if(!portalPanel||portalMounting||signal?.aborted)return;
-  if(portalEditor){void portalEditor.refreshStart();return;}
-  portalMounting=true;
-  portalPanel.replaceChildren(el('p','이동 연결을 불러오는 중…','meta'));
-  void mountMapPortals({detail:portalPanel,projectId,request,submit:enabled?submit:undefined,signal})
-   .then(editor=>{portalEditor=editor;})
-   .catch(()=>{if(!signal?.aborted)portalPanel.replaceChildren(el('p','이동 연결을 불러오지 못했어요.','meta'),button('다시 불러오기',openPortals));})
-   .finally(()=>{portalMounting=false;});
- }
  const store=()=>{try{storage.setItem(key,JSON.stringify({base:conflict?saved?.base:published?.revision??0,
   baseline:conflict?saved?.baseline:published?.graph,graph,intent,routeText,tab,pending,submission,
   ...(!published?{design,startSelected,decorationDesign}:{}),
@@ -903,7 +876,11 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
    const regionDetails=el('details',undefined,'prop-surface map-region-details');regionDetails.open=setupExpanded;
    regionDetails.append(el('summary','구역 구성 · '+graph.regions.length+'개'),setup);
    regionDetails.ontoggle=()=>{setupExpanded=regionDetails.open;};
-   if(tab==='start'){sections.append(sharedStartPanel);openSharedStart();}else if(tab==='links'){sections.append(portalPanel);openPortals();}
+   if(tab==='links'){
+    const jump=el('a','조립 플레이에서 워프 편집');
+    jump.href='/?'+new URLSearchParams({projectId,catalogArea:'assembly'});
+    sections.append(el('p','워프는 조립 플레이의 배경 프레임에서 편집해요.','meta'),jump);
+   }
    else if(tab==='decorations'){renderDecorations();sections.append(decoration);}
    else if(tab==='background'){
     if(!publishedRegion(active))active=published.graph.startRegionId;
@@ -1343,5 +1320,5 @@ function mountMapEditor({detail,maps,assets,request,projectId,navigate,signal,st
   mountPlay?.();if(focusPlay)play.focus({preventScroll:true});
  }
  render();
- return {canRefresh:()=>!busy&&!startMounting&&!portalMounting&&startEditor?.canRefresh()!==false&&portalEditor?.canRefresh()!==false,refreshMap:()=>{if(!busy&&pending)render();}};
+ return {canRefresh:()=>!busy,refreshMap:()=>{if(!busy&&pending)render();}};
 }
