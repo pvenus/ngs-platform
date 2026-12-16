@@ -182,6 +182,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   mapSelect.selectedIndex=1;mapSelect.dispatchEvent(new Event('change',{bubbles:true}));
   expect(document.querySelector('[data-map-placement]')?.dataset.mapPlacement===mapRow.bundleId,'No separate map frame');
   expect(document.querySelector('[data-map-from]')?.dataset.mapFrom===sub1,'No scene-to-map arrow');
+  expect(![...document.querySelectorAll('[data-map-placement] button')].some(b=>b.textContent.includes('서브 상태')),'Do not repeat scene state buttons inside map placement frames');
   document.querySelector('[data-state-id="'+sub2+'"]').click();
   const other=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
   other.selectedIndex=2;other.dispatchEvent(new Event('change',{bubbles:true}));

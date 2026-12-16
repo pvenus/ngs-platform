@@ -425,10 +425,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     preview.append(el('span',known?'배치 미리보기 불러오는 중…':'연결된 배치 버전 확인 필요','meta'));
     box.append(header,preview,el('p','배치 r'+binding.placementRevision,'meta'));
     if(known)drawMapPreview(binding,preview);
-    card.frame.append(box);card.placements.set(key,{header,box});
+    card.frame.append(box);card.placements.set(key,header);
    }
-   const {header,box}=card.placements.get(key);box.append(button(state.title,()=>choose(state.id)));
-   resourceEdge('scene-map-edge',{'data-map-from':state.id,'data-map-to':bundleId},{binding,target:header});
+   const header=card.placements.get(key);
+   resourceEdge('scene-map-edge',{'data-map-from':state.id,'data-map-to':bundleId,'aria-label':state.title+' → '+header.textContent},{binding,target:header});
   }
   const routeBackground=new Map(graph.mapBindings.map(row=>[row.bundleId,row.backgroundId]));
   for(const route of reciprocalMapRoutes(mapPortals,graph.references,graph.mapBindings)){
