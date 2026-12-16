@@ -23,6 +23,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
  const character={storyId:charId,title:'명선 캐릭터',imageNpcIds:[npcId]};
+ const mapRow={backgroundId:'background.layers.'+'2'.repeat(64),bundleId:'background.layers.'+'1'.repeat(64),
+    backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
  const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사'+(' 길게 작성한 대사 원본 제목').repeat(8),
    design:{kind:'dialogue',story:{id:storyId}},markdown:Array.from({length:10},(_,i)=>'- **명선** [감정: 차분함]: 대사 원본 '+(i+1)).join(String.fromCharCode(10))};
 
@@ -36,6 +38,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       if(view==='scene-story-roster')return {stories:[{storyId,title:'프롤로그'}]};
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
       return {stories:[{storyId,title:'프롤로그'}],characters:[character],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+     }
+     if(url.pathname==='/api/background-layers'){
+      expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
+      return {storyId,maps:[mapRow]};
      }
      if(url.pathname==='/api/npc-workspace'){
       expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
@@ -144,6 +150,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   portraitPick.selectedIndex=1;portraitPick.dispatchEvent(new Event('change',{bubbles:true}));
   expect(emotion().querySelector('img').getAttribute('src').includes(portraitSha),'Portrait selection did not show its pinned image');
 
+  find('배치 맵 목록 열기',inspector).click();
+  await wait(()=>inspector.textContent.includes('마당 상세 배치'));
+  const mapSelect=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
+  mapSelect.selectedIndex=1;mapSelect.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(document.querySelector('[data-map-placement]')?.dataset.mapPlacement===mapRow.bundleId,'No separate map frame');
+  expect(document.querySelector('[data-map-from]')?.dataset.mapFrom===sub1,'No scene-to-map arrow');
   expect(!find('저장').disabled,'Broken reference blocks save');
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
@@ -153,6 +165,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');
   expect(binding.lines.map(l=>l.lineId).join(',')==='line-1,line-2,line-3'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');
   expect(document.querySelectorAll('[data-dialogue-group-id]').length===1,'Dialogue group missing after save readback');
+  const mapBinding=sent.content.mapBindings[0];
+  expect(mapBinding.stateId===sub1&&mapBinding.bundleId===mapRow.bundleId&&mapBinding.placementRevision===3&&mapBinding.sourceSha256===mapRow.sourceSha256,'The exact placement pin was not saved');
+  expect(document.querySelector('[data-map-placement]'),'Map frame missing on reload');
   const actorBinding=sent.content.actorBindings[0];
   expect(actorBinding.speaker==='명선'&&actorBinding.characterId===charId&&actorBinding.portraits[0].sha256===portraitSha&&actorBinding.portraits[0].emotion==='차분함','Actor and emotion portrait pins were not saved');
   const savedMain=sent.content.mainStates.find(s=>s.id===first);

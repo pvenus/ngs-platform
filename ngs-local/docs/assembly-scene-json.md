@@ -2,7 +2,7 @@
 
 | 카테고리 이름 | root 폴더 | 세부 구조 |
 | --- | --- | --- |
-| 조립 플레이 | `assemblies/` | `<조립 ID>/metadata.json`, `<조립 ID>/data/<revision>/{scene-states.json,references.json,dialogue-bindings.json,actor-bindings.json}` |
+| 조립 플레이 | `assemblies/` | `<조립 ID>/metadata.json`, `<조립 ID>/data/<revision>/{scene-states.json,references.json,dialogue-bindings.json,actor-bindings.json,map-bindings.json}` |
 
 새 저장 요청은 `initialMainStateId`, `mainStates`, `mainTransitions`를 사용한다.
 각 메인 상태는 `id`, `title`, `x`, `y`, `entryStateId`, `exitStateId`, `subStates`, `subTransitions`를 갖는다.
@@ -30,3 +30,11 @@ Markdown 대사는 해당 게시본 안의 줄 순서(`line-N`), 구조형 원�
 화자별 액터는 연결된 스토리의 캐릭터 문서로만 매핑한다. `actor-bindings.json`은 `actorBindings` 배열에
 `speaker`, `characterId`, `portraits`를 저장한다. 감정별 `portraits`에는 감정명, 캐릭터 문서의 참조 NPC ID,
 선택한 이미지 위치 식별자, 원본 SHA-256이 들어간다. 외부 이미지 URL이나 MD 원문을 복제하지 않는다. Unity 재생은 이 단계에서 변경하지 않는다.
+
+## 스토리 배경 → 상세 레이어 배치 → 맵 프레임
+
+`map-bindings.json`의 각 항목은 상태 ID, 스토리에 연결된 원본 배경 ID, 상세 레이어 번들 ID,
+배치 리비전·정식 요청 ID 및 배치가 가리키는 원본 SHA-256을 저장한다. 상태마다 맵 배치 하나를 지정한다.
+선택 목록에는 스토리의 배경 참조에서 정확한 원본 핀으로 이어지고, 실제로 저장·검증된 상세 배치만 나온다.
+씬 캔버스에서는 동일한 배치 버전을 맵 프레임 카드 하나로 표시하고 해당 상태에서 연결선을 그린다.
+기존에 쓰인 범용 맵 참조는 보존하며, 새 배치를 자동으로 선택하거나 원본 배경·배치 파일을 수정하지 않는다.

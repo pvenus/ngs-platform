@@ -1,7 +1,7 @@
 import {splitBackgroundPlacementMetadata} from './background-placement-metadata.mjs';
 import {readMapPresentation} from './map-start-read.mjs';
 import {backgroundPlacementRenderPlan,validBackgroundPlacementHead,validBackgroundPlacementTexture,isBackgroundPlacementProp,backgroundPropMaxWidth,backgroundPropMaxHeight,backgroundPlacementPngLimit,backgroundPropTexturePngLimit} from './background-layer-placement-contract.mjs';
-import {backgroundPublishedSplitSpec,groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin} from './background-layer-request-contract.mjs';
+import {backgroundPublishedSplitSpec,groundPropPublishedSpec,hasOrderedLayerMembers,splitSpec,visionGroup,sharedFarGroup,sharedFarLayers,freshFinalLayers,fixedLayerRoles,validLayerPin,ownLayerPin} from './background-layer-request-contract.mjs';
 import {validBackgroundLayerComparison} from './background-layer-comparison-contract.mjs';
 import {hashReplicaBytes, readReplicaObject, replicaUnavailable} from './workspace-read-storage.mjs';
 const base='background-layers',catalogPath=base+'/meta/content.json';
@@ -10,7 +10,7 @@ const setId=v=>typeof v==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(v
 const key=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,35}$/u.test(v);
 const projectId='binari';
 const invalid=(code,status)=>Object.assign(Error(code),{status});
-const paths=new Set(['projectId','assetSha256','placementBundleId']);
+const paths=new Set(['projectId','assetSha256','placementBundleId','mapStoryId']);
 const roles=new Set(['original','far','middle','near','occluder']);
 
 const validFarSource=s=>s.depthGroup!==sharedFarGroup?!Object.hasOwn(s,'farSourceAsset'):
@@ -74,8 +74,9 @@ function validSet(s) {
    (i===0?a.id==='original'&&a.role==='original':a.id===s.layers[i-1].id&&a.role===s.layers[i-1].role));
 }
 export async function backgroundLayerWorkspaceRead({query,openProject,authorize,capabilities=()=>({})}){
- const fields=[...query.keys()],asset=query.get('assetSha256'),placementBundle=query.get('placementBundleId');
+ const fields=[...query.keys()],asset=query.get('assetSha256'),placementBundle=query.get('placementBundleId'),mapStoryId=query.get('mapStoryId');
  if(new Set(fields).size!==fields.length||fields.some(x=>!paths.has(x))||query.get('projectId')!==projectId||
+  mapStoryId!==null&&(!/^request\.official\.[a-f0-9]{64}$/u.test(mapStoryId)||asset!==null||placementBundle!==null)||
   asset!==null&&!digest(asset)||placementBundle!==null&&(!setId(placementBundle)||asset!==null))throw invalid('BACKGROUND_LAYER_QUERY_INVALID',400);
  await authorize(projectId);
  const p=await openProject(projectId);
@@ -132,6 +133,36 @@ export async function backgroundLayerWorkspaceRead({query,openProject,authorize,
       h.getUint32(16)!==row.width||h.getUint32(20)!==row.height)throw replicaUnavailable();
   }
   return {mime:'image/png',bytes};
+ }
+ if(mapStoryId!==null){
+  const story=await readReplicaObject(p,'stories/'+mapStoryId+'/overview/metadata.json',64*1024);
+  if(!story||story.storyId!==mapStoryId||story.design)throw invalid('STORY_NOT_FOUND',404);
+  const allowed=new Set((Array.isArray(story.backgroundReferences)?story.backgroundReferences:[]).filter(setId));
+  const byId=new Map(sets.map(s=>[s.id,s]));
+  function root(set){
+   const seen=new Set();
+   while(set?.reference){
+    if(seen.has(set.id))return null;
+    seen.add(set.id);
+    const source=byId.get(set.reference.bundleId),pin=ownLayerPin(source);
+    if(!pin||pin.officialRequestId!==set.reference.officialRequestId||pin.sha256!==set.reference.sha256)return null;
+    set=source;
+   }
+   return set&&!set.depthGroup&&allowed.has(set.id)?set:null;
+  }
+  const candidates=sets.filter(s=>s.depthGroup==='detail-prop-sheet').flatMap(set=>{
+   const parent=root(set);return parent?[{set,parent}]:[];
+  });
+  const maps=[];
+  for(let i=0;i<candidates.length;i+=8)await Promise.all(candidates.slice(i,i+8).map(async ({set,parent})=>{
+   let placement;
+   try{placement=await readReplicaObject(p,base+'/'+set.id+'/placement.json',64*1024);}
+   catch(error){if([404,413,503].includes(error?.status)||error?.code==='ENOENT')return;throw error;}
+   if(!placement||!validBackgroundPlacementHead(placement,set)||placement.source.sha256!==catalog.entries[set.id].sha256||!backgroundPlacementRenderPlan(set,placement))return;
+   maps.push({backgroundId:parent.id,backgroundTitle:parent.title,bundleId:set.id,title:set.title,sourceSha256:placement.source.sha256,
+    placementRevision:placement.revision,placementOfficialRequestId:placement.officialRequestId});
+  }));
+  return {json:{storyId:mapStoryId,maps:maps.sort((a,b)=>a.backgroundTitle.localeCompare(b.backgroundTitle,'ko')||a.title.localeCompare(b.title,'ko')||a.bundleId.localeCompare(b.bundleId))}};
  }
  if(placementBundle!==null){
   const set=sets.find(s=>s.id===placementBundle);

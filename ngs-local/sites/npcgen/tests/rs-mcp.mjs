@@ -753,7 +753,7 @@ test('relay forwards a typed scene graph and rejects a dangling internal arrow',
  const row={...makeQueue(),requestType:'file.update',payload:{schemaVersion:'ngs.file-update.v1',projectId:'binari',
   target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},
   expected:{revision:0,officialRequestId:null},
-  content:{title:'씬 조립',initialMainStateId:id,mainStates:[{id,title:'시작',x:20,y:20,entryStateId:null,exitStateId:null,subStates:[],subTransitions:[]}],mainTransitions:[],storyId:'request.official.'+'a'.repeat(64),dialogueBindings:[],actorBindings:[],
+  content:{title:'씬 조립',initialMainStateId:id,mainStates:[{id,title:'시작',x:20,y:20,entryStateId:null,exitStateId:null,subStates:[],subTransitions:[]}],mainTransitions:[],storyId:'request.official.'+'a'.repeat(64),dialogueBindings:[],actorBindings:[],mapBindings:[],
    references:[{stateId:id,kind:'warp',id:'missing.portal'}]}}};
  const bad=structuredClone(row);bad.queueId=bad.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac22';
  bad.payload.content.mainTransitions=[{from:id,to:'absent'}];

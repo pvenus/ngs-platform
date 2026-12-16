@@ -54,3 +54,8 @@
 .scene-actor-portraits { margin-bottom:0; background:#202939; }
 .scene-emotion-portrait-frame { display:grid; gap:.3rem; background:#354059; }
 .scene-emotion-portrait-frame img { width:80px; height:86px; object-fit:contain; }
+.scene-map-area { position:absolute;top:36px;width:300px;padding:.8rem;box-sizing:border-box;border:1px solid #569b99;border-radius:.7rem;background:#1a353b; }
+.scene-map-area h3 { margin:0 0 .65rem; }
+.scene-map-placement { padding:.55rem;margin:.4rem 0 .6rem;border:1px solid #548d8c;border-radius:.45rem;background:#21474c;overflow-wrap:anywhere; }
+.scene-map-placement > strong { display:block;position:relative;z-index:2; }
+.scene-editor-arrows>.scene-map-edge { stroke:#79e2d6; stroke-dasharray:5 4; }
