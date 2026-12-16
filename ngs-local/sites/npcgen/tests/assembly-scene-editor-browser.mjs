@@ -25,6 +25,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
  const propDocumentId='request.official.'+'6'.repeat(64);
+ const directionA='request.official.'+'5'.repeat(64),directionB='request.official.'+'4'.repeat(64);
+ const directionSha='c'.repeat(64);
+ const audioPin='request.official.'+'3'.repeat(64);
  const character={storyId:charId,title:'명선 캐릭터',imageNpcIds:[npcId]};
  const mapRow={backgroundId:'background.layers.'+'2'.repeat(64),bundleId:'background.layers.'+'1'.repeat(64),
     backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
@@ -66,6 +69,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
      if(url.pathname==='/api/story-workspace'){
       const view=url.searchParams.get('view');
       if(view==='scene-story-roster')return {stories:[{storyId,title:'프롤로그'}]};
+      if(view==='directions'){
+       expect(url.searchParams.get('item')===storyId,'Cinematic directions escaped the story scope');
+       return {directions:[{storyOwnerId:storyId,officialRequestId:directionA,title:'첫 컷',sha256:directionSha},
+         {storyOwnerId:storyId,officialRequestId:directionB,title:'두 번째 컷',sha256:directionSha},
+         {storyOwnerId:oid,officialRequestId:oid,title:'다른 스토리 컷',sha256:directionSha}]};
+      }
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
       return {stories:[{storyId,title:'프롤로그'}],characters:[character],propDocuments:[{storyId:propDocumentId,title:'온이 태항아리'}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
      }
@@ -86,6 +95,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        {referenceType:'pixel',direction:'center',label:'픽셀 변환',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait%2Fidle%2Fpixel&sha256='+portraitSha}]};
      }
      if(url.pathname==='/api/prop-workspace')return {props:[]};
+     if(url.pathname==='/api/audio-workspace'){
+      const kind=url.searchParams.get('kind');
+      return {results:[{id:audioPin,title:kind?'울음':'자장가',durationSeconds:8,sha256:directionSha,
+       url:'/api/audio-workspace?'+new URLSearchParams(kind?{projectId:'binari',kind,id:audioPin,sha256:directionSha}:{projectId:'binari',id:audioPin,sha256:directionSha})}]};
+     }
      if(url.searchParams.has('item')){expect(url.searchParams.get('item')===id,'Wrong published ID');return {assembly:stored};}
      return {assemblies:stored?[{id,title:stored.content.title}]:[]};
     },
@@ -347,12 +361,36 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   condition.value='enter';condition.dispatchEvent(new Event('change',{bubbles:true}));
   const nextState=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='다음 상태').querySelector('select');
   nextState.value=sub2;nextState.dispatchEvent(new Event('change',{bubbles:true}));find('이벤트 전이 연결',inspector).click();
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  find('시네마틱 묶음 추가',inspector).click();
+  const cine=document.querySelector('dialog[open]');
+  const editField=name=>[...cine.querySelectorAll('label')].find(l=>l.firstChild.textContent===name)?.querySelector('input,select,textarea');
+  await wait(()=>editField('두 번째 컷')&&editField('BGM').options.length===2);
+  expect(!editField('다른 스토리 컷'),'Foreign direction became selectable');
+  editField('두 번째 컷').click();editField('첫 컷').click();find('선택한 연출 컷 추가',cine).click();
+  find('자막 추가',cine).click();
+  const text=editField('자막 1');text.value='온이가 태어나던 그날';text.dispatchEvent(new Event('input',{bubbles:true}));
+  const time=editField('종료 페이드아웃 (초)');time.value='0.8';time.dispatchEvent(new Event('input',{bubbles:true}));
+  const audio=editField('BGM');audio.selectedIndex=1;audio.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(!find('시네마틱 묶음 적용',cine).disabled,'Valid cinematic with subtitles and BGM was rejected');
+  find('미리보기',cine).click();
+  const cinemaPreview=document.querySelector('dialog[aria-label^="시네마틱 미리보기"][open]');
+  find('재생',cinemaPreview).click();
+  await wait(()=>cinemaPreview.querySelectorAll('.scene-cinematic-preview img').length===2);
+  expect([...cinemaPreview.querySelectorAll('.scene-cinematic-preview img')].every(img=>new URL(img.src).searchParams.get('sourceSha256')===directionSha),'Preview did not load exact direction pins');
+  find('닫기',cinemaPreview).click(); await wait(()=>!cinemaPreview.open);
+  find('시네마틱 묶음 적용',cine).click();await wait(()=>!document.querySelector('dialog[open]'));
+  expect(document.querySelector('[data-cinematic-group="'+sub2+'"]')&&document.querySelector('[data-cinematic-from="'+sub2+'"]'),'State cinematic frame and arrow not rendered');
   expect(!find('저장').disabled,'Broken reference blocks save');
   phase='save';
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
+  const savedCinematic=sent.content.cinematicBindings[0];
+  expect(savedCinematic.stateId===sub2&&savedCinematic.fadeOutMs===800&&savedCinematic.bgm.id===audioPin&&
+   savedCinematic.cuts.map(c=>c.directionId).join()===directionB+','+directionA&&
+   savedCinematic.subtitles[0].text==='온이가 태어나던 그날','Cinematic selection order, group fade, audio or timed subtitle failed to round-trip');
   const objects=sent.content.mapObjects;
   const endWarp=objects.stateWarps[0];
   expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
@@ -405,7 +443,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  </script>`;
  const server=createServer((req,res)=>{
   if(req.url==='/')return res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(html);
-  const pathname=new URL(req.url,'http://127.0.0.1').pathname;
+  const dest=new URL(req.url,'http://127.0.0.1'),pathname=dest.pathname;
+  if(pathname==='/api/story-workspace'&&dest.searchParams.get('view')==='directions'&&dest.searchParams.get('sourceSha256')==='c'.repeat(64))
+   return res.writeHead(200,{'content-type':'image/png'}).end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64'));
   if(!/^\/[a-z0-9.-]+\.(?:m?js|css)$/u.test(pathname))return res.writeHead(404).end();
   res.setHeader('content-type',pathname.endsWith('.css')?'text/css':'text/javascript');
   const stream=createReadStream(new URL('../build'+pathname,import.meta.url));stream.on('error',()=>res.end(''));stream.pipe(res);

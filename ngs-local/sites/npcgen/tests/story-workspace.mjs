@@ -129,6 +129,10 @@ test('generation provenance does not gate delivery of an independently saved dir
    readBytes:async path=>!path.startsWith(root+'/')?null:path.endsWith('metadata.json')?Buffer.from(JSON.stringify(result)):image})});
  assert.deepEqual((await get({})).json,{directions:[result]});
  assert.deepEqual((await get({direction:requestId})).bytes,image);
+ assert.deepEqual((await get({item:id,direction:requestId,sourceSha256:result.sha256})).bytes,image);
+ await assert.rejects(get({item:id,direction:requestId,sourceSha256:'0'.repeat(64)}),{status:409});
+ await assert.rejects(get({item:oid,direction:requestId,sourceSha256:result.sha256}),{status:404});
+ await assert.rejects(get({direction:requestId,sourceSha256:result.sha256}),{status:400});
  assert.deepEqual((await get({item:requestId})).json,{directions:[]});
  await assert.rejects(get({direction:'../secrets'}),{status:400});
  await assert.rejects(get({direction:requestId},false),{status:403});

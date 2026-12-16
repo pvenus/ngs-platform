@@ -33,13 +33,14 @@ function readScriptMarkdown(source,metadata){
 const error=(message,status)=>Object.assign(Error(message),{status});
 export async function storyWorkspaceRead({query,openProject,authorize}){
  const projectId=query.get('projectId'),item=query.get('item'),view=query.get('view'),keys=[...query.keys()];
- const isDirection=view==='directions',direction=query.get('direction');
+ const isDirection=view==='directions',direction=query.get('direction'),sourceSha256=query.get('sourceSha256');
  const isSceneStoryRoster=view==='scene-story-roster',isSceneDialogueSources=view==='scene-dialogue-sources';
  const isCharacter=view==='characters',isProp=view===propDocumentView,root=isProp?propDocumentRoot:isCharacter?'cinematics/character-designs':storyRoot;
- if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view',...(isDirection?['direction']:[])].includes(k))||
+ if(projectId!=='binari'||keys.length!==new Set(keys).size||keys.some(k=>!['projectId','item','view',...(isDirection?['direction','sourceSha256']:[])].includes(k))||
    view!==null&&!isCharacter&&!isDirection&&!isProp&&!isSceneStoryRoster&&!isSceneDialogueSources||item!==null&&!actorOfficialId(item)||
    isSceneStoryRoster&&item!==null||isSceneDialogueSources&&item===null||
-   isDirection&&direction!==null&&!actorOfficialId(direction))throw error('STORY_QUERY_INVALID',400);
+   isDirection&&direction!==null&&!actorOfficialId(direction)||
+   sourceSha256!==null&&(!item||!direction||!(/^[a-f0-9]{64}$/u.test(sourceSha256))))throw error('STORY_QUERY_INVALID',400);
  if(await authorize(projectId,'cinematics')===false)throw error('PROJECT_OR_RESOURCE_DENIED',403);
  const project=await openProject(projectId);
  if(!project)throw replicaUnavailable();
@@ -158,6 +159,7 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   }
   if(direction!==null){
    const selected=records.get(direction);if(!selected)throw error('STORY_NOT_FOUND',404);
+   if(sourceSha256!==null&&sourceSha256!==selected.shape.sha256)throw error('STORY_DIRECTION_CHANGED',409);
    const bytes=await project.readBytes(selected.folder+'/'+direction+'/source.png',selected.shape.bytes);
    if(!bytes||bytes.length!==selected.shape.bytes||await hashReplicaBytes(bytes)!==selected.shape.sha256)throw replicaUnavailable();
    return {bytes,mime:'image/png'};

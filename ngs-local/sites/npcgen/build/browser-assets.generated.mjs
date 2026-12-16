@@ -381,6 +381,16 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/scene-cinematic-editor.mjs",
+  "scene-cinematic-editor.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
+  "/scene-cinematic-preview.mjs",
+  "scene-cinematic-preview.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/scene-dialogue-lines.mjs",
   "scene-dialogue-lines.mjs",
   "text/javascript; charset=utf-8"

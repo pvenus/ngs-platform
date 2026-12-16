@@ -112,3 +112,16 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-map-event-pin[data-event-kind="state-warp"] { background:#6de0cf; color:#112d2c; }
 
 .scene-editor-arrows>.scene-end-prop-edge { stroke:#e5acf9; stroke-width:2.5; stroke-dasharray:7 3; }
+
+.scene-editor-arrows>.scene-cinematic-edge { stroke:#eddb8f; stroke-width:2; stroke-dasharray:5 3; }
+.scene-cinematic-dialog { max-width:min(1080px,calc(100vw - 40px)); }
+.scene-cinematic-fields { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:end; }
+.scene-cinematic-fields .scene-editor-field { flex:1 1 185px; }
+.scene-cinematic-choice-list { max-height:13rem; overflow:auto; border:1px solid currentColor; border-radius:6px; padding:8px; }
+.scene-cinematic-choice-list .scene-editor-field { display:flex; align-items:center; gap:8px; }
+.scene-cinematic-choice-list input { order:-1; }
+.scene-cinematic-cut { margin-block:8px; padding:8px; border:1px solid var(--line,#999); border-radius:8px; }
+.scene-cinematic-cut textarea { width:100%; resize:vertical; }
+
+.scene-cinematic-frame { position:absolute; width:400px; box-sizing:border-box; padding:.8rem; background:#342d1c; border:1px solid #b39d5c; border-radius:.7rem; }
+.scene-cinematic-frame h3 { margin:0 0 .55rem; }

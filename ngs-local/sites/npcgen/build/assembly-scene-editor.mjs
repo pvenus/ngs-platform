@@ -7,6 +7,7 @@ import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequ
 import {browserRequestId} from './browser-request-id.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
+import {openSceneCinematicEditor} from './scene-cinematic-editor.mjs';
 
 export function edgePath(from,to){
  // Arrow ends meet the boundary of each card, including backward and vertical links.
@@ -33,9 +34,9 @@ export function reciprocalMapRoutes(portals,references,maps){
  return [...directed.values()].filter(p=>p.from<p.to&&directed.has(JSON.stringify([p.to,p.from])))
   .map(p=>({from:p.from,to:p.to,forward:p.id,returnPortal:directed.get(JSON.stringify([p.to,p.from])).id}));
 }
-const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},storyId:null});
+const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},storyId=null}){
+export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],storyId=null}){
  const byId=new Map(states.map(s=>[s.id,s]));
  const mainStates=states.filter(s=>!s.parentId).map(main=>({
   ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
@@ -43,7 +44,7 @@ export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,
   subTransitions:transitions.filter(e=>byId.get(e.from)?.parentId===main.id),
  }));
  return {title,initialMainStateId:initialStateId,mainStates,
-   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(storyId?{storyId}:{})};
+   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(storyId?{storyId}:{})};
 }
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
 export async function mountAssemblySceneEditor({items,detail,tools,request,projectId,item,navigate,signal,submit}){
@@ -114,6 +115,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   record=row;retainPositions();graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();
   title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;
   graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);
+  graph.cinematicBindings=structuredClone(row?.content.cinematicBindings??[]);
   graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);graph.mapArrivals=structuredClone(row?.content.mapArrivals??[]);graph.mapWarps=structuredClone(row?.content.mapWarps??null);graph.mapObjects=structuredClone(row?.content.mapObjects??{props:[],zones:[],events:[]});
   dialogueSourceSelection.clear();paint();if(graph.storyId)void readDialogue();if(graph.storyId&&(graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length))void readPlacements();
  }
@@ -172,16 +174,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   storySelect.replaceChildren(...choice.children);
   storySelect.value=graph.storyId??'';
   if(graph.storyId)storySelect.querySelector('option[value=""]').disabled=true;
-  const locked=Boolean(record?.content.storyId&&(graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length));
+  const locked=Boolean(record?.content.storyId&&(graph.cinematicBindings.length||graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length));
   storySelect.disabled=!writable()||storyCatalogState!=='ready'||!visible.length||locked;
   retryStories.hidden=storyCatalogState!=='error';
-  storyHelp.textContent=locked?'대사·액터·맵 연결을 해제하면 스토리를 변경할 수 있어요.':
+  storyHelp.textContent=locked?'대사·액터·맵·시네마틱 연결을 해제하면 스토리를 변경할 수 있어요.':
    storyCatalogState==='error'?'스토리 목록을 불러오지 못했어요.':
    !graph.storyId?'스토리 연결이 씬 생성·저장의 첫 단계예요.':'이 스토리에 게시된 대사만 선택할 수 있어요.';
  }
  storySelect.addEventListener('change',()=>{
   const id=storySelect.value;
-  if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&(graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length)))return;
+  if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&(graph.cinematicBindings.length||graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length)))return;
   graph.storyId=id;dialogueDocs=[];storyCharacters=[];placementCatalog=[];placementStoryScope=null;placementState="idle";dialogueSourceSelection.clear();setDirty();void readDialogue();
  },{signal});
  async function readDialogue(){
@@ -570,7 +572,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    let h=Math.max(440,...mainStates.map(s=>s.y+bounds(s).height+30));
    const dock=w+44,sceneBottom=h,rows=new Map();
    for(const {key,kind,frame} of resourceFrames){
-    const defaultY=kind==='background'?36:kind==='actor'||kind==='prop'?sceneBottom+24:Math.max(260,rows.get('background')??36);
+    const defaultY=kind==='background'?36:kind==='actor'||kind==='prop'?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
     const y=rows.get(kind)??defaultY;
     const pos=positions.get(key)??{x:kind==='actor'?24:kind==='prop'?350:dock,y};
     rows.set(kind,y+frame.offsetHeight+24);
@@ -798,6 +800,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(from&&to)frame.append(el('p',from.title+' → '+to.title+' · '+triggerLabels[e.when],'meta'));
    }
   }
+  if(graph.cinematicBindings.length){
+   const frame=el('section',undefined,'scene-cinematic-frame');
+   frameHeader(frame,'cinematic-groups','cinematic','시네마틱 묶음');
+   for(const group of graph.cinematicBindings){
+    const state=byId.get(group.stateId);if(!state)continue;
+    const cue=button(state.title+' · '+group.cuts.length+'컷',()=>editCinematic(state));
+    cue.dataset.cinematicGroup=state.id;frame.append(cue);
+    resourceEdge('scene-cinematic-edge',{'data-cinematic-from':state.id,'aria-label':state.title+' → 시네마틱 묶음'}, {binding:group,target:cue});
+   }
+  }
   const actorHeaders=new Map(),actorElements=el('div');
   if(graph.dialogueBindings.length||graph.actorBindings.length)renderActorFrames(actorElements);
   let dialogueArea=null;
@@ -992,7 +1004,26 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const del=button('참조 해제',()=>{graph.references=graph.references.filter(q=>q!==r);setDirty();paint();});del.disabled=!allowed();
    row.append(del);inspector.append(row);
   }
-  drawStaging(s);drawDialogueControls(s);drawMapControls(s);drawArrivalControls(s);drawObjectEventControls(s);
+  drawStaging(s);drawCinematicControls(s);drawDialogueControls(s);drawMapControls(s);drawArrivalControls(s);drawObjectEventControls(s);
+ }
+ function editCinematic(s){
+  if(!graph.storyId)return;
+  const scope=graph,prior=scope.cinematicBindings.find(g=>g.stateId===s.id);
+  openSceneCinematicEditor({host:shell,storyId:scope.storyId,projectId,state:s,prior,request,signal,
+    editable:()=>graph===scope&&allowed()&&Boolean(prior||scope.cinematicBindings.length<32),
+    onApply:group=>{
+      if(graph!==scope||!allowed())return;
+      scope.cinematicBindings=scope.cinematicBindings.filter(g=>g.stateId!==s.id);
+      if(group)scope.cinematicBindings.push(group);setDirty();paint();
+    }});
+ }
+ function drawCinematicControls(s){
+  const group=graph.cinematicBindings.find(g=>g.stateId===s.id);
+  inspector.append(el('h4','시네마틱'));
+  const edit=button(group?'시네마틱 묶음 편집':'시네마틱 묶음 추가',()=>editCinematic(s));
+  edit.disabled=!graph.storyId||!group&&(!allowed()||graph.cinematicBindings.length>=32);
+  inspector.append(edit);
+  if(group)inspector.append(el('p',group.cuts.length+'컷 · 자막 '+group.subtitles.length+'개 · 씬 진입 시 재생','meta'));
  }
  const cueTypes=[['fadeOut','페이드 아웃'],['align','씬 이동 워프 실행'],['fadeIn','페이드 인'],['walk','자동 걷기'],['dialogue','연결된 대사 재생']];
  function drawStaging(s){
