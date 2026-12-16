@@ -92,3 +92,12 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-map-warp-card { display:grid; gap:.3rem; margin:.42rem 0; padding:.4rem; border:1px solid #74b084; border-radius:.4rem; background:#233e32; }
 .scene-map-warp-card button { text-align:left; }
 .scene-editor-arrows>.scene-map-arrival-edge { stroke:#ffd685; stroke-dasharray:3 3; }
+
+.scene-map-event-overview { max-width:700px; }
+.scene-map-event-list { display:grid; gap:.35rem; padding-left:1.8rem; }
+.scene-map-event-row>strong { margin-right:.55rem; }
+.scene-map-event-row>button { margin-left:.55rem; }
+.scene-map-event-pin { position:absolute; transform:translate(-50%,-50%); z-index:101; border:1px solid #111b26; border-radius:50%; width:1.35rem; height:1.35rem; display:grid; place-items:center; font-size:.76rem; font-weight:800; background:#9de869; color:#17221c; }
+.scene-map-event-pin[data-event-kind="start"] { background:#8cccfb; }
+.scene-map-event-pin[data-event-kind="travel"] { background:#ffd685; }
+.scene-map-event-pin[data-event-kind="arrival"] { background:#c5f0d4; }

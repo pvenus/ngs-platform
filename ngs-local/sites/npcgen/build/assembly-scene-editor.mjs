@@ -276,7 +276,47 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   });create.disabled=!allowed()||maps.size<2||!maps.has(origin)||(graph.mapWarps?.length??0)>=96;
   chooser.append(field('기존 워프',existing),create);
   heading.append(el('h2',label+' · 맵 상세'),button('닫기',()=>dialog.close()));
-  dialog.append(heading,el('p','배경 이미지에 출발점과 도착점을 찍어요. 이 연결은 씬 상태를 바꾸지 않아요.','meta'),chooser,body);
+  const overview=el('section',undefined,'scene-map-event-overview');
+  overview.append(el('h3','이 맵의 이동 위치'));
+  const stage=el('div',undefined,'scene-arrival-stage'),host=el('div',undefined,'scene-map-preview');
+  const list=el('ol',undefined,'scene-map-event-list');
+  const selectedArtwork=maps.get(origin);
+  host.append(el('span',selectedArtwork?'배경 이미지 불러오는 중…':'배경 프레임 확인 필요','meta'));
+  stage.append(host);
+  if(selectedArtwork)drawMapPreview(selectedArtwork,host);
+  let n=0;
+  const addPoint=({point,title,kind,radius,info,onEdit})=>{
+   if(!point)return;
+   const order=String(++n);
+   if(radius){
+    const range=el('span',undefined,'map-portal-range scene-event-area');range.setAttribute('aria-hidden','true');
+    Object.assign(range.style,{left:point.x/10+'%',top:point.y/10+'%',width:radius*200/2560+'%'});
+    stage.append(range);
+   }
+   const marker=el('span',order,'scene-map-event-pin');
+   marker.dataset.eventKind=kind;marker.setAttribute('title',title);
+   Object.assign(marker.style,{left:point.x/10+'%',top:point.y/10+'%'});
+   stage.append(marker);
+   const row=el('li',undefined,'scene-map-event-row');row.dataset.eventKind=kind;
+   row.append(el('strong',title),el('span',point.x+', '+point.y+(info?' · '+info:''),'meta'));
+   if(onEdit){const edit=button('편집',onEdit);row.append(edit);}
+   list.append(row);
+  };
+  const arrowFor=key=>arrivalDirections.find(([dir])=>dir===key)?.[1]??'';
+  for(const arrival of graph.mapArrivals.filter(p=>p.backgroundId===origin)){
+   const state=graph.states.find(s=>s.id===arrival.stateId);
+   addPoint({point:arrival,title:arrivalNames[arrival.kind]+(state?' · '+state.title:''),kind:arrival.kind,info:arrowFor(arrival.facing),
+    onEdit:state?()=>{dialog.close();editMapArrival(state,arrival.kind);}:null});
+  }
+  for(const route of related()){
+   const from=maps.get(route.from)?.backgroundTitle??'출발 배경',to=maps.get(route.to)?.backgroundTitle??'도착 배경';
+   if(route.from===origin)addPoint({point:route.point,title:'포털 출발 · → '+to,kind:'departure',radius:route.range,info:'진입 반경 '+route.range+' px',
+    onEdit:()=>{existing.value=route.id;drawLink(route);chooser.scrollIntoView({block:'nearest'});}});
+   if(route.to===origin)addPoint({point:route.arrival,title:'포털 도착 · ← '+from,kind:'arrival',info:arrowFor(route.facing),
+    onEdit:()=>{existing.value=route.id;drawLink(route);chooser.scrollIntoView({block:'nearest'});}});
+  }
+  if(n)overview.append(stage,list);else overview.append(el('p','이 맵에 지정된 시작점이나 워프 위치가 없어요.','meta'));
+  dialog.append(heading,overview,el('h3','일반 이동 워프'),el('p','배경 이미지에 출발점과 도착점을 찍어요. 이 연결은 씬 상태를 바꾸지 않아요.','meta'),chooser,body);
   dialog.addEventListener('close',()=>{life.abort();dialog.remove();},{once:true});
   signal.addEventListener('abort',()=>{life.abort();dialog.remove();},{once:true,signal:life.signal});
   shell.append(dialog);dialog.showModal();drawLink(selected);
@@ -551,7 +591,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(seen.has(key))continue;seen.add(key);
    const source=el('section',undefined,'scene-map-warp-card');source.dataset.mapTravelCard=route.forward;
    const caption=route.returnPortal?'양방향 이동 포털':'단방향 이동 워프';
-   source.append(button(caption+' 편집',()=>openMapPlacement({backgroundId:route.from},home.getAttribute('aria-label'),route.forward)));
+   const open=button(caption+' 편집',()=>openMapPlacement({backgroundId:route.from},home.getAttribute('aria-label'),route.forward));
+   open.disabled=placementState!=='ready';source.append(open);
    home.append(source);
    const path=doc.createElementNS(ns,'path');path.classList.add('scene-map-travel-edge');
    path.setAttribute('data-map-travel-from',route.from);path.setAttribute('data-map-travel-to',route.to);

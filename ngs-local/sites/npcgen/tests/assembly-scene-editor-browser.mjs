@@ -313,6 +313,15 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(savedMain.subTransitions.some(e=>e.from===sub1&&e.to===sub2),'Substate transition not saved');
   expect(savedMain.subStates.some(s=>s.id===sub2&&!Object.hasOwn(s,'parentId')),'Substate parent not saved');
   expect(new URL(location.href).searchParams.get('item')===id,'Missing backend ID after save');
+  await wait(()=>document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] button.scene-map-preview:not(:disabled)'));
+  document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview').click();
+  const mapDetail=document.querySelector('dialog[open]');
+  const kinds=[...mapDetail.querySelectorAll('.scene-map-event-pin')].map(p=>p.dataset.eventKind).sort();
+  expect(kinds.join(',')==='arrival,departure,start,travel','Map overview must mark start, scene arrival and both normal portal endpoints');
+  expect(!!mapDetail.querySelector('.scene-event-area'),'The ordinary portal trigger region must be drawn on the map');
+  find('편집',mapDetail.querySelector('.scene-map-event-row[data-event-kind="travel"]')).click();
+  expect(document.querySelector('dialog[aria-label="연출 이동 도착 위치"][open]'),'Scene warp row must open its existing edit dialog');
+
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;
