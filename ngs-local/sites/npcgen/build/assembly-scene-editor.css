@@ -1,20 +1,28 @@
 .scene-editor { color:#e6e9f0; }
 .scene-editor .flow-toolbar { display:flex; flex-wrap:wrap; gap:.55rem; align-items:center; }
 .scene-editor input,.scene-editor select { color:inherit; background:#192333; border:1px solid #44536b; padding:.5rem; border-radius:.35rem; }
-.scene-editor-layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(215px,26%,335px); gap:.7rem; }
-.scene-editor-canvas { min-height:520px; height:65vh; overflow:auto; border:1px solid #384860; border-radius:.65rem; background-color:#141d2b; background-image:radial-gradient(#40516a 1px,transparent 1px); background-size:20px 20px; }
-.scene-editor-world { position:relative; }
-.scene-editor-arrows { position:absolute; inset:0; width:100%; height:100%; overflow:visible; color:#a0c8fb; pointer-events:none; }
+.scene-editor-layout { display:grid; grid-template-columns:minmax(0,min(var(--flow-overview-share,64%),calc(100% - 228px))) 8px minmax(220px,1fr); align-items:stretch; }
+.scene-editor-canvas { position:relative; min-height:520px; height:65vh; overflow:hidden; touch-action:none; border:1px solid #384860; border-radius:.65rem; background-color:#141d2b; background-image:radial-gradient(#40516a 1px,transparent 1px); background-size:16px 16px; }
+.scene-editor-world { position:absolute; top:0; left:0; transform-origin:top left; }
+.scene-editor-canvas.flow-drag,.scene-editor-canvas.flow-drag * { cursor:grabbing; user-select:none; }
+.scene-editor-hint { color:#a8bad1; font-size:.78rem; }
+.scene-editor-divider { position:relative; cursor:col-resize; touch-action:none; border-radius:4px; }
+.scene-editor-divider:after { content:""; position:absolute; left:3px; top:35%; width:2px; height:30%; border-radius:2px; background:#44536b; }
+.scene-editor-divider:focus-visible,.scene-editor-divider:hover { background:#24344d; }
+.scene-editor-main-frame { position:absolute; box-sizing:border-box; border:1px solid #506582; border-radius:.65rem; background:#1b283acc; }
+.scene-editor-arrows { z-index:1; position:absolute; inset:0; width:100%; height:100%; overflow:visible; color:#a0c8fb; pointer-events:none; }
 .scene-editor-arrows>path { stroke:currentColor; stroke-width:2.5; fill:none; }
-.scene-editor-card { position:absolute; width:176px; height:64px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:.15rem; text-align:left; overflow:hidden; background:#24344d; color:#edf3ff; border:1px solid #5f80a8; border-radius:.55rem; padding:.55rem .8rem; touch-action:none; cursor:grab; }
+.scene-editor-card { z-index:2; position:absolute; width:176px; height:64px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:.15rem; text-align:left; overflow:hidden; background:#24344d; color:#edf3ff; border:1px solid #5f80a8; border-radius:.55rem; padding:.55rem .8rem; touch-action:none; cursor:grab; }
+.scene-editor-main-card { left:0;top:0;background:#344463;border-color:#7289ac; }
+.scene-editor-sub-card { background:#24344d; }
 .scene-editor-card[aria-pressed="true"] { outline:2px solid #accef8; outline-offset:2px; }
 .scene-editor-card small { color:#acd6ff; }
 .scene-editor-empty { position:absolute; top:1.25rem; left:1.35rem; }
-.scene-editor-inspector { background:#182437; border:1px solid #394d69; border-radius:.6rem; padding:1rem; overflow-wrap:anywhere; }
+.scene-editor-inspector { min-width:0; background:#182437; border:1px solid #394d69; border-radius:.6rem; padding:1rem; overflow-wrap:anywhere; }
 .scene-editor-field { display:grid; gap:.28rem; margin:.6rem 0; }
 .scene-editor-row { display:flex; gap:.45rem; font-size:.85rem; justify-content:space-between; align-items:center; }
 .scene-editor-row button { flex:none; }
 .scene-editor-warning { color:#ffd593; }
 .scene-editor-roster { list-style:none; padding:0; }
 .scene-editor-roster a { display:block; padding:.45rem; }
-@media(max-width:830px){.scene-editor-layout{grid-template-columns:1fr}.scene-editor-canvas{min-height:390px}}
+@media(max-width:830px){.scene-editor-layout{grid-template-columns:minmax(0,1fr);gap:10px}.scene-editor-divider{display:none}.scene-editor-canvas{min-height:390px}}

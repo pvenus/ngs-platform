@@ -1,3 +1,4 @@
+import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
 import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph} from './file-update-envelope.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
@@ -20,26 +21,34 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const doc=detail.ownerDocument,el=(tag,text,cls)=>{
   const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;
  };
- const button=(label,fn)=>{const b=el('button',label,'flow-control');b.type='button';b.addEventListener('click',fn,{signal});return b;};
+ const button=(label,fn)=>{const b=el('button',label,'flow-control');b.type='button';if(fn)b.addEventListener('click',fn,{signal});return b;};
  const get=(p,extra={})=>request(p+'?'+new URLSearchParams({projectId,...extra}));
  const getAssembly=(extra={})=>get(assemblyPath,{view:'scene-graph',...extra});
+ const hint=el('p','휠 버튼을 누르고 끌면 판 이동 · 카드 좌클릭 드래그로 개별 이동 · 휠 스크롤·핀치로 확대','scene-editor-hint');
+ hint.id='scene-editor-hint';
  const canvas=el('div',undefined,'scene-editor-canvas'),world=el('div',undefined,'scene-editor-world'),inspector=el('aside',undefined,'scene-editor-inspector');
- canvas.tabIndex=0;canvas.setAttribute('aria-label','씬 상태 연결 캔버스');canvas.append(world);
+ canvas.tabIndex=0;canvas.setAttribute('aria-label','씬 상태 연결 캔버스');canvas.setAttribute('aria-describedby',hint.id);canvas.append(world);
  const status=el('p','','flow-status');status.setAttribute('role','status');
  const title=el('input');title.maxLength=100;title.setAttribute('aria-label','조립 이름');
  const sheet=el('link');sheet.rel='stylesheet';sheet.href=new URL('./assembly-scene-editor.css',import.meta.url).href;
  const bar=el('header',undefined,'flow-toolbar'),layout=el('div',undefined,'scene-editor-layout');
- const shell=el('section',undefined,'scene-editor');layout.append(canvas,inspector);shell.append(sheet,bar,status,layout);
+ const divider=el('div',undefined,'scene-editor-divider');
+ divider.tabIndex=0;divider.setAttribute('role','separator');divider.setAttribute('aria-orientation','vertical');
+ divider.setAttribute('aria-label','상세 보기 너비 조절');inspector.id='scene-editor-inspector';divider.setAttribute('aria-controls',inspector.id);
+ const shell=el('section',undefined,'scene-editor');layout.append(canvas,divider,inspector);shell.append(sheet,bar,status,hint,layout);
+ bindFlowDivider({workspace:layout,divider,signal});
  detail.replaceChildren(shell);
  const ro=el('ul',undefined,'scene-editor-roster');items.replaceChildren(ro);
- const add=button('상태 추가',addState),save=button('저장',saveGraph),newButton=button('새 조립',newGraph);
+ const add=button('메인 상태 추가',()=>addState()),save=button('저장',saveGraph),newButton=button('새 조립',newGraph);
  tools?.append(newButton);
  if(!tools)bar.append(newButton);
- const zoomIn=button('+',()=>zoomBy(.15)),zoomOut=button('−',()=>zoomBy(-.15));
+ const zoomIn=button('+'),zoomOut=button('−'),reset=button('100%');
  zoomIn.setAttribute('aria-label','확대');zoomOut.setAttribute('aria-label','축소');
  const check=button('참조 확인',checkRefs);
- bar.append(title,add,save,zoomOut,zoomIn,check);
- let graph=empty(),record=null,selected=null,changed=false,busy=false,pending=null,zoom=1,results=new Map(),catalog=[],lastSave=null;
+ bar.append(title,add,save,zoomOut,reset,zoomIn,check);
+ reset.setAttribute('aria-label','캔버스 위치와 확대 초기화');
+ const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal});
+ let graph=empty(),record=null,selected=null,changed=false,busy=false,pending=null,results=new Map(),catalog=[],lastSave=null;
  const setStatus=text=>{status.textContent=text;};
  const allowed=()=>Boolean(submit&&!busy&&!pending);
  const choose=id=>{selected=id;paint();};
@@ -49,19 +58,33 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   if(pending)return;
   if(changed&&!doc.defaultView.confirm('저장하지 않은 편집 내용을 버리고 새 조립을 열까요?'))return;
   if(navigate&&record){doc.defaultView.location.href=navigate({item:null});return;}
-  load(null);
+  load(null);camera.home();
  }
  title.addEventListener('input',()=>{graph.title=title.value;setDirty();},{signal});
- function zoomBy(delta){zoom=Math.max(.55,Math.min(1.6,zoom+delta));world.style.zoom=String(zoom);}
- function addState(){
+ const spacing={left:16,top:76,cardWidth:176,cardHeight:64};
+ const childrenOf=id=>graph.states.filter(s=>s.parentId===id);
+ const bounds=s=>{
+  const children=childrenOf(s.id);
+  return {width:Math.max(192,...children.map(q=>spacing.left*2+q.x+spacing.cardWidth)),
+   height:Math.max(72,...children.map(q=>spacing.top+q.y+spacing.cardHeight+12))};
+ };
+ function addState(parentId){
   if(!allowed()||graph.states.length>=80)return;
-  const active=graph.states.find(s=>s.id===selected);
-  const index=graph.states.length;
-  const s={id:'state-'+browserRequestId(),title:'씬 상태 '+(index+1),x:Math.min(11700,active?active.x+244:28+(index%4)*244),y:active?active.y:36+Math.floor(index/4)*116};
-  if(graph.states.some(q=>q.x===s.x&&q.y===s.y))s.y=Math.min(11800,Math.max(...graph.states.map(q=>q.y))+112);
-  graph.states.push(s);
-  if(!graph.initialStateId)graph.initialStateId=s.id;
-  setDirty();choose(s.id);inspector.querySelector('input')?.focus();
+  const siblings=childrenOf(parentId),index=siblings.length;
+  const s={id:'state-'+browserRequestId(),title:(parentId?'서브 상태 ':'메인 상태 ')+(index+1),x:0,y:0};
+  if(parentId){
+   s.parentId=parentId;
+   const parent=graph.states.find(q=>q.id===parentId);
+   s.x=Math.min(12000,(index%3)*216);
+   s.y=index===0?0:Math.min(12000,Math.max(...siblings.map(q=>q.y))+96);
+   if(!parent.entryStateId)parent.entryStateId=s.id;
+   if(!parent.exitStateId)parent.exitStateId=s.id;
+  }else{
+   s.x=28;
+   s.y=Math.min(12000,Math.max(0,...siblings.map(q=>q.y+bounds(q).height))+36);
+   if(!graph.initialStateId)graph.initialStateId=s.id;
+  }
+  graph.states.push(s);setDirty();choose(s.id);inspector.querySelector('input')?.focus();
  }
  function field(label,control){const wrap=el('label',label,'scene-editor-field');wrap.append(control);return wrap;}
  function options(rows,placeholder){
@@ -72,41 +95,77 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
   check.disabled=!graph.references.length;
   const byId=new Map(graph.states.map(s=>[s.id,s]));
-  world.style.width=Math.max(790,...graph.states.map(s=>s.x+220))+'px';
-  world.style.height=Math.max(440,...graph.states.map(s=>s.y+110))+'px';
+  const mainStates=childrenOf(undefined),frames=new Map();
+  function geometry(s){
+   const p=byId.get(s.parentId);
+   return p?{x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y}:s;
+  }
+  function layoutWorld(){
+   for(const main of mainStates){
+    const frame=frames.get(main.id);
+    if(!frame)continue;
+    const size=bounds(main);
+    Object.assign(frame.style,{left:main.x+'px',top:main.y+'px',width:size.width+'px',height:size.height+'px'});
+   }
+   world.style.width=Math.max(790,...mainStates.map(s=>s.x+bounds(s).width+30))+'px';
+   world.style.height=Math.max(440,...mainStates.map(s=>s.y+bounds(s).height+30))+'px';
+  }
   const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),defs=doc.createElementNS(ns,'defs'),marker=doc.createElementNS(ns,'marker');
   svg.classList.add('scene-editor-arrows');svg.setAttribute('aria-label','씬 상태 전이 방향');
   for(const [k,v] of Object.entries({id:'scene-assembly-arrow',markerWidth:'8',markerHeight:'8',refX:'7',refY:'4',orient:'auto',viewBox:'0 0 8 8'}))marker.setAttribute(k,v);
   const arrow=doc.createElementNS(ns,'path');arrow.setAttribute('d','M0 0 L8 4 L0 8 Z');arrow.setAttribute('fill','currentColor');
   marker.append(arrow);defs.append(marker);svg.append(defs);
   for(const e of graph.transitions){
-   const path=doc.createElementNS(ns,'path');path.setAttribute('d',edgePath(byId.get(e.from),byId.get(e.to)));
+   const path=doc.createElementNS(ns,'path');path.setAttribute('d',edgePath(geometry(byId.get(e.from)),geometry(byId.get(e.to))));
    path.setAttribute('marker-end','url(#scene-assembly-arrow)');path.dataset.from=e.from;path.dataset.to=e.to;svg.append(path);
   }
   world.replaceChildren(svg);
-  if(!graph.states.length)world.append(el('p','상태 추가로 첫 씬 상태를 만들어 주세요.','flow-status scene-editor-empty'));
+  if(!graph.states.length)world.append(el('p','메인 상태 추가로 첫 씬 상태를 만들어 주세요.','flow-status scene-editor-empty'));
+  for(const main of mainStates){
+   const frame=el('section',undefined,'scene-editor-main-frame');
+   frame.dataset.mainStateId=main.id;
+   frame.setAttribute('aria-label',main.title+' 메인 상태');
+   frames.set(main.id,frame);world.append(frame);
+  }
+  layoutWorld();
   for(const s of graph.states){
    const card=button(s.title,()=>choose(s.id));card.classList.add('scene-editor-card');
    card.dataset.stateId=s.id;card.setAttribute('aria-pressed',String(selected===s.id));
-   card.style.left=s.x+'px';card.style.top=s.y+'px';
-   if(s.id===graph.initialStateId)card.prepend(el('small','시작'));
+   const parent=byId.get(s.parentId);
+   if(parent){
+    card.classList.add('scene-editor-sub-card');
+    card.style.left=s.x+spacing.left+'px';card.style.top=s.y+spacing.top+'px';
+    const phase=[parent.entryStateId===s.id?'시작':'',parent.exitStateId===s.id?'종료':''].filter(Boolean).join(' · ');
+    if(phase)card.prepend(el('small',phase));
+   }else{
+    card.classList.add('scene-editor-main-card');
+    card.prepend(el('small',s.id===graph.initialStateId?'메인 · 시작':'메인'));
+   }
    if(graph.references.some(r=>r.stateId===s.id&&results.get(r.kind+'|'+r.id)==='missing'))card.append(el('small','참조 확인 필요','scene-editor-reference-badge'));
    card.addEventListener('pointerdown',event=>{
     if(!allowed()||event.button!==0)return;
-    const origin=[event.clientX,event.clientY,s.x,s.y];let moved=false;
+    const origin=[event.clientX,event.clientY,s.x,s.y],zoom=camera.zoom;let moved=false;
     card.setPointerCapture?.(event.pointerId);
     const move=e=>{
+     if(e.pointerId!==event.pointerId)return;
      const dx=(e.clientX-origin[0])/zoom,dy=(e.clientY-origin[1])/zoom;
      if(Math.hypot(dx,dy)<4&&!moved)return;
      moved=true;s.x=Math.min(12000,Math.max(0,Math.round(origin[2]+dx)));s.y=Math.min(12000,Math.max(0,Math.round(origin[3]+dy)));
-     card.style.left=s.x+'px';card.style.top=s.y+'px';
-     for(const path of svg.querySelectorAll('[data-from]'))path.setAttribute('d',edgePath(byId.get(path.dataset.from),byId.get(path.dataset.to)));
+     if(parent){card.style.left=s.x+spacing.left+'px';card.style.top=s.y+spacing.top+'px';}
+     layoutWorld();
+     for(const path of svg.querySelectorAll('[data-from]'))path.setAttribute('d',edgePath(geometry(byId.get(path.dataset.from)),geometry(byId.get(path.dataset.to))));
     };
-    const stop=()=>{card.removeEventListener('pointermove',move);if(moved){setDirty();choose(s.id);}};
-    card.addEventListener('pointermove',move,{signal});card.addEventListener('pointerup',stop,{once:true,signal});
-    card.addEventListener('pointercancel',stop,{once:true,signal});
+    const stop=e=>{
+     if(e.pointerId!==event.pointerId)return;
+     card.removeEventListener('pointermove',move);
+     for(const type of endEvents)card.removeEventListener(type,stop);
+     if(moved){setDirty();choose(s.id);}
+    };
+    const endEvents=['pointerup','pointercancel','lostpointercapture'];
+    card.addEventListener('pointermove',move,{signal});
+    for(const type of endEvents)card.addEventListener(type,stop,{signal});
    },{signal});
-   world.append(card);
+   frames.get(parent?.id??s.id).append(card);
   }
   drawInspector(byId);
  }
@@ -116,10 +175,35 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   if(!s){inspector.append(el('p','상태를 추가하거나 캔버스에서 선택하세요.'));return;}
   const name=el('input');name.maxLength=80;name.value=s.title;name.disabled=!allowed();
   name.addEventListener('change',()=>{if(name.value.trim()){s.title=name.value.trim();setDirty();paint();}},{signal});
-  const start=button('시작 상태로 지정',()=>{graph.initialStateId=s.id;setDirty();paint();});start.disabled=!allowed()||s.id===graph.initialStateId;
-  inspector.append(field('상태 이름',name),start,el('h4','다음 상태'));
-  const next=options(graph.states.filter(q=>q.id!==s.id&&!graph.transitions.some(e=>e.from===s.id&&e.to===q.id)).map(q=>[q.id,q.title]),'도착 상태 선택');
-  const link=button('화살표 연결',()=>{if(next.value&&graph.transitions.length<240){graph.transitions.push({from:s.id,to:next.value});setDirty();paint();}});
+  const parent=byId.get(s.parentId);
+  inspector.append(field('상태 이름',name));
+  if(parent){
+   const setBoundary=(key,label)=>{
+    const control=button(label,()=>{parent[key]=s.id;setDirty();paint();});
+    control.disabled=!allowed()||parent[key]===s.id;
+    inspector.append(control);
+   };
+   setBoundary('entryStateId','서브 시작으로 지정');
+   setBoundary('exitStateId','서브 종료로 지정');
+  }else{
+   const start=button('메인 시작으로 지정',()=>{graph.initialStateId=s.id;setDirty();paint();});
+   start.disabled=!allowed()||s.id===graph.initialStateId;
+   const addSub=button('서브 상태 추가',()=>addState(s.id));addSub.disabled=!allowed()||graph.states.length>=80;
+   inspector.append(start,addSub);
+   if(childrenOf(s.id).length>1){
+    const reached=new Set(),queue=[s.entryStateId];
+    while(queue.length){
+     const id=queue.pop();if(!id||reached.has(id))continue;
+     reached.add(id);for(const e of graph.transitions)if(e.from===id)queue.push(e.to);
+    }
+    if(s.entryStateId===s.exitStateId||!reached.has(s.exitStateId))
+     inspector.append(el('p','서브 시작에서 종료까지 이어지는 연결을 확인해 주세요.','scene-editor-warning'));
+   }
+  }
+  inspector.append(el('h4',parent?'다음 서브 상태':'다음 메인 상태'));
+  const siblings=childrenOf(s.parentId);
+  const next=options(siblings.filter(q=>q.id!==s.id&&!graph.transitions.some(e=>e.from===s.id&&e.to===q.id)).map(q=>[q.id,q.title]),'도착 상태 선택');
+  const link=button('화살표 연결',()=>{if(siblings.some(q=>q.id!==s.id&&q.id===next.value)&&graph.transitions.length<240){graph.transitions.push({from:s.id,to:next.value});setDirty();paint();}});
   next.disabled=link.disabled=!allowed();
   inspector.append(field('도착 상태',next),link);
   for(const e of graph.transitions.filter(e=>e.from===s.id)){

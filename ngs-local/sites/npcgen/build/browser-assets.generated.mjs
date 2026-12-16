@@ -191,6 +191,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/flow-canvas-controls.mjs",
+  "flow-canvas-controls.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/local-audio-workspace.mjs",
   "local-audio-workspace.mjs",
   "text/javascript; charset=utf-8"

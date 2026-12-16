@@ -11,7 +11,7 @@ import {createLocalProjectPageServer} from '../build/local-project-page-server.m
 test('public graph stays current and excludes private runtime modules',()=>{
  const script=fileURLToPath(new URL('../build/generate-browser-assets.mjs',import.meta.url));
  execFileSync(process.execPath,['--disable-warning=ExperimentalWarning','--experimental-vm-modules',script,'--check']);
- for(const expected of ['/prop-apng-frames.mjs','/assembly-scene-graph.css','/npc-i2v-ui.mjs','/content-flow-page.html','/content-flow-page.mjs','/content-flow-page.css'])
+ for(const expected of ['/prop-apng-frames.mjs','/assembly-scene-editor.css','/flow-canvas-controls.mjs','/npc-i2v-ui.mjs','/content-flow-page.html','/content-flow-page.mjs','/content-flow-page.css'])
   assert.ok(browserAssets.some(([path])=>path===expected),expected);
  for(const forbidden of ['/local-project-page-server.mjs','/rs-mcp.mjs','/pds-mcp-file-sync.mjs','/generate-browser-assets.mjs'])
   assert.ok(!browserAssets.some(([path])=>path===forbidden),forbidden);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {validSceneAssemblyGraph} from '../build/file-update-envelope.mjs';
 import {createHash} from 'node:crypto';
 import {dispatchWorkspaceRead} from '../build/workspace-read-registry.mjs';
 const id='assembly.scene.'+'b'.repeat(64),oid='request.official.'+'b'.repeat(64);
@@ -21,4 +22,24 @@ test('shared assembly read uses new folders only and verifies separate files wit
  await assert.rejects(read({item:id},()=>{throw Object.assign(Error('denied'),{status:403});}),{status:403});
  const key=ver+'references.json',old=files.get(key);files.set(key,json({references:[]}));
  try{await assert.rejects(read({item:id}),{status:503});}finally{files.set(key,old);}
+});
+
+test('scene graph has separate main and substate transitions with a scoped entry and exit',()=>{
+ const multi=i=>'state-'+('00000000-0000-4000-8000-'+String(i).padStart(12,'0'));
+ const [a,b,c,d,e]=[1,2,3,4,5].map(multi);
+ const state=(id,extra={})=>({id,title:id,x:0,y:0,...extra});
+ const value={title:'씬',initialStateId:a,states:[state(a,{entryStateId:c,exitStateId:d}),state(b,{entryStateId:e,exitStateId:e}),
+    state(c,{parentId:a}),state(d,{parentId:a}),state(e,{parentId:b})],
+    transitions:[{from:a,to:b},{from:c,to:d}],references:[]};
+ assert.equal(validSceneAssemblyGraph(value),true);
+ for(const change of [
+  v=>v.transitions.push({from:c,to:e}),
+  v=>v.transitions.push({from:d,to:b}),
+  v=>v.states[0].exitStateId=e,
+  v=>v.states[3].parentId=c,
+  v=>v.initialStateId=c,
+ ]){
+  const candidate=structuredClone(value);change(candidate);
+  assert.equal(validSceneAssemblyGraph(candidate),false);
+ }
 });
