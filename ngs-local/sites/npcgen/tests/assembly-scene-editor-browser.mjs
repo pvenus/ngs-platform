@@ -292,7 +292,14 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const propPicker=obj.querySelector('select');expect(propPicker.options.length===2,'Prop picker escaped story-linked documents');
   propPicker.value=propDocumentId;propPicker.dispatchEvent(new Event('change',{bubbles:true}));
   await wait(()=>obj.querySelector('canvas'));
-  clickOn(obj.querySelector('canvas'),.45,.55);find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  const boundary=label=>[...obj.querySelectorAll('label')].find(x=>x.firstChild.textContent===label).querySelector('select');
+  const setBoundary=(s,id)=>{s.value=id;s.dispatchEvent(new Event('change',{bubbles:true}));};
+  const activation=boundary('켜지는 씬 상태'),deactivation=boundary('꺼지는 씬 상태');
+  clickOn(obj.querySelector('canvas'),.45,.55);
+  setBoundary(activation,sub1);setBoundary(deactivation,sub1);
+  expect(find('프랍 적용',obj).disabled,'Same state cannot simultaneously turn prop on and off');
+  setBoundary(deactivation,sub2);
+  find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
   openMap();find('이벤트 구역 추가',document.querySelector('dialog[open]')).click();
   obj=document.querySelector('dialog[aria-label="이벤트 구역 편집"][open]');
@@ -314,6 +321,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const objects=sent.content.mapObjects;
+  expect(objects.props[0].activationStateId===sub1&&objects.props[0].deactivationStateId===sub2,'Prop boundaries did not round-trip');
+  expect(document.querySelector('[data-scene-prop]').textContent.includes('켜짐:'),'Saved prop frame lost its lifecycle');
   expect(objects.props[0].propDocumentId===propDocumentId&&objects.zones[0].width>290&&objects.events[0].from===sub1&&objects.events[0].to===sub2&&
     objects.events[0].sourceId===objects.zones[0].id&&objects.events[0].when==='enter','Scoped prop, rectangle and authored scene trigger did not round-trip');
 
