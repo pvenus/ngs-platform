@@ -307,6 +307,24 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>obj.querySelector('canvas'));
   clickOn(obj.querySelector('canvas'),.2,.2);clickOn(obj.querySelector('canvas'),.5,.55);
   find('구역 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  openMap();find('씬 종료 워프 추가',document.querySelector('dialog[open]')).click();
+  obj=document.querySelector('dialog[aria-label="씬 종료 워프 편집"][open]');
+  const warpName=obj.querySelector('input');warpName.value='굿 시작 워프';warpName.dispatchEvent(new Event('input',{bubbles:true}));
+  const ends=[...obj.querySelectorAll('label')].find(l=>l.firstChild.textContent==='종료할 씬 상태').querySelector('select');
+  ends.value=sub1;ends.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(!obj.textContent.includes('도착 상태 선택'),'End-only warp offered a destination');
+  await wait(()=>obj.querySelector('canvas'));
+  clickOn(obj.querySelector('canvas'),.3,.8);find('씬 종료 워프 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  const endArrow=document.querySelector('[data-ends-state="'+sub1+'"]');
+  expect(endArrow?.getAttribute('marker-end')&&endArrow.getAttribute('d')?.length>5,'No directed arrival into the state being ended');
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  const lock=inspector.querySelector('input[type=checkbox]');
+  expect(!lock.checked,'Movement must be allowed by default');
+  lock.click();
+  for(const type of ['fadeOut','align','walk','dialogue']){
+   const cue=[...inspector.querySelectorAll('label')].find(l=>l.firstChild.textContent==='진입 액션').querySelector('select');
+   cue.value=type;find('진입 액션 추가',inspector).click();
+  }
   document.querySelector('[data-state-id="'+sub1+'"]').click();
   const opts=[...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value.startsWith('zone-')));
   opts.value=[...opts.options].find(o=>o.value.startsWith('zone-')).value;opts.dispatchEvent(new Event('change',{bubbles:true}));
@@ -321,6 +339,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const objects=sent.content.mapObjects;
+  const endWarp=objects.stateWarps[0];
+  expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===6&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
+  const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);
+  expect(staging.movementLocked===true&&staging.onEnterActions.map(x=>x.type).join(',')==='fadeOut,align,walk,dialogue'&&
+    staging.onEnterActions[2].durationMs===2000&&staging.onEnterActions[2].direction==='ne','Movement lock and ordered actions were not saved');
   expect(objects.props[0].activationStateId===sub1&&objects.props[0].deactivationStateId===sub2,'Prop boundaries did not round-trip');
   expect(document.querySelector('[data-scene-prop]').textContent.includes('켜짐:'),'Saved prop frame lost its lifecycle');
   expect(objects.props[0].propDocumentId===propDocumentId&&objects.zones[0].width>290&&objects.events[0].from===sub1&&objects.events[0].to===sub2&&
@@ -355,7 +378,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview').click();
   const mapDetail=document.querySelector('dialog[open]');
   const kinds=[...mapDetail.querySelectorAll('.scene-map-event-pin')].map(p=>p.dataset.eventKind).sort();
-  expect(kinds.join(',')==='arrival,departure,prop,start,travel,zone','Map overview must mark start, scene arrival and both normal portal endpoints');
+  expect(kinds.join(',')==='arrival,departure,prop,start,state-warp,travel,zone','Map overview must mark start, scene arrival and both normal portal endpoints');
   expect(!!mapDetail.querySelector('.scene-event-area'),'The ordinary portal trigger region must be drawn on the map');
   find('편집',mapDetail.querySelector('.scene-map-event-row[data-event-kind="travel"]')).click();
   expect(document.querySelector('dialog[aria-label="연출 이동 도착 위치"][open]'),'Scene warp row must open its existing edit dialog');
