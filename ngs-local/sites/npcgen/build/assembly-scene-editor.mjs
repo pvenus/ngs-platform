@@ -1,6 +1,6 @@
 import {drawSavedBackgroundPlacement} from './background-layer-placement-ui.mjs';
 import {storyPath} from './story-contract.mjs';
-import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine,sceneDialogueSpeakers,sceneActorPortraitOptions,scenePortraitKey,scenePortraitUrl} from './scene-dialogue-lines.mjs';
+import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine,sceneDialogueSpeakers,sceneActorPortraitOptions,scenePortraitKey,scenePortraitUrl,scenePortraitTabMedia} from './scene-dialogue-lines.mjs';
 import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
 import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph} from './file-update-envelope.mjs';
@@ -546,14 +546,18 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const load=button(catalog?'이미지 다시 읽기':'참조 이미지 열기',()=>void readCharacterPortraits(character));
     portraits.append(load);
    }
+   if(catalog?.status==='ready'&&!catalog.rows.length)portraits.append(el('p','포트레이트 탭에 선택할 이미지가 없어요.','meta'));
    if(catalog?.status==='loading')portraits.append(el('p','참조 이미지 읽는 중…','meta'));
    for(const emotion of emotions){
     const frame=el('div',undefined,'scene-emotion-portrait-frame');frame.dataset.portraitEmotion=emotion;
     const current=binding?.portraits.find(p=>p.emotion===emotion);
     frame.append(el('strong',emotion));
     if(current){
-     const img=el('img');img.alt=speaker+' · '+emotion;img.loading='lazy';
-     img.src=scenePortraitUrl(projectId,current);frame.append(img);
+     const inTab=scenePortraitTabMedia(current.media)&&(!catalog?.rows||catalog.rows.some(p=>scenePortraitKey(p)===scenePortraitKey(current)));
+     if(inTab){
+      const img=el('img');img.alt=speaker+' · '+emotion;img.loading='lazy';
+      img.src=scenePortraitUrl(projectId,current);frame.append(img);
+     }else frame.append(el('p','포트레이트 탭에서 현재 연결을 확인할 수 없어요. 이미지를 다시 선택해 주세요.','meta'));
      const clear=button('포트레이트 해제',()=>{binding.portraits=binding.portraits.filter(x=>x.emotion!==emotion);setDirty();paint();});
      clear.disabled=!allowed();frame.append(clear);
     }

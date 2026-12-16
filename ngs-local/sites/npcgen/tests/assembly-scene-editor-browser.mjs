@@ -68,8 +68,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
      }
      if(url.pathname==='/api/npc-workspace'){
       expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
-      return {npc:{id:npcId,name:'명선 NPC'},portraits:[
+      return {npc:{id:npcId,name:'명선 NPC'},design:{original:{name:'디자인 원본',url:'/api/npc-workspace?npcId='+npcId+'&media=design%2Foriginal&sha256='+portraitSha},variants:[{name:'디자인 변형',url:'/api/npc-workspace?npcId='+npcId+'&media=design%2Fvariant%2Fvariant-'+portraitSha+'&sha256='+portraitSha}]},portraits:[
        {referenceType:'portrait',direction:'center',label:'차분함',url:'/api/npc-workspace?npcId='+npcId+'&media=named-portrait%2Fcalm&sha256='+portraitSha},
+       {referenceType:'portrait',direction:'ne',label:'6방향',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait-production%2Fcalm%2Fne%2Foriginal&sha256='+portraitSha},
        {referenceType:'pixel',direction:'center',label:'픽셀 변환',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait%2Fidle%2Fpixel&sha256='+portraitSha}]};
      }
      if(url.pathname==='/api/prop-workspace')return {props:[]};
@@ -171,7 +172,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const emotion=()=>actor().querySelector('[data-portrait-emotion="차분함"]');
   await wait(()=>emotion().querySelector('select'));
   const portraitPick=emotion().querySelector('select');
-  expect(portraitPick.options.length===2&&!portraitPick.textContent.includes('픽셀'),'Unrelated pixel image can be selected');
+  expect(portraitPick.options.length===2&&!/픽셀|디자인|6방향/.test(portraitPick.textContent),'Only the linked character portrait tab images can be selected');
   portraitPick.selectedIndex=1;portraitPick.dispatchEvent(new Event('change',{bubbles:true}));
   expect(emotion().querySelector('img').getAttribute('src').includes(portraitSha),'Portrait selection did not show its pinned image');
 

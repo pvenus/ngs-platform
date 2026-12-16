@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {npcCenterPortraitAssets,sceneActorPortraitOptions} from '../build/scene-dialogue-lines.mjs';
 import {reciprocalMapRoutes} from '../build/assembly-scene-editor.mjs';
 import {mountAssemblySceneGraph} from '../build/assembly-scene-graph.mjs';
 
@@ -73,4 +74,19 @@ test('only explicitly selected reciprocal map portal pairs are displayed indepen
  const refs=['12','23','32','13','31'].map(id=>({kind:'warp',id,stateId:'unrelated'}));
  assert.deepEqual(reciprocalMapRoutes(portals,refs,maps),[{from:'b',to:'c',forward:'23',returnPortal:'32'}]);
  assert.deepEqual(reciprocalMapRoutes(portals,refs,maps.slice(0,2)),[]);
+});
+
+test('emotion choices share the portrait tab list and reject design assets and other NPCs',()=>{
+ const id='npc.design-test';
+ const row=(media,posePreset,extra={})=>({referenceType:'portrait',direction:'center',posePreset,
+   url:'/api/npc-workspace?'+new URLSearchParams({npcId:id,media,sha256:'a'.repeat(64)}),...extra});
+ const rep=row('portrait/representative/portrait','representative');
+ const alias=row('named-portrait/design-test','named-design-test');
+ const named=row('named-portrait/joy','named-joy');
+ const variant=row('design/original','design');
+ const dir=row('portrait-production/joy/ne/portrait','named-joy',{direction:'ne'});
+ const data={npc:{id},portraits:[rep,alias,named,dir],design:{original:variant}};
+ assert.deepEqual(npcCenterPortraitAssets(data),[rep,named]);
+ assert.deepEqual(sceneActorPortraitOptions(id,data).map(r=>r.media),['portrait/representative/portrait','named-portrait/joy']);
+ assert.deepEqual(sceneActorPortraitOptions('other',data),[]);
 });

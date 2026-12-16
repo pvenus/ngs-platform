@@ -31,16 +31,24 @@ export function sceneDialogueSpeakers(bindings,sourceFor,stored=[]){
  }
  return [...bySpeaker].map(([speaker,emotions])=>({speaker,emotions:[...emotions]}));
 }
-const portraitMedia=/^(?:(?:portrait|named-portrait|portrait-production)(?:\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}){1,4}|design\/(?:original|variant\/(?:cutout|variant)-[a-f0-9]{64}))$/u;
+const npcWorkspaceImage='/api/npc-workspace?';
+const portraitMedia=/^(?:portrait|named-portrait|portrait-production)(?:\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}){1,4}$/u;
+const imageQuery=asset=>typeof asset?.url==='string'&&asset.url.startsWith(npcWorkspaceImage)?new URLSearchParams(asset.url.slice(npcWorkspaceImage.length)):null;
+export const scenePortraitTabMedia=media=>portraitMedia.test(media??'');
+// The NPC portrait tab and assembly picker share the same center originals.
+export function npcCenterPortraitAssets(data){
+ const originals=(data?.portraits??[]).filter(asset=>imageQuery(asset)&&
+  (!asset.direction||asset.direction==='center')&&asset.referenceType==='portrait'&&!asset.expansion);
+ const representative=originals.find(asset=>asset.posePreset==='representative');
+ const alias=data?.npc?.id?.startsWith('npc.design-')?imageQuery(representative)?.get('sha256'):null;
+ return originals.filter(asset=>!(alias&&asset.posePreset?.startsWith('named-design-')&&imageQuery(asset)?.get('sha256')===alias));
+}
 export function sceneActorPortraitOptions(npcId,data){
  if(data?.npc?.id!==npcId)return [];
  const rows=new Map();
- const designs=[data.design?.original,...(data.design?.variants??[])].filter(Boolean).map(x=>({...x,referenceType:'portrait',label:x.name}));
- for(const asset of [...(data.portraits??[]),...designs]){
-  if(asset.referenceType!=='portrait'||asset.expansion||asset.direction&&asset.direction!=='center')continue;
-  if(typeof asset.url!=='string'||!asset.url.startsWith('/api/npc-workspace?'))continue;
-  const query=new URLSearchParams(asset.url.split('?')[1]),media=query.get('media'),sha256=query.get('sha256');
-  if(query.get('npcId')!==npcId||!portraitMedia.test(media??'')||!(/^[a-f0-9]{64}$/u.test(sha256??'')))continue;
+ for(const asset of npcCenterPortraitAssets(data)){
+  const query=imageQuery(asset),media=query.get('media'),sha256=query.get('sha256');
+  if(query.get('npcId')!==npcId||!scenePortraitTabMedia(media)||!(/^[a-f0-9]{64}$/u.test(sha256??'')))continue;
   const row={npcId,media,sha256,title:[data.npc.name,asset.portraitName??asset.label].filter(Boolean).join(' · ')};
   rows.set(scenePortraitKey(row),row);
  }
