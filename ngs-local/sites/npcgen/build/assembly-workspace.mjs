@@ -51,6 +51,7 @@ async function readSceneAssembly({query,openProject,authorize}){
   if(Object.hasOwn(meta.files??{},'dialogue-bindings.json'))names.push('dialogue-bindings.json');
   if(Object.hasOwn(meta.files??{},'actor-bindings.json'))names.push('actor-bindings.json');
   if(Object.hasOwn(meta.files??{},'map-bindings.json'))names.push('map-bindings.json');
+  if(Object.hasOwn(meta.files??{},'map-objects.json'))names.push('map-objects.json');
   const values=await Promise.all(names.map(async name=>{
    const bytes=await project.readBytes(root+'/data/'+meta.revision+'/'+name,64*1024);
    if(!bytes||await hashReplicaBytes(bytes)!==meta.files?.[name])throw replicaUnavailable();
@@ -61,7 +62,9 @@ async function readSceneAssembly({query,openProject,authorize}){
   if(names.includes('dialogue-bindings.json')&&(!Array.isArray(dialogue?.dialogueBindings)||Object.keys(dialogue).some(k=>!['storyId','dialogueBindings'].includes(k))))throw replicaUnavailable();
   if(names.includes('actor-bindings.json')&&(!Array.isArray(actors?.actorBindings)||Object.keys(actors).length!==1))throw replicaUnavailable();
   if(names.includes('map-bindings.json')&&(!Array.isArray(maps?.mapBindings)||Object.keys(maps).some(k=>!['mapBindings','mapArrivals','mapWarps'].includes(k))))throw replicaUnavailable();
-  const content={title:meta.title,...values[0],...values[1],...(dialogue??{}),...(actors??{}),...(maps??{})};
+  const objects=parts['map-objects.json'];
+  if(names.includes('map-objects.json')&&(!objects?.mapObjects||Object.keys(objects).length!==1))throw replicaUnavailable();
+  const content={title:meta.title,...values[0],...values[1],...(dialogue??{}),...(actors??{}),...(maps??{}),...(objects??{})};
   if(!validSceneAssemblyGraph(content)&&!validSceneAssemblyLayout(content))throw replicaUnavailable();
   return {...meta,content};
  };

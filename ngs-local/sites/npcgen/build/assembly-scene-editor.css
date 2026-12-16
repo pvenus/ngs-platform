@@ -101,3 +101,9 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-map-event-pin[data-event-kind="start"] { background:#8cccfb; }
 .scene-map-event-pin[data-event-kind="travel"] { background:#ffd685; }
 .scene-map-event-pin[data-event-kind="arrival"] { background:#c5f0d4; }
+
+.scene-object-zone { position:absolute; box-sizing:border-box; background:#a99aff44; border:2px dashed #d5c5ff; z-index:100; pointer-events:none; }
+.scene-map-event-pin[data-event-kind="prop"] { background:#d9a7ff; }
+.scene-map-event-pin[data-event-kind="zone"] { background:#c9bcff; }
+.scene-resource-frame.scene-prop-frame { position:absolute; width:265px; box-sizing:border-box; padding:.8rem; background:#392c47; border:1px solid #ae89cf; border-radius:.55rem; }
+.scene-editor-arrows>.scene-prop-edge { stroke:#e5acf9; stroke-dasharray:2 4; }

@@ -24,6 +24,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
+ const propDocumentId='request.official.'+'6'.repeat(64);
  const character={storyId:charId,title:'명선 캐릭터',imageNpcIds:[npcId]};
  const mapRow={backgroundId:'background.layers.'+'2'.repeat(64),bundleId:'background.layers.'+'1'.repeat(64),
     backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
@@ -66,7 +67,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       const view=url.searchParams.get('view');
       if(view==='scene-story-roster')return {stories:[{storyId,title:'프롤로그'}]};
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
-      return {stories:[{storyId,title:'프롤로그'}],characters:[character],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+      return {stories:[{storyId,title:'프롤로그'}],characters:[character],propDocuments:[{storyId:propDocumentId,title:'온이 태항아리'}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
      }
      if(url.pathname==='/api/map-start')return url.searchParams.has('portals')?{mapPortals:{revision:1,officialRequestId:oid,content:{portals:portalRows}}}:{startMap};
      if(url.pathname==='/api/background-layers'){
@@ -282,12 +283,40 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await arrival('씬 시작 위치 편집','ne');
   document.querySelector('[data-state-id="'+second+'"]').click();
   await arrival('연출 이동 도착 위치 편집','s');
+  const openMap=()=>document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview').click();
+  const clickOn=(c,rx,ry)=>{
+   const b=c.getBoundingClientRect();c.dispatchEvent(new MouseEvent('click',{clientX:b.left+b.width*rx,clientY:b.top+b.height*ry,bubbles:true}));
+  };
+  openMap();find('프랍 배치',document.querySelector('dialog[open]')).click();
+  let obj=document.querySelector('dialog[aria-label="프랍 위치·동작 편집"][open]');
+  const propPicker=obj.querySelector('select');expect(propPicker.options.length===2,'Prop picker escaped story-linked documents');
+  propPicker.value=propDocumentId;propPicker.dispatchEvent(new Event('change',{bubbles:true}));
+  await wait(()=>obj.querySelector('canvas'));
+  clickOn(obj.querySelector('canvas'),.45,.55);find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
+  openMap();find('이벤트 구역 추가',document.querySelector('dialog[open]')).click();
+  obj=document.querySelector('dialog[aria-label="이벤트 구역 편집"][open]');
+  const name=obj.querySelector('input');name.value='굿 시작 지점';name.dispatchEvent(new Event('input',{bubbles:true}));
+  await wait(()=>obj.querySelector('canvas'));
+  clickOn(obj.querySelector('canvas'),.2,.2);clickOn(obj.querySelector('canvas'),.5,.55);
+  find('구역 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  const opts=[...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value.startsWith('zone-')));
+  opts.value=[...opts.options].find(o=>o.value.startsWith('zone-')).value;opts.dispatchEvent(new Event('change',{bubbles:true}));
+  const condition=[...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='enter'));
+  condition.value='enter';condition.dispatchEvent(new Event('change',{bubbles:true}));
+  const nextState=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='다음 상태').querySelector('select');
+  nextState.value=sub2;nextState.dispatchEvent(new Event('change',{bubbles:true}));find('이벤트 전이 연결',inspector).click();
   expect(!find('저장').disabled,'Broken reference blocks save');
   phase='save';
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
+  const objects=sent.content.mapObjects;
+  expect(objects.props[0].propDocumentId===propDocumentId&&objects.zones[0].width>290&&objects.events[0].from===sub1&&objects.events[0].to===sub2&&
+    objects.events[0].sourceId===objects.zones[0].id&&objects.events[0].when==='enter','Scoped prop, rectangle and authored scene trigger did not round-trip');
+
   expect(sent.content.mapWarps.length===2&&sent.content.mapWarps[0].from===mapRow.backgroundId&&sent.content.mapWarps[0].to===rearMap.backgroundId&&
     sent.content.mapWarps.every(r=>Math.abs(r.point.x-250)<=4&&Math.abs(r.arrival.y-750)<=4&&!Object.hasOwn(r,'placementRevision')),'Warps must persist logical maps, their two points, and no artwork pin');
 
@@ -317,7 +346,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview').click();
   const mapDetail=document.querySelector('dialog[open]');
   const kinds=[...mapDetail.querySelectorAll('.scene-map-event-pin')].map(p=>p.dataset.eventKind).sort();
-  expect(kinds.join(',')==='arrival,departure,start,travel','Map overview must mark start, scene arrival and both normal portal endpoints');
+  expect(kinds.join(',')==='arrival,departure,prop,start,travel,zone','Map overview must mark start, scene arrival and both normal portal endpoints');
   expect(!!mapDetail.querySelector('.scene-event-area'),'The ordinary portal trigger region must be drawn on the map');
   find('편집',mapDetail.querySelector('.scene-map-event-row[data-event-kind="travel"]')).click();
   expect(document.querySelector('dialog[aria-label="연출 이동 도착 위치"][open]'),'Scene warp row must open its existing edit dialog');

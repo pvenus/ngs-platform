@@ -118,7 +118,14 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
    if(meta?.storyId===id&&meta.character?.kind==='overview'&&typeof meta.title==='string')
     characters.push({storyId:id,title:meta.title,imageNpcIds:[...new Set((meta.character.imageNpcIds??[]).filter(x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(x)))]});
   }
-  return {json:{stories:[{storyId:item,title:story.title},...chapters.sort(sort)],variants:variants.sort(sort),characters:characters.sort(sort)}};
+  const propDocuments=[];
+  const propIds=[...new Set((story.propDocumentReferences??[]).filter(actorOfficialId))];
+  for(let i=0;i<propIds.length;i+=8)await Promise.all(propIds.slice(i,i+8).map(async id=>{
+   const head=await readReplicaObject(project,propDocumentRoot+'/'+id+'/overview/metadata.json',64*1024);
+   if(head?.storyId===id&&head.propDocument&&typeof head.title==='string')
+    propDocuments.push({storyId:id,title:head.title});
+  }));
+  return {json:{stories:[{storyId:item,title:story.title},...chapters.sort(sort)],variants:variants.sort(sort),characters:characters.sort(sort),propDocuments:propDocuments.sort(sort)}};
  }
  if(isProp){
   const filename=id=>root+'/'+id+'/overview/metadata.json';
