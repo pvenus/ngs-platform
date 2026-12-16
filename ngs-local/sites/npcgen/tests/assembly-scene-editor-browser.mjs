@@ -28,6 +28,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const player={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:playerId,officialRequestId:playerId,
   revision:1,settings:{name:'명선 플레이',npcId,tts:null,motions:[]},intent:'플레이 테스트',characterNotes:'플레이 테스트'};
  const propDocumentId='request.official.'+'6'.repeat(64);
+ const propBase='jar-base',propVariants=['jar-variant-01','jar-variant-02','jar-variant-03'];
+ const propVariantPin=(id)=>({propId:id,revision:1,sha256:'a'.repeat(64),
+   imageSha256:String(propVariants.indexOf(id)+1).repeat(64)});
  const directionA='request.official.'+'5'.repeat(64),directionB='request.official.'+'4'.repeat(64);
  const directionSha='c'.repeat(64);
  const audioPin='request.official.'+'3'.repeat(64);
@@ -79,7 +82,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
          {storyOwnerId:oid,officialRequestId:oid,title:'다른 스토리 컷',sha256:directionSha}]};
       }
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
-      return {stories:[{storyId,title:'프롤로그'}],characters:[character],propDocuments:[{storyId:propDocumentId,title:'온이 태항아리'}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+      return {stories:[{storyId,title:'프롤로그'}],characters:[character],propDocuments:[{storyId:propDocumentId,title:'온이 태항아리',imagePropIds:[propBase]}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
      }
      if(url.pathname==='/api/map-start')return url.searchParams.has('portals')?{mapPortals:{revision:1,officialRequestId:oid,content:{portals:portalRows}}}:{startMap};
      if(url.pathname==='/api/background-layers'){
@@ -98,7 +101,16 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        {referenceType:'pixel',direction:'center',label:'픽셀 변환',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait%2Fidle%2Fpixel&sha256='+portraitSha}]};
      }
      if(url.pathname==='/api/actor-workspace')return {actors:[player,{actorId:oid,settings:{name:'미게시 액터'}}]};
-     if(url.pathname==='/api/prop-workspace')return {props:[]};
+     if(url.pathname==='/api/prop-workspace'){
+      const selected=url.searchParams.get('propId');
+      if(selected){
+       const p=propVariantPin(selected);
+       return {prop:{propId:selected,title:selected,source:{revision:p.revision,sha256:p.sha256},media:{detail:{sha256:p.imageSha256,mediaType:'image/png'}}}};
+      }
+      return {props:[{propId:propBase,revision:1,sha256:'a'.repeat(64)},
+        ...propVariants.map(propId=>({...propVariantPin(propId),sourceProp:{propId:propBase}})),
+        {propId:'foreign-variant',revision:1,sha256:'a'.repeat(64),sourceProp:{propId:'foreign-base'}}]};
+     }
      if(url.pathname==='/api/audio-workspace'){
       const kind=url.searchParams.get('kind');
       return {results:[{id:audioPin,title:kind?'울음':'자장가',durationSeconds:8,sha256:directionSha,
@@ -320,6 +332,15 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   setBoundary(boundary('종료할 씬 상태'),sub1);
   expect(find('프랍 적용',obj).disabled,'Configured state ending needs a prop event');
   setBoundary(boundary('씬 종료 시점'),'close');
+  phase='prop image slots';
+  await wait(()=>obj.querySelectorAll('[data-variant-id]').length===3);
+  expect(!obj.querySelector('[data-variant-id="foreign-variant"]')&&!obj.querySelector('[data-variant-id="jar-base"]'),'Original or unrelated variant leaked into the gallery');
+  const propImageSlot=obj.querySelector('select[aria-label="프랍 이미지 적용 위치"]');
+  for(const [i,slot] of ['detail','start','complete'].entries()){
+   propImageSlot.value=slot;propImageSlot.dispatchEvent(new Event('change',{bubbles:true}));
+   obj.querySelector('[data-variant-id="'+propVariants[i]+'"]').click();
+   expect(obj.querySelector('[data-variant-id="'+propVariants[i]+'"]').getAttribute('aria-pressed')==='true','Active slot did not select its own variant');
+  }
   find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
   const endProp=document.querySelector('[data-end-prop][data-ends-state="'+sub1+'"]');
@@ -402,6 +423,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    savedCinematic.cuts.map(c=>c.directionId).join()===directionB+','+directionA&&
    savedCinematic.subtitles[0].text==='온이가 태어나던 그날','Cinematic selection order, group fade, audio or timed subtitle failed to round-trip');
   const objects=sent.content.mapObjects;
+  expect(['detail','start','complete'].every((k,i)=>JSON.stringify(objects.props[0].images[k])===JSON.stringify(propVariantPin(propVariants[i]))),'Three immutable image pins did not round-trip');
   const endWarp=objects.stateWarps[0];
   expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
   const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);

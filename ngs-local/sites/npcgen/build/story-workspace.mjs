@@ -124,7 +124,7 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
   for(let i=0;i<propIds.length;i+=8)await Promise.all(propIds.slice(i,i+8).map(async id=>{
    const head=await readReplicaObject(project,propDocumentRoot+'/'+id+'/overview/metadata.json',64*1024);
    if(head?.storyId===id&&head.propDocument&&typeof head.title==='string')
-    propDocuments.push({storyId:id,title:head.title});
+    propDocuments.push({storyId:id,title:head.title,imagePropIds:[...new Set((Array.isArray(head.propDocument.imagePropIds)?head.propDocument.imagePropIds:[]).filter(x=>typeof x==='string'&&x.length>=2&&x.length<=80&&/^[a-z0-9]+(?:[-._][a-z0-9]+)*$/u.test(x)))]});
   }));
   return {json:{stories:[{storyId:item,title:story.title},...chapters.sort(sort)],variants:variants.sort(sort),characters:characters.sort(sort),propDocuments:propDocuments.sort(sort)}};
  }

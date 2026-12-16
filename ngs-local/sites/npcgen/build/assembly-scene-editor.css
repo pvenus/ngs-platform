@@ -128,3 +128,9 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 
 .scene-player-actor-frame { width:280px; }
 .scene-player-actor-frame select { max-width:100%; min-width:0; }
+
+.scene-prop-image-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;max-height:240px;overflow:auto}
+.scene-prop-image-choice{min-width:0;display:grid;gap:4px;justify-items:center}
+.scene-prop-image-choice img{width:80px;height:80px;object-fit:contain}
+.scene-prop-image-choice span{max-width:100%;overflow-wrap:anywhere}
+.scene-prop-image-choice[aria-pressed="true"]{outline:2px solid #a5d8ff;outline-offset:-2px}

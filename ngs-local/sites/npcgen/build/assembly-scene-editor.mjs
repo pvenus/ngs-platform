@@ -8,6 +8,7 @@ import {browserRequestId} from './browser-request-id.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
 import {actorPath,validActorRecord} from './actor-contract.mjs';
+import {propWorkspacePath,propSlug} from './prop-workspace-contract.mjs';
 import {openSceneCinematicEditor} from './scene-cinematic-editor.mjs';
 
 export function edgePath(from,to){
@@ -250,6 +251,79 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const titleInput=el('input');titleInput.maxLength=80;titleInput.value=prior?.title??'';
   const prop=options(storyProps.map(p=>[p.storyId,p.title]),'연결된 스토리 프랍 선택');
   prop.value=prior?.propDocumentId??'';
+  const imageSlotLabels={detail:'상세 팝업',start:'시작 상태',complete:'완료 상태'};
+  const imageBlock=el('fieldset',undefined,'scene-prop-image-slots');
+  imageBlock.append(el('legend','프랍 이미지 변형'));
+  const slotChoice=options(Object.entries(imageSlotLabels),'이미지 적용 위치');
+  slotChoice.firstElementChild.remove();slotChoice.value='detail';
+  slotChoice.setAttribute('aria-label','프랍 이미지 적용 위치');
+  const imageSummary=el('div'),imageList=el('div',undefined,'scene-prop-image-gallery'),imageStatus=el('p','','meta');
+  imageStatus.setAttribute('role','status');
+  imageBlock.append(field('이미지 적용 위치',slotChoice),imageSummary,imageStatus,imageList);
+  let chosenImages=structuredClone(prior?.images??{}),variants=[],variantState='idle',imageRequest=0,catalogPromise;
+  function imageKey(x){return [x.propId,x.revision,x.sha256,x.imageSha256].join(':');}
+  function drawImageSlots(){
+   if(kind!=='prop')return;
+   const slot=slotChoice.value;
+   imageSummary.replaceChildren(...Object.entries(imageSlotLabels).map(([key,label])=>
+    el('p',label+' · '+(chosenImages[key]?.propId??'미지정'),'meta')));
+   imageList.replaceChildren();
+   const missing=chosenImages[slot]&&variantState==='ready'&&!variants.some(x=>imageKey(x.pin)===imageKey(chosenImages[slot]));
+   imageStatus.textContent=variantState==='loading'?'연결된 상세 변형을 불러오는 중…':
+    variantState==='error'?'변형 목록을 불러오지 못했어요. 기존 선택은 유지돼요.':
+    missing?'저장된 변형은 목록에서 확인이 필요해요. 변경하지 않으면 유지돼요.':
+    variants.length?'변형 하나를 선택하세요. 세 슬롯은 서로 독립이고 퍼즐용 이미지는 바뀌지 않아요.':
+    prop.value?'연결된 프랍에 게시된 상세 변형이 없어요.':'스토리 프랍을 먼저 선택하세요.';
+   const reset=el('button','선택 해제','flow-control');reset.type='button';reset.disabled=!allowed()||!chosenImages[slot];
+   reset.addEventListener('click',()=>{if(allowed()){delete chosenImages[slot];drawImageSlots();}},{signal:local});
+   if(chosenImages[slot])imageList.append(reset);
+   if(variantState==='error'){
+    const retry=el('button','변형 목록 다시 읽기','flow-control');retry.type='button';
+    retry.addEventListener('click',()=>{catalogPromise=undefined;void readVariants();},{signal:local});imageList.append(retry);
+   }
+   for(const row of variants){
+    const selected=chosenImages[slot]&&imageKey(row.pin)===imageKey(chosenImages[slot]);
+    const choice=el('button',undefined,'scene-prop-image-choice flow-control');choice.type='button';
+    choice.dataset.variantId=row.pin.propId;choice.disabled=!allowed();choice.setAttribute('aria-pressed',String(Boolean(selected)));
+    const img=el('img');img.src=row.url;img.loading='lazy';img.alt='';choice.append(img,el('span',row.title));
+    choice.addEventListener('click',()=>{
+     if(!allowed())return;chosenImages[slot]={...row.pin};drawImageSlots();
+     [...imageList.querySelectorAll('button[data-variant-id]')].find(x=>x.dataset.variantId===row.pin.propId)?.focus({preventScroll:true});
+    },{signal:local});
+    imageList.append(choice);
+   }
+  }
+  async function readVariants(){
+   const version=++imageRequest,id=prop.value;
+   const roots=new Set(storyProps.find(p=>p.storyId===id)?.imagePropIds??[]);
+   variants=[];variantState=roots.size?'loading':'ready';drawImageSlots();
+   if(!roots.size)return;
+   try{
+    catalogPromise??=get(propWorkspacePath);
+    const catalog=await catalogPromise;
+    if(local.aborted||version!==imageRequest)return;
+    if(!Array.isArray(catalog?.props))throw Error('Missing prop catalog');
+    const rows=catalog.props.filter(x=>propSlug(x.propId)&&!roots.has(x.propId)&&
+     [x.sourceProp?.propId,x.familyProp?.propId].some(r=>roots.has(r)));
+    const found=[];
+    for(let i=0;i<rows.length;i+=8){
+     const batch=await Promise.allSettled(rows.slice(i,i+8).map(async row=>{
+      const {prop:asset}=await get(propWorkspacePath,{propId:row.propId,revision:String(row.revision),sha256:row.sha256});
+      const m=asset?.media?.detail;
+      if(asset?.propId!==row.propId||asset.source?.revision!==row.revision||asset.source?.sha256!==row.sha256||
+         !/^[a-f0-9]{64}$/u.test(m?.sha256??'')||m.mediaType!=='image/png')return null;
+      const pin={propId:row.propId,revision:row.revision,sha256:row.sha256,imageSha256:m.sha256};
+      const url=propWorkspacePath+'?'+new URLSearchParams({projectId,propId:pin.propId,revision:pin.revision,sha256:pin.sha256,asset:pin.imageSha256});
+      return {pin,url,title:asset.title??row.title??row.propId};
+     }));
+     if(local.aborted||version!==imageRequest)return;
+     found.push(...batch.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]));
+    }
+    variants=found;variantState='ready';
+   }catch{if(local.aborted||version!==imageRequest)return;variantState='error';}
+   drawImageSlots();
+  }
+  slotChoice.addEventListener('change',drawImageSlots,{signal:local});
   const behavior=options(objectBehaviors,'프랍 동작');behavior.firstElementChild.remove();behavior.value=prior?.behavior??'inspect';
   const stateName=s=>{
    const parent=graph.states.find(x=>x.id===s.parentId);
@@ -288,7 +362,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     ...(kind==='prop'?{propDocumentId:prop.value,behavior:behavior.value,
       ...(activation.value?{activationStateId:activation.value}:{}),
       ...(deactivation.value?{deactivationStateId:deactivation.value}:{}),
-      ...(propEnd.value?{endSceneOn:{stateId:propEnd.value,when:propEndWhen.value}}:{})}:{})};
+      ...(propEnd.value?{endSceneOn:{stateId:propEnd.value,when:propEndWhen.value}}:{}),
+      ...(Object.keys(chosenImages).length?{images:structuredClone(chosenImages)}:{})}:{})};
    if(prior){
     // Changing a behavior may invalidate its completion triggers; explicitly avoid an implicit unlink.
     const actions=stateWarp?[]:objectTriggers(item);
@@ -315,7 +390,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    mark.hidden=!coords;if(!coords)return;
    Object.assign(mark.style,{left:coords.x/10+'%',top:coords.y/10+'%',...(kind==='zone'?{width:coords.width/10+'%',height:coords.height/10+'%'}:{})});
   }
-  prop.addEventListener('change',()=>{const row=storyProps.find(r=>r.storyId===prop.value);if(row&&(!prior||!titleInput.value.trim()))titleInput.value=row.title;refresh();},{signal:local});
+  prop.addEventListener('change',()=>{const row=storyProps.find(r=>r.storyId===prop.value);if(row&&(!prior||!titleInput.value.trim()))titleInput.value=row.title;chosenImages={};refresh();if(kind==='prop')void readVariants();},{signal:local});
   titleInput.addEventListener('input',refresh,{signal:local});
   stage.addEventListener('click',e=>{
    const box=host.querySelector('canvas')?.getBoundingClientRect();
@@ -334,9 +409,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    behavior.addEventListener('change',()=>{refreshEndWhen();refresh();},{signal:local});
    propEnd.addEventListener('change',refresh,{signal:local});propEndWhen.addEventListener('change',refresh,{signal:local});
    propEndStatus.setAttribute('role','status');
-   dialog.append(field('스토리 프랍',prop),field('프랍 동작',behavior),
+   dialog.append(field('스토리 프랍',prop),imageBlock,field('프랍 동작',behavior),
     field('켜지는 씬 상태',activation),field('꺼지는 씬 상태',deactivation),lifecycle,
     field('종료할 씬 상태',propEnd),field('씬 종료 시점',propEndWhen),propEndStatus);
+   void readVariants();
    if(!storyProps.length)dialog.append(el('p','연결 스토리의 프랍 목록에 등록된 문서가 없어요.','meta'));
   }
   if(stateWarp){

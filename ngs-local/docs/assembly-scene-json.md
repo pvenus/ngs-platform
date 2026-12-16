@@ -90,3 +90,7 @@ Markdown 대사는 해당 게시본 안의 줄 순서(`line-N`), 구조형 원�
 ### 플레이 액터
 
 조립 단위 플레이어는 Actor 제작에서 게시한 액터 하나를 playerActorId로 연결한다. actor-bindings.json에 대사 화자 actorBindings와 별도 키로 저장한다. 이름·모션·이동 설정을 복제하지 않고 actors/<actorId>/metadata.json을 참조한다. 새 연결은 실제 게시본을 검증한다. 기존 참조가 빠지면 확인 표시를 하며 조립 저장을 막지 않는다. Unity 런타임 연동은 별도다.
+
+### 프랍의 상태별 변형 이미지
+
+배치 프랍의 images는 detail(상세 팝업), start(시작 상태), complete(완료 상태)를 각자 지정한다. 각 슬롯은 연결 문서의 게시된 변형 한 개를 propId/revision/sha256/imageSha256으로 고정한다. 슬롯이 없으면 기존 표시 규칙을 유지한다. 퍼즐의 입력용 이미지와 충돌 설정은 별도다. 기존에 선택한 이미지가 목록에서 사라져도 관련 없는 저장은 막지 않는다.
