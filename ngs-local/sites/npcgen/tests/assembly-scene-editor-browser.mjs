@@ -25,6 +25,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const character={storyId:charId,title:'명선 캐릭터',imageNpcIds:[npcId]};
  const mapRow={backgroundId:'background.layers.'+'2'.repeat(64),bundleId:'background.layers.'+'1'.repeat(64),
     backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
+ const mapVariant={...mapRow,bundleId:'background.layers.'+'3'.repeat(64),title:'같은 배경 다른 배치',placementRevision:4};
  const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사'+(' 길게 작성한 대사 원본 제목').repeat(8),
    design:{kind:'dialogue',story:{id:storyId}},markdown:Array.from({length:10},(_,i)=>'- **명선** [감정: 차분함]: 대사 원본 '+(i+1)).join(String.fromCharCode(10))};
 
@@ -41,7 +42,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
      }
      if(url.pathname==='/api/background-layers'){
       expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
-      return {storyId,maps:[mapRow]};
+      return {storyId,maps:[mapRow,mapVariant]};
      }
      if(url.pathname==='/api/npc-workspace'){
       expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
@@ -141,6 +142,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!document.querySelector('.scene-dialogue-source')&&!inspector.querySelector('[aria-label="2번째 대사 위로"]'),'Old source column or reorder control is still displayed');
   const actor=()=>document.querySelector('[data-dialogue-speaker="명선"]');
   expect(actor()&&actor().querySelector('[data-portrait-emotion="차분함"]'),'Missing actor or emotion frame derived from the lines');
+  expect(actor().parentElement===world&&!actor().closest('.scene-dialogue-area'),'Actor must be a sibling canvas frame');
+  expect(document.querySelectorAll('[data-actor-from="'+groupId+'"][data-actor-to="명선"]').length===1,'Dialogue range must use one arrow per actor');
   const char=actor().querySelector('select');char.value=charId;char.dispatchEvent(new Event('change',{bubbles:true}));
   find('참조 이미지 열기',actor()).click();
   const emotion=()=>actor().querySelector('[data-portrait-emotion="차분함"]');
@@ -156,6 +159,24 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   mapSelect.selectedIndex=1;mapSelect.dispatchEvent(new Event('change',{bubbles:true}));
   expect(document.querySelector('[data-map-placement]')?.dataset.mapPlacement===mapRow.bundleId,'No separate map frame');
   expect(document.querySelector('[data-map-from]')?.dataset.mapFrom===sub1,'No scene-to-map arrow');
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  const other=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
+  other.selectedIndex=2;other.dispatchEvent(new Event('change',{bubbles:true}));
+  const background=document.querySelector('[data-background-frame]'),dialogue=document.querySelector('.scene-dialogue-area');
+  expect(document.querySelectorAll('[data-background-frame]').length===1&&background.querySelectorAll('[data-map-placement]').length===2,'Two placements for one background must share one frame');
+  expect(dialogue.offsetTop>background.offsetTop&&dialogue.offsetLeft===background.offsetLeft&&actor().offsetLeft<dialogue.offsetLeft&&actor().offsetTop>background.offsetTop,'Resource frames do not occupy the expected quadrants');
+  function dragResource(frame,dx,dy){
+   const grip=frame.querySelector('h3'),x=frame.offsetLeft,y=frame.offsetTop;
+   pointer(grip,'pointerdown',100,100);pointer(grip,'pointermove',100+dx,100+dy);pointer(grip,'pointerup',100+dx,100+dy);
+   expect(frame.offsetLeft===x+dx&&frame.offsetTop===y+dy,'Resource frame did not move independently');
+   return frame.style.left;
+  }
+  const beforeMap=document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d');
+  const mapLeft=dragResource(background,88,20);
+  const beforeActor=document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d');
+  const dialogueLeft=dragResource(dialogue,60,20);
+  expect(beforeMap!==document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d'),'Map arrow did not follow frame');
+  expect(beforeActor!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Actor arrow did not follow dialogue frame');
   expect(!find('저장').disabled,'Broken reference blocks save');
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
@@ -168,6 +189,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const mapBinding=sent.content.mapBindings[0];
   expect(mapBinding.stateId===sub1&&mapBinding.bundleId===mapRow.bundleId&&mapBinding.placementRevision===3&&mapBinding.sourceSha256===mapRow.sourceSha256,'The exact placement pin was not saved');
   expect(document.querySelector('[data-map-placement]'),'Map frame missing on reload');
+  expect(sent.content.mapBindings[1].bundleId===mapVariant.bundleId,'Background grouping must not merge distinct placement pins');
+  expect(document.querySelector('[data-background-frame]').style.left===mapLeft&&document.querySelector('.scene-dialogue-area').style.left===dialogueLeft,'Frame positions were lost after publication readback');
+  const layout=JSON.parse(localStorage.getItem('ngs.scene.frame-layout.v1:'+JSON.stringify(['binari',id])));
+  expect(layout.dialogue.x+'px'===dialogueLeft&&layout['background:'+mapRow.backgroundId].x+'px'===mapLeft,'Frame layout missing from per-scene preferences');
   const actorBinding=sent.content.actorBindings[0];
   expect(actorBinding.speaker==='명선'&&actorBinding.characterId===charId&&actorBinding.portraits[0].sha256===portraitSha&&actorBinding.portraits[0].emotion==='차분함','Actor and emotion portrait pins were not saved');
   const savedMain=sent.content.mainStates.find(s=>s.id===first);

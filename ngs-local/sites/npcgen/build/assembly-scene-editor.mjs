@@ -9,11 +9,11 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
 export function edgePath(from,to){
  // Arrow ends meet the boundary of each card, including backward and vertical links.
- const aw=(from.width??176)/2,bw=(to.width??176)/2,h=32;
- const ax=from.x+aw,bx=to.x+bw,ay=from.y+h,by=to.y+h;
+ const aw=(from.width??176)/2,bw=(to.width??176)/2,ah=(from.height??64)/2,bh=(to.height??64)/2;
+ const ax=from.x+aw,bx=to.x+bw,ay=from.y+ah,by=to.y+bh;
  const dx=(bx-ax)||.0001,dy=by-ay;
- const a=Math.min(aw/Math.abs(dx),h/(Math.abs(dy)||.0001));
- const b=Math.min(bw/Math.abs(dx),h/(Math.abs(dy)||.0001));
+ const a=Math.min(aw/Math.abs(dx),ah/(Math.abs(dy)||.0001));
+ const b=Math.min(bw/Math.abs(dx),bh/(Math.abs(dy)||.0001));
  const x1=ax+dx*a,y1=ay+dy*a,x2=bx-dx*b,y2=by-dy*b;
  const bend=Math.min(56,Math.hypot(dx,dy)*.16),len=Math.hypot(dx,dy);
  const cx=(x1+x2)/2-dy/len*bend,cy=(y1+y2)/2+dx/len*bend;
@@ -39,7 +39,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const button=(label,fn)=>{const b=el('button',label,'flow-control');b.type='button';if(fn)b.addEventListener('click',fn,{signal});return b;};
  const get=(p,extra={})=>request(p+'?'+new URLSearchParams({projectId,...extra}));
  const getAssembly=(extra={})=>get(assemblyPath,{view:'scene-graph',...extra});
- const hint=el('p','메인 프레임 제목이나 빈 곳을 끌면 프레임 전체 이동 · 서브 카드는 개별 이동 · 휠 버튼 드래그로 판 이동 · 휠·핀치로 확대','scene-editor-hint');
+ const hint=el('p','프레임 제목을 끌어 이동 · 서브 카드는 개별 이동 · 휠 버튼 드래그로 판 이동 · 휠·핀치로 확대','scene-editor-hint');
  hint.id='scene-editor-hint';
  const canvas=el('div',undefined,'scene-editor-canvas'),world=el('div',undefined,'scene-editor-world'),inspector=el('aside',undefined,'scene-editor-inspector');
  canvas.tabIndex=0;canvas.setAttribute('aria-label','씬 상태 연결 캔버스');canvas.setAttribute('aria-describedby',hint.id);canvas.append(world);
@@ -73,13 +73,31 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  let storyCatalog=[],storyCatalogState='idle',dialogueStoryScope=null,storyCharacters=[];
  const npcPortraitChoices=new Map();
  let placementCatalog=[],placementState="idle",placementStoryScope=null;
+ // Resource-frame positions are a personal canvas preference, not scene playback data.
+ let positions=new Map(),sizeObserver=null;
+ const positionKey=id=>'ngs.scene.frame-layout.v1:'+JSON.stringify([projectId,id]);
+ function readPositions(id){
+  if(!id)return new Map();
+  try{
+   const value=JSON.parse(doc.defaultView.localStorage.getItem(positionKey(id)));
+   return new Map(Object.entries(value??{}).filter(([,p])=>p&&['x','y'].every(k=>Number.isInteger(p[k])&&p[k]>=0&&p[k]<=12000)));
+  }catch{return new Map();}
+ }
+ function retainPositions(){
+  if(!record?.id)return;
+  try{doc.defaultView.localStorage.setItem(positionKey(record.id),JSON.stringify(Object.fromEntries(positions)));}catch{}
+ }
+ signal.addEventListener('abort',()=>sizeObserver?.disconnect(),{once:true});
  const setStatus=text=>{status.textContent=text;};
  const writable=()=>Boolean(submit&&!busy&&!pending);
  const allowed=()=>writable()&&Boolean(graph.storyId);
  const choose=id=>{selected=id;paint();};
  function setDirty(){changed=true;results=new Map();save.disabled=!allowed();}
  function load(row){
-  record=row;graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();
+  if(record?.id!==row?.id){
+   positions=row&&record===null&&positions.size?positions:readPositions(row?.id);
+  }else if(!row){positions=new Map();}
+  record=row;retainPositions();graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();
   title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;
   graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);
   graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);
@@ -211,8 +229,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
   check.disabled=!graph.references.length;
   const byId=new Map(graph.states.map(s=>[s.id,s]));
-  const mainStates=childrenOf(undefined),frames=new Map(),dialogueLinks=[],mapLinks=[];
-  let dialogueArea=null,mapArea=null;
+  const mainStates=childrenOf(undefined),frames=new Map(),resourceFrames=[],resourceLinks=[];
+  sizeObserver?.disconnect();
   function geometry(s){
    const p=byId.get(s.parentId);
    return p?{x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y}:{...s,width:bounds(s).width};
@@ -226,17 +244,23 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    let w=Math.max(790,...mainStates.map(s=>s.x+bounds(s).width+30));
    let h=Math.max(440,...mainStates.map(s=>s.y+bounds(s).height+30));
-   for(const [area,links] of [[mapArea,mapLinks],[dialogueArea,dialogueLinks]]){
-    if(!area)continue;
-    const x=w+44;area.style.left=x+'px';
-    w=x+area.offsetWidth+30;h=Math.max(h,area.offsetHeight+66);
-    for(const {binding,header,path} of links){
-     const from=geometry(byId.get(binding.stateId)),box=area.getBoundingClientRect(),target=header.getBoundingClientRect();
-     const x1=from.x+(from.width??176),y1=from.y+32;
-     const x2=x+(target.left-box.left)/camera.zoom,y2=36+(target.top+target.height/2-box.top)/camera.zoom;
-     const bend=Math.min(132,(x2-x1)/2);
-     path.setAttribute('d','M '+x1+' '+y1+' C '+(x1+bend)+' '+y1+' '+(x2-bend)+' '+y2+' '+x2+' '+y2);
-    }
+   const dock=w+44,sceneBottom=h,rows=new Map();
+   for(const {key,kind,frame} of resourceFrames){
+    const defaultY=kind==='background'?36:kind==='actor'?sceneBottom+24:Math.max(260,rows.get('background')??36);
+    const y=rows.get(kind)??defaultY;
+    const pos=positions.get(key)??{x:kind==='actor'?24:dock,y};
+    rows.set(kind,y+frame.offsetHeight+24);
+    Object.assign(frame.style,{left:pos.x+'px',top:pos.y+'px'});
+    w=Math.max(w,pos.x+frame.offsetWidth+30);h=Math.max(h,pos.y+frame.offsetHeight+30);
+   }
+   const origin=world.getBoundingClientRect(),zoom=camera.zoom;
+   const box=node=>{
+    const b=node.getBoundingClientRect();
+    return {x:(b.left-origin.left)/zoom,y:(b.top-origin.top)/zoom,width:b.width/zoom,height:b.height/zoom};
+   };
+   for(const {binding,source,target,path} of resourceLinks){
+    const from=source?box(source):geometry(byId.get(binding.stateId));
+    path.setAttribute('d',edgePath(from,box(target)));
    }
    world.style.width=w+'px';world.style.height=h+'px';
   }
@@ -284,50 +308,97 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(parent)card.addEventListener('pointerdown',event=>startDrag(event,s,card),{signal});
    frames.get(parent?.id??s.id).append(card);
   }
-  if(graph.mapBindings.length){
-   mapArea=el('section',undefined,'scene-map-area');mapArea.setAttribute('aria-label','맵 프레임');mapArea.append(el('h3','맵 프레임'));
-   const pins=new Map();
-   for(const binding of graph.mapBindings){
-    const state=byId.get(binding.stateId);if(!state)continue;
-    const key=placementKey(binding),known=placementFor(binding);
-    if(!pins.has(key)){
-     const card=el('section',undefined,'scene-map-placement');card.dataset.mapPlacement=binding.bundleId;
-     const header=el('strong',known?.title??(placementState==='loading'?'배치 맵 읽는 중…':'저장한 배치 버전 확인 필요'));
-     card.append(header,el('p',(known?.backgroundTitle?known.backgroundTitle+' · ':'')+'배치 r'+binding.placementRevision,'meta'));
-     mapArea.append(card);pins.set(key,{header,card});
+  function frameHeader(frame,key,kind,label){
+   frame.classList.add('scene-resource-frame');
+   frame.dataset.resourceFrame=key;frame.setAttribute('aria-label',label);
+   const grip=el('h3',label,'scene-resource-grip');
+   frame.prepend(grip);resourceFrames.push({key,kind,frame});
+   grip.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;
+    event.stopPropagation();
+    const {pointerId,clientX,clientY}=event,zoom=camera.zoom;
+    const x=frame.offsetLeft,y=frame.offsetTop;
+    try{grip.setPointerCapture(pointerId);}catch{}
+    let moved=false;
+    function move(e){
+     if(e.pointerId!==pointerId)return;
+     const dx=(e.clientX-clientX)/zoom,dy=(e.clientY-clientY)/zoom;
+     if(!moved&&Math.hypot(dx,dy)<4)return;
+     moved=true;frame.classList.add('scene-editor-frame-dragging');
+     positions.set(key,{x:Math.min(12000,Math.max(0,Math.round(x+dx))),y:Math.min(12000,Math.max(0,Math.round(y+dy)))});
+     layoutWorld();
     }
-    const {header,card}=pins.get(key);card.append(button(state.title,()=>choose(state.id)));
-    const path=doc.createElementNS(ns,'path');path.classList.add('scene-map-edge');
-    path.dataset.mapFrom=state.id;path.dataset.mapTo=binding.bundleId;
-    path.setAttribute('marker-end','url(#scene-assembly-arrow)');svg.append(path);mapLinks.push({binding,header,path});
-   }
-   world.append(mapArea);layoutWorld();
-   doc.defaultView.requestAnimationFrame(()=>{if(world.contains(mapArea))layoutWorld();});
+    function end(e){
+     if(e.pointerId!==pointerId)return;
+     grip.removeEventListener('pointermove',move);
+     for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.removeEventListener(type,end);
+     frame.classList.remove('scene-editor-frame-dragging');
+     if(moved)retainPositions();
+    }
+    grip.addEventListener('pointermove',move,{signal});
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,end,{signal});
+   },{signal});
+   world.append(frame);
+   return grip;
   }
-  if(graph.dialogueBindings.length||graph.actorBindings.length){
-   dialogueArea=el('section',undefined,'scene-dialogue-area');
-   dialogueArea.setAttribute('aria-label','대사와 액터 프레임');
-   const columns=el('div',undefined,'scene-dialogue-columns'),groups=el('div'),actors=el('div');
-   groups.append(el('h3','대사 프레임'));actors.append(el('h3','액터 프레임'));
-   for(const binding of graph.dialogueBindings){
-    const state=byId.get(binding.stateId);if(!state)continue;
-    const group=el('section',undefined,'scene-dialogue-group');
-    group.dataset.dialogueGroupId=binding.id;
-    const header=button(state.title,()=>choose(binding.stateId));header.classList.add('scene-dialogue-group-head');
-    header.prepend(el('small',binding.presentation==='portrait'?'포트레이트':'빌보드 독백'));
-    group.append(header,dialogueSequence(binding.lines.map((ref,i)=>{
-     const line=displaySceneDialogueLine(sourceFor(ref),ref);
-     return {ordinal:i+1,line:line?{...line,speaker:'원본 '+line.ordinal+'번 · '+line.speaker}:null};
-    })));
-    groups.append(group);
-    const path=doc.createElementNS(ns,'path');path.classList.add('scene-dialogue-edge');
-    path.dataset.dialogueFrom=binding.stateId;path.dataset.dialogueTo=binding.id;
-    path.setAttribute('aria-label',state.title+' 대사 묶음 연결');path.setAttribute('marker-end','url(#scene-assembly-arrow)');
-    svg.append(path);dialogueLinks.push({binding,header,path});
+  function resourceEdge(cls,attrs,link){
+   const path=doc.createElementNS(ns,'path');path.classList.add(cls);
+   for(const [k,v] of Object.entries(attrs))path.setAttribute(k,v);
+   path.setAttribute('marker-end','url(#scene-assembly-arrow)');
+   svg.append(path);resourceLinks.push({...link,path});
+  }
+  const backgrounds=new Map();
+  for(const binding of graph.mapBindings){
+   const state=byId.get(binding.stateId);if(!state)continue;
+   const {backgroundId,bundleId}=binding,known=placementFor(binding),key=placementKey(binding);
+   let card=backgrounds.get(backgroundId);
+   if(!card){
+    const frame=el('section',undefined,'scene-map-area');
+    frame.dataset.backgroundFrame=backgroundId;
+    frameHeader(frame,'background:'+backgroundId,'background',known?.backgroundTitle??'배경 프레임');
+    card={frame,placements:new Map()};backgrounds.set(backgroundId,card);
    }
-   renderActorFrames(actors);
-   columns.append(groups,actors);dialogueArea.append(columns);world.append(dialogueArea);layoutWorld();
-   doc.defaultView.requestAnimationFrame(()=>{if(world.contains(dialogueArea))layoutWorld();});
+   if(!card.placements.has(key)){
+    const box=el('section',undefined,'scene-map-placement');box.dataset.mapPlacement=bundleId;
+    const header=el('strong',known?.title??(placementState==='loading'?'배치 맵 읽는 중…':'저장한 배치 버전 확인 필요'));
+    box.append(header,el('p','배치 r'+binding.placementRevision,'meta'));
+    card.frame.append(box);card.placements.set(key,{header,box});
+   }
+   const {header,box}=card.placements.get(key);box.append(button(state.title,()=>choose(state.id)));
+   resourceEdge('scene-map-edge',{'data-map-from':state.id,'data-map-to':bundleId},{binding,target:header});
+  }
+  const actorHeaders=new Map(),actorElements=el('div');
+  if(graph.dialogueBindings.length||graph.actorBindings.length)renderActorFrames(actorElements);
+  let dialogueArea=null;
+  if(graph.dialogueBindings.length){
+   dialogueArea=el('section',undefined,'scene-dialogue-area');
+   frameHeader(dialogueArea,'dialogue','dialogue','대사 프레임');
+  }
+  for(const actor of [...actorElements.querySelectorAll('[data-dialogue-speaker]')]){
+   const speaker=actor.dataset.dialogueSpeaker;
+   actor.firstElementChild.remove();
+   const header=frameHeader(actor,'actor:'+speaker,'actor','액터 · '+speaker);
+   actorHeaders.set(speaker,header);
+  }
+  for(const binding of graph.dialogueBindings){
+   const state=byId.get(binding.stateId);if(!state)continue;
+   const group=el('section',undefined,'scene-dialogue-group');
+   group.dataset.dialogueGroupId=binding.id;
+   const header=button(state.title,()=>choose(binding.stateId));header.classList.add('scene-dialogue-group-head');
+   header.prepend(el('small',binding.presentation==='portrait'?'포트레이트':'빌보드 독백'));
+   const lines=binding.lines.map(ref=>displaySceneDialogueLine(sourceFor(ref),ref));
+   group.append(header,dialogueSequence(lines.map((line,i)=>({ordinal:i+1,line:line?{...line,speaker:'원본 '+line.ordinal+'번 · '+line.speaker}:null}))));
+   dialogueArea.append(group);
+   resourceEdge('scene-dialogue-edge',{'data-dialogue-from':state.id,'data-dialogue-to':binding.id,'aria-label':state.title+' 대사 묶음 연결'},{binding,target:header});
+   for(const speaker of new Set(lines.flatMap(l=>l?[l.speaker]:[]))){
+    const target=actorHeaders.get(speaker);
+    if(target)resourceEdge('scene-actor-edge',{'data-actor-from':binding.id,'data-actor-to':speaker,'aria-label':state.title+' → '+speaker+' 액터'},{source:header,target});
+   }
+  }
+  layoutWorld();
+  if(doc.defaultView.ResizeObserver&&resourceFrames.length){
+   sizeObserver=new doc.defaultView.ResizeObserver(()=>layoutWorld());
+   for(const {frame} of resourceFrames)sizeObserver.observe(frame);
   }
   function startDrag(event,s,handle){
    if(!allowed()||event.button!==0)return;
