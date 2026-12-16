@@ -773,7 +773,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const pick=options([...maps.values()].map(row=>[row.backgroundId,row.backgroundTitle]),'도착 맵 선택');
   const facing=options(arrivalDirections,'바라볼 방향');facing.firstElementChild.remove();
   let point=prior?{x:prior.x,y:prior.y}:null;
-  pick.value=prior?.backgroundId??'';facing.value=prior?.facing??'s';
+  const parent=graph.states.find(s=>s.id===state.parentId);
+  const selectedIds=[state.id,state.entryStateId,parent?.id,parent?.entryStateId];
+  const linked=selectedIds.map(id=>graph.mapBindings.find(row=>row.stateId===id)).find(Boolean);
+  // A saved but unavailable destination stays unresolved rather than reusing
+  // its position on a different map. A fresh pick only previews a default.
+  const initialBackground=prior?prior.backgroundId:linked?.backgroundId;
+  pick.value=maps.has(initialBackground)?initialBackground:'';
+  facing.value=prior?.facing??'s';
   const coordinates=el('output','','meta'),stage=el('div',undefined,'scene-arrival-stage');
   const pin=el('span','','scene-arrival-pin'),previous=el('span','시작','scene-arrival-pin scene-arrival-start-pin');
   const host=el('div',undefined,'scene-map-preview');

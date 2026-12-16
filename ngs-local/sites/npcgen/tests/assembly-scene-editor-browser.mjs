@@ -253,7 +253,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    find(label,inspector).click();
    phase='arrival image';
    const d=document.querySelector('dialog[open]'),select=d.querySelector('select');
-   select.value=mapRow.backgroundId;select.dispatchEvent(new Event('change',{bubbles:true}));
+   const expected=label.startsWith('씬 시작')?mapRow.backgroundId:rearMap.backgroundId;
+   expect(select.value===expected,'The connected map was not selected automatically');
+   if(select.value!==mapRow.backgroundId){
+    select.value=mapRow.backgroundId;select.dispatchEvent(new Event('change',{bubbles:true}));
+   }
    await wait(()=>d.querySelector('canvas'));
    const c=d.querySelector('canvas'),bounds=c.getBoundingClientRect();
    c.dispatchEvent(new MouseEvent('click',{clientX:bounds.left+bounds.width*.5,clientY:bounds.top+bounds.height*.5,bubbles:true}));
