@@ -253,7 +253,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   prop.value=prior?.propDocumentId??'';
   const imageSlotLabels={detail:'상세 팝업',start:'시작 상태',complete:'완료 상태'};
   const imageBlock=el('fieldset',undefined,'scene-prop-image-slots');
-  imageBlock.append(el('legend','프랍 이미지 변형'));
+  imageBlock.append(el('legend','프랍 이미지'));
   const slotChoice=options(Object.entries(imageSlotLabels),'이미지 적용 위치');
   slotChoice.firstElementChild.remove();slotChoice.value='detail';
   slotChoice.setAttribute('aria-label','프랍 이미지 적용 위치');
@@ -269,16 +269,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     el('p',label+' · '+(chosenImages[key]?.propId??'미지정'),'meta')));
    imageList.replaceChildren();
    const missing=chosenImages[slot]&&variantState==='ready'&&!variants.some(x=>imageKey(x.pin)===imageKey(chosenImages[slot]));
-   imageStatus.textContent=variantState==='loading'?'연결된 상세 변형을 불러오는 중…':
-    variantState==='error'?'변형 목록을 불러오지 못했어요. 기존 선택은 유지돼요.':
-    missing?'저장된 변형은 목록에서 확인이 필요해요. 변경하지 않으면 유지돼요.':
-    variants.length?'변형 하나를 선택하세요. 세 슬롯은 서로 독립이고 퍼즐용 이미지는 바뀌지 않아요.':
-    prop.value?'연결된 프랍에 게시된 상세 변형이 없어요.':'스토리 프랍을 먼저 선택하세요.';
+   imageStatus.textContent=variantState==='loading'?'연결된 원본과 변형을 불러오는 중…':
+    variantState==='error'?'이미지 목록을 불러오지 못했어요. 기존 선택은 유지돼요.':
+    missing?'저장된 이미지는 목록에서 확인이 필요해요. 변경하지 않으면 유지돼요.':
+    variants.length?'원본 또는 변형 하나를 선택하세요. 세 슬롯은 서로 독립이고 퍼즐용 이미지는 바뀌지 않아요.':
+    prop.value?'연결된 프랍에 게시된 상세 이미지가 없어요.':'스토리 프랍을 먼저 선택하세요.';
    const reset=el('button','선택 해제','flow-control');reset.type='button';reset.disabled=!allowed()||!chosenImages[slot];
    reset.addEventListener('click',()=>{if(allowed()){delete chosenImages[slot];drawImageSlots();}},{signal:local});
    if(chosenImages[slot])imageList.append(reset);
    if(variantState==='error'){
-    const retry=el('button','변형 목록 다시 읽기','flow-control');retry.type='button';
+    const retry=el('button','이미지 목록 다시 읽기','flow-control');retry.type='button';
     retry.addEventListener('click',()=>{catalogPromise=undefined;void readVariants();},{signal:local});imageList.append(retry);
    }
    for(const row of variants){
@@ -303,8 +303,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const catalog=await catalogPromise;
     if(local.aborted||version!==imageRequest)return;
     if(!Array.isArray(catalog?.props))throw Error('Missing prop catalog');
-    const rows=catalog.props.filter(x=>propSlug(x.propId)&&!roots.has(x.propId)&&
-     [x.sourceProp?.propId,x.familyProp?.propId].some(r=>roots.has(r)));
+    const rows=catalog.props.filter(x=>propSlug(x.propId)&&(roots.has(x.propId)||
+     [x.sourceProp?.propId,x.familyProp?.propId].some(r=>roots.has(r))))
+     .sort((a,b)=>Number(roots.has(b.propId))-Number(roots.has(a.propId)));
     const found=[];
     for(let i=0;i<rows.length;i+=8){
      const batch=await Promise.allSettled(rows.slice(i,i+8).map(async row=>{
@@ -320,7 +321,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
          !/^[a-f0-9]{64}$/u.test(imageSha256??''))return null;
       const pin={propId:row.propId,revision:row.revision,sha256:row.sha256,imageSha256};
       const url=propWorkspacePath+'?'+new URLSearchParams({projectId,propId:pin.propId,revision:pin.revision,sha256:pin.sha256,asset:pin.imageSha256});
-      return {pin,url,title:asset.title??row.title??row.propId};
+      return {pin,url,title:(roots.has(row.propId)?'원본 · ':'변형 · ')+(asset.title??row.title??row.propId)};
      }));
      if(local.aborted||version!==imageRequest)return;
      found.push(...batch.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]));

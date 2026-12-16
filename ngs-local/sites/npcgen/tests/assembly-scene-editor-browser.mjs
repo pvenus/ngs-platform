@@ -29,6 +29,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   revision:1,settings:{name:'명선 플레이',npcId,tts:null,motions:[]},intent:'플레이 테스트',characterNotes:'플레이 테스트'};
  const propDocumentId='request.official.'+'6'.repeat(64);
  const propBase='jar-base',propVariants=['jar-variant-01','jar-variant-02','jar-variant-03'];
+ const slotAssets=[propVariants[0],propBase,propVariants[2]];
  const propVariantPin=(id)=>({propId:id,revision:1,sha256:'a'.repeat(64),
    imageSha256:String(propVariants.indexOf(id)+1).repeat(64)});
  const directionA='request.official.'+'5'.repeat(64),directionB='request.official.'+'4'.repeat(64);
@@ -334,13 +335,13 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(find('프랍 적용',obj).disabled,'Configured state ending needs a prop event');
   setBoundary(boundary('씬 종료 시점'),'close');
   phase='prop image slots';
-  await wait(()=>obj.querySelectorAll('[data-variant-id]').length===3);
-  expect(!obj.querySelector('[data-variant-id="foreign-variant"]')&&!obj.querySelector('[data-variant-id="jar-base"]'),'Original or unrelated variant leaked into the gallery');
+  await wait(()=>obj.querySelectorAll('[data-variant-id]').length===4);
+  expect(!obj.querySelector('[data-variant-id="foreign-variant"]')&&obj.querySelector('[data-variant-id]').dataset.variantId===propBase,'Only the linked original and its variants should appear, with the original first');
   const propImageSlot=obj.querySelector('select[aria-label="프랍 이미지 적용 위치"]');
   for(const [i,slot] of ['detail','start','complete'].entries()){
    propImageSlot.value=slot;propImageSlot.dispatchEvent(new Event('change',{bubbles:true}));
-   obj.querySelector('[data-variant-id="'+propVariants[i]+'"]').click();
-   expect(obj.querySelector('[data-variant-id="'+propVariants[i]+'"]').getAttribute('aria-pressed')==='true','Active slot did not select its own variant');
+   obj.querySelector('[data-variant-id="'+slotAssets[i]+'"]').click();
+   expect(obj.querySelector('[data-variant-id="'+slotAssets[i]+'"]').getAttribute('aria-pressed')==='true','Active slot did not select its own variant');
   }
   find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
@@ -424,7 +425,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    savedCinematic.cuts.map(c=>c.directionId).join()===directionB+','+directionA&&
    savedCinematic.subtitles[0].text==='온이가 태어나던 그날','Cinematic selection order, group fade, audio or timed subtitle failed to round-trip');
   const objects=sent.content.mapObjects;
-  expect(['detail','start','complete'].every((k,i)=>JSON.stringify(objects.props[0].images[k])===JSON.stringify(propVariantPin(propVariants[i]))),'Three immutable image pins did not round-trip');
+  expect(['detail','start','complete'].every((k,i)=>JSON.stringify(objects.props[0].images[k])===JSON.stringify(propVariantPin(slotAssets[i]))),'Three immutable image pins did not round-trip');
   const endWarp=objects.stateWarps[0];
   expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
   const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);
