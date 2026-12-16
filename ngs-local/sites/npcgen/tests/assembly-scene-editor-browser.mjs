@@ -21,6 +21,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
+ const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
+ const character={storyId:charId,title:'명선 캐릭터',imageNpcIds:[npcId]};
  const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사'+(' 길게 작성한 대사 원본 제목').repeat(8),
    design:{kind:'dialogue',story:{id:storyId}},markdown:Array.from({length:10},(_,i)=>'- **명선** [감정: 차분함]: 대사 원본 '+(i+1)).join(String.fromCharCode(10))};
 
@@ -33,7 +35,13 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       const view=url.searchParams.get('view');
       if(view==='scene-story-roster')return {stories:[{storyId,title:'프롤로그'}]};
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
-      return {stories:[{storyId,title:'프롤로그'}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+      return {stories:[{storyId,title:'프롤로그'}],characters:[character],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+     }
+     if(url.pathname==='/api/npc-workspace'){
+      expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
+      return {npc:{id:npcId,name:'명선 NPC'},portraits:[
+       {referenceType:'portrait',direction:'center',label:'차분함',url:'/api/npc-workspace?npcId='+npcId+'&media=named-portrait%2Fcalm&sha256='+portraitSha},
+       {referenceType:'pixel',direction:'center',label:'픽셀 변환',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait%2Fidle%2Fpixel&sha256='+portraitSha}]};
      }
      if(url.pathname==='/api/prop-workspace')return {props:[]};
      if(url.searchParams.has('item')){expect(url.searchParams.get('item')===id,'Wrong published ID');return {assembly:stored};}
@@ -112,21 +120,29 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    const select=field.querySelector('select');select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));
   };
   toggle('대사 원본',docId);
-  toggle('대사 한 줄','line-1');find('대사 줄 연결',inspector).click();
-  toggle('대사 한 줄','line-2');find('대사 줄 연결',inspector).click();
+  toggle('시작 줄','line-2');toggle('끝 줄','line-1');
+  expect(find('대사 구간 연결',inspector).disabled,'Reverse range can be saved');
+  toggle('시작 줄','line-1');toggle('끝 줄','line-3');find('대사 구간 연결',inspector).click();
   toggle('대사 표시 방식','billboard');
   const picker=[...inspector.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value===docId));
   await wait(()=>getComputedStyle(picker).boxSizing==='border-box');
   expect(picker.getBoundingClientRect().right<=inspector.getBoundingClientRect().right,'Dialogue select extends outside inspector');
   const groupId='dialogue-'+sub1;
-  let group=document.querySelector('[data-dialogue-group-id="'+groupId+'"]');
-  expect(group.querySelectorAll('.scene-dialogue-tile').length===2,'Grouped dialogue has the wrong line count');
+  const group=document.querySelector('[data-dialogue-group-id="'+groupId+'"]');
+  expect(group.querySelectorAll('.scene-dialogue-tile').length===3&&group.querySelectorAll('.scene-dialogue-line-arrow').length===2,'Range must include the middle line and use its own arrows');
   const wire=document.querySelector('[data-dialogue-to="'+groupId+'"]');
   expect(wire.dataset.dialogueFrom===sub1&&wire.getAttribute('marker-end'),'State must point at group rather than line');
-  expect(document.querySelectorAll('.scene-dialogue-source .scene-dialogue-tile').length===10&&document.querySelectorAll('.scene-dialogue-source .scene-dialogue-line-arrow').length===9,'Source line chain not preserved');
-  inspector.querySelector('[aria-label="2번째 대사 위로"]').click();
-  group=document.querySelector('[data-dialogue-group-id="'+groupId+'"]');
-  expect(group.querySelector('.scene-dialogue-tile').textContent.includes('대사 원본 2'),'Group line order did not update');
+  expect(!document.querySelector('.scene-dialogue-source')&&!inspector.querySelector('[aria-label="2번째 대사 위로"]'),'Old source column or reorder control is still displayed');
+  const actor=()=>document.querySelector('[data-dialogue-speaker="명선"]');
+  expect(actor()&&actor().querySelector('[data-portrait-emotion="차분함"]'),'Missing actor or emotion frame derived from the lines');
+  const char=actor().querySelector('select');char.value=charId;char.dispatchEvent(new Event('change',{bubbles:true}));
+  find('참조 이미지 열기',actor()).click();
+  const emotion=()=>actor().querySelector('[data-portrait-emotion="차분함"]');
+  await wait(()=>emotion().querySelector('select'));
+  const portraitPick=emotion().querySelector('select');
+  expect(portraitPick.options.length===2&&!portraitPick.textContent.includes('픽셀'),'Unrelated pixel image can be selected');
+  portraitPick.selectedIndex=1;portraitPick.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(emotion().querySelector('img').getAttribute('src').includes(portraitSha),'Portrait selection did not show its pinned image');
 
   expect(!find('저장').disabled,'Broken reference blocks save');
   find('저장').click();
@@ -135,8 +151,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const binding=sent.content.dialogueBindings[0];
   expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');
-  expect(binding.lines.map(l=>l.lineId).join(',')==='line-2,line-1'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');
+  expect(binding.lines.map(l=>l.lineId).join(',')==='line-1,line-2,line-3'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');
   expect(document.querySelectorAll('[data-dialogue-group-id]').length===1,'Dialogue group missing after save readback');
+  const actorBinding=sent.content.actorBindings[0];
+  expect(actorBinding.speaker==='명선'&&actorBinding.characterId===charId&&actorBinding.portraits[0].sha256===portraitSha&&actorBinding.portraits[0].emotion==='차분함','Actor and emotion portrait pins were not saved');
   const savedMain=sent.content.mainStates.find(s=>s.id===first);
   expect(savedMain.x===140&&savedMain.subStates.find(s=>s.id===sub1).x===25,'Frame/child drag coordinates were not saved independently');
   expect(savedMain.entryStateId===sub1&&savedMain.exitStateId===sub2,'Wrong substate start/end');

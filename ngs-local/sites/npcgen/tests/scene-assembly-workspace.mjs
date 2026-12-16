@@ -60,7 +60,7 @@ test('new scene save must first name its linked story',async()=>{
 });
 test('shared assembly reader returns pinned dialogue bindings from their separate hashed file',async()=>{
  const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
- const {title,references,dialogueBindings,...stateFile}=content;
+ const {title,references,dialogueBindings,actorBindings,...stateFile}=content;
  const line={dialogueId:oid,officialRequestId:oid,revision:1,lineId:'line-1'};
  const bindings=[{id:'dialogue-'+node,stateId:node,trigger:'onEnter',presentation:'portrait',lines:[line]}];
  const key=ver+'scene-states.json',metaKey=root+'/metadata.json',bindKey=ver+'dialogue-bindings.json',old=files.get(key),oldMeta=files.get(metaKey);
@@ -69,10 +69,18 @@ test('shared assembly reader returns pinned dialogue bindings from their separat
  meta.files['scene-states.json']=createHash('sha256').update(bytes).digest('hex');
  meta.files['dialogue-bindings.json']=createHash('sha256').update(bindBytes).digest('hex');files.set(metaKey,json(meta));
  try{
-  assert.deepEqual((await read({item:id})).json.assembly.content,{...content,dialogueBindings:bindings});
+  assert.deepEqual((await read({item:id})).json.assembly.content,{...Object.fromEntries(Object.entries(content).filter(([k])=>k!=='actorBindings')),dialogueBindings:bindings});
   files.set(bindKey,json({dialogueBindings:[]}));
   await assert.rejects(read({item:id}),{status:503});
  }finally{files.set(key,old);files.set(metaKey,oldMeta);files.delete(bindKey);}
+});
+test('actor frame binds a story character and one exact portrait per emotion',async()=>{
+ const {validFileUpdate}=await import('../build/file-update-envelope.mjs');
+ const p={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},expected:{revision:0,officialRequestId:null},
+   content:nestSceneAssemblyGraph({title:'조립',...states,...refs,storyId:oid,actorBindings:[{speaker:'명선',characterId:oid,portraits:[{emotion:'차분함',npcId:'npc-myeongseon',media:'named-portrait/calm',sha256:'b'.repeat(64)}]}]})};
+ assert(validFileUpdate(p));
+ p.content.actorBindings[0].portraits.push({...p.content.actorBindings[0].portraits[0]});
+ assert.equal(validFileUpdate(p),false);
 });
 test('shared assembly reader returns nested state JSON from the published files',async()=>{
  const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});

@@ -20,3 +20,31 @@ export const sceneDialogueDocKey=r=>[r.dialogueId??r.id,r.revision,r.officialReq
 export function displaySceneDialogueLine(source,line){
  return source?.lines.find(x=>x.id===line.lineId)??null;
 }
+
+export function sceneDialogueSpeakers(bindings,sourceFor,stored=[]){
+ const bySpeaker=new Map(stored.map(x=>[x.speaker,new Set(x.portraits.map(p=>p.emotion))]));
+ for(const binding of bindings)for(const ref of binding.lines){
+  const line=displaySceneDialogueLine(sourceFor(ref),ref),speaker=line?.speaker?.trim(),emotion=line?.emotion?.trim();
+  if(!speaker)continue;
+  if(!bySpeaker.has(speaker))bySpeaker.set(speaker,new Set());
+  if(emotion)bySpeaker.get(speaker).add(emotion);
+ }
+ return [...bySpeaker].map(([speaker,emotions])=>({speaker,emotions:[...emotions]}));
+}
+const portraitMedia=/^(?:(?:portrait|named-portrait|portrait-production)(?:\/[A-Za-z0-9][A-Za-z0-9_-]{0,63}){1,4}|design\/(?:original|variant\/(?:cutout|variant)-[a-f0-9]{64}))$/u;
+export function sceneActorPortraitOptions(npcId,data){
+ if(data?.npc?.id!==npcId)return [];
+ const rows=new Map();
+ const designs=[data.design?.original,...(data.design?.variants??[])].filter(Boolean).map(x=>({...x,referenceType:'portrait',label:x.name}));
+ for(const asset of [...(data.portraits??[]),...designs]){
+  if(asset.referenceType!=='portrait'||asset.expansion||asset.direction&&asset.direction!=='center')continue;
+  if(typeof asset.url!=='string'||!asset.url.startsWith('/api/npc-workspace?'))continue;
+  const query=new URLSearchParams(asset.url.split('?')[1]),media=query.get('media'),sha256=query.get('sha256');
+  if(query.get('npcId')!==npcId||!portraitMedia.test(media??'')||!(/^[a-f0-9]{64}$/u.test(sha256??'')))continue;
+  const row={npcId,media,sha256,title:[data.npc.name,asset.portraitName??asset.label].filter(Boolean).join(' · ')};
+  rows.set(scenePortraitKey(row),row);
+ }
+ return [...rows.values()];
+}
+export const scenePortraitKey=p=>[p.npcId,p.media,p.sha256].join('|');
+export const scenePortraitUrl=(projectId,ref)=>'/api/npc-workspace?'+new URLSearchParams({projectId,npcId:ref.npcId,media:ref.media,sha256:ref.sha256});

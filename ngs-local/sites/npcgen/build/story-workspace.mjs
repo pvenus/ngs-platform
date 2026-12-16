@@ -99,7 +99,26 @@ export async function storyWorkspaceRead({query,openProject,authorize}){
    }));
   }
   const sort=(a,b)=>a.title.localeCompare(b.title,'ko')||a.storyId.localeCompare(b.storyId);
-  return {json:{stories:[{storyId:item,title:story.title},...chapters.sort(sort)],variants:variants.sort(sort)}};
+  const characters=[],characterIds=new Set(),refs=(story.references??[]).filter(r=>['character-overview','character-plan'].includes(r.kind)&&actorOfficialId(r.id));
+  const overview=id=>readReplicaObject(project,characterRoot+'/'+id+'/overview/metadata.json',64*1024);
+  let planOwners=null;
+  for(const ref of refs){
+   let id=ref.id;
+   if(ref.kind==='character-plan'){
+    planOwners??=await ids(characterRoot);
+    id=null;
+    for(const owner of planOwners){
+     const head=await readReplicaObject(project,characterRoot+'/'+owner+'/plans/'+ref.id+'/metadata.json',64*1024);
+     if(head?.storyId===ref.id&&head.character?.kind==='plan'&&head.character.base?.id===owner){id=owner;break;}
+    }
+   }
+   if(!id||characterIds.has(id))continue;
+   characterIds.add(id);
+   const meta=await overview(id);
+   if(meta?.storyId===id&&meta.character?.kind==='overview'&&typeof meta.title==='string')
+    characters.push({storyId:id,title:meta.title,imageNpcIds:[...new Set((meta.character.imageNpcIds??[]).filter(x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(x)))]});
+  }
+  return {json:{stories:[{storyId:item,title:story.title},...chapters.sort(sort)],variants:variants.sort(sort),characters:characters.sort(sort)}};
  }
  if(isProp){
   const filename=id=>root+'/'+id+'/overview/metadata.json';

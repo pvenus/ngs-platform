@@ -2,7 +2,7 @@
 
 | 카테고리 이름 | root 폴더 | 세부 구조 |
 | --- | --- | --- |
-| 조립 플레이 | `assemblies/` | `<조립 ID>/metadata.json`, `<조립 ID>/data/<revision>/{scene-states.json,references.json,dialogue-bindings.json}` |
+| 조립 플레이 | `assemblies/` | `<조립 ID>/metadata.json`, `<조립 ID>/data/<revision>/{scene-states.json,references.json,dialogue-bindings.json,actor-bindings.json}` |
 
 새 저장 요청은 `initialMainStateId`, `mainStates`, `mainTransitions`를 사용한다.
 각 메인 상태는 `id`, `title`, `x`, `y`, `entryStateId`, `exitStateId`, `subStates`, `subTransitions`를 갖는다.
@@ -22,3 +22,11 @@
 Markdown 대사는 해당 게시본 안의 줄 순서(`line-N`), 구조형 원본은 비트 ID(`beat-ID`)를 식별자로 사용한다.
 원본이 바뀌면 다른 문장을 같은 줄로 간주하지 않고 원본 버전을 확인하라는 표시를 남긴다.
 대사 원문은 복제·수정하지 않는다. 씬 전이와 대사 묶음 연결은 서로 다른 화살표이며, 재생 완료 후 전이와 Unity 실행 연결은 후속 런타임의 책임이다.
+
+## 액터 프레임, 감정 포트레이트, 대사 구간
+
+씬 상태의 대사 선택은 한 문서 안에서 시작·끝 줄을 고른다. 그 사이의 정확한 줄 참조를 원문 순서대로 저장한다.
+대사 프레임에는 연결된 묶음만 그리며, 묶음 내부 화살표가 줄 순서다. 원본 전체를 따로 그리는 열과 순서 바꾸기 버튼은 없다.
+화자별 액터는 연결된 스토리의 캐릭터 문서로만 매핑한다. `actor-bindings.json`은 `actorBindings` 배열에
+`speaker`, `characterId`, `portraits`를 저장한다. 감정별 `portraits`에는 감정명, 캐릭터 문서의 참조 NPC ID,
+선택한 이미지 위치 식별자, 원본 SHA-256이 들어간다. 외부 이미지 URL이나 MD 원문을 복제하지 않는다. Unity 재생은 이 단계에서 변경하지 않는다.

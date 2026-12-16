@@ -50,3 +50,7 @@
 .scene-editor-story-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .85rem; margin-bottom:.45rem; }
 .scene-editor-story-bar .scene-editor-field { width:min(100%,28rem); }
 .scene-editor-story-help { margin:0; color:#becde3; font-size:.83rem; }
+.scene-actor-frame,.scene-actor-portraits,.scene-emotion-portrait-frame { min-width:0; margin-bottom:.55rem; padding:.5rem; border:1px solid #646b94; border-radius:.5rem; background:#283244; }
+.scene-actor-portraits { margin-bottom:0; background:#202939; }
+.scene-emotion-portrait-frame { display:grid; gap:.3rem; background:#354059; }
+.scene-emotion-portrait-frame img { width:80px; height:86px; object-fit:contain; }

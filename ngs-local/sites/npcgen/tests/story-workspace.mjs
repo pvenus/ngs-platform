@@ -252,6 +252,10 @@ test('dialogue request pins the chosen chapter and viewer reads dialogue.md with
     readBytes:async path=>map.get(path)??null,
   })});
  assert.deepEqual(result.json.variants,[{...stored,markdown:text}]);
+ const actor='request.official.'+'f'.repeat(64),alien='request.official.'+'1'.repeat(64);
+ map.set(mainRoot+'/overview/metadata.json',Buffer.from(JSON.stringify({...main,references:[{kind:'character-overview',id:actor}]})));
+ for(const charId of [actor,alien])map.set('character-plans/'+charId+'/overview/metadata.json',
+   Buffer.from(JSON.stringify({storyId:charId,title:charId===actor?'명선':'다른 캐릭터',character:{kind:'overview',imageNpcIds:['linked-npc']}})));
  const other='request.official.'+'e'.repeat(64);
  const otherRoot=storyRoot+'/'+other;
  map.set(otherRoot+'/overview/metadata.json',Buffer.from(JSON.stringify({...main,storyId:other,title:'다른 스토리'})));
@@ -264,8 +268,10 @@ test('dialogue request pins the chosen chapter and viewer reads dialogue.md with
  assert.deepEqual(new Set((await sceneQuery('scene-story-roster')).json.stories.map(x=>x.storyId)),new Set([id,other]));
  assert(reads.every(path=>path.endsWith('/overview/metadata.json')));
  reads.length=0;
- assert.deepEqual((await sceneQuery('scene-dialogue-sources',id)).json.variants,[{...stored,markdown:text}]);
- assert(reads.every(path=>path.startsWith(mainRoot+'/')));
+ const scoped=(await sceneQuery('scene-dialogue-sources',id)).json;
+ assert.deepEqual(scoped.variants,[{...stored,markdown:text}]);
+ assert.deepEqual(scoped.characters,[{storyId:actor,title:'명선',imageNpcIds:['linked-npc']}]);
+ assert(reads.every(path=>path.startsWith(mainRoot+'/')||path==='character-plans/'+actor+'/overview/metadata.json'));
  assert.deepEqual((await sceneQuery('scene-dialogue-sources',other)).json.variants,[]);
  await assert.rejects(sceneQuery('scene-dialogue-sources',null),{status:400});
  await assert.rejects(sceneQuery('scene-dialogue-sources',id,false),{status:403});
