@@ -105,7 +105,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       const selected=url.searchParams.get('propId');
       if(selected){
        const p=propVariantPin(selected);
-       return {prop:{propId:selected,title:selected,source:{revision:p.revision,sha256:p.sha256},media:{detail:{sha256:p.imageSha256,mediaType:'image/png'}}}};
+       return {prop:{propId:selected,title:selected,source:{revision:p.revision,sha256:p.sha256},media:{detail:{mediaType:'image/png',url:'/api/prop-workspace?'+new URLSearchParams({
+        projectId:'binari',propId:selected,revision:String(p.revision),sha256:p.sha256,asset:p.imageSha256})}}}};
       }
       return {props:[{propId:propBase,revision:1,sha256:'a'.repeat(64)},
         ...propVariants.map(propId=>({...propVariantPin(propId),sourceProp:{propId:propBase}})),

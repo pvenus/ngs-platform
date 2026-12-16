@@ -311,8 +311,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
       const {prop:asset}=await get(propWorkspacePath,{propId:row.propId,revision:String(row.revision),sha256:row.sha256});
       const m=asset?.media?.detail;
       if(asset?.propId!==row.propId||asset.source?.revision!==row.revision||asset.source?.sha256!==row.sha256||
-         !/^[a-f0-9]{64}$/u.test(m?.sha256??'')||m.mediaType!=='image/png')return null;
-      const pin={propId:row.propId,revision:row.revision,sha256:row.sha256,imageSha256:m.sha256};
+         m?.mediaType!=='image/png'||typeof m.url!=='string')return null;
+      const mediaUrl=new URL(m.url,window.location.origin);
+      const params=mediaUrl.searchParams,imageSha256=params.get('asset');
+      if(mediaUrl.origin!==window.location.origin||mediaUrl.pathname!==propWorkspacePath||
+         params.get('projectId')!==projectId||params.get('propId')!==row.propId||
+         params.get('revision')!==String(row.revision)||params.get('sha256')!==row.sha256||
+         !/^[a-f0-9]{64}$/u.test(imageSha256??''))return null;
+      const pin={propId:row.propId,revision:row.revision,sha256:row.sha256,imageSha256};
       const url=propWorkspacePath+'?'+new URLSearchParams({projectId,propId:pin.propId,revision:pin.revision,sha256:pin.sha256,asset:pin.imageSha256});
       return {pin,url,title:asset.title??row.title??row.propId};
      }));
