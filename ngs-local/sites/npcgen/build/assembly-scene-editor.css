@@ -13,7 +13,12 @@
 .scene-editor-arrows { z-index:1; position:absolute; inset:0; width:100%; height:100%; overflow:visible; color:#a0c8fb; pointer-events:none; }
 .scene-editor-arrows>path { stroke:currentColor; stroke-width:2.5; fill:none; }
 .scene-editor-card { z-index:2; position:absolute; width:176px; height:64px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:.15rem; text-align:left; overflow:hidden; background:#24344d; color:#edf3ff; border:1px solid #5f80a8; border-radius:.55rem; padding:.55rem .8rem; touch-action:none; cursor:grab; }
-.scene-editor-main-card { left:0;top:0;background:#344463;border-color:#7289ac; }
+.scene-editor-main-card { left:0;top:0;width:100%;background:#344463;border-color:#7289ac;padding-right:2.1rem; }
+.scene-editor-frame-title { display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem; }
+.scene-editor-frame-grip { position:absolute;right:.65rem;top:50%;transform:translateY(-50%);color:#c1d8f4;font-size:1.15rem; }
+.scene-editor-frame-movable { cursor:grab;touch-action:none; }
+.scene-editor-frame-selected { border-color:#829cc0; }
+.scene-editor-frame-dragging,.scene-editor-frame-dragging * { cursor:grabbing;user-select:none; }
 .scene-editor-sub-card { background:#24344d; }
 .scene-editor-card[aria-pressed="true"] { outline:2px solid #accef8; outline-offset:2px; }
 .scene-editor-card small { color:#acd6ff; }

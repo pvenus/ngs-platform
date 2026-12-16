@@ -7,10 +7,12 @@ import {isQueuedRequest} from './local-request-queue-browser.mjs';
 
 export function edgePath(from,to){
  // Arrow ends meet the boundary of each card, including backward and vertical links.
- const w=176,h=64,dx=(to.x-from.x)||.0001,dy=(to.y-from.y);
- const a=Math.min(w*.5/Math.abs(dx),h*.5/(Math.abs(dy)||.0001));
- const x1=from.x+w*.5+dx*a,y1=from.y+h*.5+dy*a;
- const x2=to.x+w*.5-dx*a,y2=to.y+h*.5-dy*a;
+ const aw=(from.width??176)/2,bw=(to.width??176)/2,h=32;
+ const ax=from.x+aw,bx=to.x+bw,ay=from.y+h,by=to.y+h;
+ const dx=(bx-ax)||.0001,dy=by-ay;
+ const a=Math.min(aw/Math.abs(dx),h/(Math.abs(dy)||.0001));
+ const b=Math.min(bw/Math.abs(dx),h/(Math.abs(dy)||.0001));
+ const x1=ax+dx*a,y1=ay+dy*a,x2=bx-dx*b,y2=by-dy*b;
  const bend=Math.min(56,Math.hypot(dx,dy)*.16),len=Math.hypot(dx,dy);
  const cx=(x1+x2)/2-dy/len*bend,cy=(y1+y2)/2+dx/len*bend;
  return 'M '+x1+' '+y1+' Q '+cx+' '+cy+' '+x2+' '+y2;
@@ -24,7 +26,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const button=(label,fn)=>{const b=el('button',label,'flow-control');b.type='button';if(fn)b.addEventListener('click',fn,{signal});return b;};
  const get=(p,extra={})=>request(p+'?'+new URLSearchParams({projectId,...extra}));
  const getAssembly=(extra={})=>get(assemblyPath,{view:'scene-graph',...extra});
- const hint=el('p','휠 버튼을 누르고 끌면 판 이동 · 카드 좌클릭 드래그로 개별 이동 · 휠 스크롤·핀치로 확대','scene-editor-hint');
+ const hint=el('p','메인 프레임 제목이나 빈 곳을 끌면 프레임 전체 이동 · 서브 카드는 개별 이동 · 휠 버튼 드래그로 판 이동 · 휠·핀치로 확대','scene-editor-hint');
  hint.id='scene-editor-hint';
  const canvas=el('div',undefined,'scene-editor-canvas'),world=el('div',undefined,'scene-editor-world'),inspector=el('aside',undefined,'scene-editor-inspector');
  canvas.tabIndex=0;canvas.setAttribute('aria-label','씬 상태 연결 캔버스');canvas.setAttribute('aria-describedby',hint.id);canvas.append(world);
@@ -98,7 +100,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const mainStates=childrenOf(undefined),frames=new Map();
   function geometry(s){
    const p=byId.get(s.parentId);
-   return p?{x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y}:s;
+   return p?{x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y}:{...s,width:bounds(s).width};
   }
   function layoutWorld(){
    for(const main of mainStates){
@@ -124,6 +126,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   for(const main of mainStates){
    const frame=el('section',undefined,'scene-editor-main-frame');
    frame.dataset.mainStateId=main.id;
+   if(allowed())frame.classList.add('scene-editor-frame-movable');
+   frame.classList.toggle('scene-editor-frame-selected',selected===main.id||byId.get(selected)?.parentId===main.id);
+   frame.addEventListener('pointerdown',event=>{
+    if(!event.target.closest('.scene-editor-sub-card'))startDrag(event,main,frame);
+   },{signal});
    frame.setAttribute('aria-label',main.title+' 메인 상태');
    frames.set(main.id,frame);world.append(frame);
   }
@@ -139,39 +146,54 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(phase)card.prepend(el('small',phase));
    }else{
     card.classList.add('scene-editor-main-card');
-    card.prepend(el('small',s.id===graph.initialStateId?'메인 · 시작':'메인'));
+    card.title=s.title;
+    card.replaceChildren(el('small',s.id===graph.initialStateId?'메인 상태 · 시작':'메인 상태'),
+                         el('strong',s.title,'scene-editor-frame-title'),
+                         el('span','⠿','scene-editor-frame-grip'));
+    card.lastElementChild.setAttribute('aria-hidden','true');
    }
    if(graph.references.some(r=>r.stateId===s.id&&results.get(r.kind+'|'+r.id)==='missing'))card.append(el('small','참조 확인 필요','scene-editor-reference-badge'));
-   card.addEventListener('pointerdown',event=>{
-    if(!allowed()||event.button!==0)return;
-    const origin=[event.clientX,event.clientY,s.x,s.y],zoom=camera.zoom;let moved=false;
-    card.setPointerCapture?.(event.pointerId);
-    const move=e=>{
-     if(e.pointerId!==event.pointerId)return;
-     const dx=(e.clientX-origin[0])/zoom,dy=(e.clientY-origin[1])/zoom;
-     if(Math.hypot(dx,dy)<4&&!moved)return;
-     moved=true;s.x=Math.min(12000,Math.max(0,Math.round(origin[2]+dx)));s.y=Math.min(12000,Math.max(0,Math.round(origin[3]+dy)));
-     if(parent){card.style.left=s.x+spacing.left+'px';card.style.top=s.y+spacing.top+'px';}
-     layoutWorld();
-     for(const path of svg.querySelectorAll('[data-from]'))path.setAttribute('d',edgePath(geometry(byId.get(path.dataset.from)),geometry(byId.get(path.dataset.to))));
-    };
-    const stop=e=>{
-     if(e.pointerId!==event.pointerId)return;
-     card.removeEventListener('pointermove',move);
-     for(const type of endEvents)card.removeEventListener(type,stop);
-     if(moved){setDirty();choose(s.id);}
-    };
-    const endEvents=['pointerup','pointercancel','lostpointercapture'];
-    card.addEventListener('pointermove',move,{signal});
-    for(const type of endEvents)card.addEventListener(type,stop,{signal});
-   },{signal});
+   if(parent)card.addEventListener('pointerdown',event=>startDrag(event,s,card),{signal});
    frames.get(parent?.id??s.id).append(card);
+  }
+  function startDrag(event,s,handle){
+   if(!allowed()||event.button!==0)return;
+   event.stopPropagation();
+   const win=doc.defaultView,pid=event.pointerId,parent=s.parentId;
+   const origin=[event.clientX,event.clientY,s.x,s.y],zoom=camera.zoom;
+   const endEvents=['pointerup','pointercancel','lostpointercapture'];
+   let moved=false;
+   // Capture on the element clicked so a click on the header still selects it.
+   const captureTarget=event.target;
+   try{captureTarget.setPointerCapture(pid);}catch{}
+   function move(e){
+    if(e.pointerId!==pid)return;
+    const dx=(e.clientX-origin[0])/zoom,dy=(e.clientY-origin[1])/zoom;
+    if(Math.hypot(dx,dy)<4&&!moved)return;
+    moved=true;handle.classList.add('scene-editor-frame-dragging');
+    s.x=Math.min(12000,Math.max(0,Math.round(origin[2]+dx)));
+    s.y=Math.min(12000,Math.max(0,Math.round(origin[3]+dy)));
+    if(parent){handle.style.left=s.x+spacing.left+'px';handle.style.top=s.y+spacing.top+'px';}
+    layoutWorld();
+    for(const path of svg.querySelectorAll('[data-from]'))path.setAttribute('d',edgePath(geometry(byId.get(path.dataset.from)),geometry(byId.get(path.dataset.to))));
+   }
+   function stop(e){
+    if(e.type!=='blur'&&e.pointerId!==pid)return;
+    win.removeEventListener('pointermove',move,true);
+    for(const type of endEvents)win.removeEventListener(type,stop,true);
+    win.removeEventListener('blur',stop);
+    handle.classList.remove('scene-editor-frame-dragging');
+    if(moved){setDirty();choose(s.id);}
+   }
+   win.addEventListener('pointermove',move,{capture:true,signal});
+   for(const type of endEvents)win.addEventListener(type,stop,{capture:true,signal});
+   win.addEventListener('blur',stop,{signal});
   }
   drawInspector(byId);
  }
  function drawInspector(byId){
   const s=byId.get(selected);
-  inspector.replaceChildren(el('h3','씬 상태'));
+  inspector.replaceChildren(el('h3',s?.parentId?'서브 상태':s?'메인 상태':'씬 상태'));
   if(!s){inspector.append(el('p','상태를 추가하거나 캔버스에서 선택하세요.'));return;}
   const name=el('input');name.maxLength=80;name.value=s.title;name.disabled=!allowed();
   name.addEventListener('change',()=>{if(name.value.trim()){s.title=name.value.trim();setDirty();paint();}},{signal});

@@ -65,6 +65,25 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(zoomTransform!==world.style.transform,'Middle button outside board does not pan');
   find('128%').click();
   expect(world.style.transform==='translate(0px, 0px) scale(1)','Reset does not restore camera');
+  const frame=()=>document.querySelector('[data-main-state-id="'+first+'"]');
+  const child=()=>document.querySelector('[data-state-id="'+sub1+'"]');
+  const pointer=(target,type,x,y)=>target.dispatchEvent(new PointerEvent(type,{pointerId:71,button:0,clientX:x,clientY:y,bubbles:true}));
+  const drag=(target,dx,dy)=>{
+   pointer(target,'pointerdown',100,100);pointer(window,'pointermove',100+dx,100+dy);pointer(window,'pointerup',100+dx,100+dy);
+  };
+  expect(frame().querySelector('.scene-editor-frame-title').textContent==='메인 상태 1','Main frame title missing');
+  await wait(()=>getComputedStyle(frame()).position==='absolute');
+  const left=el=>Number.parseFloat(el.style.left);
+  const initialFrameLeft=left(frame()),initialChildLeft=left(child()),initialChildScreen=child().getBoundingClientRect().left;
+  const initialArrow=document.querySelector('path[data-from="'+first+'"]').getAttribute('d');
+  drag(frame(),80,15);
+  expect(left(frame())===initialFrameLeft+80&&left(child())===initialChildLeft,'Blank part does not move entire frame');
+  expect(Math.abs(child().getBoundingClientRect().left-initialChildScreen-80)<1,'Substate did not visibly travel with the frame');
+  expect(document.querySelector('path[data-from="'+first+'"]').getAttribute('d')!==initialArrow,'Main arrow did not follow the frame');
+  drag(frame().querySelector('.scene-editor-frame-title'),32,10);
+  expect(left(frame())===initialFrameLeft+112&&left(child())===initialChildLeft,'Header does not move entire frame');
+  drag(child(),25,5);
+  expect(left(frame())===initialFrameLeft+112&&left(child())===initialChildLeft+25,'Subcard drag incorrectly moves its main frame');
   const divider=document.querySelector('.scene-editor-divider');
   divider.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
   expect(divider.getAttribute('aria-valuenow')==='60','Inspector width cannot be resized');
@@ -77,6 +96,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   const savedMain=sent.content.states.find(s=>s.id===first);
+  expect(savedMain.x===140&&sent.content.states.find(s=>s.id===sub1).x===25,'Frame/child drag coordinates were not saved independently');
   expect(savedMain.entryStateId===sub1&&savedMain.exitStateId===sub2,'Wrong substate start/end');
   expect(sent.content.transitions.some(e=>e.from===sub1&&e.to===sub2),'Substate transition not saved');
   expect(sent.content.states.find(s=>s.id===sub2).parentId===first,'Substate parent not saved');
