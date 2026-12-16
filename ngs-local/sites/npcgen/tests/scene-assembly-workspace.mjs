@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validSceneAssemblyGraph} from '../build/file-update-envelope.mjs';
+import {nestSceneAssemblyGraph} from '../build/assembly-scene-editor.mjs';
+import {validSceneAssemblyGraph,flattenSceneAssemblyGraph} from '../build/file-update-envelope.mjs';
 import {createHash} from 'node:crypto';
 import {dispatchWorkspaceRead} from '../build/workspace-read-registry.mjs';
 const id='assembly.scene.'+'b'.repeat(64),oid='request.official.'+'b'.repeat(64);
@@ -31,15 +32,31 @@ test('scene graph has separate main and substate transitions with a scoped entry
  const value={title:'씬',initialStateId:a,states:[state(a,{entryStateId:c,exitStateId:d}),state(b,{entryStateId:e,exitStateId:e}),
     state(c,{parentId:a}),state(d,{parentId:a}),state(e,{parentId:b})],
     transitions:[{from:a,to:b},{from:c,to:d}],references:[]};
- assert.equal(validSceneAssemblyGraph(value),true);
+ const nested=nestSceneAssemblyGraph(value);
+ assert.equal(validSceneAssemblyGraph(value),false,'Flat graph can still be read but cannot be submitted');
+ assert.equal(validSceneAssemblyGraph(nested),true);
+ const flat=flattenSceneAssemblyGraph(nested);
+ assert.equal(flat.initialStateId,a);
+ assert.deepEqual(new Map(flat.states.map(s=>[s.id,s])),new Map(value.states.map(s=>[s.id,s])));
+ assert.deepEqual(flat.transitions,value.transitions);
  for(const change of [
-  v=>v.transitions.push({from:c,to:e}),
-  v=>v.transitions.push({from:d,to:b}),
-  v=>v.states[0].exitStateId=e,
-  v=>v.states[3].parentId=c,
-  v=>v.initialStateId=c,
+  v=>v.mainStates[0].subTransitions.push({from:c,to:e}),
+  v=>v.mainTransitions.push({from:c,to:d}),
+  v=>v.mainStates[0].exitStateId=e,
+  v=>v.mainStates[0].subStates[0].parentId=a,
+  v=>v.initialMainStateId=c,
  ]){
-  const candidate=structuredClone(value);change(candidate);
+  const candidate=structuredClone(nested);change(candidate);
   assert.equal(validSceneAssemblyGraph(candidate),false);
  }
+});
+test('shared assembly reader returns nested state JSON from the published files',async()=>{
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
+ const {title,references,...stateFile}=content;
+ const key=ver+'scene-states.json',metaKey=root+'/metadata.json',old=files.get(key),oldMeta=files.get(metaKey);
+ const bytes=json(stateFile);
+ files.set(key,bytes);const meta=JSON.parse(oldMeta);
+ meta.files['scene-states.json']=createHash('sha256').update(bytes).digest('hex');files.set(metaKey,json(meta));
+ try{assert.deepEqual((await read({item:id})).json.assembly.content,content);}
+ finally{files.set(key,old);files.set(metaKey,oldMeta);}
 });

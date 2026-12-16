@@ -95,11 +95,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
-  const savedMain=sent.content.states.find(s=>s.id===first);
-  expect(savedMain.x===140&&sent.content.states.find(s=>s.id===sub1).x===25,'Frame/child drag coordinates were not saved independently');
+  const savedMain=sent.content.mainStates.find(s=>s.id===first);
+  expect(savedMain.x===140&&savedMain.subStates.find(s=>s.id===sub1).x===25,'Frame/child drag coordinates were not saved independently');
   expect(savedMain.entryStateId===sub1&&savedMain.exitStateId===sub2,'Wrong substate start/end');
-  expect(sent.content.transitions.some(e=>e.from===sub1&&e.to===sub2),'Substate transition not saved');
-  expect(sent.content.states.find(s=>s.id===sub2).parentId===first,'Substate parent not saved');
+  expect(savedMain.subTransitions.some(e=>e.from===sub1&&e.to===sub2),'Substate transition not saved');
+  expect(savedMain.subStates.some(s=>s.id===sub2&&!Object.hasOwn(s,'parentId')),'Substate parent not saved');
   expect(new URL(location.href).searchParams.get('item')===id,'Missing backend ID after save');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}

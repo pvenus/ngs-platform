@@ -1,7 +1,7 @@
 import {assemblyRoot,validAssemblyState} from './assembly-contract.mjs';
 import {officialId} from './map-contract.mjs';
 import {readVersionedFolderCatalog,readVersionedFolderHead} from './map-workspace.mjs';
-import {sceneAssemblyId,sceneAssemblySchema,validSceneAssemblyGraph} from './file-update-envelope.mjs';
+import {sceneAssemblyId,sceneAssemblySchema,validSceneAssemblyGraph,validSceneAssemblyLayout} from './file-update-envelope.mjs';
 import {hashReplicaBytes,readReplicaObject,replicaUnavailable} from './workspace-read-storage.mjs';
 const error=(message,status)=>Object.assign(Error(message),{status});
 export async function assemblyWorkspaceRead({query,openProject,authorize}){
@@ -54,7 +54,7 @@ async function readSceneAssembly({query,openProject,authorize}){
    try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw replicaUnavailable();}
   }));
   const content={title:meta.title,...values[0],...values[1]};
-  if(!validSceneAssemblyGraph(content))throw replicaUnavailable();
+  if(!validSceneAssemblyGraph(content)&&!validSceneAssemblyLayout(content))throw replicaUnavailable();
   return {...meta,content};
  };
  if(item!==null){const assembly=await read(item);if(!assembly)throw error('ASSEMBLY_NOT_FOUND',404);return {json:{assembly}};}

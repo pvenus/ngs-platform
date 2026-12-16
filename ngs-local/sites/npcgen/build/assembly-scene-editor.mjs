@@ -1,6 +1,6 @@
 import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
-import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph} from './file-update-envelope.mjs';
+import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph} from './file-update-envelope.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -18,6 +18,17 @@ export function edgePath(from,to){
  return 'M '+x1+' '+y1+' Q '+cx+' '+cy+' '+x2+' '+y2;
 }
 const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[]});
+// Editing uses one flat canvas model; only the nested shape is sent on save.
+export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references}){
+ const byId=new Map(states.map(s=>[s.id,s]));
+ const mainStates=states.filter(s=>!s.parentId).map(main=>({
+  ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
+  subStates:states.filter(s=>s.parentId===main.id).map(({parentId,...s})=>s),
+  subTransitions:transitions.filter(e=>byId.get(e.from)?.parentId===main.id),
+ }));
+ return {title,initialMainStateId:initialStateId,mainStates,
+   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references};
+}
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
 export async function mountAssemblySceneEditor({items,detail,tools,request,projectId,item,navigate,signal,submit}){
  const doc=detail.ownerDocument,el=(tag,text,cls)=>{
@@ -55,7 +66,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const allowed=()=>Boolean(submit&&!busy&&!pending);
  const choose=id=>{selected=id;paint();};
  function setDirty(){changed=true;results=new Map();save.disabled=!allowed();}
- function load(row){record=row;graph=row?structuredClone(row.content):empty();title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;paint();}
+ function load(row){record=row;graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;paint();}
  function newGraph(){
   if(pending)return;
   if(changed&&!doc.defaultView.confirm('저장하지 않은 편집 내용을 버리고 새 조립을 열까요?'))return;
@@ -286,7 +297,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  async function saveGraph(){
   if(!allowed()||!changed)return;
-  const content=structuredClone(graph);content.title=title.value.trim();
+  const content=nestSceneAssemblyGraph(structuredClone(graph));content.title=title.value.trim();
   if(!validSceneAssemblyGraph(content)){setStatus('조립 이름과 씬 상태 연결을 확인해 주세요.');return;}
   busy=true;paint();setStatus('저장 요청을 보내는 중…');
   try{

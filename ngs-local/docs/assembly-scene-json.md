@@ -1,0 +1,13 @@
+# 조립 플레이 씬 상태 JSON
+
+| 카테고리 이름 | root 폴더 | 세부 구조 |
+| --- | --- | --- |
+| 조립 플레이 | `assemblies/` | `<조립 ID>/metadata.json`, `<조립 ID>/data/<revision>/{scene-states.json,references.json}` |
+
+새 저장 요청은 `initialMainStateId`, `mainStates`, `mainTransitions`를 사용한다.
+각 메인 상태는 `id`, `title`, `x`, `y`, `entryStateId`, `exitStateId`, `subStates`, `subTransitions`를 갖는다.
+서브 상태는 메인 프레임을 기준으로 한 상대 좌표와 고유 ID를 가진다. 경계 상태를 아직 정하지 않은 초안은 해당 ID에 null을 사용한다.
+메인 전이는 항상 메인 상태끼리, 서브 전이는 해당 메인 안에서만 연결한다. 화면의 이동·편집을 위한 캔버스 좌표와 상태 연결은 보존된다.
+
+`references.json`은 개별 상태 ID로 원본 자산을 참조한다. 저장 경로, 메타데이터의 리비전·해시 검증, 외부 참조 형식은 변경하지 않는다.
+게시된 평면 JSON은 계속 조회할 수 있으나 새 쓰기와 재접수는 중첩 계약만 받는다. 기존 항목을 새 포맷으로 저장할 때는 동일 ID와 기존 리비전 조건을 사용한다.
