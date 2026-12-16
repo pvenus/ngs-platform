@@ -78,7 +78,7 @@ function drawPerspectiveGuides(ctx,perspective){
  ctx.restore();
 }
 
-export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal}){
+export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal,previewWidth=width}){
  const plan=backgroundPlacementRenderPlan(set,set?.placement);
  if(!plan)return false;
  const pieces=await loadBackgroundPlacementPieces(set,assetUrl,signal),ctx=canvas.getContext('2d');
@@ -88,7 +88,8 @@ export async function drawSavedBackgroundPlacement({canvas,set,assetUrl,signal})
   signal.throwIfAborted();
   if(loaded.some(item=>item.status!=='fulfilled'))return false;
   const images=new Map(pieces.map((p,i)=>[p.id,loaded[i].value]));
-  canvas.width=width;canvas.height=height;
+  canvas.width=previewWidth;canvas.height=Math.round(height*previewWidth/width);
+  ctx.scale(canvas.width/width,canvas.height/height);
   for(const row of plan.layers){
 
    if(!row.visible||!row.clip&&!row.parallax)continue;

@@ -1,3 +1,4 @@
+import {drawSavedBackgroundPlacement} from './background-layer-placement-ui.mjs';
 import {storyPath} from './story-contract.mjs';
 import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine,sceneDialogueSpeakers,sceneActorPortraitOptions,scenePortraitKey,scenePortraitUrl} from './scene-dialogue-lines.mjs';
 import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
@@ -184,6 +185,36 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  const placementKey=m=>[m.bundleId,m.placementRevision,m.placementOfficialRequestId,m.sourceSha256].join('|');
  const placementFor=m=>placementCatalog.find(row=>placementKey(row)===placementKey(m));
+ const placementPreviews=new Map();
+ let previewQueue=Promise.resolve();
+ function drawMapPreview(binding,host){
+  const key=placementKey(binding);
+  let job=placementPreviews.get(key);
+  if(!job){
+   const previewStory=graph.storyId;
+   job=previewQueue.then(async()=>{
+    signal.throwIfAborted();
+    if(graph.storyId!==previewStory||!graph.mapBindings.some(m=>placementKey(m)===key))return null;
+    const {set,placement}=await request('/api/background-layers?'+new URLSearchParams({projectId,placementBundleId:binding.bundleId}),{signal});
+    if(set?.id!==binding.bundleId||placement?.bundleId!==binding.bundleId||
+     placement.revision!==binding.placementRevision||placement.officialRequestId!==binding.placementOfficialRequestId||
+     placement.source?.sha256!==binding.sourceSha256)return null;
+    const canvas=el('canvas');
+    const assetUrl=assetSha256=>'/api/background-layers?'+new URLSearchParams({projectId,assetSha256});
+    return await drawSavedBackgroundPlacement({canvas,set:{...set,placement},assetUrl,signal,previewWidth:480})?canvas:null;
+   }).catch(()=>null);
+   placementPreviews.set(key,job);
+   previewQueue=job;
+  }
+  void job.then(bitmap=>{
+   if(signal.aborted||!host.isConnected)return;
+   if(!bitmap){host.replaceChildren(el('span','저장된 배치 미리보기를 열 수 없어요.','meta'));return;}
+   const canvas=el('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+   canvas.setAttribute('role','img');canvas.setAttribute('aria-label','저장된 최종 배경 배치');
+   canvas.getContext('2d')?.drawImage(bitmap,0,0);
+   host.replaceChildren(canvas);
+  });
+ }
  async function readPlacements(){
   const scope=graph.storyId;if(!scope||placementStoryScope===scope&&placementState==='loading')return;
   placementStoryScope=scope;placementState='loading';paint();
@@ -361,7 +392,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(!card.placements.has(key)){
     const box=el('section',undefined,'scene-map-placement');box.dataset.mapPlacement=bundleId;
     const header=el('strong',known?.title??(placementState==='loading'?'배치 맵 읽는 중…':'저장한 배치 버전 확인 필요'));
-    box.append(header,el('p','배치 r'+binding.placementRevision,'meta'));
+    const preview=el('div',undefined,'scene-map-preview');
+    preview.append(el('span',known?'배치 미리보기 불러오는 중…':'연결된 배치 버전 확인 필요','meta'));
+    box.append(header,preview,el('p','배치 r'+binding.placementRevision,'meta'));
+    if(known)drawMapPreview(binding,preview);
     card.frame.append(box);card.placements.set(key,{header,box});
    }
    const {header,box}=card.placements.get(key);box.append(button(state.title,()=>choose(state.id)));

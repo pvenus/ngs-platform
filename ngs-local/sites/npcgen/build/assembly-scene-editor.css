@@ -63,3 +63,7 @@
 .scene-resource-grip { cursor:grab; touch-action:none; user-select:none; overflow-wrap:anywhere; }
 .scene-resource-grip::after { content:"⠿"; float:right; color:#c1d8f4; margin-left:.45rem; }
 .scene-editor-arrows>.scene-actor-edge { stroke:#f0b678; stroke-dasharray:4 4; }
+
+.scene-map-preview { display:grid; place-items:center; width:100%; aspect-ratio:16/9; overflow:hidden; margin:.45rem 0; border-radius:.35rem; background:#13272b; }
+.scene-map-preview canvas { display:block; width:100%; height:auto; }
+.scene-map-preview span { text-align:center; padding:.35rem; }

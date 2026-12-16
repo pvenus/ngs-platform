@@ -13,6 +13,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const html=`<!doctype html><meta charset="utf-8"><aside><ul id="items"></ul></aside><div id="tools"></div><main id="detail"></main><p id="result">working</p><script type="module">
  import {mountAssemblySceneEditor} from '/assembly-scene-editor.mjs';
  import {sha256Hex} from '/browser-sha256.mjs';
+ import {backgroundPlacementIds} from '/background-layer-placement-contract.mjs';
  const find=(text,root=document)=>[...root.querySelectorAll('button')].find(x=>x.textContent===text);
  const expect=(v,m)=>{if(!v)throw Error(m);};
  const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout');};
@@ -26,6 +27,20 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const mapRow={backgroundId:'background.layers.'+'2'.repeat(64),bundleId:'background.layers.'+'1'.repeat(64),
     backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
  const mapVariant={...mapRow,bundleId:'background.layers.'+'3'.repeat(64),title:'같은 배경 다른 배치',placementRevision:4};
+ const previewAssets=backgroundPlacementIds.map((id,index)=>({id,sha256:String(index+1).repeat(64),width:30,height:40,bytes:57}));
+ const set={id:mapRow.bundleId,revision:1,officialRequestId:docId,depthGroup:'detail-prop-sheet',assets:previewAssets.slice(0,2),placementAssets:previewAssets.slice(2)};
+ const placement={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:set.id,revision:mapRow.placementRevision,officialRequestId:oid,updatedAt:2,
+   source:{bundleId:set.id,revision:set.revision,officialRequestId:set.officialRequestId,sha256:mapRow.sourceSha256},
+   content:{canvas:{width:2560,height:1440},assets:previewAssets.map(({id,sha256})=>({id,sha256,sourceBundleId:set.id,x:0,y:0,scale:100,visible:true}))}};
+ const image=document.createElement('canvas');image.width=30;image.height=40;
+ const paint=image.getContext('2d');paint.fillStyle='#36c489';paint.fillRect(0,0,30,40);
+ const png=await new Promise(resolve=>image.toBlob(resolve));
+ const fetchNative=globalThis.fetch;
+ let imageReads=0;
+ globalThis.fetch=(url,options)=>{
+  if(new URL(url,location.href).searchParams.has('assetSha256')){imageReads++;return Promise.resolve(new Response(png));}
+  return fetchNative(url,options);
+ };
  const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사'+(' 길게 작성한 대사 원본 제목').repeat(8),
    design:{kind:'dialogue',story:{id:storyId}},markdown:Array.from({length:10},(_,i)=>'- **명선** [감정: 차분함]: 대사 원본 '+(i+1)).join(String.fromCharCode(10))};
 
@@ -41,6 +56,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       return {stories:[{storyId,title:'프롤로그'}],characters:[character],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
      }
      if(url.pathname==='/api/background-layers'){
+      const bundle=url.searchParams.get('placementBundleId');
+      if(bundle===mapRow.bundleId)return {set,placement};
+      if(bundle===mapVariant.bundleId)return {set:{...set,id:bundle},placement:{...placement,bundleId:bundle,revision:999}};
       expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
       return {storyId,maps:[mapRow,mapVariant]};
      }
@@ -162,6 +180,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   document.querySelector('[data-state-id="'+sub2+'"]').click();
   const other=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
   other.selectedIndex=2;other.dispatchEvent(new Event('change',{bubbles:true}));
+  await wait(()=>document.querySelector('.scene-map-preview canvas'));
+  await wait(()=>document.body.textContent.includes('저장된 배치 미리보기를 열 수 없어요.'));
+  const preview=document.querySelector('.scene-map-preview canvas');
+  expect(preview.width===480&&preview.height===270&&preview.getContext('2d').getImageData(1,1,1,1).data[3]===255,'Preview must render the saved layer pixels at thumbnail resolution');
+  expect(imageReads===6&&document.querySelectorAll('.scene-map-preview canvas').length===1,'Missing or stale pins must not render or fetch replacement imagery');
   const background=document.querySelector('[data-background-frame]'),dialogue=document.querySelector('.scene-dialogue-area');
   expect(document.querySelectorAll('[data-background-frame]').length===1&&background.querySelectorAll('[data-map-placement]').length===2,'Two placements for one background must share one frame');
   expect(dialogue.offsetTop>background.offsetTop&&dialogue.offsetLeft===background.offsetLeft&&actor().offsetLeft<dialogue.offsetLeft&&actor().offsetTop>background.offsetTop,'Resource frames do not occupy the expected quadrants');
