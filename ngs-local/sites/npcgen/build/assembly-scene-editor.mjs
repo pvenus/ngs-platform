@@ -251,6 +251,22 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const titleInput=el('input');titleInput.maxLength=80;titleInput.value=prior?.title??'';
   const prop=options(storyProps.map(p=>[p.storyId,p.title]),'연결된 스토리 프랍 선택');
   prop.value=prior?.propDocumentId??'';
+  const height=el('input');height.type='number';height.min='0';height.max='10';height.step='0.001';height.value=String((prior?.heightMm??0)/1000);
+  height.disabled=!allowed();height.setAttribute('aria-label','프랍 높이 (m)');
+  const heightMm=()=>Math.round(height.valueAsNumber*1000);
+  const collision=el('input');collision.type='checkbox';collision.checked=prior?.collisionDisabled!==true;collision.disabled=!allowed();
+  collision.setAttribute('aria-label','프랍 충돌');
+  const scale=el('input');scale.type='number';scale.min='25';scale.max='400';scale.step='1';scale.value=String(prior?.scalePercent??100);
+  scale.disabled=!allowed();scale.setAttribute('aria-label','프랍 배치 크기 (%)');
+  const collisionOptions=[['solid','충돌'],['pass','통과']];
+  const slotCollisions=Object.fromEntries(['start','complete'].map(k=>{
+   const select=options(collisionOptions,'프랍 기본값 따름');
+   const v=prior?.collisionByState?.[k];select.value=v===true?'solid':v===false?'pass':'';
+   select.disabled=!allowed();
+   return [k,select];
+  }));
+  const specificCollisions=()=>Object.fromEntries(Object.entries(slotCollisions).filter(([,n])=>n.value).map(([k,n])=>[k,n.value==='solid']));
+
   const imageSlotLabels={detail:'상세 팝업',start:'시작 상태',complete:'완료 상태'};
   const imageBlock=el('fieldset',undefined,'scene-prop-image-slots');
   imageBlock.append(el('legend','프랍 이미지'));
@@ -367,6 +383,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const title=titleInput.value.trim(),rows=graph.mapObjects[key]??=[];
    const item={id:prior?.id??kind+'-'+crypto.randomUUID().replaceAll('-',''),backgroundId,title,...coords,...(stateWarp?{endsStateId:ends.value,fade:fades.value(),...(snap.value?{snapFacing:snap.value}:{})}:{}),
     ...(kind==='prop'?{propDocumentId:prop.value,behavior:behavior.value,
+      ...(heightMm()?{heightMm:heightMm()}:{}),
+      ...(!collision.checked?{collisionDisabled:true}:{}),
+      ...(Object.keys(specificCollisions()).length?{collisionByState:specificCollisions()}:{}),
+      ...(scale.valueAsNumber!==100?{scalePercent:scale.valueAsNumber}:{}),
       ...(activation.value?{activationStateId:activation.value}:{}),
       ...(deactivation.value?{deactivationStateId:deactivation.value}:{}),
       ...(propEnd.value?{endSceneOn:{stateId:propEnd.value,when:propEndWhen.value}}:{}),
@@ -391,7 +411,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     propEnd.value&&!graph.states.some(s=>s.id===propEnd.value)?'종료할 씬 상태 연결 확인 필요':
     '지정한 상태가 진행 중일 때만 종료해요. 다음 상태는 여기서 선택하지 않아요.';
    save.disabled=!allowed()||!coords||!titleInput.value.trim()||stateWarp&&(!ends.value||!fades.valid())||
-    kind==='prop'&&(!storyProps.some(x=>x.storyId===prop.value)||duplicate||Boolean(propEnd.value&&!propEndWhen.value)||doubleEnd);
+    kind==='prop'&&(!storyProps.some(x=>x.storyId===prop.value)||!height.validity.valid||!Number.isFinite(height.valueAsNumber)||!scale.validity.valid||!Number.isInteger(scale.valueAsNumber)||duplicate||Boolean(propEnd.value&&!propEndWhen.value)||doubleEnd);
    briefing.textContent=stateWarp&&ends.value&&!graph.states.some(s=>s.id===ends.value)?'종료할 씬 상태 연결 확인 필요':coords?(pointOnly?coords.x+', '+coords.y:coords.x+', '+coords.y+' · '+coords.width+' × '+coords.height):
     pointOnly?'맵에서 배치 지점을 클릭하세요.':corner?'구역의 반대쪽 모서리를 클릭하세요.':'맵에서 구역 모서리 두 곳을 클릭하세요.';
    mark.hidden=!coords;if(!coords)return;
@@ -411,6 +431,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   heading.append(el('h2',dialog.getAttribute('aria-label')+' · '+(art?.backgroundTitle??'배경 프레임')),closing);
   dialog.append(heading,field('이름',titleInput));
   if(kind==='prop'){
+   height.addEventListener('input',refresh,{signal:local});
+   scale.addEventListener('input',refresh,{signal:local});
+   dialog.append(field('프랍 높이 (m)',height),el('p','맵에서 보이는 프랍과 충돌을 띄워요. 맵 배치점과 상호작용 위치는 그대로예요.','meta'),field('프랍 배치 크기 (%)',scale),field('프랍 기본 충돌',collision),
+    field('시작 상태 충돌',slotCollisions.start),field('완료 상태 충돌',slotCollisions.complete));
    lifecycle.setAttribute('role','status');
    activation.addEventListener('change',refresh,{signal:local});deactivation.addEventListener('change',refresh,{signal:local});
    behavior.addEventListener('change',()=>{refreshEndWhen();refresh();},{signal:local});
@@ -1151,6 +1175,23 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  const cueTypes=[['fadeOut','페이드 아웃'],['align','씬 이동 워프 실행'],['fadeIn','페이드 인'],['walk','자동 걷기'],['dialogue','연결된 대사 재생']];
  function drawStaging(s){
+  const parent=graph.states.find(x=>x.id===s.parentId);
+  const inherited=parent?.playerActorId??graph.playerActorId;
+  const findName=id=>playerActors.find(x=>x.actorId===id)?.settings.name;
+  const entries=playerActors.map(x=>[x.actorId,x.settings.name+' · r'+x.revision+' · '+x.actorId.slice(-7)]);
+  const invalid=s.playerActorId&&!findName(s.playerActorId);
+  if(invalid)entries.unshift([s.playerActorId,'연결 확인 ('+s.playerActorId.slice(-7)+')']);
+  const actor=options(entries,'상속'+(findName(inherited)?' · '+findName(inherited):''));
+  actor.value=s.playerActorId??'';actor.disabled=!allowed()||playerActorCatalogState!=='ready';
+  actor.setAttribute('aria-label','씬 상태 플레이 액터');
+  actor.addEventListener('change',()=>{
+   if(!allowed()||actor.disabled||actor.value&&!playerActors.some(x=>x.actorId===actor.value))return;
+   if(actor.value)s.playerActorId=actor.value;else delete s.playerActorId;
+   setDirty();paint();
+   inspector.querySelector('[aria-label="씬 상태 플레이 액터"]')?.focus({preventScroll:true});
+  },{signal});
+  inspector.append(field('씬 상태 플레이 액터',actor),el('p',invalid?'게시된 액터 연결을 확인해 주세요.':
+   s.parentId?'미지정이면 상위 씬, 그다음 조립 기본 액터를 사용해요.':'미지정이면 조립 기본 액터를 사용해요. 하위 씬에서 재지정할 수 있어요.','meta'));
   inspector.append(el('h4','씬 진입 연출'));
   const lock=el('input');lock.type='checkbox';lock.checked=s.movementLocked===true;lock.disabled=!allowed();
   lock.addEventListener('change',()=>{if(!allowed())return;if(lock.checked)s.movementLocked=true;else delete s.movementLocked;setDirty();},{signal});

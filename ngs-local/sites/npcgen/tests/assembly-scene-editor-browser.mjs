@@ -25,6 +25,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
  const playerId='request.official.'+'0'.repeat(64);
+ const memoryActorId='request.official.'+'7'.repeat(64);
  const player={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:playerId,officialRequestId:playerId,
   revision:1,settings:{name:'명선 플레이',npcId,tts:null,motions:[]},intent:'플레이 테스트',characterNotes:'플레이 테스트'};
  const propDocumentId='request.official.'+'6'.repeat(64);
@@ -101,7 +102,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        {referenceType:'portrait',direction:'ne',label:'6방향',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait-production%2Fcalm%2Fne%2Foriginal&sha256='+portraitSha},
        {referenceType:'pixel',direction:'center',label:'픽셀 변환',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait%2Fidle%2Fpixel&sha256='+portraitSha}]};
      }
-     if(url.pathname==='/api/actor-workspace')return {actors:[player,{actorId:oid,settings:{name:'미게시 액터'}}]};
+     if(url.pathname==='/api/actor-workspace')return {actors:[player,{...player,actorId:memoryActorId,officialRequestId:memoryActorId,settings:{...player.settings,name:'기억 플레이 액터'}},{actorId:oid,settings:{name:'미게시 액터'}}]};
      if(url.pathname==='/api/prop-workspace'){
       const selected=url.searchParams.get('propId');
       if(selected){
@@ -321,7 +322,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   };
   openMap();find('프랍 배치',document.querySelector('dialog[open]')).click();
   let obj=document.querySelector('dialog[aria-label="프랍 위치·동작 편집"][open]');
-  const propPicker=obj.querySelector('select');expect(propPicker.options.length===2,'Prop picker escaped story-linked documents');
+  const propPicker=obj.querySelector('select:has(option[value="'+propDocumentId+'"])');expect(propPicker.options.length===2,'Prop picker escaped story-linked documents');
   propPicker.value=propDocumentId;propPicker.dispatchEvent(new Event('change',{bubbles:true}));
   await wait(()=>obj.querySelector('canvas'));
   const boundary=label=>[...obj.querySelectorAll('label')].find(x=>x.firstChild.textContent===label).querySelector('select');
@@ -334,6 +335,13 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   setBoundary(boundary('종료할 씬 상태'),sub1);
   expect(find('프랍 적용',obj).disabled,'Configured state ending needs a prop event');
   setBoundary(boundary('씬 종료 시점'),'close');
+  const heightField=obj.querySelector('[aria-label="프랍 높이 (m)"]');
+  obj.querySelector('[aria-label="프랍 충돌"]').checked=false;
+  const scaleField=obj.querySelector('[aria-label="프랍 배치 크기 (%)"]');
+  scaleField.value='120';scaleField.dispatchEvent(new Event('input',{bubbles:true}));
+  [...obj.querySelectorAll('label')].find(l=>l.firstChild.textContent==='시작 상태 충돌').querySelector('select').value='solid';
+  [...obj.querySelectorAll('label')].find(l=>l.firstChild.textContent==='완료 상태 충돌').querySelector('select').value='pass';
+  heightField.value='1.35';heightField.dispatchEvent(new Event('input',{bubbles:true}));
   phase='prop image slots';
   await wait(()=>obj.querySelectorAll('[data-variant-id]').length===4);
   expect(!obj.querySelector('[data-variant-id="foreign-variant"]')&&obj.querySelector('[data-variant-id]').dataset.variantId===propBase,'Only the linked original and its variants should appear, with the original first');
@@ -411,9 +419,16 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!find('저장').disabled,'Broken reference blocks save');
   const selectPlayer=()=>document.querySelector('[data-resource-frame="player-actor"] select');
   await wait(()=>selectPlayer()&&!selectPlayer().disabled);
-  expect(selectPlayer().options.length===2,'Unpublished Actor became selectable');
+  expect(selectPlayer().options.length===3,'Unpublished Actor became selectable');
   selectPlayer().value=playerId;selectPlayer().dispatchEvent(new Event('change',{bubbles:true}));
   expect(document.querySelector('[data-player-actor="'+playerId+'"]'),'Player Actor is not connected to scene start');
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  const sceneActor=()=>document.querySelector('select[aria-label="씬 상태 플레이 액터"]');
+  expect(sceneActor()&&!sceneActor().disabled,'Scene actor selector missing');
+  sceneActor().value=memoryActorId;sceneActor().dispatchEvent(new Event('change',{bubbles:true}));
+  expect(sceneActor().value===memoryActorId,'State-specific actor was not selected');
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  expect(sceneActor().value==='','Sibling does not inherit another substate override');
   phase='save';
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
@@ -426,9 +441,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    savedCinematic.subtitles[0].text==='온이가 태어나던 그날','Cinematic selection order, group fade, audio or timed subtitle failed to round-trip');
   const objects=sent.content.mapObjects;
   expect(['detail','start','complete'].every((k,i)=>JSON.stringify(objects.props[0].images[k])===JSON.stringify(propVariantPin(slotAssets[i]))),'Three immutable image pins did not round-trip');
+  expect(objects.props[0].heightMm===1350&&objects.props[0].collisionDisabled===true&&objects.props[0].scalePercent===120&&objects.props[0].collisionByState.start===true&&objects.props[0].collisionByState.complete===false,'Prop height did not round-trip');
   const endWarp=objects.stateWarps[0];
   expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
   const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);
+  expect(staging.playerActorId===memoryActorId,'State actor did not round-trip');
   expect(staging.movementLocked===true&&staging.onEnterActions.map(x=>x.type).join(',')==='fadeOut,align,walk,dialogue'&&
     staging.onEnterActions[2].durationMs===2000&&staging.onEnterActions[2].direction==='ne','Movement lock and ordered actions were not saved');
   expect(objects.props[0].activationStateId===sub1&&objects.props[0].deactivationStateId===sub2,'Prop boundaries did not round-trip');
