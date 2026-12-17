@@ -118,6 +118,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const writable=()=>Boolean(submit&&!busy&&!pending);
  const allowed=()=>writable()&&Boolean(graph.storyId);
  const choose=id=>{selected=id;paint();};
+ const statePlayerFrameKey=id=>'state-player-actor:'+id;
+ function showStatePlayerFrame(id){
+  const frame=world.querySelector('[data-resource-frame="'+statePlayerFrameKey(id)+'"]');
+  if(!frame)return;
+  const board=canvas.getBoundingClientRect(),bounds=frame.getBoundingClientRect();
+  camera.panBy(board.left+(board.width-bounds.width)/2-bounds.left,board.top+(board.height-bounds.height)/2-bounds.top);
+  frame.querySelector('button')?.focus({preventScroll:true});
+ }
  function setDirty(){changed=true;results=new Map();save.disabled=!allowed();}
  function load(row){
   if(record?.id!==row?.id){
@@ -1053,6 +1061,27 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const target=first&&world.querySelector('[data-state-id="'+first.id+'"]');
    if(graph.playerActorId&&target)resourceEdge('scene-actor-edge',{'data-player-actor':graph.playerActorId,'aria-label':'플레이 액터 → 시작 상태'},{source:list,target});
   }
+  // A state assignment is a separate canvas relation even when it selects
+  // the same Actor asset as the default. Inherited Actors need no extra frame.
+  for(const state of graph.states){
+   if(!state.playerActorId)continue;
+   const linked=playerActors.find(x=>x.actorId===state.playerActorId);
+   const name=linked?.settings.name??'기존 연결 ('+state.playerActorId.slice(-7)+')';
+   const frame=el('section',undefined,'scene-player-actor-frame scene-state-player-actor-frame');
+   frame.dataset.statePlayerActor=state.id;
+   frame.dataset.actorId=state.playerActorId;
+   const grip=frameHeader(frame,statePlayerFrameKey(state.id),'actor','플레이 액터 · '+name);
+   grip.title=name;
+   const edit=button('씬 상태에서 변경',()=>{
+    choose(state.id);
+    inspector.querySelector('[aria-label="씬 상태 플레이 액터"]')?.focus({preventScroll:true});
+   });
+   frame.append(el('p',state.title,'scene-state-player-actor-title'),el('p',
+    linked?'이 씬 상태에 직접 지정된 액터 · r'+linked.revision:'Actor 제작 목록에서 기존 연결을 확인해 주세요.','meta'),edit);
+   const from=world.querySelector('[data-state-id="'+state.id+'"]');
+   if(from)resourceEdge('scene-actor-edge',{'data-state-player-arrow':state.id,
+    'aria-label':state.title+' → 플레이 액터 '+name},{source:from,target:grip});
+  }
   const actorHeaders=new Map(),actorElements=el('div');
   if(graph.dialogueBindings.length||graph.actorBindings.length)renderActorFrames(actorElements);
   const dialogueFrames=new Map();
@@ -1330,6 +1359,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   },{signal});
   inspector.append(field('씬 상태 플레이 액터',actor),el('p',invalid?'게시된 액터 연결을 확인해 주세요.':
    s.parentId?'미지정이면 상위 씬, 그다음 조립 기본 액터를 사용해요.':'미지정이면 조립 기본 액터를 사용해요. 하위 씬에서 재지정할 수 있어요.','meta'));
+  if(s.playerActorId)inspector.append(button('플레이 액터 프레임 보기',()=>showStatePlayerFrame(s.id)));
   inspector.append(el('h4','씬 진입 연출'));
   const lock=el('input');lock.type='checkbox';lock.checked=s.movementLocked===true;lock.disabled=!allowed();
   lock.addEventListener('change',()=>{if(!allowed())return;if(lock.checked)s.movementLocked=true;else delete s.movementLocked;setDirty();},{signal});

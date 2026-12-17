@@ -457,6 +457,25 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(sceneActor()&&!sceneActor().disabled,'Scene actor selector missing');
   sceneActor().value=memoryActorId;sceneActor().dispatchEvent(new Event('change',{bubbles:true}));
   expect(sceneActor().value===memoryActorId,'State-specific actor was not selected');
+  const actorFrame=()=>document.querySelector('[data-state-player-actor="'+sub2+'"]');
+  expect(actorFrame()?.dataset.actorId===memoryActorId,'Different state Actor frame was not rendered');
+  sceneActor().value=playerId;sceneActor().dispatchEvent(new Event('change',{bubbles:true}));
+  const sameActorFrame=actorFrame();
+  expect(sameActorFrame&&sameActorFrame.dataset.actorId===playerId&&sameActorFrame!==selectPlayer().closest('[data-resource-frame]')&&
+    sameActorFrame.querySelector('h3').textContent.includes(player.settings.name),
+    'Explicit Actor with the default ID must still have an independent frame');
+  const stateActorArrow=()=>document.querySelector('[data-state-player-arrow="'+sub2+'"]');
+  const stateActorBefore=stateActorArrow().getAttribute('d');
+  expect(stateActorArrow().getAttribute('marker-end'),'State-specific Actor arrow must be directed');
+  const stateActorLeft=dragResource(sameActorFrame,85,38);
+  const stateActorTop=sameActorFrame.style.top;
+  expect(stateActorBefore!==stateActorArrow().getAttribute('d'),'Explicit Actor arrow did not follow its independent frame');
+  const transformBefore=world.style.transform,worldCamera=document.querySelector('[aria-label="캔버스 위치와 확대 초기화"]');
+  const priorZoom=worldCamera.textContent;
+  find('플레이 액터 프레임 보기',inspector).click();
+  expect(document.activeElement===sameActorFrame.querySelector('button')&&world.style.transform!==transformBefore&&worldCamera.textContent===priorZoom,
+    'Inspector must reveal the own frame without changing zoom');
+  worldCamera.click();
   document.querySelector('[data-state-id="'+sub1+'"]').click();
   expect(sceneActor().value==='','Sibling does not inherit another substate override');
   phase='save';
@@ -485,7 +504,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const endWarp=objects.stateWarps[0];
   expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
   const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);
-  expect(staging.playerActorId===memoryActorId,'State actor did not round-trip');
+  expect(staging.playerActorId===playerId,'Explicit same-as-default Actor did not round-trip');
+  expect(actorFrame()?.dataset.actorId===playerId&&actorFrame().style.left===stateActorLeft&&actorFrame().style.top===stateActorTop,
+    'Independent Actor frame or its position was lost after saving');
+  expect(stateActorArrow()?.getAttribute('marker-end')&&document.querySelectorAll('[data-state-player-actor]').length===1,
+    'Inherited Actor must not produce an extra frame');
   expect(staging.movementLocked===true&&staging.onEnterActions.map(x=>x.type).join(',')==='fadeOut,align,walk,dialogue'&&
     staging.onEnterActions[2].durationMs===2000&&staging.onEnterActions[2].direction==='ne','Movement lock and ordered actions were not saved');
   expect(objects.props[0].activationStateId===sub1&&objects.props[0].deactivationStateId===sub2,'Prop boundaries did not round-trip');
