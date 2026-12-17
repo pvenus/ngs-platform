@@ -140,3 +140,14 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-prop-image-choice img{width:80px;height:80px;object-fit:contain}
 .scene-prop-image-choice span{max-width:100%;overflow-wrap:anywhere}
 .scene-prop-image-choice[aria-pressed="true"]{outline:2px solid #a5d8ff;outline-offset:-2px}
+
+.scene-prop-art-frame,.scene-puzzle-frame { position:absolute;width:265px;box-sizing:border-box;padding:.8rem;border-radius:.55rem;overflow-wrap:anywhere; }
+.scene-prop-art-frame { background:#243746;border:1px solid #79a3c1; }
+.scene-puzzle-frame { background:#443047;border:1px solid #b686b7; }
+.scene-puzzle-stage { margin:.45rem 0;padding:.4rem;border:1px solid #986f97;border-radius:.4rem; }
+.scene-puzzle-stage ul { margin:.25rem 0 0;padding-inline-start:1.2rem; }
+.scene-puzzle-stage ul:empty { display:none; }
+.scene-editor-arrows>.scene-prop-art-edge { stroke:#a6c9ed;stroke-dasharray:4 3; }
+
+.scene-prop-art-slot { display:flex;gap:.45rem;align-items:center;margin:.35rem 0; }
+.scene-prop-art-slot img { width:43px;height:43px;object-fit:contain; }

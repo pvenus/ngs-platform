@@ -377,6 +377,22 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   obj.querySelector('[data-variant-id="'+slotAssets[1]+'"]').click();
   find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
+  const propVisual=document.querySelector('[data-prop-art-frame]');
+  const propPuzzle=document.querySelector('[data-puzzle-frame]');
+  expect(propVisual?.parentElement===world&&propPuzzle?.parentElement===world&&propVisual!==propPuzzle,
+    'Prop art and puzzle must be independent canvas frames');
+  expect(document.querySelector('[data-puzzle-prop-ref="'+propVisual.dataset.propArtFrame+'"][marker-end]'),'Puzzle does not reference the prop visually');
+  expect([...propPuzzle.querySelectorAll('[data-puzzle-stage]')].map(x=>x.dataset.puzzleStage).join()==='detail,focused,afterClose',
+    'Puzzle does not have three separate inspection stages');
+  expect(propPuzzle.querySelector('[data-puzzle-stage="afterClose"] li')?.textContent==='씬에 완료 알림',
+    'Close completion was not separated from active inspection');
+  find('이미지 편집',propVisual).click();
+  obj=document.querySelector('dialog[aria-label="프랍 외형 이미지 편집"][open]');
+  expect(obj&&!obj.querySelector('[aria-label="프랍 충돌"]')&&!obj.querySelector('canvas'),
+    'Appearance dialog is mixed with placement or action fields');
+  await wait(()=>obj.querySelector('[data-variant-id="'+slotAssets[0]+'"]'));
+  obj.querySelector('[data-variant-id="'+slotAssets[0]+'"]').click();
+  find('이미지 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   const endProp=document.querySelector('[data-end-prop][data-ends-state="'+sub1+'"]');
   expect(endProp?.getAttribute('marker-end')&&endProp.getAttribute('d')?.length>5,'End prop arrow did not point to selected state');
   expect(endProp.getAttribute('aria-label').includes('상세 닫힘'),'End prop arrow missed its trigger');

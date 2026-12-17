@@ -387,12 +387,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const valid=()=>Object.values(inputs).every(i=>Number.isInteger(i.valueAsNumber)&&i.valueAsNumber>=0&&i.valueAsNumber<=30000);
   return {group,valid,value:()=>({outMs:inputs.outMs.valueAsNumber,inMs:inputs.inMs.valueAsNumber})};
  }
- function editMapObject(backgroundId,kind,prior=null){
+ function editMapObject(backgroundId,kind,prior=null,section='all'){
   const maps=logicalMapChoices(),art=maps.get(backgroundId),scope=graph;
   const dialog=el('dialog',undefined,'scene-map-detail-dialog'),ctl=new AbortController(),local=AbortSignal.any([signal,ctl.signal]);
-  const stateWarp=kind==='state-warp',pointOnly=kind!=='zone';
+  const stateWarp=kind==='state-warp',pointOnly=kind!=='zone',imageOnly=kind==='prop'&&prior&&section==='images';
   const key=stateWarp?'stateWarps':kind==='prop'?'props':'zones';
-  dialog.setAttribute('aria-label',stateWarp?'씬 종료 워프 편집':kind==='prop'?'프랍 위치·동작 편집':'이벤트 구역 편집');
+  dialog.setAttribute('aria-label',stateWarp?'씬 종료 워프 편집':kind==='prop'?(imageOnly?'프랍 외형 이미지 편집':'프랍 위치·동작 편집'):'이벤트 구역 편집');
   const titleInput=el('input');titleInput.maxLength=80;titleInput.value=prior?.title??'';
   const prop=options(storyProps.map(p=>[p.storyId,p.title]),'연결된 스토리 프랍 선택');
   prop.value=prior?.propDocumentId??'';
@@ -520,12 +520,18 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const stage=el('div',undefined,'scene-arrival-stage'),host=el('div',undefined,'scene-map-preview'),mark=el('span');
   mark.className=pointOnly?'scene-arrival-pin':'scene-object-zone';mark.textContent=stateWarp?'↦':kind==='prop'?'◆':'';
   host.append(el('span',art?'배경 이미지 불러오는 중…':'저장된 배경 배치 확인 필요','meta'));
-  stage.append(host,mark);if(art)drawMapPreview(art,host);
+  stage.append(host,mark);if(art&&!imageOnly)drawMapPreview(art,host);
   let corner=null,coords=prior?pointOnly?{x:prior.x,y:prior.y}:{x:prior.x,y:prior.y,width:prior.width,height:prior.height}:null;
   const briefing=el('p','','meta'),heading=el('header'),closing=button('닫기',()=>dialog.close());
-  const save=button(stateWarp?'씬 종료 워프 적용':kind==='prop'?'프랍 적용':'구역 적용',()=>{
+  const save=button(imageOnly?'이미지 적용':stateWarp?'씬 종료 워프 적용':kind==='prop'?'프랍 적용':'구역 적용',()=>{
    if(save.disabled||!allowed()||graph!==scope)return;
    const title=titleInput.value.trim(),rows=graph.mapObjects[key]??=[];
+   if(imageOnly){
+    const index=rows.indexOf(prior);if(index<0)return;
+    const next={...prior};delete next.images;
+    if(Object.keys(chosenImages).length)next.images=structuredClone(chosenImages);
+    rows[index]=next;setDirty();dialog.close();paint();return;
+   }
    const item={id:prior?.id??kind+'-'+crypto.randomUUID().replaceAll('-',''),backgroundId,title,...coords,...(stateWarp?{endsStateId:ends.value,fade:fades.value(),...(snap.value?{snapFacing:snap.value}:{})}:{}),
     ...(kind==='prop'?{propDocumentId:prop.value,behavior:behavior.value,
       ...(heightMm()?{heightMm:heightMm()}:{}),
@@ -545,6 +551,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    setDirty();dialog.close();paint();
   });
   function refresh(){
+   if(imageOnly){save.disabled=!allowed()||!prop.value;return;}
    const duplicate=Boolean(activation.value&&activation.value===deactivation.value);
    const missing=[activation.value,deactivation.value].some(id=>id&&!graph.states.some(s=>s.id===id));
    if(duplicate)lifecycle.textContent='켜지는 상태와 꺼지는 상태는 서로 달라야 해요.';
@@ -562,7 +569,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    mark.hidden=!coords;if(!coords)return;
    Object.assign(mark.style,{left:coords.x/10+'%',top:coords.y/10+'%',...(kind==='zone'?{width:coords.width/10+'%',height:coords.height/10+'%'}:{})});
   }
-  prop.addEventListener('change',()=>{const row=storyProps.find(r=>r.storyId===prop.value);if(row&&(!prior||!titleInput.value.trim()))titleInput.value=row.title;chosenImages={};refresh();if(kind==='prop')void readVariants();},{signal:local});
+  prop.addEventListener('change',()=>{const row=storyProps.find(r=>r.storyId===prop.value);if(row&&(!prior||!titleInput.value.trim()))titleInput.value=row.title;chosenImages={};refresh();if(kind==='prop'&&section==='all')void readVariants();},{signal:local});
   titleInput.addEventListener('input',refresh,{signal:local});
   stage.addEventListener('click',e=>{
    const box=host.querySelector('canvas')?.getBoundingClientRect();
@@ -574,8 +581,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    refresh();
   },{signal:local});
   heading.append(el('h2',dialog.getAttribute('aria-label')+' · '+(art?.backgroundTitle??'배경 프레임')),closing);
-  dialog.append(heading,field('이름',titleInput));
-  if(kind==='prop'){
+  dialog.append(heading);
+  if(imageOnly){
+   dialog.append(el('p',prior.title,'meta'),imageBlock);void readVariants();
+  }else dialog.append(field('이름',titleInput));
+  if(kind==='prop'&&!imageOnly){
    height.addEventListener('input',refresh,{signal:local});
    scale.addEventListener('input',refresh,{signal:local});
    dialog.append(field('프랍 높이 (m)',height),el('p','맵에서 보이는 프랍과 충돌을 띄워요. 맵 배치점과 상호작용 위치는 그대로예요.','meta'),field('프랍 배치 크기 (%)',scale),field('프랍 기본 충돌',collision),
@@ -585,10 +595,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    behavior.addEventListener('change',()=>{refreshEndWhen();refresh();},{signal:local});
    propEnd.addEventListener('change',refresh,{signal:local});propEndWhen.addEventListener('change',refresh,{signal:local});
    propEndStatus.setAttribute('role','status');
-   dialog.append(field('스토리 프랍',prop),imageBlock,field('프랍 동작',behavior),
+   dialog.append(field('스토리 프랍',prop),...(section==='all'?[imageBlock]:[]),field('프랍 동작',behavior),
     field('켜지는 씬 상태',activation),field('꺼지는 씬 상태',deactivation),lifecycle,
     field('종료할 씬 상태',propEnd),field('씬 종료 시점',propEndWhen),propEndStatus);
-   void readVariants();
+   if(section==='all')void readVariants();
    if(!storyProps.length)dialog.append(el('p','연결 스토리의 프랍 목록에 등록된 문서가 없어요.','meta'));
   }
   if(stateWarp){
@@ -597,8 +607,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    dialog.append(field('종료할 씬 상태',ends),field('발동점으로 제자리 보정할 때의 방향',snap),fades.group,
     el('p','보정 방향을 고르면 페이드아웃 → 발동점으로 보정 → 페이드인 뒤 상태를 끝내요. 위치 보정 안 함은 종료 신호만 보내요.','meta'));
   }
-  dialog.append(stage,briefing,save);
-  if(prior){
+  dialog.append(...(imageOnly?[]:[stage,briefing]),save);
+  if(prior&&!imageOnly){
    const remove=button(stateWarp?'씬 종료 워프 해제':kind==='prop'?'프랍 배치 해제':'이벤트 구역 해제',()=>{
     if(!allowed()||graph!==scope||!doc.defaultView.confirm('이 배치와 연결된 전이 조건을 해제할까요? 프랍 원본과 씬 상태는 유지돼요.'))return;
     graph.mapObjects[key]=graph.mapObjects[key].filter(r=>r!==prior);
@@ -846,10 +856,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    let h=Math.max(440,...mainStates.map(s=>s.y+bounds(s).top+bounds(s).height+30));
    const dock=w+44,sceneBottom=h,rows=new Map();
    for(const {key,kind,frame} of resourceFrames){
-    const defaultY=kind==='background'?36:kind==='actor'||kind==='prop'?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
+    const defaultY=kind==='background'?36:['actor','prop','prop-art','puzzle'].includes(kind)?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
     const y=rows.get(kind)??defaultY;
     const legacyPosition=kind==='dialogue'&&!rows.has(kind)?positions.get('dialogue'):null;
-    const pos=positions.get(key)??legacyPosition??{x:kind==='actor'?24:kind==='prop'?350:dock,y};
+    const pos=positions.get(key)??legacyPosition??{x:kind==='actor'?24:kind==='prop'?350:kind==='prop-art'?650:kind==='puzzle'?950:dock,y};
     rows.set(kind,y+frame.offsetHeight+24);
     Object.assign(frame.style,{left:pos.x+'px',top:pos.y+'px'});
     w=Math.max(w,pos.x+frame.offsetWidth+30);h=Math.max(h,pos.y+frame.offsetHeight+30);
@@ -1043,15 +1053,37 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    label.setAttribute('text-anchor','middle');label.setAttribute('aria-hidden','true');
    svg.append(path,label);mapRoutes.push({source,target,path,label});
   }
+  const visualFrames=new Map();
+  const recipes=new Map((graph.playback?.propRecipes??[]).map(r=>[r.propId,r.params]));
   for(const prop of graph.mapObjects.props){
    const frame=el('section',undefined,'scene-prop-frame');
    frame.dataset.sceneProp=prop.id;
    const title=frameHeader(frame,'prop:'+prop.id,'prop','프랍 · '+prop.title);
    const description=storyProps.find(p=>p.storyId===prop.propDocumentId)?.title??'스토리 프랍 연결 확인 필요';
    const map=backgrounds.get(prop.backgroundId)?.frame;
-   const edit=button('위치·동작 편집',()=>editMapObject(prop.backgroundId,'prop',prop));
+   const edit=button('위치·동작 편집',()=>editMapObject(prop.backgroundId,'prop',prop,'behavior'));
    edit.disabled=!allowed()||!logicalMapChoices().has(prop.backgroundId);
    frame.append(el('p',description+' · '+(objectBehaviors.find(([k])=>k===prop.behavior)?.[1]??''),'meta'),edit);
+   const visual=el('section',undefined,'scene-prop-art-frame');
+   visual.dataset.propArtFrame=prop.id;
+   const artTitle=frameHeader(visual,'prop-art:'+prop.id,'prop-art','프랍 외형 · '+prop.title);
+   visualFrames.set(prop.id,artTitle);
+   const artEdit=button('이미지 편집',()=>editMapObject(prop.backgroundId,'prop',prop,'images'));artEdit.disabled=edit.disabled;
+   const copy=recipes.get(prop.id)?.description;
+   visual.append(el('p',description,'meta'));
+   if(copy)visual.append(el('p',copy));
+   for(const [key,label] of [['detail','상세'],['placement','맵 배치'],['start','시작'],['complete','완료']]){
+    const pin=prop.images?.[key];
+    if(!pin)continue;
+    const row=el('div',undefined,'scene-prop-art-slot');
+    const thumb=el('img');thumb.alt=label;thumb.loading='lazy';
+    thumb.src=propWorkspacePath+'?'+new URLSearchParams({
+     projectId,propId:pin.propId,revision:pin.revision,sha256:pin.sha256,asset:pin.imageSha256});
+    row.append(thumb,el('span',label+' · '+pin.propId,'meta'));visual.append(row);
+   }
+   if(!Object.keys(prop.images??{}).length)visual.append(el('p','별도 선택 없음 · 원본 참조','meta'));
+   visual.append(artEdit);
+   resourceEdge('scene-prop-art-edge',{'data-prop-art-link':prop.id,'aria-label':prop.title+' → 프랍 외형'},{source:title,target:artTitle});
    const boundaryLabel=(id,fallback)=>id?(byId.get(id)?.title??'연결 확인 필요'):fallback;
    frame.append(el('p','켜짐: '+boundaryLabel(prop.activationStateId,'처음부터')+' / 꺼짐: '+boundaryLabel(prop.deactivationStateId,'지정 없음'),'meta'));
    if(prop.endSceneOn){
@@ -1067,6 +1099,43 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const from=byId.get(e.from),to=byId.get(e.to);
     if(from&&to)frame.append(el('p',from.title+' → '+to.title+' · '+triggerLabels[e.when],'meta'));
    }
+  }
+  const puzzleStages=[['detail','상세 보기'],['focused','이미지 클릭 후'],['afterClose','상세 닫힌 후']];
+  function puzzleFrame(id,label,stages,propIds){
+   const frame=el('section',undefined,'scene-puzzle-frame');
+   frame.dataset.puzzleFrame=id;
+   const title=frameHeader(frame,'puzzle:'+id,'puzzle','퍼즐 · '+label);
+   for(const [key,name] of puzzleStages){
+    const group=el('section',undefined,'scene-puzzle-stage');group.dataset.puzzleStage=key;
+    group.append(el('strong',name));
+    const list=el('ul');
+    for(const value of stages[key]??[])list.append(el('li',value));
+    group.append(list);frame.append(group);
+   }
+   for(const propId of new Set(propIds)){
+    const visual=visualFrames.get(propId);if(!visual)continue;
+    resourceEdge('scene-prop-art-edge',{'data-puzzle-prop-ref':propId,'aria-label':label+' → '+visual.textContent},{source:title,target:visual});
+   }
+   return title;
+  }
+  for(const action of graph.playback?.actions??[]){
+   if(action.type!=='memory')continue;
+   const p=action.params;
+   const state=byId.get(action.stateId);
+   const title=puzzleFrame(p.id,byId.get(p.entryStateId)?.title??p.id,
+    {detail:['사기','내려놓기'],focused:['비비기'],afterClose:['기억 완료 신호']},
+    [p.triggerProp,...(p.props??[]).map(r=>r.id)]);
+   if(state)resourceEdge('scene-cinematic-edge',{'data-puzzle-from':state.id,'aria-label':state.title+' → 기억 퍼즐'},{binding:action,target:title});
+  }
+  for(const prop of graph.mapObjects.props){
+   const recipe=recipes.get(prop.id);
+   const edges=recipe?.stateMachine?.transitions??[];
+   const stages={detail:[],focused:[],afterClose:[]};
+   if(recipe?.dig)stages.focused.push('비비기 · 흙 파기');
+   if(edges.some(e=>e.trigger?.type==='hold-f'))stages.focused.push('비비기 · 부적 획','완성 확인');
+   if(edges.some(e=>e.trigger?.type==='soul-erasure-completed'))stages.focused.push('영혼 흔적 지우기');
+   if(prop.endSceneOn?.when==='close'||edges.some(e=>e.trigger?.type==='confirm'))stages.afterClose.push('씬에 완료 알림');
+   if(stages.focused.length||stages.afterClose.length)puzzleFrame(prop.id,prop.title,stages,[prop.id]);
   }
   // The binding array is updated when a group is edited; it does not define canvas order.
   const cinematicsByState=new Map(graph.cinematicBindings.map(group=>[group.stateId,group]));
