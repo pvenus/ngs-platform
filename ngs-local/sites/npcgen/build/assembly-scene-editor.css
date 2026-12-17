@@ -155,3 +155,12 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-editor-arrows>.scene-signal-edge { stroke:#f0ca84; stroke-dasharray:6 3; pointer-events:visibleStroke; }
 .scene-editor-arrows>.scene-signal-edge[data-trigger="dialogue-complete"] { stroke:#c3a3ff; stroke-dasharray:3 4; }
 .scene-editor-arrows>.scene-signal-edge.scene-signal-broken { stroke:#ff776e; stroke-width:3.5; }
+
+.scene-puzzle-scene-frame { position:absolute; box-sizing:border-box; border:2px solid #7298ad; border-radius:.65rem; background:#16304090; }
+.scene-puzzle-scene-header { position:absolute; z-index:2; top:.35rem; left:.55rem; right:.55rem; display:flex; align-items:center; gap:.7rem; color:#b1dce9; pointer-events:none; }
+.scene-puzzle-scene-grip { pointer-events:auto; cursor:grab; touch-action:none; }
+.scene-puzzle-scene-rack { position:absolute; top:48px; width:580px; display:grid; grid-template-columns:260px 310px; gap:10px; align-items:start; }
+.scene-puzzle-scene-rack:empty { width:0; }
+.scene-puzzle-scene-rack :is(.scene-puzzle-frame,.scene-dialogue-area) { position:relative; top:auto; width:auto; box-sizing:border-box; margin:0 0 .65rem; }
+.scene-puzzle-scene-panel-heading { position:relative; z-index:2; }
+.scene-editor-arrows>.scene-puzzle-boundary-edge { stroke:#a9dcec; stroke-width:3.1; }

@@ -128,7 +128,55 @@ export function sceneTransitionDiagnostics(graph,resources=sceneTransitionResour
   for(const edge of routes['purchase-requested'])if(resources.dialogues.has(edge.to)&&!edges.some(e=>e.from===edge.to&&e.trigger?.type==='dialogue-complete'))
    issues.push({from:edge.to,problem:'구매 대사 완료 후 이어질 전이가 빠졌어요.'});
  }
+ const groups=puzzleSceneGroups(graph),owners=new Map();
+ for(const g of groups){
+  if([...g.members].some(id=>owners.has(id))){
+   issues.push({from:g.entry,problem:'다른 퍼즐 씬과 같은 서브 상태를 사용하고 있어요.'});
+   continue;
+  }
+  for(const state of g.members)owners.set(state,g);
+  if(!g.completionReachable)issues.push({from:g.entry,to:g.completion,problem:'퍼즐 씬 진입에서 완료까지 연결되지 않았어요.'});
+ }
+ for(const e of edges)if(puzzleSceneBoundary(e,owners)?.valid===false)
+  issues.push({from:e.from,to:e.to,problem:'퍼즐 씬은 진입·완료 상태에서만 바깥 씬과 이어져요.'});
  return issues;
+}
+// The frame is a view over real host-scene states and links, not a new data
+// hierarchy. Exclude other episodes and never follow past the completion pin.
+export function puzzleSceneGroups(graph){
+ const states=new Map((graph.states??[]).map(s=>[s.id,s]));
+ const edges=graph.transitions??[];
+ const episodes=(graph.playback?.actions??[]).filter(a=>a.type==='memory'&&a.params?.graphControl===true);
+ const entries=new Set(episodes.map(a=>a.params.entryStateId));
+ const groups=[];
+ for(const action of episodes){
+  const p=action.params,entry=states.get(p.entryStateId),done=states.get(p.completionStateId);
+  if(!entry?.parentId||!done||done.parentId!==entry.parentId||done.id===entry.id)continue;
+  const protectedIds=new Set([action.stateId,p.returnStateId,p.continuationStateId,...entries]);
+  protectedIds.delete(entry.id);
+  const members=new Set([entry.id]),pending=[entry.id];
+  while(pending.length){
+   const id=pending.pop();
+   if(id===done.id)continue;
+   for(const e of edges){
+    if(e.from!==id||!e.trigger||protectedIds.has(e.to)||states.get(e.to)?.parentId!==entry.parentId||
+       e.trigger.type==='puzzle-signal'&&e.trigger.puzzleId!==p.id||members.has(e.to))continue;
+    members.add(e.to);pending.push(e.to);
+   }
+  }
+  const completionReachable=members.has(done.id);
+  members.add(done.id);
+  groups.push({id:p.id,title:p.stateBridge?'장터':entry.title,action,parentId:entry.parentId,
+   entry:entry.id,completion:done.id,returnId:p.returnStateId,members,completionReachable});
+ }
+ return groups;
+}
+export function puzzleSceneBoundary(edge,owners){
+ const origin=owners.get(edge.from),destination=owners.get(edge.to);
+ if(origin===destination)return null;
+ const exits=!origin||edge.from===origin.completion&&edge.to===origin.returnId;
+ const enters=!destination||edge.to===destination.entry&&edge.from===destination.action.stateId;
+ return {valid:exits&&enters,origin,destination};
 }
 const empty=()=>({playback:null,maps:[],title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorFrames:[],defaultPlayerActorFrameId:null,storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
@@ -928,26 +976,55 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   check.disabled=!graph.references.length;addMap.disabled=!allowed();
   const byId=new Map(graph.states.map(s=>[s.id,s]));
   const mainStates=childrenOf(undefined),frames=new Map(),resourceFrames=[],resourceLinks=[],mapRoutes=[];
+  const puzzleOwners=new Map(),puzzleFrames=new Map(),puzzles=[];
+  for(const group of puzzleSceneGroups(graph)){
+   if([...group.members].some(id=>puzzleOwners.has(id)))continue;
+   puzzles.push(group);
+   for(const id of group.members)puzzleOwners.set(id,group);
+  }
+  function puzzleGeometry(group){
+   const children=[...group.members].map(id=>byId.get(id)).filter(s=>puzzleOwners.get(s.id)===group);
+   const left=Math.min(...children.map(s=>s.x))-22,top=Math.min(...children.map(s=>s.y))-54;
+   const cardWidth=Math.max(...children.map(s=>s.x))-left+spacing.cardWidth+22;
+   const cardHeight=Math.max(...children.map(s=>s.y))-top+spacing.cardHeight+22;
+   const panels=puzzleFrames.get(group.id),rack=panels?.rack;
+   return {left:left+spacing.left,top:top+spacing.top,cardWidth,
+    width:cardWidth+(rack?.childElementCount?600:0),
+    height:Math.max(cardHeight,(rack?.offsetHeight??0)+65)};
+  }
+  function mainGeometry(main){
+   const ordinary=bounds(main),pRegions=puzzles.filter(q=>q.parentId===main.id).map(puzzleGeometry);
+   const left=Math.min(ordinary.left,...pRegions.map(q=>q.left)),top=Math.min(ordinary.top,...pRegions.map(q=>q.top));
+   return {left,top,width:Math.max(ordinary.left+ordinary.width,...pRegions.map(q=>q.left+q.width+20))-left,
+    height:Math.max(ordinary.top+ordinary.height,...pRegions.map(q=>q.top+q.height+20))-top};
+  }
   sizeObserver?.disconnect();
   function geometry(s){
    const p=byId.get(s.parentId);
    if(p)return {x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y};
-   const b=bounds(s);
+   const b=mainGeometry(s);
    return {...s,x:s.x+b.left,y:s.y+b.top,width:b.width};
   }
   function layoutWorld(){
    for(const main of mainStates){
     const frame=frames.get(main.id);
     if(!frame)continue;
-    const size=bounds(main);
+    const size=mainGeometry(main);
     Object.assign(frame.style,{left:main.x+size.left+'px',top:main.y+size.top+'px',width:size.width+'px',height:size.height+'px'});
+    for(const group of puzzles.filter(p=>p.parentId===main.id)){
+     const nodes=puzzleFrames.get(group.id);if(!nodes)continue;
+     const b=puzzleGeometry(group);
+     Object.assign(nodes.frame.style,{left:b.left-size.left+'px',top:b.top-size.top+'px',width:b.width+'px',height:b.height+'px'});
+     nodes.rack.style.left=b.cardWidth+'px';
+    }
     for(const card of frame.querySelectorAll('.scene-editor-sub-card')){
-     const child=byId.get(card.dataset.stateId);
-     card.style.left=child.x+spacing.left-size.left+'px';card.style.top=child.y+spacing.top-size.top+'px';
+     const child=byId.get(card.dataset.stateId),group=puzzleOwners.get(child.id);
+     const origin=group?puzzleGeometry(group):size;
+     card.style.left=child.x+spacing.left-origin.left+'px';card.style.top=child.y+spacing.top-origin.top+'px';
     }
    }
-   let w=Math.max(790,...mainStates.map(s=>s.x+bounds(s).left+bounds(s).width+30));
-   let h=Math.max(440,...mainStates.map(s=>s.y+bounds(s).top+bounds(s).height+30));
+   let w=Math.max(790,...mainStates.map(s=>s.x+mainGeometry(s).left+mainGeometry(s).width+30));
+   let h=Math.max(440,...mainStates.map(s=>s.y+mainGeometry(s).top+mainGeometry(s).height+30));
    const dock=w+44,sceneBottom=h,rows=new Map();
    for(const {key,kind,frame} of resourceFrames){
     const defaultY=kind==='background'?36:['actor','prop','prop-art','puzzle'].includes(kind)?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
@@ -963,10 +1040,19 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const b=node.getBoundingClientRect();
     return {x:(b.left-origin.left)/zoom,y:(b.top-origin.top)/zoom,width:b.width/zoom,height:b.height/zoom};
    };
+   const region=node=>node?.closest('[data-puzzle-scene-frame]')?.dataset.puzzleSceneFrame??null;
    for(const {binding,source,target,path} of resourceLinks){
+    const fromRegion=source?region(source):puzzleOwners.get(binding.stateId)?.id??null;
+    const toRegion=region(target);
+    // Only real scene transitions should cross a puzzle-scene boundary.
+    path.hidden=fromRegion!==toRegion;
+    if(path.hidden){path.setAttribute('display','none');continue;}
+    path.removeAttribute('display');
     const from=source?box(source):geometry(byId.get(binding.stateId));
     path.setAttribute('d',edgePath(from,box(target)));
    }
+   for(const path of svg.querySelectorAll('[data-from]'))
+    path.setAttribute('d',edgePath(geometry(byId.get(path.dataset.from)),geometry(byId.get(path.dataset.to))));
    for(const {source,target,path,label} of mapRoutes){
     const a=box(source),b=box(target),rightA=a.x+a.width,rightB=b.x+b.width;
     const stacked=Math.min(rightA,rightB)>Math.max(a.x,b.x);
@@ -994,9 +1080,15 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   for(const e of graph.transitions){
    const path=doc.createElementNS(ns,'path');path.setAttribute('d',edgePath(geometry(byId.get(e.from)),geometry(byId.get(e.to))));
    path.setAttribute('marker-end','url(#scene-assembly-arrow)');path.dataset.from=e.from;path.dataset.to=e.to;
-   if(e.trigger){
-    const {label,problem}=describeSceneTransition(e,transitionResources);
-    path.dataset.trigger=e.trigger.type;
+   const boundary=puzzleSceneBoundary(e,puzzleOwners);
+   if(boundary){
+    path.dataset.puzzleSceneBoundary=boundary.valid?(boundary.origin?'exit':'entry'):'broken';
+    path.classList.add(boundary.valid?'scene-puzzle-boundary-edge':'scene-signal-broken');
+   }
+   if(e.trigger||boundary&&!boundary.valid){
+    const {label,problem:linkProblem}=describeSceneTransition(e,transitionResources);
+    const problem=boundary&&!boundary.valid?'퍼즐 씬은 진입·완료 상태에서만 바깥 씬과 이어져요.':linkProblem;
+    if(e.trigger)path.dataset.trigger=e.trigger.type;
     path.classList.add('scene-signal-edge');
     if(problem){path.dataset.broken='true';path.classList.add('scene-signal-broken');}
     path.setAttribute('aria-label',label+(problem?' · '+problem:''));
@@ -1017,15 +1109,44 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    frame.setAttribute('aria-label',main.title+' 메인 상태');
    frames.set(main.id,frame);world.append(frame);
   }
+  for(const group of puzzles){
+   const frame=el('section',undefined,'scene-puzzle-scene-frame');
+   frame.dataset.puzzleSceneFrame=group.id;frame.setAttribute('aria-label','퍼즐 씬 · '+group.title);
+   const header=el('header',undefined,'scene-puzzle-scene-header');
+   const grip=button('퍼즐 씬 · '+group.title,()=>choose(group.entry));
+   grip.classList.add('scene-puzzle-scene-grip');
+   grip.title='눌러 진입 상태 편집 · 끌어 퍼즐 씬 전체 이동';
+   const count=[...group.members].filter(id=>puzzleOwners.get(id)===group).length;
+   header.append(grip,el('small',count+'개 서브 상태 · 진입 → 완료'));
+   if(!group.completionReachable)header.append(el('small','완료까지 끊긴 전이가 있어요.','scene-editor-warning'));
+   const rack=el('div',undefined,'scene-puzzle-scene-rack');
+   const tools=el('section',undefined,'scene-puzzle-scene-tools'),dialogues=el('section',undefined,'scene-puzzle-scene-dialogues');
+   frame.append(header,rack);puzzleFrames.set(group.id,{frame,rack,tools,dialogues});
+   frames.get(group.parentId).append(frame);
+   grip.addEventListener('pointerdown',event=>{
+    if(!allowed())return;
+    const rows=[...group.members].filter(id=>puzzleOwners.get(id)===group).map(id=>{const state=byId.get(id);return [state,state.x,state.y];});
+    let fixedResources=false;
+    trackCanvasDrag(event,grip,(dx,dy)=>{
+     if(!fixedResources){
+      for(const {key,frame} of resourceFrames)if(!positions.has(key))positions.set(key,{x:frame.offsetLeft,y:frame.offsetTop});
+      fixedResources=true;
+     }
+     for(const [state,x,y] of rows){state.x=canvasCoordinate(x+dx);state.y=canvasCoordinate(y+dy);}
+     layoutWorld();
+    },()=>{retainPositions();setDirty();choose(group.entry);});
+   },{signal});
+  }
   layoutWorld();
   for(const s of graph.states){
    const card=button(s.title,()=>choose(s.id));card.classList.add('scene-editor-card');
    card.dataset.stateId=s.id;card.setAttribute('aria-pressed',String(selected===s.id));
-   const parent=byId.get(s.parentId);
+   const parent=byId.get(s.parentId),puzzle=puzzleOwners.get(s.id);
    if(parent){
     card.classList.add('scene-editor-sub-card');
     card.style.left=s.x+spacing.left+'px';card.style.top=s.y+spacing.top+'px';
-    const phase=[parent.entryStateId===s.id?'시작':'',parent.exitStateId===s.id?'종료':''].filter(Boolean).join(' · ');
+    const phase=[puzzle?.entry===s.id?'퍼즐 진입':'',puzzle?.completion===s.id?'퍼즐 완료':'',
+     parent.entryStateId===s.id?'시작':'',parent.exitStateId===s.id?'종료':''].filter(Boolean).join(' · ');
     if(phase)card.prepend(el('small',phase));
    }else{
     card.classList.add('scene-editor-main-card');
@@ -1037,9 +1158,17 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    if(graph.references.some(r=>r.stateId===s.id&&results.get(r.kind+'|'+r.id)==='missing'))card.append(el('small','참조 확인 필요','scene-editor-reference-badge'));
    if(parent)card.addEventListener('pointerdown',event=>startDrag(event,s,card),{signal});
-   frames.get(parent?.id??s.id).append(card);
+   (puzzleFrames.get(puzzle?.id)?.frame??frames.get(parent?.id??s.id)).append(card);
   }
-  function frameHeader(frame,key,kind,label){
+  function frameHeader(frame,key,kind,label,puzzleId=null){
+   const panel=puzzleFrames.get(puzzleId);
+   if(panel){
+    const column=kind==='dialogue'?panel.dialogues:panel.tools;
+    if(!column.parentElement)panel.rack.append(column);
+    const grip=el('h3',label,'scene-puzzle-scene-panel-heading');
+    frame.dataset.resourceFrame=key;frame.setAttribute('aria-label',label);frame.prepend(grip);column.append(frame);
+    return grip;
+   }
    frame.classList.add('scene-resource-frame');
    frame.dataset.resourceFrame=key;frame.setAttribute('aria-label',label);
    const grip=el('h3',label,'scene-resource-grip');
@@ -1532,7 +1661,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   function puzzleFrame(id,label,defaults,stored,propIds,commit,settings){
    const frame=el('section',undefined,'scene-puzzle-frame');
    frame.dataset.puzzleFrame=id;
-   const title=frameHeader(frame,'puzzle:'+id,'puzzle','퍼즐 · '+label);
+   const title=frameHeader(frame,'puzzle:'+id,'puzzle','퍼즐 · '+label,settings?.market?.id);
    if(commit)frame.append(button('퍼즐 단계 편집',()=>editPuzzleStages(label,defaults,stored,commit,settings)));
    else frame.append(el('p','기존 씬 전이에서 관리하는 동작이에요.','meta'));
    const {plan:stages,conflict}=typedPuzzlePlan(stored??defaults,defaults.focused.includes('confirm-ritual')),rub=rubbingIn(stages);
@@ -1725,7 +1854,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    if(!isMarket)continue;
    const frame=el('section',undefined,'scene-puzzle-frame');frame.dataset.marketBridge=p.id;
-   const title=frameHeader(frame,'puzzle:market-bridge:'+p.id,'puzzle','상위 퍼즐 · 장터');
+   const title=frameHeader(frame,'puzzle:market-bridge:'+p.id,'puzzle',puzzleFrames.has(p.id)?'장터 퍼즐 설정':'상위 퍼즐 · 장터',p.id);
    const edit=button('장터 연결 편집',()=>editMarketBridge(p));edit.disabled=!allowed();
    const links=marketLinks(p),current=p.stateBridge??links.defaults,names=new Map(links.props);
    frame.append(el('p','개별 프랍의 상태를 받아 구매를 열고, 완료를 씬에 알려요.','meta'),edit);
@@ -1762,7 +1891,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const inspectTitle=puzzleFrame('market-child:'+child.id,label+' · 이미지 클릭 퍼즐',
      childDefaults,child.inspection??inherited,[],saveChild,{...optionsForChild,view:'focus'});
     const buttons=el('section',undefined,'scene-puzzle-frame');buttons.dataset.marketButtonFrame=child.id;
-    const buttonTitle=frameHeader(buttons,'puzzle:market-buttons:'+child.id,'puzzle','버튼 퍼즐 · '+label);
+    const buttonTitle=frameHeader(buttons,'puzzle:market-buttons:'+child.id,'puzzle','버튼 퍼즐 · '+label,p.id);
     const editButtons=button('버튼 퍼즐 편집',()=>editPuzzleStages(label,childDefaults,child.inspection??inherited,saveChild,{...optionsForChild,view:'buttons'}));
     editButtons.disabled=!allowed();buttons.append(editButtons);
     const effective=child.inspection?.buttons??p.inspection?.buttons??builtInButtons(legacySteps(child.inspection??p.inspection??childDefaults,'detail'));
@@ -1920,15 +2049,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    const linkedSpeakers=new Set();
    segments.forEach(({refs},index)=>{
-    const ref=refs[0],source=sourceFor(ref),documentId=ref.dialogueId;
-    let frame=dialogueFrames.get(documentId);
+    const ref=refs[0],source=sourceFor(ref),documentId=ref.dialogueId,puzzleId=puzzleOwners.get(state.id)?.id;
+    const frameId=puzzleId?documentId+':'+puzzleId:documentId;
+    let frame=dialogueFrames.get(frameId);
     if(!frame){
      const known=source??dialogueDocs.find(row=>row.id===documentId);
      frame=el('section',undefined,'scene-dialogue-area');
      frame.dataset.dialogueDocument=documentId;
      const label=known?.title??'대사 원본 확인 필요 · '+documentId.slice(-8);
-     frameHeader(frame,'dialogue:'+documentId,'dialogue',label).title=label;
-     dialogueFrames.set(documentId,frame);
+     frameHeader(frame,'dialogue:'+frameId,'dialogue',label,puzzleId).title=label;
+     dialogueFrames.set(frameId,frame);
     }
     const group=el('section',undefined,'scene-dialogue-group');
     const groupId=index?binding.id+':'+(index+1):binding.id;
@@ -1950,9 +2080,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    });
   }
   layoutWorld();
-  if(doc.defaultView.ResizeObserver&&resourceFrames.length){
+  if(doc.defaultView.ResizeObserver&&(resourceFrames.length||puzzleFrames.size)){
    sizeObserver=new doc.defaultView.ResizeObserver(()=>layoutWorld());
    for(const {frame} of resourceFrames)sizeObserver.observe(frame);
+   for(const {rack} of puzzleFrames.values())sizeObserver.observe(rack);
   }
   function startDrag(event,s,handle){
    if(!allowed())return;
@@ -1966,7 +2097,6 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     }
     s.x=canvasCoordinate(x+dx);s.y=canvasCoordinate(y+dy);
     layoutWorld();
-    for(const path of svg.querySelectorAll('[data-from]'))path.setAttribute('d',edgePath(geometry(byId.get(path.dataset.from)),geometry(byId.get(path.dataset.to))));
    },()=>{retainPositions();setDirty();choose(s.id);});
   }
   function trackCanvasDrag(event,handle,apply,finish){

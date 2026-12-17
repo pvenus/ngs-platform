@@ -18,7 +18,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const expect=(v,m)=>{if(!v)throw Error(m);};
  let phase='initial';
  const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout '+phase+' '+(document.querySelector('dialog[open]')?.textContent?.slice(0,180)??''));};
- let sent,stored,seedRitual=false,seedBridge=false;
+ let sent,stored,seedRitual=false,seedBridge=false,seedPuzzleScene=false,sceneProof;
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
@@ -158,6 +158,26 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
         {id:'preview-compare',scene:'market-entry',propId:right.id,propState:'check-more',dialogueStateId:'preview-compare'},
         {id:'offer-dialogue',scene:'market-purchase',propId:left.id,propState:'discount-offered',dialogueStateId:'offer-dialogue'},
         {id:'purchase-notice',scene:'market-purchase',propId:left.id,propState:'purchased',notice:'구매'}];
+      }
+      if(seedPuzzleScene){
+       seedPuzzleScene=false;stored.content=structuredClone(payload.content);
+       const action=stored.content.playback.actions.find(a=>a.type==='memory'),p=action.params;
+       const host=stored.content.mainStates[0],sub=host.subStates;
+       const create=(title,x,y)=>{const id='state-'+crypto.randomUUID();sub.push({id,title,x,y});return id;};
+       const entry=create('장터 진입',320,360),reaction=create('장터 반응',610,450),ready=create('구매 가능',640,630),
+        completion=create('장터 완료',460,800),exit=create('장터 밖 복귀',0,900);
+       const origin=sub[0].id,slot=p.stateBridge.previewRoles[0].reactionId;
+       sceneProof={entry,reaction,ready,completion,exit,origin};
+       action.stateId=origin;Object.assign(p,{entryStateId:entry,returnStateId:exit,completionStateId:completion,graphControl:true});
+       delete p.stateBridge.unlock.nextStateId;delete p.reactions;delete p.scenes;
+       host.subTransitions.push({from:origin,to:entry},{from:completion,to:exit},
+        {from:entry,to:ready,trigger:{type:'puzzle-signal',puzzleId:p.id,signal:'purchase-open'}},
+        {from:entry,to:reaction,trigger:{type:'prop-button',slotId:slot}},
+        {from:reaction,to:entry,trigger:{type:'dialogue-complete'}},
+        {from:ready,to:completion,trigger:{type:'puzzle-signal',puzzleId:p.id,signal:'purchase-complete'}},
+        {from:reaction,to:exit});
+       stored.content.dialogueBindings.push({id:'dialogue-'+reaction,stateId:reaction,trigger:'onEnter',presentation:'portrait',
+        lines:[{dialogueId:docId,officialRequestId:docId,revision:1,lineId:'line-1'}]});
       }
       return Response.json({queueId,status:'queued'},{status:202});
     },
@@ -869,7 +889,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(find('장터 연결 적용',b).disabled,'Two slots must not bind the same exact button');
   choose('preview-compare',clothA);
   const state=b.querySelector('[data-market-requirement="1"] input');state.value='fold-checked';state.dispatchEvent(new Event('input',{bubbles:true}));
-  find('장터 연결 적용',b).click();find('저장').click();
+  find('장터 연결 적용',b).click();seedPuzzleScene=true;find('저장').click();
   await wait(()=>sent.content.playback.actions.find(a=>a.type==='memory').params.stateBridge?.requires[1].state==='fold-checked');
   const market=sent.content.playback.actions.find(a=>a.type==='memory').params;
   expect(market.stateBridge.previewRoles[0].propId===clothB&&market.stateBridge.previewRoles[1].propId===clothA&&market.stateBridge.requires[1].propId===clothA&&market.stateBridge.complete.propId===clothB&&market.reactions.filter(r=>r.scene==='market-purchase').every(r=>r.propId===clothB),'Slot replacement must move dialogue, requirements and purchase as one binding');
@@ -878,6 +898,29 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     'Parent must store state conditions, explicit button and transaction without duplicating legacy progression gates');
   expect(!market.props[0].inspection&&market.props[1].inspection.focused.settings.gauge==='hidden'&&market.inspection.focused.settings.gauge==='drawn-strokes',
     'Editing one child changed the other child or the shared preset');
+  phase='puzzle scene grouped real state cards';
+  const puzzleGroup=()=>document.querySelector('[data-puzzle-scene-frame="memory-stage-test"]');
+  await wait(()=>puzzleGroup()?.querySelector('[data-market-bridge]')&&sceneProof);
+  expect(puzzleGroup().querySelectorAll('[data-state-id]').length===4&&puzzleGroup().querySelector('[data-state-id="'+sceneProof.reaction+'"]')&&
+   !puzzleGroup().querySelector('[data-state-id="'+sceneProof.exit+'"]'),'Region must enclose exactly its real, reachable scene cards');
+  expect(document.querySelectorAll('[data-state-id="'+sceneProof.reaction+'"]').length===1,'State was cloned instead of visually nested');
+  expect(puzzleGroup().querySelector('[data-market-button-frame]')&&puzzleGroup().querySelector('[data-dialogue-group-id="dialogue-'+sceneProof.reaction+'"]')&&
+   document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]:not([display="none"])'),'Puzzle children and their actual scene dialogue should be internally linked');
+  expect(document.querySelector('[data-from="'+sceneProof.origin+'"][data-puzzle-scene-boundary="entry"]')&&
+   document.querySelector('[data-from="'+sceneProof.completion+'"][data-puzzle-scene-boundary="exit"]')&&
+   document.querySelector('[data-from="'+sceneProof.reaction+'"][data-puzzle-scene-boundary="broken"]'),'External entry, completion and broken cross-boundary wiring must be distinct');
+  find('장터 연결 편집',puzzleGroup()).click();
+  const graphMarket=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
+  expect(graphMarket?.textContent.includes('구매가 열리면: 구매 가능'),'Graph mode purchase destination must be inferred from the scene edge');
+  find('닫기',graphMarket).click();
+  const original=stored.content.mainStates[0].subStates.find(q=>q.id===sceneProof.reaction);
+  drag(puzzleGroup().querySelector('.scene-puzzle-scene-grip'),80,20);
+  document.querySelector('[data-state-id="'+sceneProof.reaction+'"]').click();
+  expect(inspector.querySelector('[data-scene-trigger-from="'+sceneProof.reaction+'"]'),'Actual cards must still drive the existing inspector');
+  find('저장').click();
+  await wait(()=>sent.content.mainStates[0].subStates.some(q=>q.id===sceneProof.reaction&&q.x===original.x+80));
+  expect(!Object.hasOwn(sent.content,'puzzleScenes')&&sent.content.mainStates[0].subTransitions.some(t=>t.from===sceneProof.reaction&&t.to===sceneProof.entry&&t.trigger?.type==='dialogue-complete'),
+   'Grouping and movement must preserve the real graph schema and exact authored signal');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;

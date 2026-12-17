@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {npcCenterPortraitAssets,sceneActorPortraitOptions} from '../build/scene-dialogue-lines.mjs';
-import {reciprocalMapRoutes,sceneTransitionResources,sceneTransitionDiagnostics,describeSceneTransition} from '../build/assembly-scene-editor.mjs';
+import {reciprocalMapRoutes,sceneTransitionResources,sceneTransitionDiagnostics,describeSceneTransition,puzzleSceneGroups,puzzleSceneBoundary} from '../build/assembly-scene-editor.mjs';
 import {validSceneTransitionTrigger} from '../build/file-update-envelope.mjs';
 import {mountAssemblySceneGraph} from '../build/assembly-scene-graph.mjs';
 
@@ -116,4 +116,23 @@ test('authored scene trigger discriminators are strict and deliberate missing re
  assert(broken.some(e=>e.from==='reaction'&&e.problem.includes('대사 완료')));
  g.transitions.push({from:'reaction',to:'entry',trigger:{type:'dialogue-complete'}});
  assert.equal(sceneTransitionDiagnostics(g).length,4);
+});
+
+test('puzzle-scene frame derives actual host-local state ownership and leaves external boundary edges intact',()=>{
+ const common=['origin','entry','reply','done','return','outside','other-entry','other-done'].map(id=>({id,parentId:'host',title:id}));
+ const edge=(from,to,trigger)=>({from,to,...(trigger?{trigger}:{})});
+ const graph={states:common,transitions:[edge('origin','entry'),edge('entry','reply',{type:'prop-button',slotId:'slot-a'}),
+  edge('reply','entry',{type:'dialogue-complete'}),edge('reply','done',{type:'puzzle-signal',puzzleId:'market',signal:'purchase-complete'}),
+  edge('reply','other-entry',{type:'dialogue-complete'}),edge('done','return'),edge('reply','outside')],
+  playback:{actions:[{type:'memory',stateId:'origin',params:{id:'market',entryStateId:'entry',completionStateId:'done',returnStateId:'return',graphControl:true}},
+   {type:'memory',stateId:'outside',params:{id:'other',entryStateId:'other-entry',completionStateId:'other-done',graphControl:true}}]}};
+ const [market,other]=puzzleSceneGroups(graph);
+ assert.deepEqual([...market.members],['entry','reply','done']);
+ assert.equal(market.completionReachable,true);
+ const owners=new Map([...market.members].map(id=>[id,market]).concat([...other.members].map(id=>[id,other])));
+ assert.equal(puzzleSceneBoundary(graph.transitions[0],owners).valid,true);
+ assert.equal(puzzleSceneBoundary(graph.transitions[5],owners).valid,true);
+ assert.equal(puzzleSceneBoundary(graph.transitions[4],owners).valid,false);
+ assert.equal(puzzleSceneBoundary(graph.transitions[6],owners).valid,false);
+ assert.equal(puzzleSceneBoundary(graph.transitions[1],owners),null);
 });
