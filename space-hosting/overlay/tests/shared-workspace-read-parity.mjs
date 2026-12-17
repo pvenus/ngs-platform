@@ -121,7 +121,7 @@ test('ungranted visitors cannot run storage reads, and files outside selected as
  ])assert.equal((await spaceWorkspaceReadResponse(request(string),space,{authorize:async()=>true})).status,404);
 });
 test('one registry declares workspace routes and the view cannot import either storage engine',()=>{
- assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/map-start':'map-start','/api/background-layers':'background-layers','/api/assembly-props':'assembly-props','/api/assembly-workspace':'assembly','/api/actor-workspace':'actor','/api/story-workspace':'story'});
+ assert.deepEqual(workspaceReadRegistry,{'/api/project-workspace':'project','/api/ui-workspace':'ui','/api/title-workspace':'title','/api/npc-workspace':'npc','/api/prop-workspace':'prop','/api/cinematic-workspace':'cinematic','/api/background-workspace':'background','/api/map-workspace':'map','/api/map-start':'map-start','/api/background-layers':'background-layers','/api/assembly-props':'assembly-props','/api/assembly-workspace':'assembly','/api/assembly-playback':'assembly-playback','/api/actor-workspace':'actor','/api/story-workspace':'story'});
  for(const path of ['project-workspace-view','workspace-read-storage','workspace-read-registry']){
   const source=readFileSync(new URL('../ngs-local/sites/npcgen/build/'+path+'.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(source,/(?:from ['"](?:node:fs|node:path|cloudflare:workers)|\b(?:process\.env|R2Bucket|D1Database)\b)/);
@@ -259,4 +259,27 @@ test('ritual assembly uses the same Local and Space authorization and empty resu
  assert.equal(hosted.status,200);
  assert.deepEqual(await hosted.json(),{ritualAssembly:null});
  assert.deepEqual(local.json,{ritualAssembly:null});
+});
+
+test('hosted playback enforces assembly access before reading a project replica and checks each object',async t=>{
+ const {space,add,metric}=fixture(t);
+ const assemblyId='assembly.scene.'+'f'.repeat(64),root='assemblies/'+assemblyId,revision=2;
+ const bytes=Buffer.from('published file'),sha256=hash(bytes);
+ const manifest={schemaVersion:'ngs.unity-assembly-preload.v1',files:[{path:'assembly-package.json',sha256,bytes:bytes.length}]};
+ const seal={assemblyId,revision,officialRequestId:official,manifest},runtime=root+'/data/2/runtime/';
+ add(root+'/metadata.json',{id:assemblyId,projectId:'binari',revision,officialRequestId:official,schemaVersion:'ngs.scene-assembly',
+  files:{'playback.json':'e'.repeat(64)}});
+ add(runtime+'manifest.json',seal);add(runtime+'objects/'+sha256,bytes);
+ const url='https://fixture.invalid/api/assembly-playback?projectId=binari&item='+assemblyId;
+ const auth={'oai-authenticated-user-id':'fixture','oai-authenticated-user-email':'fixture@example.invalid'};
+ const read=(extra,headers,authorize)=>spaceWorkspaceReadResponse(new Request(url+extra,{headers}),space,{authorize});
+ const grant=async(_,p,resource)=>p==='binari'&&resource==='assembly';
+ assert.equal((await read('',{},grant)).status,401);
+ assert.equal((await read('',auth,async()=>false)).status,403);
+ assert.deepEqual(metric,{list:0,head:0,get:0});
+ assert.deepEqual(await (await read('',auth,grant)).json(),seal);
+ const file=await read('&revision=2&asset='+sha256,auth,grant);
+ assert.deepEqual(Buffer.from(await file.arrayBuffer()),bytes);
+ assert.equal(file.headers.get('Content-Type'),'application/octet-stream');
+ assert.equal((await read('&revision=2&asset='+'e'.repeat(64),auth,grant)).status,404);
 });

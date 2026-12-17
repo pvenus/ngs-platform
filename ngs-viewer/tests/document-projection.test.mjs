@@ -55,3 +55,26 @@ test('Viewer can open empty document folders before an independent folder is com
   url:new URL('http://127.0.0.1:5281/api/story-workspace?projectId=binari')});
  assert.deepEqual(await response.json(),{stories:[]});
 });
+
+test('Viewer verified assembly snapshots expose exact playback only with the assembly grant',async()=>{
+ const assemblyId='assembly.scene.'+'f'.repeat(64),root='assemblies/'+assemblyId,revision=2;
+ const bytes=Buffer.from('published file'),sha256=hash(bytes),officialRequestId=id('9');
+ const manifest={schemaVersion:'ngs.unity-assembly-preload.v1',files:[{path:'assembly-package.json',sha256,bytes:bytes.length}]};
+ const seal={assemblyId,revision,officialRequestId,manifest},runtime=root+'/data/2/runtime/';
+ const json=x=>Buffer.from(JSON.stringify(x));
+ const records=new Map([
+  [root+'/metadata.json',json({id:assemblyId,projectId:'binari',revision,officialRequestId,schemaVersion:'ngs.scene-assembly',
+   files:{'playback.json':'e'.repeat(64)}})],
+  [runtime+'manifest.json',json(seal)], [runtime+'objects/'+sha256,bytes],
+ ]);
+ const files=[...records].map(([path,data])=>({path,size:data.length,sha256:hash(data)}));
+ const load=(suffix,resources)=>localProjection({root:'/tmp',snapshot:{version:2,files,resources},method:'GET',
+  openProject:()=>({readBytes:path=>records.get(path)??null}),
+  url:new URL('http://127.0.0.1:5281/api/assembly-playback?projectId=binari&item='+assemblyId+suffix)});
+ await assert.rejects(load('', ['cinematics']),{status:403});
+ assert.deepEqual(await (await load('', ['assembly'])).json(),seal);
+ const response=await load('&revision=2&asset='+sha256,['assembly']);
+ assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+ assert.equal(response.headers.get('Content-Type'),'application/octet-stream');
+ assert.equal(response.headers.get('Cache-Control'),'private, no-store');
+});

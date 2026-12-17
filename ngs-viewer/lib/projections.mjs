@@ -172,14 +172,15 @@ export async function localProjection({root,snapshot,url,method,range,openProjec
   const local=r2?openObjectWorkspaceProject(r2,'binari'):view(root,snapshot.files,openProject);
   const result=await dispatchWorkspaceRead({pathname:path,query:url.searchParams,openProject:id=>id==='binari'?local:null,
    authorize:(id,resource)=>project(id,(section==='ui'||section==='title')?'ui':section==='prop'||section==='cinematic'?resource:
-     isCinematicsWorkspaceSection(section)?'cinematics':section==='assembly'?'assembly':
+     isCinematicsWorkspaceSection(section)?'cinematics':(section==='assembly'||section==='assembly-playback')?'assembly':
      workspaceReadResource(section==='npc'?'npcs':url.searchParams.get('tab')))});
-  if(result.json)return Response.json(result.json);
+  const playbackHeaders=section==='assembly-playback'?{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}:{};
+  if(result.json)return Response.json(result.json,{headers:playbackHeaders});
   if(section==='cinematic'&&result.mime==='video/mp4'){
    const clip=cinematicVideoResponse(result.bytes,range);
    return new Response(clip.bytes,{status:clip.status,headers:clip.headers});
   }
-  return new Response(result.bytes,{headers:{'Content-Type':result.mime,'Content-Length':String(result.bytes.length)}});
+  return new Response(result.bytes,{headers:{...playbackHeaders,'Content-Type':result.mime,'Content-Length':String(result.bytes.length)}});
  }
  if(!['GET','HEAD'].includes(method))throw fault('METHOD_NOT_ALLOWED',405);
  const object=r2??objectView(view(root,snapshot.files,openProject));
