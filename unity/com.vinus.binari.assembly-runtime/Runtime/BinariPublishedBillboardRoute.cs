@@ -1187,7 +1187,7 @@ namespace Vinus.Binari.Runtime.Internal
                 worldButtons=plan.buttons.Select(b=>
                 {
                     var control=new AdventurePlayHud.InspectionAction(b.id,b.label,
-                        ()=>!worldDimming.IsDimmed(activeProp?.layerId,b.id)&&WorldMatchesButton(b.enabledWhen)&&CanInvokeWorldButton(b.action),
+                        ()=>!worldDimming.IsDimmed(activeProp?.layerId,b.index,b.id)&&WorldMatchesButton(b.enabledWhen)&&CanInvokeWorldButton(b.action),
                         ()=>InvokeWorldButton(b.action),()=>WorldMatchesButton(b.visibleWhen));
                     if(b.escape)worldEscape=control;
                     return control;

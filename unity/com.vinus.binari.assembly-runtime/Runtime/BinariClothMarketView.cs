@@ -139,7 +139,7 @@ namespace Vinus.Binari.Runtime.Internal
                 foreach(var button in Inspection.buttons)
                 {
                     var control=new AdventurePlayHud.InspectionAction(button.id,button.label,
-                        ()=>!flow.IsButtonDimmed(flow.Prop?.id,button.id)&&MatchesButton(button.enabledWhen)&&CanInvokeButton(button.action),
+                        ()=>!flow.IsButtonDimmed(flow.Prop?.id,button.index,button.id)&&MatchesButton(button.enabledWhen)&&CanInvokeButton(button.action),
                         ()=>InvokeButton(button.action),()=>MatchesButton(button.visibleWhen));
                     controls.Add(control);
                     if(button.escape)escapeAction=control;

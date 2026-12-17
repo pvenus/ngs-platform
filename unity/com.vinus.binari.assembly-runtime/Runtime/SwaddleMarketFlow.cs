@@ -101,7 +101,7 @@ namespace Vinus.Binari.Runtime.Internal
         readonly RubbingPuzzle rubbing=new();
         readonly InspectionButtonDimming buttonDimming=new();
         readonly Dictionary<string,string> buttonPropStates=new(StringComparer.Ordinal);
-        internal bool IsButtonDimmed(string prop,string button)=>buttonDimming.IsDimmed(prop,button);
+        internal bool IsButtonDimmed(string prop,int index,string button)=>buttonDimming.IsDimmed(prop,index,button);
         void EmitButtonState(string type,string prop,string state)=>buttonDimming.Enter(Data.inspection?.buttons,type,prop,state);
 
         internal SwaddleMarketFlow(ClothMarketData data,AdventurePlayContent.DialogueBook book)
