@@ -3,6 +3,24 @@ using System.Collections.Generic;
 
 namespace Vinus.Binari.Runtime.Internal
 {
+    [Serializable] public sealed class InspectionButtonCondition
+    {
+        public string propId,propState,sceneState,puzzleType;
+        internal bool Matches(string prop,string state,string scene,string puzzle)=>
+            (propId==null||propId==prop)&&(propState==null||propState==state)&&
+            (sceneState==null||sceneState==scene)&&(puzzleType==null||puzzleType==puzzle);
+    }
+    [Serializable] public sealed class InspectionButtonAction
+    {
+        public string type,stateId;
+    }
+    [Serializable] public sealed class InspectionDetailButton
+    {
+        public string id,label;
+        public bool escape;
+        public InspectionButtonCondition visibleWhen,enabledWhen;
+        public InspectionButtonAction action;
+    }
     [Serializable] public sealed class InspectionRubbingEffect
     {
         public string type,preset;
@@ -26,6 +44,7 @@ namespace Vinus.Binari.Runtime.Internal
         public string schemaVersion;
         public string[] detail, focused, afterClose;
         public InspectionRubbingPlan rubbing;
+        public InspectionDetailButton[] buttons;
         public bool autoConfirmRitual;
         public string rubAfterMode,rubWaitAction;
         internal bool RubAutoCloses=>rubAfterMode=="auto-close";

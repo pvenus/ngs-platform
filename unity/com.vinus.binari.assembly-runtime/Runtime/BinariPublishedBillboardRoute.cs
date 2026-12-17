@@ -1117,27 +1117,75 @@ namespace Vinus.Binari.Runtime.Internal
                 var from=progress.props[signal.id];
                 var edge=prop.stateMachine.transitions.FirstOrDefault(e=>e.from==from&&e.trigger.Matches(signal.type,signal.eventId,signal.source));
                 if(edge==null||!visited.Add((signal.id,from,signal.type,signal.eventId,signal.source)))continue;
-                progress.props[signal.id]=edge.to;
-                progress.propVisuals[signal.id]=prop.stateMachine.State(edge.to).visual.WithPreviousImage(progress.propVisuals[signal.id]);
+                ApplyPropState(prop,edge.to,pending);
                 if(signal.id==directProp&&signal.type=="interact")consumed=edge.consumeInput;
-                if(prop.mapId==mapId&&worldProps.TryGetValue(signal.id,out var world))
-                {
-                    var visual=PropVisual(prop);
-                    SetWorldPropState(world,visual);
-                    if(activeProp==world.prop)
-                    {
-                        var nextPopup=PropInScope(prop)?world.Inspection(visual):null;
-                        if(nextPopup){popup=nextPopup;ApplyInspectionText(prop,visual);}
-                        else ClosePropPopup();
-                    }
-                }
-                var sceneEdge=FindSceneEdge(prop.mapId,signal.id,edge.to);
-                if(sceneEdge!=null)ChangeScenePhase(prop.mapId,sceneEdge.to,signal.id+"="+edge.to,pending);
                 foreach(var action in edge.actions??Array.Empty<AdventurePlayContent.PropAction>())
                     pending.Enqueue(new PropSignal(action.targetPropId,"prop-event",action.eventId,signal.id));
             }
             if(!sceneWarpPending&&!switching)StartNextSceneAction(now);
             return consumed;
+        }
+
+        void ApplyPropState(AdventurePlayContent.Prop prop,string state,Queue<PropSignal> pending)
+        {
+            string id=prop.layerId;
+            var progress=sceneProgress[prop.mapId];
+            progress.props[id]=state;
+            progress.propVisuals[id]=prop.stateMachine.State(state).visual.WithPreviousImage(progress.propVisuals[id]);
+            if(prop.mapId==mapId&&worldProps.TryGetValue(id,out var world))
+            {
+                var visual=PropVisual(prop);
+                SetWorldPropState(world,visual);
+                if(activeProp==world.prop)
+                {
+                    var nextPopup=PropInScope(prop)?world.Inspection(visual):null;
+                    if(nextPopup){popup=nextPopup;ApplyInspectionText(prop,visual);}
+                    else ClosePropPopup();
+                }
+            }
+            var sceneEdge=FindSceneEdge(prop.mapId,id,state);
+            if(sceneEdge!=null)ChangeScenePhase(prop.mapId,sceneEdge.to,id+"="+state,pending);
+        }
+
+        InspectionPuzzlePlan worldButtonPlan;
+        AdventurePlayHud.InspectionAction[] worldButtons;
+        AdventurePlayHud.InspectionAction worldEscape;
+        bool WorldMatchesButton(InspectionButtonCondition condition)=>activeProp!=null&&
+            (condition?.Matches(activeProp.layerId,GetPropState(activeProp.layerId),GetSceneState(mapId),null)??true);
+        bool CanInvokeWorldButton(InspectionButtonAction action)=>activeProp!=null&&popup&&!ritualPrepared&&activeSoulErasure==null&&
+            !sceneWarpPending&&!switching&&!HasFocusedRub&&(action.type switch
+            {
+                "close-detail"=>true,
+                "set-prop-state"=>activeProp.stateMachine?.State(action.stateId)!=null,
+                _=>false
+            });
+        bool HasFocusedRub=>adventureHud?.IsRubbingFocused==true;
+        bool InvokeWorldButton(InspectionButtonAction action)
+        {
+            if(!CanInvokeWorldButton(action))return false;
+            if(action.type=="close-detail"){DismissPropPopup();return true;}
+            var pending=new Queue<PropSignal>();
+            ApplyPropState(activeProp,action.stateId,pending);
+            DrainPropSignals(pending,Time.unscaledTimeAsDouble);
+            return true;
+        }
+        AdventurePlayHud.InspectionExtension WorldInspectionButtons()
+        {
+            var plan=Inspection;
+            if(plan.buttons==null)return default;
+            if(worldButtonPlan!=plan)
+            {
+                worldButtonPlan=plan;worldEscape=null;
+                worldButtons=plan.buttons.Select(b=>
+                {
+                    var control=new AdventurePlayHud.InspectionAction(b.id,b.label,
+                        ()=>WorldMatchesButton(b.enabledWhen)&&CanInvokeWorldButton(b.action),
+                        ()=>InvokeWorldButton(b.action),()=>WorldMatchesButton(b.visibleWhen));
+                    if(b.escape)worldEscape=control;
+                    return control;
+                }).ToArray();
+            }
+            return new AdventurePlayHud.InspectionExtension(null,null,null,0,false,worldButtons,worldEscape);
         }
 
         AdventurePlayContent.SceneEdge FindSceneEdge(string map,string propId,string nextState)
@@ -2231,7 +2279,7 @@ namespace Vinus.Binari.Runtime.Internal
                     (HoldAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes")||
                      SoulAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"erase-spirit")),
                 activeSoulErasure!=null||ritualPrepared&&!RitualWaitsForDismissal||talismanWarp||switching,
-                aside>=0?arrivalAsideOpacity:1f,aside>=0,PopupDescription,authoredLine?.emotion,MemoryView?.SharedInspection(Time.unscaledTimeAsDouble)??default,productionPackage&&FormalDialogue!=null,
+                aside>=0?arrivalAsideOpacity:1f,aside>=0,PopupDescription,authoredLine?.emotion,MemoryView?.SharedInspection(Time.unscaledTimeAsDouble)??WorldInspectionButtons(),productionPackage&&FormalDialogue!=null,
                 Inspection.HasRubbing&&ActiveDig==null&&HoldAction()==null&&ConfirmAction()==null&&SoulAction()==null?Inspection.rubbing??defaultFocusedRub:null,
                 FocusedRubCompleted,ActiveDig!=null?Inspection.rubbing:null);
             var puzzle=activeSoulErasure;
@@ -2946,7 +2994,12 @@ namespace Vinus.Binari.Runtime.Internal
                         if(Input.GetMouseButtonDown(0)&&view.pixelRect.Contains(Input.mousePosition))
                             ConfirmRitualWarp(Time.unscaledTimeAsDouble);
                     }
-                    else if(Input.GetKeyDown(KeyCode.Escape)){if(adventureHud?.CancelFocusedRub()!=true&&!BackFromRitual())DismissPropPopup();}
+                    else if(Input.GetKeyDown(KeyCode.Escape)){if(adventureHud?.CancelFocusedRub()!=true&&!BackFromRitual())
+                        {
+                            _=WorldInspectionButtons();
+                            if(Inspection.buttons==null||worldEscape==null)DismissPropPopup();
+                            else if(worldEscape.Available)worldEscape.invoke();
+                        }}
                     else if(ritualPrepared)
                     {
                         float dt=Time.unscaledDeltaTime;

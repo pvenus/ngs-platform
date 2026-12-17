@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -49,6 +50,7 @@ namespace Vinus.Binari.Runtime.Internal
         double rubStarted,rubAt;
         Vector2 rubLastPoint;
         Action rubCompleted;
+        internal bool IsRubbingFocused=>rubFocused||digZoomed;
         internal bool CancelFocusedRub()
         {
             if(!rubFocused)return false;
@@ -75,9 +77,11 @@ namespace Vinus.Binari.Runtime.Internal
         internal sealed class InspectionAction
         {
             internal readonly string id,label;
-            internal readonly Func<bool> enabled,invoke;
-            internal InspectionAction(string id,string label,Func<bool> enabled,Func<bool> invoke)
-            {this.id=id;this.label=label;this.enabled=enabled;this.invoke=invoke;}
+            internal readonly Func<bool> enabled,invoke,visible;
+            internal InspectionAction(string id,string label,Func<bool> enabled,Func<bool> invoke,Func<bool> visible=null)
+            {this.id=id;this.label=label;this.enabled=enabled;this.invoke=invoke;this.visible=visible??(()=>true);}
+            internal bool Available=>visible()&&enabled();
+
         }
         internal readonly struct InspectionExtension
         {
@@ -392,15 +396,22 @@ namespace Vinus.Binari.Runtime.Internal
                     {
                         var action=buttons[i];
                         inspectionButtons.Add(InspectionButton(inspectionActions,"inspection-"+action.id,action.label,
-                            new Rect(start+i*(width+gap),0,width,64),()=>{if(action.enabled())action.invoke();}));
+                            new Rect(start+i*(width+gap),0,width,64),()=>{if(action.Available)action.invoke();}));
                     }
                 }
             }
-            Show(inspectionActions,visible&&inspectionButtons.Count>0);
+            var shown=buttons?.Count(b=>b.visible())??0;
+            Show(inspectionActions,visible&&shown>0);
+            const float spacing=28;
+            float widthNow=shown>0?Mathf.Min(300,(1440-spacing*(shown-1))/shown):0;
+            float left=(1440-(widthNow*shown+spacing*(shown-1)))*.5f;
             inspectionActions.style.opacity=1-focus;
             for(int i=0;i<inspectionButtons.Count;i++)
             {
-                bool enabled=focus<.01f&&buttons[i].enabled();
+                bool present=buttons[i].visible();
+                Show(inspectionButtons[i],present);
+                if(present){Place(inspectionButtons[i],new Rect(left,0,widthNow,64));left+=widthNow+spacing;}
+                bool enabled=focus<.01f&&present&&buttons[i].enabled();
                 inspectionButtons[i].SetEnabled(enabled);
                 inspectionButtons[i].style.opacity=enabled?1f:.45f;
             }
@@ -830,10 +841,10 @@ namespace Vinus.Binari.Runtime.Internal
             else if(!overInspection&&stage.IndexOf(dialogue)>stage.IndexOf(prop)){dialogue.PlaceBehind(prop);aside.PlaceBehind(prop);}
             bool showDetail=!hidden&&hasProp&&(!suppressDetail||propZoomVisual&&propZoom<1f);
             Show(prop,showDetail);Show(propBackdrop,showDetail);
-            Show(propEscape,showDetail&&(!extended||extension.escape?.enabled()==true));
+            Show(propEscape,showDetail&&(extension.escape?.Available??!extended));
             if(overInspection)Show(propEscape,false);
-            propEscape.text=extended&&extension.escape!=null?"Esc  "+extension.escape.label:"Esc  닫기";
-            RenderInspectionActions(extended?extension.actions:null,showDetail&&!overInspection,extension.focus);
+            propEscape.text=extension.escape!=null?"Esc  "+extension.escape.label:"Esc  닫기";
+            RenderInspectionActions(extension.actions,showDetail&&!overInspection,extension.focus);
             var nextRub=showDetail?rub:null;
             if(nextRub!=shownRub){rubDone=false;CancelFocusedRub();shownRub=nextRub;}
             rubCompleted=onRubCompleted;

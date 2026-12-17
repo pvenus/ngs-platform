@@ -134,7 +134,20 @@ namespace Vinus.Binari.Runtime.Internal
             dialogueBook.Index();
             flow=new SwaddleMarketFlow(JsonUtility.FromJson<ClothMarketData>(recipe),dialogueBook);
             var controls=new List<AdventurePlayHud.InspectionAction>();
-            foreach(var action in Inspection.At(InspectionPuzzleStage.Detail))
+            if(Inspection.buttons!=null)
+            {
+                foreach(var button in Inspection.buttons)
+                {
+                    var control=new AdventurePlayHud.InspectionAction(button.id,button.label,
+                        ()=>MatchesButton(button.enabledWhen)&&CanInvokeButton(button.action),
+                        ()=>InvokeButton(button.action),()=>MatchesButton(button.visibleWhen));
+                    controls.Add(control);
+                    if(button.escape)escapeAction=control;
+                }
+                if(!Inspection.buttons.Any(b=>b.escape))
+                    escapeAction=new("close-detail","닫기",()=>CanInvokeButton(new(){type="close-detail"}),()=>InvokeButton(new(){type="close-detail"}));
+            }
+            else foreach(var action in Inspection.At(InspectionPuzzleStage.Detail))
             {
                 if(action=="buy")controls.Add(new("buy","사기",()=>CanBuyInDetail,PressPurchase));
                 else if(action=="put-down")controls.Add(escapeAction);
@@ -278,7 +291,30 @@ namespace Vinus.Binari.Runtime.Internal
             return true;
         }
         internal bool TryEscapeInspection()=>embedded?
-            escapeAction.enabled()&&escapeAction.invoke():PressPutDown();
+            escapeAction.Available&&escapeAction.invoke():PressPutDown();
+        bool MatchesButton(InspectionButtonCondition condition)=>condition?.Matches(flow.Prop?.id,flow.PropState,flow.SceneStateId,flow.Puzzle?.type)??true;
+        bool CanInvokeButton(InspectionButtonAction action)=>flow.Popup&&finished==null&&!zoomStarted&&!closeAfterRub&&
+            !flow.InDialogue&&flow.Notice==null&&(!embedded||hostInputAllowed?.Invoke()==true)&&(action.type switch
+            {
+                "market-buy"=>flow.CanBuy,
+                "market-put-down" or "close-detail"=>flow.CanPutDown,
+                "set-prop-state"=>flow.CanApplyButtonState(action.stateId),
+                _=>false
+            });
+        bool InvokeButton(InspectionButtonAction action)
+        {
+            if(!CanInvokeButton(action))return false;
+            var ok=action.type switch
+            {
+                "market-buy"=>flow.Buy(),
+                "market-put-down"=>flow.PutDown(),
+                "close-detail"=>flow.CloseWithoutAction(),
+                "set-prop-state"=>flow.ApplyButtonState(action.stateId),
+                _=>false
+            };
+            if(ok&&!flow.Popup)ClearGesture();
+            return ok;
+        }
         internal bool PressPutDown()
         {
             if(!Inspection.Allows(InspectionPuzzleStage.Detail,"put-down")||(embedded&&hostInputAllowed?.Invoke()!=true)||!flow.PutDown())return false;

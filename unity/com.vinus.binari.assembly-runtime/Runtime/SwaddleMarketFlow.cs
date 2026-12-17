@@ -188,6 +188,13 @@ namespace Vinus.Binari.Runtime.Internal
             if(!HasCue(next)){callback?.Invoke();return;}
             cue=next;dialogueIds=book.GroupFor(cue.dialogueId,cue.groupId).lineIds;dialogueIndex=0;onDialogueEnd=callback;
         }
+        internal bool CanApplyButtonState(string state)=>Popup&&!InDialogue&&Notice==null&&
+            Data.reactionStates.Any(r=>r.scene==Scene.id&&r.propId==Prop.id&&r.propState==state);
+        internal bool ApplyButtonState(string state)
+        {
+            if(!CanApplyButtonState(state))return false;
+            ChangePropState(state);return true;
+        }
         void ChangePropState(string state,Action callback=null)
         {
             if(string.IsNullOrEmpty(state)){callback?.Invoke();return;}
@@ -312,6 +319,11 @@ namespace Vinus.Binari.Runtime.Internal
         internal bool CloseAfterRubbing()
         {
             if(!Popup||CanRub||InDialogue||Notice!=null)return false;
+            CloseDetail();TryAdvance();return true;
+        }
+        internal bool CloseWithoutAction()
+        {
+            if(!CanPutDown||InDialogue||Notice!=null)return false;
             CloseDetail();TryAdvance();return true;
         }
         public bool PutDown()
