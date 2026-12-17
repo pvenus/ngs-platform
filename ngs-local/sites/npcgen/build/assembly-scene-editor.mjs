@@ -1477,7 +1477,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const original=next?.required??[];
    const purchase=rows.find(r=>r.puzzles?.some(x=>original.includes(x.id)&&x.type==='offer'))??null;
    const offer=purchase?.puzzles?.find(x=>original.includes(x.id)&&x.type==='offer');
-   return {props,scene,next,indices,states,defaults:{
+   const previewSlots=(p.reactions??[]).filter(r=>r.scene===p.entryStateId&&r.dialogueStateId&&
+    rows.some(child=>child.id===r.propId&&(child.puzzles??[]).some(node=>node.onRejectPropState===r.propState)));
+   const previewLabel=r=>byId.get(r.dialogueStateId)?.title??byId.get(r.id)?.title??r.propState;
+   const legacyRoles=previewSlots.flatMap(r=>{
+    const index=indices(r.propId)[0]?.[0];
+    return index?[{reactionId:r.id,propId:r.propId,buttonIndex:Number(index)}]:[];
+   });
+   return {props,scene,next,indices,states,previewSlots,previewLabel,legacyRoles,defaults:{
     requires:(scene?.requiredPropStates??[]).map(r=>({...r})),
     unlock:{propId:purchase?.id??'',buttonIndex:Number(indices(purchase?.id)[0]?.[0]??0),nextStateId:next?.id??'',allowPreview:true},
     complete:{propId:purchase?.id??'',state:offer?.onPurchasePropState??''},
@@ -1489,10 +1496,26 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    dialog.setAttribute('aria-label','장터 연결 편집');
    const body=el('form');body.addEventListener('submit',e=>e.preventDefault());
    const row=structuredClone(p.stateBridge??links.defaults);
+   const roles=structuredClone(row.previewRoles??links.legacyRoles);
+   const originalRoles=structuredClone(roles), requirementSlots=new Map(row.requires.map(r=>[r,originalRoles.findIndex(slot=>slot.propId===r.propId)]));
+   const originalBuyer=row.unlock.propId, originalOffer=row.transaction.offerState, originalCompletion=row.complete.state;
+   const slotFor=id=>originalRoles.findIndex(r=>r.propId===id);
+   function bindSlot(i,id){
+    roles[i].propId=id;
+    for(const r of row.requires){const slot=roles[requirementSlots.get(r)];if(slot)r.propId=slot.propId;}
+    const buy=roles[slotFor(originalBuyer)];
+    if(buy){
+     row.unlock.propId=buy.propId;row.unlock.buttonIndex=buy.buttonIndex;
+     row.complete.propId=buy.propId;
+    }
+    draw();
+   }
    const stableState=/^[a-zA-Z0-9_.-]{1,160}$/;
    function valid(){
     const ids=new Set(links.props.map(([id])=>id));
-    return row.requires.length>0&&row.requires.every(r=>ids.has(r.propId)&&stableState.test(r.state))&&
+    return new Set(roles.map(r=>r.propId+':'+r.buttonIndex)).size===roles.length&&roles.every(r=>
+     ids.has(r.propId)&&links.indices(r.propId).some(([n])=>Number(n)===r.buttonIndex))&&
+     row.requires.length>0&&row.requires.every(r=>ids.has(r.propId)&&stableState.test(r.state))&&
      new Set(row.requires.map(r=>r.propId)).size===row.requires.length&&ids.has(row.unlock.propId)&&
      links.indices(row.unlock.propId).some(([index])=>Number(index)===row.unlock.buttonIndex)&&
      Boolean(links.next)&&row.unlock.nextStateId===links.next.id&&links.next.next===p.completionStateId&&
@@ -1502,7 +1525,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    const apply=button('장터 연결 적용',()=>{
     if(!allowed()||scope!==graph||!valid()||!body.reportValidity())return;
-    p.stateBridge=structuredClone(row);
+    p.stateBridge=structuredClone(roles.length||Object.hasOwn(row,'previewRoles')?{...row,previewRoles:roles}:row);
+    const purchaseStates=new Map([[originalOffer,row.transaction.offerState],[originalCompletion,row.complete.state]]);
+    for(const reaction of p.reactions??[])if(reaction.scene===row.unlock.nextStateId&&reaction.propId===originalBuyer&&purchaseStates.has(reaction.propState)){
+     reaction.propId=row.unlock.propId;reaction.propState=purchaseStates.get(reaction.propState);
+    }
     for(const s of p.scenes)if(s.id===p.entryStateId||s.id===row.unlock.nextStateId){
      delete s.required;delete s.requiredPropStates;
     }
@@ -1511,7 +1538,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    function check(){apply.disabled=!allowed()||!valid();}
    function select(label,choices,value,onChange){
     const control=options(choices,'선택');control.firstElementChild.disabled=true;control.required=true;
-    control.value=value;control.disabled=!allowed();control.addEventListener('change',()=>onChange(control.value));
+    control.value=value;control.disabled=!allowed()||!onChange;if(onChange)control.addEventListener('change',()=>onChange(control.value));
     return field(label,control);
    }
    function stateInput(label,propId,value,onChange){
@@ -1529,7 +1556,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     requirements.append(el('p','모든 연결이 완료되어야 구매가 열려요. 어떤 퍼즐이 그 상태를 만들었는지는 보지 않아요.','meta'));
     for(const [i,r] of row.requires.entries()){
      const item=el('div');item.dataset.marketRequirement=String(i);
-     item.append(select('확인할 프랍',links.props,r.propId,id=>{r.propId=id;r.state='';draw();}),
+     item.append(select('확인할 프랍',links.props,r.propId,requirementSlots.get(r)>=0?null:id=>{r.propId=id;r.state='';draw();}),
       stateInput('필요한 프랍 상태',r.propId,r.state,state=>{r.state=state;}));
      const del=button('조건 제거',()=>{row.requires.splice(i,1);draw();});del.disabled=!allowed();item.append(del);requirements.append(item);
     }
@@ -1539,9 +1566,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     });
     add.disabled=!allowed()||row.requires.length>=links.props.length;requirements.append(add);
     const purchase=el('fieldset');purchase.append(el('legend','구매 연결'));
-    purchase.append(select('구매 대상 프랍',links.props,row.unlock.propId,id=>{
+    purchase.append(select('구매 대상 프랍',links.props,row.unlock.propId,slotFor(originalBuyer)>=0?null:id=>{
      row.unlock.propId=id;row.unlock.buttonIndex=Number(links.indices(id)[0]?.[0]??0);row.complete={propId:id,state:''};draw();
-    }),select('필수 구매 버튼 인덱스',links.indices(row.unlock.propId),String(row.unlock.buttonIndex),index=>{
+    }),select('필수 구매 버튼 인덱스',links.indices(row.unlock.propId),String(row.unlock.buttonIndex),slotFor(originalBuyer)>=0?null:index=>{
      row.unlock.buttonIndex=Number(index);check();
     }));
     if(!links.indices(row.unlock.propId).length)purchase.append(el('p','이 프랍의 상세 버튼에 구매 동작을 가진 고정 인덱스를 먼저 설정하세요.','meta'));
@@ -1557,7 +1584,20 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const complete=el('fieldset');complete.append(el('legend','씬 완료 신호'));
     complete.append(stateInput('구매 완료로 읽을 프랍 상태',row.complete.propId,row.complete.state,state=>{row.complete.state=state;}),
      el('p','완료 후: '+(byId.get(p.returnStateId)?.title??p.returnStateId),'meta'));
-    body.append(requirements,purchase,complete);check();
+    const previewRoles=el('fieldset');previewRoles.append(el('legend','장터 프랍 슬롯'));
+    previewRoles.append(el('p','각 자리에 배치된 프랍만 연결하세요. 사기 반응과 확인 조건은 해당 역할을 따라가요.','meta'));
+    let compare=0;
+    for(const [i,role] of roles.entries()){
+     const reaction=(p.reactions??[]).find(r=>r.id===role.reactionId);
+     const wrap=el('div');wrap.dataset.marketPreviewRole=role.reactionId;
+     const name=reaction?links.previewLabel(reaction):role.reactionId;
+     const choices=links.props.filter(([id])=>links.indices(id).some(([n])=>Number(n)===role.buttonIndex));
+     const slot=originalRoles[i].propId===originalBuyer?'구매 대상':'비교용 천 '+String.fromCharCode(65+compare++);
+     wrap.append(select(slot,choices,role.propId,id=>bindSlot(i,id)),el('p','구매 전 반응: '+name+' · 버튼 #'+role.buttonIndex,'meta'));
+     previewRoles.append(wrap);
+    }
+    if(!roles.length)previewRoles.append(el('p','이 장터에 미리 정의된 구매 전 반응 역할이 없어요.','meta'));
+    body.append(previewRoles,requirements,purchase,complete);check();
    }
    dialog.append(el('h2','장터 연결 편집'),button('닫기',()=>dialog.close()),body,apply);
    dialog.addEventListener('close',()=>dialog.remove(),{once:true,signal});
@@ -1616,6 +1656,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      if(current.unlock.propId===prop.id&&current.unlock.buttonIndex===b.index&&b.action.type==='market-buy')
       resourceEdge('scene-end-prop-edge',{'data-market-purchase-index':String(b.index),'data-market-purchase-prop':prop.id,
        'aria-label':label+' #'+b.index+' → 장터 구매'}, {source:item,target:title});
+     for(const role of current.previewRoles??links.legacyRoles){
+      if(role.propId!==prop.id||role.buttonIndex!==b.index||b.action.type!=='market-buy'||!current.unlock.allowPreview)continue;
+      const r=(p.reactions??[]).find(x=>x.id===role.reactionId);
+      if(!r)continue;
+      const target=world.querySelector('[data-state-id="'+r.dialogueStateId+'"]')??world.querySelector('[data-state-id="'+r.id+'"]')??title;
+      resourceEdge('scene-cinematic-edge',{'data-market-preview-role-edge':r.id,'stroke-dasharray':'5 4',
+       'aria-label':label+' #'+b.index+' → '+links.previewLabel(r)},{source:item,target});
+     }
      list.append(item);
     }
     if(!effective.length)list.append(el('li','설정된 버튼 없음'));

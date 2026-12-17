@@ -152,8 +152,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        memory.scenes=[{id:'market-entry',next:'market-purchase',requiredPropStates:[
         {propId:left.id,state:'checked'},{propId:right.id,state:'checked'}]},
         {id:'market-purchase',next:'market-done',required:['blue-offer']},{id:'market-done'}];
-       left.puzzles=[{id:'blue-offer',type:'offer',salePrice:5,onOfferPropState:'discount-offered',onPurchasePropState:'purchased'}];
-       right.puzzles=[{id:'cloth-rub',type:'rub'}];
+       left.puzzles=[{id:'blue-offer',type:'offer',salePrice:5,onOfferPropState:'discount-offered',onPurchasePropState:'purchased',onRejectPropState:'not-enough'}];
+       right.puzzles=[{id:'cloth-rub',type:'rub',onRejectPropState:'check-more'}];
+       memory.reactions=[{id:'preview-buy',scene:'market-entry',propId:left.id,propState:'not-enough',dialogueStateId:'preview-buy'},
+        {id:'preview-compare',scene:'market-entry',propId:right.id,propState:'check-more',dialogueStateId:'preview-compare'},
+        {id:'offer-dialogue',scene:'market-purchase',propId:left.id,propState:'discount-offered',dialogueStateId:'offer-dialogue'},
+        {id:'purchase-notice',scene:'market-purchase',propId:left.id,propState:'purchased',notice:'구매'}];
       }
       return Response.json({queueId,status:'queued'},{status:202});
     },
@@ -854,11 +858,17 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('장터 연결 편집',parent()).click();
   const b=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
   expect(b.querySelectorAll('[data-market-requirement]').length===2&&!find('장터 연결 적용',b).disabled,'Existing authored market states were not inferred');
+  expect(b.querySelectorAll('[data-market-preview-role]').length===2,'Preview roles not inferred from actual connections');
+  const choose=(slot,id)=>{const select=b.querySelector('[data-market-preview-role="'+slot+'"] select');select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));};
+  choose('preview-buy',clothB);
+  expect(find('장터 연결 적용',b).disabled,'Two slots must not bind the same exact button');
+  choose('preview-compare',clothA);
   const state=b.querySelector('[data-market-requirement="1"] input');state.value='fold-checked';state.dispatchEvent(new Event('input',{bubbles:true}));
   find('장터 연결 적용',b).click();find('저장').click();
   await wait(()=>sent.content.playback.actions.find(a=>a.type==='memory').params.stateBridge?.requires[1].state==='fold-checked');
   const market=sent.content.playback.actions.find(a=>a.type==='memory').params;
-  expect(market.stateBridge.unlock.propId==='prop-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'&&market.stateBridge.unlock.buttonIndex===1&&market.stateBridge.transaction.price===5&&
+  expect(market.stateBridge.previewRoles[0].propId===clothB&&market.stateBridge.previewRoles[1].propId===clothA&&market.stateBridge.requires[1].propId===clothA&&market.stateBridge.complete.propId===clothB&&market.reactions.filter(r=>r.scene==='market-purchase').every(r=>r.propId===clothB),'Slot replacement must move dialogue, requirements and purchase as one binding');
+  expect(market.stateBridge.unlock.propId===clothB&&market.stateBridge.unlock.buttonIndex===1&&market.stateBridge.transaction.price===5&&
     market.stateBridge.complete.state==='purchased'&&!Object.hasOwn(market.scenes[0],'requiredPropStates')&&!Object.hasOwn(market.scenes[1],'required'),
     'Parent must store state conditions, explicit button and transaction without duplicating legacy progression gates');
   expect(!market.props[0].inspection&&market.props[1].inspection.focused.settings.gauge==='hidden'&&market.inspection.focused.settings.gauge==='drawn-strokes',
