@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 using Vinus.Binari.Runtime.Internal;
 
-namespace Vinus.Binari.Runtime
+namespace Vinus.Binari.Runtime.Editor
 {
     /// <summary>Fetches and installs a published NGS playback snapshot before creating a player.</summary>
     public static class NgsAssemblyDownload
@@ -51,7 +51,7 @@ namespace Vinus.Binari.Runtime
             return Hex(hash.ComputeHash(value));
         }
         static string Hex(byte[] value)=>BitConverter.ToString(value).Replace("-","").ToLowerInvariant();
-        static bool ValidFile(string path,AssemblyStartupCache.Entry item)
+        internal static bool ValidFile(string path,AssemblyStartupCache.Entry item)
         {
             if(!File.Exists(path)||new FileInfo(path).Length!=item.bytes)return false;
             using var stream=File.OpenRead(path);
