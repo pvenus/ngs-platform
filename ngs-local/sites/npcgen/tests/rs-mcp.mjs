@@ -763,3 +763,24 @@ test('relay forwards a typed scene graph and rejects a dangling internal arrow',
  });
  assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
+
+test('local RS relay registers a variant with a pinned prop image and acknowledges the original ticket',async()=>{
+ const a={...makeQueue(),requestType:'npc.design.generate',payload:{
+  schemaVersion:'ngs.npc-design-generate',projectId:'binari',kind:'variant',npcId:'npc.design-test',
+  intent:'손에 속싸개를 들게 하고 나머지 외형은 유지',
+  source:{id:'cutout-'+'d'.repeat(64),sha256:'a'.repeat(64)},
+  propReference:{propId:'market-swaddle-wrap-04',revision:1,sha256:'b'.repeat(64),imageSha256:'c'.repeat(64)}
+ }};
+ const b={...makeQueue(),requestType:a.requestType,payload:{...a.payload,propReference:{...a.payload.propReference,imageSha256:'invalid'}}};
+ let registered=0,acked=0;
+ const relay=createRSQueueConsumer({callNGS:async(name,params)=>{
+  if(name===list)return {requests:[b,a]};
+  assert.equal(name,ack);assert.equal(params.queueId,a.queueId);assert.deepEqual(params.receipt,receipt(a));
+  acked++;return {queueId:a.queueId,status:'acknowledged'};
+ },callRS:async(name,params)=>{
+  assert.equal(name,submit);assert.equal(params.idempotencyKey,a.idempotencyKey);
+  assert.deepEqual(params.payload,a.payload);registered++;return receipt(a);
+ }});
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.equal(registered,1);assert.equal(acked,1);
+});

@@ -1,4 +1,4 @@
-import {npcImageDesignType,validNpcImageDesign} from './npc-image-design-contract.mjs';
+import {npcImageDesignType,validNpcImageDesign,validNpcPropReference} from './npc-image-design-contract.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from './motion-preset-generate.mjs';
 import {npcSpriteType,validNpcSpriteRequest,npcSpriteUpscaleType,validNpcSpriteUpscaleRequest} from './npc-spritesheet-contract.mjs';
 import {backgroundLayerTypes,validBackgroundLayerCommand,adaptiveLayerType,validAdaptiveLayerRequest} from './background-layer-request-contract.mjs';
@@ -203,7 +203,10 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
     const input=row.payload;
     // Designation is an exact named candidate pin, not another rendering.
     // Keep this acceptance explicit in the relay's independent release entry.
-    if(!validNpcImageDesign(input)||(input.kind==='representative'&&
+    // Keep the exact visual handoff explicit in the relay entry: its independent deploy
+    // selector must refresh this runtime together with the shared browser contract.
+    if(!validNpcImageDesign(input)||(Object.hasOwn(input,'propReference')&&
+      (input.kind!=='variant'||!validNpcPropReference(input.propReference)))||(input.kind==='representative'&&
       !/^named-portrait\/design-[a-f0-9]{40}$/u.test(input.source.id))){result.rejected++;continue;}
    }
    if(row.requestType===npcSpriteType&&!validNpcSpriteRequest(row.payload)){result.rejected++;continue;}
