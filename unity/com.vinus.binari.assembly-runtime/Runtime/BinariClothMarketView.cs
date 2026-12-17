@@ -191,7 +191,7 @@ namespace Vinus.Binari.Runtime.Internal
             var ui=Node("장터 · UI Toolkit",transform).gameObject;ui.SetActive(false);
             var panel=Keep(ScriptableObject.CreateInstance<PanelSettings>());
             panel.scaleMode=PanelScaleMode.ConstantPixelSize;
-            panel.themeStyleSheet=Resources.Load<ThemeStyleSheet>("BinariAdventureTheme");
+            panel.themeStyleSheet=Resources.Load<ThemeStyleSheet>("VinusNGSAssembly/BinariAdventureTheme");
             if(embedded)panel.sortingOrder=45;
             document=ui.AddComponent<UIDocument>();document.panelSettings=panel;ui.SetActive(true);
             var root=document.rootVisualElement;root.pickingMode=PickingMode.Ignore;
@@ -342,7 +342,7 @@ namespace Vinus.Binari.Runtime.Internal
             render.forceRenderingOff=true;render.enableGPUInstancing=false;render.renderMode=ParticleSystemRenderMode.Mesh;render.mesh=ParticleMesh(soft);render.sortingOrder=3010+(soft?0:1);
             render.SetActiveVertexStreams(new List<ParticleSystemVertexStream>{
                 ParticleSystemVertexStream.Position,ParticleSystemVertexStream.Normal,ParticleSystemVertexStream.Color,ParticleSystemVertexStream.UV});
-            var shader=Resources.Load<Shader>("SwaddleTextureMesh");
+            var shader=Resources.Load<Shader>("VinusNGSAssembly/SwaddleTextureMesh");
             if(!shader)throw new InvalidOperationException("3D texture particle shader unavailable");
             render.sharedMaterial=Keep(new Material(shader){name=label+" Material"});
             render.sharedMaterial.SetColor("_Tint",color);

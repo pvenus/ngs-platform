@@ -1,4 +1,4 @@
-Shader "Vinus/Binari/Courtyard Study Texture"
+Shader "Vinus/NGS Assembly/Courtyard Study Texture"
 {
     Properties { [PerRendererData] _MainTex ("Texture",2D)="white" {} _Color ("Tint",Color)=(1,1,1,1) }
     SubShader

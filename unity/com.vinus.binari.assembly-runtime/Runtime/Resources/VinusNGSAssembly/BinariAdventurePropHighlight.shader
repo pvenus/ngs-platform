@@ -1,4 +1,4 @@
-Shader "Vinus/Binari/Adventure Prop Highlight"
+Shader "Vinus/NGS Assembly/Adventure Prop Highlight"
 {
     Properties { [PerRendererData] _MainTex ("Texture",2D)="white" {} _Color ("Tint",Color)=(1,1,1,1) _InteractionGlow ("Interaction glow", Range(0,1))=0 }
     SubShader

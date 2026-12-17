@@ -1,4 +1,4 @@
-Shader "Vinus/Binari/Swaddle Texture Mesh"
+Shader "Vinus/NGS Assembly/Swaddle Texture Mesh"
 {
     Properties
     {

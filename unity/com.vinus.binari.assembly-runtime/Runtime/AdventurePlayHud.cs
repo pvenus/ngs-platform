@@ -122,7 +122,7 @@ namespace Vinus.Binari.Runtime.Internal
             go.SetActive(false);go.transform.SetParent(parent,false);
             settings=ScriptableObject.CreateInstance<PanelSettings>();
             settings.scaleMode=PanelScaleMode.ConstantPixelSize;settings.sortingOrder=40;
-            settings.themeStyleSheet=Resources.Load<ThemeStyleSheet>("BinariAdventureTheme");
+            settings.themeStyleSheet=Resources.Load<ThemeStyleSheet>("VinusNGSAssembly/BinariAdventureTheme");
             Document=go.AddComponent<UIDocument>();Document.panelSettings=settings;
             go.SetActive(true);
             var root=Document.rootVisualElement;

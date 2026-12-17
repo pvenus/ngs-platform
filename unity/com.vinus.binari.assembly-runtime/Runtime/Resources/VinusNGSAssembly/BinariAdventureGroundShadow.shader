@@ -1,4 +1,4 @@
-Shader "Hidden/Vinus/Binari/Adventure Ground Shadow"
+Shader "Hidden/Vinus/NGS Assembly/Adventure Ground Shadow"
 {
     Properties
     {

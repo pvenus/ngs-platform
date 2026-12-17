@@ -546,12 +546,11 @@ namespace Vinus.Binari.Runtime.Internal
                     if(!snapshot.From(scene.mapId).Any(portal=>portal.id==gate.portalId))
                         throw new InvalidDataException("Gated portal is not available: "+gate.portalId);
             actorFolder=Path.Combine(ContentRoot,"Actor");
-            artShader=productionPackage?Resources.Load<Shader>("BinariCourtyard3DStudy"):
-                                      Shader.Find("Vinus/Binari/Courtyard Study Texture");
+            artShader=Resources.Load<Shader>("VinusNGSAssembly/BinariCourtyard3DStudy");
             if(!artShader)throw new InvalidOperationException("Billboard route shader not available.");
             if(adventure!=null)
             {
-                propHighlightShader=Resources.Load<Shader>("BinariAdventurePropHighlight");
+                propHighlightShader=Resources.Load<Shader>("VinusNGSAssembly/BinariAdventurePropHighlight");
                 if(!propHighlightShader)throw new InvalidOperationException("Adventure prop highlight shader not available.");
             }
             var actor=JsonUtility.FromJson<Actor>(ContentText("Actor/PointRouteActor.json"));
@@ -2688,7 +2687,7 @@ namespace Vinus.Binari.Runtime.Internal
         }
         void CreateActorGroundShadow()
         {
-            var shader=Resources.Load<Shader>("BinariAdventureGroundShadow");
+            var shader=Resources.Load<Shader>("VinusNGSAssembly/BinariAdventureGroundShadow");
             if(!shader||!shader.isSupported)
             {
                 Debug.LogWarning("BINARI_ACTOR_GROUND_SHADOW_SHADER_UNAVAILABLE");
