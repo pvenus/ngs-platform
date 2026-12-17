@@ -64,6 +64,7 @@ namespace Vinus.Binari.Runtime.Internal
         bool shopkeeperPortrait;
         Vector2 pointer,pressedAt;
         ClothProp finished;
+        bool closeAfterRub;
         Rect completionFxArea;
         struct BreezePath
         {
@@ -285,7 +286,7 @@ namespace Vinus.Binari.Runtime.Internal
         }
         void ClearGesture()
         {
-            detailArmed=zoomStarted=dragging=gaugeVisible=false;finished=null;lastEmit=-100;noticeAt=-1;
+            detailArmed=zoomStarted=dragging=gaugeVisible=false;finished=null;closeAfterRub=false;lastEmit=-100;noticeAt=-1;
             if(sparks)sparks.Clear();if(air)air.Clear();
         }
 
@@ -576,7 +577,7 @@ namespace Vinus.Binari.Runtime.Internal
                 flow.Rub(Mathf.Min(distance,60),elapsed,dragging);
                 if(!flow.CanRub)
                 {
-                    dragging=gaugeVisible=zoomStarted=false;finished=prop;finishAt=now;
+                    dragging=gaugeVisible=zoomStarted=false;finished=prop;finishAt=now;closeAfterRub=Inspection.RubAutoCloses;
                     if(Inspection.rubbing==null)EmitTexture(prop,point,true);
                     else foreach(var effect in Inspection.rubbing.completion??Array.Empty<InspectionRubbingEffect>())
                         if(effect?.type=="particles")EmitCompletion(effect.preset=="rough"?sparks:air,effect.preset=="rough",DetailArt(prop));
@@ -606,6 +607,7 @@ namespace Vinus.Binari.Runtime.Internal
             Show(purchaseNotice,flow.Notice!=null);
             float finishDuration=finished?.material=="soft"?BreezeFinishSeconds:FinishSeconds;
             if(finished!=null&&now-finishAt>=finishDuration)finished=null;
+            if(closeAfterRub&&finished==null&&(!flow.Popup||flow.CloseAfterRubbing()))closeAfterRub=false;
             bool rub=flow.CanRub, popup=flow.Popup, completing=finished!=null;
             float settle=completing?Mathf.SmoothStep(0,1,((float)(now-finishAt)/finishDuration-.62f)/.38f):0;
             float zoom=rub&&zoomStarted?Mathf.SmoothStep(0,1,(float)((now-zoomAt)/ZoomSeconds)):0;
@@ -678,7 +680,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(flow==null||error!=null)return;
             double now=Time.unscaledTimeAsDouble;
             if(embedded&&hostInputAllowed?.Invoke()!=true)return;
-            if(Input.GetKeyDown(KeyCode.Escape)&&flow.Popup)TryEscapeInspection();
+            if(Input.GetKeyDown(KeyCode.Escape)&&flow.Popup&&!closeAfterRub)TryEscapeInspection();
             else if(finished==null)
             {
                 if(flow.InDialogue)

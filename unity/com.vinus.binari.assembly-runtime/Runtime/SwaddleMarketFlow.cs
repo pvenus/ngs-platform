@@ -307,6 +307,13 @@ namespace Vinus.Binari.Runtime.Internal
             }
             return true;
         }
+        // Completed puzzle IDs and reached prop states outlive popup ownership.
+        // Unlike PutDown this must not complete the next offered puzzle.
+        internal bool CloseAfterRubbing()
+        {
+            if(!Popup||CanRub||InDialogue||Notice!=null)return false;
+            CloseDetail();TryAdvance();return true;
+        }
         public bool PutDown()
         {
             if (!CanPutDown) return false;

@@ -922,7 +922,7 @@ namespace Vinus.Binari.Runtime.Internal
         void OnApplicationFocus(bool focused){if(!focused)ResetMouseMotion();}
         void ResetHold()
         {
-            ritualPrepared=false;adventureHud?.SetRitualRubRing(-1);ritualRubbing.Reset();ritualCompletion.Cancel();popupInputStatus=null;
+            ritualPrepared=false;ritualRubCloseAt=-1;adventureHud?.SetRitualRubRing(-1);ritualRubbing.Reset();ritualCompletion.Cancel();popupInputStatus=null;
             adventureHud?.TrackRitualPointer(false);ResetMouseMotion();
         }
         AdventurePlayContent.PropEdge SoulAction()=>ActiveRitualAction("soul-erasure-completed");
@@ -974,15 +974,19 @@ namespace Vinus.Binari.Runtime.Internal
             prop?.inspectionPuzzles is { IsExplicit:true } plan?plan:InspectionPuzzlePlan.World;
         InspectionPuzzlePlan Inspection=>InspectionFor(activeProp);
         readonly InspectionRubbingPlan defaultFocusedRub=new(){input="pressed",gauge="cursor-ring"};
+        double ritualRubCloseAt=-1;
+        bool RitualWaitsForDismissal=>ritualPrepared&&Inspection.RubWaitsForDismissal&&ConfirmAction()!=null&&pendingRitualProp==null;
         void FocusedRubCompleted()
         {
             if(activeProp==null)return;
-            ReceivePropPuzzleSignal(activeProp.layerId,"puzzle-completed","rub-completed",Time.unscaledTimeAsDouble);
+            var prop=activeProp;
+            ReceivePropPuzzleSignal(prop.layerId,"puzzle-completed","rub-completed",Time.unscaledTimeAsDouble);
+            if(activeProp==prop&&InspectionFor(prop).RubAutoCloses)DismissPropPopup();
         }
         void NotifyInspectionClosed(string propId,string signal,double now)
         {
             machineProps.TryGetValue(propId,out var prop);
-            if((signal=="confirm"&&InspectionFor(prop).autoConfirmRitual)||InspectionFor(prop).Allows(InspectionPuzzleStage.AfterClose,signal))ReceivePropPuzzleSignal(propId,signal,null,now);
+            if((signal=="confirm"&&(InspectionFor(prop).autoConfirmRitual||InspectionFor(prop).RubWaitsForDismissal))||InspectionFor(prop).Allows(InspectionPuzzleStage.AfterClose,signal))ReceivePropPuzzleSignal(propId,signal,null,now);
         }
         void DismissPropPopup()
         {
@@ -1045,7 +1049,9 @@ namespace Vinus.Binari.Runtime.Internal
                 new Rect(AdventurePlayHud.W*.30f,AdventurePlayHud.H*.14f,AdventurePlayHud.W*.40f,AdventurePlayHud.H*.72f));
             ritualRubbing.Reset();ResetMouseMotion();adventureHud?.TrackRitualPointer(false);
             ApplyPropInput(prop.layerId,"hold-f");
-            if(Inspection.autoConfirmRitual&&ConfirmAction()!=null)CommitRitualWarp(sealCompletedAt,true);
+            if(Inspection.RubAutoCloses)ritualRubCloseAt=sealCompletedAt+Inspection.RubEffectSeconds;
+            else if(Inspection.autoConfirmRitual&&ConfirmAction()!=null)CommitRitualWarp(sealCompletedAt,true);
+            else if(RitualWaitsForDismissal)return;
             else if(Inspection.rubbing!=null&&(ConfirmAction()==null||!Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual")))
                 ResetHold();
         }
@@ -1064,11 +1070,15 @@ namespace Vinus.Binari.Runtime.Internal
             foreach(var dig in digStates.Values)
             {
                 dig.Tick(now);
-                if(dig.TryTakeSceneSignal(now,out var signal))
+                var prop=activeProp;
+                bool autoClose=ActiveDig==dig&&Inspection.RubAutoCloses;
+                double wait=autoClose?Math.Max(AdventureDigState.CompletionFxSeconds,Inspection.RubEffectSeconds):AdventureDigState.CompletionFxSeconds;
+                if(dig.TryTakeSceneSignalAfter(now,wait,out var signal))
                 {
                     ReceivePropPuzzleSignal(dig.Id,signal,dig.EventId,now);
                     Debug.Log($"NGS_ADVENTURE_PUZZLE_SOLVED event={dig.EventId} prop={dig.RewardPropId}");
                     AdventurePuzzleCompleted?.Invoke(dig.EventId,dig.RewardPropId);
+                    if(autoClose&&activeProp==prop)DismissPropPopup();
                 }
             }
         }
@@ -1537,7 +1547,7 @@ namespace Vinus.Binari.Runtime.Internal
             var prop=activeProp;
             var confirm=ConfirmAction();
             if(prop==null||!ritualPrepared||sceneWarpPending||confirm==null||
-               !(automatic?Inspection.autoConfirmRitual:Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual")))return false;
+               !(automatic?Inspection.autoConfirmRitual||RitualWaitsForDismissal:Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual")))return false;
             ritualCompletion.Arm("confirm");
             var sceneRule=FindSceneEdge(prop.mapId,prop.layerId,confirm.to);
             if(sceneRule?.Fade==null&&(!productionPackage||sceneRule==null))
@@ -1561,7 +1571,7 @@ namespace Vinus.Binari.Runtime.Internal
             string hint=null;
             var hold=HoldAction();
             if(talismanWarp)dark=fade;
-            else if(ritualPrepared&&(ConfirmAction()!=null||pendingRitualProp!=null))
+            else if(ritualPrepared&&!RitualWaitsForDismissal&&(ConfirmAction()!=null||pendingRitualProp!=null))
             {
                 drawn=1f;activation=Mathf.Max(0,(float)(now-sealCompletedAt));
                 var fadePhase=RitualFadePhase(now);
@@ -1578,7 +1588,7 @@ namespace Vinus.Binari.Runtime.Internal
                 hint=hold.trigger.inputHint;
             }
             adventureHud.RenderRitual(UnityEngine.Screen.width,UnityEngine.Screen.height,drawn,activation,burn,dark,(float)now,preparedPuzzleImage,visibility,hint,
-                activeSoulErasure!=null?0f:preparedImageScale,ritualPrepared&&!talismanWarp);
+                activeSoulErasure!=null?0f:preparedImageScale,ritualPrepared&&!talismanWarp&&!RitualWaitsForDismissal);
         }
 
         bool PropInScope(AdventurePlayContent.Prop prop)=>!prop.HasSceneScope||
@@ -2220,9 +2230,9 @@ namespace Vinus.Binari.Runtime.Internal
                 !ritualPrepared&&!sceneWarpPending&&Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image")&&
                     (HoldAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes")||
                      SoulAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"erase-spirit")),
-                activeSoulErasure!=null||ritualPrepared||talismanWarp||switching,
+                activeSoulErasure!=null||ritualPrepared&&!RitualWaitsForDismissal||talismanWarp||switching,
                 aside>=0?arrivalAsideOpacity:1f,aside>=0,PopupDescription,authoredLine?.emotion,MemoryView?.SharedInspection(Time.unscaledTimeAsDouble)??default,productionPackage&&FormalDialogue!=null,
-                Inspection.HasRubbing&&ActiveDig==null&&HoldAction()==null&&SoulAction()==null?Inspection.rubbing??defaultFocusedRub:null,
+                Inspection.HasRubbing&&ActiveDig==null&&HoldAction()==null&&ConfirmAction()==null&&SoulAction()==null?Inspection.rubbing??defaultFocusedRub:null,
                 FocusedRubCompleted,ActiveDig!=null?Inspection.rubbing:null);
             var puzzle=activeSoulErasure;
             Texture intact=null,cracked=null;
@@ -2918,7 +2928,20 @@ namespace Vinus.Binari.Runtime.Internal
                         TickSoulErasure(Time.unscaledTimeAsDouble);
                         return;
                     }
-                    if(ConfirmAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual"))
+                    if(ritualRubCloseAt>=0)
+                    {
+                        var now=Time.unscaledTimeAsDouble;
+                        if(now>=ritualRubCloseAt)
+                        {
+                            ritualRubCloseAt=-1;
+                            if(!CommitRitualWarp(now,true))DismissPropPopup();
+                        }
+                    }
+                    else if(RitualWaitsForDismissal)
+                    {
+                        if(Input.GetKeyDown(KeyCode.Escape))CommitRitualWarp(Time.unscaledTimeAsDouble,true);
+                    }
+                    else if(ConfirmAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual"))
                     {
                         if(Input.GetMouseButtonDown(0)&&view.pixelRect.Contains(Input.mousePosition))
                             ConfirmRitualWarp(Time.unscaledTimeAsDouble);

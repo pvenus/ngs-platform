@@ -27,6 +27,12 @@ namespace Vinus.Binari.Runtime.Internal
         public string[] detail, focused, afterClose;
         public InspectionRubbingPlan rubbing;
         public bool autoConfirmRitual;
+        public string rubAfterMode,rubWaitAction;
+        internal bool RubAutoCloses=>rubAfterMode=="auto-close";
+        internal bool RubWaitsForDismissal=>rubAfterMode=="wait"&&rubWaitAction=="none";
+        internal double RubEffectSeconds=>Array.Exists(rubbing?.completion??Array.Empty<InspectionRubbingEffect>(),
+            e=>e?.type=="particles")?.70:0;
+
         internal bool HasRubbing=>Allows(InspectionPuzzleStage.Focused,"rub");
         internal bool IsExplicit=>schemaVersion=="ngs.inspection-puzzles.v1";
         internal IReadOnlyList<string> At(InspectionPuzzleStage stage)=>(stage switch

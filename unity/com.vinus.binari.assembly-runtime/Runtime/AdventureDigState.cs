@@ -27,7 +27,9 @@ namespace Vinus.Binari.Runtime.Internal
         double revealedAt;
         readonly SceneSignalPuzzle sceneCompletion=new();
         internal bool TryTakeSceneSignal(double now,out string signal)=>
-            sceneCompletion.TryTake(Revealed&&now-revealedAt>=CompletionFxSeconds,out signal);
+            TryTakeSceneSignalAfter(now,CompletionFxSeconds,out signal);
+        internal bool TryTakeSceneSignalAfter(double now,double minimumSeconds,out string signal)=>
+            sceneCompletion.TryTake(Revealed&&now-revealedAt>=minimumSeconds,out signal);
         internal bool IsScooping { get; private set; }
         internal Vector2 LastHit { get; private set; }
         internal double LastHitAt { get; private set; }=-100;
