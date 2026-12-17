@@ -25,13 +25,9 @@ namespace Vinus.Binari.Runtime.Internal
         internal bool Revealed { get; private set; }
         internal const double CompletionFxSeconds=.40;
         double revealedAt;
-        bool completionSent;
-        internal bool TakeCompletion(double now)
-        {
-            if(!Revealed||completionSent||now-revealedAt<CompletionFxSeconds)return false;
-            completionSent=true;
-            return true;
-        }
+        readonly SceneSignalPuzzle sceneCompletion=new();
+        internal bool TryTakeSceneSignal(double now,out string signal)=>
+            sceneCompletion.TryTake(Revealed&&now-revealedAt>=CompletionFxSeconds,out signal);
         internal bool IsScooping { get; private set; }
         internal Vector2 LastHit { get; private set; }
         internal double LastHitAt { get; private set; }=-100;
@@ -238,7 +234,7 @@ namespace Vinus.Binari.Runtime.Internal
             IsScooping=false;
             if(Clearance<data.revealThreshold)return false;
             if(makeInterior)BuildInterior();
-            Revealed=true;revealedAt=now;
+            Revealed=true;sceneCompletion.Arm("puzzle-completed");revealedAt=now;
             return true;
         }
         Color PaintSoil(int x,int y,int k,float d)

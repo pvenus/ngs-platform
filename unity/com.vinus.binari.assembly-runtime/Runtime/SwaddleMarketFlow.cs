@@ -6,6 +6,7 @@ namespace Vinus.Binari.Runtime.Internal
 {
     [Serializable] public class ClothMarketData
     {
+        public InspectionPuzzlePlan inspection;
         public string entry, mapFolder, clothImage;
         public int coins;
         public ClothSceneState[] sceneStates;
@@ -71,7 +72,8 @@ namespace Vinus.Binari.Runtime.Internal
         internal AdventurePlayContent.Role Speaker => CurrentLine==null?null:book.RoleFor(CurrentLine);
         internal AdventurePlayContent.Portrait Portrait => CurrentLine==null?null:book.DefaultPortraitFor(CurrentLine);
         public bool CanRub => Puzzle?.type == "rub" && !InDialogue;
-        public float Progress => CanRub ? PropPuzzleProgress.Fraction(distance,Puzzle.distance) : 0;
+        RubbingSettings RubSettings=>RubbingSettings.Distance(Puzzle.distance,Puzzle.minRubSeconds);
+        public float Progress => CanRub ? rubbing.Progress(RubSettings) : 0;
         public string Line => CurrentLine?.text;
         public int Coins { get; private set; }
         public string Notice { get; private set; }
@@ -95,7 +97,7 @@ namespace Vinus.Binari.Runtime.Internal
         int dialogueIndex;
         Action onDialogueEnd;
         Action onNoticeEnd;
-        float distance;
+        readonly RubbingPuzzle rubbing=new();
 
         internal SwaddleMarketFlow(ClothMarketData data,AdventurePlayContent.DialogueBook book)
         {
@@ -243,13 +245,13 @@ namespace Vinus.Binari.Runtime.Internal
             var p = Offered(propId);
             if (p?.type == "event") { Complete(p); return true; }
             Prop = Data.props.Single(x => x.id == propId);
-            Puzzle = p; distance = 0;
+            Puzzle = p; rubbing.Reset();
             return true;
         }
         void CloseDetail()
         {
             Prop=null; Puzzle=null; PropState=null; ReactionState=null;
-            dialogueIds=null;cue=null;onDialogueEnd=null;Notice=null;NoticeSeconds=0;onNoticeEnd=null;distance=0;
+            dialogueIds=null;cue=null;onDialogueEnd=null;Notice=null;NoticeSeconds=0;onNoticeEnd=null;rubbing.Reset();
         }
         void Complete(ClothPuzzle p)
         {
@@ -280,8 +282,12 @@ namespace Vinus.Binari.Runtime.Internal
         static bool PositiveFinite(float value) => value > 0 && !float.IsInfinity(value);
         public bool Rub(float amount, double seconds)
         {
-            if (!CanRub || !PropPuzzleProgress.AddDistance(ref distance,amount,seconds,Puzzle.distance,Puzzle.minRubSeconds)) return false;
-            if (Progress >= 1) Complete(Puzzle);
+            return Rub(amount,seconds,true);
+        }
+        internal bool Rub(float amount,double seconds,bool pressed)
+        {
+            if (!CanRub || !rubbing.Sample(RubSettings,pressed,true,amount,seconds))return false;
+            if(rubbing.Finished==RubFinished.ReturnToDetail&&Progress>=1)Complete(Puzzle);
             return true;
         }
         public bool Buy()

@@ -101,6 +101,9 @@ namespace Vinus.Binari.Runtime.Internal
         // This component only presents the reusable tactile prop overlay.
         internal bool BlocksWorld => flow != null && (flow.Popup || flow.InDialogue || flow.Notice != null || finished != null);
         internal string EpisodeState => flow?.SceneStateId;
+        readonly SceneSignalPuzzle sceneCompletion=new();
+        InspectionPuzzlePlan Inspection=>flow?.Data.inspection is { IsExplicit:true } plan?plan:InspectionPuzzlePlan.Market;
+        internal bool TryTakeSceneSignal(out string signal)=>sceneCompletion.TryTake(EpisodeComplete&&Inspection.Allows(InspectionPuzzleStage.AfterClose,"memory-completed"),out signal);
         internal bool EpisodeComplete => flow != null && string.IsNullOrEmpty(flow.Scene.next) && !BlocksWorld;
         internal bool AcceptsProp(string id) => flow != null && flow.CanInteract(id);
         internal bool OpenProp(string id)
@@ -122,12 +125,19 @@ namespace Vinus.Binari.Runtime.Internal
         internal void Host(Camera routeCamera, Font normal, Font bold, string recipe, string dialogueJson,
             Func<string,Texture2D> getTexture, Func<bool> inputAllowed)
         {
+            sceneCompletion.Arm("memory-completed");
             embedded=true;hostView=routeCamera;hostInputAllowed=inputAllowed;regular=normal;strong=bold;
             escapeAction=new("put-down","내려놓기",()=>CanPutDownInDetail,PressPutDown);
-            sharedActions=new AdventurePlayHud.InspectionAction[]{new("buy","사기",()=>CanBuyInDetail,PressPurchase),escapeAction};
             dialogueBook=JsonUtility.FromJson<AdventurePlayContent.DialogueBook>(dialogueJson);
             dialogueBook.Index();
             flow=new SwaddleMarketFlow(JsonUtility.FromJson<ClothMarketData>(recipe),dialogueBook);
+            var controls=new List<AdventurePlayHud.InspectionAction>();
+            foreach(var action in Inspection.At(InspectionPuzzleStage.Detail))
+            {
+                if(action=="buy")controls.Add(new("buy","사기",()=>CanBuyInDetail,PressPurchase));
+                else if(action=="put-down")controls.Add(escapeAction);
+            }
+            sharedActions=controls.ToArray();
             foreach(var entry in dialogueBook.actors.SelectMany(a=>a.portraits??Array.Empty<AdventurePlayContent.Portrait>()))
                 if(!portraits.ContainsKey(entry.path))portraits[entry.path]=getTexture(entry.path);
             foreach(var prop in flow.Data.props)
@@ -258,7 +268,7 @@ namespace Vinus.Binari.Runtime.Internal
         }
         internal bool PressPurchase()
         {
-            if(finished!=null||zoomStarted||(embedded&&hostInputAllowed?.Invoke()!=true)||!flow.Buy())return false;
+            if(!Inspection.Allows(InspectionPuzzleStage.Detail,"buy")||finished!=null||zoomStarted||(embedded&&hostInputAllowed?.Invoke()!=true)||!flow.Buy())return false;
             if(!flow.Popup)ClearGesture();
             return true;
         }
@@ -266,7 +276,7 @@ namespace Vinus.Binari.Runtime.Internal
             escapeAction.enabled()&&escapeAction.invoke():PressPutDown();
         internal bool PressPutDown()
         {
-            if((embedded&&hostInputAllowed?.Invoke()!=true)||!flow.PutDown())return false;
+            if(!Inspection.Allows(InspectionPuzzleStage.Detail,"put-down")||(embedded&&hostInputAllowed?.Invoke()!=true)||!flow.PutDown())return false;
             ClearGesture();return true;
         }
         void ClearGesture()
@@ -529,7 +539,7 @@ namespace Vinus.Binari.Runtime.Internal
             var surface=Fit(RubArt(now),(int)sprite.rect.width,(int)sprite.rect.height);
             if(!zoomStarted)
             {
-                if(type==EventType.MouseDown){detailArmed=surface.Contains(point);pressedAt=point;return detailArmed;}
+                if(type==EventType.MouseDown){detailArmed=Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image")&&surface.Contains(point);pressedAt=point;return detailArmed;}
                 if(type==EventType.MouseUp&&detailArmed)
                 {
                     detailArmed=false;
@@ -538,7 +548,7 @@ namespace Vinus.Binari.Runtime.Internal
                 }
                 return false;
             }
-            if(now-zoomAt<ZoomSeconds)return false;
+            if(now-zoomAt<ZoomSeconds||!Inspection.Allows(InspectionPuzzleStage.Focused,"rub"))return false;
             if(type==EventType.MouseDown&&surface.Contains(point))
             {dragging=gaugeVisible=true;pressedAt=point;lastDrag=now;lastEmit=-100;return true;}
             if(type==EventType.MouseUp){var active=dragging;dragging=false;return active;}
@@ -550,7 +560,7 @@ namespace Vinus.Binari.Runtime.Internal
             {
                 var prop=flow.Prop;
                 if(now-lastEmit>=.043){EmitTexture(prop,point,false);lastEmit=now;}
-                flow.Rub(Mathf.Min(distance,60),elapsed);
+                flow.Rub(Mathf.Min(distance,60),elapsed,dragging);
                 if(!flow.CanRub)
                 {dragging=gaugeVisible=zoomStarted=false;finished=prop;finishAt=now;EmitTexture(prop,point,true);}
             }

@@ -42,7 +42,8 @@ namespace Vinus.Binari.Runtime.Internal
         AdventureDigState shownDig;
         int digPointer=-1;
         bool digZoomed,digRingShown;
-        double digZoomAt,digLastMove,digWork,digCompleteAt=-1;
+        double digZoomAt,digLastMove,digCompleteAt=-1;
+        readonly RubbingPuzzle digRubbing=new();
         Vector2 digLastPoint,digRingPoint;
         float digRingProgress,digRingTime,digBurst;
         const double DigInterval=.30,DigSampleLimit=.14;
@@ -471,7 +472,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(digZoomed&&now-digZoomAt<PropZoomSeconds)return false;
             var fit=FitImage(new Rect(Vector2.zero,DigArtRect(now).size),img.width,img.height);
             if(!fit.Contains(local))return false;
-            digPointer=id;digLastPoint=local;digLastMove=now;digWork=0;
+            digPointer=id;digLastPoint=local;digLastMove=now;digRubbing.ResetInput();
             if(digZoomed){digRingShown=true;digRingPoint=stage.WorldToLocal(itemImage.LocalToWorld(local));}
             return true;
         }
@@ -489,8 +490,9 @@ namespace Vinus.Binari.Runtime.Internal
             var fit=FitImage(new Rect(Vector2.zero,DigZoomRect.size),img.width,img.height);
             if((local-digLastPoint).sqrMagnitude<1)return true;
             double elapsed=now-digLastMove;
-            if(PropPuzzleProgress.StepWhileMoving(ref digWork,elapsed,fit.Contains(local)&&fit.Contains(digLastPoint),
-                !shownDig.IsScooping,Math.Max(DigInterval,shownDig.ScoopSeconds),DigSampleLimit))
+            var settings=RubbingSettings.Work(Math.Max(DigInterval,shownDig.ScoopSeconds),DigSampleLimit);
+            if(digRubbing.Sample(settings,pressed,fit.Contains(local)&&fit.Contains(digLastPoint),0,elapsed,
+                workAvailable:!shownDig.IsScooping)&&digRubbing.Finished==RubFinished.ReportWork)
                 digAt(new Vector2((local.x-fit.x)/fit.width,(local.y-fit.y)/fit.height),now);
             digLastPoint=local;digLastMove=now;
             return true;
@@ -503,7 +505,7 @@ namespace Vinus.Binari.Runtime.Internal
             {digZoomed=true;digZoomAt=now;}
             ClearDigPress();
         }
-        void ClearDigPress(){digPointer=-1;digWork=0;}
+        void ClearDigPress(){digPointer=-1;digRubbing.ResetInput();}
         void ResetDigFocus()
         {
             int id=digPointer;ClearDigPress();
@@ -776,7 +778,8 @@ namespace Vinus.Binari.Runtime.Internal
                 Show(digRing,ring);
                 if(ring)
                 {
-                    digRingProgress=dig.Progress;digRingTime=(float)now;
+                    digRubbing.ReportWork(dig.Progress);
+                    digRingProgress=digRubbing.Progress(RubbingSettings.Work(dig.ScoopSeconds,DigSampleLimit));digRingTime=(float)now;
                     digBurst=digCompleteAt>=0?Mathf.Clamp((float)(now-digCompleteAt)/DigFxSeconds,.001f,1):0;
                     Place(digRing,new Rect(digRingPoint-new Vector2(90,90),new Vector2(180,180)));
                     digRing.MarkDirtyRepaint();

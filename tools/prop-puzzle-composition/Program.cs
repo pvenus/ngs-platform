@@ -40,15 +40,42 @@ Check(dig.State("reward")=="hidden","Reward starts visible.");
 Check(dig.Apply("dig","digging").Length==0,"Incomplete dig revealed the reward.");
 Check(dig.Apply("dig","complete").SequenceEqual(new[]{"buried-jar-uncovered"})&&dig.State("reward")=="exposed","Dig reward missing.");
 Check(dig.Apply("dig","complete").Length==0,"Dig completion repeated.");
-float distance=0;
-for(int i=0;i<32;i++)PropPuzzleProgress.AddDistance(ref distance,200,.1,650,3.25f);
-Check(PropPuzzleProgress.Fraction(distance,650)<1,"Rubbing finished too quickly.");
-PropPuzzleProgress.AddDistance(ref distance,200,.1,650,3.25f);
-Check(PropPuzzleProgress.Fraction(distance,650)==1,"Rubbing did not finish.");
-double work=0;
-Check(!PropPuzzleProgress.StepWhileMoving(ref work,.11,true,true,.2,.13)&&
-    PropPuzzleProgress.StepWhileMoving(ref work,.1,true,true,.2,.13),"Hold cadence failed.");
-Check(!PropPuzzleProgress.StepWhileMoving(ref work,.3,true,true,.2,.13)&&work==0,"Stationary time counted.");
+var rub=new RubbingPuzzle();
+var cloth=RubbingSettings.Distance(650,3.25);
+Check(!rub.Sample(cloth,false,true,200,.1),"Cloth accepted unpressed drag.");
+for(int i=0;i<32;i++)rub.Sample(cloth,true,true,200,.1);
+Check(rub.Progress(cloth)<1&&rub.Display==RubDisplay.CursorRing,"Rubbing finished too quickly.");
+rub.Sample(cloth,true,true,200,.1);
+Check(rub.Progress(cloth)==1&&rub.Finished==RubFinished.ReturnToDetail,"Rubbing did not finish.");
+var earth=new RubbingPuzzle();
+var scoops=RubbingSettings.Work(.2,.13);
+Check(!earth.Sample(scoops,false,true,0,.11)&&!earth.Sample(scoops,true,true,0,.1)&&
+    earth.Sample(scoops,true,true,0,.11),"Hold cadence or click policy failed.");
+Check(!earth.Sample(scoops,true,true,0,.3),"Stationary time counted.");
+Check(earth.Progress(scoops)==0&&earth.Finished==RubFinished.ReportWork,"Scoop requested completion before actual work.");
+earth.ReportWork(.58f);
+Check(Math.Abs(earth.Progress(scoops)-.58)<.001,"Displayed work did not match material depth progress.");
+var jar=new RubbingPuzzle();
+var strokes=RubbingSettings.Strokes(3.2,85,1440,.42,.05);
+jar.Sample(strokes,false,true,1440,.05);
+var ink=jar.Progress(strokes);
+Check(ink>0&&jar.Display==RubDisplay.DrawnStrokes,"Unpressed jar motion did not draw strokes.");
+jar.Sample(strokes,false,true,0,.03);
+Check(jar.Progress(strokes)<ink,"Stopping did not reverse jar progress.");
+for(int i=0;i<70;i++)jar.Sample(strokes,false,true,9000,.05);
+Check(jar.Progress(strokes)==1&&jar.Finished==RubFinished.WaitForConfirmation,"Jar finished without a confirmation stage.");
+var notify=new SceneSignalPuzzle();
+Check(!notify.TryTake(true,out _),"An unarmed puzzle emitted a signal.");
+notify.Arm("complete");
+Check(!notify.TryTake(false,out _),"Scene notified before fade.");
+Check(notify.TryTake(true,out var eventId)&&eventId=="complete"&&!notify.TryTake(true,out _),"Scene signal failed or replayed.");
+notify.Arm("cancelled");notify.Cancel();
+Check(!notify.TryTake(true,out _),"Cancelled completion leaked.");
+var inspection=new InspectionPuzzlePlan{
+    detail=new[]{"buy","put-down"},focused=new[]{"rub"},afterClose=new[]{"market-completed"}};
+Check(inspection.At(InspectionPuzzleStage.Detail).SequenceEqual(new[]{"buy","put-down"}),"Detail list order changed.");
+Check(!inspection.Allows(InspectionPuzzleStage.Detail,"rub")&&inspection.Allows(InspectionPuzzleStage.Focused,"rub"),"Image-focused puzzle leaked into default detail.");
+Check(!inspection.Allows(InspectionPuzzleStage.Focused,"market-completed")&&inspection.Allows(InspectionPuzzleStage.AfterClose,"market-completed"),"After-close signal leaked into active input.");
 var cyclic=Definition("dig");
 cyclic.rules=new[]{
     new PropPuzzleRule{id="one",triggerChild="dig",to="digging",assign=new[]{new PropPuzzleCondition{child="dig",state="ready"}}},

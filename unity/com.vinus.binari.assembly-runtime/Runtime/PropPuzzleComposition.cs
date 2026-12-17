@@ -114,25 +114,4 @@ namespace Vinus.Binari.Runtime.Internal
         }
     }
 
-    internal static class PropPuzzleProgress
-    {
-        internal static float Fraction(float value,float target)=>target>0?Math.Min(1f,Math.Max(0f,value/target)):0f;
-
-        internal static bool AddDistance(ref float distance,float amount,double seconds,float target,float minSeconds,double maxGap=.12)
-        {
-            if(!(amount>0&&amount<float.PositiveInfinity&&seconds>0&&seconds<=maxGap&&target>0&&minSeconds>0))return false;
-            distance+=(float)Math.Min(amount,target*seconds/minSeconds);
-            return true;
-        }
-
-        internal static bool StepWhileMoving(ref double work,double elapsed,bool inside,bool available,double interval,double maxGap)
-        {
-            if(!inside||elapsed>maxGap){work=0;return false;}
-            if(!(elapsed>0&&interval>0))return false;
-            work+=elapsed;
-            if(work>=interval&&available){work-=interval;return true;}
-            work=Math.Min(work,interval);
-            return false;
-        }
-    }
 }

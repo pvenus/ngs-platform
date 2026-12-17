@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-  <ItemGroup><Compile Include="../../unity/com.vinus.binari.assembly-runtime/Runtime/PropPuzzleComposition.cs" Link="PropPuzzleComposition.cs" /></ItemGroup>
+  <ItemGroup><Compile Remove="unity/**/*.cs" /><Compile Include="../../unity/com.vinus.binari.assembly-runtime/Runtime/PropPuzzleComposition.cs" Link="PropPuzzleComposition.cs" /><Compile Include="../../unity/com.vinus.binari.assembly-runtime/Runtime/RubbingPuzzle.cs" Link="RubbingPuzzle.cs" /><Compile Include="../../unity/com.vinus.binari.assembly-runtime/Runtime/SceneSignalPuzzle.cs" Link="SceneSignalPuzzle.cs" /><Compile Include="../../unity/com.vinus.binari.assembly-runtime/Runtime/InspectionPuzzlePlan.cs" Link="InspectionPuzzlePlan.cs" /></ItemGroup>
 </Project>

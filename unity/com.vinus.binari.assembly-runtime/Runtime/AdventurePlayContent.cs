@@ -96,6 +96,7 @@ namespace Vinus.Binari.Runtime.Internal
             public bool collisionDisabled;
             public Dig effect;
             public PropMachine stateMachine;
+            public InspectionPuzzlePlan inspectionPuzzles;
             public string approachPropId;
             public string[] enableOnSceneStates,disableOnSceneStates;
             internal bool HasSceneScope=>enableOnSceneStates?.Length>0||disableOnSceneStates?.Length>0;
@@ -536,6 +537,7 @@ namespace Vinus.Binari.Runtime.Internal
             public BuriedFind find;
             public string[] enableOnSceneStates,disableOnSceneStates;
             public PropMachine stateMachine;
+            public InspectionPuzzlePlan inspectionPuzzles;
             public string approachPropId;
         }
         [Serializable] sealed class CompiledSceneRuntime

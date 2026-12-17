@@ -17,7 +17,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(outlineWidth>0)Stroke(0,360,outlineWidth,outline);
             if(progress<=0)return;
             painter.lineCap=LineCap.Round;
-            Stroke(-90,-90+360*PropPuzzleProgress.Fraction(progress,1),fillWidth,fill);
+            Stroke(-90,-90+360*RubbingPuzzle.Ratio(progress,1),fillWidth,fill);
         }
     }
 }

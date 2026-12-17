@@ -224,7 +224,9 @@ namespace Vinus.Binari.Runtime.Internal
         readonly Dictionary<string,AudioClip> cinematicClips=new(StringComparer.Ordinal);
         double scheduledAt,sceneLoadAt,sealCompletedAt;
         bool sceneWarpPending=>scheduledSceneWarp!=null||pendingRitualProp!=null||activeSceneCinematic!=null||cinematicSkipRevealAt>=0d;
-        float heldSeconds,mouseSpeedSmoothed,preparedImageScale;
+        float mouseSpeedSmoothed,preparedImageScale;
+        readonly RubbingPuzzle ritualRubbing=new();
+        readonly SceneSignalPuzzle ritualCompletion=new();
         string popupInputStatus;
         int activeLine=-1;
         enum IntroPhase { Off, Await, FadeOut, DarkLine, FadeIn, WalkSecond, SecondLine, WalkThird, ThirdLine, AtJar }
@@ -920,12 +922,13 @@ namespace Vinus.Binari.Runtime.Internal
         void OnApplicationFocus(bool focused){if(!focused)ResetMouseMotion();}
         void ResetHold()
         {
-            ritualPrepared=false;heldSeconds=0f;popupInputStatus=null;
+            ritualPrepared=false;ritualRubbing.Reset();ritualCompletion.Cancel();popupInputStatus=null;
             adventureHud?.TrackRitualPointer(false);ResetMouseMotion();
         }
         AdventurePlayContent.PropEdge SoulAction()=>ActiveRitualAction("soul-erasure-completed");
         bool PreparePropImage()
         {
+            if(!Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image"))return false;
             var soul=SoulAction();
             if(soul==null)return PrepareRitual();
             if(activeSoulErasure!=null||sceneWarpPending)return false;
@@ -956,7 +959,7 @@ namespace Vinus.Binari.Runtime.Internal
             var image=hold.trigger.preparedImage;
             preparedPuzzleImage=AdventureImage(image.path,image.sha256);
             preparedImageScale=hold.trigger.preparedImageScale;
-            ritualPrepared=true;heldSeconds=0f;
+            ritualPrepared=true;ritualRubbing.Reset();
             ResetMouseMotion();adventureHud?.TrackRitualPointer(true);
             return true;
         }
@@ -967,11 +970,19 @@ namespace Vinus.Binari.Runtime.Internal
             return true;
         }
         void ClosePropPopup(){popup=null;activeProp=null;activeSoulErasure=null;preparedPuzzleImage=null;preparedImageScale=0f;ResetHold();}
+        static InspectionPuzzlePlan InspectionFor(AdventurePlayContent.Prop prop)=>
+            prop?.inspectionPuzzles is { IsExplicit:true } plan?plan:InspectionPuzzlePlan.World;
+        InspectionPuzzlePlan Inspection=>InspectionFor(activeProp);
+        void NotifyInspectionClosed(string propId,string signal,double now)
+        {
+            machineProps.TryGetValue(propId,out var prop);
+            if(InspectionFor(prop).Allows(InspectionPuzzleStage.AfterClose,signal))ReceivePropPuzzleSignal(propId,signal,null,now);
+        }
         void DismissPropPopup()
         {
             var prop=popup?activeProp:null;
             ClosePropPopup();
-            if(prop!=null)ApplyPropInput(prop.layerId,"inspection-closed");
+            if(prop!=null)NotifyInspectionClosed(prop.layerId,"inspection-closed",Time.unscaledTimeAsDouble);
         }
 
         AdventurePlayContent.PropEdge ActiveRitualAction(string kind)
@@ -1016,22 +1027,22 @@ namespace Vinus.Binari.Runtime.Internal
         void TickRitualCharge(bool fIsHeld,float mouseSpeed,float delta)
         {
             var edge=HoldAction();
-            if(!ritualPrepared||sceneWarpPending||edge==null)return;
-            var t=edge.trigger;
-            float speed=float.IsFinite(mouseSpeed)?Mathf.Clamp(mouseSpeed,0,t.mouseCap):0f;
-            float push=fIsHeld?1f:Mathf.Sqrt(Mathf.InverseLerp(t.mouseThreshold,t.mouseCap,speed));
-            float rate=push>0f?push:-t.decayPerSecond*t.holdSeconds;
-            heldSeconds=Mathf.Clamp(heldSeconds+rate*Mathf.Clamp(delta,0,MaxInputDelta),0,t.holdSeconds);
-            if(heldSeconds<t.holdSeconds)return;
+            if(!ritualPrepared||sceneWarpPending||edge==null||!Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes"))return;
+            var settings=RitualRubSettings(edge.trigger);
+            ritualRubbing.Sample(settings,false,true,mouseSpeed,delta,alternateHold:fIsHeld);
+            if(ritualRubbing.Finished!=RubFinished.WaitForConfirmation||ritualRubbing.Progress(settings)<1f)return;
             var prop=activeProp;
             sealCompletedAt=Time.unscaledTimeAsDouble;
-            heldSeconds=0f;ResetMouseMotion();adventureHud?.TrackRitualPointer(false);
+            ritualRubbing.Reset();ResetMouseMotion();adventureHud?.TrackRitualPointer(false);
             ApplyPropInput(prop.layerId,"hold-f");
         }
+        static RubbingSettings RitualRubSettings(AdventurePlayContent.PropTrigger t)=>
+            RubbingSettings.Strokes(t.holdSeconds,t.mouseThreshold,t.mouseCap,t.decayPerSecond,MaxInputDelta);
+
         bool ScoopPropAt(Vector2 point,double now)
         {
             var dig=ActiveDig;
-            return dig!=null&&dig.Scoop(point,now);
+            return dig!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"excavate")&&dig.Scoop(point,now);
         }
 
         void TickDigPuzzles(double now)
@@ -1039,9 +1050,9 @@ namespace Vinus.Binari.Runtime.Internal
             foreach(var dig in digStates.Values)
             {
                 dig.Tick(now);
-                if(dig.TakeCompletion(now))
+                if(dig.TryTakeSceneSignal(now,out var signal))
                 {
-                    NotifyPropPuzzleCompleted(dig.Id,dig.EventId);
+                    ReceivePropPuzzleSignal(dig.Id,signal,dig.EventId,now);
                     Debug.Log($"NGS_ADVENTURE_PUZZLE_SOLVED event={dig.EventId} prop={dig.RewardPropId}");
                     AdventurePuzzleCompleted?.Invoke(dig.EventId,dig.RewardPropId);
                 }
@@ -1051,8 +1062,11 @@ namespace Vinus.Binari.Runtime.Internal
         internal void NotifyPropPuzzleCompleted(string propId,string eventId)
         {
             if(!digStates.TryGetValue(propId,out var dig)||!dig.Revealed||dig.EventId!=eventId)return;
-            ApplyPropInput(propId,"puzzle-completed",eventId);
+            ReceivePropPuzzleSignal(propId,"puzzle-completed",eventId,Time.unscaledTimeAsDouble);
         }
+
+        void ReceivePropPuzzleSignal(string propId,string signal,string eventId,double now)
+            =>ApplyPropInput(propId,signal,eventId,now);
 
         bool ApplyPropInput(string propId,string type,string eventId=null,double? actionTime=null)
         {
@@ -1455,7 +1469,7 @@ namespace Vinus.Binari.Runtime.Internal
                 // scene observe the final state after its fade completely ends.
                 var propId=pendingRitualProp;
                 pendingRitualProp=null;
-                ApplyPropInput(propId,"confirm",actionTime:now);
+                FinishRitualInspection(propId,now);
                 if(scheduledSceneWarp==null&&activeSceneCinematic==null){fade=0f;talismanWarp=false;}
             }
             if(activeSceneCinematic!=null)
@@ -1496,22 +1510,32 @@ namespace Vinus.Binari.Runtime.Internal
             Mathf.Clamp01((float)((now-ritualFadeBegan)/ritualFadeDuration));
         static float WarpRitualDarkness(float phase)=>Mathf.Lerp(TalismanDepth,1f,Mathf.SmoothStep(0,1,phase));
 
+        void FinishRitualInspection(string propId,double now)
+        {
+            if(!ritualCompletion.TryTake(true,out var signal))return;
+            ClosePropPopup();
+            NotifyInspectionClosed(propId,signal,now);
+        }
+
         bool ConfirmRitualWarp(double now)
         {
             var prop=activeProp;
             var confirm=ConfirmAction();
-            if(prop==null||!ritualPrepared||sceneWarpPending||confirm==null)return false;
+            if(prop==null||!ritualPrepared||sceneWarpPending||confirm==null||
+               !Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual"))return false;
+            ritualCompletion.Arm("confirm");
             var sceneRule=FindSceneEdge(prop.mapId,prop.layerId,confirm.to);
-            if(sceneRule?.Fade==null)
+            if(sceneRule?.Fade==null&&(!productionPackage||sceneRule==null))
             {
-                ApplyPropInput(prop.layerId,"confirm");
+                FinishRitualInspection(prop.layerId,now);
                 return true;
             }
-            // The duration and visual transition policy come from the scene,
-            // never from the prop or puzzle data.
+            // Honor authored transition fade. Older formal graphs only held
+            // the destination warp fade, so use the established 2s ritual exit
+            // before emitting rather than changing the scene at click time.
             pendingRitualProp=prop.layerId;
             ritualFadeBegan=now;
-            ritualFadeDuration=sceneRule.Fade.durationSeconds;
+            ritualFadeDuration=sceneRule.Fade?.durationSeconds??2f;
             ritualFadeEnds=now+ritualFadeDuration;
             return true;
         }
@@ -1533,7 +1557,8 @@ namespace Vinus.Binari.Runtime.Internal
             }
             else if(ritualPrepared&&hold!=null)
             {
-                drawn=heldSeconds/hold.trigger.holdSeconds;
+                var settings=RitualRubSettings(hold.trigger);
+                if(settings.Display==RubDisplay.DrawnStrokes)drawn=ritualRubbing.Progress(settings);
                 dark=TalismanDepth*Mathf.SmoothStep(0,1,drawn);
                 hint=hold.trigger.inputHint;
             }
@@ -2799,6 +2824,12 @@ namespace Vinus.Binari.Runtime.Internal
             }
         }
 
+        bool ReceiveMemoryPuzzleSignal(string signal)
+        {
+            if(signal!="memory-completed"||activeMemory==null||switching)return false;
+            StartCoroutine(TransitionMemory(activeMemory,false));return true;
+        }
+
         IEnumerator TransitionMemory(AssemblyMemoryEpisode memory,bool entering)
         {
             switching=true;
@@ -2843,7 +2874,7 @@ namespace Vinus.Binari.Runtime.Internal
                     lastMemoryState=active.EpisodeState;
                     Debug.Log($"BINARI_MEMORY_STATE {activeMemory.id} {lastMemoryState}");
                 }
-                if(active.EpisodeComplete){StartCoroutine(TransitionMemory(activeMemory,false));return;}
+                if(active.TryTakeSceneSignal(out var signal)&&ReceiveMemoryPuzzleSignal(signal))return;
                 if(active.BlocksWorld)return;
             }
             if(adventure!=null)

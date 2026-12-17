@@ -11,3 +11,13 @@
 
     python3 tools/prop-puzzle-composition/export-example.py <게시된-조립-응답.json> > /tmp/puzzle-example.json
     dotnet run --project tools/prop-puzzle-composition/Smoke.csproj -- /tmp/puzzle-example.json
+
+## 기존 세 프랍에 붙은 공통 구성
+
+- 속싸개: 누른 채 거리 누적 → 커서 원형 게이지 → 상세로 복귀. 상세의 구매/내려놓기와 구매 완료 후 기억 반환은 독립 처리한다.
+- 구덩이: 누른 채 간격마다 실제 흙 깊이 변경 → 실제 발굴량을 원형 진행 UI에 표시. 발굴 효과가 끝나면 일회성 씬 신호를 내보낸다.
+- 첫 태항아리: 누르지 않은 포인터 이동(기존 F 보조 입력 유지) → 채우거나 역으로 되감는 부적 획 → 확인 대기. 클릭 후 페이드가 끝나고 상세가 실제로 닫힌 뒤 신호를 발행한다. 명시된 씬 페이드가 없었던 기존 정식 리비전은 2초를 기본으로 사용한다.
+
+상세, 이미지 클릭 이후, 닫힌 후는 별개 리스트다. Unity 입력 JSON에 명시할 때는 버전 식별자 ngs.inspection-puzzles.v1을 사용한다. 구버전 게시 데이터에는 현재 프랍과 장터의 기존 동작에 일치하는 어댑터를 적용한다. NGS에서 이 세 리스트를 직접 수정·재게시하는 기능은 이 런타임 변경의 범위에 들어 있지 않다.
+
+unity/VerifyRubbingAssembly.cs는 격리된 Unity 프로젝트의 Editor 폴더에서만 사용하는 검증 코드다. 로컬 NGS에 게시된 실제 r29를 일반 Play로 선로딩하고, 세 퍼즐은 키보드·마우스를 직접 흉내 내는 대신 실제 입력 콜백을 호출한다. 검증 파일은 런타임 UPM에 포함하지 않는다.
