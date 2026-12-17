@@ -1139,9 +1139,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    return {plan:{schemaVersion:inspectionSchema,detail:legacySteps(input,'detail'),
     focused,afterClose:legacySteps(input,'afterClose')},conflict};
   }
-  function editPuzzleStages(label,defaults,stored,commit,{generic=false,newInspect=false,market=null,prop=null,recipe=null}={}){
+  function editPuzzleStages(label,defaults,stored,commit,{generic=false,newInspect=false,market=null,prop=null,recipe=null,child=false,allowRub=false,view='all'}={}){
    const dialog=el('dialog',undefined,'scene-map-detail-dialog scene-puzzle-editor');
-   dialog.setAttribute('aria-label','퍼즐 단계 편집');
+   dialog.setAttribute('aria-label',view==='buttons'?'버튼 퍼즐 편집':'퍼즐 단계 편집');
    const scope=graph,body=el('form'),close=button('닫기',()=>dialog.close());
    body.addEventListener('submit',e=>e.preventDefault());
    const capability=Object.fromEntries(puzzleStages.map(([stage])=>[stage,legacySteps(defaults,stage)]));
@@ -1149,7 +1149,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const canConfirm=capability.focused.some(x=>x.type==='confirm-ritual');
    const canFocus=new Set(capability.focused.map(step=>step.type));
    canFocus.delete('confirm-ritual');
-   if(generic)canFocus.add('rubbing');
+   if(generic||allowRub)canFocus.add('rubbing');
    const initial=typedPuzzlePlan(stored??defaults,canConfirm);
    let edited=initial.plan,conflict=initial.conflict,rememberedRub=rubbingIn(edited);
    let autoDetail=!edited.detail.some(step=>step.type==='focus-image');
@@ -1165,6 +1165,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    numberButtons();
    const linkedProps=new Map(graph.mapObjects.props.map(p=>[p.id,p.title]));
    const targets=market?(market.props??[]).map(p=>[p.id,linkedProps.get(p.id)??p.id]):prop?[[prop.id,prop.title]]:[];
+   const eventTargets=child?targets.filter(([id])=>id===prop?.id):targets;
    const states=market?[...new Set([
     ...(market.reactions??[]).map(r=>r.propState),
     ...(market.props??[]).flatMap(p=>(p.puzzles??[]).flatMap(q=>[q.onEnterPropState,q.onRejectPropState,q.onOfferPropState,q.onPurchasePropState]))
@@ -1190,8 +1191,19 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     commit(authored,footprint);setDirty();dialog.close();paint();
    });
    const reset=button('기본 구성으로 되돌리기',()=>{
-    const base=typedPuzzlePlan(defaults,canConfirm);edited=base.plan;conflict=base.conflict;
-    rememberedRub=rubbingIn(edited);autoDetail=false;numberButtons();addRequiredDetail();draw();
+    const base=typedPuzzlePlan(defaults,canConfirm);
+    if(view==='focus'){edited.focused=base.plan.focused;conflict=base.conflict;}
+    else if(view==='buttons'){
+     if(market?.inspection?.buttons){
+      edited.buttons=structuredClone(market.inspection.buttons);
+      if(child)for(const b of edited.buttons)if(b.dimEvents)b.dimEvents=b.dimEvents.filter(rule=>rule.targetPropId===prop.id);
+     }else{
+      delete edited.buttons;
+      edited.detail=edited.detail.filter(step=>!builtinButtonTypes.has(step.type));
+      edited.detail.push(...base.plan.detail.filter(step=>builtinButtonTypes.has(step.type)));
+     }
+    }else{edited=base.plan;conflict=base.conflict;autoDetail=false;}
+    rememberedRub=rubbingIn(edited);numberButtons();addRequiredDetail();draw();
    });
    apply.disabled=reset.disabled=!allowed();
    function rubbingFields(step){
@@ -1286,7 +1298,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      set.append(el('p','이벤트는 대상 프랍과 버튼 인덱스로 잠가요. 화면에 보이는 순서를 바꿔도 인덱스는 그대로예요.','meta'));
      for(const [index,event] of entries.entries()){
       const rule=el('fieldset');rule.dataset.buttonDimEvent=String(index);rule.append(el('legend','이벤트 '+(index+1)));
-      rule.append(selection('대상 프랍',targets,event.targetPropId,v=>{event.targetPropId=v;}),el('p','대상 버튼 인덱스: '+event.targetIndex,'meta'));
+      rule.append(selection('대상 프랍',eventTargets,event.targetPropId,v=>{event.targetPropId=v;}),el('p','대상 버튼 인덱스: '+event.targetIndex,'meta'));
       rule.append(selection('이벤트 발생 조건',[['prop-state-entered','프랍 상태 진입'],['scene-state-entered','씬 상태 진입']],
        event.when.type,type=>{event.when={type,stateId:'',...(type==='prop-state-entered'?{propId:targets[0]?.[0]??''}:{})};draw();}));
       if(event.when.type==='prop-state-entered'){
@@ -1299,10 +1311,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
       remove.disabled=!allowed();rule.append(remove);set.append(rule);
      }
      const add=button('딤드 이벤트 추가',()=>{
-      (entry.dimEvents??=[]).push({targetPropId:targets[0][0],targetIndex:entry.index,when:{type:'prop-state-entered',propId:targets[0][0],stateId:''},dimmed:true});
+      (entry.dimEvents??=[]).push({targetPropId:eventTargets[0][0],targetIndex:entry.index,when:{type:'prop-state-entered',propId:targets[0][0],stateId:''},dimmed:true});
       draw();
      });
-     add.disabled=!allowed()||!targets.length||entries.length>=16;
+     add.disabled=!allowed()||!eventTargets.length||entries.length>=16;
      set.append(add);return set;
     }
     for(const [i,b] of edited.buttons.entries()){
@@ -1357,7 +1369,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      }
      body.append(size);
     }
+    if(view==='buttons'){body.append(detailButtons());return;}
     for(const [stage,name] of puzzleStages){
+     if(view==='focus'&&stage!=='focused')continue;
      const group=el('fieldset');group.dataset.editPuzzleStage=stage;group.append(el('legend',name));
      if(stage==='focused'){
       const values=[['none','없음'],...['rubbing','erase-spirit'].filter(type=>canFocus.has(type)).map(type=>[type,puzzleActionNames[type]])];
@@ -1404,7 +1418,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      body.append(group);
     }
    }
-   dialog.append(el('h2',label+' · 퍼즐 단계'),close,body,reset,apply);
+   dialog.append(el('h2',label+(view==='buttons'?' · 버튼 퍼즐':' · 퍼즐 단계')),close,body,reset,apply);
    dialog.addEventListener('close',()=>dialog.remove(),{once:true,signal});
    signal.addEventListener('abort',()=>dialog.remove(),{once:true});
    draw();shell.append(dialog);dialog.showModal();
@@ -1423,6 +1437,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     frame.append(el('p',['비비기 게이지: '+gaugeNames[config.gauge],...effects].join(' · '),'meta'));
    }
    for(const [key,name] of puzzleStages){
+    if(settings?.view==='focus'&&key!=='focused')continue;
     const group=el('section',undefined,'scene-puzzle-stage');group.dataset.puzzleStage=key;
     group.append(el('strong',name));
     const list=el('ul');
@@ -1447,14 +1462,171 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    return title;
   }
+  const marketDefaults={detail:['focus-image','buy','put-down'],focused:['rub'],afterClose:['memory-completed']};
+  function marketLinks(p){
+   const rows=p.props??[],labels=new Map(graph.mapObjects.props.map(r=>[r.id,r.title]));
+   const props=rows.map(r=>[r.id,labels.get(r.id)??r.id]);
+   const scene=p.scenes?.find(s=>s.id===p.entryStateId);
+   const next=p.scenes?.find(s=>s.id===scene?.next);
+   const states=id=>[...new Set([
+    ...(p.reactions??[]).filter(r=>r.propId===id).map(r=>r.propState),
+    ...(rows.find(r=>r.id===id)?.puzzles??[]).flatMap(x=>[x.onEnterPropState,x.onRejectPropState,x.onOfferPropState,x.onPurchasePropState]),
+   ].filter(Boolean))];
+   const indices=id=>(rows.find(r=>r.id===id)?.inspection?.buttons??p.inspection?.buttons??[])
+    .filter(b=>b.action.type==='market-buy'&&Number.isInteger(b.index)).map(b=>[String(b.index),'#'+b.index+' · '+b.label]);
+   const original=next?.required??[];
+   const purchase=rows.find(r=>r.puzzles?.some(x=>original.includes(x.id)&&x.type==='offer'))??null;
+   const offer=purchase?.puzzles?.find(x=>original.includes(x.id)&&x.type==='offer');
+   return {props,scene,next,indices,states,defaults:{
+    requires:(scene?.requiredPropStates??[]).map(r=>({...r})),
+    unlock:{propId:purchase?.id??'',buttonIndex:Number(indices(purchase?.id)[0]?.[0]??0),nextStateId:next?.id??'',allowPreview:true},
+    complete:{propId:purchase?.id??'',state:offer?.onPurchasePropState??''},
+    transaction:{price:offer?.salePrice??0,offerState:offer?.onOfferPropState??''}
+   }};
+  }
+  function editMarketBridge(p){
+   const scope=graph,links=marketLinks(p),dialog=el('dialog',undefined,'scene-map-detail-dialog scene-market-bridge-editor');
+   dialog.setAttribute('aria-label','장터 연결 편집');
+   const body=el('form');body.addEventListener('submit',e=>e.preventDefault());
+   const row=structuredClone(p.stateBridge??links.defaults);
+   const stableState=/^[a-zA-Z0-9_.-]{1,160}$/;
+   function valid(){
+    const ids=new Set(links.props.map(([id])=>id));
+    return row.requires.length>0&&row.requires.every(r=>ids.has(r.propId)&&stableState.test(r.state))&&
+     new Set(row.requires.map(r=>r.propId)).size===row.requires.length&&ids.has(row.unlock.propId)&&
+     links.indices(row.unlock.propId).some(([index])=>Number(index)===row.unlock.buttonIndex)&&
+     Boolean(links.next)&&row.unlock.nextStateId===links.next.id&&links.next.next===p.completionStateId&&
+     row.complete.propId===row.unlock.propId&&stableState.test(row.complete.state)&&
+     Number.isInteger(row.transaction.price)&&row.transaction.price>=0&&row.transaction.price<=999999&&
+     stableState.test(row.transaction.offerState)&&row.transaction.offerState!==row.complete.state;
+   }
+   const apply=button('장터 연결 적용',()=>{
+    if(!allowed()||scope!==graph||!valid()||!body.reportValidity())return;
+    p.stateBridge=structuredClone(row);
+    for(const s of p.scenes)if(s.id===p.entryStateId||s.id===row.unlock.nextStateId){
+     delete s.required;delete s.requiredPropStates;
+    }
+    setDirty();dialog.close();paint();
+   });
+   function check(){apply.disabled=!allowed()||!valid();}
+   function select(label,choices,value,onChange){
+    const control=options(choices,'선택');control.firstElementChild.disabled=true;control.required=true;
+    control.value=value;control.disabled=!allowed();control.addEventListener('change',()=>onChange(control.value));
+    return field(label,control);
+   }
+   function stateInput(label,propId,value,onChange){
+    const input=el('input');input.required=true;input.maxLength=160;input.value=value;input.disabled=!allowed();
+    input.placeholder='예: 확인 완료 상태 ID';
+    const data=el('datalist');data.id='market-state-options-'+crypto.randomUUID();
+    for(const state of links.states(propId)){const candidate=el('option');candidate.value=state;data.append(candidate);}
+    input.setAttribute('list',data.id);
+    input.addEventListener('input',()=>{onChange(input.value.trim());check();});
+    const wrap=field(label,input);wrap.append(data);return wrap;
+   }
+   function draw(){
+    body.replaceChildren();
+    const requirements=el('fieldset');requirements.append(el('legend','필수 프랍 상태'));
+    requirements.append(el('p','모든 연결이 완료되어야 구매가 열려요. 어떤 퍼즐이 그 상태를 만들었는지는 보지 않아요.','meta'));
+    for(const [i,r] of row.requires.entries()){
+     const item=el('div');item.dataset.marketRequirement=String(i);
+     item.append(select('확인할 프랍',links.props,r.propId,id=>{r.propId=id;r.state='';draw();}),
+      stateInput('필요한 프랍 상태',r.propId,r.state,state=>{r.state=state;}));
+     const del=button('조건 제거',()=>{row.requires.splice(i,1);draw();});del.disabled=!allowed();item.append(del);requirements.append(item);
+    }
+    const add=button('필수 프랍 연결',()=>{
+     const [id]=links.props.find(([x])=>!row.requires.some(r=>r.propId===x))??[];
+     if(id){row.requires.push({propId:id,state:''});draw();}
+    });
+    add.disabled=!allowed()||row.requires.length>=links.props.length;requirements.append(add);
+    const purchase=el('fieldset');purchase.append(el('legend','구매 연결'));
+    purchase.append(select('구매 대상 프랍',links.props,row.unlock.propId,id=>{
+     row.unlock.propId=id;row.unlock.buttonIndex=Number(links.indices(id)[0]?.[0]??0);row.complete={propId:id,state:''};draw();
+    }),select('필수 구매 버튼 인덱스',links.indices(row.unlock.propId),String(row.unlock.buttonIndex),index=>{
+     row.unlock.buttonIndex=Number(index);check();
+    }));
+    if(!links.indices(row.unlock.propId).length)purchase.append(el('p','이 프랍의 상세 버튼에 구매 동작을 가진 고정 인덱스를 먼저 설정하세요.','meta'));
+    const price=el('input');price.type='number';price.min='0';price.max='999999';price.step='1';price.required=true;
+    price.value=row.transaction.price;price.disabled=!allowed();
+    price.addEventListener('input',()=>{row.transaction.price=price.valueAsNumber;check();});
+    purchase.append(field('구매 가격',price),
+     stateInput('구매 버튼이 누르면 바꿀 프랍 상태',row.unlock.propId,row.transaction.offerState,state=>{row.transaction.offerState=state;}));
+    const preview=el('input');preview.type='checkbox';preview.checked=row.unlock.allowPreview;preview.disabled=!allowed();
+    preview.addEventListener('change',()=>{row.unlock.allowPreview=preview.checked;});
+    purchase.append(field('조건 전 눌러보기 허용 (구매는 잠김)',preview),
+     el('p','구매가 열리면: '+(byId.get(row.unlock.nextStateId)?.title??'씬 연결 필요'),'meta'));
+    const complete=el('fieldset');complete.append(el('legend','씬 완료 신호'));
+    complete.append(stateInput('구매 완료로 읽을 프랍 상태',row.complete.propId,row.complete.state,state=>{row.complete.state=state;}),
+     el('p','완료 후: '+(byId.get(p.returnStateId)?.title??p.returnStateId),'meta'));
+    body.append(requirements,purchase,complete);check();
+   }
+   dialog.append(el('h2','장터 연결 편집'),button('닫기',()=>dialog.close()),body,apply);
+   dialog.addEventListener('close',()=>dialog.remove(),{once:true,signal});
+   signal.addEventListener('abort',()=>dialog.remove(),{once:true});
+   draw();shell.append(dialog);dialog.showModal();
+  }
   for(const action of graph.playback?.actions??[]){
    if(action.type!=='memory')continue;
-   const p=action.params;
-   const state=byId.get(action.stateId);
-   const title=puzzleFrame(p.id,byId.get(p.entryStateId)?.title??p.id,
-    {detail:['focus-image','buy','put-down'],focused:['rub'],afterClose:['memory-completed']},p.inspection,
-    [p.triggerProp,...(p.props??[]).map(r=>r.id)],plan=>{p.inspection=plan;},{market:p});
-   if(state)resourceEdge('scene-cinematic-edge',{'data-puzzle-from':state.id,'aria-label':state.title+' → 기억 퍼즐'},{binding:action,target:title});
+   const p=action.params,state=byId.get(action.stateId);
+   const isMarket=(p.scenes?.length??0)>1&&(p.props?.length??0)>0;
+   if(!isMarket||!p.stateBridge){
+    const title=puzzleFrame(p.id,byId.get(p.entryStateId)?.title??p.id,marketDefaults,p.inspection,
+     [p.triggerProp,...(p.props??[]).map(r=>r.id)],plan=>{p.inspection=plan;},{market:p});
+    if(state)resourceEdge('scene-cinematic-edge',{'data-puzzle-from':state.id,'aria-label':state.title+' → 기억 퍼즐'},{binding:action,target:title});
+   }
+   if(!isMarket)continue;
+   const frame=el('section',undefined,'scene-puzzle-frame');frame.dataset.marketBridge=p.id;
+   const title=frameHeader(frame,'puzzle:market-bridge:'+p.id,'puzzle','상위 퍼즐 · 장터');
+   const edit=button('장터 연결 편집',()=>editMarketBridge(p));edit.disabled=!allowed();
+   const links=marketLinks(p),current=p.stateBridge??links.defaults,names=new Map(links.props);
+   frame.append(el('p','개별 프랍의 상태를 받아 구매를 열고, 완료를 씬에 알려요.','meta'),edit);
+   if(!p.stateBridge)frame.append(el('p','기존 장터 연결 · 전환 전','meta'));
+   const summary=el('ul');
+   for(const r of current.requires)summary.append(el('li',(names.get(r.propId)??r.propId)+' → '+r.state));
+   if(current.unlock.propId)summary.append(el('li','구매: '+(names.get(current.unlock.propId)??current.unlock.propId)+' #'+current.unlock.buttonIndex));
+   if(current.complete.state)summary.append(el('li','씬 완료: '+current.complete.state));
+   frame.append(summary);
+   if(state)resourceEdge('scene-cinematic-edge',{'data-market-from':state.id,'aria-label':state.title+' → 장터 상위 퍼즐'},{binding:action,target:title});
+   const returnState=world.querySelector('[data-state-id="'+p.returnStateId+'"]');
+   if(returnState)resourceEdge('scene-end-prop-edge',{'data-market-return':p.returnStateId,'aria-label':'장터 완료 → '+(byId.get(p.returnStateId)?.title??'복귀')},{source:title,target:returnState});
+   for(const child of p.props){
+    const prop=graph.mapObjects.props.find(r=>r.id===child.id);
+    if(!prop)continue;
+    const childDefaults={...marketDefaults,focused:(child.puzzles??[]).some(x=>x.type==='rub')?['rub']:[]};
+    const inherited=p.inspection&&p.inspection.schemaVersion===inspectionSchema&&!childDefaults.focused.length?
+     {...p.inspection,focused:null}:p.inspection;
+    const label=prop.title,optionsForChild={market:p,prop,child:true,allowRub:childDefaults.focused.length>0};
+    const saveChild=plan=>{
+     // Only the owner's button may be targeted by a per-child rule.
+     if(!child.inspection&&plan.buttons)for(const b of plan.buttons)if(b.dimEvents)
+      b.dimEvents=b.dimEvents.filter(rule=>rule.targetPropId===child.id);
+     child.inspection=plan;
+    };
+    const src=propFrames.get(prop.id)?.firstElementChild;
+    const inspectTitle=puzzleFrame('market-child:'+child.id,label+' · 이미지 클릭 퍼즐',
+     childDefaults,child.inspection??inherited,[],saveChild,{...optionsForChild,view:'focus'});
+    const buttons=el('section',undefined,'scene-puzzle-frame');buttons.dataset.marketButtonFrame=child.id;
+    const buttonTitle=frameHeader(buttons,'puzzle:market-buttons:'+child.id,'puzzle','버튼 퍼즐 · '+label);
+    const editButtons=button('버튼 퍼즐 편집',()=>editPuzzleStages(label,childDefaults,child.inspection??inherited,saveChild,{...optionsForChild,view:'buttons'}));
+    editButtons.disabled=!allowed();buttons.append(editButtons);
+    const effective=child.inspection?.buttons??p.inspection?.buttons??builtInButtons(legacySteps(child.inspection??p.inspection??childDefaults,'detail'));
+    const list=el('ul');
+    for(const b of effective){
+     const item=el('li',(b.index?'#'+b.index+' ':'')+b.label);
+     item.dataset.marketButtonIndex=String(b.index??'');
+     if(current.unlock.propId===prop.id&&current.unlock.buttonIndex===b.index&&b.action.type==='market-buy')
+      resourceEdge('scene-end-prop-edge',{'data-market-purchase-index':String(b.index),'data-market-purchase-prop':prop.id,
+       'aria-label':label+' #'+b.index+' → 장터 구매'}, {source:item,target:title});
+     list.append(item);
+    }
+    if(!effective.length)list.append(el('li','설정된 버튼 없음'));
+    buttons.append(list);
+    if(src){
+     resourceEdge('scene-prop-art-edge',{'data-market-child':child.id,'aria-label':label+' → 이미지 클릭 퍼즐'},{source:src,target:inspectTitle});
+     resourceEdge('scene-prop-art-edge',{'data-market-child-buttons':child.id,'aria-label':label+' → 버튼 퍼즐'},{source:src,target:buttonTitle});
+     if(current.requires.some(r=>r.propId===child.id))
+      resourceEdge('scene-cinematic-edge',{'data-market-required-prop':child.id,'aria-label':label+'의 상태 → 장터 조건'},{source:src,target:title});
+    }
+   }
   }
   for(const prop of graph.mapObjects.props){
    const recipe=recipes.get(prop.id);

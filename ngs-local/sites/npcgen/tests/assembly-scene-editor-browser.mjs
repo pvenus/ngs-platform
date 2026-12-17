@@ -18,7 +18,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const expect=(v,m)=>{if(!v)throw Error(m);};
  let phase='initial';
  const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout '+phase+' '+(document.querySelector('dialog[open]')?.textContent?.slice(0,180)??''));};
- let sent,stored,seedRitual=false;
+ let sent,stored,seedRitual=false,seedBridge=false;
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
@@ -133,6 +133,27 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        const recipe=stored.content.playback.propRecipes.find(x=>x.propId===prop.id);
        recipe.type='ritual';delete recipe.params.inspectionPuzzles;
        recipe.params.stateMachine={transitions:['hold-f','confirm','soul-erasure-completed'].map(type=>({trigger:{type}}))};
+      }
+      if(seedBridge){
+       seedBridge=false;stored.content=structuredClone(payload.content);
+       const memory=stored.content.playback.actions.find(a=>a.type==='memory').params;
+       const [left,right]=memory.props;
+       left.id='prop-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';right.id='prop-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+       for(const button of memory.inspection.buttons)for(const event of button.dimEvents??[]){
+        event.targetPropId=right.id;event.when.propId=left.id;
+       }
+       const placed=stored.content.mapObjects.props[0];
+       for(const [x,name] of [[left,'천 A'],[right,'천 B']]){
+        const copy={...placed,id:x.id,behavior:'puzzle',title:name};delete copy.endSceneOn;
+        stored.content.mapObjects.props.push(copy);
+       }
+       memory.entryStateId='market-entry';memory.returnStateId='market-return';
+       memory.completionStateId='market-done';
+       memory.scenes=[{id:'market-entry',next:'market-purchase',requiredPropStates:[
+        {propId:left.id,state:'checked'},{propId:right.id,state:'checked'}]},
+        {id:'market-purchase',next:'market-done',required:['blue-offer']},{id:'market-done'}];
+       left.puzzles=[{id:'blue-offer',type:'offer',salePrice:5,onOfferPropState:'discount-offered',onPurchasePropState:'purchased'}];
+       right.puzzles=[{id:'cloth-rub',type:'rub'}];
       }
       return Response.json({queueId,status:'queued'},{status:202});
     },
@@ -795,7 +816,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     'Changing display order incorrectly retargeted the dim event');
   find('아래로',rows()[1]).click();
   find('퍼즐 단계 적용',buttons).click();
-  find('저장').click();
+  seedBridge=true;find('저장').click();
   await wait(()=>sent.content.playback.actions.find(a=>a.type==='memory').params.inspection?.buttons?.length===3);
   const authored=sent.content.playback.actions.find(a=>a.type==='memory').params.inspection;
   expect(authored.detail.map(x=>x.type).join()==='focus-image'&&authored.buttons[2].label==='팔기'&&
@@ -805,6 +826,43 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    authored.buttons[2].dimEvents[0].targetPropId==='prop-cloth-b'&&authored.buttons[2].dimEvents[0].when.propId==='prop-cloth-a'&&
    authored.buttons[2].dimEvents[0].dimmed===true,'A new button and its cross-prop dim event did not round-trip via stable IDs');
   await wait(()=>memoryFrame()?.textContent.includes('팔기 · 프랍 상태 변경'));
+  phase='market bridge parent and child';
+  const parent=()=>document.querySelector('[data-market-bridge="memory-stage-test"]');
+  await wait(()=>parent()&&!find('장터 연결 편집',parent()).disabled);
+  const marketChild=id=>document.querySelector('[data-puzzle-frame="market-child:'+id+'"]');
+  const clothA='prop-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',clothB='prop-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  expect(marketChild(clothA)&&marketChild(clothB)&&document.querySelectorAll('[data-market-child-buttons]').length===2&&
+   document.querySelectorAll('[data-market-required-prop]').length===2&&
+   document.querySelector('[data-market-purchase-index="1"][data-market-purchase-prop="'+clothA+'"][marker-end]'),
+    'Each child must have separate focused and button frames with an exact indexed purchase link');
+  find('퍼즐 단계 편집',marketChild('prop-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')).click();
+  const cloth=document.querySelector('dialog[open]');
+  expect(!cloth.querySelector('[data-detail-buttons]'),'Focused child editor should not embed the button editor');
+  if(find('비비기 옵션 편집',cloth))find('비비기 옵션 편집',cloth).click();
+  pick('게이지 표시','hidden',cloth);
+  find('퍼즐 단계 적용',cloth).click();
+  const buyerFrame=marketChild('prop-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  find('퍼즐 단계 편집',buyerFrame).click();
+  const buyer=document.querySelector('dialog[open]');
+  expect(buyer.querySelector('[aria-label="이미지 클릭 후 퍼즐 종류"]').value==='none','Button-only child incorrectly inherited a rub puzzle');
+  find('닫기',buyer).click();
+  const buttonFrame=document.querySelector('[data-market-button-frame="'+clothA+'"]');
+  find('버튼 퍼즐 편집',buttonFrame).click();
+  const buttonDialog=document.querySelector('dialog[aria-label="버튼 퍼즐 편집"][open]');
+  expect(buttonDialog?.querySelector('[data-detail-buttons]')&&!buttonDialog.querySelector('[data-rubbing-settings]'),'Buttons must be separately editable');
+  find('닫기',buttonDialog).click();
+  find('장터 연결 편집',parent()).click();
+  const b=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
+  expect(b.querySelectorAll('[data-market-requirement]').length===2&&!find('장터 연결 적용',b).disabled,'Existing authored market states were not inferred');
+  const state=b.querySelector('[data-market-requirement="1"] input');state.value='fold-checked';state.dispatchEvent(new Event('input',{bubbles:true}));
+  find('장터 연결 적용',b).click();find('저장').click();
+  await wait(()=>sent.content.playback.actions.find(a=>a.type==='memory').params.stateBridge?.requires[1].state==='fold-checked');
+  const market=sent.content.playback.actions.find(a=>a.type==='memory').params;
+  expect(market.stateBridge.unlock.propId==='prop-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'&&market.stateBridge.unlock.buttonIndex===1&&market.stateBridge.transaction.price===5&&
+    market.stateBridge.complete.state==='purchased'&&!Object.hasOwn(market.scenes[0],'requiredPropStates')&&!Object.hasOwn(market.scenes[1],'required'),
+    'Parent must store state conditions, explicit button and transaction without duplicating legacy progression gates');
+  expect(!market.props[0].inspection&&market.props[1].inspection.focused.settings.gauge==='hidden'&&market.inspection.focused.settings.gauge==='drawn-strokes',
+    'Editing one child changed the other child or the shared preset');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;

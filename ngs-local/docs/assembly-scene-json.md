@@ -169,3 +169,28 @@ map-objects.json 배치 프랍의 heightMm은 바닥 기준 0–10000mm의 정�
 - 프랍이나 씬 상태 진입 이벤트는 `targetPropId + targetIndex`의 버튼만 잠그거나 푼다. 잠금이 풀려도 원래 활성화 조건을 만족해야 클릭할 수 있다. 장터 안에서는 프랍 간에 연결할 수 있다.
 - `set-prop-state`는 상태를 바꾸고, 연결된 대사나 씬 규칙은 그 상태에 반응한다. `close-detail`은 상세만 닫는다. 장터의 기존 거래 동작도 버튼 이름과 별개의 동작으로 선택할 수 있다.
 - Escape는 버튼 하나에만 연결할 수 있다. 연결한 버튼이 숨겨져 있거나 잠겨 있으면 Escape가 그 제한을 우회하지 않는다.
+
+### 장터 상위 퍼즐의 상태 연결
+
+장터 메모리 액션의 `params.stateBridge`는 조립 씬과 여러 프랍 사이의 연결 규칙이다. 장터는 프랍이 어떤 입력이나 퍼즐로 상태에 도달했는지, 어떤 재질의 프랍인지는 판단하지 않는다. 요구 상태 수는 `requires` 배열 길이에서 결정된다.
+
+```json
+{
+  "requires": [
+    { "propId": "prop-sample-a", "state": "checked" },
+    { "propId": "prop-sample-b", "state": "checked" }
+  ],
+  "unlock": {
+    "propId": "prop-sample-a",
+    "buttonIndex": 1,
+    "nextStateId": "market-purchase",
+    "allowPreview": true
+  },
+  "transaction": { "price": 5, "offerState": "discount-offered" },
+  "complete": { "propId": "prop-sample-a", "state": "purchased" }
+}
+```
+
+- 구매 버튼은 대상 프랍 상세의 고정 인덱스를 참조한다. 미리 누르기를 켜도 구매 요건을 우회하지 않는다.
+- 가격과 구매 제안 상태는 장터에 속한다. 하위 프랍에 `offer` 퍼즐이 없어도 구매할 수 있다. 구매 제안·완료 대사는 기존 프랍 상태 반응으로 연결한다.
+- 연결된 각 프랍의 `inspection`은 공통 기본값을 덮어쓸 수 있다. 편집기에서는 이미지 클릭 퍼즐과 버튼 퍼즐을 독립 프레임으로 보여주고, 장터의 구매 화살표는 해당 프랍의 정확한 버튼 인덱스에 붙는다. 장터 완료 신호와 씬 복귀는 상위 에피소드가 관리한다.
