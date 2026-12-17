@@ -748,15 +748,15 @@ test('relay forwards queued prop document image links and story document links i
  assert.deepEqual(writes,rows.slice(0,2).map(x=>x.queueId));
 });
 
-test('relay forwards a typed scene graph and rejects a dangling internal arrow',async()=>{
- const id='state-4765e24e-be60-400e-b5de-0cacc89f7342';
+test('relay forwards a typed scene graph and rejects an unsupported arrow trigger',async()=>{
+ const id='state-4765e24e-be60-400e-b5de-0cacc89f7342',left='state-11111111-1111-4111-8111-111111111111',right='state-22222222-2222-4222-8222-222222222222';
  const row={...makeQueue(),requestType:'file.update',payload:{schemaVersion:'ngs.file-update.v1',projectId:'binari',
   target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},
   expected:{revision:0,officialRequestId:null},
-  content:{title:'씬 조립',initialMainStateId:id,mainStates:[{id,title:'시작',x:20,y:20,entryStateId:null,exitStateId:null,subStates:[],subTransitions:[]}],mainTransitions:[],storyId:'request.official.'+'a'.repeat(64),dialogueBindings:[],actorBindings:[],mapBindings:[],
+  content:{title:'씬 조립',initialMainStateId:id,mainStates:[{id,title:'시작',x:20,y:20,entryStateId:left,exitStateId:right,subStates:[{id:left,title:'장터',x:0,y:0},{id:right,title:'구매 완료',x:5,y:0}],subTransitions:[{from:left,to:right,trigger:{type:'puzzle-signal',puzzleId:'market',signal:'purchase-complete'}}]}],mainTransitions:[],storyId:'request.official.'+'a'.repeat(64),dialogueBindings:[],actorBindings:[],mapBindings:[],
    references:[{stateId:id,kind:'warp',id:'missing.portal'}]}}};
  const bad=structuredClone(row);bad.queueId=bad.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac22';
- bad.payload.content.mainTransitions=[{from:id,to:'absent'}];
+ bad.payload.content.mainStates[0].subTransitions[0].trigger={type:'unsupported'};
  const consumer=createRSQueueConsumer({
   callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
   callRS:async(name,args)=>{assert.equal(name,submit);assert.deepEqual(args.payload,row.payload);return receipt(row);},

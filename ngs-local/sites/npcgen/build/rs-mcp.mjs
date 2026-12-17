@@ -87,6 +87,19 @@ const formalPlaybackProbe={...mapContractScene,content:{...mapContractScene.cont
  playback:{schemaVersion:'ngs.scene-playback.v1',actions:[],propRecipes:[],audioCues:[]}}};
 if(!validFileUpdate(formalPlaybackProbe))
  throw Error('NGS_RS_FORMAL_PLAYBACK_CONTRACT_MISSING');
+// This entry point is installed independently. Check its co-installed wire
+// contract before polling, so scene-edge saves cannot be silently rejected.
+const sceneTriggerRoot='state-46a41de5-97c1-49f0-bbec-16c36f95692d';
+const sceneTriggerNext='state-55bf86c9-78bd-44b8-8d06-9abd0ef9804d';
+const sceneTriggerProbe=trigger=>({...formalPlaybackProbe,content:{...formalPlaybackProbe.content,
+ mainStates:[{...formalPlaybackProbe.content.mainStates[0],
+   entryStateId:sceneTriggerRoot,exitStateId:sceneTriggerNext,
+   subStates:[{id:sceneTriggerRoot,title:'Puzzle start',x:0,y:0},{id:sceneTriggerNext,title:'Puzzle end',x:1,y:1}],
+   subTransitions:[{from:sceneTriggerRoot,to:sceneTriggerNext,trigger}]}]}});
+if(!validFileUpdate(sceneTriggerProbe({type:'puzzle-signal',puzzleId:'puzzle-contract',signal:'purchase-open'}))||
+ validFileUpdate(sceneTriggerProbe({type:'unsupported-signal'})))
+ throw Error('NGS_RS_SCENE_SIGNAL_CONTRACT_MISSING');
+
 // Keep prop document actions in the independently deployed relay's startup contract.
 const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
 const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',
