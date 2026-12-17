@@ -14,3 +14,18 @@ validation or startup exits nonzero. Do not add Unity's `-quit` flag because the
 verifier enters Play mode before it exits. The verifier opens the package’s neutral production bootstrap scene
 and does not save it. No Laya, Local NGS, Python or ProjectBS checkout is
 required on the teammate's computer.
+
+For a compiled prologue using explicit scene triggers, copy
+`BinariMarketSceneGraphVerifier.cs` to `Assets/Editor` and run:
+
+```sh
+Unity -batchmode -nographics -projectPath "/path/to/test/project" \
+  -executeMethod BinariMarketSceneGraphVerifier.Run \
+  -ngsMarketRecipe "/path/to/snapshot/Memory/oni-swaddle-market.json" \
+  -logFile "/tmp/ngs-market-verify.log"
+```
+
+This drives the three cloths through preview, rubbing, and purchase against their
+compiled dialogue. It also checks that removing a dialogue return trips graph
+validation. It reads the recipe and its sibling dialogue file without modifying
+either. Success is `MARKET_CANONICAL_GRAPH_SUBSTATE_AND_PURCHASE_PASS`.

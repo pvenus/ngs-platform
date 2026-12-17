@@ -108,8 +108,8 @@ namespace Vinus.Binari.Runtime.Internal
         internal string EpisodeState => flow?.SceneStateId;
         readonly SceneSignalPuzzle sceneCompletion=new();
         InspectionPuzzlePlan Inspection=>flow?.Inspection??InspectionPuzzlePlan.Market;
-        internal bool TryTakeSceneSignal(out string signal)=>sceneCompletion.TryTake(EpisodeComplete&&flow.SharedInspection.Allows(InspectionPuzzleStage.AfterClose,"memory-completed"),out signal);
-        internal bool EpisodeComplete => flow != null && string.IsNullOrEmpty(flow.Scene.next) && !BlocksWorld;
+        internal bool TryTakeSceneSignal(out string signal)=>sceneCompletion.TryTake(EpisodeComplete&&flow.EpisodeCompletionSignalEnabled,out signal);
+        internal bool EpisodeComplete => flow != null && flow.EpisodeComplete && !BlocksWorld;
         internal bool AcceptsProp(string id) => flow != null && flow.CanInteract(id);
         internal bool OpenProp(string id)
         {
