@@ -20,6 +20,32 @@ namespace Vinus.Binari.Runtime.Internal
         public bool escape;
         public InspectionButtonCondition visibleWhen,enabledWhen;
         public InspectionButtonAction action;
+        public InspectionDimEvent[] dimEvents;
+    }
+    [Serializable] public sealed class InspectionDimEvent
+    {
+        public string targetPropId;
+        public InspectionDimTrigger when;
+        public bool dimmed;
+    }
+    [Serializable] public sealed class InspectionDimTrigger
+    {
+        public string type,propId,stateId;
+    }
+
+    internal sealed class InspectionButtonDimming
+    {
+        readonly Dictionary<(string prop,string button),bool> overrides=new();
+        internal bool IsDimmed(string prop,string button)=>overrides.TryGetValue((prop,button),out var dimmed)&&dimmed;
+        internal void Enter(IEnumerable<InspectionDetailButton> rows,string type,string prop,string state)
+        {
+            if(rows==null||string.IsNullOrEmpty(state))return;
+            foreach(var row in rows)
+                foreach(var evt in row.dimEvents??Array.Empty<InspectionDimEvent>())
+                    if(evt.when?.type==type&&evt.when.stateId==state&&
+                       (type!="prop-state-entered"||evt.when.propId==prop))
+                        overrides[(evt.targetPropId,row.id)]=evt.dimmed;
+        }
     }
     [Serializable] public sealed class InspectionRubbingEffect
     {

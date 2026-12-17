@@ -99,6 +99,10 @@ namespace Vinus.Binari.Runtime.Internal
         Action onDialogueEnd;
         Action onNoticeEnd;
         readonly RubbingPuzzle rubbing=new();
+        readonly InspectionButtonDimming buttonDimming=new();
+        readonly Dictionary<string,string> buttonPropStates=new(StringComparer.Ordinal);
+        internal bool IsButtonDimmed(string prop,string button)=>buttonDimming.IsDimmed(prop,button);
+        void EmitButtonState(string type,string prop,string state)=>buttonDimming.Enter(Data.inspection?.buttons,type,prop,state);
 
         internal SwaddleMarketFlow(ClothMarketData data,AdventurePlayContent.DialogueBook book)
         {
@@ -188,8 +192,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(!HasCue(next)){callback?.Invoke();return;}
             cue=next;dialogueIds=book.GroupFor(cue.dialogueId,cue.groupId).lineIds;dialogueIndex=0;onDialogueEnd=callback;
         }
-        internal bool CanApplyButtonState(string state)=>Popup&&!InDialogue&&Notice==null&&
-            Data.reactionStates.Any(r=>r.scene==Scene.id&&r.propId==Prop.id&&r.propState==state);
+        internal bool CanApplyButtonState(string state)=>Popup&&!InDialogue&&Notice==null&&!string.IsNullOrWhiteSpace(state);
         internal bool ApplyButtonState(string state)
         {
             if(!CanApplyButtonState(state))return false;
@@ -199,12 +202,18 @@ namespace Vinus.Binari.Runtime.Internal
         {
             if(string.IsNullOrEmpty(state)){callback?.Invoke();return;}
             // The prop emits a state change. The scene selects a reaction state and owns its dialogue cue.
+            if(Data.inspection?.buttons!=null&&(!buttonPropStates.TryGetValue(Prop.id,out var previous)||previous!=state))
+            {
+                buttonPropStates[Prop.id]=state;
+                EmitButtonState("prop-state-entered",Prop.id,state);
+            }
             PropState=state;
             if(!reachedPropStates.TryGetValue(Prop.id,out var states))
                 reachedPropStates.Add(Prop.id,states=new HashSet<string>(StringComparer.Ordinal));
             states.Add(state);
-            var reaction=Data.reactionStates.Single(r=>r.scene==Scene.id&&r.propId==Prop.id&&r.propState==PropState);
-            ReactionState=reaction.id;
+            var reaction=Data.reactionStates.SingleOrDefault(r=>r.scene==Scene.id&&r.propId==Prop.id&&r.propState==PropState);
+            ReactionState=reaction?.id;
+            if(reaction==null){callback?.Invoke();TryAdvance();return;}
             PlayCue(reaction.onEnter,()=>
             {
                 if(string.IsNullOrEmpty(reaction.notice)){callback?.Invoke();TryAdvance();return;}
@@ -213,7 +222,9 @@ namespace Vinus.Binari.Runtime.Internal
         }
         void Enter(string id)
         {
+            var previous=Scene?.id;
             Scene=Data.sceneStates.Single(s=>s.id==id);
+            if(previous!=id)EmitButtonState("scene-state-entered",null,id);
             foreach(var prop in Data.props)
                 if(prop.disableOnSceneState==id)disabledProps.Add(prop.id);
             PlayCue(Scene.onEnter,()=>
@@ -254,6 +265,7 @@ namespace Vinus.Binari.Runtime.Internal
             if (p?.type == "event") { Complete(p); return true; }
             Prop = Data.props.Single(x => x.id == propId);
             Puzzle = p; rubbing.Reset();
+            if(buttonPropStates.TryGetValue(propId,out var state))PropState=state;
             return true;
         }
         void CloseDetail()

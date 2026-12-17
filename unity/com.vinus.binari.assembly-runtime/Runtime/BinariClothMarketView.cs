@@ -139,7 +139,7 @@ namespace Vinus.Binari.Runtime.Internal
                 foreach(var button in Inspection.buttons)
                 {
                     var control=new AdventurePlayHud.InspectionAction(button.id,button.label,
-                        ()=>MatchesButton(button.enabledWhen)&&CanInvokeButton(button.action),
+                        ()=>!flow.IsButtonDimmed(flow.Prop?.id,button.id)&&MatchesButton(button.enabledWhen)&&CanInvokeButton(button.action),
                         ()=>InvokeButton(button.action),()=>MatchesButton(button.visibleWhen));
                     controls.Add(control);
                     if(button.escape)escapeAction=control;
@@ -292,7 +292,7 @@ namespace Vinus.Binari.Runtime.Internal
         }
         internal bool TryEscapeInspection()=>embedded?
             escapeAction.Available&&escapeAction.invoke():PressPutDown();
-        bool MatchesButton(InspectionButtonCondition condition)=>condition?.Matches(flow.Prop?.id,flow.PropState,flow.SceneStateId,flow.Puzzle?.type)??true;
+        bool MatchesButton(InspectionButtonCondition condition)=>condition?.Matches(flow.Prop?.id,flow.PropState,flow.Scene?.id,flow.Puzzle?.type)??true;
         bool CanInvokeButton(InspectionButtonAction action)=>flow.Popup&&finished==null&&!zoomStarted&&!closeAfterRub&&
             !flow.InDialogue&&flow.Notice==null&&(!embedded||hostInputAllowed?.Invoke()==true)&&(action.type switch
             {

@@ -486,10 +486,14 @@ namespace Vinus.Binari.Runtime.Internal
                     }
                     else prop.stateMachine=null;
                 }
+                worldDimRules=adventure.props.SelectMany(p=>p.inspectionPuzzles?.buttons??Array.Empty<InspectionDetailButton>()).ToArray();
+                foreach(var prop in machineProps.Values)
+                    worldDimming.Enter(worldDimRules,"prop-state-entered",prop.layerId,prop.stateMachine.initialState);
                 foreach(var scene in adventure.scenes)
                 {
                     sceneMachines.Add(scene.mapId,scene);
                     ProgressFor(scene.mapId).phase=scene.initialState;
+                    worldDimming.Enter(worldDimRules,"scene-state-entered",null,scene.initialState);
                     ApplyPropScopeBoundaries(scene.mapId,scene.initialState);
                 }
             }
@@ -1130,7 +1134,9 @@ namespace Vinus.Binari.Runtime.Internal
         {
             string id=prop.layerId;
             var progress=sceneProgress[prop.mapId];
+            var previous=progress.props[id];
             progress.props[id]=state;
+            if(previous!=state)worldDimming.Enter(worldDimRules,"prop-state-entered",id,state);
             progress.propVisuals[id]=prop.stateMachine.State(state).visual.WithPreviousImage(progress.propVisuals[id]);
             if(prop.mapId==mapId&&worldProps.TryGetValue(id,out var world))
             {
@@ -1147,6 +1153,8 @@ namespace Vinus.Binari.Runtime.Internal
             if(sceneEdge!=null)ChangeScenePhase(prop.mapId,sceneEdge.to,id+"="+state,pending);
         }
 
+        readonly InspectionButtonDimming worldDimming=new();
+        InspectionDetailButton[] worldDimRules;
         InspectionPuzzlePlan worldButtonPlan;
         AdventurePlayHud.InspectionAction[] worldButtons;
         AdventurePlayHud.InspectionAction worldEscape;
@@ -1179,7 +1187,7 @@ namespace Vinus.Binari.Runtime.Internal
                 worldButtons=plan.buttons.Select(b=>
                 {
                     var control=new AdventurePlayHud.InspectionAction(b.id,b.label,
-                        ()=>WorldMatchesButton(b.enabledWhen)&&CanInvokeWorldButton(b.action),
+                        ()=>!worldDimming.IsDimmed(activeProp?.layerId,b.id)&&WorldMatchesButton(b.enabledWhen)&&CanInvokeWorldButton(b.action),
                         ()=>InvokeWorldButton(b.action),()=>WorldMatchesButton(b.visibleWhen));
                     if(b.escape)worldEscape=control;
                     return control;
@@ -1209,6 +1217,7 @@ namespace Vinus.Binari.Runtime.Internal
             var from=progress.phase;
             if(from==next)return;
             progress.phase=next;
+            worldDimming.Enter(worldDimRules,"scene-state-entered",null,next);
             Debug.Log($"BINARI_SCENE_STATE {map}: {from} -> {next} ({cause})");
             ApplyPropScopeBoundaries(map,next);
             if(map==mapId)
