@@ -23,6 +23,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
+ const secondDocId='request.official.'+'a'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
  const playerId='request.official.'+'0'.repeat(64);
  const memoryActorId='request.official.'+'7'.repeat(64);
@@ -84,7 +85,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
          {storyOwnerId:oid,officialRequestId:oid,title:'다른 스토리 컷',sha256:directionSha}]};
       }
       expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
-      return {stories:[{storyId,title:'프롤로그'}],characters:[character],propDocuments:[{storyId:propDocumentId,title:'온이 태항아리',imagePropIds:[propBase]}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+      return {stories:[{storyId,title:'프롤로그'}],characters:[character],propDocuments:[{storyId:propDocumentId,title:'온이 태항아리',imagePropIds:[propBase]}],variants:[source,{...source,storyId:secondDocId,officialRequestId:secondDocId,title:'장터 상호작용 대사'},{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
      }
      if(url.pathname==='/api/map-start')return url.searchParams.has('portals')?{mapPortals:{revision:1,officialRequestId:oid,content:{portals:portalRows}}}:{startMap};
      if(url.pathname==='/api/background-layers'){
@@ -229,6 +230,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(document.querySelector('[data-map-from]')?.dataset.mapFrom===sub1,'No scene-to-map arrow');
   expect(![...document.querySelectorAll('[data-map-placement] button')].some(b=>b.textContent.includes('서브 상태')),'Do not repeat scene state buttons inside map placement frames');
   document.querySelector('[data-state-id="'+sub2+'"]').click();
+  toggle('대사 원본',secondDocId);
+  toggle('시작 줄','line-4');toggle('끝 줄','line-5');find('대사 구간 연결',inspector).click();
   const other=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
   other.selectedIndex=2;other.dispatchEvent(new Event('change',{bubbles:true}));
   await wait(()=>document.querySelector('.scene-map-preview canvas'));
@@ -237,6 +240,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(preview.width===480&&preview.height===270&&preview.getContext('2d').getImageData(1,1,1,1).data[3]===255,'Preview must render the saved layer pixels at thumbnail resolution');
   expect(imageReads===6&&document.querySelectorAll('.scene-map-preview canvas').length===1,'Missing or stale pins must not render or fetch replacement imagery');
   const background=document.querySelector('[data-background-frame]'),dialogue=document.querySelector('.scene-dialogue-area');
+  const secondDialogue=document.querySelector('[data-dialogue-document="'+secondDocId+'"]');
+  expect(dialogue.dataset.dialogueDocument===docId&&secondDialogue?.querySelector('h3').textContent==='장터 상호작용 대사','Each source dialogue document needs its own titled frame');
+  expect(secondDialogue.querySelectorAll('.scene-dialogue-tile').length===2&&secondDialogue.querySelector('[data-dialogue-group-id="dialogue-'+sub2+'"]'),'Second state range should stay in its own source document');
+  expect(secondDialogue.offsetTop>=dialogue.offsetTop+dialogue.offsetHeight,'Dialogue document frames overlap by default');
   expect(document.querySelectorAll('[data-background-frame]').length===1&&background.querySelectorAll('[data-map-placement]').length===2,'Two placements for one background must share one frame');
   expect(dialogue.offsetTop>background.offsetTop&&dialogue.offsetLeft===background.offsetLeft&&actor().offsetLeft<dialogue.offsetLeft&&actor().offsetTop>background.offsetTop,'Resource frames do not occupy the expected quadrants');
   function dragResource(frame,dx,dy){
@@ -248,13 +255,18 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const beforeMap=document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d');
   const mapLeft=dragResource(background,88,20);
   const beforeActor=document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d');
+  const secondDocLeft=secondDialogue.style.left;
   const dialogueLeft=dragResource(dialogue,60,20);
+  expect(secondDialogue.style.left===secondDocLeft,'Moving one dialogue document should not move the other horizontally');
   expect(beforeMap!==document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d'),'Map arrow did not follow frame');
   expect(beforeActor!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Actor arrow did not follow dialogue frame');
   const beforeSpeakerDrag=document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d');
   dragResource(actor(),36,14);
   expect(beforeSpeakerDrag!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Dialogue actor arrow did not follow the speaker frame');
   document.querySelector('[data-state-id="'+second+'"]').click();
+  toggle('대사 원본',docId);
+  toggle('시작 줄','line-6');toggle('끝 줄','line-7');find('대사 구간 연결',inspector).click();
+  expect(document.querySelector('[data-dialogue-document="'+docId+'"]').querySelectorAll('[data-dialogue-group-id]').length===2&&document.querySelectorAll('[data-dialogue-document]').length===2,'The same dialogue document must reuse its frame across scene states');
   const rearSelect=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
   rearSelect.selectedIndex=3;rearSelect.dispatchEvent(new Event('change',{bubbles:true}));
   const addWarp=id=>{
@@ -481,14 +493,14 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const binding=sent.content.dialogueBindings[0];
   expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');
   expect(binding.lines.map(l=>l.lineId).join(',')==='line-1,line-2,line-3'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');
-  expect(document.querySelectorAll('[data-dialogue-group-id]').length===1,'Dialogue group missing after save readback');
+  expect(document.querySelectorAll('[data-dialogue-group-id]').length===3&&document.querySelectorAll('[data-dialogue-document]').length===2,'Dialogue document frames and state groups missing after save readback');
   const mapBinding=sent.content.mapBindings[0];
   expect(mapBinding.stateId===sub1&&mapBinding.bundleId===mapRow.bundleId&&mapBinding.placementRevision===3&&mapBinding.sourceSha256===mapRow.sourceSha256,'The exact placement pin was not saved');
   expect(document.querySelector('[data-map-placement]'),'Map frame missing on reload');
   expect(sent.content.mapBindings[1].bundleId===mapVariant.bundleId,'Background grouping must not merge distinct placement pins');
   expect(document.querySelector('[data-background-frame]').style.left===mapLeft&&document.querySelector('.scene-dialogue-area').style.left===dialogueLeft,'Frame positions were lost after publication readback');
   const layout=JSON.parse(localStorage.getItem('ngs.scene.frame-layout.v1:'+JSON.stringify(['binari',id])));
-  expect(layout.dialogue.x+'px'===dialogueLeft&&layout['background:'+mapRow.backgroundId].x+'px'===mapLeft,'Frame layout missing from per-scene preferences');
+  expect(layout['dialogue:'+docId].x+'px'===dialogueLeft&&layout['background:'+mapRow.backgroundId].x+'px'===mapLeft,'Frame layout missing from per-scene preferences');
   const actorBinding=sent.content.actorBindings[0];
   expect(actorBinding.speaker==='명선'&&actorBinding.characterId===charId&&actorBinding.portraits[0].sha256===portraitSha&&actorBinding.portraits[0].emotion==='차분함','Actor and emotion portrait pins were not saved');
   const savedMain=sent.content.mainStates.find(s=>s.id===first);
