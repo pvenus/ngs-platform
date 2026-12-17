@@ -23,7 +23,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
  stored={id,revision:1,officialRequestId:oid,content:{title:'기존 조립',initialMainStateId:null,mainStates:[],mainTransitions:[],references:[],mapBindings:[],playback:{schemaVersion:'ngs.scene-playback.v1',propRecipes:[],audioCues:[],
-   actions:[{type:'memory',stateId:'test-memory-entry',params:{id:'memory-stage-test',props:[]}}]}}};
+   actions:[{type:'memory',stateId:'test-memory-entry',params:{id:'memory-stage-test',props:[{id:'prop-cloth-a',puzzles:[]},{id:'prop-cloth-b',puzzles:[]}]}}]}}};
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const secondDocId='request.official.'+'a'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
@@ -765,6 +765,46 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const jarPlan=sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId).params.inspectionPuzzles;
   expect(jarPlan.focused.type==='rubbing'&&jarPlan.focused.after.mode==='wait'&&jarPlan.focused.settings.gauge==='cursor-ring',
    'Single rubbing choice, manual followup, or independent ring gauge did not persist');
+  phase='data-driven detail buttons';
+  await wait(()=>!find('메인 상태 추가').disabled);
+  const buttons=openStages();
+  find('버튼 직접 설정',buttons).click();
+  const rows=()=>[...buttons.querySelectorAll('[data-inspection-button]')];
+  expect(rows().map(row=>row.dataset.inspectionButton).join()==='builtin-put-down,builtin-buy',
+    'Migrating button controls must preserve existing order and both legacy bindings');
+  expect(rows()[0].querySelector('input[type=checkbox]').checked,'The legacy put-down Escape binding was lost');
+  find('버튼 추가',buttons).click();
+  const into=(root,label,value)=>{
+   const input=[...root.querySelectorAll('label')].find(x=>x.firstChild.textContent===label)?.querySelector('input');
+   expect(input,'Missing input '+label);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  into(rows()[2],'버튼 이름','팔기');
+  pick('누르면 실행','set-prop-state',rows()[2]);
+  into(rows()[2],'바뀔 프랍 상태','sale-confirmation');
+  into([...rows()[2].querySelectorAll('fieldset')].find(x=>x.querySelector('legend').textContent==='눌러도 되는 조건'),'프랍 상태','lining-checked');
+  find('딤드 이벤트 추가',rows()[2]).click();
+  const dim=()=>rows()[2].querySelector('[data-button-dim-event]');
+  pick('대상 프랍','prop-cloth-b',dim());
+  into(dim(),'시작될 프랍 상태','lining-checked');
+  expect(rows()[0].querySelector('legend').textContent==='버튼 #2'&&rows()[1].querySelector('legend').textContent==='버튼 #1',
+    'Migrating order accidentally renumbered the existing buttons');
+  const assigned=rows()[2].querySelector('legend').textContent;
+  find('위로',rows()[2]).click();
+  expect(rows()[1].querySelector('legend').textContent===assigned&&
+   rows()[1].querySelector('[data-button-dim-event]').textContent.includes('대상 버튼 인덱스: 3'),
+    'Changing display order incorrectly retargeted the dim event');
+  find('아래로',rows()[1]).click();
+  find('퍼즐 단계 적용',buttons).click();
+  find('저장').click();
+  await wait(()=>sent.content.playback.actions.find(a=>a.type==='memory').params.inspection?.buttons?.length===3);
+  const authored=sent.content.playback.actions.find(a=>a.type==='memory').params.inspection;
+  expect(authored.detail.map(x=>x.type).join()==='focus-image'&&authored.buttons[2].label==='팔기'&&
+   authored.buttons[2].action.type==='set-prop-state'&&authored.buttons[2].action.stateId==='sale-confirmation'&&
+   authored.buttons[2].enabledWhen.propState==='lining-checked'&&
+   authored.buttons[2].index===3&&authored.buttons[2].dimEvents[0].targetIndex===3&&
+   authored.buttons[2].dimEvents[0].targetPropId==='prop-cloth-b'&&authored.buttons[2].dimEvents[0].when.propId==='prop-cloth-a'&&
+   authored.buttons[2].dimEvents[0].dimmed===true,'A new button and its cross-prop dim event did not round-trip via stable IDs');
+  await wait(()=>memoryFrame()?.textContent.includes('팔기 · 프랍 상태 변경'));
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;

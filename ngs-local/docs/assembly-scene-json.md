@@ -144,3 +144,28 @@ map-objects.json 배치 프랍의 heightMm은 바닥 기준 0–10000mm의 정�
 로컬 NGS, Space, Viewer는 기존 조립 읽기 권한으로 `GET /api/assembly-playback?projectId=binari&item=<assemblyId>`를 제공한다. 정식 `playback.json`을 가진 현재 게시 리비전에 한해 `{assemblyId,revision,officialRequestId,manifest}`를 반환한다. 해당 리비전의 `runtime/manifest.json` 봉인과 공개 조립 헤드의 ID·리비전·공식 요청 ID가 일치해야 하며, 봉인이 없으면 404다. 소스·테스트 장면을 읽거나 다른 리비전으로 폴백하지 않는다.
 
 `manifest.files`에는 상대 경로·SHA-256·바이트 길이만 있으며, 각 객체는 같은 요청에 `revision=<n>&asset=<sha256>`를 추가해 받는다. 서버는 현재 리비전의 봉인에 있는 해시만 찾아 `runtime/objects/<sha256>`에서 정확한 길이와 해시를 검증한 뒤 반환한다. 다운로드 중 게시 리비전이 바뀌면 새 봉인을 다시 조회한다. 경로나 파일 ID를 요청에 직접 넣을 수 없고, 경로의 대소문자 충돌도 봉인 검증에서 거부한다.
+
+### 상세 버튼과 고정 인덱스
+
+`ngs.inspection-puzzles.v3`의 `buttons`는 상세 화면 버튼을 정의한다. 이 필드를 생략하면 기존 버튼 구성이 유지되고, `[]`는 버튼을 표시하지 않는 명시적 선택이다. 배열 순서가 화면 순서이며, 각 버튼의 `index`는 이동해도 바뀌지 않는 양의 정수다. 이름은 표시용이다.
+
+```json
+{
+  "id": "sale-choice",
+  "index": 3,
+  "label": "팔기",
+  "enabledWhen": { "propState": "lining-checked" },
+  "action": { "type": "set-prop-state", "stateId": "sale-confirmation" },
+  "dimEvents": [{
+    "targetPropId": "prop-cloth-b",
+    "targetIndex": 3,
+    "when": { "type": "prop-state-entered", "propId": "prop-cloth-a", "stateId": "lining-checked" },
+    "dimmed": true
+  }]
+}
+```
+
+- 표시·활성 조건은 프랍, 씬, 프랍 상태를 조합할 수 있다. 장터는 현재 퍼즐 단계도 쓸 수 있다.
+- 프랍이나 씬 상태 진입 이벤트는 `targetPropId + targetIndex`의 버튼만 잠그거나 푼다. 잠금이 풀려도 원래 활성화 조건을 만족해야 클릭할 수 있다. 장터 안에서는 프랍 간에 연결할 수 있다.
+- `set-prop-state`는 상태를 바꾸고, 연결된 대사나 씬 규칙은 그 상태에 반응한다. `close-detail`은 상세만 닫는다. 장터의 기존 거래 동작도 버튼 이름과 별개의 동작으로 선택할 수 있다.
+- Escape는 버튼 하나에만 연결할 수 있다. 연결한 버튼이 숨겨져 있거나 잠겨 있으면 Escape가 그 제한을 우회하지 않는다.

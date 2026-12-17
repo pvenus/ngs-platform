@@ -1111,6 +1111,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const puzzleActionNames={'focus-image':'이미지 클릭으로 시작',buy:'사기','put-down':'내려놓기',
    rubbing:'비비기','confirm-ritual':'문양 확인','erase-spirit':'영혼 흔적 지우기',
    'inspection-closed':'씬에 완료 알림',confirm:'씬에 의식 완료 알림','memory-completed':'씬에 장터 완료 알림'};
+  const builtinButtonTypes = new Set(['buy','put-down']);
+  const buttonActionLabels={'set-prop-state':'프랍 상태 변경','close-detail':'상세 닫기',
+   'market-buy':'장터 구매 처리','market-put-down':'장터 내려놓기 처리'};
+  function builtInButtons(detail){
+   return detail.filter(x=>builtinButtonTypes.has(x.type)).map(x=>({id:'builtin-'+x.type,index:x.type==='buy'?1:2,label:puzzleActionNames[x.type],
+    ...(x.type==='put-down'?{escape:true}:{}),action:{type:x.type==='buy'?'market-buy':'market-put-down'}}));
+  }
   const gaugeNames={'cursor-ring':'커서를 따라가는 원형','drawn-strokes':'부적 획','hidden':'표시하지 않음'};
   function legacySteps(input,stage){
    const raw=input[stage];
@@ -1132,7 +1139,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    return {plan:{schemaVersion:inspectionSchema,detail:legacySteps(input,'detail'),
     focused,afterClose:legacySteps(input,'afterClose')},conflict};
   }
-  function editPuzzleStages(label,defaults,stored,commit,{generic=false,newInspect=false}={}){
+  function editPuzzleStages(label,defaults,stored,commit,{generic=false,newInspect=false,market=null,prop=null,recipe=null}={}){
    const dialog=el('dialog',undefined,'scene-map-detail-dialog scene-puzzle-editor');
    dialog.setAttribute('aria-label','퍼즐 단계 편집');
    const scope=graph,body=el('form'),close=button('닫기',()=>dialog.close());
@@ -1147,6 +1154,27 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    let edited=initial.plan,conflict=initial.conflict,rememberedRub=rubbingIn(edited);
    let autoDetail=!edited.detail.some(step=>step.type==='focus-image');
    const footprint={width:80,height:100};
+   let nextButtonIndex=1;
+   function numberButtons(){
+    nextButtonIndex=Math.max(nextButtonIndex,1+Math.max(0,...(edited.buttons??[]).map(b=>b.index??0)));
+    for(const b of edited.buttons??[]){
+     b.index??=nextButtonIndex++;
+     for(const rule of b.dimEvents??[])rule.targetIndex=b.index;
+    }
+   }
+   numberButtons();
+   const linkedProps=new Map(graph.mapObjects.props.map(p=>[p.id,p.title]));
+   const targets=market?(market.props??[]).map(p=>[p.id,linkedProps.get(p.id)??p.id]):prop?[[prop.id,prop.title]]:[];
+   const states=market?[...new Set([
+    ...(market.reactions??[]).map(r=>r.propState),
+    ...(market.props??[]).flatMap(p=>(p.puzzles??[]).flatMap(q=>[q.onEnterPropState,q.onRejectPropState,q.onOfferPropState,q.onPurchasePropState]))
+   ].filter(Boolean))]:recipe?.stateMachine?.states?.map(r=>r.id)??['available',...(prop?.endSceneOn||recipe?.completeOn?['complete']:[])];
+   const sceneIds=market?[...new Set([...(market.scenes??[]).map(s=>s.id),market.entryStateId,market.completionStateId].filter(Boolean))]:
+    [...byId.keys()];
+   const sceneRows=sceneIds.map(id=>[id,byId.get(id)?.title??id]);
+   const stateRows=states.map(id=>[id,id]);
+   const marketPuzzleKinds=new Set((market?.props??[]).flatMap(p=>(p.puzzles??[]).map(x=>x.type)));
+   const gameStatePattern='[a-zA-Z0-9_.\\-]{1,100}';
    function addRequiredDetail(){
     if(requiresDetail(edited)&&!edited.detail.some(step=>step.type==='focus-image')){edited.detail.unshift({type:'focus-image'});autoDetail=true;}
     if(!requiresDetail(edited)&&autoDetail)edited.detail=edited.detail.filter(step=>step.type!=='focus-image');
@@ -1156,12 +1184,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(!allowed()||scope!==graph||conflict||!body.reportValidity())return;
     addRequiredDetail();
     const authored=structuredClone(edited);
-    if(autoDetail)authored.detail=authored.detail.filter(step=>step.type!=='focus-image');
+    authored.detail=authored.detail.filter(step=>(!autoDetail||step.type!=='focus-image')&&
+     (!authored.buttons||!builtinButtonTypes.has(step.type)));
+    if(authored.buttons)for(const b of authored.buttons)b.label=b.label.trim();
     commit(authored,footprint);setDirty();dialog.close();paint();
    });
    const reset=button('기본 구성으로 되돌리기',()=>{
     const base=typedPuzzlePlan(defaults,canConfirm);edited=base.plan;conflict=base.conflict;
-    rememberedRub=rubbingIn(edited);autoDetail=false;addRequiredDetail();draw();
+    rememberedRub=rubbingIn(edited);autoDetail=false;numberButtons();addRequiredDetail();draw();
    });
    apply.disabled=reset.disabled=!allowed();
    function rubbingFields(step){
@@ -1208,9 +1238,117 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     fields.append(field('100% 완료 시 영안 발동 (플레이 연결 전)',sight));
     return fields;
    }
+   function detailButtons(){
+    const group=el('fieldset');group.dataset.detailButtons='true';
+    group.append(el('legend','상세 버튼'));
+    group.append(el('p','버튼은 정해진 이름이 아니라 데이터로 추가해요. 상태에 연결된 대사는 그대로 재생돼요.','meta'));
+    if(!edited.buttons){
+     if(market)group.append(el('p','현재는 기존 장터 버튼을 사용해요. 직접 설정하면 현재 버튼을 복사해 시작해요.','meta'));
+     const configure=button('버튼 직접 설정',()=>{
+      edited.buttons=market?builtInButtons(edited.detail):[];numberButtons();draw();
+     });
+     configure.disabled=!allowed();group.append(configure);return group;
+    }
+    function selection(label,rows,value,onChange,{optional=false}={}){
+     const control=options(rows,optional?'조건 없음':'선택');
+     if(!optional){control.firstElementChild.disabled=true;control.required=true;}
+     control.value=value??'';control.disabled=!allowed();
+     control.addEventListener('change',()=>onChange(control.value));
+     return field(label,control);
+    }
+    function stateValue(label,value,onChange,optional){
+     if(!market)return selection(label,stateRows,value,onChange,{optional});
+     const input=el('input');input.value=value??'';input.required=!optional;input.pattern=gameStatePattern;
+     input.placeholder=optional?'조건 없음':'예: sale-confirmation';input.disabled=!allowed();
+     const suggestions=el('datalist');suggestions.id='button-state-'+crypto.randomUUID();
+     for(const id of states){const option=el('option');option.value=id;suggestions.append(option);}
+     input.setAttribute('list',suggestions.id);input.addEventListener('input',()=>onChange(input.value));
+     const out=field(label,input);out.append(suggestions);return out;
+    }
+    function conditions(entry,key,name){
+     const set=el('fieldset');set.append(el('legend',name));
+     const previous=entry[key]??{};
+     function change(k,value){
+      const row=entry[key]??={};
+      if(value)row[k]=value;else delete row[k];
+      if(!Object.keys(row).length)delete entry[key];
+     }
+     if(market&&targets.length)set.append(selection('대상 프랍',targets,previous.propId,v=>change('propId',v),{optional:true}));
+     if(sceneRows.length)set.append(selection('씬 상태',sceneRows,previous.sceneState,v=>change('sceneState',v),{optional:true}));
+     set.append(stateValue('프랍 상태',previous.propState,v=>change('propState',v),true));
+     if(market)set.append(selection('현재 퍼즐 단계',[['rub','비비기'],['browse','둘러보기'],
+      ['offer','구매 제안'],['put-down','내려놓기']].filter(([type])=>marketPuzzleKinds.has(type)),previous.puzzleType,v=>change('puzzleType',v),{optional:true}));
+     return set;
+    }
+    function dimEvents(entry){
+     const set=el('fieldset');set.append(el('legend','이벤트로 버튼 비활성·활성'));
+     const entries=entry.dimEvents??[];
+     set.append(el('p','이벤트는 대상 프랍과 버튼 인덱스로 잠가요. 화면에 보이는 순서를 바꿔도 인덱스는 그대로예요.','meta'));
+     for(const [index,event] of entries.entries()){
+      const rule=el('fieldset');rule.dataset.buttonDimEvent=String(index);rule.append(el('legend','이벤트 '+(index+1)));
+      rule.append(selection('대상 프랍',targets,event.targetPropId,v=>{event.targetPropId=v;}),el('p','대상 버튼 인덱스: '+event.targetIndex,'meta'));
+      rule.append(selection('이벤트 발생 조건',[['prop-state-entered','프랍 상태 진입'],['scene-state-entered','씬 상태 진입']],
+       event.when.type,type=>{event.when={type,stateId:'',...(type==='prop-state-entered'?{propId:targets[0]?.[0]??''}:{})};draw();}));
+      if(event.when.type==='prop-state-entered'){
+       rule.append(selection('이벤트를 보내는 프랍',targets,event.when.propId,v=>{event.when.propId=v;}));
+       rule.append(stateValue('시작될 프랍 상태',event.when.stateId,v=>{event.when.stateId=v;},false));
+      }else rule.append(selection('시작될 씬 상태',sceneRows,event.when.stateId,v=>{event.when.stateId=v;}));
+      rule.append(selection('대상 버튼 처리',[['dim','비활성화'],['undim','비활성화 해제']],event.dimmed?'dim':'undim',
+       value=>{event.dimmed=value==='dim';}));
+      const remove=button('이벤트 제거',()=>{entries.splice(index,1);if(!entries.length)delete entry.dimEvents;draw();});
+      remove.disabled=!allowed();rule.append(remove);set.append(rule);
+     }
+     const add=button('딤드 이벤트 추가',()=>{
+      (entry.dimEvents??=[]).push({targetPropId:targets[0][0],targetIndex:entry.index,when:{type:'prop-state-entered',propId:targets[0][0],stateId:''},dimmed:true});
+      draw();
+     });
+     add.disabled=!allowed()||!targets.length||entries.length>=16;
+     set.append(add);return set;
+    }
+    for(const [i,b] of edited.buttons.entries()){
+     const row=el('fieldset');row.dataset.inspectionButton=b.id;
+     row.append(el('legend','버튼 #'+b.index));
+     const label=el('input');label.value=b.label;label.required=true;label.maxLength=60;label.pattern='.*[^ ].*';
+     label.disabled=!allowed();label.addEventListener('input',()=>{b.label=label.value;});
+     row.append(field('버튼 이름',label));
+     const actionTypes=['set-prop-state','close-detail',...(market?['market-buy','market-put-down']:[])];
+     row.append(selection('누르면 실행',actionTypes.map(x=>[x,buttonActionLabels[x]]),b.action.type,value=>{
+      b.action=value==='set-prop-state'?{type:value,stateId:''}:{type:value};draw();
+     }));
+     if(b.action.type==='set-prop-state'){
+      row.append(stateValue('바뀔 프랍 상태',b.action.stateId,v=>{b.action.stateId=v;},false));
+      if(market)row.append(el('p','연결된 반응 대사가 없으면 상태만 바뀌어요.','meta'));
+     }
+     row.append(conditions(b,'visibleWhen','보이는 조건'),conditions(b,'enabledWhen','눌러도 되는 조건'),dimEvents(b));
+     const escape=el('input');escape.type='checkbox';escape.checked=b.escape===true;escape.disabled=!allowed();
+     escape.addEventListener('change',()=>{
+      for(const x of edited.buttons)delete x.escape;
+      if(escape.checked)b.escape=true;draw();
+     });
+     row.append(field('Esc도 이 버튼으로 처리',escape));
+     for(const [offset,title] of [[-1,'위로'],[1,'아래로']]){
+      const move=button(title,()=>{[edited.buttons[i],edited.buttons[i+offset]]=[edited.buttons[i+offset],edited.buttons[i]];draw();});
+      move.disabled=!allowed()||i+offset<0||i+offset>=edited.buttons.length;row.append(move);
+     }
+     const remove=button('버튼 제거',()=>{edited.buttons.splice(i,1);draw();});remove.disabled=!allowed();row.append(remove);
+     group.append(row);
+    }
+    const add=button('버튼 추가',()=>{edited.buttons.push({id:'button-'+crypto.randomUUID(),index:nextButtonIndex++,label:'',action:{type:'close-detail'}});draw();});
+    add.disabled=!allowed()||edited.buttons.length>=12||nextButtonIndex>9999;
+    group.append(add);
+    if(market){
+     const restore=button('기존 장터 버튼 사용',()=>{
+      delete edited.buttons;
+      edited.detail=edited.detail.filter(x=>!builtinButtonTypes.has(x.type));
+      edited.detail.push({type:'buy'},{type:'put-down'});draw();
+     });
+     restore.disabled=!allowed();group.append(restore);
+    }
+    return group;
+   }
    function draw(){
     body.replaceChildren();apply.disabled=!allowed()||conflict;
-    if(newInspect&&rubbingIn(edited)){
+    if(newInspect&&(rubbingIn(edited)||edited.buttons?.length)){
      const size=el('fieldset');size.append(el('legend','프랍 기본 크기 (맵 1000 기준)'));
      for(const [key,label,max] of [['width','배치 너비',1000],['height','배치 높이',1000]]){
       const input=el('input');input.type='number';input.min='1';input.max=String(max);input.step='any';
@@ -1239,7 +1377,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
       body.append(group);continue;
      }
      const items=edited[stage],list=el('ol');
+     if(stage==='detail'&&edited.buttons)group.append(detailButtons());
      for(const [index,step] of items.entries()){
+      if(stage==='detail'&&edited.buttons&&builtinButtonTypes.has(step.type))continue;
       const id=step.type,row=el('li');row.dataset.puzzleAction=id;row.append(el('strong',puzzleActionNames[id]??id));
       const remove=button('제거',()=>{items.splice(index,1);addRequiredDetail();draw();});
       const required=stage==='detail'&&id==='focus-image'&&requiresDetail(edited);
@@ -1252,13 +1392,15 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
       list.append(row);
      }
      group.append(list);
-     const available=capability[stage].map(step=>step.type).filter(id=>!items.some(step=>step.type===id));
+     const available=capability[stage].map(step=>step.type).filter(id=>!items.some(step=>step.type===id)&&
+      (stage!=='detail'||!edited.buttons||!builtinButtonTypes.has(id)));
      if(available.length){
       const choose=options(available.map(id=>[id,puzzleActionNames[id]]),'선택');
       choose.firstElementChild.remove();choose.setAttribute('aria-label',name+' 동작 선택');
       const add=button('동작 추가',()=>{if(available.includes(choose.value)){items.push({type:choose.value});addRequiredDetail();draw();}});
       add.disabled=choose.disabled=!allowed();group.append(choose,add);
      }
+     if(stage==='detail'&&!edited.buttons)group.append(detailButtons());
      body.append(group);
     }
    }
@@ -1292,7 +1434,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
        rub.after.action==='confirm-ritual'?'완료 후 대기 · 문양 확인':'완료 후 대기','meta'));
       list.append(item);
      }
-    }else for(const {type} of stages[key])list.append(el('li',puzzleActionNames[type]??type));
+    }else{
+     for(const {type} of stages[key])if(key!=='detail'||!stages.buttons||!builtinButtonTypes.has(type))
+      list.append(el('li',puzzleActionNames[type]??type));
+     if(key==='detail'&&stages.buttons)for(const b of stages.buttons)list.append(el('li',(b.index?'#'+b.index+' ':'')+b.label+' · '+buttonActionLabels[b.action.type]));
+    }
     group.append(list);frame.append(group);
    }
    for(const propId of new Set(propIds)){
@@ -1307,7 +1453,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const state=byId.get(action.stateId);
    const title=puzzleFrame(p.id,byId.get(p.entryStateId)?.title??p.id,
     {detail:['focus-image','buy','put-down'],focused:['rub'],afterClose:['memory-completed']},p.inspection,
-    [p.triggerProp,...(p.props??[]).map(r=>r.id)],plan=>{p.inspection=plan;});
+    [p.triggerProp,...(p.props??[]).map(r=>r.id)],plan=>{p.inspection=plan;},{market:p});
    if(state)resourceEdge('scene-cinematic-edge',{'data-puzzle-from':state.id,'aria-label':state.title+' → 기억 퍼즐'},{binding:action,target:title});
   }
   for(const prop of graph.mapObjects.props){
@@ -1323,10 +1469,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(edges.some(e=>e.trigger?.type==='confirm'))stages.afterClose.push('confirm');
    const canAddRub=prop.behavior==='inspect'&&prop.endSceneOn?.when!=='interact'&&
     !graph.mapObjects.events.some(e=>e.sourceId===prop.id&&e.when==='interact');
-   const newInspect=!recipe&&canAddRub,settings={generic:canAddRub,newInspect};
+   const newInspect=!recipe&&canAddRub,settings={generic:canAddRub,newInspect,prop,recipe};
    const commit=recipe||newInspect?(plan,size)=>{
     if(recipe){recipe.inspectionPuzzles=plan;return;}
-    if(!rubbingIn(plan))return;
+    if(!rubbingIn(plan)&&!plan.buttons?.length)return;
     graph.playback??={schemaVersion:'ngs.scene-playback.v1',actions:[],propRecipes:[],audioCues:[]};
     graph.playback.propRecipes.push({propId:prop.id,type:'inspect',params:{size:{...size},
      collision:prop.collisionDisabled?{type:'none'}:{type:'ellipse',bounds:{x:.18,y:.72,width:.64,height:.26}},
