@@ -340,8 +340,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  title.addEventListener('input',()=>{graph.title=title.value;setDirty();},{signal});
  const spacing={left:16,top:76,cardWidth:176,cardHeight:64};
  const childrenOf=id=>graph.states.filter(s=>s.parentId===id);
- const bounds=s=>{
-  const children=childrenOf(s.id);
+ const bounds=(s,children=childrenOf(s.id))=>{
   const left=Math.min(0,...children.map(q=>q.x)),top=Math.min(0,...children.map(q=>q.y));
   return {left,top,width:Math.max(192,...children.map(q=>spacing.left*2+q.x-left+spacing.cardWidth)),
    height:Math.max(72,...children.map(q=>spacing.top+q.y-top+spacing.cardHeight+12))};
@@ -993,10 +992,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     height:Math.max(cardHeight,(rack?.offsetHeight??0)+65)};
   }
   function mainGeometry(main){
-   const ordinary=bounds(main),pRegions=puzzles.filter(q=>q.parentId===main.id).map(puzzleGeometry);
-   const left=Math.min(ordinary.left,...pRegions.map(q=>q.left)),top=Math.min(ordinary.top,...pRegions.map(q=>q.top));
-   return {left,top,width:Math.max(ordinary.left+ordinary.width,...pRegions.map(q=>q.left+q.width+20))-left,
-    height:Math.max(ordinary.top+ordinary.height,...pRegions.map(q=>q.top+q.height+20))-top};
+   return bounds(main,childrenOf(main.id).filter(s=>!puzzleOwners.has(s.id)));
   }
   sizeObserver?.disconnect();
   function geometry(s){
@@ -1011,20 +1007,25 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(!frame)continue;
     const size=mainGeometry(main);
     Object.assign(frame.style,{left:main.x+size.left+'px',top:main.y+size.top+'px',width:size.width+'px',height:size.height+'px'});
-    for(const group of puzzles.filter(p=>p.parentId===main.id)){
-     const nodes=puzzleFrames.get(group.id);if(!nodes)continue;
-     const b=puzzleGeometry(group);
-     Object.assign(nodes.frame.style,{left:b.left-size.left+'px',top:b.top-size.top+'px',width:b.width+'px',height:b.height+'px'});
-     nodes.rack.style.left=b.cardWidth+'px';
-    }
     for(const card of frame.querySelectorAll('.scene-editor-sub-card')){
-     const child=byId.get(card.dataset.stateId),group=puzzleOwners.get(child.id);
-     const origin=group?puzzleGeometry(group):size;
-     card.style.left=child.x+spacing.left-origin.left+'px';card.style.top=child.y+spacing.top-origin.top+'px';
+     const child=byId.get(card.dataset.stateId);
+     card.style.left=child.x+spacing.left-size.left+'px';card.style.top=child.y+spacing.top-size.top+'px';
     }
    }
    let w=Math.max(790,...mainStates.map(s=>s.x+mainGeometry(s).left+mainGeometry(s).width+30));
    let h=Math.max(440,...mainStates.map(s=>s.y+mainGeometry(s).top+mainGeometry(s).height+30));
+   for(const group of puzzles){
+    const nodes=puzzleFrames.get(group.id),host=byId.get(group.parentId);
+    if(!nodes||!host)continue;
+    const b=puzzleGeometry(group),left=host.x+b.left,top=host.y+b.top;
+    Object.assign(nodes.frame.style,{left:left+'px',top:top+'px',width:b.width+'px',height:b.height+'px'});
+    nodes.rack.style.left=b.cardWidth+'px';
+    for(const card of nodes.frame.querySelectorAll('.scene-editor-sub-card')){
+     const child=byId.get(card.dataset.stateId);
+     card.style.left=child.x+spacing.left-b.left+'px';card.style.top=child.y+spacing.top-b.top+'px';
+    }
+    w=Math.max(w,left+b.width+30);h=Math.max(h,top+b.height+30);
+   }
    const dock=w+44,sceneBottom=h,rows=new Map();
    for(const {key,kind,frame} of resourceFrames){
     const defaultY=kind==='background'?36:['actor','prop','prop-art','puzzle'].includes(kind)?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
@@ -1102,7 +1103,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const frame=el('section',undefined,'scene-editor-main-frame');
    frame.dataset.mainStateId=main.id;
    if(allowed())frame.classList.add('scene-editor-frame-movable');
-   frame.classList.toggle('scene-editor-frame-selected',selected===main.id||byId.get(selected)?.parentId===main.id);
+   frame.classList.toggle('scene-editor-frame-selected',selected===main.id||byId.get(selected)?.parentId===main.id&&!puzzleOwners.has(selected));
    frame.addEventListener('pointerdown',event=>{
     if(!event.target.closest('.scene-editor-sub-card'))startDrag(event,main,frame);
    },{signal});
@@ -1112,6 +1113,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   for(const group of puzzles){
    const frame=el('section',undefined,'scene-puzzle-scene-frame');
    frame.dataset.puzzleSceneFrame=group.id;frame.setAttribute('aria-label','퍼즐 씬 · '+group.title);
+   frame.classList.toggle('scene-puzzle-scene-selected',puzzleOwners.get(selected)===group);
    const header=el('header',undefined,'scene-puzzle-scene-header');
    const grip=button('퍼즐 씬 · '+group.title,()=>choose(group.entry));
    grip.classList.add('scene-puzzle-scene-grip');
@@ -1122,7 +1124,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const rack=el('div',undefined,'scene-puzzle-scene-rack');
    const tools=el('section',undefined,'scene-puzzle-scene-tools'),dialogues=el('section',undefined,'scene-puzzle-scene-dialogues');
    frame.append(header,rack);puzzleFrames.set(group.id,{frame,rack,tools,dialogues});
-   frames.get(group.parentId).append(frame);
+   world.append(frame);
    grip.addEventListener('pointerdown',event=>{
     if(!allowed())return;
     const rows=[...group.members].filter(id=>puzzleOwners.get(id)===group).map(id=>{const state=byId.get(id);return [state,state.x,state.y];});
@@ -1132,7 +1134,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
       for(const {key,frame} of resourceFrames)if(!positions.has(key))positions.set(key,{x:frame.offsetLeft,y:frame.offsetTop});
       fixedResources=true;
      }
-     for(const [state,x,y] of rows){state.x=canvasCoordinate(x+dx);state.y=canvasCoordinate(y+dy);}
+     // Clamp the group as a unit to keep internal offsets intact at the canvas limit.
+     const tx=boundedDelta(dx,rows.map(([,x])=>x)),ty=boundedDelta(dy,rows.map(([, ,y])=>y));
+     for(const [state,x,y] of rows){state.x=x+tx;state.y=y+ty;}
      layoutWorld();
     },()=>{retainPositions();setDirty();choose(group.entry);});
    },{signal});
@@ -2085,9 +2089,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    for(const {frame} of resourceFrames)sizeObserver.observe(frame);
    for(const {rack} of puzzleFrames.values())sizeObserver.observe(rack);
   }
+  function boundedDelta(value,coordinates){
+   const limit=sceneCanvasCoordinateLimit;
+   return Math.min(limit-Math.max(...coordinates),Math.max(-limit-Math.min(...coordinates),Math.round(value)));
+  }
   function startDrag(event,s,handle){
    if(!allowed())return;
    const x=s.x,y=s.y;
+   const stationary=s.parentId?[]:childrenOf(s.id).filter(child=>puzzleOwners.has(child.id)).map(child=>[child,child.x,child.y]);
    // Keep unrelated panels in place while the scene geometry grows.
    let fixedResources=false;
    trackCanvasDrag(event,handle,(dx,dy)=>{
@@ -2095,7 +2104,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      for(const {key,frame} of resourceFrames)if(!positions.has(key))positions.set(key,{x:frame.offsetLeft,y:frame.offsetTop});
      fixedResources=true;
     }
-    s.x=canvasCoordinate(x+dx);s.y=canvasCoordinate(y+dy);
+    // State coordinates remain relative to their owning main state in JSON.
+    // Compensate only independent puzzle-scene members when the main frame moves.
+    const tx=boundedDelta(dx,[x,...stationary.map(([,cx])=>-cx)]);
+    const ty=boundedDelta(dy,[y,...stationary.map(([, ,cy])=>-cy)]);
+    s.x=x+tx;s.y=y+ty;
+    for(const [child,cx,cy] of stationary){child.x=cx-tx;child.y=cy-ty;}
     layoutWorld();
    },()=>{retainPositions();setDirty();choose(s.id);});
   }

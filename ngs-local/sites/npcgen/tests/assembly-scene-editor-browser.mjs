@@ -901,6 +901,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   phase='puzzle scene grouped real state cards';
   const puzzleGroup=()=>document.querySelector('[data-puzzle-scene-frame="memory-stage-test"]');
   await wait(()=>puzzleGroup()?.querySelector('[data-market-bridge]')&&sceneProof);
+  const hostFrame=()=>document.querySelector('[data-main-state-id="'+first+'"]');
+  expect(puzzleGroup().parentElement===world&&hostFrame().parentElement===world&&
+   !hostFrame().contains(puzzleGroup()),'Puzzle scene must be an independent sibling on the canvas');
   expect(puzzleGroup().querySelectorAll('[data-state-id]').length===4&&puzzleGroup().querySelector('[data-state-id="'+sceneProof.reaction+'"]')&&
    !puzzleGroup().querySelector('[data-state-id="'+sceneProof.exit+'"]'),'Region must enclose exactly its real, reachable scene cards');
   expect(document.querySelectorAll('[data-state-id="'+sceneProof.reaction+'"]').length===1,'State was cloned instead of visually nested');
@@ -913,14 +916,26 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const graphMarket=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
   expect(graphMarket?.textContent.includes('구매가 열리면: 구매 가능'),'Graph mode purchase destination must be inferred from the scene edge');
   find('닫기',graphMarket).click();
-  const original=stored.content.mainStates[0].subStates.find(q=>q.id===sceneProof.reaction);
+  const originalHost=stored.content.mainStates[0],original=originalHost.subStates.find(q=>q.id===sceneProof.reaction);
+  const originalOutside=originalHost.subStates.find(q=>q.id===sceneProof.exit);
+  const beforePuzzle=left(puzzleGroup()),beforeHost=left(hostFrame());
   drag(puzzleGroup().querySelector('.scene-puzzle-scene-grip'),80,20);
+  expect(left(puzzleGroup())===beforePuzzle+80&&left(hostFrame())===beforeHost,'Dragging a puzzle scene should not move its host');
+  const beforeMainDrag=left(puzzleGroup());
+  const beforeDialogueArrow=document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]').getAttribute('d');
+  drag(hostFrame(),110,36);
+  expect(left(hostFrame())===beforeHost+110&&left(puzzleGroup())===beforeMainDrag,'Dragging the host should leave the puzzle frame in place');
+  expect(document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]').getAttribute('d')===beforeDialogueArrow,
+   'Internal canvas links must not move with the host');
   document.querySelector('[data-state-id="'+sceneProof.reaction+'"]').click();
   expect(inspector.querySelector('[data-scene-trigger-from="'+sceneProof.reaction+'"]'),'Actual cards must still drive the existing inspector');
   find('저장').click();
-  await wait(()=>sent.content.mainStates[0].subStates.some(q=>q.id===sceneProof.reaction&&q.x===original.x+80));
-  expect(!Object.hasOwn(sent.content,'puzzleScenes')&&sent.content.mainStates[0].subTransitions.some(t=>t.from===sceneProof.reaction&&t.to===sceneProof.entry&&t.trigger?.type==='dialogue-complete'),
-   'Grouping and movement must preserve the real graph schema and exact authored signal');
+  await wait(()=>sent.content.mainStates[0].x===originalHost.x+110&&
+   sent.content.mainStates[0].subStates.some(q=>q.id===sceneProof.reaction&&q.x===original.x+80-110));
+  await wait(()=>find('저장').disabled&&left(hostFrame())===beforeHost+110&&left(puzzleGroup())===beforeMainDrag);
+  expect(sent.content.mainStates[0].subStates.find(q=>q.id===sceneProof.exit).x===originalOutside.x&&
+   !Object.hasOwn(sent.content,'puzzleScenes')&&sent.content.mainStates[0].subTransitions.some(t=>t.from===sceneProof.reaction&&t.to===sceneProof.entry&&t.trigger?.type==='dialogue-complete'),
+   'Independent movements must round-trip within real scene geometry and preserve the exact authored signal');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;

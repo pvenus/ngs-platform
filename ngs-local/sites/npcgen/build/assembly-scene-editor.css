@@ -164,3 +164,5 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-puzzle-scene-rack :is(.scene-puzzle-frame,.scene-dialogue-area) { position:relative; top:auto; width:auto; box-sizing:border-box; margin:0 0 .65rem; }
 .scene-puzzle-scene-panel-heading { position:relative; z-index:2; }
 .scene-editor-arrows>.scene-puzzle-boundary-edge { stroke:#a9dcec; stroke-width:3.1; }
+
+.scene-puzzle-scene-frame.scene-puzzle-scene-selected { border-color:#b1e0ed; }
