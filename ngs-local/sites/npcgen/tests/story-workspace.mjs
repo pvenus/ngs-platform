@@ -129,6 +129,10 @@ test('generation provenance does not gate delivery of an independently saved dir
    readBytes:async path=>!path.startsWith(root+'/')?null:path.endsWith('metadata.json')?Buffer.from(JSON.stringify(result)):image})});
  assert.deepEqual((await get({})).json,{directions:[result]});
  assert.deepEqual((await get({direction:requestId})).bytes,image);
+ assert.deepEqual((await get({item:id,direction:requestId,sourceSha256:result.sha256})).bytes,image);
+ await assert.rejects(get({item:id,direction:requestId,sourceSha256:'0'.repeat(64)}),{status:409});
+ await assert.rejects(get({item:oid,direction:requestId,sourceSha256:result.sha256}),{status:404});
+ await assert.rejects(get({direction:requestId,sourceSha256:result.sha256}),{status:400});
  assert.deepEqual((await get({item:requestId})).json,{directions:[]});
  await assert.rejects(get({direction:'../secrets'}),{status:400});
  await assert.rejects(get({direction:requestId},false),{status:403});
@@ -167,11 +171,12 @@ test('overview and plan use verified independent Markdown sources beside metadat
  assert.deepEqual(result.json,{characters:[{...overview,markdown:'# 명선\n'}],plans:[{...plan,markdown:'## 말투\n'}]});
 });
 
-test('initial Story creation permits timeline references but not character design references',()=>{
+test('initial Story creation links whole stories and character plans, not individual timeline children',()=>{
  const initial={schemaVersion:'ngs.story-generate.v1',projectId:'binari',title:'새 원문',intent:'첫 이야기'};
  const pin={id,officialRequestId:oid,revision:2};
  assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'story'}]},'story.generate'),true);
- assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'character-overview'}]},'story.generate'),false);
+ assert.equal(validStoryRequest({...initial,references:[{...pin,kind:'character-overview'}]},'story.generate'),true);
+ for(const kind of ['chapter','dialogue'])assert.equal(validStoryRequest({...initial,references:[{...pin,kind}]},'story.generate'),false);
 });
 
 
@@ -215,4 +220,64 @@ test('Prop documents are independent published Markdown, use exact revision, and
  await assert.rejects(admit({...payload,imagePropIds:['missing']}),{status:409,message:'PROP_IMAGE_LINK_MISSING'});
  markdown=Buffer.from('# altered');
  await assert.rejects(service(propsQuery),{status:503});
+});
+
+test('main Story revision accepts an explicit valid display name without weakening the revision pin',()=>{
+ const revision={schemaVersion:'ngs.story-revise.v1',projectId:'binari',storyId:'request.official.'+'a'.repeat(64),
+  expectedRevision:3,expectedOfficialRequestId:'request.official.'+'b'.repeat(64),instructions:'본문 개정',cast:[]};
+ assert.equal(validStoryRequest({...revision,title:'새 표시 이름'},'story.revise'),true);
+ assert.equal(validStoryRequest(revision,'story.revise'),true);
+ for(const title of ['', ' ', ' 앞 공백','x'.repeat(101),null])
+  assert.equal(validStoryRequest({...revision,title},'story.revise'),false);
+ assert.equal(validStoryRequest({...revision,title:'이름',expectedRevision:0},'story.revise'),false);
+});
+
+test('dialogue request pins the chosen chapter and viewer reads dialogue.md without cast or runtime bindings',async()=>{
+ const children='request.official.'+'c'.repeat(64),dialogueId='request.official.'+'d'.repeat(64);
+ const design={kind:'dialogue',story:{id,revision:2,officialRequestId:oid},chapter:{id:children,revision:3,officialRequestId:children}};
+ const request={schemaVersion:'ngs.story-derive',projectId:'binari',title:'태항아리 앞',intent:'손에 남은 기억을 떠올린다.',design};
+ assert.equal(validStoryRequest(request,'story.derive'),true);
+ assert.equal(validStoryRequest({...request,cast:[]},'story.derive'),false);
+ assert.equal(validStoryRequest({...request,design:{...design,chapter:null}},'story.derive'),false);
+ const text='- **명선** [감정: 주저함]: 잠깐, 여기 좀 서 있으마.\n';
+ const raw=Buffer.from(text);
+ const {script,bindings,...metadata}=story;
+ const main={...metadata,markdown:'# 스토리\n'};
+ const stored={...metadata,storyId:dialogueId,officialRequestId:dialogueId,revision:1,design};
+ const map=new Map();
+ const mainRoot=storyRoot+'/'+id;
+ const childRoot=mainRoot+'/dialogues/'+dialogueId;
+ map.set(mainRoot+'/overview/metadata.json',Buffer.from(JSON.stringify(main)));
+ map.set(childRoot+'/metadata.json',Buffer.from(JSON.stringify({...stored,markdownSha256:createHash('sha256').update(raw).digest('hex')})));
+ map.set(childRoot+'/dialogue.md',raw);
+ const result=await storyWorkspaceRead({query:new URLSearchParams({projectId:'binari'}),authorize:()=>true,
+  openProject:async()=>({
+    listChildren:async path=>path===storyRoot?[{name:id,kind:'directory'}]:path===mainRoot+'/dialogues'?[{name:dialogueId,kind:'directory'}]:[],
+    readBytes:async path=>map.get(path)??null,
+  })});
+ assert.deepEqual(result.json.variants,[{...stored,markdown:text}]);
+ const actor='request.official.'+'f'.repeat(64),alien='request.official.'+'1'.repeat(64);
+ map.set(mainRoot+'/overview/metadata.json',Buffer.from(JSON.stringify({...main,references:[{kind:'character-overview',id:actor}]})));
+ for(const charId of [actor,alien])map.set('character-plans/'+charId+'/overview/metadata.json',
+   Buffer.from(JSON.stringify({storyId:charId,title:charId===actor?'명선':'다른 캐릭터',character:{kind:'overview',imageNpcIds:['linked-npc']}})));
+ const other='request.official.'+'e'.repeat(64);
+ const otherRoot=storyRoot+'/'+other;
+ map.set(otherRoot+'/overview/metadata.json',Buffer.from(JSON.stringify({...main,storyId:other,title:'다른 스토리'})));
+ const reads=[];
+ const sceneQuery=(view,item,allow=true)=>storyWorkspaceRead({
+  query:new URLSearchParams({projectId:'binari',view,...(item?{item}:{})}),authorize:()=>allow,
+  openProject:async()=>({listChildren:async path=>path===storyRoot?[id,other].map(name=>({name,kind:'directory'})):path===mainRoot+'/dialogues'?[{name:dialogueId,kind:'directory'}]:[],
+   readBytes:async path=>{reads.push(path);return map.get(path)??null;}})
+ });
+ assert.deepEqual(new Set((await sceneQuery('scene-story-roster')).json.stories.map(x=>x.storyId)),new Set([id,other]));
+ assert(reads.every(path=>path.endsWith('/overview/metadata.json')));
+ reads.length=0;
+ const scoped=(await sceneQuery('scene-dialogue-sources',id)).json;
+ assert.deepEqual(scoped.variants,[{...stored,markdown:text}]);
+ assert.deepEqual(scoped.characters,[{storyId:actor,title:'명선',imageNpcIds:['linked-npc']}]);
+ assert(reads.every(path=>path.startsWith(mainRoot+'/')||path==='character-plans/'+actor+'/overview/metadata.json'));
+ assert.deepEqual((await sceneQuery('scene-dialogue-sources',other)).json.variants,[]);
+ await assert.rejects(sceneQuery('scene-dialogue-sources',null),{status:400});
+ await assert.rejects(sceneQuery('scene-dialogue-sources',id,false),{status:403});
+
 });

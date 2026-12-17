@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {npcCenterPortraitAssets,sceneActorPortraitOptions} from '../build/scene-dialogue-lines.mjs';
+import {reciprocalMapRoutes} from '../build/assembly-scene-editor.mjs';
 import {mountAssemblySceneGraph} from '../build/assembly-scene-graph.mjs';
 
 class Element {
@@ -60,4 +62,31 @@ test('prop transitions and read-only overview preserve the persisted metadata',(
  const preview=view({canEdit:false,flow:{...fixture.flow,sceneState:results.at(-1)}});
  assert.equal(preview.byText('상태 규칙 추가'),undefined);
  assert.ok(preview.root.all(e=>e.tag==='code'&&e.textContent==='bowl-picked').length);
+});
+
+test('only explicitly selected reciprocal map portal pairs are displayed independently of states',()=>{
+ const portals=[
+  {id:'12',from:'a',to:'b'},{id:'21',from:'b',to:'a'},
+  {id:'23',from:'b',to:'c'},{id:'32',from:'c',to:'b'},
+  {id:'13',from:'a',to:'c',sceneOnly:true},{id:'31',from:'c',to:'a'},
+ ];
+ const maps=['a','b','c'].map(bundleId=>({bundleId,backgroundId:'bg-'+bundleId}));
+ const refs=['12','23','32','13','31'].map(id=>({kind:'warp',id,stateId:'unrelated'}));
+ assert.deepEqual(reciprocalMapRoutes(portals,refs,maps),[{from:'b',to:'c',forward:'23',returnPortal:'32'}]);
+ assert.deepEqual(reciprocalMapRoutes(portals,refs,maps.slice(0,2)),[]);
+});
+
+test('emotion choices share the portrait tab list and reject design assets and other NPCs',()=>{
+ const id='npc.design-test';
+ const row=(media,posePreset,extra={})=>({referenceType:'portrait',direction:'center',posePreset,
+   url:'/api/npc-workspace?'+new URLSearchParams({npcId:id,media,sha256:'a'.repeat(64)}),...extra});
+ const rep=row('portrait/representative/portrait','representative');
+ const alias=row('named-portrait/design-test','named-design-test');
+ const named=row('named-portrait/joy','named-joy');
+ const variant=row('design/original','design');
+ const dir=row('portrait-production/joy/ne/portrait','named-joy',{direction:'ne'});
+ const data={npc:{id},portraits:[rep,alias,named,dir],design:{original:variant}};
+ assert.deepEqual(npcCenterPortraitAssets(data),[rep,named]);
+ assert.deepEqual(sceneActorPortraitOptions(id,data).map(r=>r.media),['portrait/representative/portrait','named-portrait/joy']);
+ assert.deepEqual(sceneActorPortraitOptions('other',data),[]);
 });

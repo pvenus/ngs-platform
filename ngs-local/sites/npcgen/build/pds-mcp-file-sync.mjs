@@ -51,18 +51,201 @@ export function createCanonicalPdsSyncClient({call}){
   return result;
  }};
 }
+const storyTool='npc_category_sync_v1_snapshot';
+const recoveringSource=error=>['FOLDER_SOURCE_CHANGED','STORIES_SNAPSHOT_SOURCE_CHANGED'].includes(error?.message);
 function senderPds(pdsUrl,signal){
- return createCanonicalPdsSyncClient({call:sharePdsChunkSlots(loopbackJsonMCP(pdsUrl,{
+ const call=loopbackJsonMCP(pdsUrl,{
   clientName:'pds-canonical-reader',signal,decodeToolError(name,result){
-   if(name!=='npc_folders_compare'||result?.content?.length!==1||result.content[0]?.type!=='text')return null;
+   if(!['npc_folders_compare','npc_folder_file_chunk',storyTool].includes(name)||result?.content?.length!==1||result.content[0]?.type!=='text')return null;
    const text=result.content[0]?.text;
    if(typeof text!=='string'||text.length>100)return null;
    try{
     const value=JSON.parse(text);
-    return exact(value,'error,status')&&value.error==='FOLDER_BUSY'&&value.status===503?Error('FOLDER_BUSY'):null;
+    if(!exact(value,'error,status'))return null;
+    if(name==='npc_folder_file_chunk'&&value.status===409&&value.error==='FOLDER_SOURCE_CHANGED')return Error(value.error);
+    if(name===storyTool&&[409,503].includes(value.status)&&
+     /^STORIES_SNAPSHOT_(?:NOT_READY|BUSY|LEASE_EXPIRED|SOURCE_CHANGED)$/.test(value.error))return Error(value.error);
+    return value.error==='FOLDER_BUSY'&&value.status===503?Error('FOLDER_BUSY'):null;
    }catch{return null;}
   },
- }))});
+ });
+ const release=loopbackJsonMCP(pdsUrl,{clientName:'pds-canonical-reader'});
+ let advertised;
+ return {...createCanonicalPdsSyncClient({call:sharePdsChunkSlots(call)}),
+  async categorySnapshot(scope,category,params){
+   if(params.action==='end')return release(storyTool,{scope,category,...params});
+   if(advertised===undefined)advertised=(await call.listTools())?.tools?.some(t=>t.name===storyTool)===true;
+   return advertised?call(storyTool,{scope,category,...params},{limit:64*1024*1024}):null;
+  },
+ };
+}
+
+const digestOk=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+const folderDigest=rows=>createHash('sha256').update(JSON.stringify(rows.map(({path,sha256})=>[path,sha256])
+ .sort((a,b)=>Buffer.compare(Buffer.from(a[0]),Buffer.from(b[0]))))).digest('hex');
+
+// Category adapters select scope/transport only. Diffing, leases, transfer
+// integrity and independent sibling progress are owned by one engine.
+export function withCategoryFolderSync(push,{categories,renewEvery=30_000,parallelFolders=3,allowLegacy=false}){
+ if(!(categories instanceof Map)||!Number.isInteger(parallelFolders)||parallelFolders<1||parallelFolders>4||
+    !Number.isSafeInteger(renewEvery)||renewEvery<1)throw invalid();
+ const profiles=new Map(categories);
+ for(const [root,profile] of profiles)if(!validFolderPath(root)||typeof profile?.openSource!=='function'||
+  ![profile.index,profile.begin,profile.commit].every(name=>typeof name==='string'&&name.length>0))throw invalid();
+ const folderMap=rows=>{
+  if(!Array.isArray(rows)||rows.length>maxEntries)throw invalid();
+  const found=new Map();
+  for(const row of rows){
+   if(!exact(row,'name,sha256')||typeof row.name!=='string'||row.name!==''&&(!validFolderPath(row.name)||row.name.includes('/'))||
+     !digestOk(row.sha256)||found.has(row.name))throw invalid();
+   found.set(row.name,row.sha256);
+  }
+  return found;
+ };
+ return async options=>{
+  const {scope,folder,pds}=options;
+  const profile=profiles.get(folder);
+  if(!profile)return push(options);
+  const source=profile.openSource(pds,scope);
+  if(!source){
+   if(allowLegacy&&!indexedAssetCategories.includes(folder))return push(options);
+   throw Error('PDS_CATEGORY_SNAPSHOT_REQUIRED');
+  }
+  if(allowLegacy&&!indexedAssetCategories.includes(folder)&&typeof options.ngs.listTools==='function'){
+   const tools=await options.ngs.listTools();
+   if(!tools?.tools?.some(tool=>tool.name===profile.index))return push(options);
+  }
+  const receiver=includeStoriesFolders=>options.ngs(profile.index,{scope,...profile.args,
+   ...(includeStoriesFolders?{folders:true}:{})},{limit:16*1024*1024});
+  let target;
+  try{target=await receiver(false);}
+  catch(error){
+   if(allowLegacy&&!indexedAssetCategories.includes(folder)&&['NGS_FILE_SYNC_SCOPE_DENIED','NGS_FILE_SYNC_TOOL_UNKNOWN'].includes(error?.message))return push(options);
+   throw error;
+  }
+  if(!exact(target,'scope,sha256')||target.scope!==scope||!digestOk(target.sha256))throw invalid();
+  const snapshot=await source({action:'begin',sha256:target.sha256});
+  if(snapshot===null){
+   if(allowLegacy&&!indexedAssetCategories.includes(folder))return push(options);
+   throw Error('PDS_CATEGORY_SNAPSHOT_REQUIRED');
+  }
+  if(exact(snapshot,'sha256')&&snapshot.sha256===target.sha256)return {ok:true,written:0,failed:0};
+  if(!digestOk(snapshot?.lease))throw invalid();
+  const {lease}=snapshot;
+  const controller=new AbortController();
+  const signal=options.signal?AbortSignal.any([controller.signal,options.signal]):controller.signal;
+  let timer,inFlight;
+  const renew=()=>inFlight??=(async()=>{
+   try{
+    const result=await source({action:'renew',lease});
+    if(!exact(result,'ok')||result.ok!==true)throw invalid();
+   }catch(error){controller.abort(error);throw error;}
+  })().finally(()=>{inFlight=undefined;});
+  try{
+   if(!exact(snapshot,'folders,lease,sha256')||!digestOk(snapshot.sha256))throw invalid();
+   const sourceFolders=folderMap(snapshot.folders);
+   timer=setInterval(()=>void renew().catch(()=>{}),renewEvery).unref();
+   const baseline=await receiver(true);
+   if(!exact(baseline,'folders,scope,sha256')||baseline.scope!==scope||baseline.sha256!==target.sha256)throw Error('NGS_FILE_SYNC_REPLICA_CHANGED');
+   const destination=folderMap(baseline.folders);
+   // Direct files are historical anomalies and cannot use a child session.
+   if(sourceFolders.has('')||destination.has('')){
+    if(allowLegacy&&!indexedAssetCategories.includes(folder))return await push(options);
+    throw Error('PDS_CATEGORY_DIRECT_FILES_UNSUPPORTED');
+   }
+   const pending=[...new Set([...sourceFolders.keys(),...destination.keys()])].filter(name=>sourceFolders.get(name)!==destination.get(name));
+   let written=0,failed=0,firstError;
+   async function transfer(names){
+   let index=0;
+   await Promise.all(Array.from({length:Math.min(parallelFolders,names.length)},async()=>{
+    for(let n;(n=index++)<names.length;){
+     if(signal.aborted)return;
+     const name=names[n],leaf=folder+'/'+name,expected=sourceFolders.get(name);
+     try{
+      const list=expected===undefined?{folder:name,sha256:null,files:[]}:await source({action:'files',folder:name,lease});
+      if(!exact(list,'files,folder,sha256')||list.folder!==name||list.sha256!==(expected??null)||!Array.isArray(list.files)||list.files.length>maxEntries||
+         list.files.some(row=>(profile.owns&&!profile.owns(row.path))||!exact(row,'path,sha256,size')||!validFolderPath(row.path)||!row.path.startsWith(leaf+'/')||
+          !digestOk(row.sha256)||!Number.isSafeInteger(row.size)||row.size<0)||expected!==undefined&&folderDigest(list.files)!==expected)
+       throw invalid();
+      let compared=false;
+      const pinned={...pds,async compare(s,stored,opt){
+       signal.throwIfAborted();
+       if(s!==scope||opt?.folder!==leaf||opt.includeDeleted!==true)throw invalid();
+       if(compared){
+        const live=await pds.compare(s,stored,opt);
+        if(!profile.owns)return live;
+        return {...live,groups:live.groups.map(group=>({...group,files:group.files.filter(row=>profile.owns(row.path))})),deleted:live.deleted.filter(row=>profile.owns(row.path))};
+       } // live, scoped confirmation of deletions
+       compared=true;
+       const old=new Map(stored.map(row=>[row.path,row.sha256])),files=[];
+       for(const row of list.files){
+        if(old.get(row.path)!==row.sha256)files.push(row);
+        old.delete(row.path);
+       }
+       const deleted=[...old].map(([path,sha256])=>({path,sha256}));
+       return {scope,groups:files.length?[{folder:leaf,files}]:[],deleted};
+      }};
+      const ngs=(tool,...args)=>{
+       if(tool==='ngs_file_sync_abort')return options.ngs(tool,...args);
+       signal.throwIfAborted();
+       if(tool==='ngs_file_sync_begin')return options.ngs(profile.begin,{...args[0],...profile.args},args[1]);
+       if(tool==='ngs_file_sync_finish')return renew().then(()=>{
+        signal.throwIfAborted();
+        return options.ngs(profile.commit,{...args[0],scope,...profile.args,folder:leaf,sha256:expected??null});
+       });
+       if(tool==='ngs_file_sync_remove')
+        return renew().then(()=>{signal.throwIfAborted();return options.ngs(tool,...args);});
+       return options.ngs(tool,...args);
+      };
+      const result=await push({...options,folder:leaf,pds:pinned,ngs,signal});
+      written+=result.written;failed+=result.failed??0;
+     }catch(error){
+      firstError??=error;failed++;
+     }
+    }
+   }));
+   }
+   await transfer(pending.filter(name=>name!=='meta'));
+   // Background catalog readers only expose items matching each entry's hash.
+   if(!failed||folder==='background-layers')await transfer(pending.filter(name=>name==='meta'));
+   signal.throwIfAborted();
+   if(recoveringSource(firstError)||failed&&!written&&firstError)throw firstError;
+   if(!failed){
+    const actual=await receiver(false);
+    if(actual?.scope!==scope||actual.sha256!==snapshot.sha256)throw Error('NGS_FILE_SYNC_REPLICA_CHANGED');
+   }
+   return {ok:true,written,failed};
+  }finally{
+   clearInterval(timer);
+   await inFlight?.catch(()=>{});
+   await source({action:'end',lease});
+  }
+ };
+}
+
+const categoryProfile=category=>Object.freeze({
+ openSource:(pds,scope)=>pds.categorySnapshot?args=>pds.categorySnapshot(scope,category,args):null,
+ args:{category},owns:categorySyncPolicy(category).folderFor,
+ index:'ngs_category_sync_v1_index',
+ begin:'ngs_category_sync_v1_begin',
+ commit:'ngs_category_sync_v1_commit',
+});
+export function withStoryFolderSync(push,options={}){
+ const migrate=withCategoryFolderSync(push,{...options,categories:new Map(documentSyncCategories.map(category=>[category,categoryProfile(category)]))});
+ return async opts=>{
+  if(opts.folder!=='stories'||!options.legacyStoryComplement)return migrate(opts);
+  const policy=categorySyncPolicy('stories'),pds=opts.pds;
+  if(!pds.categorySnapshot)return migrate(opts);
+  // Mixed root: old transfer owns directions and other non-document files.
+  // Both manifests hide documents; only the new pass can report their absence.
+  const docs=await migrate(opts);
+  const legacy=await push({...opts,pds:{...pds,compare:(s,rows,options)=>pds.compare(s,rows,{...options,excludeStoryDocuments:true})},
+   ngs:async(tool,...args)=>{
+    const result=await opts.ngs(tool,...args);
+    return tool==='ngs_file_sync_begin'?{...result,files:result.files.filter(row=>!policy.folderFor(row.path))}:result;
+   }});
+  return {...docs,written:legacy.written+docs.written,failed:(legacy.failed??0)+(docs.failed??0)};
+ };
 }
 
 function folderNames(value,scope){
@@ -179,8 +362,19 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
   const propReady=propAssemblyScopes&&(source.propAssemblyScopes===true||sourceFolders.includes(propRoot+'/meta'));
   const startReady=mapStartScopes&&source.mapStartScopes===true&&destination.catalogScopes===3;
  const actorCompatible=path=>(!relativeMatches(path,mapStartScope)||startReady)&&(!actorScopes.some(root=>relativeMatches(path,root))||actorsReady)&&(!relativeMatches(path,propRoot)||propReady);
-  const paths=orderSyncScopes(catalogSyncScopes(sourceFolders.filter(actorCompatible),receiverFolders.filter(actorCompatible),
-   {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes}))
+  const newConceptScope=path=>/^concept\/request\.official\.[a-f0-9]{64}(?:\/|$)/u.test(path);
+  const conceptTouched=(base===undefined||base==='concept')&&[...sourceFolders,...receiverFolders].some(path=>relativeMatches(path,'concept'));
+  const conceptReady=conceptTouched&&pds.categorySnapshot?await pds.categorySnapshot(scope,'concept',{action:'ready'}):null;
+  if(conceptReady&&!['ready','legacy','not-ready'].includes(conceptReady.state))throw invalid();
+  const conceptChoice=conceptReady?.state;
+  const ordinary=path=>actorCompatible(path)&&(!conceptChoice||!newConceptScope(path));
+  // The transition does not give the new index deletion authority over
+  // older IDs or the old catalog. Their legacy scopes remain independent.
+  const ordered=catalogSyncScopes(sourceFolders.filter(ordinary),receiverFolders.filter(ordinary),
+   {motionPresetScopes:destination.motionPresetScopes===true,catalogScopes:destination.catalogScopes});
+  const owned=new Set(indexedAssetMode?[...sourceFolders,...receiverFolders].map(path=>path.split('/')[0]).filter(root=>indexedAssetCategories.includes(root)):[]);
+  const separate=ordered.filter(path=>path==='cinematics/@root'||!owned.has(path.split('/')[0]));
+  const paths=orderSyncScopes([...separate,...owned,...(conceptChoice==='ready'?['concept']:[])])
    .filter(path=>(!stagedHeader||!['projectMeta','info'].includes(path))&&(!stagedAudio||!['audio',...audioScopes].includes(path)));
   // Registration of a missing project header is a dependency, not an ordinary catalog sweep.
   // Do it on the existing timer before large asset domains, still before retiring info.
@@ -207,7 +401,7 @@ export async function syncFolderPass({scope,base,dependencies=[],pds,ngs,push=pu
    let result;
    try{result=await push({scope,folder,pds:pinCatalog&&folder===layerCatalogFolder?catalogPds:pds,ngs,signal,...options});}
    catch(error){
-    if(pinCatalog&&folder===layerCatalogFolder&&error?.message==='PDS_BACKGROUND_CATALOG_ADVANCED'){
+    if(recoveringSource(error)||pinCatalog&&folder===layerCatalogFolder&&error?.message==='PDS_BACKGROUND_CATALOG_ADVANCED'){
      onError(scope,error,folder);return {written:0,deferred:true};
     }
     throw error;
@@ -261,7 +455,11 @@ export async function watchPdsMcpFileSync({
  now=()=>performance.now(),sleep=pause,signal,fileSlot,parallelism=1,onResult=()=>{},onError=()=>{},onProgress,onFileError,push=pushProjectFiles,folderMode=false,
  coordinator=createFolderRefreshCoordinator({folderParallelism:1}),parallelFolders=false,backgroundLayerScopes=false,pinBackgroundCatalog=false,propAssemblyScopes=false,mapStartScopes=false,indexedAssetMode=false,
  pds=senderPds(pdsUrl,signal),
- ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal}),
+ ngs=loopbackJsonMCP(ngsUrl,{clientName:'pds-ngs-file-sender',signal,decodeToolError(name,res){
+  if(name!=='ngs_category_sync_v1_index'||res?.structuredContent?.error!=='NGS_FILE_SYNC_SCOPE_DENIED'||
+   res.structuredContent.status!==403)return null;
+  return Error('NGS_FILE_SYNC_SCOPE_DENIED');
+ }}),
  upload=ngsUrl?createLoopbackFileUpload(ngsUrl,{signal}):undefined,
 }={}){
  if(!Array.isArray(projects)||!projects.length||projects.length>maxEntries||
@@ -335,12 +533,12 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
    const config={...spaceMachineConfiguration(),signal};
    const ngs=createSpaceFileSyncDestination(config),upload=createSpaceFileSyncUpload(config);
-   space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:pushSpaceProjectFiles,
-    folderMode:process.env.NGS_SPACE_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,pinBackgroundCatalog:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
+   space=watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,projects:['binari'],pds,ngs,upload,signal,fileSlot,parallelism:maxActiveFiles,push:withStoryFolderSync(pushSpaceProjectFiles,{legacyStoryComplement:false}),
+    folderMode:true,backgroundLayerScopes:true,pinBackgroundCatalog:true,propAssemblyScopes:true,mapStartScopes:true,indexedAssetMode:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('space')}).catch(()=>reportFileLoop('space').onError(null));
   }catch{reportFileLoop('space').onError(null,Error('NGS_SPACE_MACHINE_CONFIGURATION_REQUIRED'));}
  }
  try{
   await watchPdsMcpFileSync({pdsUrl:PDS_MCP_URL,ngsUrl:NGS_FILE_SYNC_MCP_URL,projects:NGS_FILE_SYNC_PROJECTS?.split(','),
-   pds,signal,fileSlot,parallelism:maxActiveFiles,push:pushProjectFiles,folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,propAssemblyScopes:true,mapStartScopes:true,indexedAssetMode:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
+   pds,signal,fileSlot,parallelism:maxActiveFiles,push:withStoryFolderSync(pushProjectFiles,{allowLegacy:true,legacyStoryComplement:false}),folderMode:process.env.NGS_FILE_SYNC_FOLDER_MODE==='1',backgroundLayerScopes:true,propAssemblyScopes:true,mapStartScopes:true,indexedAssetMode:true,parallelFolders:true,coordinator:createFolderRefreshCoordinator(),...reportFileLoop('local')});
  }finally{controller.abort();await space;health.stop();}
 }

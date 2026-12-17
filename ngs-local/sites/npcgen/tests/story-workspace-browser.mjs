@@ -10,7 +10,7 @@ import {execFile} from 'node:child_process';
 
 const chrome=process.env.CHROME_BIN;
 function available(){try{accessSync(chrome);return true;}catch{return false;}}
-test('Story UI handles ordered references, seven tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
+test('Story UI handles whole-story references, eight tabs, versioned casts, uncast images, and assembly pins',{skip:!available()},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'story-workspace-'));t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/local-project-page.css"><span id="tools"></span><ul id="items"></ul><section id="detail"></section><p id="result">running</p>
  <script type="module">
@@ -84,9 +84,9 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
  try {
   await mount(false);
   const detail=get('detail');
-  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/챕터/대사/연출/등장인물/프랍/배경','detail tabs missing');
+  check([...detail.querySelectorAll('[role=tab]')].map(b=>b.textContent).join('/')==='스토리/챕터/대사/연출/등장인물/참조 스토리/프랍/배경','detail tabs missing');
   const rowLabels=key=>[...detail.querySelectorAll('[data-catalog-tab-row="'+key+'"] [role=tab]')].map(a=>a.textContent).join('/');
-  check(rowLabels('main')==='스토리/챕터/대사/연출'&&rowLabels('references')==='등장인물/프랍/배경','story tabs are not split into content and reference rows');
+  check(rowLabels('main')==='스토리/챕터/대사/연출'&&rowLabels('references')==='등장인물/참조 스토리/프랍/배경','story tabs are not split into content and reference rows');
   const rowKey=(key)=>detail.querySelector('[role=tab][aria-selected=true]').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
   rowKey('ArrowDown');check(document.activeElement.textContent==='등장인물','arrow down must reach corresponding reference tab');
   rowKey('ArrowUp');check(document.activeElement.textContent==='스토리','arrow up must restore the content row');
@@ -94,17 +94,22 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
   set(dialog().querySelector('input'),'후속 이야기');set(dialog().querySelector('textarea'),'선행 이야기의 마지막 다음부터');
   const ref=dialog().querySelector('select');
+  check(![...ref.options].some(option=>option.value===lineId||option.value===chapterId),'individual chapter/dialogue leaked into the main Story picker');
   set(ref,other,'change');click(dialog(),'참조 추가');
-  set(ref,lineId,'change');click(dialog(),'참조 추가');click(dialog(),'아래로');
   click(dialog(),'생성 요청 보내기');
   check(await wait(()=>sent.length===1&&!dialog()),'main story not submitted');
-  check(sent[0].payload.references.map(r=>r.id).join(',')===[lineId,other].join(','),'ordered references not preserved');
+  check(sent[0].payload.title==='후속 이야기','initial story name is not sent as metadata');
+  check(sent[0].payload.references.map(r=>r.id).join(',')===[other].join(','),'whole story reference not preserved');
   check(!detail.querySelector('.npc-detail-heading h3')&&get('items').textContent.includes(row.title),'duplicate story header remains or roster lost its title');
   const regenButton=detail.querySelector('[role=tabpanel] .catalog-detail-panel-actions [aria-label="스토리 재생성"]');
-  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='스토리 재생성','story regeneration icon');
-  regenButton.click();click(dialog(),'재생성 요청 보내기');
+  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M12 3H5v18h14V12M12 3v5h3M8 13h4m-4 4h7M19 3l.9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z'&&regenButton.title==='스토리 재생성','story regeneration icon');
+  regenButton.click();
+  const revisedName=dialog().querySelector('input');
+  check(revisedName?.value===row.title,'regeneration name must default to the current story name');
+  set(revisedName,'새 메인 이야기');
+  click(dialog(),'재생성 요청 보내기');
   check(await wait(()=>sent.length===2&&!dialog()),'regeneration not submitted');
-  check(sent[1].payload.storyId===id&&sent[1].payload.expectedRevision===1,'regeneration changed target');
+  check(sent[1].payload.storyId===id&&sent[1].payload.expectedRevision===1&&sent[1].payload.title==='새 메인 이야기','regeneration changed target or lost the title');
   const tab=name=>[...detail.querySelectorAll('[role=tab]')].find(b=>b.textContent===name).click();
   tab('챕터');
   check(detail.textContent.includes(chapter.title),'chapter missing');
@@ -113,7 +118,7 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   check(chapterMarkdown?.querySelector('ul > li > strong')?.textContent==='온전한 항아리','asset list strong Markdown not rendered');
   check(chapterMarkdown.querySelector('ol > li > strong')?.textContent==='아이가 태어나고 명선이 받아 복을 빈다.','chapter action strong Markdown not rendered');
   check(chapterMarkdown.querySelector('p > strong')?.textContent==='<img src=x onerror=alert(1)>'&&!chapterMarkdown.querySelector('img'),'Markdown must never activate raw HTML');
-  check(detail.querySelector('[aria-label="챕터 재생성"]'),'Markdown chapter regeneration missing');
+  check(detail.querySelector('[aria-label="챕터 재생성"] svg path')?.getAttribute('d')===regenButton.querySelector('svg path').getAttribute('d'),'chapter regeneration should use the same icon');
   detail.querySelector('a[href*="storyChapter='+chapterId+'"]').click();
 
   detail.querySelector('[aria-label="챕터 버전 생성"]').click();
@@ -353,6 +358,27 @@ test('Story UI handles ordered references, seven tabs, versioned casts, uncast i
   set(dialog().querySelector('input[type=search]'),'명선 배경 7');
   check(dialog().textContent.includes('검색 결과 0개')&&!dialog().querySelector('.story-character-picker-list input'),'search must not expose a derived background');
   click(dialog(),'닫기');
+  fixtureRows=[{...propStory,references:[{...pin(line),kind:'dialogue'}]},another];
+  await mount(false,{storyTab:'story-links',item:id});
+  const storyTab=()=>detail.querySelector('[data-catalog-media="story-links"]');
+  check(storyTab(),'reference story tab missing');
+  // A historic child reference resolves to its parent, never a new child-level selection.
+  check(!storyTab().textContent.includes(line.title),'child title must not become an independent linked item');
+  fixtureRows=[propStory,another];
+  await mount(false,{storyTab:'story-links',item:id});
+  const connect=storyTab().querySelector('[aria-label="스토리 참조 추가"]');
+  check(connect,'reference story add missing');
+  connect.click();addChoice(another.title).click();
+  let n=sent.length;
+  click(dialog(),'수정 요청 보내기');
+  check(await wait(()=>sent.length===n+1&&!dialog())&&sent.at(-1).payload.storyReferences.join()===other,'reference story add must be metadata only');
+  fixtureRows=[{...propStory,references:[{id:other,kind:'story'}]},another];
+  await mount(false,{storyTab:'story-links',storyVariant:other,item:id});
+  check(storyTab().textContent.includes('연결 범위: 스토리 개요'),'whole linked story detail missing');
+  detail.querySelector('[aria-label="목록 편집"]').click();
+  selectRow(another.title);click(detail,'선택 연결 해제 (1)');
+  n=sent.length;click(dialog(),'연결 해제 요청');
+  check(await wait(()=>sent.length===n+1&&!dialog())&&sent.at(-1).payload.storyReferences.length===0,'unlinking all must explicitly clear story references');
   get('result').textContent='PASS';
  }catch(e){get('result').textContent=e.message;}finally{handle?.abort();}
  </script>`;

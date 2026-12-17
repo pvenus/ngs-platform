@@ -1,0 +1,519 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {createReadStream,existsSync} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+const chrome=process.env.CHROME_BIN;
+test('new scene graph adds authored states, directed arrow, and keeps a missing reference when saving',{skip:!chrome||!existsSync(chrome)},async t=>{
+ const profile=await mkdtemp(join(tmpdir(),'assembly-chrome-'));t.after(()=>rm(profile,{recursive:true,force:true}));
+ const html=`<!doctype html><meta charset="utf-8"><aside><ul id="items"></ul></aside><div id="tools"></div><main id="detail"></main><p id="result">working</p><script type="module">
+ import {mountAssemblySceneEditor} from '/assembly-scene-editor.mjs';
+ import {sha256Hex} from '/browser-sha256.mjs';
+ import {backgroundPlacementIds} from '/background-layer-placement-contract.mjs';
+ const find=(text,root=document)=>[...root.querySelectorAll('button')].find(x=>x.textContent===text);
+ const expect=(v,m)=>{if(!v)throw Error(m);};
+ let phase='initial';
+ const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout '+phase+' '+(document.querySelector('dialog[open]')?.textContent?.slice(0,180)??''));};
+ let sent,stored;
+ const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
+ const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
+ const oid='request.official.'+sha,id='assembly.scene.'+sha;
+ const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
+ const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
+ const playerId='request.official.'+'0'.repeat(64);
+ const memoryActorId='request.official.'+'7'.repeat(64);
+ const player={schemaVersion:'ngs.actor-metadata.v1',projectId:'binari',actorId:playerId,officialRequestId:playerId,
+  revision:1,settings:{name:'명선 플레이',npcId,tts:null,motions:[]},intent:'플레이 테스트',characterNotes:'플레이 테스트'};
+ const propDocumentId='request.official.'+'6'.repeat(64);
+ const propBase='jar-base',propVariants=['jar-variant-01','jar-variant-02','jar-variant-03'];
+ const slotAssets=[propVariants[0],propBase,propVariants[2]];
+ const propVariantPin=(id)=>({propId:id,revision:1,sha256:'a'.repeat(64),
+   imageSha256:String(propVariants.indexOf(id)+1).repeat(64)});
+ const directionA='request.official.'+'5'.repeat(64),directionB='request.official.'+'4'.repeat(64);
+ const directionSha='c'.repeat(64);
+ const audioPin='request.official.'+'3'.repeat(64);
+ const character={storyId:charId,title:'명선 캐릭터',imageNpcIds:[npcId]};
+ const mapRow={backgroundId:'background.layers.'+'2'.repeat(64),bundleId:'background.layers.'+'1'.repeat(64),
+    backgroundTitle:'굿 마당',title:'마당 상세 배치',sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
+ const mapVariant={...mapRow,bundleId:'background.layers.'+'3'.repeat(64),title:'같은 배경 다른 배치',placementRevision:4};
+ const rearMap={...mapVariant,backgroundId:'background.layers.'+'4'.repeat(64),bundleId:'background.layers.'+'5'.repeat(64),backgroundTitle:'폐가 뒷마당'};
+ const portalPosition={point:{x:260,y:470},arrival:{x:650,y:830},range:80};
+ const portalRows=[{...portalPosition,id:'path-out',from:mapRow.bundleId,to:rearMap.bundleId},{...portalPosition,id:'path-back',from:rearMap.bundleId,to:mapRow.bundleId},
+   {id:'scripted',from:mapVariant.bundleId,to:rearMap.bundleId,sceneOnly:true}];
+ const previewAssets=backgroundPlacementIds.map((id,index)=>({id,sha256:String(index+1).repeat(64),width:30,height:40,bytes:57}));
+ const set={id:mapRow.bundleId,revision:1,officialRequestId:docId,depthGroup:'detail-prop-sheet',assets:previewAssets.slice(0,2),placementAssets:previewAssets.slice(2)};
+ const placement={schemaVersion:'ngs.background-layer-placement.v1',projectId:'binari',bundleId:set.id,revision:mapRow.placementRevision,officialRequestId:oid,updatedAt:2,
+   source:{bundleId:set.id,revision:set.revision,officialRequestId:set.officialRequestId,sha256:mapRow.sourceSha256},
+   content:{canvas:{width:2560,height:1440},assets:previewAssets.map(({id,sha256})=>({id,sha256,sourceBundleId:set.id,x:0,y:0,scale:100,visible:true}))}};
+ const snap=(row)=>{
+  const binding={bundleId:row.bundleId,placementRevision:row.placementRevision,placementOfficialRequestId:row.placementOfficialRequestId};
+  const layer={...set,id:row.bundleId};
+  return {binding,title:row.title,set:layer,placement:{...placement,bundleId:row.bundleId,revision:row.placementRevision,
+    source:{...placement.source,bundleId:row.bundleId},content:{...placement.content,assets:placement.content.assets.map(a=>({...a,sourceBundleId:row.bundleId}))}}};
+ };
+ const snapshots=Object.fromEntries([mapRow,rearMap].map(row=>[row.bundleId,snap(row)]));
+ const startMap={revision:1,officialRequestId:oid,content:{layers:Object.values(snapshots).map(x=>x.binding),start:{bundleId:mapRow.bundleId,x:500,y:900}},snapshots};
+ const image=document.createElement('canvas');image.width=30;image.height=40;
+ const paint=image.getContext('2d');paint.fillStyle='#36c489';paint.fillRect(0,0,30,40);
+ const png=await new Promise(resolve=>image.toBlob(resolve));
+ const fetchNative=globalThis.fetch;
+ let imageReads=0;
+ globalThis.fetch=(url,options)=>{
+  if(new URL(url,location.href).searchParams.has('assetSha256')){imageReads++;return Promise.resolve(new Response(png));}
+  return fetchNative(url,options);
+ };
+ const source={storyId:docId,revision:1,officialRequestId:docId,title:'프롤로그 대사'+(' 길게 작성한 대사 원본 제목').repeat(8),
+   design:{kind:'dialogue',story:{id:storyId}},markdown:Array.from({length:10},(_,i)=>'- **명선** [감정: 차분함]: 대사 원본 '+(i+1)).join(String.fromCharCode(10))};
+
+ try {
+  await mountAssemblySceneEditor({items:document.querySelector('#items'),tools:document.querySelector('#tools'),detail:document.querySelector('#detail'),
+    projectId:'binari',navigate:({item})=>item?'/?item='+item:'/',signal:new AbortController().signal,
+    request:async path=>{
+     const url=new URL(path,location.href);
+     if(url.pathname==='/api/story-workspace'){
+      const view=url.searchParams.get('view');
+      if(view==='scene-story-roster')return {stories:[{storyId,title:'프롤로그'}]};
+      if(view==='directions'){
+       expect(url.searchParams.get('item')===storyId,'Cinematic directions escaped the story scope');
+       return {directions:[{storyOwnerId:storyId,officialRequestId:directionA,title:'첫 컷',sha256:directionSha},
+         {storyOwnerId:storyId,officialRequestId:directionB,title:'두 번째 컷',sha256:directionSha},
+         {storyOwnerId:oid,officialRequestId:oid,title:'다른 스토리 컷',sha256:directionSha}]};
+      }
+      expect(view==='scene-dialogue-sources'&&url.searchParams.get('item')===storyId,'Incorrect or unscoped dialogue source query');
+      return {stories:[{storyId,title:'프롤로그'}],characters:[character],propDocuments:[{storyId:propDocumentId,title:'온이 태항아리',imagePropIds:[propBase]}],variants:[source,{...source,storyId:oid,title:'범위 밖 대사',design:{kind:'dialogue',story:{id:oid}}}]};
+     }
+     if(url.pathname==='/api/map-start')return url.searchParams.has('portals')?{mapPortals:{revision:1,officialRequestId:oid,content:{portals:portalRows}}}:{startMap};
+     if(url.pathname==='/api/background-layers'){
+      const bundle=url.searchParams.get('placementBundleId');
+      if(bundle===mapRow.bundleId)return {set,placement};
+      if(bundle===rearMap.bundleId)return {set:snapshots[bundle].set,placement:snapshots[bundle].placement};
+      if(bundle===mapVariant.bundleId)return {set:{...set,id:bundle},placement:{...placement,bundleId:bundle,revision:999}};
+      expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
+      return {storyId,maps:[mapRow,mapVariant,rearMap]};
+     }
+     if(url.pathname==='/api/npc-workspace'){
+      expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
+      return {npc:{id:npcId,name:'명선 NPC'},design:{original:{name:'디자인 원본',url:'/api/npc-workspace?npcId='+npcId+'&media=design%2Foriginal&sha256='+portraitSha},variants:[{name:'디자인 변형',url:'/api/npc-workspace?npcId='+npcId+'&media=design%2Fvariant%2Fvariant-'+portraitSha+'&sha256='+portraitSha}]},portraits:[
+       {referenceType:'portrait',direction:'center',label:'차분함',url:'/api/npc-workspace?npcId='+npcId+'&media=named-portrait%2Fcalm&sha256='+portraitSha},
+       {referenceType:'portrait',direction:'ne',label:'6방향',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait-production%2Fcalm%2Fne%2Foriginal&sha256='+portraitSha},
+       {referenceType:'pixel',direction:'center',label:'픽셀 변환',url:'/api/npc-workspace?npcId='+npcId+'&media=portrait%2Fidle%2Fpixel&sha256='+portraitSha}]};
+     }
+     if(url.pathname==='/api/actor-workspace')return {actors:[player,{...player,actorId:memoryActorId,officialRequestId:memoryActorId,settings:{...player.settings,name:'기억 플레이 액터'}},{actorId:oid,settings:{name:'미게시 액터'}}]};
+     if(url.pathname==='/api/prop-workspace'){
+      const selected=url.searchParams.get('propId');
+      if(selected){
+       const p=propVariantPin(selected);
+       return {prop:{propId:selected,title:selected,source:{revision:p.revision,sha256:p.sha256},media:{detail:{mediaType:'image/png',url:'/api/prop-workspace?'+new URLSearchParams({
+        projectId:'binari',propId:selected,revision:String(p.revision),sha256:p.sha256,asset:p.imageSha256})}}}};
+      }
+      return {props:[{propId:propBase,revision:1,sha256:'a'.repeat(64)},
+        ...propVariants.map(propId=>({...propVariantPin(propId),sourceProp:{propId:propBase}})),
+        {propId:'foreign-variant',revision:1,sha256:'a'.repeat(64),sourceProp:{propId:'foreign-base'}}]};
+     }
+     if(url.pathname==='/api/audio-workspace'){
+      const kind=url.searchParams.get('kind');
+      return {results:[{id:audioPin,title:kind?'울음':'자장가',durationSeconds:8,sha256:directionSha,
+       url:'/api/audio-workspace?'+new URLSearchParams(kind?{projectId:'binari',kind,id:audioPin,sha256:directionSha}:{projectId:'binari',id:audioPin,sha256:directionSha})}]};
+     }
+     if(url.searchParams.has('item')){expect(url.searchParams.get('item')===id,'Wrong published ID');return {assembly:stored};}
+     return {assemblies:stored?[{id,title:stored.content.title}]:[]};
+    },
+    submit:async ({payload})=>{
+      sent=payload;stored={id,revision:1,officialRequestId:oid,content:payload.content};
+      return Response.json({queueId,status:'queued'},{status:202});
+    },
+  });
+  expect(find('메인 상태 추가').disabled&&find('저장').disabled,'Scene creation is enabled before linking a story');
+  const storySelect=document.querySelector('select[aria-label="연결 스토리"]');
+  await wait(()=>[...storySelect.options].some(x=>x.value===storyId));
+  storySelect.value=storyId;storySelect.dispatchEvent(new Event('change',{bubbles:true}));
+  find('메인 상태 추가').click();
+  const first=document.querySelector('.scene-editor-card').dataset.stateId;
+  find('메인 상태 추가').click();
+  const second=document.querySelectorAll('.scene-editor-card')[1].dataset.stateId;
+  document.querySelector('[data-state-id="'+first+'"]').click();
+  const inspector=document.querySelector('.scene-editor-inspector');
+  inspector.querySelector('select').value=second;find('화살표 연결',inspector).click();
+  const edge=document.querySelector('path[data-from]');
+  expect(edge.dataset.from===first&&edge.dataset.to===second&&!!edge.getAttribute('marker-end'),'No directed arrow');
+  find('서브 상태 추가',inspector).click();
+  const sub1=document.querySelector('.scene-editor-sub-card').dataset.stateId;
+  document.querySelector('[data-state-id="'+first+'"]').click();
+  find('서브 상태 추가',inspector).click();
+  const sub2=document.querySelectorAll('.scene-editor-sub-card')[1].dataset.stateId;
+  expect(document.querySelector('[data-main-state-id="'+first+'"]').querySelectorAll('.scene-editor-sub-card').length===2,'Substates are not inside the main frame');
+  find('서브 종료로 지정',inspector).click();
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  let next=inspector.querySelector('select');
+  expect([...next.options].map(x=>x.value).join(',')===','+sub2,'The transition picker mixes hierarchy levels');
+  next.value=sub2;find('화살표 연결',inspector).click();
+  const board=document.querySelector('.scene-editor-canvas'),world=document.querySelector('.scene-editor-world');
+  const bounds=board.getBoundingClientRect();
+  board.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,clientX:bounds.left+100,clientY:bounds.top+90,cancelable:true,bubbles:true}));
+  expect(find('128%')&&world.style.transform.includes('scale(1.284'),'Wheel zoom is not anchored and scaled');
+  const zoomTransform=world.style.transform;
+  board.dispatchEvent(new PointerEvent('pointerdown',{pointerId:42,button:1,clientX:100,clientY:100,bubbles:true}));
+  window.dispatchEvent(new PointerEvent('pointermove',{pointerId:42,clientX:154,clientY:121,bubbles:true}));
+  window.dispatchEvent(new PointerEvent('pointerup',{pointerId:42,button:1,bubbles:true}));
+  expect(zoomTransform!==world.style.transform,'Middle button outside board does not pan');
+  find('128%').click();
+  expect(world.style.transform==='translate(0px, 0px) scale(1)','Reset does not restore camera');
+  const frame=()=>document.querySelector('[data-main-state-id="'+first+'"]');
+  const child=()=>document.querySelector('[data-state-id="'+sub1+'"]');
+  const pointer=(target,type,x,y)=>target.dispatchEvent(new PointerEvent(type,{pointerId:71,button:0,clientX:x,clientY:y,bubbles:true}));
+  const drag=(target,dx,dy)=>{
+   pointer(target,'pointerdown',100,100);pointer(window,'pointermove',100+dx,100+dy);pointer(window,'pointerup',100+dx,100+dy);
+  };
+  expect(frame().querySelector('.scene-editor-frame-title').textContent==='메인 상태 1','Main frame title missing');
+  await wait(()=>getComputedStyle(frame()).position==='absolute');
+  const left=el=>Number.parseFloat(el.style.left);
+  const initialFrameLeft=left(frame()),initialChildLeft=left(child()),initialChildScreen=child().getBoundingClientRect().left;
+  const initialArrow=document.querySelector('path[data-from="'+first+'"]').getAttribute('d');
+  drag(frame(),80,15);
+  expect(left(frame())===initialFrameLeft+80&&left(child())===initialChildLeft,'Blank part does not move entire frame');
+  expect(Math.abs(child().getBoundingClientRect().left-initialChildScreen-80)<1,'Substate did not visibly travel with the frame');
+  expect(document.querySelector('path[data-from="'+first+'"]').getAttribute('d')!==initialArrow,'Main arrow did not follow the frame');
+  drag(frame().querySelector('.scene-editor-frame-title'),32,10);
+  expect(left(frame())===initialFrameLeft+112&&left(child())===initialChildLeft,'Header does not move entire frame');
+  drag(child(),25,5);
+  expect(left(frame())===initialFrameLeft+112&&left(child())===initialChildLeft+25,'Subcard drag incorrectly moves its main frame');
+  const divider=document.querySelector('.scene-editor-divider');
+  divider.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
+  expect(divider.getAttribute('aria-valuenow')==='60','Inspector width cannot be resized');
+  inspector.querySelectorAll('select')[1].value='prop';
+  inspector.querySelectorAll('input')[1].value='missing.prop';
+  find('참조 연결',inspector).click();
+  await wait(()=>inspector.textContent.includes('참조 없음'));
+  await wait(()=>inspector.textContent.includes('프롤로그 대사'));
+  expect(!inspector.textContent.includes('범위 밖 대사'),'Another story leaked into the dialogue picker');
+  const toggle=(label,value)=>{
+   const field=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent===label);
+   const select=field.querySelector('select');select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  toggle('대사 원본',docId);
+  toggle('시작 줄','line-2');toggle('끝 줄','line-1');
+  expect(find('대사 구간 연결',inspector).disabled,'Reverse range can be saved');
+  toggle('시작 줄','line-1');toggle('끝 줄','line-3');find('대사 구간 연결',inspector).click();
+  toggle('대사 표시 방식','billboard');
+  const picker=[...inspector.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value===docId));
+  await wait(()=>getComputedStyle(picker).boxSizing==='border-box');
+  expect(picker.getBoundingClientRect().right<=inspector.getBoundingClientRect().right,'Dialogue select extends outside inspector');
+  const groupId='dialogue-'+sub1;
+  const group=document.querySelector('[data-dialogue-group-id="'+groupId+'"]');
+  expect(group.querySelectorAll('.scene-dialogue-tile').length===3&&group.querySelectorAll('.scene-dialogue-line-arrow').length===2,'Range must include the middle line and use its own arrows');
+  const wire=document.querySelector('[data-dialogue-to="'+groupId+'"]');
+  expect(wire.dataset.dialogueFrom===sub1&&wire.getAttribute('marker-end'),'State must point at group rather than line');
+  expect(!document.querySelector('.scene-dialogue-source')&&!inspector.querySelector('[aria-label="2번째 대사 위로"]'),'Old source column or reorder control is still displayed');
+  const actor=()=>document.querySelector('[data-dialogue-speaker="명선"]');
+  expect(actor()&&actor().querySelector('[data-portrait-emotion="차분함"]'),'Missing actor or emotion frame derived from the lines');
+  expect(actor().parentElement===world&&!actor().closest('.scene-dialogue-area'),'Actor must be a sibling canvas frame');
+  expect(document.querySelectorAll('[data-actor-from="'+groupId+'"][data-actor-to="명선"]').length===1,'Dialogue range must use one arrow per actor');
+  const char=actor().querySelector('select');char.value=charId;char.dispatchEvent(new Event('change',{bubbles:true}));
+  find('참조 이미지 열기',actor()).click();
+  const emotion=()=>actor().querySelector('[data-portrait-emotion="차분함"]');
+  await wait(()=>emotion().querySelector('select'));
+  const portraitPick=emotion().querySelector('select');
+  expect(portraitPick.options.length===2&&!/픽셀|디자인|6방향/.test(portraitPick.textContent),'Only the linked character portrait tab images can be selected');
+  portraitPick.selectedIndex=1;portraitPick.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(emotion().querySelector('img').getAttribute('src').includes(portraitSha),'Portrait selection did not show its pinned image');
+
+  find('배치 맵 목록 열기',inspector).click();
+  await wait(()=>inspector.textContent.includes('마당 상세 배치'));
+  const mapSelect=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
+  mapSelect.selectedIndex=1;mapSelect.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(document.querySelector('[data-map-placement]')?.dataset.mapPlacement===mapRow.bundleId,'No separate map frame');
+  expect(document.querySelector('[data-map-from]')?.dataset.mapFrom===sub1,'No scene-to-map arrow');
+  expect(![...document.querySelectorAll('[data-map-placement] button')].some(b=>b.textContent.includes('서브 상태')),'Do not repeat scene state buttons inside map placement frames');
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  const other=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
+  other.selectedIndex=2;other.dispatchEvent(new Event('change',{bubbles:true}));
+  await wait(()=>document.querySelector('.scene-map-preview canvas'));
+  await wait(()=>document.body.textContent.includes('저장된 배치 미리보기를 열 수 없어요.'));
+  const preview=document.querySelector('.scene-map-preview canvas');
+  expect(preview.width===480&&preview.height===270&&preview.getContext('2d').getImageData(1,1,1,1).data[3]===255,'Preview must render the saved layer pixels at thumbnail resolution');
+  expect(imageReads===6&&document.querySelectorAll('.scene-map-preview canvas').length===1,'Missing or stale pins must not render or fetch replacement imagery');
+  const background=document.querySelector('[data-background-frame]'),dialogue=document.querySelector('.scene-dialogue-area');
+  expect(document.querySelectorAll('[data-background-frame]').length===1&&background.querySelectorAll('[data-map-placement]').length===2,'Two placements for one background must share one frame');
+  expect(dialogue.offsetTop>background.offsetTop&&dialogue.offsetLeft===background.offsetLeft&&actor().offsetLeft<dialogue.offsetLeft&&actor().offsetTop>background.offsetTop,'Resource frames do not occupy the expected quadrants');
+  function dragResource(frame,dx,dy){
+   const grip=frame.querySelector('h3'),x=frame.offsetLeft,y=frame.offsetTop;
+   pointer(grip,'pointerdown',100,100);pointer(grip,'pointermove',100+dx,100+dy);pointer(grip,'pointerup',100+dx,100+dy);
+   expect(frame.offsetLeft===x+dx&&frame.offsetTop===y+dy,'Resource frame did not move independently');
+   return frame.style.left;
+  }
+  const beforeMap=document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d');
+  const mapLeft=dragResource(background,88,20);
+  const beforeActor=document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d');
+  const dialogueLeft=dragResource(dialogue,60,20);
+  expect(beforeMap!==document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d'),'Map arrow did not follow frame');
+  expect(beforeActor!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Actor arrow did not follow dialogue frame');
+  const beforeSpeakerDrag=document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d');
+  dragResource(actor(),36,14);
+  expect(beforeSpeakerDrag!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Dialogue actor arrow did not follow the speaker frame');
+  document.querySelector('[data-state-id="'+second+'"]').click();
+  const rearSelect=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
+  rearSelect.selectedIndex=3;rearSelect.dispatchEvent(new Event('change',{bubbles:true}));
+  const addWarp=id=>{
+   [...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='warp')).value='warp';
+   inspector.querySelector('input[placeholder="원본 ID"]').value=id;find('참조 연결',inspector).click();
+  };
+  addWarp('path-out');
+  await wait(()=>inspector.textContent.includes('연결 확인')||inspector.textContent.includes('path-out'));
+  expect(!document.querySelector('.scene-map-travel-edge'),'A one-way portal must not appear as reciprocal travel');
+  addWarp('path-back');addWarp('scripted');
+  await wait(()=>document.querySelector('.scene-map-travel-edge')?.getAttribute('d'));
+  const travels=[...document.querySelectorAll('.scene-map-travel-edge')];
+  expect(travels.length===1&&travels[0].getAttribute('marker-start')&&travels[0].getAttribute('marker-end')&&
+   travels[0].dataset.mapTravelFrom===mapRow.backgroundId&&travels[0].dataset.mapTravelTo===rearMap.backgroundId,
+   'The reciprocal map route must use a distinct two-headed connector');
+  const oldTravelPath=travels[0].getAttribute('d');
+  const rearFrame=document.querySelector('[data-background-frame="'+rearMap.backgroundId+'"]');
+  dragResource(rearFrame,70,15);
+  expect(oldTravelPath!==travels[0].getAttribute('d'),'Travel path did not follow its map frame');
+  phase='portal dialog';
+  let legacyReads=0;
+  const mockFetch=globalThis.fetch;
+  globalThis.fetch=(url,opts)=>{if(new URL(url,location.href).pathname==='/api/map-start')legacyReads++;return mockFetch(url,opts);};
+  async function warp(origin,direction){
+   document.querySelector('[data-map-placement="'+origin.bundleId+'"] .scene-map-preview').click();
+   const dialog=document.querySelector('dialog[open]');
+   find('일반 이동 워프 추가',dialog).click();
+   await wait(()=>dialog.querySelectorAll('.map-portal-boards canvas').length===2);
+   for(const panel of dialog.querySelectorAll('.map-portal-boards')){
+    for(const [index,c] of [...panel.querySelectorAll('canvas')].entries()){
+     const box=c.getBoundingClientRect();
+     c.dispatchEvent(new MouseEvent('click',{clientX:box.left+box.width*.25,clientY:box.top+box.height*.75,bubbles:true}));
+    }
+   }
+   const facing=[...dialog.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value==='nw'));
+   facing.value=direction;facing.dispatchEvent(new Event('change',{bubbles:true}));
+   expect(!find('워프 적용',dialog).disabled,'Image clicks must supply both normalized points');
+   find('워프 적용',dialog).click();
+   await wait(()=>!document.querySelector('dialog[open]'));
+  }
+  await warp(mapRow,'ne');await warp(rearMap,'sw');
+  expect(document.querySelectorAll('.scene-map-travel-edge').length===1,'Logical reverse links should share one two-headed line');
+  expect(legacyReads===0,'Logical warp editor must not fetch start-map assets');
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  async function arrival(label,facing){
+   find(label,inspector).click();
+   phase='arrival image';
+   const d=document.querySelector('dialog[open]'),select=d.querySelector('select');
+   const expected=label.startsWith('씬 시작')?mapRow.backgroundId:rearMap.backgroundId;
+   expect(select.value===expected,'The connected map was not selected automatically');
+   if(select.value!==mapRow.backgroundId){
+    select.value=mapRow.backgroundId;select.dispatchEvent(new Event('change',{bubbles:true}));
+   }
+   await wait(()=>d.querySelector('canvas'));
+   const c=d.querySelector('canvas'),bounds=c.getBoundingClientRect();
+   c.dispatchEvent(new MouseEvent('click',{clientX:bounds.left+bounds.width*.5,clientY:bounds.top+bounds.height*.5,bubbles:true}));
+   d.querySelectorAll('select')[1].value=facing;d.querySelectorAll('select')[1].dispatchEvent(new Event('change',{bubbles:true}));
+   expect(!find('위치 적용',d).disabled,'Arrival point could not be picked from image');
+   phase='arrival close';
+   find('위치 적용',d).click();await wait(()=>!document.querySelector('dialog[open]'));
+  }
+  await arrival('씬 시작 위치 편집','ne');
+  document.querySelector('[data-state-id="'+second+'"]').click();
+  await arrival('연출 이동 도착 위치 편집','s');
+  const openMap=()=>document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview').click();
+  const clickOn=(c,rx,ry)=>{
+   const b=c.getBoundingClientRect();c.dispatchEvent(new MouseEvent('click',{clientX:b.left+b.width*rx,clientY:b.top+b.height*ry,bubbles:true}));
+  };
+  openMap();find('프랍 배치',document.querySelector('dialog[open]')).click();
+  let obj=document.querySelector('dialog[aria-label="프랍 위치·동작 편집"][open]');
+  const propPicker=obj.querySelector('select:has(option[value="'+propDocumentId+'"])');expect(propPicker.options.length===2,'Prop picker escaped story-linked documents');
+  propPicker.value=propDocumentId;propPicker.dispatchEvent(new Event('change',{bubbles:true}));
+  await wait(()=>obj.querySelector('canvas'));
+  const boundary=label=>[...obj.querySelectorAll('label')].find(x=>x.firstChild.textContent===label).querySelector('select');
+  const setBoundary=(s,id)=>{s.value=id;s.dispatchEvent(new Event('change',{bubbles:true}));};
+  const activation=boundary('켜지는 씬 상태'),deactivation=boundary('꺼지는 씬 상태');
+  clickOn(obj.querySelector('canvas'),.45,.55);
+  setBoundary(activation,sub1);setBoundary(deactivation,sub1);
+  expect(find('프랍 적용',obj).disabled,'Same state cannot simultaneously turn prop on and off');
+  setBoundary(deactivation,sub2);
+  setBoundary(boundary('종료할 씬 상태'),sub1);
+  expect(find('프랍 적용',obj).disabled,'Configured state ending needs a prop event');
+  setBoundary(boundary('씬 종료 시점'),'close');
+  const heightField=obj.querySelector('[aria-label="프랍 높이 (m)"]');
+  obj.querySelector('[aria-label="프랍 충돌"]').checked=false;
+  const scaleField=obj.querySelector('[aria-label="프랍 배치 크기 (%)"]');
+  scaleField.value='120';scaleField.dispatchEvent(new Event('input',{bubbles:true}));
+  [...obj.querySelectorAll('label')].find(l=>l.firstChild.textContent==='시작 상태 충돌').querySelector('select').value='solid';
+  [...obj.querySelectorAll('label')].find(l=>l.firstChild.textContent==='완료 상태 충돌').querySelector('select').value='pass';
+  heightField.value='1.35';heightField.dispatchEvent(new Event('input',{bubbles:true}));
+  phase='prop image slots';
+  await wait(()=>obj.querySelectorAll('[data-variant-id]').length===4);
+  expect(!obj.querySelector('[data-variant-id="foreign-variant"]')&&obj.querySelector('[data-variant-id]').dataset.variantId===propBase,'Only the linked original and its variants should appear, with the original first');
+  const propImageSlot=obj.querySelector('select[aria-label="프랍 이미지 적용 위치"]');
+  for(const [i,slot] of ['detail','start','complete'].entries()){
+   propImageSlot.value=slot;propImageSlot.dispatchEvent(new Event('change',{bubbles:true}));
+   obj.querySelector('[data-variant-id="'+slotAssets[i]+'"]').click();
+   expect(obj.querySelector('[data-variant-id="'+slotAssets[i]+'"]').getAttribute('aria-pressed')==='true','Active slot did not select its own variant');
+  }
+  find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
+  const endProp=document.querySelector('[data-end-prop][data-ends-state="'+sub1+'"]');
+  expect(endProp?.getAttribute('marker-end')&&endProp.getAttribute('d')?.length>5,'End prop arrow did not point to selected state');
+  expect(endProp.getAttribute('aria-label').includes('상세 닫힘'),'End prop arrow missed its trigger');
+  openMap();find('이벤트 구역 추가',document.querySelector('dialog[open]')).click();
+  obj=document.querySelector('dialog[aria-label="이벤트 구역 편집"][open]');
+  const name=obj.querySelector('input');name.value='굿 시작 지점';name.dispatchEvent(new Event('input',{bubbles:true}));
+  await wait(()=>obj.querySelector('canvas'));
+  clickOn(obj.querySelector('canvas'),.2,.2);clickOn(obj.querySelector('canvas'),.5,.55);
+  find('구역 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  openMap();find('씬 종료 워프 추가',document.querySelector('dialog[open]')).click();
+  obj=document.querySelector('dialog[aria-label="씬 종료 워프 편집"][open]');
+  const warpName=obj.querySelector('input');warpName.value='굿 시작 워프';warpName.dispatchEvent(new Event('input',{bubbles:true}));
+  const ends=[...obj.querySelectorAll('label')].find(l=>l.firstChild.textContent==='종료할 씬 상태').querySelector('select');
+  ends.value=sub1;ends.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(!obj.textContent.includes('도착 상태 선택'),'End-only warp offered a destination');
+  await wait(()=>obj.querySelector('canvas'));
+  clickOn(obj.querySelector('canvas'),.3,.8);find('씬 종료 워프 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  const endArrow=document.querySelector('[data-ends-state="'+sub1+'"]');
+  expect(document.querySelector('[data-scene-end-warp]'),'End warp edit card is missing');
+  document.querySelector('[data-scene-end-warp] button').click();
+  obj=document.querySelector('dialog[open]');
+  const times=[...obj.querySelectorAll('fieldset input')];
+  expect(times.map(i=>i.value).join(',')==='240,280','Warp must start with fast fade defaults');
+  times[0].value='-1';times[0].dispatchEvent(new Event('input',{bubbles:true}));
+  expect(find('씬 종료 워프 적용',obj).disabled,'Invalid fade was not rejected');
+  times[0].value='350';times[0].dispatchEvent(new Event('input',{bubbles:true}));
+  find('씬 종료 워프 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  expect(endArrow?.getAttribute('marker-end')&&endArrow.getAttribute('d')?.length>5,'No directed arrival into the state being ended');
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  const lock=inspector.querySelector('input[type=checkbox]');
+  expect(!lock.checked,'Movement must be allowed by default');
+  lock.click();
+  for(const type of ['fadeOut','align','walk','dialogue']){
+   const cue=[...inspector.querySelectorAll('label')].find(l=>l.firstChild.textContent==='진입 액션').querySelector('select');
+   cue.value=type;find('진입 액션 추가',inspector).click();
+  }
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  const opts=[...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value.startsWith('zone-')));
+  opts.value=[...opts.options].find(o=>o.value.startsWith('zone-')).value;opts.dispatchEvent(new Event('change',{bubbles:true}));
+  const condition=[...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='enter'));
+  condition.value='enter';condition.dispatchEvent(new Event('change',{bubbles:true}));
+  const nextState=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='다음 상태').querySelector('select');
+  nextState.value=sub2;nextState.dispatchEvent(new Event('change',{bubbles:true}));find('이벤트 전이 연결',inspector).click();
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  find('시네마틱 묶음 추가',inspector).click();
+  const cine=document.querySelector('dialog[open]');
+  const editField=name=>[...cine.querySelectorAll('label')].find(l=>l.firstChild.textContent===name)?.querySelector('input,select,textarea');
+  await wait(()=>editField('두 번째 컷')&&editField('BGM').options.length===2);
+  expect(!editField('다른 스토리 컷'),'Foreign direction became selectable');
+  editField('두 번째 컷').click();editField('첫 컷').click();find('선택한 연출 컷 추가',cine).click();
+  find('자막 추가',cine).click();
+  const text=editField('자막 1');text.value='온이가 태어나던 그날';text.dispatchEvent(new Event('input',{bubbles:true}));
+  const time=editField('종료 페이드아웃 (초)');time.value='0.8';time.dispatchEvent(new Event('input',{bubbles:true}));
+  const audio=editField('BGM');audio.selectedIndex=1;audio.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(!find('시네마틱 묶음 적용',cine).disabled,'Valid cinematic with subtitles and BGM was rejected');
+  find('미리보기',cine).click();
+  const cinemaPreview=document.querySelector('dialog[aria-label^="시네마틱 미리보기"][open]');
+  find('재생',cinemaPreview).click();
+  await wait(()=>cinemaPreview.querySelectorAll('.scene-cinematic-preview img').length===2);
+  expect([...cinemaPreview.querySelectorAll('.scene-cinematic-preview img')].every(img=>new URL(img.src).searchParams.get('sourceSha256')===directionSha),'Preview did not load exact direction pins');
+  find('닫기',cinemaPreview).click(); await wait(()=>!cinemaPreview.open);
+  find('시네마틱 묶음 적용',cine).click();await wait(()=>!document.querySelector('dialog[open]'));
+  expect(document.querySelector('[data-cinematic-group="'+sub2+'"]')&&document.querySelector('[data-cinematic-from="'+sub2+'"]'),'State cinematic frame and arrow not rendered');
+  expect(!find('저장').disabled,'Broken reference blocks save');
+  const selectPlayer=()=>document.querySelector('[data-resource-frame="player-actor"] select');
+  await wait(()=>selectPlayer()&&!selectPlayer().disabled);
+  expect(selectPlayer().options.length===3,'Unpublished Actor became selectable');
+  selectPlayer().value=playerId;selectPlayer().dispatchEvent(new Event('change',{bubbles:true}));
+  expect(document.querySelector('[data-player-actor="'+playerId+'"]'),'Player Actor is not connected to scene start');
+  const playerFrame=selectPlayer().closest('[data-resource-frame="player-actor"]');
+  const playerArrow=()=>document.querySelector('[data-player-actor="'+playerId+'"]').getAttribute('d');
+  const beforePlayerDrag=playerArrow();
+  const playerLeft=dragResource(playerFrame,48,18);
+  const playerTop=playerFrame.style.top;
+  expect(beforePlayerDrag!==playerArrow(),'Player actor arrow did not follow the player frame');
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  const sceneActor=()=>document.querySelector('select[aria-label="씬 상태 플레이 액터"]');
+  expect(sceneActor()&&!sceneActor().disabled,'Scene actor selector missing');
+  sceneActor().value=memoryActorId;sceneActor().dispatchEvent(new Event('change',{bubbles:true}));
+  expect(sceneActor().value===memoryActorId,'State-specific actor was not selected');
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  expect(sceneActor().value==='','Sibling does not inherit another substate override');
+  phase='save';
+  find('저장').click();
+  await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
+  expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
+  expect(sent.content.playerActorId===playerId&&selectPlayer().value===playerId,'Player Actor ID did not round-trip');
+  const savedPlayerFrame=selectPlayer().closest('[data-resource-frame="player-actor"]');
+  expect(savedPlayerFrame.style.left===playerLeft&&savedPlayerFrame.style.top===playerTop,'Player actor frame position was lost after saving');
+  expect(sent.content.storyId===storyId,'Linked story was not persisted');
+  const savedCinematic=sent.content.cinematicBindings[0];
+  expect(savedCinematic.stateId===sub2&&savedCinematic.fadeOutMs===800&&savedCinematic.bgm.id===audioPin&&
+   savedCinematic.cuts.map(c=>c.directionId).join()===directionB+','+directionA&&
+   savedCinematic.subtitles[0].text==='온이가 태어나던 그날','Cinematic selection order, group fade, audio or timed subtitle failed to round-trip');
+  const objects=sent.content.mapObjects;
+  expect(['detail','start','complete'].every((k,i)=>JSON.stringify(objects.props[0].images[k])===JSON.stringify(propVariantPin(slotAssets[i]))),'Three immutable image pins did not round-trip');
+  expect(objects.props[0].heightMm===1350&&objects.props[0].collisionDisabled===true&&objects.props[0].scalePercent===120&&objects.props[0].collisionByState.start===true&&objects.props[0].collisionByState.complete===false,'Prop height did not round-trip');
+  const endWarp=objects.stateWarps[0];
+  expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
+  const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);
+  expect(staging.playerActorId===memoryActorId,'State actor did not round-trip');
+  expect(staging.movementLocked===true&&staging.onEnterActions.map(x=>x.type).join(',')==='fadeOut,align,walk,dialogue'&&
+    staging.onEnterActions[2].durationMs===2000&&staging.onEnterActions[2].direction==='ne','Movement lock and ordered actions were not saved');
+  expect(objects.props[0].activationStateId===sub1&&objects.props[0].deactivationStateId===sub2,'Prop boundaries did not round-trip');
+  expect(objects.props[0].endSceneOn?.stateId===sub1&&objects.props[0].endSceneOn.when==='close'&&
+   Object.keys(objects.props[0].endSceneOn).length===2,'End prop event must save no next state');
+  expect(document.querySelector('[data-scene-prop]').textContent.includes('켜짐:'),'Saved prop frame lost its lifecycle');
+  expect(objects.props[0].propDocumentId===propDocumentId&&objects.zones[0].width>290&&objects.events[0].from===sub1&&objects.events[0].to===sub2&&
+    objects.events[0].sourceId===objects.zones[0].id&&objects.events[0].when==='enter','Scoped prop, rectangle and authored scene trigger did not round-trip');
+
+  expect(sent.content.mapWarps.length===2&&sent.content.mapWarps[0].from===mapRow.backgroundId&&sent.content.mapWarps[0].to===rearMap.backgroundId&&
+    sent.content.mapWarps.every(r=>r.fade?.outMs===240&&r.fade?.inMs===280&&Math.abs(r.point.x-250)<=4&&Math.abs(r.arrival.y-750)<=4&&!Object.hasOwn(r,'placementRevision')),'Warps must persist logical maps, their two points, and no artwork pin');
+
+  expect(sent.content.mapArrivals.length===2&&sent.content.mapArrivals.every(a=>a.backgroundId===mapRow.backgroundId&&Math.abs(a.x-500)<=3&&Math.abs(a.y-500)<=3&&!Object.hasOwn(a,'bundleId'))&&
+   sent.content.mapArrivals[0].facing==='ne'&&!Object.hasOwn(sent.content.mapArrivals[0],'fade')&&sent.content.mapArrivals[1].facing==='s'&&sent.content.mapArrivals[1].fade.outMs===240&&sent.content.mapArrivals[1].fade.inMs===280,'Scene arrivals must store only logical frame ID, relative point and direction');
+
+  const binding=sent.content.dialogueBindings[0];
+  expect(binding.id===groupId&&binding.presentation==='billboard'&&binding.trigger==='onEnter','Wrong scene dialogue binding');
+  expect(binding.lines.map(l=>l.lineId).join(',')==='line-1,line-2,line-3'&&binding.lines.every(l=>l.dialogueId===docId&&l.officialRequestId===docId&&!Object.hasOwn(l,'text')),'Lines must be saved as ordered pinned references');
+  expect(document.querySelectorAll('[data-dialogue-group-id]').length===1,'Dialogue group missing after save readback');
+  const mapBinding=sent.content.mapBindings[0];
+  expect(mapBinding.stateId===sub1&&mapBinding.bundleId===mapRow.bundleId&&mapBinding.placementRevision===3&&mapBinding.sourceSha256===mapRow.sourceSha256,'The exact placement pin was not saved');
+  expect(document.querySelector('[data-map-placement]'),'Map frame missing on reload');
+  expect(sent.content.mapBindings[1].bundleId===mapVariant.bundleId,'Background grouping must not merge distinct placement pins');
+  expect(document.querySelector('[data-background-frame]').style.left===mapLeft&&document.querySelector('.scene-dialogue-area').style.left===dialogueLeft,'Frame positions were lost after publication readback');
+  const layout=JSON.parse(localStorage.getItem('ngs.scene.frame-layout.v1:'+JSON.stringify(['binari',id])));
+  expect(layout.dialogue.x+'px'===dialogueLeft&&layout['background:'+mapRow.backgroundId].x+'px'===mapLeft,'Frame layout missing from per-scene preferences');
+  const actorBinding=sent.content.actorBindings[0];
+  expect(actorBinding.speaker==='명선'&&actorBinding.characterId===charId&&actorBinding.portraits[0].sha256===portraitSha&&actorBinding.portraits[0].emotion==='차분함','Actor and emotion portrait pins were not saved');
+  const savedMain=sent.content.mainStates.find(s=>s.id===first);
+  expect(savedMain.x===140&&savedMain.subStates.find(s=>s.id===sub1).x===25,'Frame/child drag coordinates were not saved independently');
+  expect(savedMain.entryStateId===sub1&&savedMain.exitStateId===sub2,'Wrong substate start/end');
+  expect(savedMain.subTransitions.some(e=>e.from===sub1&&e.to===sub2),'Substate transition not saved');
+  expect(savedMain.subStates.some(s=>s.id===sub2&&!Object.hasOwn(s,'parentId')),'Substate parent not saved');
+  expect(new URL(location.href).searchParams.get('item')===id,'Missing backend ID after save');
+  await wait(()=>document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] button.scene-map-preview:not(:disabled)'));
+  document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] .scene-map-preview').click();
+  const mapDetail=document.querySelector('dialog[open]');
+  const kinds=[...mapDetail.querySelectorAll('.scene-map-event-pin')].map(p=>p.dataset.eventKind).sort();
+  expect(kinds.join(',')==='arrival,departure,prop,start,state-warp,travel,zone','Map overview must mark start, scene arrival and both normal portal endpoints');
+  expect(!!mapDetail.querySelector('.scene-event-area'),'The ordinary portal trigger region must be drawn on the map');
+  find('편집',mapDetail.querySelector('.scene-map-event-row[data-event-kind="travel"]')).click();
+  expect(document.querySelector('dialog[aria-label="연출 이동 도착 위치"][open]'),'Scene warp row must open its existing edit dialog');
+
+  document.querySelector('#result').textContent='PASS';
+ }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
+ </script>`;
+ const server=createServer((req,res)=>{
+  if(req.url==='/')return res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(html);
+  const dest=new URL(req.url,'http://127.0.0.1'),pathname=dest.pathname;
+  if(pathname==='/api/story-workspace'&&dest.searchParams.get('view')==='directions'&&dest.searchParams.get('sourceSha256')==='c'.repeat(64))
+   return res.writeHead(200,{'content-type':'image/png'}).end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64'));
+  if(!/^\/[a-z0-9.-]+\.(?:m?js|css)$/u.test(pathname))return res.writeHead(404).end();
+  res.setHeader('content-type',pathname.endsWith('.css')?'text/css':'text/javascript');
+  const stream=createReadStream(new URL('../build'+pathname,import.meta.url));stream.on('error',()=>res.end(''));stream.pipe(res);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const {stdout}=await promisify(execFile)(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,
+ '--window-size=1440,900','--dump-dom','--virtual-time-budget=12000','http://127.0.0.1:'+server.address().port+'/'],{timeout:26000,maxBuffer:2*1024*1024});
+ assert.match(stdout,/<p id="result">PASS<\/p>/u,stdout.match(/<p id="result">[^<]*<\/p>/u)?.[0]);
+});

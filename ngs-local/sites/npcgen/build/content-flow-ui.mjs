@@ -1,3 +1,4 @@
+import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {backgroundLayerFamily} from './background-layer-workspace-ui.mjs';
 import {appendBackgroundImageReview,baseDepthAssets} from './background-layer-comparison-ui.mjs';
 import {conceptMarkdown} from './local-concept-category-ui.mjs';
@@ -39,64 +40,29 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  inspector.setAttribute('aria-label','선택한 콘텐츠 상세');
  const divider=el('div','flow-divider');divider.tabIndex=0;divider.setAttribute('role','separator');
  divider.setAttribute('aria-orientation','vertical');divider.setAttribute('aria-label','상세 보기 너비 조절');
- divider.setAttribute('aria-controls',inspector.id);divider.setAttribute('aria-valuemin','35');divider.setAttribute('aria-valuemax','78');
- let paneWidth=64,dividerPointer=null;
- function setPaneWidth(value){
-  paneWidth=Math.round(Math.max(35,Math.min(78,value)));
-  workspace.style.setProperty('--flow-overview-share',paneWidth+'%');divider.setAttribute('aria-valuenow',String(paneWidth));
- }
- function measurePane(event){
-  const rect=workspace.getBoundingClientRect();
-  if(rect.width>0)setPaneWidth((event.clientX-rect.left)*100/rect.width);
- }
- divider.addEventListener('pointerdown',event=>{
-  if(event.button!==0)return;
-  event.preventDefault();divider.focus({preventScroll:true});dividerPointer=event.pointerId;
-  try{divider.setPointerCapture(event.pointerId);}catch{}
-  measurePane(event);
- },{signal});
- divider.addEventListener('pointermove',event=>{if(dividerPointer===event.pointerId)measurePane(event);},{signal});
- for(const type of ['pointerup','pointercancel','lostpointercapture'])divider.addEventListener(type,event=>{
-  if(dividerPointer===event.pointerId)dividerPointer=null;
- },{signal});
- divider.addEventListener('dblclick',()=>setPaneWidth(64),{signal});
- divider.addEventListener('keydown',event=>{
-  const delta={ArrowLeft:-4,ArrowRight:4}[event.key];
-  if(delta){event.preventDefault();setPaneWidth(paneWidth+delta);}
-  else if(['Home','End'].includes(event.key)){event.preventDefault();setPaneWidth(event.key==='Home'?35:78);}
- },{signal});
- setPaneWidth(64);left.append(hint,board,actions);workspace.append(left,divider,inspector);
+ divider.setAttribute('aria-controls',inspector.id);
+ bindFlowDivider({workspace,divider,signal});
+ left.append(hint,board,actions);workspace.append(left,divider,inspector);
  const pendingArea=el('div','flow-pending');pendingArea.setAttribute('aria-live','polite');
  const label=el('label','flow-selector');label.append(el('span','','스토리 선택'),chooser);
  head.append(label,tools);shell.append(head,summary,pendingArea,status,workspace);detail.replaceChildren(shell);
  const state={},failures=new Set();
  const storageKey='ngs-flow-pending:'+projectId;
- let graph=composeContentFlow(state),selected=item??null,zoom=1,loading=false,timer,readAgain=false,drawer=null,stopWire=null,selectedDetail=null,detailTrigger=null,storyContentTab='chapter';
+ let graph=composeContentFlow(state),selected=item??null,loading=false,timer,readAgain=false,drawer=null,stopWire=null,selectedDetail=null,detailTrigger=null,storyContentTab='chapter';
  let pending=[];
  const npcDetails=new Map();
  let portraitDispose;
  try{pending=JSON.parse(win.sessionStorage.getItem(storageKey)??'[]').filter(x=>typeof x?.id==='string'&&Number.isFinite(x?.since));}catch{}
  const putPending=()=>{try{win.sessionStorage.setItem(storageKey,JSON.stringify(pending));}catch{}};
  function statusText(text){status.textContent=text;}
- let panX=0,panY=0;
- function paintCamera(){
-  graphArea.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;
-  board.style.backgroundPosition=`${panX}px ${panY}px`;
-  board.style.backgroundSize=`${16*zoom}px ${16*zoom}px`;
-  reset.textContent=Math.round(zoom*100)+'%';
- }
- function updateZoom(value,x=board.clientWidth/2,y=board.clientHeight/2,toX=x,toY=y){
-  const next=Math.max(.35,Math.min(2.5,value)),ratio=next/zoom;
-  panX=toX-(x-panX)*ratio;panY=toY-(y-panY)*ratio;zoom=next;paintCamera();
- }
- function home(){panX=0;panY=0;zoom=1;paintCamera();}
+ const camera=bindFlowCamera({board,world:graphArea,zoomIn,zoomOut,reset,signal});
  function selectStory(id,changeUrl=false){
   selected=id;storyContentTab='chapter';clearInspector();
   if(changeUrl){
    const url=navigate(id?{item:id}:{});
    win.history.replaceState(win.history.state,'',url);
   }
-  render();home();
+  render();camera.home();
  }
  
  function iconButton(label,pathData){
@@ -463,7 +429,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   frame.addEventListener('pointerdown',e=>{
    if(drag||e.button!==0||!onPerimeter(e))return;
    e.stopPropagation();e.preventDefault();frame.focus({preventScroll:true});
-   drag={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,start:position(),zoom,moved:false};
+   drag={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,start:position(),zoom:camera.zoom,moved:false};
    // The visible border is a narrow hit target, not the drag surface.
    // Track the gesture even if the browser retargets events to frame content.
    win.addEventListener('pointermove',track,{capture:true,signal});
@@ -747,7 +713,7 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
   }
   const found=new Set([...graph.nodes.values()].flatMap(n=>[n.requestId,n.id]).filter(Boolean));
   const unresolved=pending.filter(r=>!found.has(r.id));if(unresolved.length!==pending.length){pending=unresolved;putPending();}
-  render();if(priorSelection!==selected)home();
+  render();if(priorSelection!==selected)camera.home();
  }
  function planRefresh(){
   clearTimeout(timer);
@@ -827,56 +793,12 @@ export async function mountContentFlow({detail,projectId,request,submit,signal,i
  }
  chooser.addEventListener('change',()=>selectStory(chooser.value||null,true),{signal});
  refresh.addEventListener('click',()=>void refreshData(),{signal});
- zoomIn.addEventListener('click',()=>updateZoom(zoom*1.18),{signal});zoomOut.addEventListener('click',()=>updateZoom(zoom/1.18),{signal});
- reset.addEventListener('click',home,{signal});
  resetFrames.addEventListener('click',()=>{
   if(!selected)return;
   try{win.sessionStorage.removeItem(frameStorage(selected));}catch{}
   render();
  },{signal});
- const pointers=new Map();
- function localPoint(e){const rect=board.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
- function metrics(){
-  const [a,b]=pointers.values();if(!a)return null;
-  return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y)}:{...a,span:0};
- }
- board.addEventListener('pointerdown',e=>{
-  const touch=e.pointerType==='touch';
-  if((touch?e.target.closest('a,button,input,select,label'):e.button!==1)||pointers.size>=2)return;
-  if(!touch)e.preventDefault();
-  pointers.set(e.pointerId,localPoint(e));board.classList.add('flow-drag');
-  try{board.setPointerCapture(e.pointerId);}catch{}
- },{signal});
- // The same middle-button gesture must keep panning when the cursor leaves the board.
- board.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();},{signal});
- win.addEventListener('pointermove',e=>{
-  if(!pointers.has(e.pointerId))return;
-  e.stopPropagation();
-  const before=metrics();pointers.set(e.pointerId,localPoint(e));const after=metrics();
-  if(before.span>0&&after.span>0)updateZoom(zoom*after.span/before.span,before.x,before.y,after.x,after.y);
-  else {panX+=after.x-before.x;panY+=after.y-before.y;paintCamera();}
- },{signal,capture:true});
- const endPan=e=>{
-  if(!pointers.delete(e.pointerId))return;
-  if(e.type==='pointerup')e.stopPropagation();
-  if(!pointers.size)board.classList.remove('flow-drag');
- };
- for(const type of ['pointerup','pointercancel'])win.addEventListener(type,endPan,{signal,capture:true});
- win.addEventListener('blur',()=>{pointers.clear();board.classList.remove('flow-drag');},{signal});
- board.addEventListener('wheel',e=>{
-  e.preventDefault();const {x,y}=localPoint(e),unit=e.deltaMode===1?16:e.deltaMode===2?board.clientHeight:1;
-  updateZoom(zoom*Math.exp(-Math.max(-300,Math.min(300,e.deltaY*unit))*.0025),x,y);
- },{signal,passive:false});
- board.addEventListener('keydown',e=>{
-  if(e.target!==board)return;
-  const step=e.shiftKey?96:32;
-  const delta={ArrowLeft:[step,0],ArrowRight:[-step,0],ArrowUp:[0,step],ArrowDown:[0,-step]}[e.key];
-  if(delta){e.preventDefault();panX+=delta[0];panY+=delta[1];paintCamera();}
-  else if(e.key==='Home'||e.key==='0'){e.preventDefault();home();}
-  else if(e.key==='+'||e.key==='='){e.preventDefault();updateZoom(zoom*1.18);}
-  else if(e.key==='-'){e.preventDefault();updateZoom(zoom/1.18);}
- },{signal});
  doc.addEventListener('visibilitychange',()=>{if(doc.visibilityState==='visible'&&pending.length)void refreshData(true);else clearTimeout(timer);},{signal});
  signal.addEventListener('abort',()=>{clearTimeout(timer);stopWire?.();closeDrawer();},{once:true});
- home();clearInspector();render();await refreshData();
+ camera.home();clearInspector();render();await refreshData();
 }

@@ -1,4 +1,3 @@
-import {storySyncFolder} from './story-sync-index.mjs';
 /** Transport-only, single binary write protocol for already-authorized replica callers. */
 export const wholeFileSyncPath='/api/ngs-file-sync-file';
 // Cloudflare R2's native single PUT maximum. An HTTP gateway can impose a lower

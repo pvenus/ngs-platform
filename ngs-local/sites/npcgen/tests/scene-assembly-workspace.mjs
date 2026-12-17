@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nestSceneAssemblyGraph} from '../build/assembly-scene-editor.mjs';
+import {validSceneAssemblyGraph,flattenSceneAssemblyGraph} from '../build/file-update-envelope.mjs';
+import {createHash} from 'node:crypto';
+import {dispatchWorkspaceRead} from '../build/workspace-read-registry.mjs';
+const id='assembly.scene.'+'b'.repeat(64),oid='request.official.'+'b'.repeat(64);
+const node='state-4765e24e-be60-400e-b5de-0cacc89f7342',root='assemblies/'+id,ver=root+'/data/1/';
+const json=v=>Buffer.from(JSON.stringify(v));
+const states={initialStateId:node,states:[{id:node,title:'시작',x:20,y:20}],transitions:[]};
+const refs={references:[{stateId:node,kind:'warp',id:'missing.portal'}]};
+const files=new Map([[ver+'scene-states.json',json(states)],[ver+'references.json',json(refs)]]);
+const fileHashes=Object.fromEntries(['scene-states.json','references.json'].map(name=>[name,createHash('sha256').update(files.get(ver+name)).digest('hex')]));
+files.set(root+'/metadata.json',json({id,projectId:'binari',schemaVersion:'ngs.scene-assembly',title:'조립',revision:1,officialRequestId:oid,updatedAt:1,files:fileHashes}));
+const project={listChildren:async()=>[{kind:'directory',name:id},{kind:'directory',name:oid}],
+ readBytes:async name=>files.get(name)??null};
+const read=(extra,authorize=()=>{})=>dispatchWorkspaceRead({pathname:'/api/assembly-workspace',
+ query:new URLSearchParams({projectId:'binari',view:'scene-graph',...extra}),openProject:async()=>project,authorize});
+test('shared assembly read uses new folders only and verifies separate files without resolving external IDs',async()=>{
+ assert.deepEqual((await read({})).json.assemblies.map(r=>r.id),[id]);
+ assert.deepEqual((await read({item:id})).json.assembly.content,{title:'조립',...states,...refs});
+ await assert.rejects(read({item:oid}),{status:400});
+ await assert.rejects(read({item:id},()=>{throw Object.assign(Error('denied'),{status:403});}),{status:403});
+ const key=ver+'references.json',old=files.get(key);files.set(key,json({references:[]}));
+ try{await assert.rejects(read({item:id}),{status:503});}finally{files.set(key,old);}
+});
+
+test('scene graph has separate main and substate transitions with a scoped entry and exit',()=>{
+ const multi=i=>'state-'+('00000000-0000-4000-8000-'+String(i).padStart(12,'0'));
+ const [a,b,c,d,e]=[1,2,3,4,5].map(multi);
+ const state=(id,extra={})=>({id,title:id,x:0,y:0,...extra});
+ const value={title:'씬',initialStateId:a,states:[state(a,{entryStateId:c,exitStateId:d}),state(b,{entryStateId:e,exitStateId:e}),
+    state(c,{parentId:a}),state(d,{parentId:a}),state(e,{parentId:b})],
+    transitions:[{from:a,to:b},{from:c,to:d}],references:[]};
+ const nested=nestSceneAssemblyGraph(value);
+ assert.equal(validSceneAssemblyGraph(value),false,'Flat graph can still be read but cannot be submitted');
+ assert.equal(validSceneAssemblyGraph(nested),true);
+ const flat=flattenSceneAssemblyGraph(nested);
+ assert.equal(flat.initialStateId,a);
+ assert.deepEqual(new Map(flat.states.map(s=>[s.id,s])),new Map(value.states.map(s=>[s.id,s])));
+ assert.deepEqual(flat.transitions,value.transitions);
+ for(const change of [
+  v=>v.mainStates[0].subTransitions.push({from:c,to:e}),
+  v=>v.mainTransitions.push({from:c,to:d}),
+  v=>v.mainStates[0].exitStateId=e,
+  v=>v.mainStates[0].subStates[0].parentId=a,
+  v=>v.initialMainStateId=c,
+ ]){
+  const candidate=structuredClone(nested);change(candidate);
+  assert.equal(validSceneAssemblyGraph(candidate),false);
+ }
+});
+test('new scene save must first name its linked story',async()=>{
+ const {validFileUpdate}=await import('../build/file-update-envelope.mjs');
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
+ const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},
+   expected:{revision:0,officialRequestId:null},content};
+ assert.equal(validFileUpdate(payload),false);
+ assert.equal(validFileUpdate({...payload,content:{...content,storyId:oid}}),true);
+});
+test('shared assembly reader returns pinned dialogue bindings from their separate hashed file',async()=>{
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
+ const {title,references,dialogueBindings,actorBindings,mapBindings,...stateFile}=content;
+ const line={dialogueId:oid,officialRequestId:oid,revision:1,lineId:'line-1'};
+ const bindings=[{id:'dialogue-'+node,stateId:node,trigger:'onEnter',presentation:'portrait',lines:[line]}];
+ const key=ver+'scene-states.json',metaKey=root+'/metadata.json',bindKey=ver+'dialogue-bindings.json',old=files.get(key),oldMeta=files.get(metaKey);
+ const bytes=json(stateFile),bindBytes=json({dialogueBindings:bindings});
+ files.set(key,bytes);files.set(bindKey,bindBytes);const meta=JSON.parse(oldMeta);
+ meta.files['scene-states.json']=createHash('sha256').update(bytes).digest('hex');
+ meta.files['dialogue-bindings.json']=createHash('sha256').update(bindBytes).digest('hex');files.set(metaKey,json(meta));
+ try{
+  assert.deepEqual((await read({item:id})).json.assembly.content,{...Object.fromEntries(Object.entries(content).filter(([k])=>!['actorBindings','mapBindings'].includes(k))),dialogueBindings:bindings});
+  files.set(bindKey,json({dialogueBindings:[]}));
+  await assert.rejects(read({item:id}),{status:503});
+ }finally{files.set(key,old);files.set(metaKey,oldMeta);files.delete(bindKey);}
+});
+test('actor frame binds a story character and one exact portrait per emotion',async()=>{
+ const {validFileUpdate}=await import('../build/file-update-envelope.mjs');
+ const p={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},expected:{revision:0,officialRequestId:null},
+   content:nestSceneAssemblyGraph({title:'조립',...states,...refs,storyId:oid,actorBindings:[{speaker:'명선',characterId:oid,portraits:[{emotion:'차분함',npcId:'npc-myeongseon',media:'named-portrait/calm',sha256:'b'.repeat(64)}]}]})};
+ assert(validFileUpdate(p));
+ p.content.actorBindings[0].portraits.push({...p.content.actorBindings[0].portraits[0]});
+ assert.equal(validFileUpdate(p),false);
+});
+test('shared assembly reader returns nested state JSON from the published files',async()=>{
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs});
+ const {title,references,...stateFile}=content;
+ const key=ver+'scene-states.json',metaKey=root+'/metadata.json',old=files.get(key),oldMeta=files.get(metaKey);
+ const bytes=json(stateFile);
+ files.set(key,bytes);const meta=JSON.parse(oldMeta);
+ meta.files['scene-states.json']=createHash('sha256').update(bytes).digest('hex');files.set(metaKey,json(meta));
+ try{assert.deepEqual((await read({item:id})).json.assembly.content,content);}
+ finally{files.set(key,old);files.set(metaKey,oldMeta);}
+});
+test('player Actor ID returns from the verified actor bindings file without changing dialogue bindings',async()=>{
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs,storyId:oid,playerActorId:oid});
+ const {title,references,playerActorId,actorBindings,dialogueBindings,storyId,mapBindings,...stateFile}=content;
+ const entry=ver+'actor-bindings.json',stateKey=ver+'scene-states.json',metaKey=root+'/metadata.json';
+ const old=files.get(metaKey),oldState=files.get(stateKey);
+ const meta=JSON.parse(old);
+ const update=(name,body)=>{
+  const bytes=json(body);files.set(ver+name,bytes);meta.files[name]=createHash('sha256').update(bytes).digest('hex');files.set(metaKey,json(meta));
+ };
+ try{
+  update('scene-states.json',stateFile);
+  update('actor-bindings.json',{actorBindings:[],playerActorId});
+  assert.deepEqual((await read({item:id})).json.assembly.content,{title,references,...stateFile,actorBindings:[],playerActorId});
+  update('actor-bindings.json',{actorBindings:[],playerActorId:'myeongseon'});
+  await assert.rejects(read({item:id}),{status:503});
+ }finally{files.set(stateKey,oldState);files.set(metaKey,old);files.delete(entry);}
+});

@@ -1,3 +1,4 @@
+import {npcCenterPortraitAssets} from './scene-dialogue-lines.mjs';
 import {npcImageDesignButton,renderNpcDesignOriginal,renderNpcDesignVariants,npcPortraitSourceRows,npcRepresentativeSelectButton} from './npc-image-design-ui.mjs';
 import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {mountNpcSpritesheet} from './npc-spritesheet-ui.mjs';
@@ -171,13 +172,7 @@ export function scopedPortraitAction(data,owner,submit,intakes,poses){
 }
 
 export function groupNpcCenterPortraits(data){
- const originals=(data.portraits??[]).filter(asset=>npcAsset(asset.url)&&
-  (!asset.direction||asset.direction==='center')&&asset.referenceType==='portrait'&&!asset.expansion);
- const exactSha=asset=>{try{return new URL(asset.url,location.origin).searchParams.get('sha256');}catch{return null;}};
- const representative=originals.find(asset=>asset.posePreset==='representative');
- const legacyAlias=data.npc.id.startsWith('npc.design-')?exactSha(representative):null;
- return groupNpcPortraits(originals.filter(asset=>
-  !(legacyAlias&&asset.posePreset?.startsWith('named-design-')&&exactSha(asset)===legacyAlias)));
+ return groupNpcPortraits(npcCenterPortraitAssets(data));
 }
 
 export function renderNpcPortraitPanel(data,panel,{variants=new Map(),poses=new Map(),portraitActions=null,originalOnly=false,

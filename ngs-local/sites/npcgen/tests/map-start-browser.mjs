@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 
-test('start-map and point portals save separate metadata while retaining drafts across tabs',{skip:!process.env.CHROME_BIN},async t=>{
+test('start-map tab is retired while existing map metadata remains readable and reproducible',{skip:!process.env.CHROME_BIN},async t=>{
  const profile=await mkdtemp(join(tmpdir(),'ngs-startmap-ui-'));
  t.after(()=>rm(profile,{recursive:true,force:true}));
  const html=`<!doctype html><meta charset="utf-8"><aside><div id="tools"></div><ul id="items"></ul></aside><main id="view"></main><p id="result">running</p>
@@ -40,30 +40,26 @@ test('start-map and point portals save separate metadata while retaining drafts 
    title:'기존 맵',startRegionId:'entrance',startPoint:{x:10,y:20},connections:[],
    regions:[{id:'entrance',name:'문',description:'이전 저장 데이터',backgroundId:'background.'+'8'.repeat(64),imageSha256:'9'.repeat(64)}]
   }};
-  await mountMapWorkspace({items:$('#items'),tools:$('#tools'),item:mapId,enabled:true,updateEnabled:true,navigate:q=>'/?'+new URLSearchParams(q),detail:$('#view'),projectId:'binari',signal:new AbortController().signal,
-   request:async path=>path.startsWith('/api/map-start')?{startMap:head}:path.includes('placementBundleId')?{set,placement}:
+  const request=async path=>path.startsWith('/api/map-start')?{startMap:head}:path.includes('placementBundleId')?{set,placement}:
     path.startsWith('/api/background-layers')?{sets:[base,set]}:path.startsWith('/api/background-workspace')?{backgrounds:[]}:
-    path.includes('item=')?{map:published}:{maps:[{mapId,title:'기존 맵',revision:17,officialRequestId:published.officialRequestId}]},
-
-   submit:async row=>{
+    path.includes('item=')?{map:published}:{maps:[{mapId,title:'기존 맵',revision:17,officialRequestId:published.officialRequestId}]};
+  const submit=async row=>{
     const {payload}=row;check(validFileUpdate(payload),'typed file update invalid');sent.push(row);
     head={schemaVersion:'ngs.map-start-placement',projectId:'binari',revision:payload.expected.revision+1,
      officialRequestId:await hashBrowserMap('binari',qid),content:payload.content,snapshots:Object.fromEntries(payload.content.layers.map(binding=>
        [detailId,{...captureMapLayerSnapshot({binding,set,placement}),title:set.title}]))};
     return Response.json({queueId:qid,status:'queued'},{status:202});
-   }});
+  };
+  await mountMapWorkspace({items:$('#items'),tools:$('#tools'),item:mapId,enabled:true,updateEnabled:true,navigate:q=>'/?'+new URLSearchParams(q),detail:$('#view'),projectId:'binari',signal:new AbortController().signal,request,submit});
   await tick();
-  check(!button('시작 맵 적용','#view'),'former start editor still visible');
+  check(!$('#map-tab-start')&&!button('맵 추가','#view')&&$('#view').textContent.includes('조립 플레이에서 워프 편집'),'retired start-map editor is still reachable');
+  await mountStartMap({detail:$('#view'),projectId:'binari',request,submit,signal:new AbortController().signal});
   button('맵 추가','#view').click();await tick();
   pick('배경 레이어 선택',rootId);pick('상세 레이어 분리 선택',detailId);await tick();
   check(all('dialog .map-start-preview img').length===6,'saved layers not visible in preview');
   const view=$('dialog .map-start-preview');check(!view.onclick,'original layout editable');
   button('확인','dialog').click();
   check(button('저장','#view').disabled,'saved without a global point');
-  const sharedPanel=\$('.map-start-tab-content');
-  \$('#map-tab-links').click();check(!\$('.map-start-tab-content')&&!!\$('.map-portal-tab-content'),'wrong editor in movement links');
-  \$('#map-tab-start').click();
-  check(\$('.map-start-tab-content')===sharedPanel&&\$('#view').textContent.includes('폐가 상세'),'new start draft lost on tab switch');
   $('[aria-label="시작점 X"]').value='450';$('[aria-label="시작점 Y"]').value='820';
   button('이 맵을 시작점으로 지정','#view').click();button('저장','#view').click();await tick();await tick();
   check(sent.length===1&&sent[0].payload.expected.revision===0,'first save not sent');

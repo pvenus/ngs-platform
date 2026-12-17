@@ -1,0 +1,136 @@
+.scene-editor { color:#e6e9f0; }
+.scene-editor .flow-toolbar { display:flex; flex-wrap:wrap; gap:.55rem; align-items:center; }
+.scene-editor input,.scene-editor select { color:inherit; background:#192333; border:1px solid #44536b; padding:.5rem; border-radius:.35rem; }
+.scene-editor-layout { display:grid; grid-template-columns:minmax(0,min(var(--flow-overview-share,64%),calc(100% - 228px))) 8px minmax(220px,1fr); align-items:stretch; }
+.scene-editor-canvas { position:relative; min-height:520px; height:65vh; overflow:hidden; touch-action:none; border:1px solid #384860; border-radius:.65rem; background-color:#141d2b; background-image:radial-gradient(#40516a 1px,transparent 1px); background-size:16px 16px; }
+.scene-editor-world { position:absolute; top:0; left:0; transform-origin:top left; }
+.scene-editor-canvas.flow-drag,.scene-editor-canvas.flow-drag * { cursor:grabbing; user-select:none; }
+.scene-editor-hint { color:#a8bad1; font-size:.78rem; }
+.scene-editor-divider { position:relative; cursor:col-resize; touch-action:none; border-radius:4px; }
+.scene-editor-divider:after { content:""; position:absolute; left:3px; top:35%; width:2px; height:30%; border-radius:2px; background:#44536b; }
+.scene-editor-divider:focus-visible,.scene-editor-divider:hover { background:#24344d; }
+.scene-editor-main-frame { position:absolute; box-sizing:border-box; border:1px solid #506582; border-radius:.65rem; background:#1b283acc; }
+.scene-editor-arrows { z-index:1; position:absolute; inset:0; width:100%; height:100%; overflow:visible; color:#a0c8fb; pointer-events:none; }
+.scene-editor-arrows>path { stroke:currentColor; stroke-width:2.5; fill:none; }
+.scene-editor-card { z-index:2; position:absolute; width:176px; height:64px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:.15rem; text-align:left; overflow:hidden; background:#24344d; color:#edf3ff; border:1px solid #5f80a8; border-radius:.55rem; padding:.55rem .8rem; touch-action:none; cursor:grab; }
+.scene-editor-main-card { left:0;top:0;width:100%;background:#344463;border-color:#7289ac;padding-right:2.1rem; }
+.scene-editor-frame-title { display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem; }
+.scene-editor-frame-grip { position:absolute;right:.65rem;top:50%;transform:translateY(-50%);color:#c1d8f4;font-size:1.15rem; }
+.scene-editor-frame-movable { cursor:grab;touch-action:none; }
+.scene-editor-frame-selected { border-color:#829cc0; }
+.scene-editor-frame-dragging,.scene-editor-frame-dragging * { cursor:grabbing;user-select:none; }
+.scene-editor-sub-card { background:#24344d; }
+.scene-editor-card[aria-pressed="true"] { outline:2px solid #accef8; outline-offset:2px; }
+.scene-editor-card small { color:#acd6ff; }
+.scene-editor-empty { position:absolute; top:1.25rem; left:1.35rem; }
+.scene-editor-inspector { min-width:0; background:#182437; border:1px solid #394d69; border-radius:.6rem; padding:1rem; overflow-wrap:anywhere; }
+.scene-editor-field { display:grid; gap:.28rem; margin:.6rem 0; }
+.scene-editor-row { display:flex; gap:.45rem; font-size:.85rem; justify-content:space-between; align-items:center; }
+.scene-editor-row button { flex:none; }
+.scene-editor-warning { color:#ffd593; }
+.scene-editor-roster { list-style:none; padding:0; }
+.scene-editor-roster a { display:block; padding:.45rem; }
+@media(max-width:830px){.scene-editor-layout{grid-template-columns:minmax(0,1fr);gap:10px}.scene-editor-divider{display:none}.scene-editor-canvas{min-height:390px}}
+.scene-dialogue-area { position:absolute; top:36px; width:400px; padding:.8rem; box-sizing:border-box; border:1px solid #8072b4; border-radius:.7rem; background:#241e35; }
+.scene-dialogue-area h3,.scene-dialogue-area h4,.scene-dialogue-area h5 { margin:0 0 .55rem; }
+.scene-dialogue-group,.scene-dialogue-source { position:relative; margin-bottom:.75rem; padding:.45rem; border:1px solid #66558d; border-radius:.55rem; background:#302640; }
+.scene-dialogue-group-head { display:flex; flex-direction:column; align-items:flex-start; width:100%; text-align:left; position:relative; z-index:2; }
+.scene-dialogue-group-head small,.scene-dialogue-tile small { color:#d3bafa; }
+.scene-dialogue-sequence { display:grid; margin-top:.4rem; }
+.scene-dialogue-tile { min-width:0; padding:.4rem; background:#392e4d; border:1px solid #736295; border-radius:.4rem; }
+.scene-dialogue-tile small,.scene-dialogue-tile span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.scene-dialogue-line-arrow { text-align:center; color:#d3bafa; line-height:1.2; }
+.scene-editor-arrows>.scene-dialogue-edge { stroke:#c3a3ff; stroke-dasharray:7 4; }
+.scene-dialogue-inspector-row { display:flex; gap:.25rem; align-items:center; margin:.45rem 0; font-size:.84rem; }
+.scene-dialogue-inspector-row span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.scene-editor .scene-editor-field { grid-template-columns:minmax(0,1fr); min-width:0; }
+.scene-editor .scene-editor-field > :is(input,select) { width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+.scene-editor .scene-editor-field > select { text-overflow:ellipsis; }
+.scene-editor-story-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .85rem; margin-bottom:.45rem; }
+.scene-editor-story-bar .scene-editor-field { width:min(100%,28rem); }
+.scene-editor-story-help { margin:0; color:#becde3; font-size:.83rem; }
+.scene-actor-frame,.scene-actor-portraits,.scene-emotion-portrait-frame { min-width:0; margin-bottom:.55rem; padding:.5rem; border:1px solid #646b94; border-radius:.5rem; background:#283244; }
+.scene-actor-portraits { margin-bottom:0; background:#202939; }
+.scene-emotion-portrait-frame { display:grid; gap:.3rem; background:#354059; }
+.scene-emotion-portrait-frame img { width:80px; height:86px; object-fit:contain; }
+.scene-map-area { position:absolute;top:36px;width:300px;padding:.8rem;box-sizing:border-box;border:1px solid #569b99;border-radius:.7rem;background:#1a353b; }
+.scene-map-area h3 { margin:0 0 .65rem; }
+.scene-map-placement { padding:.55rem;margin:.4rem 0 .6rem;border:1px solid #548d8c;border-radius:.45rem;background:#21474c;overflow-wrap:anywhere; }
+.scene-map-placement > strong { display:block;position:relative;z-index:2; }
+.scene-editor-arrows>.scene-map-edge { stroke:#79e2d6; stroke-dasharray:5 4; }
+/* Resource panels are sibling frames on the same canvas, not nested actor/dialogue cards. */
+.scene-resource-frame.scene-actor-frame { position:absolute; width:290px; box-sizing:border-box; padding:.8rem; margin:0; }
+.scene-resource-grip { cursor:grab; touch-action:none; user-select:none; overflow-wrap:anywhere; }
+.scene-resource-grip::after { content:"⠿"; float:right; color:#c1d8f4; margin-left:.45rem; }
+.scene-editor-arrows>.scene-actor-edge { stroke:#f0b678; stroke-dasharray:4 4; }
+
+.scene-map-preview { display:grid; place-items:center; width:100%; aspect-ratio:16/9; overflow:hidden; margin:.45rem 0; border-radius:.35rem; background:#13272b; }
+.scene-map-preview canvas { display:block; width:100%; height:auto; }
+.scene-map-preview span { text-align:center; padding:.35rem; }
+
+.scene-editor-arrows>.scene-map-travel-edge { stroke:#9de869; stroke-width:3; }
+.scene-map-travel-label { fill:#b6f188; stroke:#141d2b; stroke-width:4; paint-order:stroke; font:600 13px system-ui,sans-serif; }
+
+button.scene-map-preview { padding:0; border:1px solid #548d8c; }
+button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
+.scene-map-detail-dialog { box-sizing:border-box; color:#e6e9f0; background:#182437; border:1px solid #597589; border-radius:.8rem; width:min(1080px,96vw); max-height:90vh; padding:1.2rem; }
+.scene-map-detail-dialog::backdrop { background:#0b1321cb; }
+.scene-map-detail-dialog > header { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.scene-map-detail-dialog > header h2 { margin:0; font-size:1.16rem; }
+.scene-map-detail-dialog .map-portal-boards { display:flex; gap:.8rem; flex-wrap:wrap; }
+.scene-map-detail-dialog .map-portal-boards>section { flex:1 1 min(20rem,100%); min-width:0; }
+.scene-map-detail-dialog .map-row,.scene-map-detail-dialog .map-portal-list li { display:flex; gap:.5rem; flex-wrap:wrap; }
+.scene-map-detail-dialog .map-portal-boards label { display:inline-flex; align-items:center; gap:.35rem; margin:.35rem .8rem 0 0; }
+.scene-map-detail-dialog .map-portal-boards label input { width:6ch; }
+
+.scene-arrival-stage { position:relative; }
+.scene-arrival-stage>.scene-map-preview { margin:0; cursor:crosshair; }
+.scene-arrival-pin { position:absolute; transform:translate(-50%,-50%); border-radius:999px; background:#a3e96d; color:#152b21; box-shadow:0 0 0 2px #142a1d; min-width:1.55rem; text-align:center; pointer-events:none; font-weight:800; }
+.scene-arrival-start-pin { background:#8cccfb; padding:0 .35rem; }
+.scene-map-detail-dialog output { display:block; margin:.5rem 0; }
+
+.scene-map-warp-card { display:grid; gap:.3rem; margin:.42rem 0; padding:.4rem; border:1px solid #74b084; border-radius:.4rem; background:#233e32; }
+.scene-map-warp-card button { text-align:left; }
+.scene-editor-arrows>.scene-map-arrival-edge { stroke:#ffd685; stroke-dasharray:3 3; }
+
+.scene-map-event-overview { max-width:700px; }
+.scene-map-event-list { display:grid; gap:.35rem; padding-left:1.8rem; }
+.scene-map-event-row>strong { margin-right:.55rem; }
+.scene-map-event-row>button { margin-left:.55rem; }
+.scene-map-event-pin { position:absolute; transform:translate(-50%,-50%); z-index:101; border:1px solid #111b26; border-radius:50%; width:1.35rem; height:1.35rem; display:grid; place-items:center; font-size:.76rem; font-weight:800; background:#9de869; color:#17221c; }
+.scene-map-event-pin[data-event-kind="start"] { background:#8cccfb; }
+.scene-map-event-pin[data-event-kind="travel"] { background:#ffd685; }
+.scene-map-event-pin[data-event-kind="arrival"] { background:#c5f0d4; }
+
+.scene-object-zone { position:absolute; box-sizing:border-box; background:#a99aff44; border:2px dashed #d5c5ff; z-index:100; pointer-events:none; }
+.scene-map-event-pin[data-event-kind="prop"] { background:#d9a7ff; }
+.scene-map-event-pin[data-event-kind="zone"] { background:#c9bcff; }
+.scene-resource-frame.scene-prop-frame { position:absolute; width:265px; box-sizing:border-box; padding:.8rem; background:#392c47; border:1px solid #ae89cf; border-radius:.55rem; }
+.scene-editor-arrows>.scene-prop-edge { stroke:#e5acf9; stroke-dasharray:2 4; }
+
+.scene-editor-arrows>.scene-end-warp-edge { stroke:#81e4d4; stroke-width:2.5; stroke-dasharray:7 3; }
+.scene-map-event-pin[data-event-kind="state-warp"] { background:#6de0cf; color:#112d2c; }
+
+.scene-editor-arrows>.scene-end-prop-edge { stroke:#e5acf9; stroke-width:2.5; stroke-dasharray:7 3; }
+
+.scene-editor-arrows>.scene-cinematic-edge { stroke:#eddb8f; stroke-width:2; stroke-dasharray:5 3; }
+.scene-cinematic-dialog { max-width:min(1080px,calc(100vw - 40px)); }
+.scene-cinematic-fields { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:end; }
+.scene-cinematic-fields .scene-editor-field { flex:1 1 185px; }
+.scene-cinematic-choice-list { max-height:13rem; overflow:auto; border:1px solid currentColor; border-radius:6px; padding:8px; }
+.scene-cinematic-choice-list .scene-editor-field { display:flex; align-items:center; gap:8px; }
+.scene-cinematic-choice-list input { order:-1; }
+.scene-cinematic-cut { margin-block:8px; padding:8px; border:1px solid var(--line,#999); border-radius:8px; }
+.scene-cinematic-cut textarea { width:100%; resize:vertical; }
+
+.scene-cinematic-frame { position:absolute; width:400px; box-sizing:border-box; padding:.8rem; background:#342d1c; border:1px solid #b39d5c; border-radius:.7rem; }
+.scene-cinematic-frame h3 { margin:0 0 .55rem; }
+
+.scene-resource-frame.scene-player-actor-frame { position:absolute; width:280px; box-sizing:border-box; padding:.8rem; margin:0; border:1px solid #646b94; border-radius:.5rem; background:#283244; }
+.scene-player-actor-frame select { max-width:100%; min-width:0; }
+
+.scene-prop-image-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;max-height:240px;overflow:auto}
+.scene-prop-image-choice{min-width:0;display:grid;gap:4px;justify-items:center}
+.scene-prop-image-choice img{width:80px;height:80px;object-fit:contain}
+.scene-prop-image-choice span{max-width:100%;overflow-wrap:anywhere}
+.scene-prop-image-choice[aria-pressed="true"]{outline:2px solid #a5d8ff;outline-offset:-2px}

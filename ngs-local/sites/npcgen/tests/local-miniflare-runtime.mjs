@@ -106,6 +106,11 @@ test('real Miniflare keeps data/progress across restart while exact Local auth, 
  const changed='npcs/fixture/metadata.json',updated=Buffer.from('{"id":"fixture","name":"Changed Fixture","kind":"npc"}');
  data.set(changed,updated);
  const delta={...pds,compare:async()=>({scope,deleted:[],groups:[{folder:'npcs',files:[{path:changed,sha256:sha(updated),size:updated.length}]}]})};
+ const stale={...delta,file:()=>({body:new ReadableStream({pull(c){c.error(Error('FOLDER_SOURCE_CHANGED'));}})})};
+ await assert.rejects(pushProjectFiles({scope,pds:stale,ngs,upload}),/FOLDER_SOURCE_CHANGED/);
+ assert.deepEqual(await(await fetch(origin+'/api/ngs-sync-progress?projectId=binari',{headers:cookie})).json(),
+  {state:'recovering',fileName:null,percent:null,completed:0,total:1,failed:0});
+ assert.equal((await (await fetch(origin+route,{headers:cookie})).json()).npc.name,'Fixture Actor');
  const beforeCommit=requests.length;
  assert.deepEqual(await pushProjectFiles({scope,pds:delta,ngs,upload}),{ok:true,written:1,failed:0});
  assert.ok(!requests.slice(beforeCommit).includes('cache-store'),'invalidate without rebuilding during publish');
@@ -141,7 +146,7 @@ test('native NGS keeps the last verified background catalog across an incomplete
  const running=await startLocalMiniflareNgs({env,fixture:true,load,browserPort:0,receiverPort:0});
  t.after(async()=>{await running.close();rmSync(root,{recursive:true,force:true});});
  const origin='http://127.0.0.1:'+running.ports.web,endpoint='http://127.0.0.1:'+running.ports.mcp+'/mcp';
- const ngs=loopbackJsonMCP(endpoint),upload=createLoopbackFileUpload(endpoint);
+ const ngs=loopbackJsonMCP(endpoint,{decodeToolError(name,reply){return Error(name+":"+JSON.stringify(reply.structuredContent));}}),upload=createLoopbackFileUpload(endpoint);
  const dir='cinematics/background-archive',catalogPath=dir+'/meta/content.json';
  const fixture=(id,value)=>{
   const bytes=Buffer.alloc(70,value),asset=sha(bytes);
@@ -183,7 +188,7 @@ test('indexed scene folder uses native begin, pinned upload and one unchanged di
   load:async()=>createRequire(dependency)('miniflare').Miniflare,browserPort:0,receiverPort:0});
  t.after(async()=>{await running.close();rmSync(root,{recursive:true,force:true});});
  const endpoint='http://127.0.0.1:'+running.ports.mcp+'/mcp';
- const ngs=loopbackJsonMCP(endpoint),upload=createLoopbackFileUpload(endpoint);
+ const ngs=loopbackJsonMCP(endpoint,{decodeToolError(name,reply){return Error(name+":"+JSON.stringify(reply.structuredContent));}}),upload=createLoopbackFileUpload(endpoint);
  const scope='binari',folder='scenes',name='e'.repeat(64),path=folder+'/'+name+'/source.png';
  const art=Buffer.from('representative payload for one immutable media file');
  const row={path,sha256:sha(art),size:art.length};

@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {test} from 'node:test';
 import {createFolderMcpClient,orderSyncScopes,catalogSyncScopes} from '../build/folder-mcp-client.mjs';
 import {createLoopbackFileUpload} from '../build/file-sync-raw-client.mjs';
-import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient} from '../build/pds-mcp-file-sync.mjs';
+import {pushProjectFiles,pushSpaceProjectFiles,shareFileTransferSlot,sharePdsChunkSlots,sharePdsCompareSlot,watchPdsMcpFileSync,createFolderRefreshCoordinator,syncFolderPass,createCanonicalPdsSyncClient,withStoryFolderSync,withCategoryFolderSync} from '../build/pds-mcp-file-sync.mjs';
 
 const id='ngs.sync.6f56d34f-62ca-42a7-a173-14700d922865',scope='binari',MiB=1024*1024;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -518,4 +518,142 @@ test('source compare ignores hosted nested history in direct-only published item
   return {scope,groups:[],deleted:[]};
  }});
  await untouched.compare(scope,[nested],{folder:recursive,includeDeleted:true});
+});
+
+
+
+for(const category of ['stories','concept','character-plans','prop-documents','background-layers','scenes','maps','assemblies','bgm','tts','fixture-assets'])test(category+' uses the same child sessions and digest verification',async()=>{
+ const tools={index:'fixture_index_v1',begin:'fixture_begin_v1',commit:'fixture_commit_v1'};
+ const names=category!=='fixture-assets'?{index:'ngs_category_sync_v1_index',begin:'ngs_category_sync_v1_begin',commit:'ngs_category_sync_v1_commit'}:tools;
+ const engine=category!=='fixture-assets'?withStoryFolderSync:push=>withCategoryFolderSync(push,{categories:new Map([[category,{
+  ...tools,openSource:(pds,scope)=>args=>pds.categorySnapshot(scope,category,args),
+ }]])});
+ const item=name=>category==='fixture-assets'?name:(category==='scenes'?'':category==='background-layers'?'background.layers.':'request.official.')+name.toLowerCase().repeat(64);
+ const leaf={stories:'overview/story.md',concept:'content.md','character-plans':'overview/overview.md','prop-documents':'overview/overview.md'}[category]??'story.md';
+ const a=row(category+'/'+item('A')+'/'+leaf,Buffer.from('same'));
+ const d=row(category+'/'+item('D')+'/'+leaf,Buffer.from('removed'));
+ const e=row(category+'/'+item('E')+'/'+leaf,Buffer.from('new'));
+ const folderHash=r=>sha(JSON.stringify([[r.path,r.sha256]])),old=sha('old'),source=sha('source'),lease=sha('lease'),events=[];
+ let applied=false;
+ const pds={
+  async categorySnapshot(s,c,args){
+   assert.equal(c,category);
+   assert.equal(s,scope);events.push(args.action+(args.folder?':'+args.folder:''));
+   if(args.action==='begin')return args.sha256===source?{sha256:source}:{sha256:source,lease,folders:[
+    {name:item('A'),sha256:folderHash(a)},{name:item('E'),sha256:folderHash(e)}]};
+   assert.equal(args.lease,lease);
+   if(args.action==='files')return {folder:item('E'),sha256:folderHash(e),files:[e]};
+   return {ok:true};
+  },
+  async compare(s,known,{folder}){
+   events.push('live-delete:'+folder);
+   return {scope:s,groups:[],deleted:known};
+  },
+ };
+ const jobs=[];
+ const wrapped=engine(async options=>{
+  jobs.push(options.folder);
+  await options.ngs('ngs_file_sync_begin',{scope,folder:options.folder});
+  const sent=options.folder===category+'/'+item('E');
+  const known=sent?[]:[{path:d.path,sha256:d.sha256}];
+  const initial=await options.pds.compare(scope,known,{folder:options.folder,includeDeleted:true});
+  assert.deepEqual(initial,{scope,groups:sent?[{folder:category+'/'+item('E'),files:[e]}]:[],deleted:known});
+  if(!sent)await options.pds.compare(scope,initial.deleted,{folder:options.folder,includeDeleted:true});
+  await options.ngs('ngs_file_sync_finish',{syncId:id});
+  return {ok:true,written:sent?1:0,failed:0};
+ });
+ const options={scope,pds,folder:category,ngs:async (name,args)=>{
+  if(name===names.begin){assert(args.folder.startsWith(category+'/'));return;}
+  if(name===names.commit){
+   assert.equal(args.sha256,args.folder===category+'/'+item('E')?folderHash(e):null);
+   events.push(name);return;
+  }
+  assert.equal(name,names.index);
+  events.push(args.folders?'receiver-folders':'receiver-hash');
+  if(args.folders)return {scope,sha256:old,folders:[{name:item('A'),sha256:folderHash(a)},{name:item('D'),sha256:folderHash(d)}]};
+  if(events.filter(x=>x===names.commit).length===2)applied=true;
+  return {scope,sha256:applied?source:old};
+ }};
+ assert.equal((await wrapped(options)).written,1);
+ assert.deepEqual(jobs,[category+'/'+item('D'),category+'/'+item('E')]);
+ assert(!events.includes('files:A'));
+ assert(events.includes('live-delete:'+category+'/'+item('D')));
+ assert.equal(events.at(-1),'end');
+ events.splice(0);
+ assert.equal((await wrapped(options)).written,0);
+ assert.deepEqual(events,['receiver-hash','begin']);
+});
+
+test('cold source never opens a receiver pass; older source or receiver keeps legacy',async()=>{
+ let pushes=0;
+ const wrapped=withStoryFolderSync(async()=>++pushes,{allowLegacy:true});
+ const strict=withStoryFolderSync(async()=>assert.fail('Space must not fall back'));
+ const options={scope,folder:'stories',ngs:async()=>({scope,sha256:sha('old')})};
+ await assert.rejects(wrapped({...options,pds:{categorySnapshot:async()=>{throw Error('not ready');}}}),/not ready/);
+ assert.equal(pushes,0);
+ await assert.rejects(strict({...options,pds:{categorySnapshot:async()=>null}}),/PDS_CATEGORY_SNAPSHOT_REQUIRED/);
+ assert.equal(await wrapped({...options,pds:{categorySnapshot:async()=>null}}),1);
+ assert.equal(await wrapped({...options,ngs:async()=>{throw Error('NGS_FILE_SYNC_SCOPE_DENIED');},
+  pds:{categorySnapshot:async()=>assert.fail('old receiver should not acquire lease')}}),2);
+});
+
+test('official Concept copies add a scoped pass without replacing legacy scopes',async()=>{
+ const newId='concept/request.official.'+'a'.repeat(64);
+ const discover=()=>({scope,folders:['concept/meta','concept/one',newId]});
+ for(const [state,wanted] of [['legacy',['concept/one','concept/meta']],['not-ready',['concept/one','concept/meta']],
+  ['ready',['concept','concept/one','concept/meta']]]){
+  const jobs=[];
+  await syncFolderPass({scope,base:'concept',retry:false,
+   pds:{folders:async()=>discover(),categorySnapshot:async(_s,category,args)=>{
+    assert.equal(category,'concept');assert.equal(args.action,'ready');return {state};
+   }},
+   ngs:async()=>discover(),
+   push:async options=>{jobs.push(options.folder);return {ok:true,written:0,failed:0};},
+  });
+  assert.deepEqual(jobs,wanted,state);
+ }
+});
+
+test('replica copies top-level scene items before retiring old paths and does not compare both root and children',()=>{
+ const item='scenes/'+'d'.repeat(64),legacy='cinematics/'+item;
+ const source=['scenes',item,'cinematics','cinematics/meta'];
+ const receiver=['cinematics','cinematics/meta',legacy];
+ const scopes=orderSyncScopes(catalogSyncScopes(source,receiver,{catalogScopes:3}));
+ assert.equal(scopes.includes('scenes'),false);
+ assert.ok(scopes.indexOf(item)<scopes.indexOf(legacy));
+ assert.ok(scopes.indexOf(item)<scopes.indexOf('cinematics/meta'));
+});
+
+test('source mutation ends the old session without retry, removal, or false permanent file failure',async()=>{
+ const original=row('npcs/meta/content.json',Buffer.from('before'));
+ const old={path:'npcs/meta/old.json',sha256:sha('existing')};
+ const events=[];
+ const result=pushProjectFiles({scope,folder:'npcs/meta',
+  pds:{compare:async()=>({scope,groups:[{folder:'npcs/meta',files:[original]}],deleted:[old]}),
+   file:(_scope,path,pin)=>{events.push(['read',path,pin]);return {body:new ReadableStream({
+    pull(c){c.error(Error('FOLDER_SOURCE_CHANGED'));}})};}},
+  ngs:async(name,args)=>{events.push([name,args]);return name==='ngs_file_sync_begin'?receipt(scope,[old]):{ok:true};},
+  upload:()=>assert.fail('stale source must not open any upload'),
+ });
+ await assert.rejects(result,/FOLDER_SOURCE_CHANGED/);
+ assert.deepEqual(events.map(x=>x[0]),['ngs_file_sync_begin','ngs_file_sync_plan','read','ngs_file_sync_abort']);
+ assert.deepEqual(events.at(-1)[1],{syncId:id,reason:'source-changed'});
+});
+
+test('a stale category yields to other categories and can recover on the next ordinary pass',async()=>{
+ const visited=[],recovering=[];
+ let changed=true;
+ const options={scope,pds:{folders:async()=>({scope,folders:['npcs','props']})},
+  ngs:async()=>({scope,folders:['npcs','props']}),
+  onError:(_scope,error,folder)=>recovering.push([folder,error.message]),
+  sleep:()=>assert.fail('recoverable source change must not block other categories'),
+  push:async({folder})=>{visited.push(folder);
+   if(folder==='npcs'&&changed)throw Error('STORIES_SNAPSHOT_SOURCE_CHANGED');
+   return {written:folder==='npcs'?1:0};}};
+ const before=await syncFolderPass(options);
+ changed=false;
+ const after=await syncFolderPass(options);
+ assert.deepEqual(visited.filter(Boolean),['npcs','props','npcs','props']);
+ assert.equal(after.completedFolders,before.completedFolders+1);
+ assert.deepEqual(recovering,[['npcs','STORIES_SNAPSHOT_SOURCE_CHANGED']]);
 });

@@ -5,7 +5,7 @@ import {backgroundLayerTypes,validBackgroundLayerCommand,adaptiveLayerType,valid
 import {npcI2vType} from './npc-i2v-contract.mjs';
 import {eightType} from './portrait-eight-contract.mjs';
 import {titleType,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,validFileUpdate,spriteRedrawType as npcSpriteRedrawType,validSpriteRedraw} from './file-update-envelope.mjs';
+import {fileUpdateType,spriteUpdateRoot,assemblyUpdateRoot,isSceneAssemblyUpdate,validFileUpdate,spriteRedrawType as npcSpriteRedrawType,validSpriteRedraw} from './file-update-envelope.mjs';
 import {mapStartRoot,runtimeMapStartRoot,mapPortalTarget,validMapPortalContent} from './map-start-contract.mjs';
 import {storyTypes,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,validActorRequest} from './actor-contract.mjs';
@@ -82,6 +82,13 @@ const chapterProbe={schemaVersion:'ngs.story-derive',projectId:'binari',title:'C
 if(!validStoryRequest(chapterProbe,'story.derive')||!validStoryRequest({...chapterProbe,storyId:childChapterId,
  expectedRevision:1,expectedOfficialRequestId:childChapterId},'story.derive')||
  validStoryRequest({...chapterProbe,cast:[]},'story.derive'))throw Error('NGS_RS_CHAPTER_MARKDOWN_CONTRACT_MISSING');
+// Refuse a stale relay bundle that would discard valid Markdown dialogue requests.
+const dialogueProbe={...chapterProbe,design:{...chapterProbe.design,kind:'dialogue',
+ chapter:{id:childChapterId,revision:1,officialRequestId:childChapterId}}};
+if(!validStoryRequest(dialogueProbe,'story.derive')||
+ validStoryRequest({...dialogueProbe,cast:[]},'story.derive')||
+ validStoryRequest({...dialogueProbe,design:{...dialogueProbe.design,chapter:null}},'story.derive'))
+ throw Error('NGS_RS_DIALOGUE_MARKDOWN_CONTRACT_MISSING');
 const planRegenerateProbe={...characterContractProbe,action:'regenerate-plan',parentId:'request.official.'+'8'.repeat(64),
  source:{id:'request.official.'+'9'.repeat(64),revision:1,officialRequestId:'request.official.'+'9'.repeat(64)}};
 if(!validStoryRequest(planRegenerateProbe,characterDesignRequest)||
@@ -181,7 +188,10 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    if(isPlacementSave&&(!validateBackgroundPlacement(row.payload?.content)||!validFileUpdate(row.payload))){
     result.rejected++;continue;
    }
-   if(row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
+   const isSceneGraphSave=row.requestType===fileUpdateType&&isSceneAssemblyUpdate(row.payload?.target);
+   // An authored graph is not an update to the old puzzle-assembly payload.
+   if(isSceneGraphSave&&!validFileUpdate(row.payload)){result.rejected++;continue;}
+   if(!isSceneGraphSave&&row.requestType===fileUpdateType&&row.payload?.target?.root===assemblyUpdateRoot&&
       (incomingFlow!==undefined&&!validStoryFlow(incomingFlow)||
        incomingOutro!==undefined&&incomingOutro!==null&&(!incomingFlow?.finishAfterTriggerId||!validAssemblyOutro(incomingOutro))||!validFileUpdate(row.payload)||
        incomingFlow&&!validAssemblyTrailLinks(row.payload.content.puzzles,incomingFlow))){

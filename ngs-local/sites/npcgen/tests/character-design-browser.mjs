@@ -44,7 +44,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   const overviewPanel=get('detail').querySelector('[role=tabpanel]');
   check(!overviewPanel.textContent.includes('개요 원문 · 리비전')&&overviewPanel.childElementCount===2,'overview should show only its action and Markdown');
   const regenButton=get('detail').querySelector('[role=tabpanel] .catalog-detail-panel-actions [aria-label="개요 재생성"]');
-  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M20 4v5h-5m5 0a8 8 0 1 0 .5 5'&&regenButton.title==='개요 재생성','overview regeneration icon');
+  check(regenButton?.querySelector('svg path')?.getAttribute('d')==='M12 3H5v18h14V12M12 3v5h3M8 13h4m-4 4h7M19 3l.9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z'&&regenButton.title==='개요 재생성','overview regeneration icon');
   regenButton.click();dialog().querySelector('textarea').value='노년의 목소리 설명만 보완';
   click(dialog(),'정식 요청 보내기');check(await will(()=>sent.length===1&&!dialog()),'regen');
   check(sent[0].payload.source.id===id&&sent[0].payload.source.revision===1&&sent[0].payload.action==='regenerate','one overview pin');
@@ -77,7 +77,7 @@ test('Character Design browser edits one overview, creates plans, and gives the 
   await mountStoryWorkspace({...inputs,request:async path=>path.includes('view=characters')?docs:
     path.includes('view=directions')?{directions:[]}:path.startsWith('/api/story-workspace')?{stories:[main]}:inputs.request(path)});
   get('tools').querySelector('[aria-label="스토리 생성 요청"]').click();
-  check(dialog().querySelectorAll('select').length===1&&!dialog().querySelector('[type=checkbox]'),'new Story should not offer character design references');
+  check(dialog().querySelectorAll('select').length===2&&dialog().querySelector('[type=checkbox]')?.disabled,'new Story should offer optional character references without automatically selecting a character');
   dialog().querySelector('input').value='새 이야기';dialog().querySelector('textarea').value='프롤로그';
   click(dialog(),'생성 요청 보내기');
   check(await will(()=>sent.length===4&&!dialog()),'initial story composition');

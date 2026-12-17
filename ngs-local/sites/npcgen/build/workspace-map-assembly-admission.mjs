@@ -8,7 +8,7 @@ import {backgroundPlacementRoot,backgroundPlacementPin} from './background-layer
 import {mapBackgroundVariantsForGroups} from './background-playback.mjs';
 /** Shared map and assembly validation. Transport supplies authorized reads and readiness. */
 import {titleType,titleUpdateRoot,validTitleGenerate} from './title-contract.mjs';
-import {fileUpdateType,assemblyUpdateRoot,spriteUpdateRoot,validFileUpdate} from './file-update-envelope.mjs';
+import {fileUpdateType,assemblyUpdateRoot,spriteUpdateRoot,isSceneAssemblyUpdate,validFileUpdate} from './file-update-envelope.mjs';
 import {storyTypes,storyPath,propDocumentView,validStoryRequest} from './story-contract.mjs';
 import {actorTypes,actorPath,validActorRequest} from './actor-contract.mjs';
 import {mapTypes,validMapRequest} from './map-contract.mjs';
@@ -48,7 +48,7 @@ export async function admitWorkspaceMapAssembly({command,read,puzzleProofReady=f
   storyTypes.includes(type)?'NGS_STORY_PAYLOAD_INVALID':actorTypes.includes(type)?'NGS_ACTOR_PAYLOAD_INVALID':mapTypes.includes(type)?'NGS_MAP_PAYLOAD_INVALID':assemblyTypes.includes(type)?'NGS_ASSEMBLY_PAYLOAD_INVALID':'NGS_FILE_DELETE_PAYLOAD_INVALID');
  need(p.schemaVersion!=='ngs.assembly-generate.v4'||puzzleProofReady===true,503,'PUZZLE_CSHARP_NOT_READY');
  // The Request Service and planner verify any pinned source through canonical PDS.
- if(backgroundLayerTypes.includes(type))return;
+ if(backgroundLayerTypes.includes(type)||type===fileUpdateType&&isSceneAssemblyUpdate(p.target))return;
  // Deletes are bound to an exact protected root, directory, revision and
  // producing request. Filex validates the current head under its write lock;
  // using the hosted replica as authority would reject a valid retry after sync.

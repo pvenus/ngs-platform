@@ -35,7 +35,7 @@ export function preview(plan,url,point,onPoint){
  return view;
 }
 
-export async function mountStartMap({detail,roster,request,submit,projectId,signal,preferredBundleIds=[]}){
+export async function mountStartMap({detail,roster,request,submit,projectId,signal,preferredBundleIds=[],settingsOnly=false}){
  const query=qstr(projectId), url=mapStartPath+'?'+query;
  const snapshotImage=hash=>mapStartPath+'?'+qstr(projectId,{image:hash});
  const layerImage=hash=>'/api/background-layers?'+qstr(projectId,{assetSha256:hash});
@@ -198,6 +198,7 @@ export async function mountStartMap({detail,roster,request,submit,projectId,sign
   }catch{if(d.open)options.replaceChildren(el('p','배경 레이어 목록을 불러오지 못했어요.','meta'));}
  }
  function render(){
+  if(settingsOnly){detail.replaceChildren(presentationEditor());return;}
   const tools=el('div',undefined,'map-row'), outer=el('div',undefined,'map-start-split');
   const side=el('section'), body=el('section'), list=el('ul');
   const addButton=btn('맵 추가',add), saveButton=btn('저장',save);

@@ -28,17 +28,24 @@ export function mapPortalEntry(from,to,portals,regionId){
  return hit;
 }
 
-export async function mountMapPortals({detail,projectId,request,submit,signal}){
+export function portalMatchesMapFocus(row,focus){
+ return !focus||row.from===focus.bundleId||row.to===focus.bundleId;
+}
+export function portalMapFocusAvailable(startMap,focus){
+ return !focus||Boolean(startMap?.content.layers.some(m=>m.bundleId===focus.bundleId&&(focus.placementRevision===undefined||m.placementRevision===focus.placementRevision&&m.placementOfficialRequestId===focus.placementOfficialRequestId)));
+}
+export async function mountMapPortals({detail,projectId,request,submit,signal,focus=null,focusPortalId=null,onPublished}){
  const query=(params={})=>mapStartPath+'?'+new URLSearchParams({projectId,...params});
  const readStart=async()=> (await request(query(),{signal})).startMap;
  const readPortals=async()=> (await request(query({portals:'1'}),{signal})).mapPortals;
  let [startMap,head]=await Promise.all([readStart(),readPortals()]);
  if(signal?.aborted)return;
- let rows=structuredClone(head?.content.portals??[]),selected=rows[0]?.id??null,testing=null;
+ const chooseInitial=rows=>rows.find(p=>p.id===focusPortalId&&portalMatchesMapFocus(p,focus))?.id??rows.find(p=>portalMatchesMapFocus(p,focus))?.id??null;
+ let rows=structuredClone(head?.content.portals??[]),selected=chooseInitial(rows),testing=null;
  let status='',busy=false,pending=null,timer=null,conflict=false,token=null;
  signal?.addEventListener('abort',()=>clearTimeout(timer),{once:true});
  const dirty=()=>mapCanonical(rows)!==mapCanonical(head?.content.portals??[]);
- const editable=()=>!!submit&&!busy&&!pending&&!conflict;
+ const editable=()=>!!submit&&!busy&&!pending&&!conflict&&portalMapFocusAvailable(startMap,focus);
  const image=h=>query({image:h});
  const maps=()=>startMap?.content.layers??[];
  const title=id=>startMap?.snapshots[id]?.title??'시작 맵에서 빠진 구역';
@@ -61,7 +68,7 @@ export async function mountMapPortals({detail,projectId,request,submit,signal}){
    const latest=await readPortals();
    if(signal?.aborted)return;
    if(latest?.officialRequestId===pending){
-    head=latest;rows=structuredClone(head.content.portals);pending=null;token=null;status='포털 연결을 저장했어요.';render();return;
+    head=latest;rows=structuredClone(head.content.portals);pending=null;token=null;status='포털 연결을 저장했어요.';render();onPublished?.(head);return;
    }
    if((latest?.revision??0)>(head?.revision??0)){
     pending=null;conflict=true;status='다른 저장이 먼저 반영됐어요. 이 초안은 덮어쓰지 않았습니다.';render();return;
@@ -91,7 +98,8 @@ export async function mountMapPortals({detail,projectId,request,submit,signal}){
  }
  function newPortal(){
   if(!editable()||maps().length<2||rows.length>=mapPortalLimit)return;
-  const [from,to]=maps();
+  const from=maps().find(m=>m.bundleId===focus?.bundleId)??maps()[0];
+  const to=maps().find(m=>m.bundleId!==from.bundleId);
   const row={id:'portal-'+crypto.randomUUID().replaceAll('-',''),from:from.bundleId,to:to.bundleId,point:{x:550,y:650},range:80,arrival:{x:450,y:650}};
   rows.push(row);selected=row.id;render();
  }
@@ -129,23 +137,24 @@ export async function mountMapPortals({detail,projectId,request,submit,signal}){
   if(pending)header.append(btn('저장 반영 확인',refreshReceipt));
   const note=el('p',status);note.setAttribute('role','status');
   const list=el('ul');list.className='map-portal-list';
-  for(const row of rows){
+  for(const row of rows.filter(p=>portalMatchesMapFocus(p,focus))){
    const li=el('li');
    const b=btn(title(row.from)+' → '+title(row.to),()=>{selected=row.id;testing=null;render();});b.setAttribute('aria-pressed',String(selected===row.id));
-   const remove=btn('삭제',()=>{if(!editable())return;rows=rows.filter(p=>p.id!==row.id);if(selected===row.id)selected=rows[0]?.id??null;render();},!editable());
+   const remove=btn('삭제',()=>{if(!editable())return;rows=rows.filter(p=>p.id!==row.id);if(selected===row.id)selected=chooseInitial(rows);render();},!editable());
    remove.setAttribute('aria-label','연결 삭제: '+b.textContent);li.append(b,remove);list.append(li);
   }
-  if(maps().length<2)list.append(el('li','시작 맵 탭에서 맵을 두 개 이상 등록하고 저장하세요.'));
-  else if(!rows.length)list.append(el('li','아직 연결한 포털이 없어요.'));
+  if(focus&&!portalMapFocusAvailable(startMap,focus))list.append(el('li','조립에서 선택한 배치 버전과 시작 맵의 배치 버전이 일치하지 않아요. 연결을 확인해 주세요.'));
+  else if(maps().length<2)list.append(el('li','시작 맵 탭에서 맵을 두 개 이상 등록하고 저장하세요.'));
+  else if(!rows.some(p=>portalMatchesMapFocus(p,focus)))list.append(el('li','아직 연결한 포털이 없어요.'));
   const body=el('section');
   if(!testing){
-   const row=rows.find(p=>p.id===selected);
+   const row=rows.find(p=>p.id===selected&&portalMatchesMapFocus(p,focus)&&portalMapFocusAvailable(startMap,focus));
    if(row){
     const options=el('div');options.className='map-row';
     for(const [key,labelText] of [['from','출발 맵'],['to','도착 맵']]){
      const label=el('label',labelText),select=el('select');select.disabled=!editable();
      if(!maps().some(m=>m.bundleId===row[key])){const missing=el('option','시작 맵에서 빠진 구역');missing.value=row[key];select.append(missing);}
-     for(const map of maps()){const o=el('option',title(map.bundleId));o.value=map.bundleId;o.disabled=o.value===row[key==='from'?'to':'from'];select.append(o);}
+     for(const map of maps()){const o=el('option',title(map.bundleId));o.value=map.bundleId;o.disabled=o.value===row[key==='from'?'to':'from']||Boolean(focus&&row[key]===focus.bundleId&&map.bundleId!==focus.bundleId);select.append(o);}
      select.value=row[key];select.onchange=()=>{row[key]=select.value;render();};label.append(select);options.append(label);
     }
     number(options,'진입 반경 (QHD px)',row.range,8,360,n=>{row.range=n;render();});
@@ -154,7 +163,7 @@ export async function mountMapPortals({detail,projectId,request,submit,signal}){
     pointField(boards,row.to,'도착점',row.arrival,null,p=>{row.arrival=p;});
     body.append(options,boards);
    }
-   if(startMap?.content.start&&rows.length)body.append(btn('포털 이동 테스트',()=>{
+   if(!focus&&startMap?.content.start&&rows.length)body.append(btn('포털 이동 테스트',()=>{
     const {bundleId,x,y}=startMap.content.start;testing={regionId:bundleId,x,y};render();
    },!mapPortalsMatchStart(content(),startMap)));
   }else{
@@ -174,5 +183,5 @@ export async function mountMapPortals({detail,projectId,request,submit,signal}){
   detail.replaceChildren(header,note,list,body);
  }
  render();
- return {canRefresh:()=>!busy&&!pending&&!dirty()&&!testing,refreshStart};
+ return {canRefresh:()=>!busy&&!pending&&!dirty()&&!testing,isBusy:()=>busy||!!pending,hasDraft:dirty,refreshStart};
 }

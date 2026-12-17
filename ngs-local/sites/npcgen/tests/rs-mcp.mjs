@@ -747,3 +747,19 @@ test('relay forwards queued prop document image links and story document links i
  assert.equal(result.rejected,1);
  assert.deepEqual(writes,rows.slice(0,2).map(x=>x.queueId));
 });
+
+test('relay forwards a typed scene graph and rejects a dangling internal arrow',async()=>{
+ const id='state-4765e24e-be60-400e-b5de-0cacc89f7342';
+ const row={...makeQueue(),requestType:'file.update',payload:{schemaVersion:'ngs.file-update.v1',projectId:'binari',
+  target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},
+  expected:{revision:0,officialRequestId:null},
+  content:{title:'씬 조립',initialMainStateId:id,mainStates:[{id,title:'시작',x:20,y:20,entryStateId:null,exitStateId:null,subStates:[],subTransitions:[]}],mainTransitions:[],storyId:'request.official.'+'a'.repeat(64),dialogueBindings:[],actorBindings:[],mapBindings:[],
+   references:[{stateId:id,kind:'warp',id:'missing.portal'}]}}};
+ const bad=structuredClone(row);bad.queueId=bad.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac22';
+ bad.payload.content.mainTransitions=[{from:id,to:'absent'}];
+ const consumer=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);assert.deepEqual(args.payload,row.payload);return receipt(row);},
+ });
+ assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+});
