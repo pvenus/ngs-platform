@@ -1963,6 +1963,11 @@ namespace Vinus.Binari.Runtime.Internal
         {
             distance=float.PositiveInfinity;
             if(!PropAvailable(target))return false;
+            return PropDistanceWithinReach(target,out distance);
+        }
+
+        bool PropDistanceWithinReach(PropTarget target,out float distance)
+        {
             distance=GroundDistanceSquared(target.approach);
             if(distance<MinPropStandOff*MinPropStandOff)return false;
             var source=target.prop.approachPropId;
@@ -2246,6 +2251,11 @@ namespace Vinus.Binari.Runtime.Internal
                 GUI.color=old;return;
             }
             if(fade>0f&&!talismanWarp&&pendingRitualProp==null&&activeSceneCinematic==null&&FormalDialogue==null){var old=GUI.color;GUI.color=new Color(1,1,1,fade);GUI.DrawTexture(new Rect(0,0,UnityEngine.Screen.width,UnityEngine.Screen.height),veil);GUI.color=old;}
+            else if(!string.IsNullOrEmpty(formalWalkFailure))
+            {
+                var w=UnityEngine.Screen.width;var h=UnityEngine.Screen.height;
+                GUI.Box(new Rect(w*.15f,h*.83f,w*.7f,64),formalWalkFailure);
+            }
             else if(adventure==null&&nearby!=null&&!switching){
                 var line=view.WorldToScreenPoint(nearby.approach+Vector3.up*.6f);
                 GUI.Box(new Rect(line.x-14,UnityEngine.Screen.height-line.y-16,28,24),"F");

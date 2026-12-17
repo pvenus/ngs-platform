@@ -309,9 +309,12 @@ namespace Vinus.Binari.Runtime.Internal
         [Serializable] internal sealed class SceneAction
         {
             public string type,warpId,style,title,actionId,dialogueId,groupId,cue,mode,selfPortalId;
-            public string direction,arrivalStateId;
+            public string direction,arrivalStateId,interactionPropId;
+            public int targetX,targetY;
             public float speedScale,holdSeconds;
             internal bool IsFormalValid()=>StateId(actionId)&& (type switch {
+                "walk-to-point"=>FormalHeading(direction)!=null&&targetX>=0&&targetX<=1000&&targetY>=0&&targetY<=1000&&
+                    speedScale>0f&&speedScale<=1f&&(string.IsNullOrEmpty(interactionPropId)||StateId(interactionPropId)),
                 "walk"=>FormalHeading(direction)!=null&&durationSeconds>0f&&durationSeconds<=120f&&speedScale>0f&&speedScale<=4f,
                 "play-dialogue"=>StateId(dialogueId)&&StateId(groupId)&&(mode=="portrait"||mode=="billboard")&&holdSeconds>=0&&holdSeconds<=120,
                 "warp"=>IsValid()&&(string.IsNullOrEmpty(arrivalStateId)||StateId(arrivalStateId))&&

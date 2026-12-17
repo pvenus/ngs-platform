@@ -14,6 +14,10 @@ namespace Vinus.Binari.Runtime.Internal
         double formalBillboardHoldStarted=-1;
         float formalFadeFrom;
         bool formalAligned;
+        Vector3 formalWalkGoal;
+        double formalWalkAdvancedAt;
+        float formalWalkBestDistance;
+        string formalWalkFailure;
         GameObject formalTriggerMarker;
         string formalTriggerMarkerId;
         AdventurePlayContent.SceneAction FormalDialogue=>formalAction?.type=="play-dialogue"?formalAction:null;
@@ -46,6 +50,14 @@ namespace Vinus.Binari.Runtime.Internal
         {
             formalAction=action;formalActionMap=mapId;formalActionState=GetSceneState(mapId);
             formalActionStarted=now;formalFadeFrom=fade;formalAligned=false;
+            formalWalkFailure=null;
+            if(action.type=="walk-to-point")
+            {
+                formalWalkAdvancedAt=now;
+                formalWalkBestDistance=float.PositiveInfinity;
+                try { formalWalkGoal=Ground(W*action.targetX/1000f,H*action.targetY/1000f); }
+                catch(InvalidOperationException){FailFormalWalk(action,"목표점이 걸을 수 있는 바닥에 없어요.");}
+            }
             if(action.type=="warp"||action.type=="cinematic")return false; // Reuse the common runtime effect.
             if(action.type=="play-dialogue")
             {
@@ -109,6 +121,65 @@ namespace Vinus.Binari.Runtime.Internal
             }
         }
 
+        void FailFormalWalk(AdventurePlayContent.SceneAction action,string reason)
+        {
+            formalWalkFailure=$"자동 걷기 목표 ({action.targetX}, {action.targetY}): {reason}";
+            Debug.LogError($"BINARI_WALK_TARGET_BLOCKED {formalActionMap}/{formalActionState}/{action.actionId} {formalWalkFailure}");
+        }
+
+        void TickFormalWalkTo(AdventurePlayContent.SceneAction action,double now)
+        {
+            if(formalWalkFailure!=null)return;
+            var offset=formalWalkGoal-player.transform.position;offset.y=0;
+            var distance=offset.magnitude;
+            const float arrivalTolerance=.06f;
+            if(distance<=arrivalTolerance)
+            {
+                if(!string.IsNullOrEmpty(action.interactionPropId))
+                {
+                    // A target may be disabled until the next state. Validate the
+                    // physical interaction geometry here, not its current scope.
+                    var target=adventureProps.FirstOrDefault(p=>p.prop.layerId==action.interactionPropId);
+                    if(target==null||!PropDistanceWithinReach(target,out _))
+                    {
+                        FailFormalWalk(action,"프랍과 상호작용할 수 있는 위치가 아니에요.");
+                        return;
+                    }
+                }
+                direction=AdventurePlayContent.SceneAction.FormalHeading(action.direction);
+                animTime=0;
+                ApplyDepthSprite();UpdatePropDrawOrder();UpdateActor("idle",direction,0);
+                Debug.Log($"BINARI_WALK_TARGET_ARRIVED {action.actionId} {action.targetX},{action.targetY} speed={action.speedScale}");
+                CompleteFormalAction(now);
+                return;
+            }
+            if(distance<formalWalkBestDistance-.002f)
+            {
+                formalWalkBestDistance=distance;
+                formalWalkAdvancedAt=now;
+            }
+            if(now-formalWalkAdvancedAt>3)
+            {
+                animTime=0;UpdateActor("idle",direction,0);
+                FailFormalWalk(action,"경로가 막혀 목표점에 닿지 못했어요.");
+                return;
+            }
+            var dt=Mathf.Clamp(Time.unscaledDeltaTime,0,MaxInputDelta);
+            if(dt==0)return;
+            var heading=offset/distance;
+            var step=Mathf.Min(distance,BaseWalkSpeed*assemblyWalkScale*MovementRate*action.speedScale*dt);
+            var before=player.transform.position;
+            var screenDelta=ViewPixels(before+heading)-ViewPixels(before);
+            var face=(screenDelta.y<-.2f*Mathf.Abs(screenDelta.x)?"n":screenDelta.y>.2f*Mathf.Abs(screenDelta.x)?"s":"")+
+                (screenDelta.x<-.2f*Mathf.Abs(screenDelta.y)?"w":screenDelta.x>.2f*Mathf.Abs(screenDelta.y)?"e":"");
+            if(face.Length>0)direction=face;
+            player.Move(heading*step+Vector3.down*3f*dt);
+            var moved=player.transform.position-before;moved.y=0;
+            if(moved.sqrMagnitude>1e-10f)animTime+=dt*MovementRate*action.speedScale;
+            ApplyDepthSprite();UpdatePropDrawOrder();
+            UpdateActor("walk",direction,Mathf.FloorToInt(animTime*PlaybackFps("walk",direction,13f)));
+        }
+
         bool TickFormalScene(double now)
         {
             if(formalAction is { } action)
@@ -121,6 +192,9 @@ namespace Vinus.Binari.Runtime.Internal
                     case "fade-in":
                         fade=Mathf.Lerp(formalFadeFrom,action.type=="fade-out"?1f:0f,Ease(elapsed/action.durationSeconds));
                         if(elapsed>=action.durationSeconds)CompleteFormalAction(now);
+                        return true;
+                    case "walk-to-point":
+                        TickFormalWalkTo(action,now);
                         return true;
                     case "walk":
                         var heading=AdventurePlayContent.SceneAction.FormalHeading(action.direction);
