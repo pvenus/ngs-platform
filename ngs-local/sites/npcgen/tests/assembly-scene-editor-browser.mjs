@@ -445,6 +445,17 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    const cue=[...inspector.querySelectorAll('label')].find(l=>l.firstChild.textContent==='진입 액션').querySelector('select');
    cue.value=type;find('진입 액션 추가',inspector).click();
   }
+  expect(!find('목표점 편집',inspector)?.disabled,'Walk target setup needs a linked map in the test');
+  {
+   find('목표점 편집',inspector).click();
+   const walkDlg=document.querySelector('dialog[aria-label="자동 걷기 목표점 편집"][open]');
+   expect(walkDlg,'Walk target image picker did not open');
+   await wait(()=>walkDlg.querySelector('canvas'));
+   clickOn(walkDlg.querySelector('canvas'),.60,.62);
+   const speed=walkDlg.querySelector('input[type=number]');speed.value='50';speed.dispatchEvent(new Event('input',{bubbles:true}));
+   find('목표점 적용',walkDlg).click();await wait(()=>!document.querySelector('dialog[open]'));
+   expect(inspector.querySelector('[data-scene-cue="walk"]').textContent.includes('50%'),'Walk target speed not displayed');
+  }
   document.querySelector('[data-state-id="'+sub1+'"]').click();
   const opts=[...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value.startsWith('zone-')));
   opts.value=[...opts.options].find(o=>o.value.startsWith('zone-')).value;opts.dispatchEvent(new Event('change',{bubbles:true}));
@@ -567,6 +578,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const plan=sent.content.playback.actions.find(a=>a.type==='memory').params.inspection;
   expect(plan.schemaVersion==='ngs.inspection-puzzles.v1'&&plan.detail.join()==='focus-image,put-down,buy'&&
     plan.focused.join()==='rub'&&plan.afterClose.length===0,'Three independent stage lists did not round-trip through the normal save');
+  const targetWalk=sent.content.playback.actions.find(x=>x.type==='walkTarget'&&x.stateId===sub2);
+  expect(targetWalk?.params.speedScale===.5&&Math.abs(targetWalk.params.x-600)<8&&Math.abs(targetWalk.params.y-620)<8,
+   'Image coordinates and data-driven speed were not saved');
   const objects=sent.content.mapObjects;
   expect(['detail','placement','start','complete'].every((k,i)=>JSON.stringify(objects.props[0].images[k])===JSON.stringify(propVariantPin(slotAssets[i]))),'Independent detail, placement and state pins did not round-trip');
   expect(objects.props[0].heightMm===1350&&objects.props[0].collisionDisabled===true&&objects.props[0].scalePercent===120&&objects.props[0].collisionByState.start===true&&objects.props[0].collisionByState.complete===false,'Prop height did not round-trip');
