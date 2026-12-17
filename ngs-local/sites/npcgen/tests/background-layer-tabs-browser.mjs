@@ -116,13 +116,21 @@ test('background tabs share the left roster and submit only their own formal wor
   await mount('image',undefined,true);
   const mainRoster=$('#view aside');
   mainRoster.querySelector('[aria-label="목록 편집"]').click();
-  const lockedOriginals=all('li input.catalog-roster-checkbox',mainRoster);
-  ok(lockedOriginals.length===2&&lockedOriginals.every(x=>x.disabled),'initial splits can be selected through main roster');
+  const originals=all('li input.catalog-roster-checkbox',mainRoster);
+  ok(originals.length===2&&originals.every(x=>!x.disabled),'full background selection disabled');
+  originals.find(x=>x.getAttribute('aria-label')===rows[1].title+' 선택').click();
+  mainRoster.querySelector('button.prop-animation-delete').click();
+  const wholeDialog=$('dialog[open]');
+  ok(wholeDialog.textContent.includes('변형·상세 레이어가 함께 삭제'),'missing full delete warning');
+  all('button',wholeDialog).find(x=>x.textContent==='삭제 요청').click();await sleep();await sleep();
+  const wholeDelete=deleted.at(-1)?.payload;
+  ok(wholeDelete?.target?.path===rows[1].id&&wholeDelete.expected.family.map(x=>x.id).join()===[detailed.id,variant.id].join(),
+   'whole delete did not pin exactly its descendants');
   for(const [panel,target,selector] of [
    ['base',variant,'#detail .cinematic-animation-list'],
    ['detail',detailed,'#detail .cinematic-animation-list'],
   ]){
-   await mount(panel);
+   await mount(panel,undefined,true);
    const container=$(selector),modify=container.querySelector('[aria-label="목록 편집"]');
    ok(modify&&!modify.disabled,'shared Modify missing in '+panel);
    modify.click();
@@ -136,7 +144,8 @@ test('background tabs share the left roster and submit only their own formal wor
    all('button',dialog).find(x=>x.textContent==='삭제 요청').click();await sleep();await sleep();
    const order=deleted.at(-1);
    ok(order?.type==='file.delete'&&order.payload.target.kind==='directory'&&
-      order.payload.target.path===target.id&&order.payload.expected.officialRequestId===target.officialRequestId,
+      order.payload.target.path===target.id&&order.payload.expected.officialRequestId===target.officialRequestId&&
+      !Object.hasOwn(order.payload.expected,'family'),
       'formal pinned folder target missing in '+panel);
   }
   detailed.reference={bundleId:variant.id,officialRequestId:variant.officialRequestId,sha256:assets[0].sha256};

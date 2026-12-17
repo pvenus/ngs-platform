@@ -143,12 +143,15 @@ export function cinematicDeletePayloads(sourceSha256,inventory){
 }
 
 export const backgroundLayerDeleteRoot='canonical-files/binari/background-layers';
+const backgroundLayerId=id=>typeof id==='string'&&/^background\.layers\.[a-f0-9]{64}$/u.test(id);
+const backgroundLayerRevisionPin=x=>Number.isSafeInteger(x?.revision)&&x.revision>=1&&officialId(x.officialRequestId);
 export function validBackgroundLayerFolderDelete(p){
- const t=p?.target,e=p?.expected;
+ const t=p?.target,e=p?.expected,whole=Object.hasOwn(e??{},'family');
  return exact(p,['schemaVersion','projectId','target','expected'])&&p.schemaVersion===fileDeleteSchema&&p.projectId==='binari'&&
-  exact(t,['root','path','kind'])&&t.root===backgroundLayerDeleteRoot&&t.kind==='directory'&&typeof t.path==='string'&&
-  /^background\.layers\.[a-f0-9]{64}$/u.test(t.path)&&exact(e,['revision','officialRequestId'])&&
-  Number.isSafeInteger(e.revision)&&e.revision>=1&&officialId(e.officialRequestId);
+  exact(t,['root','path','kind'])&&t.root===backgroundLayerDeleteRoot&&t.kind==='directory'&&backgroundLayerId(t.path)&&
+  exact(e,whole?['revision','officialRequestId','family']:['revision','officialRequestId'])&&backgroundLayerRevisionPin(e)&&
+  (!whole||Array.isArray(e.family)&&e.family.length<=256&&e.family.every((pin,i)=>exact(pin,['id','revision','officialRequestId'])&&
+   backgroundLayerId(pin.id)&&pin.id!==t.path&&backgroundLayerRevisionPin(pin)&&(i===0||e.family[i-1].id<pin.id)));
 }
 export function backgroundLayerFolderDeletePayload({id,expected}){
  return publishedFolderDelete({id,expected},backgroundLayerDeleteRoot,validBackgroundLayerFolderDelete,'NGS_BACKGROUND_LAYER_DELETE_PAYLOAD_INVALID');

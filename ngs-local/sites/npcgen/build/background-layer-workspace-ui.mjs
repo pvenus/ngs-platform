@@ -280,24 +280,45 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
  const listUrl=indexUrl+'?'+new URLSearchParams({projectId});
  const assetUrl=sha=>listUrl+'&'+new URLSearchParams({assetSha256:sha});
  const go=(id,mode=panel)=>navigate({item:id,layerTab:mode});
- const deleteMessage='선택한 세트의 폴더만 삭제합니다. 최초 3단 분리본과 선택하지 않은 결과는 그대로 남습니다.';
+ const detailDeleteMessage='선택한 세트의 폴더만 삭제합니다. 최초 3단 분리본과 선택하지 않은 결과는 그대로 남습니다.';
  const deletePin=row=>({revision:row.revision,officialRequestId:row.officialRequestId});
- function canDelete(candidate){
-  if(!deleteReady||!deleteItem)return false;
+ function deleteCandidate(candidate,whole){
+  if(!deleteReady||!deleteItem)return null;
   const target=rows.find(row=>row.id===candidate.id);
-  if(!target||protectedBaseline(target)||target.revision!==candidate.expected?.revision||
-    target.officialRequestId!==candidate.expected?.officialRequestId)return false;
-  try{backgroundLayerFolderDeletePayload(candidate);return true;}catch{return false;}
+  if(!target||target.revision!==candidate.expected?.revision||target.officialRequestId!==candidate.expected?.officialRequestId||
+    (whole?!backgroundLayerMainRows([target]).length:protectedBaseline(target)))return null;
+  const expected=whole?{...candidate.expected,family:candidate.expected.family}:candidate.expected;
+  const request={...candidate,expected};
+  try{backgroundLayerFolderDeletePayload(request);return request;}catch{return null;}
  }
- const submitDelete=async candidate=>{
-  if(!canDelete(candidate))throw Error('BACKGROUND_LAYER_DELETE_TARGET_CHANGED');
-  return deleteItem(candidate);
+ const canDelete=whole=>candidate=>Boolean(deleteCandidate(candidate,whole));
+ const submitDelete=whole=>async candidate=>{
+  const request=deleteCandidate(candidate,whole);
+  if(!request)throw Error('BACKGROUND_LAYER_DELETE_TARGET_CHANGED');
+  return deleteItem(request);
+ };
+ const familyPin=owner=>{
+  // Derived sets are owned through their recorded parent IDs. A new scene's
+  // sceneReference is creative input, not ownership.
+  const children=new Map();
+  for(const row of rows)if(row.reference?.bundleId){
+   const parent=row.reference.bundleId;
+   if(!children.has(parent))children.set(parent,[]);
+   children.get(parent).push(row);
+  }
+  const seen=new Set([owner.id]), pending=[owner];
+  for(const parent of pending)for(const row of children.get(parent.id)??[]){
+   if(seen.has(row.id))continue;
+   seen.add(row.id);pending.push(row);
+  }
+  return pending.slice(1).sort((a,b)=>a.id<b.id?-1:1).map(row=>({id:row.id,...deletePin(row)}));
  };
  const add=action('',()=>{if(ready&&submit)backgroundLayerRequestForm(detail,{projectId,submit,signal,notice,sources:backgroundLayerMainRows(rows)});},signal);
  add.disabled=true;
  const layout=mountCatalogRosterLayout({items,modalOwner:detail,tools,signal,searchId:'background-layer-search',
   searchKey:'ngs.background-layers.search:'+projectId,searchLabel:'배경 레이어 검색',
-  create:submit?()=>add:undefined,createLabel:'새 장면 배경 생성',confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete:undefined,canDelete,onChange:()=>{renderRows();remember();},refresh});
+  create:submit?()=>add:undefined,createLabel:'새 장면 배경 생성',confirmDelete:true,deleteMessage:'선택한 배경의 원본과 소속된 변형·상세 레이어가 함께 삭제됩니다. 별도 배경은 유지됩니다.',
+  deleteItem:deleteItem?submitDelete(true):undefined,canDelete:canDelete(true),onChange:()=>{renderRows();remember();},refresh});
  const rowTop=entry=>entry.getBoundingClientRect().top-items.getBoundingClientRect().top+(Number(items.scrollTop)||0);
  function rosterState(){
   const top=Number(items.scrollTop)||0;
@@ -320,7 +341,7 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   visible.clear();
   const entries=page.map(row=>{
    const pair=layout.row({id:row.id,title:row.title,current:row.id===selected,
-    expected:deletePin(row),href:go(row.id)});
+    expected:{...deletePin(row),family:familyPin(row)},href:go(row.id)});
    pair.link.addEventListener('click',event=>{
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
@@ -470,8 +491,8 @@ export async function mountBackgroundLayerWorkspace({items,detail,tools,request,
   const createLabel=base?variationLabel:'상세 레이어 분리 생성';
   const media=mountCatalogRosterLayout({items:mediaRows,tools:mediaTools,modalOwner:detail,signal:renderSignal,
    searchId:'background-layer-'+panel+'-media-search',searchLabel:label+' 검색',refresh,
-   confirmDelete:true,deleteMessage,deleteItem:deleteItem?submitDelete:undefined,
-   canDelete,
+   confirmDelete:true,deleteMessage:detailDeleteMessage,deleteItem:deleteItem?submitDelete(false):undefined,
+   selectionLabels:{heading:'선택한 레이어만 삭제'},canDelete:canDelete(false),
    createLabel,create:allowCreate?()=>action('',()=>{
     const open=base?regenerateDepthForm:splitDetailForm;
     const inspected=depthFamily.rows.find(x=>x.id===current&&detailSource(x));

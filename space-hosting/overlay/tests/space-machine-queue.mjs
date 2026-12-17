@@ -404,6 +404,8 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   ['ui-assets',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['titles',fixtureId,'directory',{sha256:'a'.repeat(64)}],
   ['background-layers','background.layers.'+'b'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId}],
+  ['background-layers','background.layers.'+'a'.repeat(64),'directory',{revision:1,officialRequestId:fixtureId,
+   family:[{id:'background.layers.'+'b'.repeat(64),revision:2,officialRequestId:fixtureId}]}],
  ];
  for(const [index,[root,path,kind,expected]] of deletesWithPin.entries())deletes.push({
   requestType:'file.delete',idempotencyKey:'roster-delete-'+index,
@@ -451,6 +453,8 @@ test('file deletes and map/assembly rights use the native Binari roster, never q
   assert.equal(res.result.structuredContent.status,role==='queue-only'?403:202);
  }
  const owner=await session('owner');
+ const invalidFamily=structuredClone(deletes.at(-1));invalidFamily.payload.expected.family[0].id=invalidFamily.payload.target.path;
+ assert.equal((await post('owner',owner,invalidFamily)).status,400);
  assert.equal((await post('owner',owner,deletes[0],{'X-NPCGen-Csrf':'wrong'})).status,403);
  assert.equal((await post('owner',owner,deletes[1],{Origin:'https://other.example'})).status,403);
  for(const root of ['canonical-files/binari/cinematics','canonical-files/binari/cinematics/backgrounds']){
