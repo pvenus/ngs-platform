@@ -1,3 +1,5 @@
+import {propSlug} from './prop-workspace-contract.mjs';
+
 // Authoring intent only: master concept and image source are resolved by the owned workflow.
 export const npcImageDesignType='npc.design.generate';
 export const npcImageDesignSchema='ngs.npc-design-generate';
@@ -32,11 +34,19 @@ export function composeNpcOriginalIntent(values,notes=''){
  if(!validText(intent,6000)||[...intent].length>2000)throw Error('NPC_ORIGINAL_INTENT_TOO_LONG');
  return intent;
 }
+export const validNpcPropReference=v=>exact(v,['propId','revision','sha256','imageSha256'])&&propSlug(v.propId)&&
+ Number.isSafeInteger(v.revision)&&v.revision>0&&npcDesignHash(v.sha256)&&npcDesignHash(v.imageSha256);
 export function validNpcImageDesign(v){
  if(!v||!['original','variant','portrait','representative'].includes(v.kind)||v.schemaVersion!==npcImageDesignSchema||
   v.projectId!=='binari'||!validText(v.intent,6000)||[...v.intent].length>2000)return false;
- return v.kind==='original'?exact(v,['schemaVersion','projectId','kind','intent']):
-  exact(v,['schemaVersion','projectId','kind','intent','npcId','source'])&&npcId(v.npcId)&&validNpcDesignPin(v.source,v.kind);
+ const keys=['schemaVersion','projectId','kind','intent'];
+ if(v.kind==='original')return exact(v,keys);
+ keys.push('npcId','source');
+ if(Object.hasOwn(v,'propReference')){
+  if(v.kind!=='variant'||!validNpcPropReference(v.propReference))return false;
+  keys.push('propReference');
+ }
+ return exact(v,keys)&&npcId(v.npcId)&&validNpcDesignPin(v.source,v.kind);
 }
 export function validNpcDesignRows(value,owner){
  if(!value||value.npcId!==owner||!value.original||value.original.id!=='original'||

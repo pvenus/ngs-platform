@@ -119,3 +119,15 @@ test('only named design portrait candidates can be explicitly designated',()=>{
  assert.equal(validNpcImageDesign(payload),true);
  assert.equal(validNpcImageDesign({...payload,source:{...payload.source,id:'portrait/representative/portrait'}}),false);
 });
+
+
+test('selected prop pin is optional and applies to NPC design variants only',()=>{
+ const source={id:'variant-'+d2,sha256:d2};
+ const propReference={propId:'swaddle-wrap',revision:2,sha256:d0,imageSha256:d2};
+ const body=make('variant',{npcId:'npc.sample',source});
+ assert.equal(validNpcImageDesign(body),true);
+ assert.equal(validNpcImageDesign({...body,propReference}),true);
+ for(const extra of [null,{...propReference,revision:0},{...propReference,imageSha256:'none'},{...propReference,url:'/arbitrary'},{...propReference,propId:'../escape'}])
+  assert.equal(validNpcImageDesign({...body,propReference:extra}),false);
+ assert.equal(validNpcImageDesign({...body,kind:'portrait',propReference}),false);
+});

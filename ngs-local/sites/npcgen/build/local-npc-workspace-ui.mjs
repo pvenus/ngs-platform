@@ -1,3 +1,4 @@
+import {propWorkspacePath} from './prop-workspace-contract.mjs';
 import {npcCenterPortraitAssets} from './scene-dialogue-lines.mjs';
 import {npcImageDesignButton,renderNpcDesignOriginal,renderNpcDesignVariants,npcPortraitSourceRows,npcRepresentativeSelectButton} from './npc-image-design-ui.mjs';
 import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign} from './npc-image-design-contract.mjs';
@@ -674,7 +675,8 @@ export async function loadNpcFolder({search,projectId,signal,request,recommendat
   if(!shell)return;
   const {tab,panel}=shell;
   const makeAction=(kind,preferred)=>npcImageDesignButton({kind,owner:workspace,submit:submitOneStop,intakes:designIntakes,
-   signal,npcId:npc.id,variants:data.design?.variants,portraits:kind==='portrait'?npcPortraitSourceRows(data):[],preferred});
+   signal,npcId:npc.id,variants:data.design?.variants,portraits:kind==='portrait'?npcPortraitSourceRows(data):[],preferred,
+   readPropReference:(params,readSignal)=>request(propWorkspacePath+'?'+new URLSearchParams({projectId,...params}),{signal:readSignal,trackStatus:false})});
   const refresh=async()=>{
    try{await routeDetail(search);}catch{note('NPC 이미지 목록을 갱신하지 못했습니다.',true);}
   };

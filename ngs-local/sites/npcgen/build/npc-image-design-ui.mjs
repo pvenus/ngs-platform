@@ -1,4 +1,5 @@
-import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign,validNpcDesignPin,npcDesignPortraitId,npcOriginalIdentityFields,npcOriginalNotesLimit,composeNpcOriginalIntent} from './npc-image-design-contract.mjs';
+import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign,validNpcDesignPin,npcDesignPortraitId,npcDesignHash,validNpcPropReference,npcOriginalIdentityFields,npcOriginalNotesLimit,composeNpcOriginalIntent} from './npc-image-design-contract.mjs';
+import {propSlug,propWorkspacePath} from './prop-workspace-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
 
@@ -25,7 +26,61 @@ export function npcPortraitSourceRows(data){
  }
  return rows;
 }
-export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,variants=[],portraits=[],preferred}){
+function attachPropReference(form,field,read,update,life){
+ const group=node('fieldset'),parent=node('select'),variant=node('select'),preview=node('img'),status=node('p','','meta');
+ group.append(node('legend','프랍 레퍼런스 (선택)'));
+ parent.name='propReferenceFamily';variant.name='propReferenceVariant';
+ preview.alt='선택한 프랍 변형 이미지';preview.hidden=true;preview.width=112;preview.height=112;preview.style.objectFit='contain';
+ status.setAttribute('aria-live','polite');
+ group.append(field('프랍 선택',parent),field('변형 이미지 선택',variant),preview,status);
+ form.append(group);
+ const matches=(row,id)=>row?.sourceProp&&(row.sourceProp.propId===id||row.familyProp?.propId===id);
+ const usable=row=>propSlug(row?.propId)&&Number.isSafeInteger(row.revision)&&row.revision>0&&npcDesignHash(row.sha256);
+ let rows=[],choices=[],sequence=0,selected=null;
+ const reset=()=>{parent.replaceChildren(new Option('없음',''));variant.replaceChildren(new Option('변형 이미지 선택 안 함',''));};
+ reset();
+ function paint(){
+  selected=null;preview.hidden=true;preview.removeAttribute('src');sequence++;
+  choices=rows.filter(x=>matches(x,parent.value));
+  variant.replaceChildren(new Option('변형 이미지 선택 안 함',''),...choices.map(x=>new Option(x.title??x.propId,x.propId)));
+  status.textContent=parent.value&&!choices.length?'게시된 변형 이미지가 없어요.':'';
+  update();
+ }
+ parent.addEventListener('change',paint,{signal:life});
+ variant.addEventListener('change',async()=>{
+  const version=++sequence,row=choices.find(x=>x.propId===variant.value);
+  selected=null;preview.hidden=true;preview.removeAttribute('src');
+  status.textContent=row?'선택한 이미지를 불러오는 중…':'';
+  update();
+  if(!row)return;
+  try{
+   const {prop}=await read({propId:row.propId,revision:String(row.revision),sha256:row.sha256},life);
+   if(life.aborted||version!==sequence)return;
+   const media=prop?.media?.detail;
+   if(prop?.propId!==row.propId||prop.source?.revision!==row.revision||prop.source?.sha256!==row.sha256||
+      !matches(prop,parent.value)||media?.mediaType!=='image/png'||typeof media.url!=='string')throw Error();
+   const url=new URL(media.url,document.baseURI),params=url.searchParams;
+   const candidate={propId:row.propId,revision:row.revision,sha256:row.sha256,imageSha256:params.get('asset')};
+   if(url.origin!==new URL(document.baseURI).origin||url.pathname!==propWorkspacePath||
+      params.get('projectId')!=='binari'||params.get('propId')!==row.propId||params.get('revision')!==String(row.revision)||
+      params.get('sha256')!==row.sha256||!validNpcPropReference(candidate))throw Error();
+   selected=candidate;preview.src=url.href;preview.hidden=false;status.textContent='';
+  }catch{if(!life.aborted&&version===sequence)status.textContent='이미지를 확인하지 못했어요. 다시 선택하거나 참조 없이 진행해 주세요.';}
+  finally{if(!life.aborted&&version===sequence)update();}
+ },{signal:life});
+ status.textContent='프랍 목록을 불러오는 중…';
+ Promise.resolve().then(()=>read({},life)).then(catalog=>{
+  if(life.aborted)return;
+  if(!Array.isArray(catalog?.props))throw Error();
+  rows=catalog.props.filter(usable);
+  const parents=new Set(rows.filter(x=>x.sourceProp).flatMap(x=>[x.sourceProp.propId,x.familyProp?.propId]));
+  parent.append(...rows.filter(x=>parents.has(x.propId)).map(x=>new Option((x.title??x.propId)+(x.sourceProp?' · 변형':''),x.propId)));
+  status.textContent=parent.options.length>1?'':'선택 가능한 프랍 변형이 없어요.';
+ }).catch(()=>{if(!life.aborted)status.textContent='프랍 목록을 불러오지 못했어요. 참조 없이 진행할 수 있어요.';});
+ return {get selected(){return selected;},get unresolved(){return Boolean(variant.value)&&!selected;},
+  lock(locked){parent.disabled=locked;variant.disabled=locked||!parent.value;}};
+}
+export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,variants=[],portraits=[],preferred,readPropReference}){
  if(typeof submit!=='function')return null;
  const designRows=validRows(variants),portraitRows=kind==='portrait'?portraits.filter(x=>npcDesignPortraitId(x?.id)&&validNpcDesignPin(pin(x),'portrait')):[];
  const rows=[...designRows,...portraitRows],key=kind+':'+(npcId??'new');
@@ -43,7 +98,7 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
   const original=kind==='original',profile=new Map();
   const requirements=node('textarea');requirements.name='requestNotes';requirements.required=!original;
   requirements.maxLength=original?npcOriginalNotesLimit:2000;requirements.rows=original?3:7;
-  requirements.placeholder=original?'예: 상체는 반측면, 낮은 시선과 담담한 표정':kind==='variant'?'예: 인상과 옷을 유지하고, 겉옷만 낡은 남색으로':'예: 몸은 반측면, 시선은 아래로. 걱정이 묻는 표정';
+  requirements.placeholder=original?'예: 상체는 반측면, 낮은 시선과 담담한 표정':kind==='variant'?'예: 아이를 안고 서 있는 모습, 겉옷은 낡은 남색으로':'예: 몸은 반측면, 시선은 아래로. 걱정이 묻는 표정';
   const field=(text,input)=>{const label=node('label',text);label.append(input);return label;};
   const source=node('select');source.required=true;source.append(new Option('참조 이미지 선택',''));
   for(const [label,group] of [['변형 이미지',designRows],['포트레이트',portraitRows]]){
@@ -57,16 +112,18 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
   else if(rows.length===1)source.value=rows[0].id;
   const send=node('button','생성 요청','npc-one-stop-submit'),cancel=node('button','닫기'),status=node('p','','meta');
   send.type='submit';cancel.type='button';status.setAttribute('role','status');
-  let pending=false;
+  const referenceLife=new AbortController();
+  let pending=false,propReference;
   const update=()=>{
    const locked=pending||intake.waitingConfirmation||intake.accepted;
    requirements.disabled=source.disabled=locked;
    for(const input of profile.values())input.disabled=locked;
-   send.disabled=pending||intake.accepted;cancel.disabled=pending;
+   propReference?.lock(locked);
+   send.disabled=pending||intake.accepted||(!intake.waitingConfirmation&&Boolean(propReference?.unresolved));cancel.disabled=pending;
    send.textContent=intake.waitingConfirmation?'같은 접수 확인':'생성 요청';
   };
   close=()=>{
-   if(modal!==dialog)return;modal=null;dialog.close();dialog.remove();
+   if(modal!==dialog)return;modal=null;referenceLife.abort();dialog.close();dialog.remove();
    if(!intake.waitingConfirmation&&!pending)intakes.delete(key);
    if(trigger.isConnected)trigger.focus();
   };
@@ -81,6 +138,7 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
    }
    form.append(fields);
   }else form.append(field(kind==='variant'?'참조 변형 이미지':'참조 이미지',source));
+  if(kind==='variant'&&typeof readPropReference==='function')propReference=attachPropReference(form,field,readPropReference,update,referenceLife.signal);
   form.append(field(original?'추가 요청 (선택)':'요청 사항',requirements),send,cancel,status);
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(pending||intake.accepted)return;
@@ -90,8 +148,9 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
     try{intent=composeNpcOriginalIntent(Object.fromEntries([...profile].map(([id,input])=>[id,input.value])),intent);}
     catch{status.textContent='캐릭터 필수 설정과 입력 길이를 확인해 주세요.';return;}
    }
+   if(!intake.waitingConfirmation&&propReference?.unresolved)return;
    const payload={schemaVersion:npcImageDesignSchema,projectId:'binari',kind,intent,
-    ...(original?{}:{npcId,source:ref?pin(ref):null})};
+    ...(original?{}:{npcId,source:ref?pin(ref):null}),...(propReference?.selected?{propReference:propReference.selected}:{})};
    if(!intake.waitingConfirmation&&!validNpcImageDesign(payload)){
     status.textContent='요청 사항과 선택한 참조 이미지를 확인해 주세요.';return;
    }
