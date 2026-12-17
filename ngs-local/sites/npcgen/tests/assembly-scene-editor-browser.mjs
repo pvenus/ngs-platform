@@ -394,6 +394,34 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>obj.querySelector('[data-variant-id="'+slotAssets[0]+'"]'));
   obj.querySelector('[data-variant-id="'+slotAssets[0]+'"]').click();
   find('이미지 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  const pick=(label,value,root)=>{
+   const input=[...root.querySelectorAll('label')].find(x=>x.firstChild.textContent===label)?.querySelector('select');
+   expect(input,'Missing selector '+label);
+   input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  const ordinaryPropId=propVisual.dataset.propArtFrame;
+  find('퍼즐 단계 편집',propPuzzle).click();
+  let ordinary=document.querySelector('dialog[aria-label="퍼즐 단계 편집"][open]');
+  expect(!ordinary.querySelector('[data-rubbing-settings]'),'Gauge and finish settings must only appear on a rubbing puzzle');
+  find('동작 추가',ordinary.querySelector('[data-edit-puzzle-stage="focused"]')).click();
+  expect(find('제거',ordinary.querySelector('[data-puzzle-action="focus-image"]')).disabled,
+    'Adding rubbing did not derive and lock its detail inspection dependency');
+  const duration=ordinary.querySelector('[data-rubbing-settings] input[type="number"]');
+  duration.value='0';duration.dispatchEvent(new Event('input',{bubbles:true}));
+  find('퍼즐 단계 적용',ordinary).click();
+  expect(ordinary.open,'Invalid rub time must not apply');
+  duration.value='4';duration.dispatchEvent(new Event('input',{bubbles:true}));
+  pick('게이지 표시','hidden',ordinary);
+  pick('100% 완료 파티클','rough',ordinary);
+  find('퍼즐 단계 적용',ordinary).click();await wait(()=>!ordinary.open);
+  const ordinaryFrame=document.querySelector('[data-puzzle-frame="'+ordinaryPropId+'"]');
+  expect(ordinaryFrame.textContent.includes('게이지 없음 · 거친 불티'),'Applied combination summary missing from the puzzle frame');
+  find('퍼즐 단계 편집',ordinaryFrame).click();
+  ordinary=document.querySelector('dialog[aria-label="퍼즐 단계 편집"][open]');
+  expect(ordinary.querySelector('[data-rubbing-settings] input[type="number"]').value==='4','Reviewing the puzzle did not restore its duration');
+  find('제거',ordinary.querySelector('[data-edit-puzzle-stage="focused"]')).click();
+  expect(!ordinary.querySelector('[data-rubbing-settings],[data-puzzle-action="focus-image"]'),'Removed rubbing kept its private options or dependency');
+  find('닫기',ordinary).click();
   const memoryFrame=()=>document.querySelector('[data-puzzle-frame="memory-stage-test"]');
   const openStages=()=>{find('퍼즐 단계 편집',memoryFrame()).click();return document.querySelector('dialog[aria-label="퍼즐 단계 편집"][open]');};
   let stages=openStages();
@@ -402,6 +430,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('제거',stageGroup('focused')).click();
   expect(stageGroup('focused').querySelectorAll('li').length===0,'Removing focused actions did not create an explicit empty list');
   find('동작 추가',stageGroup('focused')).click();
+  pick('비비기 입력','free-pointer',stages);
+  pick('게이지 표시','hidden',stages);
+  pick('100% 완료 파티클','soft',stages);
   find('제거',stageGroup('afterClose')).click();
   find('퍼즐 단계 적용',stages).click();await wait(()=>!document.querySelector('dialog[open]'));
   stages=openStages();
@@ -578,6 +609,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const plan=sent.content.playback.actions.find(a=>a.type==='memory').params.inspection;
   expect(plan.schemaVersion==='ngs.inspection-puzzles.v1'&&plan.detail.join()==='focus-image,put-down,buy'&&
     plan.focused.join()==='rub'&&plan.afterClose.length===0,'Three independent stage lists did not round-trip through the normal save');
+  expect(plan.rubbing.input==='free-pointer'&&plan.rubbing.gauge==='hidden'&&plan.rubbing.completion[0].preset==='soft',
+    'Rubbing composition did not round-trip');
+  const generic=sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId);
+  expect(generic.type==='inspect'&&generic.params.inspectionPuzzles.focused[0]==='rub'&&
+    generic.params.inspectionPuzzles.detail[0]==='focus-image'&&generic.params.inspectionPuzzles.rubbing.seconds===4&&
+    generic.params.inspectionPuzzles.rubbing.completion[0].preset==='rough','Ordinary prop rubbing did not persist on normal save: '+JSON.stringify(generic));
   const targetWalk=sent.content.playback.actions.find(x=>x.type==='walkTarget'&&x.stateId===sub2);
   expect(targetWalk?.params.speedScale===.5&&Math.abs(targetWalk.params.x-600)<8&&Math.abs(targetWalk.params.y-620)<8,
    'Image coordinates and data-driven speed were not saved');

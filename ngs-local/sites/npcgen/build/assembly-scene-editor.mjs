@@ -1053,11 +1053,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    label.setAttribute('text-anchor','middle');label.setAttribute('aria-hidden','true');
    svg.append(path,label);mapRoutes.push({source,target,path,label});
   }
-  const visualFrames=new Map();
+  const visualFrames=new Map(), propFrames=new Map();
   const recipes=new Map((graph.playback?.propRecipes??[]).map(r=>[r.propId,r.params]));
   for(const prop of graph.mapObjects.props){
    const frame=el('section',undefined,'scene-prop-frame');
-   frame.dataset.sceneProp=prop.id;
+   frame.dataset.sceneProp=prop.id;propFrames.set(prop.id,frame);
    const title=frameHeader(frame,'prop:'+prop.id,'prop','프랍 · '+prop.title);
    const description=storyProps.find(p=>p.storyId===prop.propDocumentId)?.title??'스토리 프랍 연결 확인 필요';
    const map=backgrounds.get(prop.backgroundId)?.frame;
@@ -1102,24 +1102,83 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
   const puzzleStages=[['detail','상세 보기'],['focused','이미지 클릭 후'],['afterClose','상세 닫힌 후']];
   const inspectionSchema='ngs.inspection-puzzles.v1';
+  const rubbingActions=new Set(['rub','excavate','draw-strokes']);
+  const rubbingIn=plan=>plan.focused.find(id=>rubbingActions.has(id));
+  const rubbingDefaults=(id,generic)=>({input:id==='draw-strokes'?'free-pointer':'pressed',
+   gauge:id==='draw-strokes'?'drawn-strokes':'cursor-ring',completion:[],...(generic&&id==='rub'?{seconds:3.25}:{})});
   const puzzleActionNames={'focus-image':'이미지 클릭으로 시작',buy:'사기','put-down':'내려놓기',
    rub:'비비기',excavate:'비비기 · 흙 파기','draw-strokes':'비비기 · 부적 획','confirm-ritual':'문양 확인',
    'erase-spirit':'영혼 흔적 지우기','inspection-closed':'씬에 완료 알림',confirm:'씬에 의식 완료 알림',
    'memory-completed':'씬에 장터 완료 알림'};
-  function editPuzzleStages(label,defaults,stored,commit){
+  function editPuzzleStages(label,defaults,stored,commit,{generic=false,newInspect=false}={}){
    const dialog=el('dialog',undefined,'scene-map-detail-dialog scene-puzzle-editor');
    dialog.setAttribute('aria-label','퍼즐 단계 편집');
-   const scope=graph,body=el('div'),close=button('닫기',()=>dialog.close());
-   const newPlan=input=>Object.fromEntries([['schemaVersion',inspectionSchema],...puzzleStages.map(([k])=>[k,[...(input[k]??[])]])]);
+   const scope=graph,body=el('form'),close=button('닫기',()=>dialog.close());
+   body.addEventListener('submit',e=>e.preventDefault());
+   const newPlan=input=>({schemaVersion:inspectionSchema,
+    ...Object.fromEntries(puzzleStages.map(([k])=>[k,[...(input[k]??[])]])),
+    ...(input.rubbing?{rubbing:structuredClone(input.rubbing)}:{})});
    let edited=newPlan(stored?.schemaVersion===inspectionSchema?stored:defaults);
+   const footprint={width:80,height:100};
+   function addRequiredDetail(){
+    if(rubbingIn(edited)&&!edited.detail.includes('focus-image'))edited.detail.unshift('focus-image');
+   }
+   addRequiredDetail();
    const apply=button('퍼즐 단계 적용',()=>{
-    if(!allowed()||scope!==graph)return;
-    commit(edited);setDirty();dialog.close();paint();
+    if(!allowed()||scope!==graph||!dialog.querySelector('form').reportValidity())return;
+    addRequiredDetail();commit(edited,footprint);setDirty();dialog.close();paint();
    });
-   const reset=button('기본 구성으로 되돌리기',()=>{edited=newPlan(defaults);draw();});
+   const reset=button('기본 구성으로 되돌리기',()=>{edited=newPlan(defaults);addRequiredDetail();draw();});
    apply.disabled=reset.disabled=!allowed();
+   function rubbingFields(id){
+    const fields=el('fieldset');fields.dataset.rubbingSettings=id;
+    fields.append(el('legend','비비기 조합'));
+    fields.append(el('p','상세 확인은 비비기에 필수라 자동으로 켜져요.','meta'));
+    if(!edited.rubbing){
+     const customize=button('비비기 옵션 편집',()=>{edited.rubbing=rubbingDefaults(id,generic);draw();});
+     customize.disabled=!allowed();fields.append(customize);return fields;
+    }
+    const config=edited.rubbing;
+    function select(label,rows,value,change){
+     const input=options(rows,'선택');input.firstElementChild.remove();input.value=value;
+     input.disabled=!allowed();input.addEventListener('change',()=>change(input.value));
+     fields.append(field(label,input));return input;
+    }
+    select('비비기 입력',[['pressed','누른 채 움직이기'],['free-pointer','클릭 없이 움직이기']],config.input,value=>{config.input=value;});
+    select('게이지 표시',[['cursor-ring','커서를 따라가는 원형'],['hidden','표시하지 않음'],
+     ...(id==='draw-strokes'?[['drawn-strokes','부적 획으로 표시']]:[])],config.gauge,value=>{config.gauge=value;});
+    if(generic&&id==='rub'){
+     const duration=el('input');duration.type='number';duration.min='.25';duration.max='60';duration.step='any';
+     duration.required=true;duration.value=config.seconds??3.25;duration.disabled=!allowed();
+     duration.addEventListener('input',()=>{config.seconds=duration.valueAsNumber;});
+     fields.append(field('완료에 필요한 비비기 시간 (초)',duration));
+    }
+    const updateParticles=value=>{
+     const effects=config.completion;
+     const index=effects.findIndex(x=>x.type==='particles');
+     if(value==='none'){if(index!==-1)effects.splice(index,1);}
+     else if(index===-1)effects.push({type:'particles',preset:value});
+     else effects[index]={type:'particles',preset:value};
+    };
+    select('100% 완료 파티클',[['none','없음'],['soft','부드러운 바람'],['rough','거친 불티']],
+     config.completion.find(x=>x.type==='particles')?.preset??'none',updateParticles);
+    const hasSight=config.completion.some(x=>x.type==='spirit-sight');
+    const sight=el('input');sight.type='checkbox';sight.checked=hasSight;sight.disabled=true;
+    sight.title='영안은 정식 플레이 기능 연결 후 선택할 수 있어요.';
+    fields.append(field('100% 완료 시 영안 발동 (플레이 연결 전)',sight));
+    return fields;
+   }
    function draw(){
     body.replaceChildren();
+    if(newInspect&&rubbingIn(edited)){
+     const size=el('fieldset');size.append(el('legend','프랍 기본 크기 (맵 1000 기준)'));
+     for(const [key,label,max] of [['width','배치 너비',1000],['height','배치 높이',1000]]){
+      const input=el('input');input.type='number';input.min='1';input.max=String(max);input.step='any';
+      input.required=true;input.value=footprint[key];input.disabled=!allowed();
+      input.addEventListener('input',()=>{footprint[key]=input.valueAsNumber;});size.append(field(label,input));
+     }
+     body.append(size);
+    }
     for(const [stage,name] of puzzleStages){
      const group=el('fieldset');group.dataset.editPuzzleStage=stage;group.append(el('legend',name));
      const items=edited[stage],list=el('ol');
@@ -1127,16 +1186,33 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
       const row=el('li');row.dataset.puzzleAction=id;row.append(el('span',puzzleActionNames[id]??id));
       const up=button('위로',()=>{[items[index-1],items[index]]=[items[index],items[index-1]];draw();});
       const down=button('아래로',()=>{[items[index+1],items[index]]=[items[index],items[index+1]];draw();});
-      const remove=button('제거',()=>{items.splice(index,1);draw();});
-      up.disabled=!allowed()||index===0;down.disabled=!allowed()||index===items.length-1;remove.disabled=!allowed();
-      row.append(up,down,remove);list.append(row);
+      const remove=button('제거',()=>{
+       items.splice(index,1);
+       if(stage==='focused'&&rubbingActions.has(id)&&!rubbingIn(edited)){
+        delete edited.rubbing;
+        if(!edited.focused.length)edited.detail=edited.detail.filter(x=>x!=='focus-image');
+       }
+       draw();
+      });
+      const required=stage==='detail'&&id==='focus-image'&&rubbingIn(edited);
+      up.disabled=!allowed()||index===0;down.disabled=!allowed()||index===items.length-1;remove.disabled=!allowed()||!!required;
+      row.append(up,down,remove);
+      if(required)row.append(el('span',' · 비비기 필수','meta'));
+      if(stage==='focused'&&rubbingActions.has(id))row.append(rubbingFields(id));
+      list.append(row);
      }
      group.append(list);
-     const available=defaults[stage].filter(id=>!items.includes(id));
+     const pool=stage==='focused'&&generic&&!defaults.focused.some(id=>rubbingActions.has(id))?[...defaults.focused,'rub']:defaults[stage];
+     const available=pool.filter(id=>!items.includes(id)&&(stage!=='focused'||!rubbingActions.has(id)||!rubbingIn(edited)));
      if(available.length){
       const choose=options(available.map(id=>[id,puzzleActionNames[id]]),'동작 선택');
       choose.firstElementChild.remove();choose.setAttribute('aria-label',name+' 동작 선택');
-      const add=button('동작 추가',()=>{if(available.includes(choose.value)){items.push(choose.value);draw();}});
+      const add=button('동작 추가',()=>{
+       const id=choose.value;if(!available.includes(id))return;
+       items.push(id);
+       if(stage==='focused'&&rubbingActions.has(id)){edited.rubbing=rubbingDefaults(id,generic);addRequiredDetail();}
+       draw();
+      });
       add.disabled=choose.disabled=!allowed();group.append(choose,add);
      }
      if(defaults[stage].length&&!items.length)group.append(el('p','이 단계는 실행하지 않아요. 씬 진행에 필요한 동작인지 확인하세요.','meta'));
@@ -1148,13 +1224,18 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    signal.addEventListener('abort',()=>dialog.remove(),{once:true});
    draw();shell.append(dialog);dialog.showModal();
   }
-  function puzzleFrame(id,label,defaults,stored,propIds,commit){
+  function puzzleFrame(id,label,defaults,stored,propIds,commit,settings){
    const frame=el('section',undefined,'scene-puzzle-frame');
    frame.dataset.puzzleFrame=id;
    const title=frameHeader(frame,'puzzle:'+id,'puzzle','퍼즐 · '+label);
-   if(commit)frame.append(button('퍼즐 단계 편집',()=>editPuzzleStages(label,defaults,stored,commit)));
+   if(commit)frame.append(button('퍼즐 단계 편집',()=>editPuzzleStages(label,defaults,stored,commit,settings)));
    else frame.append(el('p','기존 씬 전이에서 관리하는 동작이에요.','meta'));
    const stages=stored?.schemaVersion===inspectionSchema?stored:defaults;
+   if(stages.rubbing){
+    const gauges={'cursor-ring':'원형 게이지',hidden:'게이지 없음','drawn-strokes':'부적 획'};
+    const effects=stages.rubbing.completion.map(effect=>effect.type==='particles'?(effect.preset==='soft'?'부드러운 바람':'거친 불티'):'영안 발동');
+    frame.append(el('p',[gauges[stages.rubbing.gauge],...effects].join(' · '),'meta'));
+   }
    for(const [key,name] of puzzleStages){
     const group=el('section',undefined,'scene-puzzle-stage');group.dataset.puzzleStage=key;
     group.append(el('strong',name));
@@ -1187,8 +1268,23 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(stages.focused.length)stages.detail.push('focus-image');
    if(prop.endSceneOn?.when==='close'||graph.mapObjects.events.some(e=>e.sourceId===prop.id&&e.when==='close'))stages.afterClose.push('inspection-closed');
    if(edges.some(e=>e.trigger?.type==='confirm'))stages.afterClose.push('confirm');
+   const canAddRub=prop.behavior==='inspect'&&prop.endSceneOn?.when!=='interact'&&
+    !graph.mapObjects.events.some(e=>e.sourceId===prop.id&&e.when==='interact');
+   const newInspect=!recipe&&canAddRub,settings={generic:canAddRub,newInspect};
+   const commit=recipe||newInspect?(plan,size)=>{
+    if(recipe){recipe.inspectionPuzzles=plan;return;}
+    if(!rubbingIn(plan))return;
+    graph.playback??={schemaVersion:'ngs.scene-playback.v1',actions:[],propRecipes:[],audioCues:[]};
+    graph.playback.propRecipes.push({propId:prop.id,type:'inspect',params:{size:{...size},
+     collision:prop.collisionDisabled?{type:'none'}:{type:'ellipse',bounds:{x:.18,y:.72,width:.64,height:.26}},
+     inspectionPuzzles:plan}});
+   }:null;
    if(stages.focused.length||stages.afterClose.length||recipe?.inspectionPuzzles)
-    puzzleFrame(prop.id,prop.title,stages,recipe?.inspectionPuzzles,[prop.id],recipe?plan=>{recipe.inspectionPuzzles=plan;}:null);
+    puzzleFrame(prop.id,prop.title,stages,recipe?.inspectionPuzzles,[prop.id],commit,settings);
+   else if(canAddRub){
+    const add=button('퍼즐 추가',()=>editPuzzleStages(prop.title,stages,null,commit,settings));
+    add.disabled=!allowed();propFrames.get(prop.id)?.append(add);
+   }
   }
   // The binding array is updated when a group is edited; it does not define canvas order.
   const cinematicsByState=new Map(graph.cinematicBindings.map(group=>[group.stateId,group]));
