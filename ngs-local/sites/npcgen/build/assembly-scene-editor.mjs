@@ -267,7 +267,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }));
   const specificCollisions=()=>Object.fromEntries(Object.entries(slotCollisions).filter(([,n])=>n.value).map(([k,n])=>[k,n.value==='solid']));
 
-  const imageSlotLabels={detail:'상세 팝업',start:'시작 상태',complete:'완료 상태'};
+  const imageSlotLabels={detail:'상세 팝업',placement:'맵 배치 전용',start:'시작 상태',complete:'완료 상태'};
   const imageBlock=el('fieldset',undefined,'scene-prop-image-slots');
   imageBlock.append(el('legend','프랍 이미지'));
   const slotChoice=options(Object.entries(imageSlotLabels),'이미지 적용 위치');
@@ -282,13 +282,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(kind!=='prop')return;
    const slot=slotChoice.value;
    imageSummary.replaceChildren(...Object.entries(imageSlotLabels).map(([key,label])=>
-    el('p',label+' · '+(chosenImages[key]?.propId??'미지정'),'meta')));
+    el('p',label+' · '+(chosenImages[key]?.propId??(key==='placement'?'미지정 · 메인 이미지 사용':'미지정')),'meta')));
    imageList.replaceChildren();
    const missing=chosenImages[slot]&&variantState==='ready'&&!variants.some(x=>imageKey(x.pin)===imageKey(chosenImages[slot]));
    imageStatus.textContent=variantState==='loading'?'연결된 원본과 변형을 불러오는 중…':
     variantState==='error'?'이미지 목록을 불러오지 못했어요. 기존 선택은 유지돼요.':
     missing?'저장된 이미지는 목록에서 확인이 필요해요. 변경하지 않으면 유지돼요.':
-    variants.length?'원본 또는 변형 하나를 선택하세요. 세 슬롯은 서로 독립이고 퍼즐용 이미지는 바뀌지 않아요.':
+    variants.length?'원본 또는 변형 하나를 선택하세요. 맵 배치 전용 이미지는 상세 팝업에 쓰지 않아요. 비워두면 메인 이미지를 쓰고, 시작/완료 상태 이미지가 있으면 해당 상태가 우선이에요.':
     prop.value?'연결된 프랍에 게시된 상세 이미지가 없어요.':'스토리 프랍을 먼저 선택하세요.';
    const reset=el('button','선택 해제','flow-control');reset.type='button';reset.disabled=!allowed()||!chosenImages[slot];
    reset.addEventListener('click',()=>{if(allowed()){delete chosenImages[slot];drawImageSlots();}},{signal:local});
