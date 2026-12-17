@@ -255,10 +255,15 @@ namespace Vinus.Binari.Runtime.Internal
                 node=string.IsNullOrEmpty(node.nextPuzzle)?null:list.Single(n=>n.id==node.nextPuzzle);
             return node;
         }
+        bool CanReinspect(string propId)
+        {
+            if(!completedProps.Contains(propId))return false;
+            var rows=Data.props.FirstOrDefault(p=>p.id==propId)?.puzzles;
+            return rows!=null&&!rows.Any(p=>p.type=="offer"&&p.completesProp&&completed.Contains(p.id))&&
+                rows.Any(p=>p.type=="put-down"&&p.completesProp&&string.IsNullOrEmpty(p.nextPuzzle)&&completed.Contains(p.id));
+        }
         public bool CanInteract(string propId) => !IsPropDisabled(propId) &&
-            (Offered(propId)!=null ||
-             completedProps.Contains(propId)&&Data.props.Any(p=>p.id==propId&&p.puzzles.Any(node=>
-                 node.type=="put-down"&&node.completesProp&&string.IsNullOrEmpty(node.nextPuzzle)&&completed.Contains(node.id))));
+            (Offered(propId)!=null||CanReinspect(propId));
         public bool Interact(string propId)
         {
             if (Popup || InDialogue || !CanInteract(propId)) return false;
