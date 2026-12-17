@@ -63,7 +63,7 @@ async function readSceneAssembly({query,openProject,authorize}){
   const parts=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
   const dialogue=parts['dialogue-bindings.json'],actors=parts['actor-bindings.json'],maps=parts['map-bindings.json'];
   if(names.includes('dialogue-bindings.json')&&(!Array.isArray(dialogue?.dialogueBindings)||Object.keys(dialogue).some(k=>!['storyId','dialogueBindings'].includes(k))))throw replicaUnavailable();
-  if(names.includes('actor-bindings.json')&&(!Array.isArray(actors?.actorBindings)||Object.keys(actors).some(k=>!['actorBindings','playerActorId'].includes(k))))throw replicaUnavailable();
+  if(names.includes('actor-bindings.json')&&(!Array.isArray(actors?.actorBindings)||Object.keys(actors).some(k=>!['actorBindings','playerActorId','playerActorFrames','defaultPlayerActorFrameId'].includes(k))))throw replicaUnavailable();
   if(names.includes('map-bindings.json')&&(!Array.isArray(maps?.mapBindings)||Object.keys(maps).some(k=>!['maps','mapBindings','mapArrivals','mapWarps'].includes(k))))throw replicaUnavailable();
   const objects=parts['map-objects.json'];
   if(names.includes('map-objects.json')&&(!objects?.mapObjects||Object.keys(objects).length!==1))throw replicaUnavailable();

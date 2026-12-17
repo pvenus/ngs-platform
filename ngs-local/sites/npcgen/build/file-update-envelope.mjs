@@ -65,8 +65,24 @@ export const sceneAssemblyFromRequest=oid=>officialId(oid)?'assembly.scene.'+oid
 export const sceneCanvasCoordinateLimit=1_000_000;
 export const validSceneCanvasCoordinate=v=>Number.isSafeInteger(v)&&Math.abs(v)<=sceneCanvasCoordinateLimit;
 const coordinate=validSceneCanvasCoordinate;
-const stagingKeys=s=>['movementLocked','onEnterActions','playerActorId'].filter(k=>Object.hasOwn(s??{},k));
+const actorFrameId=v=>typeof v==='string'&&/^actor-frame-[a-f0-9]{32}$/u.test(v);
+export const maxPlayerActorFrames=160;
+function validScenePlayerActorFrames(v,states){
+ const hasFrames=Object.hasOwn(v,'playerActorFrames');
+ const hasDefault=Object.hasOwn(v,'defaultPlayerActorFrameId');
+ if(!hasFrames)return !hasDefault&&states.every(s=>!Object.hasOwn(s,'playerActorFrameId'));
+ if(Object.hasOwn(v,'playerActorId')||states.some(s=>Object.hasOwn(s,'playerActorId')))return false;
+ const frames=v.playerActorFrames;
+ if(!Array.isArray(frames)||frames.length>maxPlayerActorFrames||!Array.from(frames).every(f=>
+    mapFields(f,['id','title','actorId'])&&actorFrameId(f.id)&&mapText(f.title,100)&&f.title.isWellFormed()&&!/[\x00-\x1f\x7f]/u.test(f.title)&&
+    (f.actorId===null||officialId(f.actorId))))return false;
+ const ids=new Set(frames.map(f=>f.id));
+ return ids.size===frames.length&&(!hasDefault||v.defaultPlayerActorFrameId===null||ids.has(v.defaultPlayerActorFrameId))&&
+  states.every(s=>!Object.hasOwn(s,'playerActorFrameId')||ids.has(s.playerActorFrameId));
+}
+const stagingKeys=s=>['movementLocked','onEnterActions','playerActorId','playerActorFrameId'].filter(k=>Object.hasOwn(s??{},k));
 const validSceneStaging=s=>(!Object.hasOwn(s,'playerActorId')||officialId(s.playerActorId))&&
+ (!Object.hasOwn(s,'playerActorFrameId')||actorFrameId(s.playerActorFrameId))&&
  (!Object.hasOwn(s,'movementLocked')||typeof s.movementLocked==='boolean')&&
  (!Object.hasOwn(s,'onEnterActions')||Array.isArray(s.onEnterActions)&&s.onEnterActions.length<=12&&s.onEnterActions.every(a=>{
   if(a?.type==='align'||a?.type==='dialogue')return mapFields(a,['type']);
@@ -323,7 +339,7 @@ export function validScenePlayback(v){
 }
 export function flattenSceneAssemblyGraph(v){
  const logical=Object.hasOwn(v??{},'maps');
- if(!mapFields(v,['title','initialMainStateId','mainStates','mainTransitions','references',...(logical?['maps']:[]),...(Object.hasOwn(v??{},'playback')?['playback']:[]),...(Object.hasOwn(v??{},'dialogueBindings')?['dialogueBindings']:[]),...(Object.hasOwn(v??{},'storyId')?['storyId']:[]),...(Object.hasOwn(v??{},'actorBindings')?['actorBindings']:[]),...(Object.hasOwn(v??{},'mapBindings')?['mapBindings']:[]),...(Object.hasOwn(v??{},'mapArrivals')?['mapArrivals']:[]),...(Object.hasOwn(v??{},'mapWarps')?['mapWarps']:[]),...(Object.hasOwn(v??{},'mapObjects')?['mapObjects']:[]),...(Object.hasOwn(v??{},'cinematicBindings')?['cinematicBindings']:[]),...(Object.hasOwn(v??{},'playerActorId')?['playerActorId']:[])])||
+ if(!mapFields(v,['title','initialMainStateId','mainStates','mainTransitions','references',...(logical?['maps']:[]),...(Object.hasOwn(v??{},'playback')?['playback']:[]),...(Object.hasOwn(v??{},'dialogueBindings')?['dialogueBindings']:[]),...(Object.hasOwn(v??{},'storyId')?['storyId']:[]),...(Object.hasOwn(v??{},'actorBindings')?['actorBindings']:[]),...(Object.hasOwn(v??{},'mapBindings')?['mapBindings']:[]),...(Object.hasOwn(v??{},'mapArrivals')?['mapArrivals']:[]),...(Object.hasOwn(v??{},'mapWarps')?['mapWarps']:[]),...(Object.hasOwn(v??{},'mapObjects')?['mapObjects']:[]),...(Object.hasOwn(v??{},'cinematicBindings')?['cinematicBindings']:[]),...['playerActorId','playerActorFrames','defaultPlayerActorFrameId'].filter(k=>Object.hasOwn(v??{},k))])||
     !Array.isArray(v.mainStates)||v.mainStates.length>80||
     !Array.isArray(v.mainTransitions)||v.mainTransitions.length>240)return null;
  const states=[],transitions=v.mainTransitions.slice(),mainIds=new Set(v.mainStates.map(s=>s?.id));
@@ -349,7 +365,7 @@ export function flattenSceneAssemblyGraph(v){
  if(Object.hasOwn(v,'mapWarps')&&!validSceneMapWarps(v.mapWarps,logical))return null;
  if(Object.hasOwn(v,'mapArrivals')&&!validSceneMapArrivals(v.mapArrivals,states,logical))return null;
  if(Object.hasOwn(v,'mapBindings')&&!validSceneMapBindings(v.mapBindings,states,logical))return null;
- if(Object.hasOwn(v,'playerActorId')&&!officialId(v.playerActorId))return null;
+ if(Object.hasOwn(v,'playerActorId')&&!officialId(v.playerActorId)||!validScenePlayerActorFrames(v,states))return null;
  if(Object.hasOwn(v,'actorBindings')&&!validSceneActorBindings(v.actorBindings))return null;
  if(Object.hasOwn(v,'storyId')&&!officialId(v.storyId))return null;
  if(Object.hasOwn(v,'dialogueBindings')&&!validSceneDialogueBindings(v.dialogueBindings,states))return null;

@@ -441,42 +441,60 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('시네마틱 묶음 적용',cine).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-cinematic-group="'+sub2+'"]')&&document.querySelector('[data-cinematic-from="'+sub2+'"]'),'State cinematic frame and arrow not rendered');
   expect(!find('저장').disabled,'Broken reference blocks save');
-  const selectPlayer=()=>document.querySelector('[data-resource-frame="player-actor"] select');
+  const playerFrames=()=>[...document.querySelectorAll('[data-player-actor-frame]')];
+  const setChoice=(select,id)=>{select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));};
+  find('플레이 액터 프레임 추가').click();
+  const defaultFrameId=playerFrames()[0].dataset.playerActorFrame;
+  const byFrame=id=>document.querySelector('[data-player-actor-frame="'+id+'"]');
+  const selectPlayer=()=>byFrame(defaultFrameId).querySelector('select');
+  const defaultFrame=()=>document.querySelector('select[aria-label="조립 기본 플레이 액터 프레임"]');
   await wait(()=>selectPlayer()&&!selectPlayer().disabled);
   expect(selectPlayer().options.length===3,'Unpublished Actor became selectable');
-  selectPlayer().value=playerId;selectPlayer().dispatchEvent(new Event('change',{bubbles:true}));
-  expect(document.querySelector('[data-player-actor="'+playerId+'"]'),'Player Actor is not connected to scene start');
-  const playerFrame=selectPlayer().closest('[data-resource-frame="player-actor"]');
-  const playerArrow=()=>document.querySelector('[data-player-actor="'+playerId+'"]').getAttribute('d');
+  expect(!document.querySelector('[data-default-player-arrow]'),'Unreferenced frame already has an arrow');
+  setChoice(selectPlayer(),playerId);setChoice(defaultFrame(),defaultFrameId);
+  const playerFrame=byFrame(defaultFrameId);
+  const playerArrow=()=>document.querySelector('[data-default-player-arrow="'+defaultFrameId+'"]').getAttribute('d');
   const beforePlayerDrag=playerArrow();
   const playerLeft=dragResource(playerFrame,48,18);
   const playerTop=playerFrame.style.top;
   expect(beforePlayerDrag!==playerArrow(),'Player actor arrow did not follow the player frame');
-  document.querySelector('[data-state-id="'+sub2+'"]').click();
-  const sceneActor=()=>document.querySelector('select[aria-label="씬 상태 플레이 액터"]');
-  expect(sceneActor()&&!sceneActor().disabled,'Scene actor selector missing');
-  sceneActor().value=memoryActorId;sceneActor().dispatchEvent(new Event('change',{bubbles:true}));
-  expect(sceneActor().value===memoryActorId,'State-specific actor was not selected');
-  const actorFrame=()=>document.querySelector('[data-state-player-actor="'+sub2+'"]');
-  expect(actorFrame()?.dataset.actorId===memoryActorId,'Different state Actor frame was not rendered');
-  sceneActor().value=playerId;sceneActor().dispatchEvent(new Event('change',{bubbles:true}));
-  const sameActorFrame=actorFrame();
-  expect(sameActorFrame&&sameActorFrame.dataset.actorId===playerId&&sameActorFrame!==selectPlayer().closest('[data-resource-frame]')&&
-    sameActorFrame.querySelector('h3').textContent.includes(player.settings.name),
-    'Explicit Actor with the default ID must still have an independent frame');
+  find('플레이 액터 프레임 추가').click();
+  const stateFrameId=playerFrames()[1].dataset.playerActorFrame;
+  const statePicker=()=>byFrame(stateFrameId).querySelector('select');
+  expect(statePicker().value===''&&find('Actor 목록 새로고침',byFrame(stateFrameId))&&
+    statePicker().options.length===selectPlayer().options.length&&
+    byFrame(stateFrameId).querySelector('h3').textContent===playerFrame.querySelector('h3').textContent,
+    'An unlinked Actor frame can be created and uses the same controls as the default frame');
+  const actorFrame=()=>byFrame(stateFrameId);
+  const sceneActor=()=>document.querySelector('select[aria-label="씬 상태 플레이 액터 프레임"]');
+  const chooseState=id=>document.querySelector('[data-state-id="'+id+'"]').click();
+  chooseState(sub2);setChoice(sceneActor(),stateFrameId);
+  chooseState(sub1);setChoice(sceneActor(),stateFrameId);
+  setChoice(statePicker(),memoryActorId);
+  expect(sceneActor().value===stateFrameId&&defaultFrame().value===defaultFrameId&&selectPlayer().value===playerId&&
+    document.activeElement===statePicker()&&document.querySelectorAll('[data-state-player-arrow]').length===2,
+    'Editing one shared frame must preserve both state pointers and leave the default Asset alone');
+  expect(find('프레임 삭제',actorFrame()).disabled,'Linked frames must not be removed');
+  setChoice(sceneActor(),'');
+  expect(actorFrame()?.dataset.actorId===memoryActorId&&sceneActor().value==='', 'Unlinking one state removed the shared Frame');
+  chooseState(sub2);
+  expect(sceneActor().value===stateFrameId,'Another state lost its shared frame');
+  setChoice(statePicker(),playerId);
+  expect(actorFrame().dataset.actorId===playerId&&actorFrame()!==byFrame(defaultFrameId)&&sceneActor().value===stateFrameId,
+    'A shared Asset ID must not merge independent frame objects or edit state IDs');
   const stateActorArrow=()=>document.querySelector('[data-state-player-arrow="'+sub2+'"]');
   const stateActorBefore=stateActorArrow().getAttribute('d');
   expect(stateActorArrow().getAttribute('marker-end'),'State-specific Actor arrow must be directed');
-  const stateActorLeft=dragResource(sameActorFrame,85,38);
-  const stateActorTop=sameActorFrame.style.top;
-  expect(stateActorBefore!==stateActorArrow().getAttribute('d'),'Explicit Actor arrow did not follow its independent frame');
+  const stateActorLeft=dragResource(actorFrame(),85,38);
+  const stateActorTop=actorFrame().style.top;
+  expect(stateActorBefore!==stateActorArrow().getAttribute('d'),'Actor arrow did not follow the independent frame');
   const transformBefore=world.style.transform,worldCamera=document.querySelector('[aria-label="캔버스 위치와 확대 초기화"]');
   const priorZoom=worldCamera.textContent;
   find('플레이 액터 프레임 보기',inspector).click();
-  expect(document.activeElement===sameActorFrame.querySelector('button')&&world.style.transform!==transformBefore&&worldCamera.textContent===priorZoom,
+  expect(document.activeElement===statePicker()&&world.style.transform!==transformBefore&&worldCamera.textContent===priorZoom,
     'Inspector must reveal the own frame without changing zoom');
   worldCamera.click();
-  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  chooseState(sub1);
   expect(sceneActor().value==='','Sibling does not inherit another substate override');
   phase='save';
   drag(frame(),-800,12500);
@@ -490,8 +508,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path===id&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
-  expect(sent.content.playerActorId===playerId&&selectPlayer().value===playerId,'Player Actor ID did not round-trip');
-  const savedPlayerFrame=selectPlayer().closest('[data-resource-frame="player-actor"]');
+  expect(sent.content.defaultPlayerActorFrameId===defaultFrameId&&!Object.hasOwn(sent.content,'playerActorId')&&
+    sent.content.playerActorFrames.find(f=>f.id===defaultFrameId).actorId===playerId&&selectPlayer().value===playerId,
+    'Default frame reference and resource did not round-trip');
+  const savedPlayerFrame=byFrame(defaultFrameId);
   expect(savedPlayerFrame.style.left===playerLeft&&savedPlayerFrame.style.top===playerTop,'Player actor frame position was lost after saving');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const savedCinematic=sent.content.cinematicBindings[0];
@@ -504,10 +524,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const endWarp=objects.stateWarps[0];
   expect(endWarp.endsStateId===sub1&&endWarp.x>290&&Object.keys(endWarp).length===7&&endWarp.fade.outMs===350&&endWarp.fade.inMs===280&&!Object.hasOwn(endWarp,'to'),'End-only warp persisted a destination or lost its placed point');
   const staging=sent.content.mainStates.flatMap(m=>m.subStates).find(x=>x.id===sub2);
-  expect(staging.playerActorId===playerId,'Explicit same-as-default Actor did not round-trip');
+  expect(staging.playerActorFrameId===stateFrameId&&!Object.hasOwn(staging,'playerActorId'),'State frame reference did not round-trip');
   expect(actorFrame()?.dataset.actorId===playerId&&actorFrame().style.left===stateActorLeft&&actorFrame().style.top===stateActorTop,
     'Independent Actor frame or its position was lost after saving');
-  expect(stateActorArrow()?.getAttribute('marker-end')&&document.querySelectorAll('[data-state-player-actor]').length===1,
+  expect(stateActorArrow()?.getAttribute('marker-end')&&document.querySelectorAll('[data-state-player-arrow]').length===1,
     'Inherited Actor must not produce an extra frame');
   expect(staging.movementLocked===true&&staging.onEnterActions.map(x=>x.type).join(',')==='fadeOut,align,walk,dialogue'&&
     staging.onEnterActions[2].durationMs===2000&&staging.onEnterActions[2].direction==='ne','Movement lock and ordered actions were not saved');

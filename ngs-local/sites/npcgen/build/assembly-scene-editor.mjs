@@ -3,7 +3,7 @@ import {storyPath} from './story-contract.mjs';
 import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine,sceneDialogueSpeakers,sceneActorPortraitOptions,scenePortraitKey,scenePortraitUrl,scenePortraitTabMedia} from './scene-dialogue-lines.mjs';
 import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
-import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph,sceneCanvasCoordinateLimit,validSceneCanvasCoordinate} from './file-update-envelope.mjs';
+import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph,sceneCanvasCoordinateLimit,validSceneCanvasCoordinate,maxPlayerActorFrames} from './file-update-envelope.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -36,9 +36,18 @@ export function reciprocalMapRoutes(portals,references,maps){
  return [...directed.values()].filter(p=>p.from<p.to&&directed.has(JSON.stringify([p.to,p.from])))
   .map(p=>({from:p.from,to:p.to,forward:p.id,returnPortal:directed.get(JSON.stringify([p.to,p.from])).id}));
 }
-const empty=()=>({playback:null,maps:[],title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorId:null,storyId:null});
+const empty=()=>({playback:null,maps:[],title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorFrames:[],defaultPlayerActorFrameId:null,storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({maps=null,playback=null,title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,storyId=null}){
+export function nestSceneAssemblyGraph({maps=null,playback=null,title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,playerActorFrames=null,defaultPlayerActorFrameId=null,storyId=null}){
+ // The legacy memory recipe copied the same Actor ID. In frame mode the
+ // memory entry state resolves its frame; don't publish a second assignment.
+ if(playerActorFrames!==null&&Array.isArray(playback?.actions)){
+  playback={...playback,actions:playback.actions.map(action=>{
+   if(action?.type!=='memory'||!Object.hasOwn(action.params??{},'actorId'))return action;
+   const {actorId,...params}=action.params;
+   return {...action,params};
+  })};
+ }
  const byId=new Map(states.map(s=>[s.id,s]));
  const mainStates=states.filter(s=>!s.parentId).map(main=>({
   ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
@@ -52,7 +61,29 @@ export function nestSceneAssemblyGraph({maps=null,playback=null,title,initialSta
   mapObjects={...mapObjects,...Object.fromEntries(['props','zones','stateWarps'].filter(k=>mapObjects[k]).map(k=>[k,mapObjects[k].map(packMap)]))};
  }
  return {title,initialMainStateId:initialStateId,mainStates,...(maps!==null?{maps}:{}),...(playback!==null?{playback}:{}),
-   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(playerActorId?{playerActorId}:{}),...(storyId?{storyId}:{})};
+   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(playerActorFrames!==null?{playerActorFrames,defaultPlayerActorFrameId}:playerActorId?{playerActorId}:{}),...(storyId?{storyId}:{})};
+}
+// Legacy references are materialized only in the editor until the next explicit save.
+export function migrateScenePlayerActors(graph,legacyDefault,keepPosition=()=>{}){
+ if(Array.isArray(graph.playerActorFrames)){
+  graph.defaultPlayerActorFrameId??=null;
+  return graph;
+ }
+ const frames=[],seen=new Set();
+ function add(id,title,actorId,oldKey){
+  while(seen.has(id))id='actor-frame-'+browserRequestId().replaceAll('-','');
+  seen.add(id);frames.push({id,title:title.replace(/[\x00-\x1f\x7f]/gu,' ').trim()||'플레이 액터',actorId});
+  keepPosition(oldKey,'player-actor-frame:'+id);
+  return id;
+ }
+ // Reserve an extra slot for the legacy default without indexing Actor IDs.
+ graph.defaultPlayerActorFrameId=legacyDefault?add('actor-frame-'+'0'.repeat(32),'조립 기본',legacyDefault,'player-actor'):null;
+ for(const state of graph.states){
+  if(state.playerActorId)state.playerActorFrameId=add('actor-frame-'+state.id.slice(6).replaceAll('-',''),state.title,state.playerActorId,'state-player-actor:'+state.id);
+  delete state.playerActorId;
+ }
+ delete graph.playerActorId;graph.playerActorFrames=frames;
+ return graph;
 }
 const canvasCoordinate=value=>Math.max(-sceneCanvasCoordinateLimit,Math.min(sceneCanvasCoordinateLimit,Math.round(value)));
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
@@ -90,7 +121,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  zoomIn.setAttribute('aria-label','확대');zoomOut.setAttribute('aria-label','축소');
  const check=button('참조 확인',checkRefs);
  const addMap=button('맵 추가',()=>void editLogicalMap(null));
- bar.append(title,add,addMap,save,zoomOut,reset,zoomIn,check);
+ const addActorFrame=button('플레이 액터 프레임 추가',newPlayerActorFrame);
+ bar.append(title,add,addMap,addActorFrame,save,zoomOut,reset,zoomIn,check);
+ const playerFrameBar=el('div',undefined,'scene-editor-story-bar');shell.insertBefore(playerFrameBar,status);
  reset.setAttribute('aria-label','캔버스 위치와 확대 초기화');
  const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal,minZoom:.12});
  let graph=empty(),record=null,selected=null,changed=false,busy=false,pending=null,results=new Map(),catalog=[],lastSave=null;
@@ -118,13 +151,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const writable=()=>Boolean(submit&&!busy&&!pending);
  const allowed=()=>writable()&&Boolean(graph.storyId);
  const choose=id=>{selected=id;paint();};
- const statePlayerFrameKey=id=>'state-player-actor:'+id;
- function showStatePlayerFrame(id){
-  const frame=world.querySelector('[data-resource-frame="'+statePlayerFrameKey(id)+'"]');
+ const playerFrameKey=id=>'player-actor-frame:'+id;
+ function showPlayerFrame(id){
+  const frame=world.querySelector('[data-resource-frame="'+playerFrameKey(id)+'"]');
   if(!frame)return;
   const board=canvas.getBoundingClientRect(),bounds=frame.getBoundingClientRect();
   camera.panBy(board.left+(board.width-bounds.width)/2-bounds.left,board.top+(board.height-bounds.height)/2-bounds.top);
-  frame.querySelector('button')?.focus({preventScroll:true});
+  (frame.querySelector('select:enabled')??frame.querySelector('input')??frame.querySelector('button'))?.focus({preventScroll:true});
  }
  function setDirty(){changed=true;results=new Map();save.disabled=!allowed();}
  function load(row){
@@ -135,7 +168,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;
   graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);
   graph.cinematicBindings=structuredClone(row?.content.cinematicBindings??[]);
-  graph.playerActorId=row?.content.playerActorId??null;
+  if(row){
+   if(Array.isArray(row.content.playerActorFrames)){
+    graph.playerActorFrames=structuredClone(row.content.playerActorFrames);
+    graph.defaultPlayerActorFrameId=row.content.defaultPlayerActorFrameId??null;
+   }
+   migrateScenePlayerActors(graph,row.content.playerActorId,(before,after)=>{
+    if(positions.has(before)&&!positions.has(after))positions.set(after,positions.get(before));
+   });
+  }
+
   graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);graph.mapArrivals=structuredClone(row?.content.mapArrivals??[]);graph.mapWarps=structuredClone(row?row.content.mapWarps??null:[]);graph.mapObjects=structuredClone(row?.content.mapObjects??{props:[],zones:[],events:[]});
   graph.playback=row?.content.playback?structuredClone(row.content.playback):null;
   graph.maps=row?(Array.isArray(row.content.maps)?structuredClone(row.content.maps):null):[];
@@ -776,6 +818,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   return list;
  }
  function paint(){
+  addActorFrame.disabled=!allowed()||graph.playerActorFrames.length>=maxPlayerActorFrames;drawDefaultFrame();
   drawStoryChoice();
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
   check.disabled=!graph.references.length;addMap.disabled=!allowed();
@@ -1035,52 +1078,55 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     resourceEdge('scene-cinematic-edge',{'data-cinematic-from':state.id,'aria-label':state.title+' → 시네마틱 묶음'}, {binding:group,target:cue});
    }
   }
-  if(graph.storyId&&(graph.states.length||graph.playerActorId)){
+  for(const actorFrame of graph.playerActorFrames){
+   const {id,title:name,actorId}=actorFrame, key=playerFrameKey(id);
    const frame=el('section',undefined,'scene-player-actor-frame');
-   frameHeader(frame,'player-actor','actor','플레이 액터');
-   const current=playerActors.find(x=>x.actorId===graph.playerActorId);
-   const entries=playerActors.map(x=>[x.actorId,x.settings.name+' · r'+x.revision+' · '+x.actorId.slice(-7)]);
-   if(graph.playerActorId&&!current)entries.unshift([graph.playerActorId,'기존 연결 ('+graph.playerActorId.slice(-7)+')']);
-   const list=options(entries,'연결 안 함');list.setAttribute('aria-label','Actor 제작에서 플레이 액터 선택');
-   list.value=graph.playerActorId??'';list.disabled=!allowed()||playerActorCatalogState!=='ready';
-   list.addEventListener('change',()=>{
-    if(!allowed()||playerActorCatalogState!=='ready'||list.value&&!playerActors.some(x=>x.actorId===list.value))return;
-    graph.playerActorId=list.value||null;setDirty();paint();
-    world.querySelector('[data-resource-frame="player-actor"] select')?.focus({preventScroll:true});
+   frame.dataset.playerActorFrame=id;
+   frame.dataset.actorId=actorId??'';
+   const grip=frameHeader(frame,key,'actor','플레이 액터');
+   frame.setAttribute('aria-label','플레이 액터 프레임 · '+name);
+   const label=el('input');label.value=name;label.maxLength=100;label.disabled=!allowed();
+   label.setAttribute('aria-label','프레임 이름');
+   label.addEventListener('change',()=>{
+    const next=label.value.replace(/[\x00-\x1f\x7f]/gu,' ').trim();
+    if(!allowed()||!next){label.value=actorFrame.title;return;}
+    if(next===actorFrame.title)return;
+    actorFrame.title=next;setDirty();paint();
+    world.querySelector('[data-resource-frame="'+key+'"] input')?.focus({preventScroll:true});
    },{signal});
+   const select=playerActorPicker({id:actorId,label:'Actor 제작에서 플레이 액터 선택',emptyLabel:'액터 연결 안 함',
+    change:value=>{
+     actorFrame.actorId=value||null;setDirty();paint();
+     world.querySelector('[data-resource-frame="'+key+'"] select')?.focus({preventScroll:true});
+    }});
+   const ownDefault=graph.defaultPlayerActorFrameId===id;
+   const users=graph.states.filter(state=>state.playerActorFrameId===id);
+   const used=ownDefault||users.length>0;
    const message=playerActorCatalogState==='loading'?'Actor 제작 목록을 읽는 중이에요.':
     playerActorCatalogState==='error'?'Actor 제작 목록을 읽지 못했어요. 기존 연결은 유지돼요.':
-    graph.playerActorId&&!current?'연결된 액터가 목록에 없어요. Actor 제작에서 확인해 주세요.':
-    !playerActors.length?'Actor 제작에 게시된 액터가 없어요.':
-    '플레이어가 조작할 액터예요. 대사 화자 연결과는 별개예요.';
-   frame.append(field('Actor 제작',list),el('p',message,'meta'));
+    actorId&&!findPlayerActor(actorId)?'연결된 액터가 목록에 없어요. Actor 제작에서 확인해 주세요.':
+    used&&!actorId?'사용 중인 프레임에는 재생본을 만들기 전에 액터를 연결해 주세요.':null;
+   frame.append(field('프레임 이름',label),field('Actor 제작',select),
+    el('p',[ownDefault?'조립 기본':null,...users.map(state=>state.title)].filter(Boolean).join(' · ')||'참조하는 씬 상태 없음','scene-player-actor-scope'));
+   if(message)frame.append(el('p',message,'meta'));
    if(playerActorCatalogState!=='loading')frame.append(button('Actor 목록 새로고침',()=>void readPlayerActors(true)));
-   world.append(frame);
-   const main=byId.get(graph.initialStateId);
-   const first=main&&byId.get(main.entryStateId??main.id);
-   const target=first&&world.querySelector('[data-state-id="'+first.id+'"]');
-   if(graph.playerActorId&&target)resourceEdge('scene-actor-edge',{'data-player-actor':graph.playerActorId,'aria-label':'플레이 액터 → 시작 상태'},{source:list,target});
-  }
-  // A state assignment is a separate canvas relation even when it selects
-  // the same Actor asset as the default. Inherited Actors need no extra frame.
-  for(const state of graph.states){
-   if(!state.playerActorId)continue;
-   const linked=playerActors.find(x=>x.actorId===state.playerActorId);
-   const name=linked?.settings.name??'기존 연결 ('+state.playerActorId.slice(-7)+')';
-   const frame=el('section',undefined,'scene-player-actor-frame scene-state-player-actor-frame');
-   frame.dataset.statePlayerActor=state.id;
-   frame.dataset.actorId=state.playerActorId;
-   const grip=frameHeader(frame,statePlayerFrameKey(state.id),'actor','플레이 액터 · '+name);
-   grip.title=name;
-   const edit=button('씬 상태에서 변경',()=>{
-    choose(state.id);
-    inspector.querySelector('[aria-label="씬 상태 플레이 액터"]')?.focus({preventScroll:true});
+   const remove=button('프레임 삭제',()=>{
+    if(!allowed()||frameInUse(id))return;
+    graph.playerActorFrames=graph.playerActorFrames.filter(f=>f.id!==id);
+    positions.delete(key);retainPositions();setDirty();paint();addActorFrame.focus({preventScroll:true});
    });
-   frame.append(el('p',state.title,'scene-state-player-actor-title'),el('p',
-    linked?'이 씬 상태에 직접 지정된 액터 · r'+linked.revision:'Actor 제작 목록에서 기존 연결을 확인해 주세요.','meta'),edit);
-   const from=world.querySelector('[data-state-id="'+state.id+'"]');
-   if(from)resourceEdge('scene-actor-edge',{'data-state-player-arrow':state.id,
-    'aria-label':state.title+' → 플레이 액터 '+name},{source:from,target:grip});
+   remove.disabled=!allowed()||used;
+   if(used)remove.title='씬 연결을 먼저 해제해 주세요.';
+   frame.append(remove);
+   if(ownDefault){
+    const start=byId.get(graph.initialStateId);
+    const from=start&&world.querySelector('[data-state-id="'+(start.entryStateId??start.id)+'"]');
+    if(from)resourceEdge('scene-actor-edge',{'data-default-player-arrow':id,'aria-label':'시작 상태 → '+name},{source:from,target:grip});
+   }
+   for(const state of users){
+    const from=world.querySelector('[data-state-id="'+state.id+'"]');
+    if(from)resourceEdge('scene-actor-edge',{'data-state-player-arrow':state.id,'aria-label':state.title+' → '+name},{source:from,target:grip});
+   }
   }
   const actorHeaders=new Map(),actorElements=el('div');
   if(graph.dialogueBindings.length||graph.actorBindings.length)renderActorFrames(actorElements);
@@ -1341,25 +1387,64 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   if(group)inspector.append(el('p',group.cuts.length+'컷 · 자막 '+group.subtitles.length+'개 · 씬 진입 시 재생','meta'));
  }
  const cueTypes=[['fadeOut','페이드 아웃'],['align','씬 이동 워프 실행'],['fadeIn','페이드 인'],['walk','자동 걷기'],['dialogue','연결된 대사 재생']];
- function drawStaging(s){
-  const parent=graph.states.find(x=>x.id===s.parentId);
-  const inherited=parent?.playerActorId??graph.playerActorId;
-  const findName=id=>playerActors.find(x=>x.actorId===id)?.settings.name;
-  const entries=playerActors.map(x=>[x.actorId,x.settings.name+' · r'+x.revision+' · '+x.actorId.slice(-7)]);
-  const invalid=s.playerActorId&&!findName(s.playerActorId);
-  if(invalid)entries.unshift([s.playerActorId,'연결 확인 ('+s.playerActorId.slice(-7)+')']);
-  const actor=options(entries,'상속'+(findName(inherited)?' · '+findName(inherited):''));
-  actor.value=s.playerActorId??'';actor.disabled=!allowed()||playerActorCatalogState!=='ready';
-  actor.setAttribute('aria-label','씬 상태 플레이 액터');
-  actor.addEventListener('change',()=>{
-   if(!allowed()||actor.disabled||actor.value&&!playerActors.some(x=>x.actorId===actor.value))return;
-   if(actor.value)s.playerActorId=actor.value;else delete s.playerActorId;
-   setDirty();paint();
-   inspector.querySelector('[aria-label="씬 상태 플레이 액터"]')?.focus({preventScroll:true});
+ const findPlayerActor=id=>playerActors.find(x=>x.actorId===id);
+ const findPlayerFrame=id=>graph.playerActorFrames.find(f=>f.id===id);
+ const frameInUse=id=>graph.defaultPlayerActorFrameId===id||graph.states.some(s=>s.playerActorFrameId===id);
+ function inheritedFrameLabel(state){
+  const parent=graph.states.find(x=>x.id===state.parentId);
+  const inherited=findPlayerFrame(parent?.playerActorFrameId??graph.defaultPlayerActorFrameId);
+  return '상속'+(inherited?' · '+inherited.title:'');
+ }
+ function playerFramePicker(id,emptyLabel,label,change){
+  const select=options(graph.playerActorFrames.map(f=>[f.id,f.title]),emptyLabel);
+  select.value=id??'';select.disabled=!allowed();
+  select.setAttribute('aria-label',label);
+  select.addEventListener('change',()=>{
+   if(!allowed()||select.value&&!findPlayerFrame(select.value))return;
+   change(select.value||null);
   },{signal});
-  inspector.append(field('씬 상태 플레이 액터',actor),el('p',invalid?'게시된 액터 연결을 확인해 주세요.':
-   s.parentId?'미지정이면 상위 씬, 그다음 조립 기본 액터를 사용해요.':'미지정이면 조립 기본 액터를 사용해요. 하위 씬에서 재지정할 수 있어요.','meta'));
-  if(s.playerActorId)inspector.append(button('플레이 액터 프레임 보기',()=>showStatePlayerFrame(s.id)));
+  return select;
+ }
+ function drawDefaultFrame(){
+  playerFrameBar.replaceChildren();
+  if(!graph.storyId)return;
+  const label='조립 기본 플레이 액터 프레임';
+  const select=playerFramePicker(graph.defaultPlayerActorFrameId,'연결 안 함',label,id=>{
+   graph.defaultPlayerActorFrameId=id;setDirty();paint();
+   playerFrameBar.querySelector('select')?.focus({preventScroll:true});
+  });
+  playerFrameBar.append(field(label,select));
+  if(graph.defaultPlayerActorFrameId)playerFrameBar.append(button('기본 액터 프레임 보기',()=>showPlayerFrame(graph.defaultPlayerActorFrameId)));
+ }
+ function newPlayerActorFrame(){
+  if(!allowed()||graph.playerActorFrames.length>=maxPlayerActorFrames)return;
+  const id='actor-frame-'+browserRequestId().replaceAll('-','');
+  const title='플레이 액터 '+(graph.playerActorFrames.length+1);
+  graph.playerActorFrames.push({id,title,actorId:null});
+  setDirty();paint();showPlayerFrame(id);
+  world.querySelector('[data-resource-frame="'+playerFrameKey(id)+'"] input')?.focus({preventScroll:true});
+ }
+ function playerActorPicker({id,emptyLabel,label,change}){
+  const entries=playerActors.map(x=>[x.actorId,x.settings.name+' · r'+x.revision+' · '+x.actorId.slice(-7)]);
+  if(id&&!findPlayerActor(id))entries.unshift([id,'기존 연결 ('+id.slice(-7)+')']);
+  const select=options(entries,emptyLabel);
+  select.value=id??'';select.disabled=!allowed()||playerActorCatalogState!=='ready';
+  select.setAttribute('aria-label',label);
+  select.addEventListener('change',()=>{
+   if(!allowed()||select.disabled||select.value&&!findPlayerActor(select.value))return;
+   change(select.value);
+  },{signal});
+  return select;
+ }
+ function drawStaging(s){
+  const label='씬 상태 플레이 액터 프레임';
+  const select=playerFramePicker(s.playerActorFrameId,inheritedFrameLabel(s),label,id=>{
+   if(id)s.playerActorFrameId=id;else delete s.playerActorFrameId;
+   setDirty();paint();
+   inspector.querySelector('[aria-label="'+label+'"]')?.focus({preventScroll:true});
+  });
+  inspector.append(field(label,select),el('p','지정하지 않으면 상위 씬 또는 조립 기본 프레임을 사용해요.','meta'));
+  if(s.playerActorFrameId)inspector.append(button('플레이 액터 프레임 보기',()=>showPlayerFrame(s.playerActorFrameId)));
   inspector.append(el('h4','씬 진입 연출'));
   const lock=el('input');lock.type='checkbox';lock.checked=s.movementLocked===true;lock.disabled=!allowed();
   lock.addEventListener('change',()=>{if(!allowed())return;if(lock.checked)s.movementLocked=true;else delete s.movementLocked;setDirty();},{signal});

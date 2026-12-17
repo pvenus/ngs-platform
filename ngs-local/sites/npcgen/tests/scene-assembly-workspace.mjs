@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nestSceneAssemblyGraph} from '../build/assembly-scene-editor.mjs';
+import {migrateScenePlayerActors,nestSceneAssemblyGraph} from '../build/assembly-scene-editor.mjs';
 import {validSceneAssemblyGraph,flattenSceneAssemblyGraph} from '../build/file-update-envelope.mjs';
 import {createHash} from 'node:crypto';
 import {dispatchWorkspaceRead} from '../build/workspace-read-registry.mjs';
@@ -157,4 +157,57 @@ test('formal assembly playback metadata is verified as a separate immutable sour
  files.set(metaKey,json(meta));
  try {assert.deepEqual((await read({item:id})).json.assembly.content,content);}
  finally{files.set(ver+'scene-states.json',prevState);files.set(metaKey,oldMeta);files.delete(ver+'playback.json');}
+});
+
+test('legacy actor bindings migrate into independent frames, including two uses of one Asset',()=>{
+ const child='state-00000000-0000-4000-8000-000000000001';
+ const keep=new Map();
+ const g=migrateScenePlayerActors({states:[{...states.states[0],playerActorId:oid},{id:child,title:'장터',x:4,y:5,parentId:node,playerActorId:oid}]},
+  oid,(oldKey,newKey)=>keep.set(oldKey,newKey));
+ assert.equal(g.playerActorFrames.length,3);
+ assert.equal(new Set(g.playerActorFrames.map(f=>f.id)).size,3);
+ assert(g.playerActorFrames.every(f=>f.actorId===oid));
+ assert(!Object.hasOwn(g.states[0],'playerActorId'));
+ assert.equal(g.states[1].playerActorFrameId,g.playerActorFrames[2].id);
+ assert.equal(keep.get('state-player-actor:'+child),'player-actor-frame:'+g.playerActorFrames[2].id);
+ assert.equal(migrateScenePlayerActors(g,oid),g,'second migration must not generate extra IDs');
+});
+test('published frame objects stay separate from state pointers, validate pointers and allow empty drafts',async()=>{
+ const frame='actor-frame-'+'6'.repeat(32), spare='actor-frame-'+'7'.repeat(32);
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs,storyId:oid,
+   states:[{...states.states[0],playerActorFrameId:frame}],defaultPlayerActorFrameId:frame,
+   playerActorFrames:[{id:frame,title:'장터',actorId:oid},{id:spare,title:'미지정',actorId:null}]});
+ assert(validSceneAssemblyGraph(content));
+ for(const bad of [
+  {...content,defaultPlayerActorFrameId:'actor-frame-'+'f'.repeat(32)},
+  {...content,playerActorId:oid},
+  {...content,playerActorFrames:[...content.playerActorFrames,content.playerActorFrames[0]]},
+  {...content,playerActorFrames:content.playerActorFrames.slice(1)},
+  {...content,mainStates:content.mainStates.map(s=>({...s,playerActorId:oid}))},
+  {...content,playerActorFrames:content.playerActorFrames.map(f=>({...f,title:'거친\n제목'}))},
+ ]) assert(!validSceneAssemblyGraph(bad));
+ const {title,references,actorBindings,playerActorFrames,defaultPlayerActorFrameId,storyId,dialogueBindings,mapBindings,...stateFile}=content;
+ const oldMeta=files.get(root+'/metadata.json'),oldState=files.get(ver+'scene-states.json'),meta=JSON.parse(oldMeta);
+ for(const [k,v] of Object.entries({'actor-bindings.json':{actorBindings,playerActorFrames,defaultPlayerActorFrameId},
+   'scene-states.json':stateFile,'dialogue-bindings.json':{storyId,dialogueBindings},'map-bindings.json':{mapBindings}})){
+  const bytes=json(v);files.set(ver+k,bytes);meta.files[k]=createHash('sha256').update(bytes).digest('hex');
+ }
+ files.set(root+'/metadata.json',json(meta));
+ try{
+  assert.deepEqual((await read({item:id})).json.assembly.content,content);
+ }finally{
+  files.set(root+'/metadata.json',oldMeta);files.set(ver+'scene-states.json',oldState);
+  for(const k of ['actor-bindings.json','dialogue-bindings.json','map-bindings.json'])files.delete(ver+k);
+ }
+});
+
+test('frame-mode save removes only obsolete copies of the memory Actor ID',()=>{
+ const playback={schemaVersion:'ngs.scene-playback.v1',actions:[{type:'memory',params:{actorId:oid,id:'market'}},
+  {type:'other',params:{actorId:oid}}],propRecipes:[],audioCues:[]};
+ const base={...states,...refs,title:'조립',playback};
+ assert.equal(nestSceneAssemblyGraph(base).playback.actions[0].params.actorId,oid);
+ const frames=nestSceneAssemblyGraph({...base,playerActorFrames:[],defaultPlayerActorFrameId:null});
+ assert.deepEqual(frames.playback.actions[0].params,{id:'market'});
+ assert.equal(frames.playback.actions[1].params.actorId,oid);
+ assert.equal(playback.actions[0].params.actorId,oid,'save serialization must not mutate the editor draft');
 });
