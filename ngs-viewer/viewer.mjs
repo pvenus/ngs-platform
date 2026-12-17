@@ -1,3 +1,4 @@
+import {authoringPacketBytes,sceneSaveCommand} from '../ngs-local/sites/npcgen/build/scene-save-transport.mjs';
 import {categorySyncPolicy,documentSyncCategories} from '../ngs-local/sites/npcgen/build/story-sync-index.mjs';
 import {prepareStoryMemory} from './lib/story-sync.mjs';
 import {motionPresetGenerateType,motionRequestMaxBytes,validMotionPresetGenerate} from '../ngs-local/sites/npcgen/build/motion-preset-generate.mjs';
@@ -218,10 +219,10 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     if(method!=='POST'||url.search)throw fault('METHOD_NOT_ALLOWED',405);
     if(req.headers['x-npcgen-csrf']!=='0'.repeat(64)||req.headers['x-npcgen-frontend-context']!=='space.'+'0'.repeat(64))
      throw fault('VIEWER_WRITE_DENIED',403);
-    const command=await jsonBody(req,motionRequestMaxBytes,(value,bytes)=>{
+    const command=await jsonBody(req,Math.max(motionRequestMaxBytes,authoringPacketBytes),(value,bytes)=>{
      if(value?.requestType===motionPresetGenerateType){
       if(!validMotionPresetGenerate(value.payload))throw fault('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
-     }else if(bytes>64*1024)throw fault('VIEWER_REQUEST_INVALID',413);
+     }else if(!sceneSaveCommand(value)&&bytes>64*1024)throw fault('VIEWER_REQUEST_INVALID',413);
     });
     if(updating)throw fault('VIEWER_UPDATE_IN_PROGRESS',409);
     submissions++;

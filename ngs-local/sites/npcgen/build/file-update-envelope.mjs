@@ -201,7 +201,7 @@ function validSceneMapObjects(value,edges){
     typeof p.propId==='string'&&p.propId.length>=2&&p.propId.length<=80&&/^[a-z0-9]+(?:[-._][a-z0-9]+)*$/u.test(p.propId)&&
     Number.isSafeInteger(p.revision)&&p.revision>=1&&p.revision<Number.MAX_SAFE_INTEGER&&[p.sha256,p.imageSha256].every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/u.test(x));
    if(!slots||typeof slots!=='object'||Array.isArray(slots)||!Object.keys(slots).length||
-      !Object.entries(slots).every(([key,pin])=>['detail','start','complete'].includes(key)&&validPin(pin)))return false;
+      !Object.entries(slots).every(([key,pin])=>['detail','placement','start','complete'].includes(key)&&validPin(pin)))return false;
   }
   if(ends){
    const trigger=row.endSceneOn;
@@ -325,7 +325,7 @@ function validSceneAssemblyUpdate(p){
  const t=p.target,e=p.expected;
  return mapFields(p,['schemaVersion','projectId','target','expected','content'])&&p.schemaVersion===fileUpdateSchema&&p.projectId==='binari'&&
   mapFields(t,['root','path','kind'])&&(t.path==='new'?mapFields(e,['revision','officialRequestId'])&&e.revision===0&&e.officialRequestId===null:sceneAssemblyId(t.path)&&pin(e))&&
-  officialId(p.content?.storyId)&&Object.hasOwn(p.content??{},'dialogueBindings')&&Object.hasOwn(p.content??{},'actorBindings')&&Object.hasOwn(p.content??{},'mapBindings')&&validSceneAssemblyGraph(p.content)&&validSceneWriteRanges(p.content.dialogueBindings)&&new TextEncoder().encode(mapCanonical(p)).length<=60*1024;
+  officialId(p.content?.storyId)&&Object.hasOwn(p.content??{},'dialogueBindings')&&Object.hasOwn(p.content??{},'actorBindings')&&Object.hasOwn(p.content??{},'mapBindings')&&validSceneAssemblyGraph(p.content)&&validSceneWriteRanges(p.content.dialogueBindings);
 }
 
 export function validFileUpdate(p){

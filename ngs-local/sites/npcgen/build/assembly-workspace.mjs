@@ -1,3 +1,4 @@
+import {authoringPacketBytes} from './scene-save-transport.mjs';
 import {assemblyRoot,validAssemblyState} from './assembly-contract.mjs';
 import {officialId} from './map-contract.mjs';
 import {readVersionedFolderCatalog,readVersionedFolderHead} from './map-workspace.mjs';
@@ -54,7 +55,7 @@ async function readSceneAssembly({query,openProject,authorize}){
   if(Object.hasOwn(meta.files??{},'map-objects.json'))names.push('map-objects.json');
   if(Object.hasOwn(meta.files??{},'cinematic-bindings.json'))names.push('cinematic-bindings.json');
   const values=await Promise.all(names.map(async name=>{
-   const bytes=await project.readBytes(root+'/data/'+meta.revision+'/'+name,64*1024);
+   const bytes=await project.readBytes(root+'/data/'+meta.revision+'/'+name,authoringPacketBytes);
    if(!bytes||await hashReplicaBytes(bytes)!==meta.files?.[name])throw replicaUnavailable();
    try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw replicaUnavailable();}
   }));
