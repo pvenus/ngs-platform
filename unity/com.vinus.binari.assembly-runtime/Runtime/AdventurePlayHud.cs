@@ -216,12 +216,7 @@ namespace Vinus.Binari.Runtime.Internal
                 if(evt.button!=0)return;
                 if(shownRub!=null)
                 {
-                    if(!RubInside(evt.localPosition))return;
-                    var now=Time.unscaledTimeAsDouble;
-                    if(!rubFocused&&!rubDone){rubFocused=true;rubStarted=now;}
-                    else if(rubFocused&&!rubDone&&now-rubStarted>=PropZoomSeconds)
-                    {rubLastPoint=evt.localPosition;rubAt=now;rubPointerPrimed=true;}
-                    evt.StopPropagation();
+                    if(TryFocusRub(evt.localPosition,Time.unscaledTimeAsDouble))evt.StopPropagation();
                     return;
                 }
                 if(shownDig==null){if(TryClickPropImage(evt.localPosition))evt.StopPropagation();return;}
@@ -232,29 +227,8 @@ namespace Vinus.Binari.Runtime.Internal
                 }
             });
             itemImage.RegisterCallback<PointerMoveEvent>(evt=>{
-                if(shownRub!=null&&rubFocused&&!rubDone)
-                {
-                    var now=Time.unscaledTimeAsDouble;
-                    var point=(Vector2)evt.localPosition;
-                    bool pressed=(evt.pressedButtons&1)!=0;
-                    var eligible=now-rubStarted>=PropZoomSeconds&&RubInside(point)&&(pressed||shownRub.FreePointer);
-                    if(eligible&&rubPointerPrimed)
-                    {
-                        focusedRub.Sample(FocusedRubSettings,pressed,true,(point-rubLastPoint).magnitude,now-rubAt);
-                        digRingPoint=stage.WorldToLocal(itemImage.LocalToWorld(point));
-                        if(focusedRub.Progress(FocusedRubSettings)>=1f)
-                        {
-                            rubDone=true;
-                            var effects=shownRub.completion??Array.Empty<InspectionRubbingEffect>();
-                            var image=itemImage.image;
-                            var frame=FitImage(new Rect(Vector2.zero,itemImage.layout.size),image.width,image.height);
-                            frame.position=stage.WorldToLocal(itemImage.LocalToWorld(frame.position));
-                            rubDispatchAt=now+(PlayRubbingEffects(effects,frame)?.70:0);
-                        }
-                    }
-                    rubPointerPrimed=eligible;rubAt=now;rubLastPoint=point;
-                    evt.StopPropagation();return;
-                }
+                if(MoveFocusedRub(evt.localPosition,(evt.pressedButtons&1)!=0,Time.unscaledTimeAsDouble))
+                {evt.StopPropagation();return;}
                 if(DigPointerMove(evt.pointerId,evt.localPosition,Time.unscaledTimeAsDouble,(evt.pressedButtons&1)!=0))
                     evt.StopPropagation();
             });
@@ -512,6 +486,36 @@ namespace Vinus.Binari.Runtime.Internal
             var fit=FitImage(new Rect(Vector2.zero,PropImageRect.size),image.width,image.height);
             if(!fit.Contains(local))return false;
             return prepareRitual();
+        }
+
+        bool TryFocusRub(Vector2 point,double now)
+        {
+            if(shownRub==null||!RubInside(point))return false;
+            if(!rubFocused&&!rubDone){rubFocused=true;rubStarted=now;}
+            else if(rubFocused&&!rubDone&&now-rubStarted>=PropZoomSeconds)
+            {rubLastPoint=point;rubAt=now;rubPointerPrimed=true;}
+            return true;
+        }
+
+        bool MoveFocusedRub(Vector2 point,bool pressed,double now)
+        {
+            if(shownRub==null||!rubFocused||rubDone)return false;
+            var eligible=now-rubStarted>=PropZoomSeconds&&RubInside(point)&&(pressed||shownRub.FreePointer);
+            if(eligible&&rubPointerPrimed)
+            {
+                focusedRub.Sample(FocusedRubSettings,pressed,true,(point-rubLastPoint).magnitude,now-rubAt);
+                digRingPoint=stage.WorldToLocal(itemImage.LocalToWorld(point));
+                if(focusedRub.Progress(FocusedRubSettings)>=1f)
+                {
+                    rubDone=true;
+                    var image=itemImage.image;
+                    var frame=FitImage(new Rect(Vector2.zero,itemImage.layout.size),image.width,image.height);
+                    frame.position=stage.WorldToLocal(itemImage.LocalToWorld(frame.position));
+                    rubDispatchAt=now+(PlayRubbingEffects(shownRub.completion,frame)?.70:0);
+                }
+            }
+            rubPointerPrimed=eligible;rubAt=now;rubLastPoint=point;
+            return true;
         }
 
         internal bool PlayRubbingEffects(InspectionRubbingEffect[] effects,Rect frame)
