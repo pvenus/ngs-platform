@@ -165,14 +165,21 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        const host=stored.content.mainStates[0],sub=host.subStates;
        const create=(title,x,y)=>{const id='state-'+crypto.randomUUID();sub.push({id,title,x,y});return id;};
        const entry=create('장터 진입',320,360),reaction=create('장터 반응',610,450),ready=create('구매 가능',640,630),
-        completion=create('장터 완료',460,800),exit=create('장터 밖 복귀',0,900);
-       const origin=sub[0].id,slot=p.stateBridge.previewRoles[0].reactionId;
-       sceneProof={entry,reaction,ready,completion,exit,origin};
+        completion=create('장터 완료',460,800),exit=create('장터 밖 복귀',0,900),
+        secondReaction=create('비교용 천 확인 안내',610,550),checked=create('천의 안감 확인 완료',600,700);
+       const origin=sub[0].id,[primary,alternate]=p.stateBridge.previewRoles;
+       const cloth=p.props.find(q=>q.id===primary.propId),rub=cloth.puzzles.find(q=>q.type==='rub');
+       const condition=p.stateBridge.requires.find(q=>q.propId===cloth.id).state;
+       rub.nextPuzzle='proof-checked';cloth.puzzles.push({id:'proof-checked',type:'browse',onEnterPropState:condition});
+       sceneProof={entry,reaction,ready,completion,exit,origin,secondReaction,checked,
+        primaryProp:primary.propId,alternateProp:alternate.propId,condition};
        action.stateId=origin;Object.assign(p,{entryStateId:entry,returnStateId:exit,completionStateId:completion,graphControl:true});
        delete p.stateBridge.unlock.nextStateId;delete p.reactions;delete p.scenes;
        host.subTransitions.push({from:origin,to:entry},{from:completion,to:exit},
         {from:entry,to:ready,trigger:{type:'puzzle-signal',puzzleId:p.id,signal:'purchase-open'}},
-        {from:entry,to:reaction,trigger:{type:'prop-button',slotId:slot}},
+        {from:entry,to:reaction,trigger:{type:'prop-button',slotId:primary.reactionId}},
+        {from:entry,to:secondReaction,trigger:{type:'prop-button',slotId:alternate.reactionId}},
+        {from:entry,to:checked,trigger:{type:'prop-state',propId:cloth.id,state:condition}},
         {from:reaction,to:entry,trigger:{type:'dialogue-complete'}},
         {from:ready,to:completion,trigger:{type:'puzzle-signal',puzzleId:p.id,signal:'purchase-complete'}},
         {from:reaction,to:exit});
@@ -904,7 +911,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const hostFrame=()=>document.querySelector('[data-main-state-id="'+first+'"]');
   expect(puzzleGroup().parentElement===world&&hostFrame().parentElement===world&&
    !hostFrame().contains(puzzleGroup()),'Puzzle scene must be an independent sibling on the canvas');
-  expect(puzzleGroup().querySelectorAll('[data-state-id]').length===4&&puzzleGroup().querySelector('[data-state-id="'+sceneProof.reaction+'"]')&&
+  expect(puzzleGroup().querySelectorAll('[data-state-id]').length===6&&puzzleGroup().querySelector('[data-state-id="'+sceneProof.reaction+'"]')&&
    !puzzleGroup().querySelector('[data-state-id="'+sceneProof.exit+'"]'),'Region must enclose exactly its real, reachable scene cards');
   expect(document.querySelectorAll('[data-state-id="'+sceneProof.reaction+'"]').length===1,'State was cloned instead of visually nested');
   expect(puzzleGroup().querySelector('[data-market-button-frame]')&&puzzleGroup().querySelector('[data-dialogue-group-id="dialogue-'+sceneProof.reaction+'"]')&&
@@ -912,6 +919,20 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(document.querySelector('[data-from="'+sceneProof.origin+'"][data-puzzle-scene-boundary="entry"]')&&
    document.querySelector('[data-from="'+sceneProof.completion+'"][data-puzzle-scene-boundary="exit"]')&&
    document.querySelector('[data-from="'+sceneProof.reaction+'"][data-puzzle-scene-boundary="broken"]'),'External entry, completion and broken cross-boundary wiring must be distinct');
+  const isVisibleDependency=path=>path&&getComputedStyle(path).display!=='none'&&getComputedStyle(path).strokeDasharray!=='none'&&
+   path.getTotalLength()>0&&!path.hasAttribute('data-puzzle-scene-boundary');
+  const propInputs=[...world.querySelectorAll('path[data-market-child],path[data-market-child-buttons],path[data-market-required-prop]')];
+  expect(propInputs.length===6&&propInputs.every(isVisibleDependency),'External prop/button/rub and prerequisite lines must be visible, dashed resource arrows');
+  const buttonWires=[...world.querySelectorAll('path[data-market-button-source]')];
+  expect(buttonWires.length===2&&buttonWires.every(isVisibleDependency)&&new Set(buttonWires.map(e=>e.dataset.marketButtonTo)).size===2&&
+   buttonWires.some(e=>e.dataset.marketButtonProp===sceneProof.primaryProp&&e.dataset.marketButtonTo===sceneProof.reaction)&&
+   buttonWires.some(e=>e.dataset.marketButtonProp===sceneProof.alternateProp&&e.dataset.marketButtonTo===sceneProof.secondReaction),
+   'Each market button must visibly address its graph-authored response, not the shared entry card');
+  const rubSignal=world.querySelector('path[data-market-property-producer="비비기"]');
+  expect(isVisibleDependency(rubSignal)&&rubSignal.dataset.marketPropertySource===sceneProof.primaryProp&&
+   rubSignal.dataset.marketPropertyState===sceneProof.condition&&rubSignal.dataset.marketPropertyFrom===sceneProof.entry&&
+   rubSignal.dataset.marketPropertyTo===sceneProof.checked,
+   'Actual rubbing prerequisite must point to its own authored state trigger');
   find('장터 연결 편집',puzzleGroup()).click();
   const graphMarket=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
   expect(graphMarket?.textContent.includes('구매가 열리면: 구매 가능'),'Graph mode purchase destination must be inferred from the scene edge');

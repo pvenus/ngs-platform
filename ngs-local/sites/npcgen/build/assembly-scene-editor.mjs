@@ -1042,11 +1042,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     return {x:(b.left-origin.left)/zoom,y:(b.top-origin.top)/zoom,width:b.width/zoom,height:b.height/zoom};
    };
    const region=node=>node?.closest('[data-puzzle-scene-frame]')?.dataset.puzzleSceneFrame??null;
-   for(const {binding,source,target,path} of resourceLinks){
+   for(const {binding,source,target,path,dependency} of resourceLinks){
     const fromRegion=source?region(source):puzzleOwners.get(binding.stateId)?.id??null;
     const toRegion=region(target);
-    // Only real scene transitions should cross a puzzle-scene boundary.
-    path.hidden=fromRegion!==toRegion;
+    // Scene flow crosses at entry/completion; declared market input
+    // dependencies still cross independently as dashed resource arrows.
+    path.hidden=fromRegion!==toRegion&&dependency!=='market-input';
     if(path.hidden){path.setAttribute('display','none');continue;}
     path.removeAttribute('display');
     const from=source?box(source):geometry(byId.get(binding.stateId));
@@ -1189,7 +1190,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
   function resourceEdge(cls,attrs,link){
    const path=doc.createElementNS(ns,'path');path.classList.add(cls);
+   if(link.dependency==='market-input')path.classList.add('scene-market-input-edge');
    for(const [k,v] of Object.entries(attrs))path.setAttribute(k,v);
+   if(attrs['aria-label']){
+    const label=doc.createElementNS(ns,'title');label.textContent=attrs['aria-label'];path.append(label);
+   }
    path.setAttribute('marker-end','url(#scene-assembly-arrow)');
    svg.append(path);resourceLinks.push({...link,path});
   }
@@ -1683,7 +1688,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(key==='focused'){
      if(conflict)list.append(el('li','기존 퍼즐 여러 개 · 편집에서 선택'));
      else if(stages.focused){
-      const item=el('li',puzzleActionNames[stages.focused.type]);
+      const item=el('li',puzzleActionNames[stages.focused.type]);item.dataset.puzzleAction=stages.focused.type;
       if(rub)item.append(el('div',rub.after.mode==='auto-close'?'완료 후 자동 닫기':
        rub.after.action==='confirm-ritual'?'완료 후 대기 · 문양 확인':'완료 후 대기','meta'));
       list.append(item);
@@ -1863,8 +1868,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const links=marketLinks(p),current=p.stateBridge??links.defaults,names=new Map(links.props);
    frame.append(el('p','개별 프랍의 상태를 받아 구매를 열고, 완료를 씬에 알려요.','meta'),edit);
    if(!p.stateBridge)frame.append(el('p','기존 장터 연결 · 전환 전','meta'));
-   const summary=el('ul');
-   for(const r of current.requires)summary.append(el('li',(names.get(r.propId)??r.propId)+' → '+r.state));
+   const summary=el('ul'),requirementRows=new Map();
+   for(const r of current.requires){
+    const item=el('li',(names.get(r.propId)??r.propId)+' → '+r.state);
+    item.dataset.marketRequirementProp=r.propId;item.dataset.marketRequirementState=r.state;
+    requirementRows.set(r.propId,item);summary.append(item);
+   }
    if(current.unlock.propId)summary.append(el('li','구매: '+(names.get(current.unlock.propId)??current.unlock.propId)+' #'+current.unlock.buttonIndex));
    if(current.complete.state)summary.append(el('li','씬 완료: '+current.complete.state));
    frame.append(summary);
@@ -1900,19 +1909,41 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     editButtons.disabled=!allowed();buttons.append(editButtons);
     const effective=child.inspection?.buttons??p.inspection?.buttons??builtInButtons(legacySteps(child.inspection??p.inspection??childDefaults,'detail'));
     const list=el('ul');
+    const stateTransitions=links.controlled?graph.transitions.filter(e=>
+     puzzleOwners.get(e.from)?.id===p.id&&e.trigger?.type==='prop-state'&&e.trigger.propId===child.id):[];
+    const stateDependencies=(source,stateValue,producer)=>{
+     for(const e of stateTransitions.filter(e=>e.trigger.state===stateValue)){
+      const node=world.querySelector('[data-state-id="'+e.from+'"]');
+      if(node)resourceEdge('scene-prop-art-edge',{'data-market-property-source':child.id,'data-market-property-state':stateValue,
+       'data-market-property-producer':producer,'data-market-property-from':e.from,'data-market-property-to':e.to,
+       'aria-label':label+' · '+producer+' · '+stateValue+' → '+(byId.get(e.from)?.title??e.from)},
+       {source,target:node,dependency:'market-input'});
+     }
+    };
+    const rubNode=inspectTitle.parentElement.querySelector('[data-puzzle-stage="focused"] [data-puzzle-action="rubbing"]');
+    if(rubNode){
+     const steps=new Map((child.puzzles??[]).map(x=>[x.id,x]));
+     for(const step of steps.values())if(step.type==='rub'){
+      const successor=steps.get(step.nextPuzzle);
+      if(successor?.onEnterPropState)stateDependencies(rubNode,successor.onEnterPropState,'비비기');
+     }
+    }
     for(const b of effective){
      const item=el('li',(b.index?'#'+b.index+' ':'')+b.label);
      item.dataset.marketButtonIndex=String(b.index??'');
+     if(b.action.type==='set-prop-state'&&b.action.stateId)
+      stateDependencies(item,b.action.stateId,'버튼 #'+(b.index??b.label));
      if(current.unlock.propId===prop.id&&current.unlock.buttonIndex===b.index&&b.action.type==='market-buy')
       resourceEdge('scene-end-prop-edge',{'data-market-purchase-index':String(b.index),'data-market-purchase-prop':prop.id,
        'aria-label':label+' #'+b.index+' → 장터 구매'}, {source:item,target:title});
      if(links.controlled)for(const role of current.previewRoles??[]){
       if(role.propId!==prop.id||role.buttonIndex!==b.index||b.action.type!=='market-buy')continue;
       for(const e of graph.transitions){
-       if(e.trigger?.type!=='prop-button'||e.trigger.slotId!==role.reactionId)continue;
-       const node=world.querySelector('[data-state-id="'+e.from+'"]');
-       if(node)resourceEdge('scene-cinematic-edge',{'data-market-button-source':role.reactionId,
-        'aria-label':label+' #'+b.index+' → '+(byId.get(e.from)?.title??e.from)},{source:item,target:node});
+       if(e.trigger?.type!=='prop-button'||e.trigger.slotId!==role.reactionId||puzzleOwners.get(e.from)?.id!==p.id)continue;
+       const node=world.querySelector('[data-state-id="'+e.to+'"]');
+       if(node)resourceEdge('scene-prop-art-edge',{'data-market-button-source':role.reactionId,'data-market-button-prop':prop.id,
+        'data-market-button-from':e.from,'data-market-button-to':e.to,
+        'aria-label':label+' #'+b.index+' 버튼 → '+(byId.get(e.to)?.title??e.to)},{source:item,target:node,dependency:'market-input'});
       }
      }
      for(const role of links.controlled?[]:(current.previewRoles??links.legacyRoles)){
@@ -1928,10 +1959,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(!effective.length)list.append(el('li','설정된 버튼 없음'));
     buttons.append(list);
     if(src){
-     resourceEdge('scene-prop-art-edge',{'data-market-child':child.id,'aria-label':label+' → 이미지 클릭 퍼즐'},{source:src,target:inspectTitle});
-     resourceEdge('scene-prop-art-edge',{'data-market-child-buttons':child.id,'aria-label':label+' → 버튼 퍼즐'},{source:src,target:buttonTitle});
-     if(current.requires.some(r=>r.propId===child.id))
-      resourceEdge('scene-cinematic-edge',{'data-market-required-prop':child.id,'aria-label':label+'의 상태 → 장터 조건'},{source:src,target:title});
+     resourceEdge('scene-prop-art-edge',{'data-market-child':child.id,'aria-label':label+' → 이미지 클릭 퍼즐'},{source:src,target:inspectTitle,dependency:'market-input'});
+     resourceEdge('scene-prop-art-edge',{'data-market-child-buttons':child.id,'aria-label':label+' → 버튼 퍼즐'},{source:src,target:buttonTitle,dependency:'market-input'});
+     const requirement=requirementRows.get(child.id);
+     if(requirement)
+      resourceEdge('scene-cinematic-edge',{'data-market-required-prop':child.id,'data-market-required-state':requirement.dataset.marketRequirementState,
+       'aria-label':label+' · '+requirement.dataset.marketRequirementState+' → 장터 조건'},
+       {source:src,target:requirement,dependency:'market-input'});
     }
    }
   }

@@ -166,3 +166,6 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-editor-arrows>.scene-puzzle-boundary-edge { stroke:#a9dcec; stroke-width:3.1; }
 
 .scene-puzzle-scene-frame.scene-puzzle-scene-selected { border-color:#b1e0ed; }
+
+.scene-editor-arrows>.scene-market-input-edge { stroke:#e6b6ff; stroke-width:2.5; stroke-dasharray:4 4; pointer-events:visibleStroke; }
+.scene-editor-arrows>.scene-market-input-edge[data-market-required-prop] { stroke:#eddb8f; stroke-dasharray:2 4; }
