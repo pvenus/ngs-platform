@@ -696,7 +696,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    for(const {key,kind,frame} of resourceFrames){
     const defaultY=kind==='background'?36:kind==='actor'||kind==='prop'?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
     const y=rows.get(kind)??defaultY;
-    const pos=positions.get(key)??{x:kind==='actor'?24:kind==='prop'?350:dock,y};
+    const legacyPosition=kind==='dialogue'&&!rows.has(kind)?positions.get('dialogue'):null;
+    const pos=positions.get(key)??legacyPosition??{x:kind==='actor'?24:kind==='prop'?350:dock,y};
     rows.set(kind,y+frame.offsetHeight+24);
     Object.assign(frame.style,{left:pos.x+'px',top:pos.y+'px'});
     w=Math.max(w,pos.x+frame.offsetWidth+30);h=Math.max(h,pos.y+frame.offsetHeight+30);
@@ -960,11 +961,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
   const actorHeaders=new Map(),actorElements=el('div');
   if(graph.dialogueBindings.length||graph.actorBindings.length)renderActorFrames(actorElements);
-  let dialogueArea=null;
-  if(graph.dialogueBindings.length){
-   dialogueArea=el('section',undefined,'scene-dialogue-area');
-   frameHeader(dialogueArea,'dialogue','dialogue','대사 프레임');
-  }
+  const dialogueFrames=new Map();
   for(const actor of [...actorElements.querySelectorAll('[data-dialogue-speaker]')]){
    const speaker=actor.dataset.dialogueSpeaker;
    actor.firstElementChild.remove();
@@ -973,18 +970,43 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
   for(const binding of graph.dialogueBindings){
    const state=byId.get(binding.stateId);if(!state)continue;
-   const group=el('section',undefined,'scene-dialogue-group');
-   group.dataset.dialogueGroupId=binding.id;
-   const header=button(state.title,()=>choose(binding.stateId));header.classList.add('scene-dialogue-group-head');
-   header.prepend(el('small',binding.presentation==='portrait'?'포트레이트':'빌보드 독백'));
-   const lines=binding.lines.map(ref=>displaySceneDialogueLine(sourceFor(ref),ref));
-   group.append(header,dialogueSequence(lines.map((line,i)=>({ordinal:i+1,line:line?{...line,speaker:'원본 '+line.ordinal+'번 · '+line.speaker}:null}))));
-   dialogueArea.append(group);
-   resourceEdge('scene-dialogue-edge',{'data-dialogue-from':state.id,'data-dialogue-to':binding.id,'aria-label':state.title+' 대사 묶음 연결'},{binding,target:header});
-   for(const speaker of new Set(lines.flatMap(l=>l?[l.speaker]:[]))){
-    const target=actorHeaders.get(speaker);
-    if(target)resourceEdge('scene-actor-edge',{'data-actor-from':binding.id,'data-actor-to':speaker,'aria-label':state.title+' → '+speaker+' 액터'},{source:header,target});
+   // Keep state playback order and exact source pins intact; only split the canvas presentation.
+   const segments=[];
+   for(const ref of binding.lines){
+    const key=sceneDialogueDocKey(ref);
+    if(segments.at(-1)?.key!==key)segments.push({key,refs:[]});
+    segments.at(-1).refs.push(ref);
    }
+   const linkedSpeakers=new Set();
+   segments.forEach(({refs},index)=>{
+    const ref=refs[0],source=sourceFor(ref),documentId=ref.dialogueId;
+    let frame=dialogueFrames.get(documentId);
+    if(!frame){
+     const known=source??dialogueDocs.find(row=>row.id===documentId);
+     frame=el('section',undefined,'scene-dialogue-area');
+     frame.dataset.dialogueDocument=documentId;
+     const label=known?.title??'대사 원본 확인 필요 · '+documentId.slice(-8);
+     frameHeader(frame,'dialogue:'+documentId,'dialogue',label).title=label;
+     dialogueFrames.set(documentId,frame);
+    }
+    const group=el('section',undefined,'scene-dialogue-group');
+    const groupId=index?binding.id+':'+(index+1):binding.id;
+    group.dataset.dialogueGroupId=groupId;
+    const header=button(state.title,()=>choose(binding.stateId));header.classList.add('scene-dialogue-group-head');
+    const mode=binding.presentation==='portrait'?'포트레이트':'빌보드 독백';
+    header.prepend(el('small',mode+' · 리비전 '+ref.revision+(segments.length>1?' · 구간 '+(index+1):'')));
+    const lines=refs.map(line=>displaySceneDialogueLine(source,line));
+    group.append(header,dialogueSequence(lines.map((line,i)=>({ordinal:i+1,line:line?{...line,speaker:'원본 '+line.ordinal+'번 · '+line.speaker}:null}))));
+    frame.append(group);
+    resourceEdge('scene-dialogue-edge',{'data-dialogue-from':state.id,'data-dialogue-to':groupId,'aria-label':state.title+' 대사 묶음 연결'},{binding,target:header});
+    for(const speaker of new Set(lines.flatMap(l=>l?[l.speaker]:[]))){
+     const target=actorHeaders.get(speaker),speakerKey=JSON.stringify([documentId,speaker]);
+     if(target&&!linkedSpeakers.has(speakerKey)){
+      linkedSpeakers.add(speakerKey);
+      resourceEdge('scene-actor-edge',{'data-actor-from':groupId,'data-actor-to':speaker,'aria-label':state.title+' → '+speaker+' 액터'},{source:header,target});
+     }
+    }
+   });
   }
   layoutWorld();
   if(doc.defaultView.ResizeObserver&&resourceFrames.length){
