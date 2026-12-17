@@ -930,14 +930,14 @@ namespace Vinus.Binari.Runtime.Internal
         {
             if(!Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image"))return false;
             var soul=SoulAction();
-            if(soul==null)return PrepareRitual();
-            if(activeSoulErasure!=null||sceneWarpPending)return false;
+            if(soul==null)return Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes")&&PrepareRitual();
+            if(!Inspection.Allows(InspectionPuzzleStage.Focused,"erase-spirit")||activeSoulErasure!=null||sceneWarpPending)return false;
             var key=activeProp.layerId;
             if(!soulErasures.TryGetValue(key,out var puzzle))soulErasures.Add(key,puzzle=new SoulErasure(soul.trigger.soulErasure));
             activeSoulErasure=puzzle;
             return true;
         }
-        bool EraseSoulAt(Vector2 point)=>activeSoulErasure?.Cut(AdventurePlayHud.SoulAt(point,activeSoulErasure.config),Time.unscaledTimeAsDouble)==true;
+        bool EraseSoulAt(Vector2 point)=>Inspection.Allows(InspectionPuzzleStage.Focused,"erase-spirit")&&activeSoulErasure?.Cut(AdventurePlayHud.SoulAt(point,activeSoulErasure.config),Time.unscaledTimeAsDouble)==true;
         void TickSoulErasure(double now)
         {
             var puzzle=activeSoulErasure;
@@ -2195,8 +2195,11 @@ namespace Vinus.Binari.Runtime.Internal
                 aside>=0?arrivalAsideReveal.Complete:introLine>=0?introReveal.Complete:dialogueReveal.Complete,
                 aside>=0?1100+aside:introLine>=0?1000+introLine*100+introLineCursor:activeLine,
                 aside>=0||introBillboard||introLine<0&&line?.IsBillboard==true,new Vector2(anchor.x,anchor.y),popup,popupTitle,
-                introLine>=0?introSpeaker?.portraitSide=="right":line!=null&&adventure.SpeakerOnRight(line),ActiveDig,popupInputStatus,
-                !ritualPrepared&&!sceneWarpPending&&(HoldAction()!=null||SoulAction()!=null),
+                introLine>=0?introSpeaker?.portraitSide=="right":line!=null&&adventure.SpeakerOnRight(line),
+                Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image")&&Inspection.Allows(InspectionPuzzleStage.Focused,"excavate")?ActiveDig:null,popupInputStatus,
+                !ritualPrepared&&!sceneWarpPending&&Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image")&&
+                    (HoldAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes")||
+                     SoulAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"erase-spirit")),
                 activeSoulErasure!=null||ritualPrepared||talismanWarp||switching,
                 aside>=0?arrivalAsideOpacity:1f,aside>=0,PopupDescription,authoredLine?.emotion,MemoryView?.SharedInspection(Time.unscaledTimeAsDouble)??default,productionPackage&&FormalDialogue!=null);
             var puzzle=activeSoulErasure;

@@ -127,7 +127,7 @@ namespace Vinus.Binari.Runtime.Internal
         {
             sceneCompletion.Arm("memory-completed");
             embedded=true;hostView=routeCamera;hostInputAllowed=inputAllowed;regular=normal;strong=bold;
-            escapeAction=new("put-down","내려놓기",()=>CanPutDownInDetail,PressPutDown);
+            escapeAction=new("put-down","내려놓기",()=>CanPutDownInDetail&&Inspection.Allows(InspectionPuzzleStage.Detail,"put-down"),PressPutDown);
             dialogueBook=JsonUtility.FromJson<AdventurePlayContent.DialogueBook>(dialogueJson);
             dialogueBook.Index();
             flow=new SwaddleMarketFlow(JsonUtility.FromJson<ClothMarketData>(recipe),dialogueBook);
