@@ -914,8 +914,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(puzzleGroup().querySelectorAll('[data-state-id]').length===6&&puzzleGroup().querySelector('[data-state-id="'+sceneProof.reaction+'"]')&&
    !puzzleGroup().querySelector('[data-state-id="'+sceneProof.exit+'"]'),'Region must enclose exactly its real, reachable scene cards');
   expect(document.querySelectorAll('[data-state-id="'+sceneProof.reaction+'"]').length===1,'State was cloned instead of visually nested');
-  expect(puzzleGroup().querySelector('[data-market-button-frame]')&&puzzleGroup().querySelector('[data-dialogue-group-id="dialogue-'+sceneProof.reaction+'"]')&&
-   document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]:not([display="none"])'),'Puzzle children and their actual scene dialogue should be internally linked');
+  const externalGroup=document.querySelector('[data-dialogue-group-id="dialogue-'+sceneProof.reaction+'"]');
+  const externalDialogue=externalGroup?.closest('[data-dialogue-document]');
+  const dialogueWire=()=>document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]:not([display="none"])');
+  expect(puzzleGroup().querySelector('[data-market-button-frame]')&&externalDialogue&&externalDialogue.parentElement===world&&
+   !puzzleGroup().querySelector('[data-dialogue-document], .scene-prop-frame, .scene-prop-art-frame')&&dialogueWire()?.getTotalLength()>0&&
+   getComputedStyle(dialogueWire()).strokeDasharray!=='none','Keep original dialogue and prop frames outside while their reference links remain visible');
   expect(document.querySelector('[data-from="'+sceneProof.origin+'"][data-puzzle-scene-boundary="entry"]')&&
    document.querySelector('[data-from="'+sceneProof.completion+'"][data-puzzle-scene-boundary="exit"]')&&
    document.querySelector('[data-from="'+sceneProof.reaction+'"][data-puzzle-scene-boundary="broken"]'),'External entry, completion and broken cross-boundary wiring must be distinct');
@@ -939,15 +943,18 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('닫기',graphMarket).click();
   const originalHost=stored.content.mainStates[0],original=originalHost.subStates.find(q=>q.id===sceneProof.reaction);
   const originalOutside=originalHost.subStates.find(q=>q.id===sceneProof.exit);
-  const beforePuzzle=left(puzzleGroup()),beforeHost=left(hostFrame());
+  const beforePuzzle=left(puzzleGroup()),beforeHost=left(hostFrame()),beforeDialogue=left(externalDialogue);
+  const beforePuzzleDragWire=dialogueWire().getAttribute('d');
   drag(puzzleGroup().querySelector('.scene-puzzle-scene-grip'),80,20);
   expect(left(puzzleGroup())===beforePuzzle+80&&left(hostFrame())===beforeHost,'Dragging a puzzle scene should not move its host');
+  expect(left(externalDialogue)===beforeDialogue&&dialogueWire().getAttribute('d')!==beforePuzzleDragWire,
+   'Independent dialogue frame must stay in place and its arrow follow the moved puzzle');
   const beforeMainDrag=left(puzzleGroup());
   const beforeDialogueArrow=document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]').getAttribute('d');
   drag(hostFrame(),110,36);
   expect(left(hostFrame())===beforeHost+110&&left(puzzleGroup())===beforeMainDrag,'Dragging the host should leave the puzzle frame in place');
   expect(document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]').getAttribute('d')===beforeDialogueArrow,
-   'Internal canvas links must not move with the host');
+   'External dialogue reference must not move with the host');
   document.querySelector('[data-state-id="'+sceneProof.reaction+'"]').click();
   expect(inspector.querySelector('[data-scene-trigger-from="'+sceneProof.reaction+'"]'),'Actual cards must still drive the existing inspector');
   find('저장').click();

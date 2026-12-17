@@ -988,7 +988,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const cardHeight=Math.max(...children.map(s=>s.y))-top+spacing.cardHeight+22;
    const panels=puzzleFrames.get(group.id),rack=panels?.rack;
    return {left:left+spacing.left,top:top+spacing.top,cardWidth,
-    width:cardWidth+(rack?.childElementCount?600:0),
+    width:cardWidth+(rack?.offsetWidth??0),
     height:Math.max(cardHeight,(rack?.offsetHeight??0)+65)};
   }
   function mainGeometry(main){
@@ -1045,9 +1045,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    for(const {binding,source,target,path,dependency} of resourceLinks){
     const fromRegion=source?region(source):puzzleOwners.get(binding.stateId)?.id??null;
     const toRegion=region(target);
-    // Scene flow crosses at entry/completion; declared market input
-    // dependencies still cross independently as dashed resource arrows.
-    path.hidden=fromRegion!==toRegion&&dependency!=='market-input';
+    // Scene flow crosses at entry/completion. Prop inputs and dialogue
+    // references remain visible as separate resource arrows.
+    path.hidden=fromRegion!==toRegion&&dependency!=='market-input'&&dependency!=='dialogue-reference';
     if(path.hidden){path.setAttribute('display','none');continue;}
     path.removeAttribute('display');
     const from=source?box(source):geometry(byId.get(binding.stateId));
@@ -1123,8 +1123,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    header.append(grip,el('small',count+'개 서브 상태 · 진입 → 완료'));
    if(!group.completionReachable)header.append(el('small','완료까지 끊긴 전이가 있어요.','scene-editor-warning'));
    const rack=el('div',undefined,'scene-puzzle-scene-rack');
-   const tools=el('section',undefined,'scene-puzzle-scene-tools'),dialogues=el('section',undefined,'scene-puzzle-scene-dialogues');
-   frame.append(header,rack);puzzleFrames.set(group.id,{frame,rack,tools,dialogues});
+   const tools=el('section',undefined,'scene-puzzle-scene-tools');
+   frame.append(header,rack);puzzleFrames.set(group.id,{frame,rack,tools});
    world.append(frame);
    grip.addEventListener('pointerdown',event=>{
     if(!allowed())return;
@@ -1168,7 +1168,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   function frameHeader(frame,key,kind,label,puzzleId=null){
    const panel=puzzleFrames.get(puzzleId);
    if(panel){
-    const column=kind==='dialogue'?panel.dialogues:panel.tools;
+    const column=panel.tools;
     if(!column.parentElement)panel.rack.append(column);
     const grip=el('h3',label,'scene-puzzle-scene-panel-heading');
     frame.dataset.resourceFrame=key;frame.setAttribute('aria-label',label);frame.prepend(grip);column.append(frame);
@@ -2087,15 +2087,15 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    const linkedSpeakers=new Set();
    segments.forEach(({refs},index)=>{
-    const ref=refs[0],source=sourceFor(ref),documentId=ref.dialogueId,puzzleId=puzzleOwners.get(state.id)?.id;
-    const frameId=puzzleId?documentId+':'+puzzleId:documentId;
+    const ref=refs[0],source=sourceFor(ref),documentId=ref.dialogueId;
+    const frameId=documentId;
     let frame=dialogueFrames.get(frameId);
     if(!frame){
      const known=source??dialogueDocs.find(row=>row.id===documentId);
      frame=el('section',undefined,'scene-dialogue-area');
      frame.dataset.dialogueDocument=documentId;
      const label=known?.title??'대사 원본 확인 필요 · '+documentId.slice(-8);
-     frameHeader(frame,'dialogue:'+frameId,'dialogue',label,puzzleId).title=label;
+     frameHeader(frame,'dialogue:'+frameId,'dialogue',label).title=label;
      dialogueFrames.set(frameId,frame);
     }
     const group=el('section',undefined,'scene-dialogue-group');
@@ -2107,7 +2107,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const lines=refs.map(line=>displaySceneDialogueLine(source,line));
     group.append(header,dialogueSequence(lines.map((line,i)=>({ordinal:i+1,line:line?{...line,speaker:'원본 '+line.ordinal+'번 · '+line.speaker}:null}))));
     frame.append(group);
-    resourceEdge('scene-dialogue-edge',{'data-dialogue-from':state.id,'data-dialogue-to':groupId,'aria-label':state.title+' 대사 묶음 연결'},{binding,target:header});
+    resourceEdge('scene-dialogue-edge',{'data-dialogue-from':state.id,'data-dialogue-to':groupId,'aria-label':state.title+' 대사 묶음 연결'},{binding,target:header,dependency:'dialogue-reference'});
     for(const speaker of new Set(lines.flatMap(l=>l?[l.speaker]:[]))){
      const target=actorHeaders.get(speaker),speakerKey=JSON.stringify([documentId,speaker]);
      if(target&&!linkedSpeakers.has(speakerKey)){
