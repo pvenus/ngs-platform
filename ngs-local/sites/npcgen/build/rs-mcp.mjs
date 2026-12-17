@@ -73,6 +73,10 @@ const mapContractScene={
 if(!validFileUpdate(mapContractScene)||validFileUpdate({...mapContractScene,content:{...mapContractScene.content,
   mapBindings:[{stateId:mapContractState,backgroundId:'background.layers.'+'a'.repeat(64)}]}}))
  throw Error('NGS_RS_LOGICAL_MAP_CONTRACT_MISSING');
+const formalPlaybackProbe={...mapContractScene,content:{...mapContractScene.content,
+ playback:{schemaVersion:'ngs.scene-playback.v1',actions:[],propRecipes:[],audioCues:[]}}};
+if(!validFileUpdate(formalPlaybackProbe))
+ throw Error('NGS_RS_FORMAL_PLAYBACK_CONTRACT_MISSING');
 // Keep prop document actions in the independently deployed relay's startup contract.
 const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
 const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',

@@ -139,3 +139,20 @@ test('independent map references survive verified assembly read and may share a 
  try {assert.deepEqual((await read({item:id})).json.assembly.content,content);}
  finally{files.set(ver+'scene-states.json',prevState);files.set(metaKey,oldMeta);files.delete(ver+'map-bindings.json');}
 });
+
+test('formal assembly playback metadata is verified as a separate immutable source file',async()=>{
+ const {validScenePlayback}=await import('../build/file-update-envelope.mjs');
+ const data={schemaVersion:'ngs.scene-playback.v1',actions:[],propRecipes:[],audioCues:[]};
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs,playback:data});
+ assert(validSceneAssemblyGraph(content));
+ assert(!validScenePlayback({...data,propRecipes:[{kind:'asset',path:'tmp/old.png'}]}));
+ const {title,references,playback,...stateFile}=content;
+ const metaKey=root+'/metadata.json',oldMeta=files.get(metaKey),prevState=files.get(ver+'scene-states.json');
+ const meta=JSON.parse(oldMeta);
+ for(const [name,row] of Object.entries({'scene-states.json':stateFile,'playback.json':playback})){
+  const bytes=json(row);files.set(ver+name,bytes);meta.files[name]=createHash('sha256').update(bytes).digest('hex');
+ }
+ files.set(metaKey,json(meta));
+ try {assert.deepEqual((await read({item:id})).json.assembly.content,content);}
+ finally{files.set(ver+'scene-states.json',prevState);files.set(metaKey,oldMeta);files.delete(ver+'playback.json');}
+});

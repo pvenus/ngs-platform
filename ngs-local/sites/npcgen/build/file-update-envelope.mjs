@@ -306,7 +306,7 @@ export function validScenePlayback(v){
  if(!mapFields(v,['schemaVersion',...Object.keys(playbackBudgets)])||v.schemaVersion!==scenePlaybackSchema)return false;
  let nodes=0;
  function value(x,depth){
-  if(depth>8||++nodes>24000)return false;
+  if(depth>14||++nodes>24000)return false;
   if(x===null||typeof x==='boolean')return true;
   if(typeof x==='number')return Number.isFinite(x)&&Math.abs(x)<=Number.MAX_SAFE_INTEGER;
   if(typeof x==='string')return playbackString(x);
