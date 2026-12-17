@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -11,6 +12,8 @@ namespace Vinus.Binari.Runtime.Editor
     {
         const string SessionKey="Vinus.Binari.PrintPackageVerification";
         static double enteredAt;
+        static readonly MethodInfo Pump=typeof(BinariAssemblyPlayer).GetMethod(
+            "PumpStartupForBatch", BindingFlags.Instance|BindingFlags.NonPublic);
         static BinariAssemblyVerifier()=>EditorApplication.update+=Check;
         public static void Run()
         {
@@ -49,6 +52,7 @@ namespace Vinus.Binari.Runtime.Editor
             var player=UnityEngine.Object.FindAnyObjectByType<BinariAssemblyPlayer>();
             if(!player||EditorApplication.timeSinceStartup-enteredAt>60)
             {Finish(1,"No playable published assembly started.");return;}
+            Pump?.Invoke(player,null);
             if(player.StartupError is { } error){Finish(1,error);return;}
             if(!player.Ready)
             {EditorApplication.QueuePlayerLoopUpdate();return;}
