@@ -73,6 +73,16 @@ const mapContractScene={
 if(!validFileUpdate(mapContractScene)||validFileUpdate({...mapContractScene,content:{...mapContractScene.content,
   mapBindings:[{stateId:mapContractState,backgroundId:'background.layers.'+'a'.repeat(64)}]}}))
  throw Error('NGS_RS_LOGICAL_MAP_CONTRACT_MISSING');
+// The request relay is installed independently. Fail at startup if its
+// co-installed envelope predates independent player Actor frame references.
+const actorFrameProbeId='actor-frame-'+'a'.repeat(32);
+const actorFrameProbe={...mapContractScene,content:{...mapContractScene.content,maps:[],mapBindings:[],
+ defaultPlayerActorFrameId:actorFrameProbeId,
+ playerActorFrames:[{id:actorFrameProbeId,title:'Start Actor',actorId:storyPatchProbe.storyId}],
+ mainStates:[{...mapContractScene.content.mainStates[0],playerActorFrameId:actorFrameProbeId}]}};
+if(!validFileUpdate(actorFrameProbe)||validFileUpdate({...actorFrameProbe,content:{...actorFrameProbe.content,playerActorFrames:[]}}))
+ throw Error('NGS_RS_PLAYER_ACTOR_FRAME_CONTRACT_MISSING');
+
 const formalPlaybackProbe={...mapContractScene,content:{...mapContractScene.content,
  playback:{schemaVersion:'ngs.scene-playback.v1',actions:[],propRecipes:[],audioCues:[]}}};
 if(!validFileUpdate(formalPlaybackProbe))

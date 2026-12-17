@@ -784,3 +784,22 @@ test('local RS relay registers a variant with a pinned prop image and acknowledg
  assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
  assert.equal(registered,1);assert.equal(acked,1);
 });
+
+test('independent state Actor frame references reach the official request service through the relay',async()=>{
+ const source=makeQueue(),bad=makeQueue(), from='state-4765e24e-be60-400e-b5de-0cacc89f7342';
+ const fid='actor-frame-'+'a'.repeat(32), resource='request.official.'+'b'.repeat(64);
+ const payload={schemaVersion:'ngs.file-update.v1',projectId:'binari',target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},
+  expected:{revision:0,officialRequestId:null},content:{title:'Actor frames',initialMainStateId:from,
+   mainStates:[{id:from,title:'Start',x:0,y:0,entryStateId:null,exitStateId:null,subStates:[],subTransitions:[],playerActorFrameId:fid}],
+   mainTransitions:[],references:[],storyId:resource,dialogueBindings:[],actorBindings:[],mapBindings:[],defaultPlayerActorFrameId:fid,
+   playerActorFrames:[{id:fid,title:'Start frame',actorId:resource}]}};
+ const good={...source,requestType:'file.update',payload};
+ const rejected={...bad,requestType:'file.update',payload:{...payload,content:{...payload.content,playerActorFrames:[]}}};
+ const acks=[];
+ const relay=createRSQueueConsumer({
+  callNGS:async(name,args)=>{if(name===list)return {requests:[good,rejected]};acks.push(args.queueId);return {queueId:args.queueId,status:'acknowledged'};},
+  callRS:async(name,args)=>{assert.equal(name,submit);assert.deepEqual(args.payload,payload);return receipt(good);}
+ });
+ assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(acks,[good.queueId]);
+});
