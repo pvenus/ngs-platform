@@ -1101,15 +1101,65 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
   }
   const puzzleStages=[['detail','상세 보기'],['focused','이미지 클릭 후'],['afterClose','상세 닫힌 후']];
-  function puzzleFrame(id,label,stages,propIds){
+  const inspectionSchema='ngs.inspection-puzzles.v1';
+  const puzzleActionNames={'focus-image':'이미지 클릭으로 시작',buy:'사기','put-down':'내려놓기',
+   rub:'비비기',excavate:'비비기 · 흙 파기','draw-strokes':'비비기 · 부적 획','confirm-ritual':'문양 확인',
+   'erase-spirit':'영혼 흔적 지우기','inspection-closed':'씬에 완료 알림',confirm:'씬에 의식 완료 알림',
+   'memory-completed':'씬에 장터 완료 알림'};
+  function editPuzzleStages(label,defaults,stored,commit){
+   const dialog=el('dialog',undefined,'scene-map-detail-dialog scene-puzzle-editor');
+   dialog.setAttribute('aria-label','퍼즐 단계 편집');
+   const scope=graph,body=el('div'),close=button('닫기',()=>dialog.close());
+   const newPlan=input=>Object.fromEntries([['schemaVersion',inspectionSchema],...puzzleStages.map(([k])=>[k,[...(input[k]??[])]])]);
+   let edited=newPlan(stored?.schemaVersion===inspectionSchema?stored:defaults);
+   const apply=button('퍼즐 단계 적용',()=>{
+    if(!allowed()||scope!==graph)return;
+    commit(edited);setDirty();dialog.close();paint();
+   });
+   const reset=button('기본 구성으로 되돌리기',()=>{edited=newPlan(defaults);draw();});
+   apply.disabled=reset.disabled=!allowed();
+   function draw(){
+    body.replaceChildren();
+    for(const [stage,name] of puzzleStages){
+     const group=el('fieldset');group.dataset.editPuzzleStage=stage;group.append(el('legend',name));
+     const items=edited[stage],list=el('ol');
+     for(const [index,id] of items.entries()){
+      const row=el('li');row.dataset.puzzleAction=id;row.append(el('span',puzzleActionNames[id]??id));
+      const up=button('위로',()=>{[items[index-1],items[index]]=[items[index],items[index-1]];draw();});
+      const down=button('아래로',()=>{[items[index+1],items[index]]=[items[index],items[index+1]];draw();});
+      const remove=button('제거',()=>{items.splice(index,1);draw();});
+      up.disabled=!allowed()||index===0;down.disabled=!allowed()||index===items.length-1;remove.disabled=!allowed();
+      row.append(up,down,remove);list.append(row);
+     }
+     group.append(list);
+     const available=defaults[stage].filter(id=>!items.includes(id));
+     if(available.length){
+      const choose=options(available.map(id=>[id,puzzleActionNames[id]]),'동작 선택');
+      choose.firstElementChild.remove();choose.setAttribute('aria-label',name+' 동작 선택');
+      const add=button('동작 추가',()=>{if(available.includes(choose.value)){items.push(choose.value);draw();}});
+      add.disabled=choose.disabled=!allowed();group.append(choose,add);
+     }
+     if(defaults[stage].length&&!items.length)group.append(el('p','이 단계는 실행하지 않아요. 씬 진행에 필요한 동작인지 확인하세요.','meta'));
+     body.append(group);
+    }
+   }
+   dialog.append(el('h2',label+' · 퍼즐 단계'),close,body,reset,apply);
+   dialog.addEventListener('close',()=>dialog.remove(),{once:true,signal});
+   signal.addEventListener('abort',()=>dialog.remove(),{once:true});
+   draw();shell.append(dialog);dialog.showModal();
+  }
+  function puzzleFrame(id,label,defaults,stored,propIds,commit){
    const frame=el('section',undefined,'scene-puzzle-frame');
    frame.dataset.puzzleFrame=id;
    const title=frameHeader(frame,'puzzle:'+id,'puzzle','퍼즐 · '+label);
+   if(commit)frame.append(button('퍼즐 단계 편집',()=>editPuzzleStages(label,defaults,stored,commit)));
+   else frame.append(el('p','기존 씬 전이에서 관리하는 동작이에요.','meta'));
+   const stages=stored?.schemaVersion===inspectionSchema?stored:defaults;
    for(const [key,name] of puzzleStages){
     const group=el('section',undefined,'scene-puzzle-stage');group.dataset.puzzleStage=key;
     group.append(el('strong',name));
     const list=el('ul');
-    for(const value of stages[key]??[])list.append(el('li',value));
+    for(const value of stages[key]??[])list.append(el('li',puzzleActionNames[value]??value));
     group.append(list);frame.append(group);
    }
    for(const propId of new Set(propIds)){
@@ -1123,19 +1173,22 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const p=action.params;
    const state=byId.get(action.stateId);
    const title=puzzleFrame(p.id,byId.get(p.entryStateId)?.title??p.id,
-    {detail:['사기','내려놓기'],focused:['비비기'],afterClose:['기억 완료 신호']},
-    [p.triggerProp,...(p.props??[]).map(r=>r.id)]);
+    {detail:['focus-image','buy','put-down'],focused:['rub'],afterClose:['memory-completed']},p.inspection,
+    [p.triggerProp,...(p.props??[]).map(r=>r.id)],plan=>{p.inspection=plan;});
    if(state)resourceEdge('scene-cinematic-edge',{'data-puzzle-from':state.id,'aria-label':state.title+' → 기억 퍼즐'},{binding:action,target:title});
   }
   for(const prop of graph.mapObjects.props){
    const recipe=recipes.get(prop.id);
    const edges=recipe?.stateMachine?.transitions??[];
    const stages={detail:[],focused:[],afterClose:[]};
-   if(recipe?.dig)stages.focused.push('비비기 · 흙 파기');
-   if(edges.some(e=>e.trigger?.type==='hold-f'))stages.focused.push('비비기 · 부적 획','완성 확인');
-   if(edges.some(e=>e.trigger?.type==='soul-erasure-completed'))stages.focused.push('영혼 흔적 지우기');
-   if(prop.endSceneOn?.when==='close'||edges.some(e=>e.trigger?.type==='confirm'))stages.afterClose.push('씬에 완료 알림');
-   if(stages.focused.length||stages.afterClose.length)puzzleFrame(prop.id,prop.title,stages,[prop.id]);
+   if(recipe?.dig)stages.focused.push('excavate');
+   if(edges.some(e=>e.trigger?.type==='hold-f'))stages.focused.push('draw-strokes','confirm-ritual');
+   if(edges.some(e=>e.trigger?.type==='soul-erasure-completed'))stages.focused.push('erase-spirit');
+   if(stages.focused.length)stages.detail.push('focus-image');
+   if(prop.endSceneOn?.when==='close'||graph.mapObjects.events.some(e=>e.sourceId===prop.id&&e.when==='close'))stages.afterClose.push('inspection-closed');
+   if(edges.some(e=>e.trigger?.type==='confirm'))stages.afterClose.push('confirm');
+   if(stages.focused.length||stages.afterClose.length||recipe?.inspectionPuzzles)
+    puzzleFrame(prop.id,prop.title,stages,recipe?.inspectionPuzzles,[prop.id],recipe?plan=>{recipe.inspectionPuzzles=plan;}:null);
   }
   // The binding array is updated when a group is edited; it does not define canvas order.
   const cinematicsByState=new Map(graph.cinematicBindings.map(group=>[group.stateId,group]));

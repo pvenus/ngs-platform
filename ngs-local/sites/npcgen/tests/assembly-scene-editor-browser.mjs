@@ -22,7 +22,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
- stored={id,revision:1,officialRequestId:oid,content:{title:'기존 조립',initialMainStateId:null,mainStates:[],mainTransitions:[],references:[],mapBindings:[]}};
+ stored={id,revision:1,officialRequestId:oid,content:{title:'기존 조립',initialMainStateId:null,mainStates:[],mainTransitions:[],references:[],mapBindings:[],playback:{schemaVersion:'ngs.scene-playback.v1',propRecipes:[],audioCues:[],
+   actions:[{type:'memory',stateId:'test-memory-entry',params:{id:'memory-stage-test',props:[]}}]}}};
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const secondDocId='request.official.'+'a'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
@@ -378,7 +379,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('프랍 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
   expect(document.querySelector('[data-scene-prop]')?.parentElement===world,'Prop did not get an independent frame');
   const propVisual=document.querySelector('[data-prop-art-frame]');
-  const propPuzzle=document.querySelector('[data-puzzle-frame]');
+  const propPuzzle=[...document.querySelectorAll('[data-puzzle-frame]')].find(node=>node.dataset.puzzleFrame===propVisual?.dataset.propArtFrame);
   expect(propVisual?.parentElement===world&&propPuzzle?.parentElement===world&&propVisual!==propPuzzle,
     'Prop art and puzzle must be independent canvas frames');
   expect(document.querySelector('[data-puzzle-prop-ref="'+propVisual.dataset.propArtFrame+'"][marker-end]'),'Puzzle does not reference the prop visually');
@@ -393,6 +394,21 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>obj.querySelector('[data-variant-id="'+slotAssets[0]+'"]'));
   obj.querySelector('[data-variant-id="'+slotAssets[0]+'"]').click();
   find('이미지 적용',obj).click();await wait(()=>!document.querySelector('dialog[open]'));
+  const memoryFrame=()=>document.querySelector('[data-puzzle-frame="memory-stage-test"]');
+  const openStages=()=>{find('퍼즐 단계 편집',memoryFrame()).click();return document.querySelector('dialog[aria-label="퍼즐 단계 편집"][open]');};
+  let stages=openStages();
+  const stageGroup=(stage)=>stages.querySelector('[data-edit-puzzle-stage="'+stage+'"]');
+  find('위로',stageGroup('detail').querySelector('[data-puzzle-action="put-down"]')).click();
+  find('제거',stageGroup('focused')).click();
+  expect(stageGroup('focused').querySelectorAll('li').length===0,'Removing focused actions did not create an explicit empty list');
+  find('동작 추가',stageGroup('focused')).click();
+  find('제거',stageGroup('afterClose')).click();
+  find('퍼즐 단계 적용',stages).click();await wait(()=>!document.querySelector('dialog[open]'));
+  stages=openStages();
+  expect([...stageGroup('detail').querySelectorAll('li')].map(n=>n.dataset.puzzleAction).join()==='focus-image,put-down,buy',
+    'Button display order did not survive applying the puzzle configuration');
+  expect(stageGroup('afterClose').querySelectorAll('li').length===0,'Disabled close signal silently reverted to its default');
+  find('퍼즐 단계 적용',stages).click();await wait(()=>!document.querySelector('dialog[open]'));
   const endProp=document.querySelector('[data-end-prop][data-ends-state="'+sub1+'"]');
   expect(endProp?.getAttribute('marker-end')&&endProp.getAttribute('d')?.length>5,'End prop arrow did not point to selected state');
   expect(endProp.getAttribute('aria-label').includes('상세 닫힘'),'End prop arrow missed its trigger');
@@ -548,6 +564,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(savedCinematic.stateId===sub2&&savedCinematic.fadeOutMs===800&&savedCinematic.bgm.id===audioPin&&
    savedCinematic.cuts.map(c=>c.directionId).join()===directionB+','+directionA&&
    savedCinematic.subtitles[0].text==='온이가 태어나던 그날','Cinematic selection order, group fade, audio or timed subtitle failed to round-trip');
+  const plan=sent.content.playback.actions.find(a=>a.type==='memory').params.inspection;
+  expect(plan.schemaVersion==='ngs.inspection-puzzles.v1'&&plan.detail.join()==='focus-image,put-down,buy'&&
+    plan.focused.join()==='rub'&&plan.afterClose.length===0,'Three independent stage lists did not round-trip through the normal save');
   const objects=sent.content.mapObjects;
   expect(['detail','placement','start','complete'].every((k,i)=>JSON.stringify(objects.props[0].images[k])===JSON.stringify(propVariantPin(slotAssets[i]))),'Independent detail, placement and state pins did not round-trip');
   expect(objects.props[0].heightMm===1350&&objects.props[0].collisionDisabled===true&&objects.props[0].scalePercent===120&&objects.props[0].collisionByState.start===true&&objects.props[0].collisionByState.complete===false,'Prop height did not round-trip');
