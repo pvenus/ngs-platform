@@ -135,7 +135,7 @@ namespace Vinus.Binari.Runtime.Internal
                         !new[] {"event","browse","rub","put-down","offer"}.Contains(node.type) ||
                         node.type == "rub" && (!PositiveFinite(node.distance) || !PositiveFinite(node.minRubSeconds) ||
                             string.IsNullOrEmpty(node.nextPuzzle)) ||
-                        node.type == "offer" && (prop.material != "soft" || string.IsNullOrEmpty(node.onOfferPropState) ||
+                        node.type == "offer" && (string.IsNullOrEmpty(node.onOfferPropState) ||
                             !(node.salePrice > 0 && node.salePrice <= Data.coins && node.regularPrice > Data.coins)))
                         throw new ArgumentException("Invalid puzzle " + node.id);
                     var seen = new HashSet<string>{node.id};
@@ -257,7 +257,8 @@ namespace Vinus.Binari.Runtime.Internal
         }
         public bool CanInteract(string propId) => !IsPropDisabled(propId) &&
             (Offered(propId)!=null ||
-             completedProps.Contains(propId)&&Data.props.Any(p=>p.id==propId&&p.material=="rough"));
+             completedProps.Contains(propId)&&Data.props.Any(p=>p.id==propId&&p.puzzles.Any(node=>
+                 node.type=="put-down"&&node.completesProp&&string.IsNullOrEmpty(node.nextPuzzle)&&completed.Contains(node.id))));
         public bool Interact(string propId)
         {
             if (Popup || InDialogue || !CanInteract(propId)) return false;
