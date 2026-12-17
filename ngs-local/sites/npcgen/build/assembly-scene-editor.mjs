@@ -36,9 +36,9 @@ export function reciprocalMapRoutes(portals,references,maps){
  return [...directed.values()].filter(p=>p.from<p.to&&directed.has(JSON.stringify([p.to,p.from])))
   .map(p=>({from:p.from,to:p.to,forward:p.id,returnPortal:directed.get(JSON.stringify([p.to,p.from])).id}));
 }
-const empty=()=>({maps:[],title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorId:null,storyId:null});
+const empty=()=>({playback:null,maps:[],title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorId:null,storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({maps=null,title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,storyId=null}){
+export function nestSceneAssemblyGraph({maps=null,playback=null,title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,storyId=null}){
  const byId=new Map(states.map(s=>[s.id,s]));
  const mainStates=states.filter(s=>!s.parentId).map(main=>({
   ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
@@ -51,7 +51,7 @@ export function nestSceneAssemblyGraph({maps=null,title,initialStateId,states,tr
   mapArrivals=mapArrivals.map(packMap);
   mapObjects={...mapObjects,...Object.fromEntries(['props','zones','stateWarps'].filter(k=>mapObjects[k]).map(k=>[k,mapObjects[k].map(packMap)]))};
  }
- return {title,initialMainStateId:initialStateId,mainStates,...(maps!==null?{maps}:{}),
+ return {title,initialMainStateId:initialStateId,mainStates,...(maps!==null?{maps}:{}),...(playback!==null?{playback}:{}),
    mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(playerActorId?{playerActorId}:{}),...(storyId?{storyId}:{})};
 }
 const canvasCoordinate=value=>Math.max(-sceneCanvasCoordinateLimit,Math.min(sceneCanvasCoordinateLimit,Math.round(value)));
@@ -129,6 +129,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   graph.cinematicBindings=structuredClone(row?.content.cinematicBindings??[]);
   graph.playerActorId=row?.content.playerActorId??null;
   graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);graph.mapArrivals=structuredClone(row?.content.mapArrivals??[]);graph.mapWarps=structuredClone(row?row.content.mapWarps??null:[]);graph.mapObjects=structuredClone(row?.content.mapObjects??{props:[],zones:[],events:[]});
+  graph.playback=row?.content.playback?structuredClone(row.content.playback):null;
   graph.maps=row?(Array.isArray(row.content.maps)?structuredClone(row.content.maps):null):[];
   if(graph.maps!==null){
    const unpackMap=({mapId,...rest})=>({...rest,backgroundId:mapId});
