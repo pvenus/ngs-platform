@@ -59,6 +59,20 @@ if(!validStoryRequest({...storyPropBase,propReferences:['ritual-jar']},'story.up
 if(!validStoryRequest({...storyPropBase,backgroundReferences:['background.layers.'+'a'.repeat(64)]},'story.update')||
  validStoryRequest({...storyPropBase,backgroundReferences:['wrong-family']},'story.update'))
  throw Error('NGS_RS_STORY_BACKGROUND_REFERENCE_CONTRACT_MISSING');
+// RS has a separately installed bundle. Reject a release that paired this
+// relay with the older background-ID scene contract instead of deferring saves.
+const mapContractState='state-4765e24e-be60-400e-b5de-0cacc89f7342';
+const mapContractId='map.instance.'+'a'.repeat(64);
+const mapContractScene={
+ schemaVersion:'ngs.file-update.v1',projectId,target:{root:assemblyUpdateRoot,path:'new',kind:'scene-graph'},
+ expected:{revision:0,officialRequestId:null},
+ content:{title:'Map contract probe',initialMainStateId:mapContractState,
+  mainStates:[{id:mapContractState,title:'Start',x:0,y:0,entryStateId:null,exitStateId:null,subStates:[],subTransitions:[]}],
+  mainTransitions:[],references:[],storyId:storyPatchProbe.storyId,dialogueBindings:[],actorBindings:[],
+  maps:[],mapBindings:[{stateId:mapContractState,mapId:mapContractId}]}};
+if(!validFileUpdate(mapContractScene)||validFileUpdate({...mapContractScene,content:{...mapContractScene.content,
+  mapBindings:[{stateId:mapContractState,backgroundId:'background.layers.'+'a'.repeat(64)}]}}))
+ throw Error('NGS_RS_LOGICAL_MAP_CONTRACT_MISSING');
 // Keep prop document actions in the independently deployed relay's startup contract.
 const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
 const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',
