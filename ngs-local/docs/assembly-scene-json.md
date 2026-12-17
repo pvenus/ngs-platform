@@ -124,7 +124,7 @@ map-objects.json 배치 프랍의 heightMm은 바닥 기준 0–10000mm의 정�
 
 ### 플레이 맵과 배경 레이어 참조
 
-신규 조립은 조립 ID 아래 `map-bindings.json`에 플레이 맵을 별도 엔티티로 정의한다. 하나의 배경/상세 배치를 과거·현재 등 여러 맵이 공유할 수 있다. 맵 프레임에는 자체 이름을 표시하고, 배치 교체 후에도 맵 ID와 다른 씬의 연결은 그대로다.
+신규 조립은 조립 ID 아래 `map-bindings.json`에 플레이 맵을 별도 엔티티로 정의한다. 하나의 배경/상세 배치를 과거·현재 등 여러 맵이 공유할 수 있다. 맵 프레임에는 자체 이름을 표시한다. **참조 배경 변경**에서 스토리에 참조한 배경을 먼저 고른 뒤 해당 배경의 저장된 상세 배치를 고른다. 배치 교체 후에도 맵 ID와 다른 씬의 연결은 그대로다.
 
 - `maps[]`: `{id, title, background}`. `id`는 `map.instance.<64자 hex>`. `background`는 `backgroundId`, `bundleId`, `sourceSha256`, `placementRevision`, `placementOfficialRequestId`로 확정한 배경 배치 참조다. 배치 자체는 저장하지 않는다.
 - `mapBindings[]`: `{stateId, mapId}`. 씬 상태가 참조하는 것은 배치 버전이 아니라 플레이 맵이다.

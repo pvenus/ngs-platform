@@ -97,7 +97,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  let dialogueDocs=[],dialogueCatalogState='idle',dialogueSourceSelection=new Map();
  let storyCatalog=[],storyCatalogState='idle',dialogueStoryScope=null,storyCharacters=[],storyProps=[];
  const npcPortraitChoices=new Map();
- let placementCatalog=[],placementState="idle",placementStoryScope=null,mapPortals=[],backgroundForBundle={};
+ let placementCatalog=[],referencedBackgrounds=[],placementState="idle",placementStoryScope=null,mapPortals=[],backgroundForBundle={};
  // Resource-frame positions are a personal canvas preference, not scene playback data.
  let positions=new Map(),sizeObserver=null;
  const positionKey=id=>'ngs.scene.frame-layout.v1:'+JSON.stringify([projectId,id]);
@@ -202,7 +202,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  storySelect.addEventListener('change',()=>{
   const id=storySelect.value;
   if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&(graph.maps?.length||graph.cinematicBindings.length||graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length)))return;
-  graph.storyId=id;dialogueDocs=[];storyCharacters=[];placementCatalog=[];placementStoryScope=null;placementState="idle";dialogueSourceSelection.clear();setDirty();void readDialogue();void readPlayerActors();
+  graph.storyId=id;dialogueDocs=[];storyCharacters=[];placementCatalog=[];referencedBackgrounds=[];placementStoryScope=null;placementState="idle";dialogueSourceSelection.clear();setDirty();void readDialogue();void readPlayerActors();
  },{signal});
  async function readPlayerActors(force=false){
   if(playerActorCatalogState==='loading'||!force&&playerActorCatalogState==='ready')return;
@@ -268,11 +268,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const local=AbortSignal.any([signal,life.signal]);
   dialog.setAttribute('aria-label',map?'맵 배경 변경':'맵 만들기');
   const name=el('input');name.maxLength=80;name.value=map?.title??'';
-  const pick=options(placementCatalog.map(row=>[placementKey(row),row.backgroundTitle+' / '+row.title+' · 배치 r'+row.placementRevision]),'스토리 배경의 저장된 배치 선택');
-  if(map)pick.value=placementKey(map.background);
-  const preview=el('div',undefined,'scene-map-preview');
+  const bg=options(referencedBackgrounds.map(row=>[row.id,row.title]),'스토리에서 참조한 배경 선택');
+  const pick=el('select');
+  const preview=el('div',undefined,'scene-map-preview'),help=el('p','','meta');
+  const rowsForBackground=()=>placementCatalog.filter(r=>r.backgroundId===bg.value);
+  const selectedRow=()=>rowsForBackground().find(r=>placementKey(r)===pick.value);
+  if(map)bg.value=map.background.backgroundId;
   const apply=button(map?'맵 변경 적용':'맵 만들기',()=>{
-   const row=placementCatalog.find(r=>placementKey(r)===pick.value),label=name.value.trim();
+   const row=selectedRow(),label=name.value.trim();
    if(graph!==scope||!allowed()||!row||!label||!upgradeLogicalMaps())return;
    if(!map&&graph.maps.length>=80){setStatus('맵은 조립당 최대 80개까지 만들 수 있어요.');return;}
    const next={id:map?.id??makeMapId(),title:label,background:backgroundPin(row)};
@@ -280,21 +283,29 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(!map&&selected&&!graph.mapBindings.some(r=>r.stateId===selected))graph.mapBindings.push({stateId:selected,backgroundId:next.id});
    setDirty();dialog.close();paint();
   });
-  function update(){
-   const row=placementCatalog.find(r=>placementKey(r)===pick.value);
-   apply.disabled=!name.value.trim()||!row;
-  }
+  function update(){apply.disabled=!name.value.trim()||!selectedRow();}
   function changeArt(){
-   const row=placementCatalog.find(r=>placementKey(r)===pick.value);
+   const row=selectedRow();
    const host=el('div',undefined,'scene-map-preview');preview.replaceChildren(host);
    if(row)drawMapPreview(row,host);update();
   }
-  name.addEventListener('input',update,{signal:local});pick.addEventListener('change',changeArt,{signal:local});
+  function changeBackground(previous){
+   const rows=rowsForBackground();
+   const choices=options(rows.map(r=>[placementKey(r),r.title+' · 배치 r'+r.placementRevision]),'저장된 상세 배치 선택');
+   pick.replaceChildren(...choices.options);
+   pick.value=rows.some(r=>placementKey(r)===previous)?previous:'';
+   pick.disabled=!rows.length;
+   help.textContent=!bg.value?(referencedBackgrounds.length?'배경 레이어를 먼저 선택하세요.':'스토리에 연결된 배경 레이어가 없어요.'):
+    !rows.length?'이 배경에 저장된 상세 레이어 배치가 없어요.':'';
+   changeArt();
+  }
+  name.addEventListener('input',update,{signal:local});bg.addEventListener('change',()=>changeBackground(),{signal:local});
+  pick.addEventListener('change',changeArt,{signal:local});
   const heading=el('header');heading.append(el('h2',map?'맵 배경 변경':'맵 추가'),button('닫기',()=>dialog.close()));
-  dialog.append(heading,el('p','맵의 이름과 이동 연결은 배경 배치를 바꿔도 유지돼요. 같은 배치를 여러 맵에서 써도 돼요.','meta'),
-   field('맵 이름',name),field('참조 배경 배치',pick),preview,apply);
+  dialog.append(heading,el('p','다른 배경 배치를 골라도 맵의 워프·프랍 연결은 유지돼요.','meta'),
+   field('맵 이름',name),field('1. 배경 레이어',bg),field('2. 상세 레이어 분리',pick),help,preview,apply);
   dialog.addEventListener('close',()=>{life.abort();dialog.remove();},{once:true});signal.addEventListener('abort',()=>{life.abort();dialog.remove();},{once:true,signal:life.signal});
-  shell.append(dialog);dialog.showModal();changeArt();
+  shell.append(dialog);dialog.showModal();changeBackground(map?placementKey(map.background):null);
  }
  function logicalMapChoices(){
   if(graph.maps!==null)return new Map(graph.maps.map(map=>[map.id,mapArtwork(map)]));
@@ -720,8 +731,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const data=await get('/api/background-layers',{mapStoryId:scope});
    if(signal.aborted||graph.storyId!==scope)return;
    if(data.storyId!==scope||!Array.isArray(data.maps))throw Error('MAP_STORY_SCOPE_MISMATCH');
-   placementCatalog=data.maps;backgroundForBundle=data.backgroundForBundle??{};placementState='ready';
-  }catch{if(signal.aborted||graph.storyId!==scope)return;placementCatalog=[];backgroundForBundle={};placementState='error';}
+   placementCatalog=data.maps;referencedBackgrounds=data.backgrounds??[...new Map(data.maps.map(r=>[r.backgroundId,{id:r.backgroundId,title:r.backgroundTitle}])).values()];backgroundForBundle=data.backgroundForBundle??{};placementState='ready';
+  }catch{if(signal.aborted||graph.storyId!==scope)return;placementCatalog=[];referencedBackgrounds=[];backgroundForBundle={};placementState='error';}
   paint();
  }
  async function readCharacterPortraits(character){
@@ -908,7 +919,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(!card){
     const frame=el('section',undefined,'scene-map-area');
     frame.dataset.backgroundFrame=backgroundId;
-    const map=graph.maps?.find(r=>r.id===backgroundId);
+    const map=graph.maps?.find(r=>r.id===backgroundId)??(!instances&&known?
+     {id:oldMapId(backgroundId),title:known.backgroundTitle,background:backgroundPin(known)}:null);
     if(instances)frame.dataset.mapFrame=backgroundId;
     frameHeader(frame,(instances?'map:':'background:')+backgroundId,'background',map?.title??known?.backgroundTitle??(instances?'연결된 맵 확인 필요':'배경 프레임'));
     if(map){

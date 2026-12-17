@@ -69,19 +69,22 @@ test('scene map chooser reads saved detail placements only for exact roots linke
   return {...common,id:bundle(x),officialRequestId:request(x),title:label};};
  const other={...set,id:bundle('4'),officialRequestId:request('4'),reference:{...set.reference,bundleId:bundle('5'),officialRequestId:request('5')}};
  const undrawn={...set,id:bundle('7'),officialRequestId:request('7')};
- const rows=[set,main('2','연결 굿 마당'),other,main('5','다른 스토리 배경'),undrawn],entries={};
+ const rows=[set,main('2','연결 굿 마당'),other,main('5','다른 스토리 배경'),undrawn,main('8','둘째 마당')],entries={};
  for(const row of rows){
   const path=prefix+'/'+row.id+'/source.json';put(path,row);entries[row.id]={sha256:createHash('sha256').update(storage.get(path)).digest('hex')};
  }
  put(prefix+'/meta/content.json',{schemaVersion:'ngs.background-layer-folder-catalog.v1',itemIds:rows.map(x=>x.id),entries});
  put(prefix+'/'+set.id+'/placement.json',head);
- put('stories/'+storyId+'/overview/metadata.json',{storyId,backgroundReferences:[bundle('2')]});
+ put('stories/'+storyId+'/overview/metadata.json',{storyId,backgroundReferences:[bundle('2'),bundle('8')]});
  const query=new URLSearchParams({projectId:'binari',mapStoryId:storyId});
  const call=()=>backgroundLayerWorkspaceRead({query,authorize:id=>assert.equal(id,'binari'),openProject:async()=>({
   readBytes:async path=>{reads.push(path);return storage.get(path)??null;},
  })});
- assert.deepEqual((await call()).json,{storyId,maps:[{backgroundId:bundle('2'),backgroundTitle:'연결 굿 마당',bundleId:set.id,title:set.title,
-   sourceSha256:head.source.sha256,placementRevision:2,placementOfficialRequestId:head.officialRequestId}]});
+ const result=(await call()).json;
+ assert.equal(result.storyId,storyId);
+ assert.deepEqual(result.backgrounds.map(r=>r.id).sort(),[bundle('2'),bundle('8')]);
+ assert.deepEqual(result.maps,[{backgroundId:bundle('2'),backgroundTitle:'연결 굿 마당',bundleId:set.id,title:set.title,
+   sourceSha256:head.source.sha256,placementRevision:2,placementOfficialRequestId:head.officialRequestId}]);
  assert(!reads.includes(prefix+'/'+other.id+'/placement.json'));
  put(prefix+'/'+set.id+'/placement.json',{...head,source:{...head.source,sha256:hash('e')}});
  assert.deepEqual((await call()).json.maps,[]);

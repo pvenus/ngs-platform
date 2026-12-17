@@ -95,7 +95,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       if(bundle===rearMap.bundleId)return {set:snapshots[bundle].set,placement:snapshots[bundle].placement};
       if(bundle===mapVariant.bundleId)return {set:{...set,id:bundle},placement:{...placement,bundleId:bundle,revision:999}};
       expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
-      return {storyId,maps:[mapRow,mapVariant,rearMap]};
+      return {storyId,backgrounds:[{id:mapRow.backgroundId,title:mapRow.backgroundTitle},{id:rearMap.backgroundId,title:rearMap.backgroundTitle},{id:'background.layers.'+'f'.repeat(64),title:'상세 배치 없음'}],maps:[mapRow,mapVariant,rearMap]};
      }
      if(url.pathname==='/api/npc-workspace'){
       expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
@@ -528,7 +528,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    await wait(()=>document.querySelector('dialog[aria-label="맵 만들기"][open]'));
    const d=document.querySelector('dialog[aria-label="맵 만들기"][open]');
    d.querySelector('input').value=name;d.querySelector('input').dispatchEvent(new Event('input'));
-   d.querySelector('select').selectedIndex=1;d.querySelector('select').dispatchEvent(new Event('change'));
+   const [bg,detail]=d.querySelectorAll('select');
+   expect(detail.disabled,'Detail list must wait for a story background');
+   bg.value=mapRow.backgroundId;bg.dispatchEvent(new Event('change'));
+   expect(detail.options.length===3&&!detail.textContent.includes(rearMap.backgroundTitle),'Only details from the selected background should be offered');
+   detail.selectedIndex=1;detail.dispatchEvent(new Event('change'));
    find('맵 만들기',d).click();
    const frame=[...document.querySelectorAll('[data-map-frame]')].find(x=>x.querySelector('h3').textContent===name);
    expect(frame?.dataset.mapFrame.startsWith('map.instance.'),'A playable map has no independent identity');
@@ -542,7 +546,13 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('참조 배경 변경',pastFrame).click();
   await wait(()=>document.querySelector('dialog[aria-label="맵 배경 변경"][open]'));
   const replace=document.querySelector('dialog[aria-label="맵 배경 변경"][open]');
-  replace.querySelector('select').selectedIndex=3;replace.querySelector('select').dispatchEvent(new Event('change'));
+  const [bgChoice,detailChoice]=replace.querySelectorAll('select');
+  expect(bgChoice.value===mapRow.backgroundId&&detailChoice.selectedIndex===1,'Both existing pins should be selected on open');
+  bgChoice.value='background.layers.'+'f'.repeat(64);bgChoice.dispatchEvent(new Event('change'));
+  expect(detailChoice.disabled&&find('맵 변경 적용',replace).disabled,'A referenced background with no saved detail must not alter the existing map');
+  bgChoice.value=rearMap.backgroundId;bgChoice.dispatchEvent(new Event('change'));
+  expect(detailChoice.options.length===2&&!detailChoice.value,'Changing background should clear the old detail selection');
+  detailChoice.selectedIndex=1;detailChoice.dispatchEvent(new Event('change'));
   find('맵 변경 적용',replace).click();
   expect(document.querySelector('[data-map-frame="'+past+'"] [data-map-placement]').dataset.mapPlacement===rearMap.bundleId&&
    document.querySelector('[data-map-frame="'+now+'"] [data-map-placement]').dataset.mapPlacement===mapRow.bundleId,
