@@ -21,6 +21,13 @@ namespace Vinus.Binari.Runtime.Internal
         public ClothBridgeUnlock unlock;
         public ClothBridgeTransaction transaction;
         public ClothPropStateRequirement complete;
+        public bool explicitPreviewRoles;
+        public ClothPreviewRole[] previewRoles;
+    }
+    [Serializable] public class ClothPreviewRole
+    {
+        public string propId, reactionId;
+        public int buttonIndex;
     }
     [Serializable] public class ClothBridgeTransaction
     {
@@ -111,15 +118,22 @@ namespace Vinus.Binari.Runtime.Internal
             Prop.id==bridge.unlock.propId&&Scene.id==bridge.unlock.nextStateId;
         bool PreviewAvailable=>
             (Puzzle?.type=="rub"||Puzzle?.type=="browse")&&!string.IsNullOrEmpty(Puzzle.onRejectPropState);
+        ClothReactionState PreviewRoleFor(string propId,int index)
+        {
+            if(Scene?.id!=Data.entry||Bridge is not { explicitPreviewRoles:true } bridge||!bridge.unlock.allowPreview)return null;
+            if(propId!=bridge.unlock.propId&&bridge.requires.Any(r=>r.propId==propId&&HasReachedPropState(propId,r.state)))return null;
+            var role=bridge.previewRoles?.SingleOrDefault(r=>r.propId==propId&&r.buttonIndex==index);
+            return role==null?null:Data.reactionStates.Single(r=>r.id==role.reactionId);
+        }
         internal bool CanBuyAt(int index)
         {
             if(InDialogue||Notice!=null||!Popup)return false;
             if(Bridge is not { } bridge)return Puzzle?.type=="offer"||PreviewAvailable;
             if(Scene.id==Data.entry)
-                return bridge.unlock.allowPreview&&PreviewAvailable&&index>0&&
+                return bridge.unlock.allowPreview&&(bridge.explicitPreviewRoles?PreviewRoleFor(Prop.id,index)!=null:PreviewAvailable)&&index>0&&
                     ButtonsFor(Prop)?.Any(b=>b.index==index&&b.action?.type=="market-buy")==true;
             return BridgePurchaseTarget&&index==bridge.unlock.buttonIndex&&
-                Coins>=bridge.transaction.price&&!completedProps.Contains(Prop.id);
+                Coins>=bridge.transaction.price&&!HasReachedPropState(Prop.id,bridge.complete.state);
         }
         public bool CanPutDown => Popup && !BridgePurchaseTarget &&
             (Bridge!=null||Puzzle?.type!="offer");
@@ -175,6 +189,15 @@ namespace Vinus.Binari.Runtime.Internal
                     Data.sceneStates.Single(s=>s.id==Data.entry).next!=bridge.unlock.nextStateId||
                     string.IsNullOrEmpty(Data.sceneStates.Single(s=>s.id==bridge.unlock.nextStateId).next))
                     throw new ArgumentException("Invalid market state bridge");
+                if(bridge.explicitPreviewRoles)
+                {
+                    var slots=bridge.previewRoles??Array.Empty<ClothPreviewRole>();
+                    if(slots.Select(r=>(r.propId,r.buttonIndex)).Distinct().Count()!=slots.Length||
+                       slots.Any(r=>!Data.props.Any(p=>p.id==r.propId&&
+                           ButtonsFor(p)?.Any(b=>b.index==r.buttonIndex&&b.action?.type=="market-buy")==true)||
+                           Data.reactionStates?.Any(s=>s.id==r.reactionId&&s.scene==Data.entry&&s.onEnter!=null)!=true))
+                        throw new ArgumentException("Invalid market preview role binding");
+                }
             }
             var puzzles = new HashSet<string>(StringComparer.Ordinal);
             foreach (var prop in Data.props)
@@ -255,7 +278,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(!CanApplyButtonState(state))return false;
             ChangePropState(state);return true;
         }
-        void ChangePropState(string state,Action callback=null)
+        void ChangePropState(string state,Action callback=null,ClothReactionState overrideReaction=null)
         {
             if(string.IsNullOrEmpty(state)){callback?.Invoke();return;}
             // The prop emits a state change. The scene selects a reaction state and owns its dialogue cue.
@@ -268,7 +291,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(!reachedPropStates.TryGetValue(Prop.id,out var states))
                 reachedPropStates.Add(Prop.id,states=new HashSet<string>(StringComparer.Ordinal));
             states.Add(state);
-            var reaction=Data.reactionStates.SingleOrDefault(r=>r.scene==Scene.id&&r.propId==Prop.id&&r.propState==PropState);
+            var reaction=overrideReaction??Data.reactionStates.SingleOrDefault(r=>r.scene==Scene.id&&r.propId==Prop.id&&r.propState==PropState);
             ReactionState=reaction?.id;
             if(reaction==null){callback?.Invoke();TryAdvance();return;}
             PlayCue(reaction.onEnter,()=>
@@ -322,12 +345,15 @@ namespace Vinus.Binari.Runtime.Internal
         }
         bool AllowsButtonOnlyInspection(string propId)
         {
-            if(Bridge==null||string.IsNullOrEmpty(Scene.next)||completedProps.Contains(propId))return false;
+            if(Bridge==null||string.IsNullOrEmpty(Scene.next))return false;
             var prop=Data.props.FirstOrDefault(p=>p.id==propId);
             if(prop==null||prop.puzzles.Any(p=>p.scene==Scene.id))return false;
-            if(Scene.id==Bridge.unlock.nextStateId&&propId==Bridge.unlock.propId)return true;
+            if(Scene.id==Bridge.unlock.nextStateId&&propId==Bridge.unlock.propId)
+                return !HasReachedPropState(propId,Bridge.complete.state);
+            if(completedProps.Contains(propId))return false;
             buttonPropStates.TryGetValue(propId,out var state);
-            return ButtonsFor(prop)?.Any(b=>b.action?.type=="set-prop-state"&&
+            return ButtonsFor(prop)?.Any(b=>(b.action?.type=="set-prop-state"||
+                b.action?.type=="market-buy"&&PreviewRoleFor(propId,b.index)!=null)&&
                 (b.visibleWhen?.Matches(propId,state,Scene.id,null)??true))==true;
         }
         public bool CanInteract(string propId) => !IsPropDisabled(propId) &&
@@ -399,7 +425,17 @@ namespace Vinus.Binari.Runtime.Internal
             if (!CanBuyAt(index)) return false;
             if(Bridge is { } bridge)
             {
-                if(!BridgePurchaseTarget){ChangePropState(Puzzle.onRejectPropState);return true;}
+                if(!BridgePurchaseTarget)
+                {
+                    if(bridge.explicitPreviewRoles)
+                    {
+                        var reaction=PreviewRoleFor(Prop.id,index);
+                        if(reaction==null)return false;
+                        ChangePropState(reaction.propState,overrideReaction:reaction);
+                    }
+                    else ChangePropState(Puzzle.onRejectPropState);
+                    return true;
+                }
                 var id=Prop.id;
                 ChangePropState(bridge.transaction.offerState,()=>
                 {
