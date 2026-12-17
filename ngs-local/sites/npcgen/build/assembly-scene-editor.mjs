@@ -1670,7 +1670,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   function puzzleFrame(id,label,defaults,stored,propIds,commit,settings){
    const frame=el('section',undefined,'scene-puzzle-frame');
    frame.dataset.puzzleFrame=id;
-   const title=frameHeader(frame,'puzzle:'+id,'puzzle','퍼즐 · '+label,settings?.market?.id);
+   const title=frameHeader(frame,'puzzle:'+id,'puzzle','퍼즐 · '+label,settings?.externalFrame?null:settings?.market?.id);
    if(commit)frame.append(button('퍼즐 단계 편집',()=>editPuzzleStages(label,defaults,stored,commit,settings)));
    else frame.append(el('p','기존 씬 전이에서 관리하는 동작이에요.','meta'));
    const {plan:stages,conflict}=typedPuzzlePlan(stored??defaults,defaults.focused.includes('confirm-ritual')),rub=rubbingIn(stages);
@@ -1902,7 +1902,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     };
     const src=propFrames.get(prop.id)?.firstElementChild;
     const inspectTitle=puzzleFrame('market-child:'+child.id,label+' · 이미지 클릭 퍼즐',
-     childDefaults,child.inspection??inherited,[],saveChild,{...optionsForChild,view:'focus'});
+     childDefaults,child.inspection??inherited,[],saveChild,{...optionsForChild,view:'focus',externalFrame:true});
     const buttons=el('section',undefined,'scene-puzzle-frame');buttons.dataset.marketButtonFrame=child.id;
     const buttonTitle=frameHeader(buttons,'puzzle:market-buttons:'+child.id,'puzzle','버튼 퍼즐 · '+label,p.id);
     const editButtons=button('버튼 퍼즐 편집',()=>editPuzzleStages(label,childDefaults,child.inspection??inherited,saveChild,{...optionsForChild,view:'buttons'}));

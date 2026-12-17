@@ -932,6 +932,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    buttonWires.some(e=>e.dataset.marketButtonProp===sceneProof.primaryProp&&e.dataset.marketButtonTo===sceneProof.reaction)&&
    buttonWires.some(e=>e.dataset.marketButtonProp===sceneProof.alternateProp&&e.dataset.marketButtonTo===sceneProof.secondReaction),
    'Each market button must visibly address its graph-authored response, not the shared entry card');
+  const outerRub=world.querySelector('[data-puzzle-frame="market-child:'+sceneProof.primaryProp+'"]');
+  expect(outerRub?.parentElement===world&&!puzzleGroup().contains(outerRub)&&
+   outerRub.querySelector('[data-puzzle-action="rubbing"]'),'Rubbing is a prop puzzle and must be a movable resource outside the puzzle scene');
   const rubSignal=world.querySelector('path[data-market-property-producer="비비기"]');
   expect(isVisibleDependency(rubSignal)&&rubSignal.dataset.marketPropertySource===sceneProof.primaryProp&&
    rubSignal.dataset.marketPropertyState===sceneProof.condition&&rubSignal.dataset.marketPropertyFrom===sceneProof.entry&&
