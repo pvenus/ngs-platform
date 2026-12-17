@@ -982,7 +982,7 @@ namespace Vinus.Binari.Runtime.Internal
         void NotifyInspectionClosed(string propId,string signal,double now)
         {
             machineProps.TryGetValue(propId,out var prop);
-            if(InspectionFor(prop).Allows(InspectionPuzzleStage.AfterClose,signal))ReceivePropPuzzleSignal(propId,signal,null,now);
+            if((signal=="confirm"&&InspectionFor(prop).autoConfirmRitual)||InspectionFor(prop).Allows(InspectionPuzzleStage.AfterClose,signal))ReceivePropPuzzleSignal(propId,signal,null,now);
         }
         void DismissPropPopup()
         {
@@ -1045,6 +1045,9 @@ namespace Vinus.Binari.Runtime.Internal
                 new Rect(AdventurePlayHud.W*.30f,AdventurePlayHud.H*.14f,AdventurePlayHud.W*.40f,AdventurePlayHud.H*.72f));
             ritualRubbing.Reset();ResetMouseMotion();adventureHud?.TrackRitualPointer(false);
             ApplyPropInput(prop.layerId,"hold-f");
+            if(Inspection.autoConfirmRitual&&ConfirmAction()!=null)CommitRitualWarp(sealCompletedAt,true);
+            else if(Inspection.rubbing!=null&&(ConfirmAction()==null||!Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual")))
+                ResetHold();
         }
         RubbingSettings RitualRubSettings(AdventurePlayContent.PropTrigger t)=>
             RubbingSettings.Strokes(Inspection.rubbing?.Duration(t.holdSeconds)??t.holdSeconds,t.mouseThreshold,t.mouseCap,t.decayPerSecond,MaxInputDelta,
@@ -1528,12 +1531,13 @@ namespace Vinus.Binari.Runtime.Internal
             NotifyInspectionClosed(propId,signal,now);
         }
 
-        bool ConfirmRitualWarp(double now)
+        bool ConfirmRitualWarp(double now)=>CommitRitualWarp(now,false);
+        bool CommitRitualWarp(double now,bool automatic)
         {
             var prop=activeProp;
             var confirm=ConfirmAction();
             if(prop==null||!ritualPrepared||sceneWarpPending||confirm==null||
-               !Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual"))return false;
+               !(automatic?Inspection.autoConfirmRitual:Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual")))return false;
             ritualCompletion.Arm("confirm");
             var sceneRule=FindSceneEdge(prop.mapId,prop.layerId,confirm.to);
             if(sceneRule?.Fade==null&&(!productionPackage||sceneRule==null))
@@ -2914,7 +2918,7 @@ namespace Vinus.Binari.Runtime.Internal
                         TickSoulErasure(Time.unscaledTimeAsDouble);
                         return;
                     }
-                    if(ConfirmAction()!=null)
+                    if(ConfirmAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"confirm-ritual"))
                     {
                         if(Input.GetMouseButtonDown(0)&&view.pixelRect.Contains(Input.mousePosition))
                             ConfirmRitualWarp(Time.unscaledTimeAsDouble);

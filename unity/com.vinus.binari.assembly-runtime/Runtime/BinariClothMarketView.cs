@@ -48,6 +48,7 @@ namespace Vinus.Binari.Runtime.Internal
         RenderTexture fxTarget;
         CommandBuffer fxCommands;
         Image fxDisplay;
+        AdventureTalismanSeal rubbingStrokeGauge;
         readonly System.Random variation=new(5109);
         UIDocument document;
         VisualElement stage,detail,talkBox,gauge,portrait;
@@ -220,6 +221,9 @@ namespace Vinus.Binari.Runtime.Internal
             fxDisplay=new Image{name="3d-particle-composite",pickingMode=PickingMode.Ignore,scaleMode=ScaleMode.StretchToFill};
             Place(fxDisplay,new Rect(0,0,W,H));stage.Add(fxDisplay);Show(fxDisplay,false);
             gauge=Box(stage,"cursor-ring",new Rect(0,0,52,52));gauge.generateVisualContent+=DrawGauge;
+            rubbingStrokeGauge=new AdventureTalismanSeal(regular){name="rubbing-drawn-strokes"};
+            stage.Add(rubbingStrokeGauge);
+            rubbingStrokeGauge.PresentGauge(default,-1f);
             // Layer portrait dialogue over, rather than replacing, the live inspection.
             portrait=Box(stage,"dialogue-portrait",new Rect(135,530,178,189));
             portraitImage=new Image{name="portrait-image",pickingMode=PickingMode.Ignore,scaleMode=ScaleMode.ScaleToFit};
@@ -651,6 +655,8 @@ namespace Vinus.Binari.Runtime.Internal
                 Place(gauge,new Rect(pointer.x-26,pointer.y-26,52,52));
                 drawnProgress=flow.Progress;gauge.MarkDirtyRepaint();
             }
+            rubbingStrokeGauge.PresentGauge(new Rect(W*.73f,H*.35f,W*.19f,H*.33f),
+                Inspection.rubbing?.DrawnStrokes==true?(completing?1f:rub&&zoomStarted?flow.Progress:-1f):-1f);
             bool dialogueVisible=!completing&&flow.InDialogue&&!string.IsNullOrEmpty(flow.Line);
             Show(talkBox,dialogueVisible);Show(portrait,dialogueVisible);
             if(dialogueVisible)

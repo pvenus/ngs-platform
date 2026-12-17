@@ -97,6 +97,7 @@ namespace Vinus.Binari.Runtime.Internal
         InspectionAction[] shownActions;
         readonly Texture2D propGradient;
         readonly AdventureTalismanSeal ritualSeal;
+        readonly AdventureTalismanSeal rubbingStrokeGauge;
         readonly VisualElement cinematicLayer,soulLayer,soulDrawing;
         readonly Image soulJar;
         readonly Label soulHint;
@@ -252,6 +253,9 @@ namespace Vinus.Binari.Runtime.Internal
             }
             digRing=Box(stage,"excavation-cursor-ring",new Rect(0,0,180,180));
             digRing.generateVisualContent+=DrawDigRing;
+            rubbingStrokeGauge=new AdventureTalismanSeal(regular){name="rubbing-drawn-strokes"};
+            stage.Add(rubbingStrokeGauge);
+            rubbingStrokeGauge.PresentGauge(default,-1f);
             Show(digRing,false);
             itemTitle=Label(p,"",40,Paper,new Rect(0,1036,1440,58),true,TextAnchor.MiddleCenter);
             itemDescription=Label(p,"",29,Muted,new Rect(0,1100,1440,92),false,TextAnchor.UpperCenter);
@@ -511,7 +515,7 @@ namespace Vinus.Binari.Runtime.Internal
                     var image=itemImage.image;
                     var frame=FitImage(new Rect(Vector2.zero,itemImage.layout.size),image.width,image.height);
                     frame.position=stage.WorldToLocal(itemImage.LocalToWorld(frame.position));
-                    rubDispatchAt=now+(PlayRubbingEffects(shownRub.completion,frame)?.70:0);
+                    rubDispatchAt=now+(PlayRubbingEffects(shownRub.completion,frame)?.70:shownRub.DrawnStrokes?.16:0);
                 }
             }
             rubPointerPrimed=eligible;rubAt=now;rubLastPoint=point;
@@ -849,8 +853,9 @@ namespace Vinus.Binari.Runtime.Internal
             Show(dialogue,speaking&&!billboard);Show(aside,speaking&&billboard);
             aside.style.opacity=Mathf.Clamp01(billboardOpacity);
             Show(explore,!speaking&&!hasProp&&!extension.blocksWorld);
-            if(!hasProp)visibleInspection=null;
+            if(!hasProp){visibleInspection=null;rubbingStrokeGauge.PresentGauge(default,-1f);}
             if(!showDetail)Show(digRing,false);
+            float brushProgress=-1;
             if(ritualRingProgress>=0)
             {
                 var mouse=Input.mousePosition;
@@ -891,6 +896,8 @@ namespace Vinus.Binari.Runtime.Internal
                 }
                 bool ring=digZoomed&&digRingShown&&shownDig!=null&&(digOptions?.CursorRing??true);
                 bool rubRing=rubFocused&&rubPointerPrimed&&shownRub?.CursorRing==true;
+                if(rubFocused&&shownRub?.DrawnStrokes==true)brushProgress=focusedRub.Progress(FocusedRubSettings);
+                else if(digZoomed&&shownDig!=null&&digOptions?.DrawnStrokes==true)brushProgress=dig.Progress;
                 Show(digRing,ring||rubRing||ritualRingProgress>=0);
                 if(rubRing)
                 {
@@ -898,6 +905,7 @@ namespace Vinus.Binari.Runtime.Internal
                     Place(digRing,new Rect(digRingPoint-new Vector2(90,90),new Vector2(180,180)));
                     digRing.MarkDirtyRepaint();
                 }
+                rubbingStrokeGauge.PresentGauge(new Rect(W*.73f,H*.35f,W*.19f,H*.33f),brushProgress);
                 if(ring)
                 {
                     digRubbing.ReportWork(dig.Progress);

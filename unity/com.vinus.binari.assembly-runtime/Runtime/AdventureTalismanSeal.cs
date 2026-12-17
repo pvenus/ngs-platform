@@ -192,6 +192,17 @@ namespace Vinus.Binari.Runtime.Internal
             artwork.MarkDirtyRepaint();
         }
 
+        // Same animated brush artwork, fixed in the authored gauge slot rather
+        // than driving a ritual overlay, item motion, darkness, or input.
+        internal void PresentGauge(Rect slot,float progress)
+        {
+            var scale=Mathf.Min(slot.width/1320f,slot.height/1170f);
+            var center=new Vector2(QhdWidth*.5f,640);
+            var offset=slot.center-center*scale;
+            Present(new Rect(offset.x,offset.y,QhdWidth*scale,QhdHeight*scale),
+                progress,1f,-1f,0f,0f,null,1f,null);
+        }
+
         // The phase depends only on the drawn fraction, not Time; reversing the
         // strokes retraces the same offset/rotation and automatically slows down.
         internal static float ImagePhase(float progress)

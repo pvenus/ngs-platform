@@ -15,6 +15,7 @@ namespace Vinus.Binari.Runtime.Internal
         public InspectionRubbingEffect[] completion;
         internal bool FreePointer=>input=="free-pointer";
         internal bool CursorRing=>gauge=="cursor-ring";
+        internal bool DrawnStrokes=>gauge=="drawn-strokes";
         internal double Duration(double fallback)=>seconds>0f&&!float.IsInfinity(seconds)?seconds:fallback;
     }
 
@@ -25,6 +26,7 @@ namespace Vinus.Binari.Runtime.Internal
         public string schemaVersion;
         public string[] detail, focused, afterClose;
         public InspectionRubbingPlan rubbing;
+        public bool autoConfirmRitual;
         internal bool HasRubbing=>Allows(InspectionPuzzleStage.Focused,"rub");
         internal bool IsExplicit=>schemaVersion=="ngs.inspection-puzzles.v1";
         internal IReadOnlyList<string> At(InspectionPuzzleStage stage)=>(stage switch
