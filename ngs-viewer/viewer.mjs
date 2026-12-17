@@ -192,6 +192,7 @@ export async function createViewer({root,space=binariSpace,mirror=null,codexClie
     return json(200,{backend:'space',state:'authenticated',readOnly:false,queueEnabled:true,
      workspaceReady:true,requestWritable:false,
      ...(snapshot.resources.includes('cinematics')?{mapReadEnabled:true}:{}),
+     ...(snapshot.resources.includes('assembly')?{assemblyReadEnabled:true}:{}),
      csrfToken:'0'.repeat(64),contextId:'space.'+'0'.repeat(64)});
    }
    if(background&&path==='/__npcgen_session'&&method==='GET'&&!url.search){

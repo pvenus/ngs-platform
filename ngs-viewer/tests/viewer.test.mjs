@@ -285,3 +285,21 @@ test('Viewer serves the verified background catalog and map start only with the 
   }
  }
 });
+
+test('Viewer shows verified Assembly Play without a live Space session only with the assembly grant',async t=>{
+ for(const resources of [['project'],['project','cinematics'],['project','assembly'],['project','cinematics','assembly']]){
+  const assembly=resources.includes('assembly'),maps=resources.includes('cinematics');
+  const snapshot={version:1,resources,files:[]};
+  const {get}=await fixture(t,{storage:{snapshots:{read:async()=>snapshot},replica:{atVersion:version=>{
+   assert.equal(version,1);return {head:async()=>null,get:async()=>null};
+  }}}});
+  const session=await (await get('/__viewer/local-session')).json();
+  assert.equal(session.assemblyReadEnabled,assembly||undefined);
+  assert.equal(session.mapReadEnabled,maps||undefined);
+  assert.equal(session.requestWritable,false);
+  assert.equal(session.fileUpdateEnabled,undefined);
+  const response=await get('/api/assembly-workspace?projectId=binari&view=scene-graph');
+  assert.equal(response.status,assembly?200:403);
+  if(assembly)assert.deepEqual((await response.json()).assemblies,[]);
+ }
+});
