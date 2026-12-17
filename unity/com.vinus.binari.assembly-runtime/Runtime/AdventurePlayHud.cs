@@ -489,18 +489,9 @@ namespace Vinus.Binari.Runtime.Internal
             var fit=FitImage(new Rect(Vector2.zero,DigZoomRect.size),img.width,img.height);
             if((local-digLastPoint).sqrMagnitude<1)return true;
             double elapsed=now-digLastMove;
-            if(!fit.Contains(local)||!fit.Contains(digLastPoint)||elapsed>DigSampleLimit)digWork=0;
-            else if(elapsed>0)
-            {
-                digWork+=elapsed;
-                var interval=Math.Max(DigInterval,shownDig.ScoopSeconds);
-                if(digWork>=interval&&!shownDig.IsScooping)
-                {
-                    digWork-=interval;
-                    digAt(new Vector2((local.x-fit.x)/fit.width,(local.y-fit.y)/fit.height),now);
-                }
-                else digWork=Math.Min(digWork,interval);
-            }
+            if(PropPuzzleProgress.StepWhileMoving(ref digWork,elapsed,fit.Contains(local)&&fit.Contains(digLastPoint),
+                !shownDig.IsScooping,Math.Max(DigInterval,shownDig.ScoopSeconds),DigSampleLimit))
+                digAt(new Vector2((local.x-fit.x)/fit.width,(local.y-fit.y)/fit.height),now);
             digLastPoint=local;digLastMove=now;
             return true;
         }
@@ -523,13 +514,8 @@ namespace Vinus.Binari.Runtime.Internal
         void DrawDigRing(MeshGenerationContext context)
         {
             var p=context.painter2D;var c=new Vector2(90,90);
-            p.lineCap=LineCap.Round;p.lineWidth=9;p.strokeColor=new Color(.11f,.08f,.055f,.96f);
-            p.BeginPath();p.Arc(c,28,0,360);p.Stroke();
-            if(digRingProgress>0)
-            {
-                p.lineWidth=5;p.strokeColor=Brass;
-                p.BeginPath();p.Arc(c,28,-90,-90+digRingProgress*360);p.Stroke();
-            }
+            p.lineCap=LineCap.Round;
+            PropPuzzleProgressRing.Draw(p,c,28,digRingProgress,9,new Color(.11f,.08f,.055f,.96f),0,default,5,Brass);
             for(int i=0;i<(digBurst>0?16:7);i++)
             {
                 var theta=2.4f*i;var dir=new Vector2(Mathf.Cos(theta),Mathf.Sin(theta));

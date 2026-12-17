@@ -71,7 +71,7 @@ namespace Vinus.Binari.Runtime.Internal
         internal AdventurePlayContent.Role Speaker => CurrentLine==null?null:book.RoleFor(CurrentLine);
         internal AdventurePlayContent.Portrait Portrait => CurrentLine==null?null:book.DefaultPortraitFor(CurrentLine);
         public bool CanRub => Puzzle?.type == "rub" && !InDialogue;
-        public float Progress => CanRub ? Math.Min(1, distance / Puzzle.distance) : 0;
+        public float Progress => CanRub ? PropPuzzleProgress.Fraction(distance,Puzzle.distance) : 0;
         public string Line => CurrentLine?.text;
         public int Coins { get; private set; }
         public string Notice { get; private set; }
@@ -280,8 +280,7 @@ namespace Vinus.Binari.Runtime.Internal
         static bool PositiveFinite(float value) => value > 0 && !float.IsInfinity(value);
         public bool Rub(float amount, double seconds)
         {
-            if (!CanRub || !PositiveFinite(amount) || !(seconds > 0 && seconds <= .12)) return false;
-            distance += (float)Math.Min(amount, Puzzle.distance * seconds / Puzzle.minRubSeconds);
+            if (!CanRub || !PropPuzzleProgress.AddDistance(ref distance,amount,seconds,Puzzle.distance,Puzzle.minRubSeconds)) return false;
             if (Progress >= 1) Complete(Puzzle);
             return true;
         }

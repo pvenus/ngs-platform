@@ -253,11 +253,8 @@ namespace Vinus.Binari.Runtime.Internal
         static void Show(VisualElement e,bool visible)=>e.style.display=visible?DisplayStyle.Flex:DisplayStyle.None;
         void DrawGauge(MeshGenerationContext context)
         {
-            var p=context.painter2D;var center=new Vector2(26,26);p.lineWidth=6;p.strokeColor=new Color(.10f,.075f,.052f,.95f);
-            p.BeginPath();p.Arc(center,20,0,360);p.Stroke();
-            p.lineWidth=2;p.strokeColor=new Color(.77f,.70f,.54f,.84f);p.BeginPath();p.Arc(center,20,0,360);p.Stroke();
-            if(drawnProgress<=0)return;
-            p.lineWidth=4;p.strokeColor=Gold;p.lineCap=LineCap.Round;p.BeginPath();p.Arc(center,20,-90,-90+360*drawnProgress);p.Stroke();
+            PropPuzzleProgressRing.Draw(context.painter2D,new Vector2(26,26),20,drawnProgress,
+                6,new Color(.10f,.075f,.052f,.95f),2,new Color(.77f,.70f,.54f,.84f),4,Gold);
         }
         internal bool PressPurchase()
         {
