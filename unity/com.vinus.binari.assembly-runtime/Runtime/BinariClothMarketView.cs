@@ -81,11 +81,14 @@ namespace Vinus.Binari.Runtime.Internal
         Func<bool> hostInputAllowed;
         AdventurePlayHud.InspectionAction[] sharedActions;
         AdventurePlayHud.InspectionAction escapeAction;
+        ClothProp controlsProp;
+        bool controlsReady;
         bool CanBuyInDetail => finished==null&&!zoomStarted&&flow.CanBuy;
         bool CanPutDownInDetail => flow.CanPutDown;
         internal AdventurePlayHud.InspectionExtension SharedInspection(double now)
         {
             var prop=finished??flow.Prop;
+            RebuildControls();
             return new AdventurePlayHud.InspectionExtension(prop!=null?DetailArt(prop).texture:null,
                 prop?.label,prop?.description,SharedFocus(now),BlocksWorld,sharedActions,escapeAction);
         }
@@ -104,8 +107,8 @@ namespace Vinus.Binari.Runtime.Internal
         internal bool BlocksWorld => flow != null && (flow.Popup || flow.InDialogue || flow.Notice != null || finished != null);
         internal string EpisodeState => flow?.SceneStateId;
         readonly SceneSignalPuzzle sceneCompletion=new();
-        InspectionPuzzlePlan Inspection=>flow?.Data.inspection is { IsExplicit:true } plan?plan:InspectionPuzzlePlan.Market;
-        internal bool TryTakeSceneSignal(out string signal)=>sceneCompletion.TryTake(EpisodeComplete&&Inspection.Allows(InspectionPuzzleStage.AfterClose,"memory-completed"),out signal);
+        InspectionPuzzlePlan Inspection=>flow?.Inspection??InspectionPuzzlePlan.Market;
+        internal bool TryTakeSceneSignal(out string signal)=>sceneCompletion.TryTake(EpisodeComplete&&flow.SharedInspection.Allows(InspectionPuzzleStage.AfterClose,"memory-completed"),out signal);
         internal bool EpisodeComplete => flow != null && string.IsNullOrEmpty(flow.Scene.next) && !BlocksWorld;
         internal bool AcceptsProp(string id) => flow != null && flow.CanInteract(id);
         internal bool OpenProp(string id)
@@ -133,26 +136,6 @@ namespace Vinus.Binari.Runtime.Internal
             dialogueBook=JsonUtility.FromJson<AdventurePlayContent.DialogueBook>(dialogueJson);
             dialogueBook.Index();
             flow=new SwaddleMarketFlow(JsonUtility.FromJson<ClothMarketData>(recipe),dialogueBook);
-            var controls=new List<AdventurePlayHud.InspectionAction>();
-            if(Inspection.buttons!=null)
-            {
-                foreach(var button in Inspection.buttons)
-                {
-                    var control=new AdventurePlayHud.InspectionAction(button.id,button.label,
-                        ()=>!flow.IsButtonDimmed(flow.Prop?.id,button.index,button.id)&&MatchesButton(button.enabledWhen)&&CanInvokeButton(button.action),
-                        ()=>InvokeButton(button.action),()=>MatchesButton(button.visibleWhen));
-                    controls.Add(control);
-                    if(button.escape)escapeAction=control;
-                }
-                if(!Inspection.buttons.Any(b=>b.escape))
-                    escapeAction=new("close-detail","닫기",()=>CanInvokeButton(new(){type="close-detail"}),()=>InvokeButton(new(){type="close-detail"}));
-            }
-            else foreach(var action in Inspection.At(InspectionPuzzleStage.Detail))
-            {
-                if(action=="buy")controls.Add(new("buy","사기",()=>CanBuyInDetail,PressPurchase));
-                else if(action=="put-down")controls.Add(escapeAction);
-            }
-            sharedActions=controls.ToArray();
             foreach(var entry in dialogueBook.actors.SelectMany(a=>a.portraits??Array.Empty<AdventurePlayContent.Portrait>()))
                 if(!portraits.ContainsKey(entry.path))portraits[entry.path]=getTexture(entry.path);
             foreach(var prop in flow.Data.props)
@@ -165,6 +148,34 @@ namespace Vinus.Binari.Runtime.Internal
             }
             BuildCamera();view.enabled=false;BuildInterface();BuildEffects();
             UpdatePresentation(Time.unscaledTimeAsDouble);
+        }
+
+        void RebuildControls()
+        {
+            if(controlsReady&&controlsProp==flow.Prop)return;
+            controlsReady=true;controlsProp=flow.Prop;
+            escapeAction=new("put-down","내려놓기",()=>CanPutDownInDetail&&Inspection.Allows(InspectionPuzzleStage.Detail,"put-down"),PressPutDown);
+            var rows=flow.ButtonsFor(flow.Prop);
+            var controls=new List<AdventurePlayHud.InspectionAction>();
+            if(rows!=null)
+            {
+                foreach(var button in rows)
+                {
+                    var control=new AdventurePlayHud.InspectionAction(button.id,button.label,
+                        ()=>!flow.IsButtonDimmed(flow.Prop?.id,button.index,button.id)&&MatchesButton(button.enabledWhen)&&CanInvokeIndexedButton(button.action,button.index),
+                        ()=>InvokeIndexedButton(button.action,button.index),()=>MatchesButton(button.visibleWhen));
+                    controls.Add(control);
+                    if(button.escape)escapeAction=control;
+                }
+                if(!rows.Any(b=>b.escape))
+                    escapeAction=new("close-detail","닫기",()=>CanInvokeButton(new(){type="close-detail"}),()=>InvokeButton(new(){type="close-detail"}));
+            }
+            else foreach(var action in Inspection.At(InspectionPuzzleStage.Detail))
+            {
+                if(action=="buy")controls.Add(new("buy","사기",()=>CanBuyInDetail,PressPurchase));
+                else if(action=="put-down")controls.Add(escapeAction);
+            }
+            sharedActions=controls.ToArray();
         }
 
         void Start()
@@ -290,23 +301,29 @@ namespace Vinus.Binari.Runtime.Internal
             if(!flow.Popup)ClearGesture();
             return true;
         }
-        internal bool TryEscapeInspection()=>embedded?
-            escapeAction.Available&&escapeAction.invoke():PressPutDown();
+        internal bool TryEscapeInspection()
+        {
+            if(!embedded)return PressPutDown();
+            RebuildControls();
+            return escapeAction.Available&&escapeAction.invoke();
+        }
         bool MatchesButton(InspectionButtonCondition condition)=>condition?.Matches(flow.Prop?.id,flow.PropState,flow.Scene?.id,flow.Puzzle?.type)??true;
-        bool CanInvokeButton(InspectionButtonAction action)=>flow.Popup&&finished==null&&!zoomStarted&&!closeAfterRub&&
+        bool CanInvokeButton(InspectionButtonAction action)=>CanInvokeIndexedButton(action,0);
+        bool CanInvokeIndexedButton(InspectionButtonAction action,int index)=>flow.Popup&&finished==null&&!zoomStarted&&!closeAfterRub&&
             !flow.InDialogue&&flow.Notice==null&&(!embedded||hostInputAllowed?.Invoke()==true)&&(action.type switch
             {
-                "market-buy"=>flow.CanBuy,
+                "market-buy"=>flow.CanBuyAt(index),
                 "market-put-down" or "close-detail"=>flow.CanPutDown,
                 "set-prop-state"=>flow.CanApplyButtonState(action.stateId),
                 _=>false
             });
-        bool InvokeButton(InspectionButtonAction action)
+        bool InvokeButton(InspectionButtonAction action)=>InvokeIndexedButton(action,0);
+        bool InvokeIndexedButton(InspectionButtonAction action,int index)
         {
-            if(!CanInvokeButton(action))return false;
+            if(!CanInvokeIndexedButton(action,index))return false;
             var ok=action.type switch
             {
-                "market-buy"=>flow.Buy(),
+                "market-buy"=>flow.BuyAt(index),
                 "market-put-down"=>flow.PutDown(),
                 "close-detail"=>flow.CloseWithoutAction(),
                 "set-prop-state"=>flow.ApplyButtonState(action.stateId),
