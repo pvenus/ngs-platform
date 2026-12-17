@@ -251,6 +251,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const dialogueLeft=dragResource(dialogue,60,20);
   expect(beforeMap!==document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d'),'Map arrow did not follow frame');
   expect(beforeActor!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Actor arrow did not follow dialogue frame');
+  const beforeSpeakerDrag=document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d');
+  dragResource(actor(),36,14);
+  expect(beforeSpeakerDrag!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Dialogue actor arrow did not follow the speaker frame');
   document.querySelector('[data-state-id="'+second+'"]').click();
   const rearSelect=[...inspector.querySelectorAll('label')].find(x=>x.firstChild.textContent==='맵 배치 버전').querySelector('select');
   rearSelect.selectedIndex=3;rearSelect.dispatchEvent(new Event('change',{bubbles:true}));
@@ -422,6 +425,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(selectPlayer().options.length===3,'Unpublished Actor became selectable');
   selectPlayer().value=playerId;selectPlayer().dispatchEvent(new Event('change',{bubbles:true}));
   expect(document.querySelector('[data-player-actor="'+playerId+'"]'),'Player Actor is not connected to scene start');
+  const playerFrame=selectPlayer().closest('[data-resource-frame="player-actor"]');
+  const playerArrow=()=>document.querySelector('[data-player-actor="'+playerId+'"]').getAttribute('d');
+  const beforePlayerDrag=playerArrow();
+  const playerLeft=dragResource(playerFrame,48,18);
+  const playerTop=playerFrame.style.top;
+  expect(beforePlayerDrag!==playerArrow(),'Player actor arrow did not follow the player frame');
   document.querySelector('[data-state-id="'+sub2+'"]').click();
   const sceneActor=()=>document.querySelector('select[aria-label="씬 상태 플레이 액터"]');
   expect(sceneActor()&&!sceneActor().disabled,'Scene actor selector missing');
@@ -434,6 +443,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.playerActorId===playerId&&selectPlayer().value===playerId,'Player Actor ID did not round-trip');
+  const savedPlayerFrame=selectPlayer().closest('[data-resource-frame="player-actor"]');
+  expect(savedPlayerFrame.style.left===playerLeft&&savedPlayerFrame.style.top===playerTop,'Player actor frame position was lost after saving');
   expect(sent.content.storyId===storyId,'Linked story was not persisted');
   const savedCinematic=sent.content.cinematicBindings[0];
   expect(savedCinematic.stateId===sub2&&savedCinematic.fadeOutMs===800&&savedCinematic.bgm.id===audioPin&&

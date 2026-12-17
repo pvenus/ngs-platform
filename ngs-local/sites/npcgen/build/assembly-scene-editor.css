@@ -126,7 +126,7 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-cinematic-frame { position:absolute; width:400px; box-sizing:border-box; padding:.8rem; background:#342d1c; border:1px solid #b39d5c; border-radius:.7rem; }
 .scene-cinematic-frame h3 { margin:0 0 .55rem; }
 
-.scene-player-actor-frame { width:280px; }
+.scene-resource-frame.scene-player-actor-frame { position:absolute; width:280px; box-sizing:border-box; padding:.8rem; margin:0; border:1px solid #646b94; border-radius:.5rem; background:#283244; }
 .scene-player-actor-frame select { max-width:100%; min-width:0; }
 
 .scene-prop-image-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;max-height:240px;overflow:auto}
