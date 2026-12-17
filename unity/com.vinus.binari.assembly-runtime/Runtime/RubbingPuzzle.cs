@@ -24,8 +24,8 @@ namespace Vinus.Binari.Runtime.Internal
             SampleLimit=sampleLimit;Threshold=threshold;Cap=cap;Decay=decay;
         }
 
-        internal static RubbingSettings Distance(double distance,double minSeconds)=>
-            new(RubInput.Pressed,RubProgressSource.Distance,RubDisplay.CursorRing,RubFinished.ReturnToDetail,
+        internal static RubbingSettings Distance(double distance,double minSeconds,RubInput input=RubInput.Pressed)=>
+            new(input,RubProgressSource.Distance,RubDisplay.CursorRing,RubFinished.ReturnToDetail,
                 distance,minSeconds,.12);
         internal static RubbingSettings Work(double interval,double maxGap)=>
             new(RubInput.Pressed,RubProgressSource.WorkInterval,RubDisplay.CursorRing,RubFinished.ReportWork,

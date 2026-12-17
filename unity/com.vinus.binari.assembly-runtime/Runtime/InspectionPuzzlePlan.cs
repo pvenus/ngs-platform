@@ -3,12 +3,29 @@ using System.Collections.Generic;
 
 namespace Vinus.Binari.Runtime.Internal
 {
+    [Serializable] public sealed class InspectionRubbingEffect
+    {
+        public string type,preset;
+    }
+
+    [Serializable] public sealed class InspectionRubbingPlan
+    {
+        public string input,gauge;
+        public float seconds;
+        public InspectionRubbingEffect[] completion;
+        internal bool FreePointer=>input=="free-pointer";
+        internal bool CursorRing=>gauge=="cursor-ring";
+        internal double Duration(double fallback)=>seconds>0f&&!float.IsInfinity(seconds)?seconds:fallback;
+    }
+
     internal enum InspectionPuzzleStage { Detail, Focused, AfterClose }
 
     [Serializable] public sealed class InspectionPuzzlePlan
     {
         public string schemaVersion;
         public string[] detail, focused, afterClose;
+        public InspectionRubbingPlan rubbing;
+        internal bool HasRubbing=>Allows(InspectionPuzzleStage.Focused,"rub");
         internal bool IsExplicit=>schemaVersion=="ngs.inspection-puzzles.v1";
         internal IReadOnlyList<string> At(InspectionPuzzleStage stage)=>(stage switch
         {
@@ -19,6 +36,7 @@ namespace Vinus.Binari.Runtime.Internal
 
         internal bool Allows(InspectionPuzzleStage stage,string action)
         {
+            if(stage==InspectionPuzzleStage.Detail&&action=="focus-image"&&HasRubbing)return true;
             foreach(var item in At(stage))if(item==action)return true;
             return false;
         }

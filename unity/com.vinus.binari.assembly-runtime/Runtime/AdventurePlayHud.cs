@@ -40,6 +40,26 @@ namespace Vinus.Binari.Runtime.Internal
         readonly Func<Vector2,double,bool> digAt;
         readonly VisualElement digRing;
         AdventureDigState shownDig;
+        InspectionRubbingPlan shownRub;
+        readonly RubbingPuzzle focusedRub=new();
+        BinariClothMarketView focusedEffects;
+        Image focusedEffectImage;
+        double rubDispatchAt=-1;
+        bool rubFocused,rubDone,rubPointerPrimed;
+        double rubStarted,rubAt;
+        Vector2 rubLastPoint;
+        Action rubCompleted;
+        internal bool CancelFocusedRub()
+        {
+            if(!rubFocused)return false;
+            if(rubDone)return true;
+            rubFocused=rubDone=rubPointerPrimed=false;rubDispatchAt=-1;
+            focusedRub.Reset();
+            return true;
+        }
+        RubbingSettings FocusedRubSettings=>RubbingSettings.Distance(300,shownRub.Duration(3.25),
+            shownRub.FreePointer?RubInput.FreePointer:RubInput.Pressed);
+
         int digPointer=-1;
         bool digZoomed,digRingShown;
         double digZoomAt,digLastMove,digCompleteAt=-1;
@@ -194,6 +214,16 @@ namespace Vinus.Binari.Runtime.Internal
             itemImage=Picture(p,"prop-image",PropImageRect);
             itemImage.RegisterCallback<PointerDownEvent>(evt=>{
                 if(evt.button!=0)return;
+                if(shownRub!=null)
+                {
+                    if(!RubInside(evt.localPosition))return;
+                    var now=Time.unscaledTimeAsDouble;
+                    if(!rubFocused&&!rubDone){rubFocused=true;rubStarted=now;}
+                    else if(rubFocused&&!rubDone&&now-rubStarted>=PropZoomSeconds)
+                    {rubLastPoint=evt.localPosition;rubAt=now;rubPointerPrimed=true;}
+                    evt.StopPropagation();
+                    return;
+                }
                 if(shownDig==null){if(TryClickPropImage(evt.localPosition))evt.StopPropagation();return;}
                 if(DigPointerDown(evt.pointerId,evt.localPosition,Time.unscaledTimeAsDouble))
                 {
@@ -202,10 +232,34 @@ namespace Vinus.Binari.Runtime.Internal
                 }
             });
             itemImage.RegisterCallback<PointerMoveEvent>(evt=>{
+                if(shownRub!=null&&rubFocused&&!rubDone)
+                {
+                    var now=Time.unscaledTimeAsDouble;
+                    var point=(Vector2)evt.localPosition;
+                    bool pressed=(evt.pressedButtons&1)!=0;
+                    var eligible=now-rubStarted>=PropZoomSeconds&&RubInside(point)&&(pressed||shownRub.FreePointer);
+                    if(eligible&&rubPointerPrimed)
+                    {
+                        focusedRub.Sample(FocusedRubSettings,pressed,true,(point-rubLastPoint).magnitude,now-rubAt);
+                        digRingPoint=stage.WorldToLocal(itemImage.LocalToWorld(point));
+                        if(focusedRub.Progress(FocusedRubSettings)>=1f)
+                        {
+                            rubDone=true;
+                            var effects=shownRub.completion??Array.Empty<InspectionRubbingEffect>();
+                            var image=itemImage.image;
+                            var frame=FitImage(new Rect(Vector2.zero,itemImage.layout.size),image.width,image.height);
+                            frame.position=stage.WorldToLocal(itemImage.LocalToWorld(frame.position));
+                            rubDispatchAt=now+(PlayRubbingEffects(effects,frame)?.70:0);
+                        }
+                    }
+                    rubPointerPrimed=eligible;rubAt=now;rubLastPoint=point;
+                    evt.StopPropagation();return;
+                }
                 if(DigPointerMove(evt.pointerId,evt.localPosition,Time.unscaledTimeAsDouble,(evt.pressedButtons&1)!=0))
                     evt.StopPropagation();
             });
             itemImage.RegisterCallback<PointerUpEvent>(evt=>{
+                rubPointerPrimed=false;
                 if(evt.button!=0||digPointer!=evt.pointerId)return;
                 DigPointerUp(evt.pointerId,evt.localPosition,Time.unscaledTimeAsDouble);
                 if(itemImage.HasPointerCapture(evt.pointerId))itemImage.ReleasePointer(evt.pointerId);
@@ -213,6 +267,7 @@ namespace Vinus.Binari.Runtime.Internal
             });
             itemImage.RegisterCallback<PointerCaptureOutEvent>(evt=>{if(digPointer==evt.pointerId)ClearDigPress();});
             itemImage.RegisterCallback<PointerCancelEvent>(evt=>{if(digPointer==evt.pointerId)ClearDigPress();});
+            itemImage.RegisterCallback<PointerLeaveEvent>(_=>rubPointerPrimed=false);
             for(int i=0;i<soilFlecks.Length;i++)
             {
                 var size=6+(i*7)%13;
@@ -459,6 +514,31 @@ namespace Vinus.Binari.Runtime.Internal
             return prepareRitual();
         }
 
+        internal bool PlayRubbingEffects(InspectionRubbingEffect[] effects,Rect frame)
+        {
+            bool played=false;
+            foreach(var effect in effects??Array.Empty<InspectionRubbingEffect>())
+            {
+                if(effect?.type!="particles")continue;
+                if(!focusedEffects)
+                {
+                    var fx=new GameObject("Inspection rubbing completion particles");
+                    fx.transform.SetParent(Document.transform,false);
+                    focusedEffectImage=Picture(stage,"rubbing-completion-particles",new Rect());
+                    focusedEffectImage.pickingMode=PickingMode.Ignore;
+                    focusedEffects=fx.AddComponent<BinariClothMarketView>();
+                    focusedEffects.UseForRubbingEffects(focusedEffectImage);
+                }
+                focusedEffects.PlayRubbingCompletion(frame,effect.preset=="rough");played=true;
+            }
+            return played;
+        }
+        float ritualRingProgress=-1;
+        internal void SetRitualRubRing(float fraction)=>ritualRingProgress=fraction;
+        InspectionRubbingPlan digOptions;
+
+        bool RubInside(Vector2 point)=>itemImage.image is Texture image&&
+            FitImage(new Rect(Vector2.zero,itemImage.layout.size),image.width,image.height).Contains(point);
         Rect DigArtRect(double now)
         {
             if(!digZoomed)return PropImageRect;
@@ -481,8 +561,14 @@ namespace Vinus.Binari.Runtime.Internal
         {
             if(!digZoomed||shownDig==null||shownDig.Revealed||!(itemImage.image is Texture img))return false;
             if(digRingShown)digRingPoint=stage.WorldToLocal(itemImage.LocalToWorld(local));
+            if(digOptions?.FreePointer==true&&digPointer<0)
+            {
+                if(!RubInside(local))return false;
+                digPointer=id;digLastPoint=local;digLastMove=now;digRingShown=true;
+                return true;
+            }
             if(id!=digPointer)return false;
-            if(!pressed)
+            if(!pressed&&digOptions?.FreePointer!=true)
             {
                 ClearDigPress();if(itemImage.HasPointerCapture(id))itemImage.ReleasePointer(id);
                 return false;
@@ -491,7 +577,7 @@ namespace Vinus.Binari.Runtime.Internal
             if((local-digLastPoint).sqrMagnitude<1)return true;
             double elapsed=now-digLastMove;
             var settings=RubbingSettings.Work(Math.Max(DigInterval,shownDig.ScoopSeconds),DigSampleLimit);
-            if(digRubbing.Sample(settings,pressed,fit.Contains(local)&&fit.Contains(digLastPoint),0,elapsed,
+            if(digRubbing.Sample(settings,pressed||digOptions?.FreePointer==true,fit.Contains(local)&&fit.Contains(digLastPoint),0,elapsed,
                 workAvailable:!shownDig.IsScooping)&&digRubbing.Finished==RubFinished.ReportWork)
                 digAt(new Vector2((local.x-fit.x)/fit.width,(local.y-fit.y)/fit.height),now);
             digLastPoint=local;digLastMove=now;
@@ -518,6 +604,7 @@ namespace Vinus.Binari.Runtime.Internal
             var p=context.painter2D;var c=new Vector2(90,90);
             p.lineCap=LineCap.Round;
             PropPuzzleProgressRing.Draw(p,c,28,digRingProgress,9,new Color(.11f,.08f,.055f,.96f),0,default,5,Brass);
+            if(shownRub!=null||digOptions!=null||ritualRingProgress>=0)return;
             for(int i=0;i<(digBurst>0?16:7);i++)
             {
                 var theta=2.4f*i;var dir=new Vector2(Mathf.Cos(theta),Mathf.Sin(theta));
@@ -721,7 +808,7 @@ namespace Vinus.Binari.Runtime.Internal
 
         internal void Render(float width,float height,bool hidden,bool nearTalk,Vector3 talkPos,
             string talkName,Texture portraitImage,string speaker,string copy,string revealed,bool revealComplete,int index,bool billboard,Vector2 anchor,
-            Texture propImage,string title,bool rightSide,AdventureDigState dig,string popupInputStatus=null,bool canPrepareRitual=false,bool suppressDetail=false,float billboardOpacity=1f,bool autoBillboard=false,string description=null,string emotionKeyword=null,InspectionExtension extension=default,bool dialogueOverInspection=false)
+            Texture propImage,string title,bool rightSide,AdventureDigState dig,string popupInputStatus=null,bool canPrepareRitual=false,bool suppressDetail=false,float billboardOpacity=1f,bool autoBillboard=false,string description=null,string emotionKeyword=null,InspectionExtension extension=default,bool dialogueOverInspection=false,InspectionRubbingPlan rub=null,Action onRubCompleted=null,InspectionRubbingPlan excavationOptions=null)
         {
             var output=settings.targetTexture;
             var fit=ReferenceViewport(output?output.width:width,output?output.height:height);
@@ -739,7 +826,11 @@ namespace Vinus.Binari.Runtime.Internal
             if(overInspection)Show(propEscape,false);
             propEscape.text=extended&&extension.escape!=null?"Esc  "+extension.escape.label:"Esc  닫기";
             RenderInspectionActions(extended?extension.actions:null,showDetail&&!overInspection,extension.focus);
-            var nextDig=showDetail?dig:null;
+            var nextRub=showDetail?rub:null;
+            if(nextRub!=shownRub){rubDone=false;CancelFocusedRub();shownRub=nextRub;}
+            rubCompleted=onRubCompleted;
+            digOptions=excavationOptions;
+            var nextDig=showDetail&&shownRub==null?dig:null;
             if(nextDig!=shownDig){ResetDigFocus();shownDig=nextDig;}
             if(nextDig==null)Place(itemImage,PropImageRect);
 
@@ -755,6 +846,15 @@ namespace Vinus.Binari.Runtime.Internal
             aside.style.opacity=Mathf.Clamp01(billboardOpacity);
             Show(explore,!speaking&&!hasProp&&!extension.blocksWorld);
             if(!hasProp)visibleInspection=null;
+            if(!showDetail)Show(digRing,false);
+            if(ritualRingProgress>=0)
+            {
+                var mouse=Input.mousePosition;
+                var pointer=new Vector2((mouse.x-fit.x)/fit.width*W,(fit.yMax-mouse.y)/fit.height*H);
+                digRingProgress=ritualRingProgress;
+                Show(digRing,true);Place(digRing,new Rect(pointer-new Vector2(90,90),new Vector2(180,180)));
+                digRing.MarkDirtyRepaint();
+            }
             if(hasProp)
             {
                 double now=Time.unscaledTimeAsDouble;
@@ -763,19 +863,37 @@ namespace Vinus.Binari.Runtime.Internal
                 float settle=1-Mathf.Pow(1-t,3);
                 float opacity=Mathf.SmoothStep(0,1,Mathf.Clamp01(t*1.25f))*(1f-Mathf.SmoothStep(0,1,propZoom));
                 float digZoom=digZoomed&&shownDig!=null?Mathf.SmoothStep(0,1,(float)((now-digZoomAt)/PropZoomSeconds)):0;
+                if(rubDispatchAt>=0&&now>=rubDispatchAt)
+                {
+                    rubDispatchAt=-1;rubFocused=false;rubCompleted?.Invoke();
+                }
+                if(rubFocused)digZoom=Mathf.SmoothStep(0,1,(float)((now-rubStarted)/PropZoomSeconds));
                 prop.style.opacity=opacity;
                 float inspectionFocus=extended?extension.focus:0f;
                 propBackdrop.style.opacity=opacity*(1-Mathf.Max(digZoom,inspectionFocus));
                 propEscape.style.opacity=opacity;
-                Place(itemImage,DigArtRect(now));
+                Place(itemImage,rubFocused?new Rect(Vector2.Lerp(PropImageRect.position,DigZoomRect.position,digZoom),
+                    Vector2.Lerp(PropImageRect.size,DigZoomRect.size,digZoom)):DigArtRect(now));
                 if(digZoomed&&shownDig!=null&&dig.Revealed)
                 {
-                    if(digCompleteAt<0)digCompleteAt=now;
+                    if(digCompleteAt<0)
+                    {
+                        digCompleteAt=now;
+                        var area=DigArtRect(now);area.position+=PropRect.position;
+                        PlayRubbingEffects(digOptions?.completion,area);
+                    }
                     float finishAge=(float)(now-digCompleteAt);
                     if(finishAge>=DigFxSeconds){ResetDigFocus();Place(itemImage,PropImageRect);digZoom=0;}
                 }
-                bool ring=digZoomed&&digRingShown&&shownDig!=null;
-                Show(digRing,ring);
+                bool ring=digZoomed&&digRingShown&&shownDig!=null&&(digOptions?.CursorRing??true);
+                bool rubRing=rubFocused&&rubPointerPrimed&&shownRub?.CursorRing==true;
+                Show(digRing,ring||rubRing||ritualRingProgress>=0);
+                if(rubRing)
+                {
+                    digRingProgress=focusedRub.Progress(FocusedRubSettings);
+                    Place(digRing,new Rect(digRingPoint-new Vector2(90,90),new Vector2(180,180)));
+                    digRing.MarkDirtyRepaint();
+                }
                 if(ring)
                 {
                     digRubbing.ReportWork(dig.Progress);
@@ -792,7 +910,7 @@ namespace Vinus.Binari.Runtime.Internal
                     dig!=null&&string.IsNullOrWhiteSpace(description)?"흙을 클릭해 가까이 살펴보세요.":description??"";
                 itemImage.image=digZoomed&&shownDig!=null?dig.Image:propImage;
                 itemImage.style.opacity=propZoomVisual?0f:1f;
-                itemImage.pickingMode=!propZoomVisual&&(dig!=null&&!dig.Revealed||canPrepareRitual)?PickingMode.Position:PickingMode.Ignore;
+                itemImage.pickingMode=!propZoomVisual&&(dig!=null&&!dig.Revealed||canPrepareRitual||shownRub!=null&&!rubDone)?PickingMode.Position:PickingMode.Ignore;
                 var age=dig==null?99f:(float)(Time.unscaledTimeAsDouble-dig.LastHitAt);
                 var rendered=itemImage.image;
                 var fitted=FitImage(DigArtRect(now),rendered.width,rendered.height);

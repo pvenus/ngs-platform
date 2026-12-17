@@ -285,6 +285,14 @@ namespace Vinus.Binari.Runtime.Internal
             if(sparks)sparks.Clear();if(air)air.Clear();
         }
 
+        bool completionOnly;
+        internal void UseForRubbingEffects(Image output)
+        {
+            completionOnly=true;embedded=true;fxDisplay=output;
+            BuildCamera();view.enabled=false;BuildEffects();
+        }
+        internal void PlayRubbingCompletion(Rect art,bool rough) =>
+            EmitCompletion(rough?sparks:air,rough,MapRect(art,W/AdventurePlayHud.W));
         void BuildEffects()
         {
             var root=Node("질감 · 3D Particle Systems",transform);
@@ -374,7 +382,7 @@ namespace Vinus.Binari.Runtime.Internal
             bool visible=sparks.particleCount>0||air.particleCount>0;
             Show(fxDisplay,visible);
             if(!visible)return;
-            Place(fxDisplay,finished!=null?completionFxArea:
+            Place(fxDisplay,completionOnly?MapRect(completionFxArea,AdventurePlayHud.W/W):finished!=null?completionFxArea:
                 new Rect(pointer.x-CursorFxSize*.5f,pointer.y-CursorFxSize*.5f,CursorFxSize,CursorFxSize));
             fxCommands.Clear();
             fxCommands.SetRenderTarget(fxTarget);
@@ -432,9 +440,10 @@ namespace Vinus.Binari.Runtime.Internal
                 system.Emit(options,1);
             }
         }
-        void EmitCompletion(ParticleSystem system,bool rough,Sprite detailSprite)
+        void EmitCompletion(ParticleSystem system,bool rough,Sprite detailSprite)=>
+            EmitCompletion(system,rough,Fit(embedded?SharedPointerArt(1):FocusArea,(int)detailSprite.rect.width,(int)detailSprite.rect.height));
+        void EmitCompletion(ParticleSystem system,bool rough,Rect art)
         {
-            var art=Fit(embedded?SharedPointerArt(1):FocusArea,(int)detailSprite.rect.width,(int)detailSprite.rect.height);
             float side=Mathf.Max(art.width,art.height)+112;
             completionFxArea=new Rect(art.center-Vector2.one*(side*.5f),Vector2.one*side);
             system.transform.position=World(art.center,-.13f);
@@ -559,10 +568,15 @@ namespace Vinus.Binari.Runtime.Internal
             if(surface.Contains(point)&&surface.Contains(pressedAt))
             {
                 var prop=flow.Prop;
-                if(now-lastEmit>=.043){EmitTexture(prop,point,false);lastEmit=now;}
+                if(Inspection.rubbing==null&&now-lastEmit>=.043){EmitTexture(prop,point,false);lastEmit=now;}
                 flow.Rub(Mathf.Min(distance,60),elapsed,dragging);
                 if(!flow.CanRub)
-                {dragging=gaugeVisible=zoomStarted=false;finished=prop;finishAt=now;EmitTexture(prop,point,true);}
+                {
+                    dragging=gaugeVisible=zoomStarted=false;finished=prop;finishAt=now;
+                    if(Inspection.rubbing==null)EmitTexture(prop,point,true);
+                    else foreach(var effect in Inspection.rubbing.completion??Array.Empty<InspectionRubbingEffect>())
+                        if(effect?.type=="particles")EmitCompletion(effect.preset=="rough"?sparks:air,effect.preset=="rough",DetailArt(prop));
+                }
             }
             lastDrag=now;pressedAt=point;return true;
         }
@@ -630,7 +644,7 @@ namespace Vinus.Binari.Runtime.Internal
                     inspection.color=tint;
                 }
             }
-            bool ring=rub&&gaugeVisible&&!completing;
+            bool ring=rub&&gaugeVisible&&!completing&&(Inspection.rubbing?.CursorRing??true);
             Show(gauge,ring);
             if(ring)
             {
@@ -675,6 +689,11 @@ namespace Vinus.Binari.Runtime.Internal
                         if(Input.GetMouseButtonDown(0))ProcessPointer(EventType.MouseDown,0,p,now);
                         else if(Input.GetMouseButtonUp(0))ProcessPointer(EventType.MouseUp,0,p,now);
                         else if(Input.GetMouseButton(0))ProcessPointer(EventType.MouseDrag,0,p,now);
+                        else if(Inspection.rubbing?.FreePointer==true&&detailArmed&&zoomStarted)
+                        {
+                            if(!dragging)ProcessPointer(EventType.MouseDown,0,p,now);
+                            else ProcessPointer(EventType.MouseDrag,0,p,now);
+                        }
                         if(sparks&&flow.Prop?.material=="rough")sparks.transform.position=World(p,-.13f);
                         if(air&&flow.Prop?.material=="soft")air.transform.position=World(p,-.13f);
                     }

@@ -4,13 +4,15 @@ using System.Linq;
 using System.Text.Json;
 using Vinus.Binari.Runtime.Internal;
 
+if(args.SequenceEqual(new[]{"--authored-rub"})){VerifyAuthoredRub();Console.WriteLine("AUTHORED_RUB_OK");return;}
+
 var root=JsonDocument.Parse(File.ReadAllText(args.Single())).RootElement;
 var types=new[]{"composite","drag-distance","drag-interval","purchase","detail-button","prop-visibility"};
 var outputs=new[]{"market-completed","buried-jar-uncovered"};
 var json=new JsonSerializerOptions{IncludeFields=true};
 CompositePropPuzzleDefinition Definition(string name)=>root.GetProperty(name).Deserialize<CompositePropPuzzleDefinition>(json);
 CompositePropPuzzle Make(string name)=>new(Definition(name),types,outputs);
-void Check(bool value,string assertion){if(!value)throw new Exception(assertion);}
+static void Check(bool value,string assertion){if(!value)throw new Exception(assertion);}
 var ids=Definition("market").children.Where(c=>c.type=="drag-distance").Select(c=>c.id).ToArray();
 var paid=Definition("market").rules.Single(r=>r.output=="market-completed").triggerChild;
 var soft=paid.Substring(0,paid.LastIndexOf('/'));
@@ -84,3 +86,23 @@ var bad=new CompositePropPuzzle(cyclic,types,outputs);
 try { bad.Apply("dig","digging"); throw new Exception("Cycle accepted."); }
 catch(InvalidOperationException){Check(bad.State("dig")=="ready","Failed graph partially mutated.");}
 Console.WriteLine("PASS: published props, alternate cloth orders, independent state, dig reward, shared progress and cycle rollback.");
+
+VerifyAuthoredRub();
+
+static void VerifyAuthoredRub()
+{
+    var authoredRub=new InspectionPuzzlePlan {
+        schemaVersion="ngs.inspection-puzzles.v1",focused=new[]{"rub"},
+        rubbing=new InspectionRubbingPlan {input="free-pointer",gauge="hidden",seconds=4,
+            completion=new[]{new InspectionRubbingEffect{type="particles",preset="soft"}}}
+    };
+    Check(authoredRub.HasRubbing&&authoredRub.Allows(InspectionPuzzleStage.Detail,"focus-image"),"Rub must derive detail focus.");
+    Check(authoredRub.rubbing.FreePointer&&!authoredRub.rubbing.CursorRing,"Rubbing input or hidden gauge ignored.");
+    var free=RubbingSettings.Distance(300,authoredRub.rubbing.Duration(3.25),RubInput.FreePointer);
+    var focused=new RubbingPuzzle();
+    Check(!focused.Sample(free,false,false,100,.1)&&focused.Progress(free)==0,"Motion outside the image advanced rubbing.");
+    for(int i=0;i<39;i++)focused.Sample(free,false,true,100,.1);
+    Check(focused.Progress(free)<1,"Authored rubbing fired completion early.");
+    focused.Sample(free,false,true,100,.1);
+    Check(focused.Progress(free)==1,"Unpressed input did not reach configured duration.");
+}

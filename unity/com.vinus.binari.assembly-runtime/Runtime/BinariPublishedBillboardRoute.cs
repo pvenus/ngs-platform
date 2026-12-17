@@ -922,7 +922,7 @@ namespace Vinus.Binari.Runtime.Internal
         void OnApplicationFocus(bool focused){if(!focused)ResetMouseMotion();}
         void ResetHold()
         {
-            ritualPrepared=false;ritualRubbing.Reset();ritualCompletion.Cancel();popupInputStatus=null;
+            ritualPrepared=false;adventureHud?.SetRitualRubRing(-1);ritualRubbing.Reset();ritualCompletion.Cancel();popupInputStatus=null;
             adventureHud?.TrackRitualPointer(false);ResetMouseMotion();
         }
         AdventurePlayContent.PropEdge SoulAction()=>ActiveRitualAction("soul-erasure-completed");
@@ -973,6 +973,12 @@ namespace Vinus.Binari.Runtime.Internal
         static InspectionPuzzlePlan InspectionFor(AdventurePlayContent.Prop prop)=>
             prop?.inspectionPuzzles is { IsExplicit:true } plan?plan:InspectionPuzzlePlan.World;
         InspectionPuzzlePlan Inspection=>InspectionFor(activeProp);
+        readonly InspectionRubbingPlan defaultFocusedRub=new(){input="pressed",gauge="cursor-ring"};
+        void FocusedRubCompleted()
+        {
+            if(activeProp==null)return;
+            ReceivePropPuzzleSignal(activeProp.layerId,"puzzle-completed","rub-completed",Time.unscaledTimeAsDouble);
+        }
         void NotifyInspectionClosed(string propId,string signal,double now)
         {
             machineProps.TryGetValue(propId,out var prop);
@@ -1029,15 +1035,20 @@ namespace Vinus.Binari.Runtime.Internal
             var edge=HoldAction();
             if(!ritualPrepared||sceneWarpPending||edge==null||!Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes"))return;
             var settings=RitualRubSettings(edge.trigger);
-            ritualRubbing.Sample(settings,false,true,mouseSpeed,delta,alternateHold:fIsHeld);
+            ritualRubbing.Sample(settings,Input.GetMouseButton(0),true,mouseSpeed,delta,alternateHold:Inspection.rubbing==null&&fIsHeld);
+            if(Inspection.rubbing?.CursorRing==true)adventureHud?.SetRitualRubRing(ritualRubbing.Progress(settings));
             if(ritualRubbing.Finished!=RubFinished.WaitForConfirmation||ritualRubbing.Progress(settings)<1f)return;
             var prop=activeProp;
             sealCompletedAt=Time.unscaledTimeAsDouble;
+            adventureHud?.SetRitualRubRing(-1);
+            adventureHud?.PlayRubbingEffects(Inspection.rubbing?.completion,
+                new Rect(AdventurePlayHud.W*.30f,AdventurePlayHud.H*.14f,AdventurePlayHud.W*.40f,AdventurePlayHud.H*.72f));
             ritualRubbing.Reset();ResetMouseMotion();adventureHud?.TrackRitualPointer(false);
             ApplyPropInput(prop.layerId,"hold-f");
         }
-        static RubbingSettings RitualRubSettings(AdventurePlayContent.PropTrigger t)=>
-            RubbingSettings.Strokes(t.holdSeconds,t.mouseThreshold,t.mouseCap,t.decayPerSecond,MaxInputDelta);
+        RubbingSettings RitualRubSettings(AdventurePlayContent.PropTrigger t)=>
+            RubbingSettings.Strokes(Inspection.rubbing?.Duration(t.holdSeconds)??t.holdSeconds,t.mouseThreshold,t.mouseCap,t.decayPerSecond,MaxInputDelta,
+                Inspection.rubbing?.input=="pressed"?RubInput.Pressed:RubInput.FreePointer);
 
         bool ScoopPropAt(Vector2 point,double now)
         {
@@ -1558,7 +1569,7 @@ namespace Vinus.Binari.Runtime.Internal
             else if(ritualPrepared&&hold!=null)
             {
                 var settings=RitualRubSettings(hold.trigger);
-                if(settings.Display==RubDisplay.DrawnStrokes)drawn=ritualRubbing.Progress(settings);
+                if(settings.Display==RubDisplay.DrawnStrokes&&(Inspection.rubbing==null||Inspection.rubbing.gauge=="drawn-strokes"))drawn=ritualRubbing.Progress(settings);
                 dark=TalismanDepth*Mathf.SmoothStep(0,1,drawn);
                 hint=hold.trigger.inputHint;
             }
@@ -2206,7 +2217,9 @@ namespace Vinus.Binari.Runtime.Internal
                     (HoldAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes")||
                      SoulAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"erase-spirit")),
                 activeSoulErasure!=null||ritualPrepared||talismanWarp||switching,
-                aside>=0?arrivalAsideOpacity:1f,aside>=0,PopupDescription,authoredLine?.emotion,MemoryView?.SharedInspection(Time.unscaledTimeAsDouble)??default,productionPackage&&FormalDialogue!=null);
+                aside>=0?arrivalAsideOpacity:1f,aside>=0,PopupDescription,authoredLine?.emotion,MemoryView?.SharedInspection(Time.unscaledTimeAsDouble)??default,productionPackage&&FormalDialogue!=null,
+                Inspection.HasRubbing&&ActiveDig==null&&HoldAction()==null&&SoulAction()==null?Inspection.rubbing??defaultFocusedRub:null,
+                FocusedRubCompleted,ActiveDig!=null?Inspection.rubbing:null);
             var puzzle=activeSoulErasure;
             Texture intact=null,cracked=null;
             float crack=-1f;
@@ -2906,7 +2919,7 @@ namespace Vinus.Binari.Runtime.Internal
                         if(Input.GetMouseButtonDown(0)&&view.pixelRect.Contains(Input.mousePosition))
                             ConfirmRitualWarp(Time.unscaledTimeAsDouble);
                     }
-                    else if(Input.GetKeyDown(KeyCode.Escape)){if(!BackFromRitual())DismissPropPopup();}
+                    else if(Input.GetKeyDown(KeyCode.Escape)){if(adventureHud?.CancelFocusedRub()!=true&&!BackFromRitual())DismissPropPopup();}
                     else if(ritualPrepared)
                     {
                         float dt=Time.unscaledDeltaTime;

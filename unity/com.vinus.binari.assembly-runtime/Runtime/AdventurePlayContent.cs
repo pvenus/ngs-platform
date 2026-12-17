@@ -574,7 +574,7 @@ namespace Vinus.Binari.Runtime.Internal
                     var machine=row.stateMachine?.Present==true?row.stateMachine:null;
                     if(machine?.InitialVisual?.HasPopupImage!=true)
                         throw new InvalidDataException("Missing required initial prop popup image: "+row.id);
-                    if(!machine.IsValid(hasDig?row.find?.onFoundEvent:null))
+                    if(!machine.IsValid(hasDig?row.find?.onFoundEvent:row.inspectionPuzzles is { IsExplicit:true,HasRubbing:true }?"rub-completed":null))
                         throw new InvalidDataException("Invalid prop state machine: "+row.id);
                     if(!string.IsNullOrEmpty(row.approachPropId)&&
                        (row.approachPropId==row.id||!all.TryGetValue(row.approachPropId,out var other)||other.mapId!=row.mapId))
@@ -582,7 +582,7 @@ namespace Vinus.Binari.Runtime.Internal
                     if(!hasDig)
                     {
                         if(machine==null)throw new InvalidDataException("World prop has no interaction: "+row.id);
-                        return new Prop{mapId=row.mapId,layerId=row.id,label=row.label,description=row.description,placement=row.bounds,heightMm=row.heightMm,collisionDisabled=row.collisionDisabled,stateMachine=machine,approachPropId=row.approachPropId,enableOnSceneStates=row.enableOnSceneStates,disableOnSceneStates=row.disableOnSceneStates};
+                        return new Prop{mapId=row.mapId,layerId=row.id,label=row.label,description=row.description,placement=row.bounds,heightMm=row.heightMm,collisionDisabled=row.collisionDisabled,stateMachine=machine,inspectionPuzzles=row.inspectionPuzzles,approachPropId=row.approachPropId,enableOnSceneStates=row.enableOnSceneStates,disableOnSceneStates=row.disableOnSceneStates};
                     }
                     if(string.IsNullOrEmpty(row.surfaceId)||!surfaceById.TryGetValue(row.surfaceId,out var surface)||
                        row.find?.bounds==null||string.IsNullOrEmpty(row.find.assetId)||!assetById.TryGetValue(row.find.assetId,out var asset))
@@ -591,7 +591,7 @@ namespace Vinus.Binari.Runtime.Internal
                     DigLook look=null;
                     if(!string.IsNullOrEmpty(row.lookId)&&!lookById.TryGetValue(row.lookId,out look))
                         throw new InvalidDataException("Unresolved excavation look: "+row.lookId);
-                    return new Prop{mapId=row.mapId,layerId=row.id,label=row.label,description=row.description,placement=row.bounds,heightMm=row.heightMm,collisionDisabled=row.collisionDisabled,stateMachine=machine,approachPropId=row.approachPropId,enableOnSceneStates=row.enableOnSceneStates,disableOnSceneStates=row.disableOnSceneStates,effect=new Dig{
+                    return new Prop{mapId=row.mapId,layerId=row.id,label=row.label,description=row.description,placement=row.bounds,heightMm=row.heightMm,collisionDisabled=row.collisionDisabled,stateMachine=machine,inspectionPuzzles=row.inspectionPuzzles,approachPropId=row.approachPropId,enableOnSceneStates=row.enableOnSceneStates,disableOnSceneStates=row.disableOnSceneStates,effect=new Dig{
                         id=row.id,type="dig",onSolvedEvent=find.onFoundEvent,
                         targetX=part.x,targetY=part.y,targetWidth=part.width,targetHeight=part.height,
                         depthLayers=surface.maxDepth,brushRadius=surface.brushRadius,scoopSeconds=surface.scoopSeconds,

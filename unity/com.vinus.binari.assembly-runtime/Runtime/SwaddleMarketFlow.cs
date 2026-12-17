@@ -72,7 +72,8 @@ namespace Vinus.Binari.Runtime.Internal
         internal AdventurePlayContent.Role Speaker => CurrentLine==null?null:book.RoleFor(CurrentLine);
         internal AdventurePlayContent.Portrait Portrait => CurrentLine==null?null:book.DefaultPortraitFor(CurrentLine);
         public bool CanRub => Puzzle?.type == "rub" && !InDialogue;
-        RubbingSettings RubSettings=>RubbingSettings.Distance(Puzzle.distance,Puzzle.minRubSeconds);
+        RubbingSettings RubSettings=>RubbingSettings.Distance(Puzzle.distance,Data.inspection?.rubbing?.Duration(Puzzle.minRubSeconds)??Puzzle.minRubSeconds,
+            Data.inspection?.rubbing?.FreePointer==true?RubInput.FreePointer:RubInput.Pressed);
         public float Progress => CanRub ? rubbing.Progress(RubSettings) : 0;
         public string Line => CurrentLine?.text;
         public int Coins { get; private set; }
