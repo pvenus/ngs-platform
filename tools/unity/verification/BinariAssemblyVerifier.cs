@@ -3,7 +3,6 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using Vinus.Binari.Runtime.Internal;
 
 namespace Vinus.Binari.Runtime.Editor
 {
@@ -18,7 +17,10 @@ namespace Vinus.Binari.Runtime.Editor
             if(!Application.isBatchMode)throw new InvalidOperationException("Run the package verifier from Unity batch mode.");
             try
             {
-                var path=ProductionAssemblyLayout.ResolvePath(ProductionAssemblyLayout.PackageArgument(Environment.GetCommandLineArgs()));
+                var args=Environment.GetCommandLineArgs();
+                var pathIndex=Array.IndexOf(args,"-ngsAssemblyPackage")+1;
+                if(pathIndex<1||pathIndex>=args.Length)throw new ArgumentException("Provide -ngsAssemblyPackage.");
+                var path=Path.GetFullPath(args[pathIndex]);
                 const string sourceScene="Packages/com.vinus.binari.assembly-runtime/Scenes/NGSAssemblyProduction.unity";
                 var transient=AssetDatabase.GenerateUniqueAssetPath("Assets/__NGSVerification.unity");
                 if(!AssetDatabase.CopyAsset(sourceScene,transient))
@@ -40,22 +42,6 @@ namespace Vinus.Binari.Runtime.Editor
                 EditorApplication.Exit(1);
             }
         }
-        [MenuItem("VINUS/NGS/Open Published Assembly")]
-        public static void Open()
-        {
-            var path=EditorUtility.OpenFolderPanel("Select a compiled NGS assembly directory","","");
-            if(string.IsNullOrWhiteSpace(path))return;
-            if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
-            try{BuildScene(ProductionAssemblyLayout.ResolvePath(path));}
-            catch(Exception error){EditorUtility.DisplayDialog("Invalid NGS assembly",error.Message,"OK");}
-        }
-        static void BuildScene(string path)
-        {
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            var player=new GameObject("NGS Assembly Player").AddComponent<BinariAssemblyPlayer>();
-            player.SetPackageDirectory(path);
-            EditorSceneManager.MarkSceneDirty(player.gameObject.scene);
-        }
         static void Check()
         {
             if(!SessionState.GetBool(SessionKey,false)||!EditorApplication.isPlaying)return;
@@ -63,7 +49,6 @@ namespace Vinus.Binari.Runtime.Editor
             var player=UnityEngine.Object.FindAnyObjectByType<BinariAssemblyPlayer>();
             if(!player||EditorApplication.timeSinceStartup-enteredAt>60)
             {Finish(1,"No playable published assembly started.");return;}
-            player.PumpStartupForBatch();
             if(player.StartupError is { } error){Finish(1,error);return;}
             if(!player.Ready)
             {EditorApplication.QueuePlayerLoopUpdate();return;}

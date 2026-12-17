@@ -29,20 +29,7 @@ or authoring/profile JSON. A separate, compiled v2 NGS assembly snapshot is requ
    same digest is reused, and a revision appears only once all its files are
    installed and verified.
 
-To verify the package in a blank Unity project without generating project
-content or using NGS network access:
-
-```sh
-Unity -batchmode -nographics -projectPath "/path/to/blank/project" \
-  -executeMethod Vinus.Binari.Runtime.Editor.BinariAssemblyVerifier.Run \
-  -ngsAssemblyPackage "/path/to/compiled/snapshot" -logFile "/tmp/ngs-verify.log"
-```
-
-Successful setup is printed as `NGS_FORMAL_BLANK_PROJECT_PASS`; a failed
-validation or startup exits nonzero. Do not add Unity's `-quit` flag because the
-verifier enters Play mode before it exits. The verifier opens the package’s neutral production bootstrap scene
-and does not save it. No Laya, Local NGS, Python or ProjectBS checkout is
-required on the teammate's computer.
+Verification source is kept outside this installable package in the repository under `tools/unity/verification`.
 
 ## Distribution boundary
 
