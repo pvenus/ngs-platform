@@ -1,3 +1,5 @@
+import {authoringPacketBytes,sceneSaveCommand} from './scene-save-transport.mjs';
+import {validFileUpdate} from './file-update-envelope.mjs';
 // NGS transport only. Official state belongs to RS, not this queue.
 import { createHash, randomUUID } from 'node:crypto';
 import { realpathSync, openSync, closeSync, lstatSync } from 'node:fs';
@@ -67,10 +69,12 @@ export function openLocalRequestQueue(dbPath,{now=Date.now}={}){
   close:()=>db.close(),
   enqueue(command){
    const data=Buffer.from(JSON.stringify(command)??'');
-   if(data.length>motionRequestMaxBytes)throw error('NGS_REQUEST_QUEUE_INPUT_TOO_LARGE',413);
+   if(data.length>Math.max(motionRequestMaxBytes,authoringPacketBytes))throw error('NGS_REQUEST_QUEUE_INPUT_TOO_LARGE',413);
    const value=parseRequestSubmission(data);
    if(value.requestType===motionPresetGenerateType){
     if(!validMotionPresetGenerate(value.payload))throw error('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
+   }else if(sceneSaveCommand(value)){
+    if(!validFileUpdate(value.payload))throw error('NGS_FILE_UPDATE_PAYLOAD_INVALID',400);
    }else if(data.length>REQUEST_LIMIT)throw error('NGS_REQUEST_QUEUE_INPUT_TOO_LARGE',413);
    const digest=hash(canonical(value));
    return transact(()=>{

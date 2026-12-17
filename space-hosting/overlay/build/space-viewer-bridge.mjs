@@ -1,3 +1,4 @@
+import {authoringPacketBytes,sceneSaveCommand} from '../ngs-local/sites/npcgen/build/scene-save-transport.mjs';
 /** Runs only on the authenticated Space origin. No credentials cross to localhost. */
 // Transport-only bound: the canonical Space queue checks the complete signed request.
 const motionPresetGenerateType='motion-preset.generate',motionRequestMaxBytes=1024*1024+4096;
@@ -66,14 +67,14 @@ export function checkedRelay(message,origin,viewerPort=defaultViewerPort){
   if(!['/api/requests',installIssue].includes(url.pathname)||url.search||
      headers.get('x-npcgen-csrf')!==csrfPlaceholder||headers.get('x-npcgen-frontend-context')!==contextPlaceholder||
      headers.get('content-type')!=='application/json'||typeof message.body!=='string'||
-     message.body.length>motionRequestMaxBytes||!message.body.isWellFormed())return null;
+     message.body.length>authoringPacketBytes||!message.body.isWellFormed())return null;
   const bytes=encoder.encode(message.body).length;
-  if(bytes>motionRequestMaxBytes)return null;
+  if(bytes>authoringPacketBytes)return null;
   if(bytes>64*1024){
    if(url.pathname!=='/api/requests')return null;
    let command;
    try{command=JSON.parse(message.body);}catch{return null;}
-   if(command?.requestType!==motionPresetGenerateType)return null;
+   if(!sceneSaveCommand(command)&&(command?.requestType!==motionPresetGenerateType||bytes>motionRequestMaxBytes))return null;
   }
   if(url.pathname===installIssue){
    if(message.body.length>256)return null;

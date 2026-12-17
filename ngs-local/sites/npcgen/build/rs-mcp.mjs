@@ -164,7 +164,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
  async function work(){
   const listArgs=cursor?{limit,cursor}:{limit};
   let commitSha;
-  const batch=await callNGS(listTool,listArgs,{limit:4*1024*1024,responseMeta:value=>{commitSha=value;}});
+  const batch=await callNGS(listTool,listArgs,{limit:8*1024*1024,responseMeta:value=>{commitSha=value;}});
   const {rows,next}=parseBatch(batch,cursor,sourceId);
   // Report successful contact independently of RS registration or NGS ACK.
   if(observeNgs)try{void Promise.resolve(observeNgs(sourceId,commitSha)).catch(()=>{});}catch{}
@@ -217,7 +217,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
     result.rejected++;continue;
    }
    if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
-      row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:90*1024)||
+      row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:isSceneGraphSave?2*1024*1024:90*1024)||
       (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
       (row.requestType===npcSpriteUpscaleType&&!validNpcSpriteUpscaleRequest(row.payload))||
       (row.requestType===adaptiveLayerType&&(!local||!validAdaptiveLayerRequest(row.payload)))||

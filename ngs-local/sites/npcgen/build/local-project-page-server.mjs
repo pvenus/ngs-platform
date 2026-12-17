@@ -1,3 +1,4 @@
+import {authoringPacketBytes} from './scene-save-transport.mjs';
 import {npcImageDesignType,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {browserAssets} from './browser-assets.generated.mjs';
 import {propAssemblyPath} from './prop-assembly-contract.mjs';
@@ -409,7 +410,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     auth.csrf(req,session);
     if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
     if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??''))throw failure('JSON_REQUIRED',415);
-    const raw=await readSmallBody(req,motionRequestMaxBytes),command=parseRequestSubmission(raw);
+    const raw=await readSmallBody(req,Math.max(motionRequestMaxBytes,authoringPacketBytes)),command=parseRequestSubmission(raw);
     if(command.requestType===motionPresetGenerateType){
      if(!validMotionPresetGenerate(command.payload))throw failure('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
     }else if(raw.length>64*1024)throw failure('PAYLOAD_TOO_LARGE',413);
