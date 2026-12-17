@@ -1068,15 +1068,24 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(from&&to)frame.append(el('p',from.title+' → '+to.title+' · '+triggerLabels[e.when],'meta'));
    }
   }
-  if(graph.cinematicBindings.length){
+  // The binding array is updated when a group is edited; it does not define canvas order.
+  const cinematicsByState=new Map(graph.cinematicBindings.map(group=>[group.stateId,group]));
+  for(const state of mainStates.flatMap(main=>[main,...childrenOf(main.id)])){
+   const group=cinematicsByState.get(state.id);if(!group)continue;
    const frame=el('section',undefined,'scene-cinematic-frame');
-   frameHeader(frame,'cinematic-groups','cinematic','시네마틱 묶음');
-   for(const group of graph.cinematicBindings){
-    const state=byId.get(group.stateId);if(!state)continue;
-    const cue=button(state.title+' · '+group.cuts.length+'컷',()=>editCinematic(state));
-    cue.dataset.cinematicGroup=state.id;frame.append(cue);
-    resourceEdge('scene-cinematic-edge',{'data-cinematic-from':state.id,'aria-label':state.title+' → 시네마틱 묶음'}, {binding:group,target:cue});
-   }
+   frame.dataset.cinematicGroup=state.id;
+   const heading=frameHeader(frame,'cinematic:'+state.id,'cinematic','시네마틱 · '+state.title);
+   const edit=button('묶음 편집 · '+group.cuts.length+'컷',()=>editCinematic(state));
+   frame.append(edit);
+   const cuts=el('ol',undefined,'scene-cinematic-frame-cuts');
+   cuts.setAttribute('aria-label','시네마틱 컷 재생 순서');
+   group.cuts.forEach((cut,i)=>{
+    const row=el('li',undefined,'scene-cinematic-frame-cut');row.dataset.directionId=cut.directionId;
+    row.append(el('strong','컷 '+(i+1)),el('span',cut.durationMs/1000+'초','meta'));
+    cuts.append(row);
+   });
+   frame.append(cuts);
+   resourceEdge('scene-cinematic-edge',{'data-cinematic-from':state.id,'aria-label':state.title+' → 시네마틱 묶음'}, {binding:group,target:heading});
   }
   for(const actorFrame of graph.playerActorFrames){
    const {id,title:name,actorId}=actorFrame, key=playerFrameKey(id);

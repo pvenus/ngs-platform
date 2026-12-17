@@ -123,8 +123,11 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-cinematic-cut { margin-block:8px; padding:8px; border:1px solid var(--line,#999); border-radius:8px; }
 .scene-cinematic-cut textarea { width:100%; resize:vertical; }
 
-.scene-cinematic-frame { position:absolute; width:400px; box-sizing:border-box; padding:.8rem; background:#342d1c; border:1px solid #b39d5c; border-radius:.7rem; }
-.scene-cinematic-frame h3 { margin:0 0 .55rem; }
+.scene-cinematic-frame { position:absolute; width:300px; box-sizing:border-box; padding:.8rem; background:#342d1c; border:1px solid #b39d5c; border-radius:.7rem; }
+.scene-cinematic-frame h3 { margin:0 0 .55rem; overflow-wrap:anywhere; }
+.scene-cinematic-frame-cuts { display:grid; gap:.3rem; margin:.55rem 0 0; padding:0; list-style:none; }
+.scene-cinematic-frame-cut { display:flex; justify-content:space-between; align-items:center; gap:.65rem; padding:.35rem .5rem; background:#453b25; border:1px solid #7b6a43; border-radius:.4rem; }
+.scene-cinematic-frame-cut .meta { color:#ead8a8; }
 
 .scene-resource-frame.scene-player-actor-frame { position:absolute; width:280px; box-sizing:border-box; padding:.8rem; margin:0; border:1px solid #646b94; border-radius:.5rem; background:#283244; }
 .scene-player-actor-frame select { max-width:100%; min-width:0; }

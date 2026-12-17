@@ -439,7 +439,21 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect([...cinemaPreview.querySelectorAll('.scene-cinematic-preview img')].every(img=>new URL(img.src).searchParams.get('sourceSha256')===directionSha),'Preview did not load exact direction pins');
   find('닫기',cinemaPreview).click(); await wait(()=>!cinemaPreview.open);
   find('시네마틱 묶음 적용',cine).click();await wait(()=>!document.querySelector('dialog[open]'));
-  expect(document.querySelector('[data-cinematic-group="'+sub2+'"]')&&document.querySelector('[data-cinematic-from="'+sub2+'"]'),'State cinematic frame and arrow not rendered');
+  const cineFrame=id=>document.querySelector('section[data-cinematic-group="'+id+'"]');
+  expect(cineFrame(sub2)&&document.querySelector('[data-cinematic-from="'+sub2+'"][marker-end]'),'State cinematic frame and arrow not rendered');
+  expect([...cineFrame(sub2).querySelectorAll('li')].map(row=>row.dataset.directionId).join()===directionB+','+directionA,'Cinematic frame did not preserve cut playback order');
+  document.querySelector('[data-state-id="'+sub1+'"]').click();
+  find('시네마틱 묶음 추가',inspector).click();
+  const earlier=document.querySelector('dialog[open]');
+  await wait(()=>[...earlier.querySelectorAll('label')].some(l=>l.firstChild.textContent==='첫 컷'));
+  [...earlier.querySelectorAll('label')].find(l=>l.firstChild.textContent==='첫 컷').querySelector('input').click();
+  find('선택한 연출 컷 추가',earlier).click();
+  find('시네마틱 묶음 적용',earlier).click();await wait(()=>!document.querySelector('dialog[open]'));
+  expect(cineFrame(sub1)&&cineFrame(sub2)&&cineFrame(sub1)!==cineFrame(sub2),'Cinematic groups were not separated');
+  expect(cineFrame(sub1).dataset.resourceFrame==='cinematic:'+sub1&&
+   cineFrame(sub1).offsetHeight>0&&
+   parseFloat(cineFrame(sub1).style.top)+cineFrame(sub1).offsetHeight+16<=parseFloat(cineFrame(sub2).style.top),'Cinematic frames overlap or follow edit order instead of scene state order');
+  expect([...cineFrame(sub2).querySelectorAll('li')].map(row=>row.dataset.directionId).join()===directionB+','+directionA,'Adding another frame changed cut order');
   expect(!find('저장').disabled,'Broken reference blocks save');
   const playerFrames=()=>[...document.querySelectorAll('[data-player-actor-frame]')];
   const setChoice=(select,id)=>{select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));};
