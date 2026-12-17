@@ -1630,12 +1630,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      (links.controlled||Boolean(links.next)&&row.unlock.nextStateId===links.next.id&&links.next.next===p.completionStateId)&&
      row.complete.propId===row.unlock.propId&&stableState.test(row.complete.state)&&
      Number.isInteger(row.transaction.price)&&row.transaction.price>=0&&row.transaction.price<=999999&&
-     stableState.test(row.transaction.offerState)&&row.transaction.offerState!==row.complete.state;
+     (links.controlled||stableState.test(row.transaction.offerState)&&row.transaction.offerState!==row.complete.state);
    }
    const apply=button('장터 연결 적용',()=>{
     if(!allowed()||scope!==graph||!valid()||!body.reportValidity())return;
     p.stateBridge=structuredClone(roles.length||Object.hasOwn(row,'previewRoles')?{...row,previewRoles:roles}:row);
-    if(links.controlled){delete p.stateBridge.unlock.nextStateId;setDirty();dialog.close();paint();return;}
+    if(links.controlled){delete p.stateBridge.unlock.nextStateId;delete p.stateBridge.transaction.offerState;setDirty();dialog.close();paint();return;}
     const purchaseStates=new Map([[originalOffer,row.transaction.offerState],[originalCompletion,row.complete.state]]);
     for(const reaction of p.reactions??[])if(reaction.scene===row.unlock.nextStateId&&reaction.propId===originalBuyer&&purchaseStates.has(reaction.propState)){
      reaction.propId=row.unlock.propId;reaction.propState=purchaseStates.get(reaction.propState);
@@ -1685,8 +1685,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const price=el('input');price.type='number';price.min='0';price.max='999999';price.step='1';price.required=true;
     price.value=row.transaction.price;price.disabled=!allowed();
     price.addEventListener('input',()=>{row.transaction.price=price.valueAsNumber;check();});
-    purchase.append(field('구매 가격',price),
-     stateInput('구매 버튼이 누르면 바꿀 프랍 상태',row.unlock.propId,row.transaction.offerState,state=>{row.transaction.offerState=state;}));
+    purchase.append(field('구매 가격',price));
+    if(!links.controlled)purchase.append(stateInput('구매 버튼을 누르면 바꿀 프랍 상태',row.unlock.propId,row.transaction.offerState,state=>{row.transaction.offerState=state;}));
     const preview=el('input');preview.type='checkbox';preview.checked=row.unlock.allowPreview;preview.disabled=!allowed();
     preview.addEventListener('change',()=>{row.unlock.allowPreview=preview.checked;});
     purchase.append(field('조건 전 눌러보기 허용 (구매는 잠김)',preview),
@@ -2098,6 +2098,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   name.addEventListener('change',()=>{if(name.value.trim()){s.title=name.value.trim();setDirty();paint();}},{signal});
   const parent=byId.get(s.parentId);
   inspector.append(field('상태 이름',name));
+  const notice=(graph.playback?.actions??[]).filter(a=>a.type==='memory'&&a.params?.graphControl)
+   .flatMap(a=>a.params.noticeStates??[]).find(n=>n.id===s.id);
+  if(notice){
+   inspector.append(el('h4','상태 진입 알림'));
+   const text=el('input');text.maxLength=2048;text.value=notice.notice;text.disabled=!allowed();
+   text.addEventListener('change',()=>{if(text.value.trim()){notice.notice=text.value.trim();setDirty();}else text.value=notice.notice;},{signal});
+   const seconds=el('input');seconds.type='number';seconds.step='any';seconds.value=notice.noticeSeconds;seconds.disabled=!allowed();
+   seconds.addEventListener('change',()=>{if(Number.isFinite(seconds.valueAsNumber)&&seconds.valueAsNumber>0){notice.noticeSeconds=seconds.valueAsNumber;setDirty();}else seconds.value=notice.noticeSeconds;},{signal});
+   inspector.append(field('알림 문구',text),field('표시 시간 (초)',seconds));
+  }
   if(parent){
    const setBoundary=(key,label)=>{
     const control=button(label,()=>{parent[key]=s.id;setDirty();paint();});
