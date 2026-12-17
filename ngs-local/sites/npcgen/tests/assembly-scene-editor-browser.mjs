@@ -22,6 +22,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
+ stored={id,revision:1,officialRequestId:oid,content:{title:'기존 조립',initialMainStateId:null,mainStates:[],mainTransitions:[],references:[],mapBindings:[]}};
  const docId='request.official.'+'9'.repeat(64),storyId='request.official.'+'8'.repeat(64);
  const secondDocId='request.official.'+'a'.repeat(64);
  const charId='request.official.'+'7'.repeat(64),npcId='myeongseon-test',portraitSha='a'.repeat(64);
@@ -72,7 +73,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
 
  try {
   await mountAssemblySceneEditor({items:document.querySelector('#items'),tools:document.querySelector('#tools'),detail:document.querySelector('#detail'),
-    projectId:'binari',navigate:({item})=>item?'/?item='+item:'/',signal:new AbortController().signal,
+    projectId:'binari',item:id,navigate:({item})=>item?'/?item='+item:'/',signal:new AbortController().signal,
     request:async path=>{
      const url=new URL(path,location.href);
      if(url.pathname==='/api/story-workspace'){
@@ -94,7 +95,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
       if(bundle===rearMap.bundleId)return {set:snapshots[bundle].set,placement:snapshots[bundle].placement};
       if(bundle===mapVariant.bundleId)return {set:{...set,id:bundle},placement:{...placement,bundleId:bundle,revision:999}};
       expect(url.searchParams.get('mapStoryId')===storyId,'Map lookup escaped the linked story');
-      return {storyId,maps:[mapRow,mapVariant,rearMap]};
+      return {storyId,backgrounds:[{id:mapRow.backgroundId,title:mapRow.backgroundTitle},{id:rearMap.backgroundId,title:rearMap.backgroundTitle},{id:'background.layers.'+'f'.repeat(64),title:'상세 배치 없음'}],maps:[mapRow,mapVariant,rearMap]};
      }
      if(url.pathname==='/api/npc-workspace'){
       expect(url.searchParams.get('npcId')===npcId,'Read an NPC not referenced by the selected character');
@@ -453,7 +454,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   phase='save';
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
-  expect(sent.target.kind==='scene-graph'&&sent.target.path==='new'&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
+  expect(sent.target.kind==='scene-graph'&&sent.target.path===id&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
   expect(sent.content.playerActorId===playerId&&selectPlayer().value===playerId,'Player Actor ID did not round-trip');
   const savedPlayerFrame=selectPlayer().closest('[data-resource-frame="player-actor"]');
   expect(savedPlayerFrame.style.left===playerLeft&&savedPlayerFrame.style.top===playerTop,'Player actor frame position was lost after saving');
@@ -511,6 +512,53 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!!mapDetail.querySelector('.scene-event-area'),'The ordinary portal trigger region must be drawn on the map');
   find('편집',mapDetail.querySelector('.scene-map-event-row[data-event-kind="travel"]')).click();
   expect(document.querySelector('dialog[aria-label="연출 이동 도착 위치"][open]'),'Scene warp row must open its existing edit dialog');
+
+  // Convert an existing scene, then create two independent maps using one exact placement.
+  for(const d of [...document.querySelectorAll('dialog[open]')].reverse())d.close();
+  document.querySelector('[data-state-id="'+sub2+'"]').click();
+  find('맵 연결 해제',inspector).click(); // the legacy data intentionally pinned an incompatible variant
+  const addPlayableMap=async name=>{
+   find('맵 추가').click();
+   await wait(()=>document.querySelector('dialog[aria-label="맵 만들기"][open]'));
+   const d=document.querySelector('dialog[aria-label="맵 만들기"][open]');
+   d.querySelector('input').value=name;d.querySelector('input').dispatchEvent(new Event('input'));
+   const [bg,detail]=d.querySelectorAll('select');
+   expect(detail.disabled,'Detail list must wait for a story background');
+   bg.value=mapRow.backgroundId;bg.dispatchEvent(new Event('change'));
+   expect(detail.options.length===3&&!detail.textContent.includes(rearMap.backgroundTitle),'Only details from the selected background should be offered');
+   detail.selectedIndex=1;detail.dispatchEvent(new Event('change'));
+   find('맵 만들기',d).click();
+   const frame=[...document.querySelectorAll('[data-map-frame]')].find(x=>x.querySelector('h3').textContent===name);
+   expect(frame?.dataset.mapFrame.startsWith('map.instance.'),'A playable map has no independent identity');
+   return frame.dataset.mapFrame;
+  };
+  const past=await addPlayableMap('굿 마당 · 과거'),now=await addPlayableMap('굿 마당 · 현재');
+  expect(past!==now&&document.querySelector('[data-map-frame="'+past+'"] [data-map-placement]').dataset.mapPlacement===
+   document.querySelector('[data-map-frame="'+now+'"] [data-map-placement]').dataset.mapPlacement,'The same exact background pin must be shareable across two maps');
+  toggle('플레이 맵',now);
+  const pastFrame=document.querySelector('[data-map-frame="'+past+'"]');
+  find('참조 배경 변경',pastFrame).click();
+  await wait(()=>document.querySelector('dialog[aria-label="맵 배경 변경"][open]'));
+  const replace=document.querySelector('dialog[aria-label="맵 배경 변경"][open]');
+  const [bgChoice,detailChoice]=replace.querySelectorAll('select');
+  expect(bgChoice.value===mapRow.backgroundId&&detailChoice.selectedIndex===1,'Both existing pins should be selected on open');
+  bgChoice.value='background.layers.'+'f'.repeat(64);bgChoice.dispatchEvent(new Event('change'));
+  expect(detailChoice.disabled&&find('맵 변경 적용',replace).disabled,'A referenced background with no saved detail must not alter the existing map');
+  bgChoice.value=rearMap.backgroundId;bgChoice.dispatchEvent(new Event('change'));
+  expect(detailChoice.options.length===2&&!detailChoice.value,'Changing background should clear the old detail selection');
+  detailChoice.selectedIndex=1;detailChoice.dispatchEvent(new Event('change'));
+  find('맵 변경 적용',replace).click();
+  expect(document.querySelector('[data-map-frame="'+past+'"] [data-map-placement]').dataset.mapPlacement===rearMap.bundleId&&
+   document.querySelector('[data-map-frame="'+now+'"] [data-map-placement]').dataset.mapPlacement===mapRow.bundleId,
+   'Updating a map background should keep its identity and not update another map');
+  find('저장').click();
+  await wait(()=>sent?.content?.maps);
+  expect(sent.content.maps.some(r=>r.id===past&&r.background.bundleId===rearMap.bundleId)&&
+   sent.content.mapBindings.some(r=>r.stateId===sub2&&r.mapId===now&&!Object.hasOwn(r,'bundleId'))&&
+   sent.content.mapArrivals.every(r=>r.mapId.startsWith('map.instance.')&&!Object.hasOwn(r,'backgroundId'))&&
+   sent.content.mapObjects.props.every(r=>r.mapId.startsWith('map.instance.'))&&
+   sent.content.mapWarps.every(r=>r.from.startsWith('map.instance.')&&r.to.startsWith('map.instance.')),
+   'Saved states, arrivals, objects and portals must reference independent maps');
 
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}

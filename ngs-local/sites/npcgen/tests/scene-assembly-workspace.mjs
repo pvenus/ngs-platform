@@ -109,3 +109,33 @@ test('player Actor ID returns from the verified actor bindings file without chan
   await assert.rejects(read({item:id}),{status:503});
  }finally{files.set(stateKey,oldState);files.set(metaKey,old);files.delete(entry);}
 });
+
+test('independent map references survive verified assembly read and may share a background pin',async()=>{
+ const makeId=(kind,n)=>kind+n.repeat(64);
+ const [past,now,missing]=['a','b','c'].map(n=>makeId('map.instance.',n));
+ const background={backgroundId:makeId('background.layers.','a'),bundleId:makeId('background.layers.','b'),
+  sourceSha256:'e'.repeat(64),placementRevision:3,placementOfficialRequestId:oid};
+ const maps=[{id:past,title:'과거 마당',background},{id:now,title:'현재 마당',background}];
+ const mapBinding=[{stateId:node,backgroundId:past}];
+ const warps=[{id:'portal-a',from:past,to:now,point:{x:200,y:300},arrival:{x:500,y:400},range:32,facing:'e'}];
+ const content=nestSceneAssemblyGraph({title:'조립',...states,...refs,maps,mapBindings:mapBinding,mapWarps:warps,
+  mapArrivals:[{stateId:node,backgroundId:past,kind:'start',x:0,y:0,facing:'s'}]});
+ assert(validSceneAssemblyGraph(content));
+ assert.equal(content.mapBindings[0].mapId,past);
+ assert.equal(content.mapWarps[0].to,now);
+ const dangling=structuredClone(content);dangling.mapBindings[0].mapId=missing;
+ assert(validSceneAssemblyGraph(dangling),'Missing map is reported in the editor, not rejected at save');
+ const mixed=structuredClone(content);mixed.mapBindings[0].backgroundId=background.backgroundId;
+ assert(!validSceneAssemblyGraph(mixed),'Legacy and explicit refs cannot be mixed');
+ const repeated=structuredClone(content);repeated.maps[1].id=past;
+ assert(!validSceneAssemblyGraph(repeated));
+ const {title,references,maps:parts,mapBindings,mapArrivals,mapWarps,...stateFile}=content;
+ const metaKey=root+'/metadata.json',oldMeta=files.get(metaKey),prevState=files.get(ver+'scene-states.json');
+ const meta=JSON.parse(oldMeta);
+ for(const [name,row] of Object.entries({'scene-states.json':stateFile,'map-bindings.json':{maps:parts,mapBindings,mapArrivals,mapWarps}})){
+  const bytes=json(row);files.set(ver+name,bytes);meta.files[name]=createHash('sha256').update(bytes).digest('hex');
+ }
+ files.set(metaKey,json(meta));
+ try {assert.deepEqual((await read({item:id})).json.assembly.content,content);}
+ finally{files.set(ver+'scene-states.json',prevState);files.set(metaKey,oldMeta);files.delete(ver+'map-bindings.json');}
+});

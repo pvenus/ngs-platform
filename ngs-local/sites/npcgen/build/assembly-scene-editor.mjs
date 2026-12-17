@@ -36,16 +36,22 @@ export function reciprocalMapRoutes(portals,references,maps){
  return [...directed.values()].filter(p=>p.from<p.to&&directed.has(JSON.stringify([p.to,p.from])))
   .map(p=>({from:p.from,to:p.to,forward:p.id,returnPortal:directed.get(JSON.stringify([p.to,p.from])).id}));
 }
-const empty=()=>({title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorId:null,storyId:null});
+const empty=()=>({maps:[],title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorId:null,storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,storyId=null}){
+export function nestSceneAssemblyGraph({maps=null,title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,storyId=null}){
  const byId=new Map(states.map(s=>[s.id,s]));
  const mainStates=states.filter(s=>!s.parentId).map(main=>({
   ...main,entryStateId:main.entryStateId??null,exitStateId:main.exitStateId??null,
   subStates:states.filter(s=>s.parentId===main.id).map(({parentId,...s})=>s),
   subTransitions:transitions.filter(e=>byId.get(e.from)?.parentId===main.id),
  }));
- return {title,initialMainStateId:initialStateId,mainStates,
+ const packMap=row=>{const {backgroundId,...rest}=row;return {...rest,mapId:backgroundId};};
+ if(maps!==null){
+  mapBindings=mapBindings.map(({stateId,backgroundId})=>({stateId,mapId:backgroundId}));
+  mapArrivals=mapArrivals.map(packMap);
+  mapObjects={...mapObjects,...Object.fromEntries(['props','zones','stateWarps'].filter(k=>mapObjects[k]).map(k=>[k,mapObjects[k].map(packMap)]))};
+ }
+ return {title,initialMainStateId:initialStateId,mainStates,...(maps!==null?{maps}:{}),
    mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(playerActorId?{playerActorId}:{}),...(storyId?{storyId}:{})};
 }
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
@@ -82,7 +88,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const zoomIn=button('+'),zoomOut=button('−'),reset=button('100%');
  zoomIn.setAttribute('aria-label','확대');zoomOut.setAttribute('aria-label','축소');
  const check=button('참조 확인',checkRefs);
- bar.append(title,add,save,zoomOut,reset,zoomIn,check);
+ const addMap=button('맵 추가',()=>void editLogicalMap(null));
+ bar.append(title,add,addMap,save,zoomOut,reset,zoomIn,check);
  reset.setAttribute('aria-label','캔버스 위치와 확대 초기화');
  const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal});
  let graph=empty(),record=null,selected=null,changed=false,busy=false,pending=null,results=new Map(),catalog=[],lastSave=null;
@@ -90,7 +97,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  let dialogueDocs=[],dialogueCatalogState='idle',dialogueSourceSelection=new Map();
  let storyCatalog=[],storyCatalogState='idle',dialogueStoryScope=null,storyCharacters=[],storyProps=[];
  const npcPortraitChoices=new Map();
- let placementCatalog=[],placementState="idle",placementStoryScope=null,mapPortals=[],backgroundForBundle={};
+ let placementCatalog=[],referencedBackgrounds=[],placementState="idle",placementStoryScope=null,mapPortals=[],backgroundForBundle={};
  // Resource-frame positions are a personal canvas preference, not scene playback data.
  let positions=new Map(),sizeObserver=null;
  const positionKey=id=>'ngs.scene.frame-layout.v1:'+JSON.stringify([projectId,id]);
@@ -120,8 +127,15 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);
   graph.cinematicBindings=structuredClone(row?.content.cinematicBindings??[]);
   graph.playerActorId=row?.content.playerActorId??null;
-  graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);graph.mapArrivals=structuredClone(row?.content.mapArrivals??[]);graph.mapWarps=structuredClone(row?.content.mapWarps??null);graph.mapObjects=structuredClone(row?.content.mapObjects??{props:[],zones:[],events:[]});
-  dialogueSourceSelection.clear();paint();if(graph.storyId){void readDialogue();void readPlayerActors();}if(graph.storyId&&(graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length))void readPlacements();
+  graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);graph.mapArrivals=structuredClone(row?.content.mapArrivals??[]);graph.mapWarps=structuredClone(row?row.content.mapWarps??null:[]);graph.mapObjects=structuredClone(row?.content.mapObjects??{props:[],zones:[],events:[]});
+  graph.maps=row?(Array.isArray(row.content.maps)?structuredClone(row.content.maps):null):[];
+  if(graph.maps!==null){
+   const unpackMap=({mapId,...rest})=>({...rest,backgroundId:mapId});
+   graph.mapBindings=graph.mapBindings.map(unpackMap);
+   graph.mapArrivals=graph.mapArrivals.map(unpackMap);
+   for(const k of ['props','zones','stateWarps'])if(graph.mapObjects[k])graph.mapObjects[k]=graph.mapObjects[k].map(unpackMap);
+  }
+  dialogueSourceSelection.clear();paint();if(graph.storyId){void readDialogue();void readPlayerActors();}if(graph.storyId&&(graph.maps?.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length))void readPlacements();
  }
  function newGraph(){
   if(pending)return;
@@ -178,7 +192,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   storySelect.replaceChildren(...choice.children);
   storySelect.value=graph.storyId??'';
   if(graph.storyId)storySelect.querySelector('option[value=""]').disabled=true;
-  const locked=Boolean(record?.content.storyId&&(graph.cinematicBindings.length||graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length));
+  const locked=Boolean(record?.content.storyId&&(graph.maps?.length||graph.cinematicBindings.length||graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length));
   storySelect.disabled=!writable()||storyCatalogState!=='ready'||!visible.length||locked;
   retryStories.hidden=storyCatalogState!=='error';
   storyHelp.textContent=locked?'대사·액터·맵·시네마틱 연결을 해제하면 스토리를 변경할 수 있어요.':
@@ -187,8 +201,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  storySelect.addEventListener('change',()=>{
   const id=storySelect.value;
-  if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&(graph.cinematicBindings.length||graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length)))return;
-  graph.storyId=id;dialogueDocs=[];storyCharacters=[];placementCatalog=[];placementStoryScope=null;placementState="idle";dialogueSourceSelection.clear();setDirty();void readDialogue();void readPlayerActors();
+  if(!writable()||!storyCatalog.some(x=>x.storyId===id)||graph.storyId===id||(record?.content.storyId&&(graph.maps?.length||graph.cinematicBindings.length||graph.dialogueBindings.length||graph.actorBindings.length||graph.mapBindings.length||graph.mapArrivals.length||graph.mapWarps?.length||graph.mapObjects.props.length||graph.mapObjects.zones.length||graph.mapObjects.stateWarps?.length)))return;
+  graph.storyId=id;dialogueDocs=[];storyCharacters=[];placementCatalog=[];referencedBackgrounds=[];placementStoryScope=null;placementState="idle";dialogueSourceSelection.clear();setDirty();void readDialogue();void readPlayerActors();
  },{signal});
  async function readPlayerActors(force=false){
   if(playerActorCatalogState==='loading'||!force&&playerActorCatalogState==='ready')return;
@@ -216,7 +230,85 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  const placementKey=m=>[m.bundleId,m.placementRevision,m.placementOfficialRequestId,m.sourceSha256].join('|');
  const placementFor=m=>placementCatalog.find(row=>placementKey(row)===placementKey(m));
+ const makeMapId=()=> 'map.instance.'+crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+ const oldMapId=id=>'map.instance.'+id.slice(-64);
+ const backgroundPin=({backgroundId,bundleId,sourceSha256,placementRevision,placementOfficialRequestId})=>
+  ({backgroundId,bundleId,sourceSha256,placementRevision,placementOfficialRequestId});
+ const mapArtwork=map=>({...map.background,backgroundId:map.id,backgroundTitle:map.title});
+ function upgradeLogicalMaps(){
+  if(graph.maps!==null)return true;
+  const rows=new Map();
+  for(const b of graph.mapBindings){
+   const prior=rows.get(b.backgroundId);
+   if(prior&&placementKey(prior)!==placementKey(b)){
+    setStatus('같은 배경에 서로 다른 배치가 연결돼 있어요. 각 씬의 배치를 먼저 정리한 후 맵을 분리해 주세요.');return false;
+   }
+   rows.set(b.backgroundId,b);
+  }
+  const oldChoices=logicalMapChoices();
+  const used=new Set([...rows.keys(),...graph.mapArrivals.map(r=>r.backgroundId),...(graph.mapWarps??[]).flatMap(r=>[r.from,r.to]),
+   ...['props','zones','stateWarps'].flatMap(k=>(graph.mapObjects[k]??[]).map(r=>r.backgroundId))]);
+  graph.maps=[...used].flatMap(id=>{
+   const row=rows.get(id)??oldChoices.get(id);
+   return row?[{id:oldMapId(id),title:placementFor(row)?.backgroundTitle??row.backgroundTitle??('기존 맵 · '+id.slice(-8)),background:backgroundPin(row)}]:[];
+  });
+  graph.mapBindings=graph.mapBindings.map(({stateId,backgroundId})=>({stateId,backgroundId:oldMapId(backgroundId)}));
+  const convert=row=>({...row,backgroundId:oldMapId(row.backgroundId)});
+  graph.mapArrivals=graph.mapArrivals.map(convert);
+  for(const k of ['props','zones','stateWarps'])if(graph.mapObjects[k])graph.mapObjects[k]=graph.mapObjects[k].map(convert);
+  if(graph.mapWarps!==null)graph.mapWarps=graph.mapWarps.map(r=>({...r,from:oldMapId(r.from),to:oldMapId(r.to)}));
+  for(const id of used)if(positions.has('background:'+id))positions.set('map:'+oldMapId(id),positions.get('background:'+id));
+  return true;
+ }
+ async function editLogicalMap(map){
+  if(!allowed())return;
+  if(placementState!=='ready')await readPlacements();
+  if(signal.aborted||!allowed()||placementState!=='ready')return;
+  const scope=graph,dialog=el('dialog',undefined,'scene-map-detail-dialog'),life=new AbortController();
+  const local=AbortSignal.any([signal,life.signal]);
+  dialog.setAttribute('aria-label',map?'맵 배경 변경':'맵 만들기');
+  const name=el('input');name.maxLength=80;name.value=map?.title??'';
+  const bg=options(referencedBackgrounds.map(row=>[row.id,row.title]),'스토리에서 참조한 배경 선택');
+  const pick=el('select');
+  const preview=el('div',undefined,'scene-map-preview'),help=el('p','','meta');
+  const rowsForBackground=()=>placementCatalog.filter(r=>r.backgroundId===bg.value);
+  const selectedRow=()=>rowsForBackground().find(r=>placementKey(r)===pick.value);
+  if(map)bg.value=map.background.backgroundId;
+  const apply=button(map?'맵 변경 적용':'맵 만들기',()=>{
+   const row=selectedRow(),label=name.value.trim();
+   if(graph!==scope||!allowed()||!row||!label||!upgradeLogicalMaps())return;
+   if(!map&&graph.maps.length>=80){setStatus('맵은 조립당 최대 80개까지 만들 수 있어요.');return;}
+   const next={id:map?.id??makeMapId(),title:label,background:backgroundPin(row)};
+   graph.maps=map?graph.maps.map(r=>r.id===map.id?next:r):[...graph.maps,next];
+   if(!map&&selected&&!graph.mapBindings.some(r=>r.stateId===selected))graph.mapBindings.push({stateId:selected,backgroundId:next.id});
+   setDirty();dialog.close();paint();
+  });
+  function update(){apply.disabled=!name.value.trim()||!selectedRow();}
+  function changeArt(){
+   const row=selectedRow();
+   const host=el('div',undefined,'scene-map-preview');preview.replaceChildren(host);
+   if(row)drawMapPreview(row,host);update();
+  }
+  function changeBackground(previous){
+   const rows=rowsForBackground();
+   const choices=options(rows.map(r=>[placementKey(r),r.title+' · 배치 r'+r.placementRevision]),'저장된 상세 배치 선택');
+   pick.replaceChildren(...choices.options);
+   pick.value=rows.some(r=>placementKey(r)===previous)?previous:'';
+   pick.disabled=!rows.length;
+   help.textContent=!bg.value?(referencedBackgrounds.length?'배경 레이어를 먼저 선택하세요.':'스토리에 연결된 배경 레이어가 없어요.'):
+    !rows.length?'이 배경에 저장된 상세 레이어 배치가 없어요.':'';
+   changeArt();
+  }
+  name.addEventListener('input',update,{signal:local});bg.addEventListener('change',()=>changeBackground(),{signal:local});
+  pick.addEventListener('change',changeArt,{signal:local});
+  const heading=el('header');heading.append(el('h2',map?'맵 배경 변경':'맵 추가'),button('닫기',()=>dialog.close()));
+  dialog.append(heading,el('p','다른 배경 배치를 골라도 맵의 워프·프랍 연결은 유지돼요.','meta'),
+   field('맵 이름',name),field('1. 배경 레이어',bg),field('2. 상세 레이어 분리',pick),help,preview,apply);
+  dialog.addEventListener('close',()=>{life.abort();dialog.remove();},{once:true});signal.addEventListener('abort',()=>{life.abort();dialog.remove();},{once:true,signal:life.signal});
+  shell.append(dialog);dialog.showModal();changeBackground(map?placementKey(map.background):null);
+ }
  function logicalMapChoices(){
+  if(graph.maps!==null)return new Map(graph.maps.map(map=>[map.id,mapArtwork(map)]));
   const rows=new Map();
   for(const p of placementCatalog)if(!rows.has(p.backgroundId)||rows.get(p.backgroundId).placementRevision<p.placementRevision)rows.set(p.backgroundId,p);
   const shown=new Set();
@@ -639,8 +731,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const data=await get('/api/background-layers',{mapStoryId:scope});
    if(signal.aborted||graph.storyId!==scope)return;
    if(data.storyId!==scope||!Array.isArray(data.maps))throw Error('MAP_STORY_SCOPE_MISMATCH');
-   placementCatalog=data.maps;backgroundForBundle=data.backgroundForBundle??{};placementState='ready';
-  }catch{if(signal.aborted||graph.storyId!==scope)return;placementCatalog=[];backgroundForBundle={};placementState='error';}
+   placementCatalog=data.maps;referencedBackgrounds=data.backgrounds??[...new Map(data.maps.map(r=>[r.backgroundId,{id:r.backgroundId,title:r.backgroundTitle}])).values()];backgroundForBundle=data.backgroundForBundle??{};placementState='ready';
+  }catch{if(signal.aborted||graph.storyId!==scope)return;placementCatalog=[];referencedBackgrounds=[];backgroundForBundle={};placementState='error';}
   paint();
  }
  async function readCharacterPortraits(character){
@@ -675,7 +767,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  function paint(){
   drawStoryChoice();
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
-  check.disabled=!graph.references.length;
+  check.disabled=!graph.references.length;addMap.disabled=!allowed();
   const byId=new Map(graph.states.map(s=>[s.id,s]));
   const mainStates=childrenOf(undefined),frames=new Map(),resourceFrames=[],resourceLinks=[],mapRoutes=[];
   sizeObserver?.disconnect();
@@ -812,10 +904,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    path.setAttribute('marker-end','url(#scene-assembly-arrow)');
    svg.append(path);resourceLinks.push({...link,path});
   }
-  const backgrounds=new Map(),displayRows=[...graph.mapBindings];
-  for(const id of new Set([...graph.mapArrivals.map(r=>r.backgroundId),...(graph.mapObjects.stateWarps??[]).map(r=>r.backgroundId),...(graph.mapWarps??[]).flatMap(r=>[r.from,r.to])])){
+  const backgrounds=new Map(),instances=graph.maps!==null,logical=logicalMapChoices();
+  const displayRows=instances?[...logical.values(),...graph.mapBindings.map(({stateId,backgroundId})=>({...logical.get(backgroundId),stateId,backgroundId}))]:[...graph.mapBindings];
+  for(const id of new Set([...graph.mapArrivals.map(r=>r.backgroundId),...['props','zones','stateWarps'].flatMap(k=>(graph.mapObjects[k]??[]).map(r=>r.backgroundId)),...(graph.mapWarps??[]).flatMap(r=>[r.from,r.to])])){
    if(!displayRows.some(row=>row.backgroundId===id)){
-    const placement=placementCatalog.find(row=>row.backgroundId===id);
+    const placement=instances?logical.get(id):placementCatalog.find(row=>row.backgroundId===id);
     displayRows.push(placement??{backgroundId:id,bundleId:null});
    }
   }
@@ -826,7 +919,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(!card){
     const frame=el('section',undefined,'scene-map-area');
     frame.dataset.backgroundFrame=backgroundId;
-    frameHeader(frame,'background:'+backgroundId,'background',known?.backgroundTitle??'배경 프레임');
+    const map=graph.maps?.find(r=>r.id===backgroundId)??(!instances&&known?
+     {id:oldMapId(backgroundId),title:known.backgroundTitle,background:backgroundPin(known)}:null);
+    if(instances)frame.dataset.mapFrame=backgroundId;
+    frameHeader(frame,(instances?'map:':'background:')+backgroundId,'background',map?.title??known?.backgroundTitle??(instances?'연결된 맵 확인 필요':'배경 프레임'));
+    if(map){
+     const change=button('참조 배경 변경',()=>void editLogicalMap(map));change.disabled=!allowed();
+     frame.append(change);
+    }
     card={frame,placements:new Map()};backgrounds.set(backgroundId,card);
    }
    if(!bundleId)continue;
@@ -870,7 +970,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(target)resourceEdge('scene-end-warp-edge',{'data-end-warp':warp.id,'data-ends-state':warp.endsStateId,'aria-label':warp.title+' → '+state.title+' 종료'},{source:edit,target});
   }
   const legacyAliases=new Map(Object.entries(backgroundForBundle));
-  for(const binding of graph.mapBindings)legacyAliases.set(binding.bundleId,binding.backgroundId);
+  if(instances){
+   for(const [key,id] of legacyAliases)legacyAliases.set(key,oldMapId(id));
+   for(const map of graph.maps)if(map.id===oldMapId(map.background.backgroundId))legacyAliases.set(map.background.bundleId,map.id);
+  }else for(const binding of graph.mapBindings)legacyAliases.set(binding.bundleId,binding.backgroundId);
   const logicalIds=[...backgrounds.keys()].map(id=>({bundleId:id,backgroundId:id}));
   const slots=graph.mapWarps??[];
   const names=slots.map(row=>({kind:'warp',id:row.id}));
@@ -1317,14 +1420,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const arrivalNames={start:'씬 시작 위치',travel:'연출 이동 도착 위치'};
  function editMapArrival(state,kind){
   const graphAtOpen=graph,prior=graph.mapArrivals.find(r=>r.stateId===state.id&&r.kind===kind);
-  const maps=new Map();
-  for(const layer of placementCatalog){
+  const maps=graph.maps!==null?logicalMapChoices():new Map();
+  if(graph.maps===null)for(const layer of placementCatalog){
    const previous=maps.get(layer.backgroundId);
    if(!previous||previous.placementRevision<layer.placementRevision)maps.set(layer.backgroundId,layer);
   }
   // Prefer the artwork already shown in this assembly; the position never stores that pin.
   const shown=new Set();
-  for(const row of graph.mapBindings){
+  if(graph.maps===null)for(const row of graph.mapBindings){
    const known=placementFor(row);
    if(known&&(!shown.has(row.backgroundId)||row.stateId===state.id)){maps.set(row.backgroundId,known);shown.add(row.backgroundId);}
   }
@@ -1400,7 +1503,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    open.disabled=!allowed()||placementState!=='ready'||!placementCatalog.length;
    inspector.append(open);
    if(!row)continue;
-   const label=placementCatalog.find(m=>m.backgroundId===row.backgroundId)?.backgroundTitle??'연결된 배경 확인 필요';
+   const label=logicalMapChoices().get(row.backgroundId)?.backgroundTitle??'연결된 맵 확인 필요';
    const del=button(arrivalNames[kind]+' 해제',()=>{if(!allowed())return;graph.mapArrivals=graph.mapArrivals.filter(p=>p!==row);setDirty();paint();});
    del.disabled=!allowed();
    const summary=el('p',label+' · '+row.x+', '+row.y+' · '+arrivalDirections.find(([id])=>id===row.facing)?.[1],'scene-editor-row');
@@ -1439,6 +1542,21 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  }
  function drawMapControls(state){
   const binding=graph.mapBindings.find(b=>b.stateId===state.id);
+  if(graph.maps!==null){
+   inspector.append(el('h4','플레이 맵 연결'));
+   const choices=graph.maps.map(r=>[r.id,r.title]);
+   if(binding&&!choices.some(([id])=>id===binding.backgroundId))choices.push([binding.backgroundId,'연결된 맵 확인 필요']);
+   const select=options(choices,'맵 선택');
+   select.value=binding?.backgroundId??''; select.disabled=!allowed();
+   select.addEventListener('change',()=>{
+    const id=select.value;
+    if(!allowed()||id&&!graph.maps.some(r=>r.id===id))return;
+    graph.mapBindings=graph.mapBindings.filter(b=>b.stateId!==state.id);
+    if(id)graph.mapBindings.push({stateId:state.id,backgroundId:id});
+    setDirty();paint();
+   },{signal});
+   inspector.append(field('플레이 맵',select));return;
+  }
   inspector.append(el('h4','맵 배치 연결'));
   if(!graph.storyId){inspector.append(el('p','위에서 스토리를 먼저 연결하세요.','meta'));return;}
   if(placementState!=='ready'){
