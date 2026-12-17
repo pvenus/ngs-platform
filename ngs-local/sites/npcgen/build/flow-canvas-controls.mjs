@@ -1,5 +1,5 @@
 // Shared camera and pane gestures for content flow and scene assembly.
-export function bindFlowCamera({board,world,zoomIn,zoomOut,reset,signal}){
+export function bindFlowCamera({board,world,zoomIn,zoomOut,reset,signal,minZoom=.35}){
  const win=board.ownerDocument.defaultView;
  let zoom=1;
  let panX=0,panY=0;
@@ -10,7 +10,7 @@ export function bindFlowCamera({board,world,zoomIn,zoomOut,reset,signal}){
   reset.textContent=Math.round(zoom*100)+'%';
  }
  function updateZoom(value,x=board.clientWidth/2,y=board.clientHeight/2,toX=x,toY=y){
-  const next=Math.max(.35,Math.min(2.5,value)),ratio=next/zoom;
+  const next=Math.max(minZoom,Math.min(2.5,value)),ratio=next/zoom;
   panX=toX-(x-panX)*ratio;panY=toY-(y-panY)*ratio;zoom=next;paintCamera();
  }
  function home(){panX=0;panY=0;zoom=1;paintCamera();}
@@ -59,7 +59,7 @@ export function bindFlowCamera({board,world,zoomIn,zoomOut,reset,signal}){
   else if(e.key==='-'){e.preventDefault();updateZoom(zoom/1.18);}
  },{signal});
  home();
- return {home,get zoom(){return zoom;}};
+ return {home,panBy(dx,dy){panX+=dx;panY+=dy;paintCamera();},get zoom(){return zoom;}};
 }
 
 export function bindFlowDivider({workspace,divider,signal}){

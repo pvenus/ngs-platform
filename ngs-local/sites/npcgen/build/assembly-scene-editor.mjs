@@ -3,7 +3,7 @@ import {storyPath} from './story-contract.mjs';
 import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine,sceneDialogueSpeakers,sceneActorPortraitOptions,scenePortraitKey,scenePortraitUrl,scenePortraitTabMedia} from './scene-dialogue-lines.mjs';
 import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
-import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph} from './file-update-envelope.mjs';
+import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph,sceneCanvasCoordinateLimit,validSceneCanvasCoordinate} from './file-update-envelope.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -54,6 +54,7 @@ export function nestSceneAssemblyGraph({maps=null,title,initialStateId,states,tr
  return {title,initialMainStateId:initialStateId,mainStates,...(maps!==null?{maps}:{}),
    mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(playerActorId?{playerActorId}:{}),...(storyId?{storyId}:{})};
 }
+const canvasCoordinate=value=>Math.max(-sceneCanvasCoordinateLimit,Math.min(sceneCanvasCoordinateLimit,Math.round(value)));
 const labels={scene:'씬',prop:'프랍',cinematic:'시네마틱',map:'맵',warp:'워프'};
 export async function mountAssemblySceneEditor({items,detail,tools,request,projectId,item,navigate,signal,submit}){
  const doc=detail.ownerDocument,el=(tag,text,cls)=>{
@@ -91,7 +92,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const addMap=button('맵 추가',()=>void editLogicalMap(null));
  bar.append(title,add,addMap,save,zoomOut,reset,zoomIn,check);
  reset.setAttribute('aria-label','캔버스 위치와 확대 초기화');
- const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal});
+ const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal,minZoom:.12});
  let graph=empty(),record=null,selected=null,changed=false,busy=false,pending=null,results=new Map(),catalog=[],lastSave=null;
  let playerActors=[],playerActorCatalogState='idle';
  let dialogueDocs=[],dialogueCatalogState='idle',dialogueSourceSelection=new Map();
@@ -105,7 +106,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   if(!id)return new Map();
   try{
    const value=JSON.parse(doc.defaultView.localStorage.getItem(positionKey(id)));
-   return new Map(Object.entries(value??{}).filter(([,p])=>p&&['x','y'].every(k=>Number.isInteger(p[k])&&p[k]>=0&&p[k]<=12000)));
+   return new Map(Object.entries(value??{}).filter(([,p])=>p&&['x','y'].every(k=>validSceneCanvasCoordinate(p[k]))));
   }catch{return new Map();}
  }
  function retainPositions(){
@@ -148,8 +149,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const childrenOf=id=>graph.states.filter(s=>s.parentId===id);
  const bounds=s=>{
   const children=childrenOf(s.id);
-  return {width:Math.max(192,...children.map(q=>spacing.left*2+q.x+spacing.cardWidth)),
-   height:Math.max(72,...children.map(q=>spacing.top+q.y+spacing.cardHeight+12))};
+  const left=Math.min(0,...children.map(q=>q.x)),top=Math.min(0,...children.map(q=>q.y));
+  return {left,top,width:Math.max(192,...children.map(q=>spacing.left*2+q.x-left+spacing.cardWidth)),
+   height:Math.max(72,...children.map(q=>spacing.top+q.y-top+spacing.cardHeight+12))};
  };
  function addState(parentId){
   if(!allowed()||graph.states.length>=80)return;
@@ -158,13 +160,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   if(parentId){
    s.parentId=parentId;
    const parent=graph.states.find(q=>q.id===parentId);
-   s.x=Math.min(12000,(index%3)*216);
-   s.y=index===0?0:Math.min(12000,Math.max(...siblings.map(q=>q.y))+96);
+   s.x=(index%3)*216;
+   s.y=index===0?0:canvasCoordinate(Math.max(...siblings.map(q=>q.y))+96);
    if(!parent.entryStateId)parent.entryStateId=s.id;
    if(!parent.exitStateId)parent.exitStateId=s.id;
   }else{
    s.x=28;
-   s.y=Math.min(12000,Math.max(0,...siblings.map(q=>q.y+bounds(q).height))+36);
+   s.y=canvasCoordinate(Math.max(0,...siblings.map(q=>q.y+bounds(q).top+bounds(q).height))+36);
    if(!graph.initialStateId)graph.initialStateId=s.id;
   }
   graph.states.push(s);setDirty();choose(s.id);inspector.querySelector('input')?.focus();
@@ -773,17 +775,23 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   sizeObserver?.disconnect();
   function geometry(s){
    const p=byId.get(s.parentId);
-   return p?{x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y}:{...s,width:bounds(s).width};
+   if(p)return {x:p.x+spacing.left+s.x,y:p.y+spacing.top+s.y};
+   const b=bounds(s);
+   return {...s,x:s.x+b.left,y:s.y+b.top,width:b.width};
   }
   function layoutWorld(){
    for(const main of mainStates){
     const frame=frames.get(main.id);
     if(!frame)continue;
     const size=bounds(main);
-    Object.assign(frame.style,{left:main.x+'px',top:main.y+'px',width:size.width+'px',height:size.height+'px'});
+    Object.assign(frame.style,{left:main.x+size.left+'px',top:main.y+size.top+'px',width:size.width+'px',height:size.height+'px'});
+    for(const card of frame.querySelectorAll('.scene-editor-sub-card')){
+     const child=byId.get(card.dataset.stateId);
+     card.style.left=child.x+spacing.left-size.left+'px';card.style.top=child.y+spacing.top-size.top+'px';
+    }
    }
-   let w=Math.max(790,...mainStates.map(s=>s.x+bounds(s).width+30));
-   let h=Math.max(440,...mainStates.map(s=>s.y+bounds(s).height+30));
+   let w=Math.max(790,...mainStates.map(s=>s.x+bounds(s).left+bounds(s).width+30));
+   let h=Math.max(440,...mainStates.map(s=>s.y+bounds(s).top+bounds(s).height+30));
    const dock=w+44,sceneBottom=h,rows=new Map();
    for(const {key,kind,frame} of resourceFrames){
     const defaultY=kind==='background'?36:kind==='actor'||kind==='prop'?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
@@ -871,29 +879,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const grip=el('h3',label,'scene-resource-grip');
    frame.prepend(grip);resourceFrames.push({key,kind,frame});
    grip.addEventListener('pointerdown',event=>{
-    if(event.button!==0)return;
-    event.stopPropagation();
-    const {pointerId,clientX,clientY}=event,zoom=camera.zoom;
     const x=frame.offsetLeft,y=frame.offsetTop;
-    try{grip.setPointerCapture(pointerId);}catch{}
-    let moved=false;
-    function move(e){
-     if(e.pointerId!==pointerId)return;
-     const dx=(e.clientX-clientX)/zoom,dy=(e.clientY-clientY)/zoom;
-     if(!moved&&Math.hypot(dx,dy)<4)return;
-     moved=true;frame.classList.add('scene-editor-frame-dragging');
-     positions.set(key,{x:Math.min(12000,Math.max(0,Math.round(x+dx))),y:Math.min(12000,Math.max(0,Math.round(y+dy)))});
+    trackCanvasDrag(event,frame,(dx,dy)=>{
+     positions.set(key,{x:canvasCoordinate(x+dx),y:canvasCoordinate(y+dy)});
      layoutWorld();
-    }
-    function end(e){
-     if(e.pointerId!==pointerId)return;
-     grip.removeEventListener('pointermove',move);
-     for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.removeEventListener(type,end);
-     frame.classList.remove('scene-editor-frame-dragging');
-     if(moved)retainPositions();
-    }
-    grip.addEventListener('pointermove',move,{signal});
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,end,{signal});
+    },retainPositions);
    },{signal});
    world.append(frame);
    return grip;
@@ -1117,37 +1107,59 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    for(const {frame} of resourceFrames)sizeObserver.observe(frame);
   }
   function startDrag(event,s,handle){
-   if(!allowed()||event.button!==0)return;
-   event.stopPropagation();
-   const win=doc.defaultView,pid=event.pointerId,parent=s.parentId;
-   const origin=[event.clientX,event.clientY,s.x,s.y],zoom=camera.zoom;
-   const endEvents=['pointerup','pointercancel','lostpointercapture'];
-   let moved=false;
-   // Capture on the element clicked so a click on the header still selects it.
-   const captureTarget=event.target;
-   try{captureTarget.setPointerCapture(pid);}catch{}
-   function move(e){
-    if(e.pointerId!==pid)return;
-    const dx=(e.clientX-origin[0])/zoom,dy=(e.clientY-origin[1])/zoom;
-    if(Math.hypot(dx,dy)<4&&!moved)return;
-    moved=true;handle.classList.add('scene-editor-frame-dragging');
-    s.x=Math.min(12000,Math.max(0,Math.round(origin[2]+dx)));
-    s.y=Math.min(12000,Math.max(0,Math.round(origin[3]+dy)));
-    if(parent){handle.style.left=s.x+spacing.left+'px';handle.style.top=s.y+spacing.top+'px';}
+   if(!allowed())return;
+   const x=s.x,y=s.y;
+   // Keep unrelated panels in place while the scene geometry grows.
+   let fixedResources=false;
+   trackCanvasDrag(event,handle,(dx,dy)=>{
+    if(!fixedResources){
+     for(const {key,frame} of resourceFrames)if(!positions.has(key))positions.set(key,{x:frame.offsetLeft,y:frame.offsetTop});
+     fixedResources=true;
+    }
+    s.x=canvasCoordinate(x+dx);s.y=canvasCoordinate(y+dy);
     layoutWorld();
     for(const path of svg.querySelectorAll('[data-from]'))path.setAttribute('d',edgePath(geometry(byId.get(path.dataset.from)),geometry(byId.get(path.dataset.to))));
+   },()=>{retainPositions();setDirty();choose(s.id);});
+  }
+  function trackCanvasDrag(event,handle,apply,finish){
+   if(event.button!==0)return;
+   event.stopPropagation();
+   const win=doc.defaultView,pid=event.pointerId,zoom=camera.zoom,captureTarget=event.target;
+   const startX=event.clientX,startY=event.clientY;
+   const endEvents=['pointerup','pointercancel','lostpointercapture'];
+   let clientX=startX,clientY=startY,panX=0,panY=0,moved=false,raf=null,lastTick=0;
+   try{captureTarget.setPointerCapture(pid);}catch{}
+   function update(){apply((clientX-startX-panX)/zoom,(clientY-startY-panY)/zoom);}
+   function edgePan(now){
+    const r=canvas.getBoundingClientRect(),margin=36;
+    const speed=(v,min,max)=>v<min+margin?Math.min(1,(min+margin-v)/margin):v>max-margin?-Math.min(1,(v-max+margin)/margin):0;
+    const dt=lastTick?Math.min(32,now-lastTick):16;
+    lastTick=now;
+    const dx=speed(clientX,r.left,r.right)*.9*dt,dy=speed(clientY,r.top,r.bottom)*.9*dt;
+    if(dx||dy){panX+=dx;panY+=dy;camera.panBy(dx,dy);update();}
+    raf=win.requestAnimationFrame(edgePan);
+   }
+   function move(e){
+    if(e.pointerId!==pid)return;
+    clientX=e.clientX;clientY=e.clientY;
+    if(!moved&&Math.hypot(clientX-startX,clientY-startY)/zoom<4)return;
+    moved=true;handle.classList.add('scene-editor-frame-dragging');update();
+    if(raf===null&&e.isTrusted)raf=win.requestAnimationFrame(edgePan);
    }
    function stop(e){
-    if(e.type!=='blur'&&e.pointerId!==pid)return;
+    if(e.type!=='blur'&&e.type!=='abort'&&e.pointerId!==pid)return;
+    if(raf!==null)win.cancelAnimationFrame(raf);
     win.removeEventListener('pointermove',move,true);
     for(const type of endEvents)win.removeEventListener(type,stop,true);
     win.removeEventListener('blur',stop);
+    signal.removeEventListener('abort',stop);
     handle.classList.remove('scene-editor-frame-dragging');
-    if(moved){setDirty();choose(s.id);}
+    if(moved&&e.type!=='abort')finish();
    }
    win.addEventListener('pointermove',move,{capture:true,signal});
    for(const type of endEvents)win.addEventListener(type,stop,{capture:true,signal});
    win.addEventListener('blur',stop,{signal});
+   signal.addEventListener('abort',stop,{once:true});
   }
   drawInspector(byId);
  }

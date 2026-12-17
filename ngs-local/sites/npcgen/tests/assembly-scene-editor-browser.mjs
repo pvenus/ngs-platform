@@ -254,10 +254,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    return frame.style.left;
   }
   const beforeMap=document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d');
-  const mapLeft=dragResource(background,88,20);
+  const mapLeft=dragResource(background,-1400,20);
+  expect(parseFloat(mapLeft)<0,'Resource frame was blocked at the canvas origin');
   const beforeActor=document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d');
   const secondDocLeft=secondDialogue.style.left;
-  const dialogueLeft=dragResource(dialogue,60,20);
+  const dialogueLeft=dragResource(dialogue,12600,20);
+  expect(parseFloat(dialogueLeft)>12000,'Resource frame was blocked by the old positive cap');
   expect(secondDialogue.style.left===secondDocLeft,'Moving one dialogue document should not move the other horizontally');
   expect(beforeMap!==document.querySelector('[data-map-from="'+sub1+'"]').getAttribute('d'),'Map arrow did not follow frame');
   expect(beforeActor!==document.querySelector('[data-actor-from="'+groupId+'"]').getAttribute('d'),'Actor arrow did not follow dialogue frame');
@@ -458,6 +460,14 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   document.querySelector('[data-state-id="'+sub1+'"]').click();
   expect(sceneActor().value==='','Sibling does not inherit another substate override');
   phase='save';
+  drag(frame(),-800,12500);
+  const siblingBefore=frame().querySelector('[data-state-id="'+sub2+'"]').getBoundingClientRect();
+  drag(child(),-225,-70);
+  const siblingAfter=frame().querySelector('[data-state-id="'+sub2+'"]').getBoundingClientRect();
+  expect(Math.abs(siblingBefore.left-siblingAfter.left)<1&&Math.abs(siblingBefore.top-siblingAfter.top)<1,
+    'Expanding a frame around a signed child moved another child');
+  expect(left(frame())===-860&&child().getBoundingClientRect().left>=frame().getBoundingClientRect().left,
+    'Negative substate should remain inside its main frame');
   find('저장').click();
   await wait(()=>document.querySelector('.flow-status').textContent==='저장 완료');
   expect(sent.target.kind==='scene-graph'&&sent.target.path===id&&sent.content.references[0].id==='missing.prop','Wrong save envelope');
@@ -505,7 +515,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const actorBinding=sent.content.actorBindings[0];
   expect(actorBinding.speaker==='명선'&&actorBinding.characterId===charId&&actorBinding.portraits[0].sha256===portraitSha&&actorBinding.portraits[0].emotion==='차분함','Actor and emotion portrait pins were not saved');
   const savedMain=sent.content.mainStates.find(s=>s.id===first);
-  expect(savedMain.x===140&&savedMain.subStates.find(s=>s.id===sub1).x===25,'Frame/child drag coordinates were not saved independently');
+  expect(savedMain.x===-660&&savedMain.y>12000&&savedMain.subStates.find(s=>s.id===sub1).x===-200,
+   'Signed and large frame/child drag coordinates were not saved independently');
+  expect(left(frame())===-860&&parseFloat(frame().style.top)===savedMain.y-65,
+   'Signed and large state frame coordinates were lost after reloading');
   expect(savedMain.entryStateId===sub1&&savedMain.exitStateId===sub2,'Wrong substate start/end');
   expect(savedMain.subTransitions.some(e=>e.from===sub1&&e.to===sub2),'Substate transition not saved');
   expect(savedMain.subStates.some(s=>s.id===sub2&&!Object.hasOwn(s,'parentId')),'Substate parent not saved');

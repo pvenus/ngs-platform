@@ -45,6 +45,8 @@ test('scene graph has separate main and substate transitions with a scoped entry
   v=>v.mainStates[0].exitStateId=e,
   v=>v.mainStates[0].subStates[0].parentId=a,
   v=>v.initialMainStateId=c,
+  v=>v.mainStates[0].x=-1_000_001,
+  v=>v.mainStates[0].subStates[0].y=1_000_001,
  ]){
   const candidate=structuredClone(nested);change(candidate);
   assert.equal(validSceneAssemblyGraph(candidate),false);
