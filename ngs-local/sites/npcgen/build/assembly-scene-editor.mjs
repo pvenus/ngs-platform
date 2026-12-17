@@ -1001,6 +1001,25 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const b=mainGeometry(s);
    return {...s,x:s.x+b.left,y:s.y+b.top,width:b.width};
   }
+  const clampBoard=(value,limit)=>Math.max(0,Math.min(Math.max(0,limit),Math.round(value)));
+  function layoutButtonBoard(panel){
+   if(!panel.board)return;
+   const {board,buttonCards}=panel,w=board.clientWidth,column=Math.floor(w/2);
+   let flowBottom=0;
+   for(let i=0;i<buttonCards.length;i+=2){
+    const row=buttonCards.slice(i,i+2),height=Math.max(...row.map(({frame})=>frame.offsetHeight));
+    row.forEach((card,j)=>{card.initial={x:12+j*column,y:flowBottom+12};});
+    flowBottom+=height+18;
+   }
+   const h=Math.max(180,flowBottom+64);
+   board.style.height=h+'px';
+   for(const card of buttonCards){
+    const {frame,key,initial}=card,wMax=w-frame.offsetWidth,hMax=h-frame.offsetHeight;
+    const pos=positions.get(key)??initial;
+    frame.style.left=clampBoard(pos.x,wMax)+'px';
+    frame.style.top=clampBoard(pos.y,hMax)+'px';
+   }
+  }
   function layoutWorld(){
    for(const main of mainStates){
     const frame=frames.get(main.id);
@@ -1017,6 +1036,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    for(const group of puzzles){
     const nodes=puzzleFrames.get(group.id),host=byId.get(group.parentId);
     if(!nodes||!host)continue;
+    layoutButtonBoard(nodes);
     const b=puzzleGeometry(group),left=host.x+b.left,top=host.y+b.top;
     Object.assign(nodes.frame.style,{left:left+'px',top:top+'px',width:b.width+'px',height:b.height+'px'});
     nodes.rack.style.left=b.cardWidth+'px';
@@ -1165,13 +1185,51 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(parent)card.addEventListener('pointerdown',event=>startDrag(event,s,card),{signal});
    (puzzleFrames.get(puzzle?.id)?.frame??frames.get(parent?.id??s.id)).append(card);
   }
-  function frameHeader(frame,key,kind,label,puzzleId=null){
+  function wireInsideButtonFrame(panel,frame,grip,layoutKey){
+   if(!panel.board){
+    panel.rack.classList.add('scene-puzzle-scene-rack-with-buttons');
+    panel.board=el('div',undefined,'scene-puzzle-button-board');
+    panel.board.setAttribute('aria-label','프랍 버튼 배치 영역');
+    panel.buttonCards=[];
+    const buttons=el('section',undefined,'scene-puzzle-button-section');
+    buttons.append(el('h3','프랍 버튼 배치'),el('p','제목을 끌어 퍼즐 씬 안에서 배치해요.','meta'),panel.board);
+    panel.rack.append(buttons);
+   }
+   const board=panel.board;
+   panel.buttonCards.push({frame,key:layoutKey});
+   board.append(frame);
+   grip.classList.add('scene-puzzle-scene-button-grip');
+   grip.title='끌거나 방향키로 프랍 버튼 배치 이동';
+   const canPlace=()=>allowed();
+   if(canPlace())grip.tabIndex=0;
+   const move=(x,y)=>{
+    positions.set(layoutKey,{x:clampBoard(x,board.clientWidth-frame.offsetWidth),
+     y:clampBoard(y,board.clientHeight-frame.offsetHeight)});
+    layoutWorld();
+   };
+   grip.addEventListener('pointerdown',event=>{
+    if(!canPlace())return;
+    const x=frame.offsetLeft,y=frame.offsetTop;
+    trackCanvasDrag(event,frame,(dx,dy)=>move(x+dx,y+dy),retainPositions);
+   },{signal});
+   grip.addEventListener('keydown',event=>{
+    const direction={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+    if(!canPlace()||!direction)return;
+    event.preventDefault();
+    const step=event.shiftKey?1:12;
+    move(frame.offsetLeft+direction[0]*step,frame.offsetTop+direction[1]*step);
+    retainPositions();
+   },{signal});
+  }
+  function frameHeader(frame,key,kind,label,puzzleId=null,{movableButton=false}={}){
    const panel=puzzleFrames.get(puzzleId);
    if(panel){
     const column=panel.tools;
     if(!column.parentElement)panel.rack.append(column);
     const grip=el('h3',label,'scene-puzzle-scene-panel-heading');
-    frame.dataset.resourceFrame=key;frame.setAttribute('aria-label',label);frame.prepend(grip);column.append(frame);
+    frame.dataset.resourceFrame=key;frame.setAttribute('aria-label',label);frame.prepend(grip);
+    if(movableButton)wireInsideButtonFrame(panel,frame,grip,'puzzle-rack:'+puzzleId+':'+key);
+    else column.append(frame);
     return grip;
    }
    frame.classList.add('scene-resource-frame');
@@ -1904,7 +1962,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const inspectTitle=puzzleFrame('market-child:'+child.id,label+' · 이미지 클릭 퍼즐',
      childDefaults,child.inspection??inherited,[],saveChild,{...optionsForChild,view:'focus',externalFrame:true});
     const buttons=el('section',undefined,'scene-puzzle-frame');buttons.dataset.marketButtonFrame=child.id;
-    const buttonTitle=frameHeader(buttons,'puzzle:market-buttons:'+child.id,'puzzle','버튼 퍼즐 · '+label,p.id);
+    const buttonTitle=frameHeader(buttons,'puzzle:market-buttons:'+child.id,'puzzle','버튼 퍼즐 · '+label,p.id,{movableButton:true});
     const editButtons=button('버튼 퍼즐 편집',()=>editPuzzleStages(label,childDefaults,child.inspection??inherited,saveChild,{...optionsForChild,view:'buttons'}));
     editButtons.disabled=!allowed();buttons.append(editButtons);
     const effective=child.inspection?.buttons??p.inspection?.buttons??builtInButtons(legacySteps(child.inspection??p.inspection??childDefaults,'detail'));

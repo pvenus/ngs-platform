@@ -944,6 +944,25 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const graphMarket=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
   expect(graphMarket?.textContent.includes('구매가 열리면: 구매 가능'),'Graph mode purchase destination must be inferred from the scene edge');
   find('닫기',graphMarket).click();
+  const buttonCard=propId=>puzzleGroup().querySelector('[data-market-button-frame="'+propId+'"]');
+  const movableButton=buttonCard(sceneProof.primaryProp),otherButton=buttonCard(sceneProof.alternateProp);
+  const internalBoard=movableButton.closest('.scene-puzzle-button-board');
+  const buttonGrip=movableButton.querySelector('.scene-puzzle-scene-button-grip');
+  const ownWire=()=>world.querySelector('path[data-market-button-prop="'+sceneProof.primaryProp+'"]');
+  const oldButtonY=movableButton.offsetTop,otherX=left(otherButton),otherY=otherButton.offsetTop,
+   oldPuzzleX=left(puzzleGroup()),oldWire=ownWire().getAttribute('d');
+  expect(internalBoard?.closest('[data-puzzle-scene-frame]')===puzzleGroup(),'Prop buttons need an internal arrangement board');
+  drag(buttonGrip,18,30);
+  expect(movableButton.offsetTop===oldButtonY+30&&left(otherButton)===otherX&&otherButton.offsetTop===otherY&&
+   left(puzzleGroup())===oldPuzzleX&&ownWire().getAttribute('d')!==oldWire,
+   'Dragging one button frame must move only that frame and update its arrow');
+  drag(buttonGrip,-999,-999);
+  expect(movableButton.offsetLeft===0&&movableButton.offsetTop===0,'Button frame movement must clamp inside the puzzle board');
+  buttonGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',cancelable:true,bubbles:true}));
+  const savedButtonLayout=JSON.parse(localStorage.getItem('ngs.scene.frame-layout.v1:'+JSON.stringify(['binari',id])));
+  const movableKey='puzzle-rack:memory-stage-test:puzzle:market-buttons:'+sceneProof.primaryProp;
+  expect(movableButton.offsetLeft===12&&savedButtonLayout[movableKey]?.x===12&&savedButtonLayout[movableKey]?.y===0,
+   'Button frame layout should be keyboard editable and persisted per puzzle and prop');
   const originalHost=stored.content.mainStates[0],original=originalHost.subStates.find(q=>q.id===sceneProof.reaction);
   const originalOutside=originalHost.subStates.find(q=>q.id===sceneProof.exit);
   const beforePuzzle=left(puzzleGroup()),beforeHost=left(hostFrame()),beforeDialogue=left(externalDialogue);
@@ -964,6 +983,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>sent.content.mainStates[0].x===originalHost.x+110&&
    sent.content.mainStates[0].subStates.some(q=>q.id===sceneProof.reaction&&q.x===original.x+80-110));
   await wait(()=>find('저장').disabled&&left(hostFrame())===beforeHost+110&&left(puzzleGroup())===beforeMainDrag);
+  expect(buttonCard(sceneProof.primaryProp).offsetLeft===12&&buttonCard(sceneProof.primaryProp).offsetTop===0&&
+   !JSON.stringify(sent.content).includes(movableKey),'Readback must preserve button layout without saving it in playback');
   expect(sent.content.mainStates[0].subStates.find(q=>q.id===sceneProof.exit).x===originalOutside.x&&
    !Object.hasOwn(sent.content,'puzzleScenes')&&sent.content.mainStates[0].subTransitions.some(t=>t.from===sceneProof.reaction&&t.to===sceneProof.entry&&t.trigger?.type==='dialogue-complete'),
    'Independent movements must round-trip within real scene geometry and preserve the exact authored signal');

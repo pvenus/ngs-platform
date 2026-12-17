@@ -169,3 +169,12 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 
 .scene-editor-arrows>.scene-market-input-edge { stroke:#e6b6ff; stroke-width:2.5; stroke-dasharray:4 4; pointer-events:visibleStroke; }
 .scene-editor-arrows>.scene-market-input-edge[data-market-required-prop] { stroke:#eddb8f; stroke-dasharray:2 4; }
+
+.scene-puzzle-scene-rack-with-buttons { width:540px; }
+.scene-puzzle-scene-rack-with-buttons .scene-puzzle-scene-tools { width:260px; }
+.scene-puzzle-button-section { padding:.65rem; border:1px solid #826c90; border-radius:.55rem; background:#26243580; }
+.scene-puzzle-button-section h3,.scene-puzzle-button-section .meta { margin:.15rem 0 .35rem; }
+.scene-puzzle-button-board { position:relative; width:100%; box-sizing:border-box; outline:1px dashed #886f98; border-radius:.35rem; overflow:hidden; }
+.scene-puzzle-button-board > .scene-puzzle-frame { position:absolute; width:218px; margin:0; }
+.scene-puzzle-scene-button-grip { cursor:grab; touch-action:none; }
+.scene-puzzle-scene-button-grip:focus-visible { outline:2px solid #e8c9fb; outline-offset:2px; }
