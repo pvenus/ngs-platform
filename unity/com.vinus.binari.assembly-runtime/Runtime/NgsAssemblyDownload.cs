@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -23,6 +24,7 @@ namespace Vinus.Binari.Runtime
             public int revision;
             public AssemblyStartupCache.Index manifest;
         }
+        [Serializable] sealed class LocalSession { public string state; }
         [Serializable] sealed class Identity
         {
             public string assemblyId,schemaVersion;
@@ -99,7 +101,21 @@ namespace Vinus.Binari.Runtime
             cacheRoot=Path.GetFullPath(cacheRoot);
             Directory.CreateDirectory(cacheRoot);
             if((File.GetAttributes(cacheRoot)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Playback cache cannot be a symbolic link.");
-            using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
+            var bootstrap=endpoint.IsLoopback&&string.IsNullOrWhiteSpace(bearer);
+            using var client=new HttpClient(new HttpClientHandler{
+                AllowAutoRedirect=false,UseCookies=bootstrap,CookieContainer=new CookieContainer(),UseProxy=!endpoint.IsLoopback
+            });
+            if(bootstrap)
+            {
+                var sessionEndpoint=new Uri(endpoint,"/__npcgen_session");
+                using var auth=await Request(client,sessionEndpoint,null,cancellationToken).ConfigureAwait(false);
+                if(auth.Content.Headers.ContentType?.MediaType!="application/json")
+                    throw new InvalidDataException("Local NGS session returned invalid metadata.");
+                using var authBody=new MemoryStream();
+                await CopyBounded(auth.Content,authBody,64*1024,cancellationToken).ConfigureAwait(false);
+                var session=JsonUtility.FromJson<LocalSession>(Encoding.UTF8.GetString(authBody.ToArray()));
+                if(session?.state!="authenticated")throw new InvalidOperationException("Local NGS authentication is required.");
+            }
             byte[] json;
             using(var response=await Request(client,endpoint,bearer,cancellationToken).ConfigureAwait(false))
             using(var buffer=new MemoryStream())
@@ -150,7 +166,10 @@ namespace Vinus.Binari.Runtime
                             using(var output=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None,BufferSize,true))
                                 await CopyBounded(response.Content,output,item.bytes,cancellationToken).ConfigureAwait(false);
                             if(!ValidFile(temporary,item))throw new InvalidDataException("Downloaded NGS resource failed verification: "+item.path);
-                            File.Move(temporary,blob,true);
+                            if(File.Exists(blob)&&!ValidFile(blob,item))
+                                File.Move(blob,blob+".invalid-"+Guid.NewGuid().ToString("N"));
+                            try { File.Move(temporary,blob); }
+                            catch(IOException) when(ValidFile(blob,item)) { /* Verified concurrent cache writer. */ }
                         }
                         finally { if(File.Exists(temporary))File.Delete(temporary); }
                     }
