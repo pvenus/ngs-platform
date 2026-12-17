@@ -151,3 +151,7 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 
 .scene-prop-art-slot { display:flex;gap:.45rem;align-items:center;margin:.35rem 0; }
 .scene-prop-art-slot img { width:43px;height:43px;object-fit:contain; }
+
+.scene-editor-arrows>.scene-signal-edge { stroke:#f0ca84; stroke-dasharray:6 3; pointer-events:visibleStroke; }
+.scene-editor-arrows>.scene-signal-edge[data-trigger="dialogue-complete"] { stroke:#c3a3ff; stroke-dasharray:3 4; }
+.scene-editor-arrows>.scene-signal-edge.scene-signal-broken { stroke:#ff776e; stroke-width:3.5; }

@@ -186,6 +186,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   let next=inspector.querySelector('select');
   expect([...next.options].map(x=>x.value).join(',')===','+sub2,'The transition picker mixes hierarchy levels');
   next.value=sub2;find('화살표 연결',inspector).click();
+  const signalSelect=inspector.querySelector('[data-scene-trigger-from="'+sub1+'"] select');
+  signalSelect.value='dialogue-complete';signalSelect.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(document.querySelector('path[data-from="'+sub1+'"][data-trigger="dialogue-complete"][data-broken="true"]')&&
+   inspector.querySelector('[data-scene-trigger-diagnostics]').textContent.includes('출발 상태에 연결된 대사가 없어요.'),
+   'Missing dialogue should remain editable and show the broken arrow');
   const board=document.querySelector('.scene-editor-canvas'),world=document.querySelector('.scene-editor-world');
   const bounds=board.getBoundingClientRect();
   board.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,clientX:bounds.left+100,clientY:bounds.top+90,cancelable:true,bubbles:true}));
@@ -219,7 +224,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const divider=document.querySelector('.scene-editor-divider');
   divider.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));
   expect(divider.getAttribute('aria-valuenow')==='60','Inspector width cannot be resized');
-  inspector.querySelectorAll('select')[1].value='prop';
+  [...inspector.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='scene')).value='prop';
   inspector.querySelectorAll('input')[1].value='missing.prop';
   find('참조 연결',inspector).click();
   await wait(()=>inspector.textContent.includes('참조 없음'));
@@ -703,7 +708,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(left(frame())===-860&&parseFloat(frame().style.top)===savedMain.y-65,
    'Signed and large state frame coordinates were lost after reloading');
   expect(savedMain.entryStateId===sub1&&savedMain.exitStateId===sub2,'Wrong substate start/end');
-  expect(savedMain.subTransitions.some(e=>e.from===sub1&&e.to===sub2),'Substate transition not saved');
+  expect(savedMain.subTransitions.some(e=>e.from===sub1&&e.to===sub2&&e.trigger?.type==='dialogue-complete'),'Substate transition not saved');
   expect(savedMain.subStates.some(s=>s.id===sub2&&!Object.hasOwn(s,'parentId')),'Substate parent not saved');
   expect(new URL(location.href).searchParams.get('item')===id,'Missing backend ID after save');
   await wait(()=>document.querySelector('[data-map-placement="'+mapRow.bundleId+'"] button.scene-map-preview:not(:disabled)'));

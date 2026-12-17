@@ -90,6 +90,16 @@ const validSceneStaging=s=>(!Object.hasOwn(s,'playerActorId')||officialId(s.play
   return (walk||a?.type==='fadeOut'||a?.type==='fadeIn')&&mapFields(a,walk?['type','durationMs','direction']:['type','durationMs'])&&
    Number.isInteger(a.durationMs)&&a.durationMs>=10&&a.durationMs<=30000&&(!walk||mapArrivalDirections.includes(a.direction));
  }));
+const transitionKey=value=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,160}$/u.test(value)&&!['.','..'].includes(value);
+export function validSceneTransitionTrigger(trigger){
+ if(trigger?.type==='dialogue-complete')return mapFields(trigger,['type']);
+ if(trigger?.type==='prop-button')return mapFields(trigger,['type','slotId'])&&transitionKey(trigger.slotId);
+ if(trigger?.type==='prop-state')return mapFields(trigger,['type','propId','state'])&&transitionKey(trigger.propId)&&transitionKey(trigger.state);
+ if(trigger?.type==='puzzle-signal')return mapFields(trigger,['type','puzzleId','signal'])&&transitionKey(trigger.puzzleId)&&transitionKey(trigger.signal);
+ return false;
+}
+const sceneTransitionEdge=edge=>mapFields(edge,Object.hasOwn(edge??{},'trigger')?['from','to','trigger']:['from','to'])&&
+ (!Object.hasOwn(edge,'trigger')||validSceneTransitionTrigger(edge.trigger));
 export function validSceneAssemblyLayout(v){
  if(!mapFields(v,['title','initialStateId','states','transitions','references'])||!mapText(v.title,100)||!v.title.isWellFormed()||
     !Array.isArray(v.states)||v.states.length>80||!Array.isArray(v.transitions)||v.transitions.length>240||
@@ -107,7 +117,7 @@ export function validSceneAssemblyLayout(v){
     typeof r.id==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,239}$/u.test(r.id)))return false;
  if(new Set(v.references.map(r=>[r.stateId,r.kind,r.id].join('|'))).size!==v.references.length)return false;
  return ids.size===v.states.length&&(ids.size?ids.has(v.initialStateId)&&!byId.get(v.initialStateId).parentId:v.initialStateId===null)&&v.transitions.every(e=>{
-  if(!mapFields(e,['from','to'])||!ids.has(e.from)||!ids.has(e.to)||e.from===e.to||byId.get(e.from).parentId!==byId.get(e.to).parentId)return false;
+  if(!sceneTransitionEdge(e)||!ids.has(e.from)||!ids.has(e.to)||e.from===e.to||byId.get(e.from).parentId!==byId.get(e.to).parentId)return false;
   const key=e.from+':'+e.to;
   if(edges.has(key))return false;
   edges.add(key);return true;
@@ -343,7 +353,7 @@ export function flattenSceneAssemblyGraph(v){
     !Array.isArray(v.mainStates)||v.mainStates.length>80||
     !Array.isArray(v.mainTransitions)||v.mainTransitions.length>240)return null;
  const states=[],transitions=v.mainTransitions.slice(),mainIds=new Set(v.mainStates.map(s=>s?.id));
- const within=(edge,ids)=>mapFields(edge,['from','to'])&&ids.has(edge.from)&&ids.has(edge.to);
+ const within=(edge,ids)=>sceneTransitionEdge(edge)&&ids.has(edge.from)&&ids.has(edge.to);
  if(!v.mainTransitions.every(e=>within(e,mainIds)))return null;
  for(const main of v.mainStates){
   if(!mapFields(main,['id','title','x','y','entryStateId','exitStateId','subStates','subTransitions',...stagingKeys(main)])||

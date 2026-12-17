@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {npcCenterPortraitAssets,sceneActorPortraitOptions} from '../build/scene-dialogue-lines.mjs';
-import {reciprocalMapRoutes} from '../build/assembly-scene-editor.mjs';
+import {reciprocalMapRoutes,sceneTransitionResources,sceneTransitionDiagnostics,describeSceneTransition} from '../build/assembly-scene-editor.mjs';
+import {validSceneTransitionTrigger} from '../build/file-update-envelope.mjs';
 import {mountAssemblySceneGraph} from '../build/assembly-scene-graph.mjs';
 
 class Element {
@@ -89,4 +90,30 @@ test('emotion choices share the portrait tab list and reject design assets and o
  assert.deepEqual(npcCenterPortraitAssets(data),[rep,named]);
  assert.deepEqual(sceneActorPortraitOptions(id,data).map(r=>r.media),['portrait/representative/portrait','named-portrait/joy']);
  assert.deepEqual(sceneActorPortraitOptions('other',data),[]);
+});
+
+test('authored scene trigger discriminators are strict and deliberate missing references stay inspectable',()=>{
+ for(const trigger of [{type:'dialogue-complete'},{type:'prop-state',propId:'prop-1',state:'seen'},
+      {type:'prop-button',slotId:'role-a'},{type:'puzzle-signal',puzzleId:'market',signal:'purchase-open'}])
+  assert.equal(validSceneTransitionTrigger(trigger),true);
+ for(const bad of [null,{type:'dialogue-complete',to:'extra'},{type:'prop-button',slotId:''},
+      {type:'prop-state',propId:'x',state:'../invalid'},{type:'puzzle-signal',puzzleId:'market'}])
+  assert.equal(validSceneTransitionTrigger(bad),false);
+ const prop={id:'cloth-a',title:'갈색 속싸개'};
+ const button={index:1,label:'사기',action:{type:'market-buy'}};
+ const opt={id:'market',graphControl:true,entryStateId:'entry',props:[{id:prop.id,inspection:{buttons:[button]}}],
+     stateBridge:{unlock:{allowPreview:true},previewRoles:[{reactionId:'slot-a',buttonIndex:1,propId:prop.id}]}};
+ const fromProp={from:'entry',to:'reaction',trigger:{type:'prop-button',slotId:'slot-a'}};
+ const wrong={from:'entry',to:'another',trigger:{type:'prop-button',slotId:'unknown-slot'}};
+ const g={states:[],mapObjects:{props:[prop]},dialogueBindings:[{stateId:'reaction'}],
+   transitions:[fromProp,wrong],playback:{actions:[{type:'memory',params:opt}]}};
+ const source=sceneTransitionResources(g);
+ assert.match(describeSceneTransition(fromProp,source).label,/갈색 속싸개 · #1 사기/u);
+ assert.equal(describeSceneTransition(fromProp,source).problem,null);
+ assert.match(describeSceneTransition(wrong,source).problem,/슬롯/u);
+ const broken=sceneTransitionDiagnostics(g,source);
+ assert.equal(broken.length,5);
+ assert(broken.some(e=>e.from==='reaction'&&e.problem.includes('대사 완료')));
+ g.transitions.push({from:'reaction',to:'entry',trigger:{type:'dialogue-complete'}});
+ assert.equal(sceneTransitionDiagnostics(g).length,4);
 });
