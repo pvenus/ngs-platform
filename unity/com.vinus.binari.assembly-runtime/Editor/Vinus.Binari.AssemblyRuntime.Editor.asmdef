@@ -1,0 +1,10 @@
+{
+  "name": "Vinus.Binari.AssemblyRuntime.Editor",
+  "references": [
+    "Vinus.Binari.AssemblyRuntime"
+  ],
+  "rootNamespace": "Vinus.Binari.Runtime.Editor",
+  "includePlatforms": [
+    "Editor"
+  ]
+}

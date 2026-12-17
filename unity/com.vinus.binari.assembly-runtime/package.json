@@ -1,0 +1,17 @@
+{
+  "name": "com.vinus.binari.assembly-runtime",
+  "version": "1.0.0",
+  "displayName": "VINUS NGS Assembly Runtime",
+  "description": "Loads only compiled NGS production assembly snapshots. No samples or project content.",
+  "unity": "6000.3",
+  "dependencies": {
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.particlesystem": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.physics2d": "1.0.0",
+    "com.unity.modules.uielements": "1.0.0"
+  }
+}
