@@ -16,6 +16,7 @@ namespace Vinus.Binari.Runtime.Internal
         bool formalAligned;
         Vector3 formalWalkGoal;
         double formalWalkAdvancedAt;
+        double formalWalkFrameBudget;
         float formalWalkBestDistance;
         string formalWalkFailure;
         GameObject formalTriggerMarker;
@@ -54,6 +55,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(action.type=="walk-to-point")
             {
                 formalWalkAdvancedAt=now;
+                formalWalkFrameBudget=0;
                 formalWalkBestDistance=float.PositiveInfinity;
                 try { formalWalkGoal=Ground(W*action.targetX/1000f,H*action.targetY/1000f); }
                 catch(InvalidOperationException){FailFormalWalk(action,"목표점이 걸을 수 있는 바닥에 없어요.");}
@@ -164,8 +166,13 @@ namespace Vinus.Binari.Runtime.Internal
                 FailFormalWalk(action,"경로가 막혀 목표점에 닿지 못했어요.");
                 return;
             }
-            var dt=Mathf.Clamp(Time.unscaledDeltaTime,0,MaxInputDelta);
-            if(dt==0)return;
+            // Tiny frames may produce moves below CharacterController's
+            // minimum displacement. Batch their time, rather than losing
+            // that displacement or tying arrival to elapsed wall-clock time.
+            formalWalkFrameBudget+=Mathf.Clamp(Time.unscaledDeltaTime,0,MaxInputDelta);
+            if(formalWalkFrameBudget<1d/120d)return;
+            var dt=(float)Math.Min(formalWalkFrameBudget,MaxInputDelta);
+            formalWalkFrameBudget-=dt;
             var heading=offset/distance;
             var step=Mathf.Min(distance,BaseWalkSpeed*assemblyWalkScale*MovementRate*action.speedScale*dt);
             var before=player.transform.position;
@@ -173,7 +180,10 @@ namespace Vinus.Binari.Runtime.Internal
             var face=(screenDelta.y<-.2f*Mathf.Abs(screenDelta.x)?"n":screenDelta.y>.2f*Mathf.Abs(screenDelta.x)?"s":"")+
                 (screenDelta.x<-.2f*Mathf.Abs(screenDelta.y)?"w":screenDelta.x>.2f*Mathf.Abs(screenDelta.y)?"e":"");
             if(face.Length>0)direction=face;
-            player.Move(heading*step+Vector3.down*3f*dt);
+            var savedMinimum=player.minMoveDistance;
+            player.minMoveDistance=0;
+            try{player.Move(heading*step+Vector3.down*3f*dt);}
+            finally{player.minMoveDistance=savedMinimum;}
             var moved=player.transform.position-before;moved.y=0;
             if(moved.sqrMagnitude>1e-10f)animTime+=dt*MovementRate*action.speedScale;
             ApplyDepthSprite();UpdatePropDrawOrder();
