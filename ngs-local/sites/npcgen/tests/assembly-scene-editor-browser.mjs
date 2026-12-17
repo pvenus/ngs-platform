@@ -18,7 +18,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const expect=(v,m)=>{if(!v)throw Error(m);};
  let phase='initial';
  const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout '+phase+' '+(document.querySelector('dialog[open]')?.textContent?.slice(0,180)??''));};
- let sent,stored;
+ let sent,stored,seedRitual=false;
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
@@ -127,6 +127,13 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     },
     submit:async ({payload})=>{
       sent=payload;stored={id,revision:1,officialRequestId:oid,content:payload.content};
+      if(seedRitual){
+       seedRitual=false;stored.content=structuredClone(payload.content);
+       const prop=stored.content.mapObjects.props[0];delete prop.endSceneOn;prop.behavior='puzzle';
+       const recipe=stored.content.playback.propRecipes.find(x=>x.propId===prop.id);
+       recipe.type='ritual';delete recipe.params.inspectionPuzzles;
+       recipe.params.stateMachine={transitions:['hold-f','confirm','soul-erasure-completed'].map(type=>({trigger:{type}}))};
+      }
       return Response.json({queueId,status:'queued'},{status:202});
     },
   });
@@ -403,7 +410,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('퍼즐 단계 편집',propPuzzle).click();
   let ordinary=document.querySelector('dialog[aria-label="퍼즐 단계 편집"][open]');
   expect(!ordinary.querySelector('[data-rubbing-settings]'),'Gauge and finish settings must only appear on a rubbing puzzle');
-  find('동작 추가',ordinary.querySelector('[data-edit-puzzle-stage="focused"]')).click();
+  const ordinaryPicker=ordinary.querySelector('[aria-label="이미지 클릭 후 퍼즐 종류"]');
+  expect([...ordinaryPicker.options].map(o=>o.value).join()==='rubbing,confirm-ritual,erase-spirit'&&ordinaryPicker.options[1].disabled,
+    'Focused catalog should show feature types and prevent missing runtime prerequisites');
+  find('퍼즐 추가',ordinary.querySelector('[data-edit-puzzle-stage="focused"]')).click();
   expect(find('제거',ordinary.querySelector('[data-puzzle-action="focus-image"]')).disabled,
     'Adding rubbing did not derive and lock its detail inspection dependency');
   const duration=ordinary.querySelector('[data-rubbing-settings] input[type="number"]');
@@ -411,11 +421,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('퍼즐 단계 적용',ordinary).click();
   expect(ordinary.open,'Invalid rub time must not apply');
   duration.value='4';duration.dispatchEvent(new Event('input',{bubbles:true}));
-  pick('게이지 표시','hidden',ordinary);
+  pick('게이지 표시','drawn-strokes',ordinary);
   pick('100% 완료 파티클','rough',ordinary);
   find('퍼즐 단계 적용',ordinary).click();await wait(()=>!ordinary.open);
   const ordinaryFrame=document.querySelector('[data-puzzle-frame="'+ordinaryPropId+'"]');
-  expect(ordinaryFrame.textContent.includes('게이지 없음 · 거친 불티'),'Applied combination summary missing from the puzzle frame');
+  expect(ordinaryFrame.textContent.includes('비비기 게이지: 부적 획 · 거친 불티'),'Applied combination summary missing from the puzzle frame');
   find('퍼즐 단계 편집',ordinaryFrame).click();
   ordinary=document.querySelector('dialog[aria-label="퍼즐 단계 편집"][open]');
   expect(ordinary.querySelector('[data-rubbing-settings] input[type="number"]').value==='4','Reviewing the puzzle did not restore its duration');
@@ -429,9 +439,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('위로',stageGroup('detail').querySelector('[data-puzzle-action="put-down"]')).click();
   find('제거',stageGroup('focused')).click();
   expect(stageGroup('focused').querySelectorAll('li').length===0,'Removing focused actions did not create an explicit empty list');
-  find('동작 추가',stageGroup('focused')).click();
+  find('퍼즐 추가',stageGroup('focused')).click();
+  find('비비기 옵션 편집',stageGroup('focused')).click();
   pick('비비기 입력','free-pointer',stages);
-  pick('게이지 표시','hidden',stages);
+  pick('게이지 표시','drawn-strokes',stages);
   pick('100% 완료 파티클','soft',stages);
   find('제거',stageGroup('afterClose')).click();
   find('퍼즐 단계 적용',stages).click();await wait(()=>!document.querySelector('dialog[open]'));
@@ -607,14 +618,15 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    savedCinematic.cuts.map(c=>c.directionId).join()===directionB+','+directionA&&
    savedCinematic.subtitles[0].text==='온이가 태어나던 그날','Cinematic selection order, group fade, audio or timed subtitle failed to round-trip');
   const plan=sent.content.playback.actions.find(a=>a.type==='memory').params.inspection;
-  expect(plan.schemaVersion==='ngs.inspection-puzzles.v1'&&plan.detail.join()==='focus-image,put-down,buy'&&
-    plan.focused.join()==='rub'&&plan.afterClose.length===0,'Three independent stage lists did not round-trip through the normal save');
-  expect(plan.rubbing.input==='free-pointer'&&plan.rubbing.gauge==='hidden'&&plan.rubbing.completion[0].preset==='soft',
+  expect(plan.schemaVersion==='ngs.inspection-puzzles.v2'&&plan.detail.map(x=>x.type).join()==='focus-image,put-down,buy'&&
+    plan.focused[0].type==='rubbing'&&plan.afterClose.length===0,'Three independent stage lists did not round-trip through the normal save');
+  expect(plan.focused[0].settings.input==='free-pointer'&&plan.focused[0].settings.gauge==='drawn-strokes'&&plan.focused[0].settings.completion[0].preset==='soft',
     'Rubbing composition did not round-trip');
   const generic=sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId);
-  expect(generic.type==='inspect'&&generic.params.inspectionPuzzles.focused[0]==='rub'&&
-    generic.params.inspectionPuzzles.detail[0]==='focus-image'&&generic.params.inspectionPuzzles.rubbing.seconds===4&&
-    generic.params.inspectionPuzzles.rubbing.completion[0].preset==='rough','Ordinary prop rubbing did not persist on normal save: '+JSON.stringify(generic));
+  expect(generic.type==='inspect'&&generic.params.inspectionPuzzles.focused[0].type==='rubbing'&&
+    generic.params.inspectionPuzzles.detail.length===0&&generic.params.inspectionPuzzles.focused[0].settings.seconds===4&&
+    generic.params.inspectionPuzzles.focused[0].settings.gauge==='drawn-strokes'&&
+    generic.params.inspectionPuzzles.focused[0].settings.completion[0].preset==='rough','Ordinary prop rubbing did not persist on normal save: '+JSON.stringify(generic));
   const targetWalk=sent.content.playback.actions.find(x=>x.type==='walkTarget'&&x.stateId===sub2);
   expect(targetWalk?.params.speedScale===.5&&Math.abs(targetWalk.params.x-600)<8&&Math.abs(targetWalk.params.y-620)<8,
    'Image coordinates and data-driven speed were not saved');
@@ -713,7 +725,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(document.querySelector('[data-map-frame="'+past+'"] [data-map-placement]').dataset.mapPlacement===rearMap.bundleId&&
    document.querySelector('[data-map-frame="'+now+'"] [data-map-placement]').dataset.mapPlacement===mapRow.bundleId,
    'Updating a map background should keep its identity and not update another map');
-  find('저장').click();
+  seedRitual=true;find('저장').click();
   await wait(()=>sent?.content?.maps);
   expect(sent.content.maps.some(r=>r.id===past&&r.background.bundleId===rearMap.bundleId)&&
    sent.content.mapBindings.some(r=>r.stateId===sub2&&r.mapId===now&&!Object.hasOwn(r,'bundleId'))&&
@@ -722,6 +734,30 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    sent.content.mapWarps.every(r=>r.from.startsWith('map.instance.')&&r.to.startsWith('map.instance.')),
    'Saved states, arrivals, objects and portals must reference independent maps');
 
+  phase='ritual type catalog';
+  const jarFrame=()=>document.querySelector('[data-puzzle-frame="'+ordinaryPropId+'"]');
+  await wait(()=>jarFrame()?.textContent.includes('영혼 흔적 지우기'));
+  phase='ritual type catalog save';
+  find('퍼즐 단계 편집',jarFrame()).click();
+  const jar=document.querySelector('dialog[open]');
+  const jarStages=()=>jar.querySelector('[data-edit-puzzle-stage="focused"]');
+  expect([...jarStages().querySelectorAll('li')].map(x=>x.dataset.puzzleAction).join()==='rubbing,confirm-ritual,erase-spirit'&&
+   !find('위로',jarStages())&&!jarStages().textContent.includes('비비기 · 부적 획'),'Ritual displayed adapter as a puzzle or falsely implied all actions are sequential');
+  find('비비기 옵션 편집',jarStages()).click();
+  pick('게이지 표시','cursor-ring',jar);
+  for(const type of ['confirm-ritual','erase-spirit']){
+   find('제거',jarStages().querySelector('[data-puzzle-action="'+type+'"]')).click();
+   const selector=jarStages().querySelector('select[aria-label="이미지 클릭 후 퍼즐 종류"]');
+   expect(![...selector.options].find(x=>x.value===type).disabled,'Removed ritual module could not be selected independently');
+   selector.value=type;
+   find('퍼즐 추가',jarStages()).click();
+  }
+  find('퍼즐 단계 적용',jar).click();
+  find('저장').click();
+  await wait(()=>sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId)?.params.inspectionPuzzles?.focused?.length===3);
+  const jarPlan=sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId).params.inspectionPuzzles;
+  expect(jarPlan.focused.map(x=>x.type).join()==='rubbing,confirm-ritual,erase-spirit'&&jarPlan.focused[0].settings.gauge==='cursor-ring',
+   'Ritual modules or independent ring gauge did not persist');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;
