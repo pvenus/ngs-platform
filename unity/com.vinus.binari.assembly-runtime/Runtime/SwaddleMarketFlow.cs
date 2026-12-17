@@ -104,7 +104,9 @@ namespace Vinus.Binari.Runtime.Internal
         public int Coins { get; private set; }
         public string Notice { get; private set; }
         public float NoticeSeconds { get; private set; }
-        public bool CanBuy=>CanBuyAt(Bridge?.unlock?.buttonIndex??0);
+        public bool CanBuy=>Bridge is { } bridge&&Scene?.id==Data.entry?
+            ButtonsFor(Prop)?.Any(b=>b.action?.type=="market-buy"&&CanBuyAt(b.index))==true:
+            CanBuyAt(Bridge?.unlock?.buttonIndex??0);
         bool BridgePurchaseTarget=>Popup&&Bridge is { } bridge&&
             Prop.id==bridge.unlock.propId&&Scene.id==bridge.unlock.nextStateId;
         bool PreviewAvailable=>
@@ -113,9 +115,11 @@ namespace Vinus.Binari.Runtime.Internal
         {
             if(InDialogue||Notice!=null||!Popup)return false;
             if(Bridge is not { } bridge)return Puzzle?.type=="offer"||PreviewAvailable;
-            if(Prop.id!=bridge.unlock.propId||index!=bridge.unlock.buttonIndex)return false;
-            if(BridgePurchaseTarget)return Coins>=bridge.transaction.price&&!completedProps.Contains(Prop.id);
-            return Scene.id==Data.entry&&bridge.unlock.allowPreview&&PreviewAvailable;
+            if(Scene.id==Data.entry)
+                return bridge.unlock.allowPreview&&PreviewAvailable&&index>0&&
+                    ButtonsFor(Prop)?.Any(b=>b.index==index&&b.action?.type=="market-buy")==true;
+            return BridgePurchaseTarget&&index==bridge.unlock.buttonIndex&&
+                Coins>=bridge.transaction.price&&!completedProps.Contains(Prop.id);
         }
         public bool CanPutDown => Popup && !BridgePurchaseTarget &&
             (Bridge!=null||Puzzle?.type!="offer");
