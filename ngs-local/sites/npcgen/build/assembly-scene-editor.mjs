@@ -1274,8 +1274,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const box=el('section',undefined,'scene-puzzle-frame scene-puzzle-reactions'),list=el('ul');
    box.dataset.puzzleReactions=group.id;
    const add=button('반응 연결 추가',()=>editPuzzleReaction(group));
-   add.disabled=!allowed();
-   box.append(el('h3','단계 유지 반응'),el('p','프랍의 상태나 버튼을 받아 대사를 재생해도 진행 단계는 유지돼요.','meta'),add);
+   add.disabled=!allowed()||!Array.isArray(group.scope.reactions);
+   box.append(el('h3','단계 유지 반응'));
+   if(!Array.isArray(group.scope.reactions)){
+    box.append(el('p','이 리비전의 반응은 대사 상태에 연결돼 있어요. 단계 유지 반응으로 이관한 뒤 여기서 편집할 수 있어요.','meta'));
+    rack.append(box);return;
+   }
+   box.append(el('p','프랍의 상태나 버튼을 받아 대사를 재생해도 진행 단계는 유지돼요.','meta'),add);
    for(const reaction of group.scope.reactions??[]){
     const row=el('li'),t=reaction.trigger,inputs=possibleReactionInputs(group);
     const card=button(reaction.title,()=>editPuzzleReaction(group,reaction));card.dataset.puzzleReaction=reaction.id;
@@ -1332,9 +1337,6 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      (trigger.type==='prop-state'?r.trigger.state===trigger.state:r.trigger.buttonIndex===trigger.buttonIndex&&
       (r.trigger.propState??null)===(trigger.propState??null)));
     if(same){message.textContent='같은 단계에서 같은 프랍 신호에 연결된 반응이 있어요.';return false;}
-    if(!original&&(scope.reactions?.length??0)>=80){message.textContent='이 퍼즐 씬에 이미 80개 반응이 연결돼 있어요.';return false;}
-    const count=graph.dialogueBindings.reduce((n,b)=>n+b.lines.length,0)+puzzles.reduce((n,g)=>n+(g.scope?.reactions??[]).reduce((m,r)=>m+(r===original?0:r.dialogue.lines.length),0),0);
-    if(count+lines.length>240){message.textContent='대사 연결은 240줄까지 가능해요.';return false;}
     message.textContent='';return true;
    }
    const check=()=>{apply.disabled=!allowed()||!valid();};
