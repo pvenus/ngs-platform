@@ -119,7 +119,7 @@
     "sites/npcgen/build/local-ops-health-report.mjs": "699dfa677585425eda5b68f613297e4b65979b7c47eaf8ea1cfc82516a5bf34f",
     "sites/npcgen/build/local-project-folder-route.mjs": "24cd5c66db825e831d6bd9b3135589a186b5b6e88ecb56f1541b94d266bbc474",
     "sites/npcgen/build/local-project-folders.mjs": "af5756cf32a480a76e5ccf3dc324996ab4931a0b7493e7bb2ec493a1680175fb",
-    "sites/npcgen/build/local-project-page-server.mjs": "b24126c0bb0d83172f531dbfcdae024a0b0c3a5eef45ec30b21202df7f12af88",
+    "sites/npcgen/build/local-project-page-server.mjs": "ea872f660c45763966061afd77d53cb162e88c4369c75de770b139cd55c48c30",
     "sites/npcgen/build/local-project-page.css": "f6bea5fca439b61c0a2c54a161124a48086716f99d7910549f11da3503caa804",
     "sites/npcgen/build/local-project-page.html": "9897a9e65239fc19c748fbfdacd17faa5dd19e95dea754fe668efd7ea97c6810",
     "sites/npcgen/build/local-project-page.js": "223230f839ed9105253b3f6620e30edef56d090e73c0dbb48cd412e81ac4aa08",

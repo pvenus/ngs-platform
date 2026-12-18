@@ -1,4 +1,4 @@
-import {authoringPacketBytes} from './scene-save-transport.mjs';
+import {authoringPacketBytes,sceneSaveCommand} from './scene-save-transport.mjs';
 import {npcImageDesignType,validNpcImageDesign} from './npc-image-design-contract.mjs';
 import {browserAssets} from './browser-assets.generated.mjs';
 import {propAssemblyPath} from './prop-assembly-contract.mjs';
@@ -415,6 +415,9 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const raw=await readSmallBody(req,Math.max(motionRequestMaxBytes,authoringPacketBytes)),command=parseRequestSubmission(raw);
     if(command.requestType===motionPresetGenerateType){
      if(!validMotionPresetGenerate(command.payload))throw failure('NGS_MOTION_PRESET_GENERATE_PAYLOAD_INVALID',400);
+    }else if(sceneSaveCommand(command)){
+     // Use the same per-command size as the queue and hosted authoring transport.
+     if(raw.length>authoringPacketBytes)throw failure('PAYLOAD_TOO_LARGE',413);
     }else if(raw.length>64*1024)throw failure('PAYLOAD_TOO_LARGE',413);
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
