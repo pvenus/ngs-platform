@@ -232,7 +232,7 @@
     "sites/npcgen/tests/assembly-outro.mjs": "cb023463f2b401c2ae914f62953e7c3d0349c5e465ce18e11f8d2c43b610f483",
     "sites/npcgen/tests/assembly-play-preload.mjs": "108618d8d45a40fc3b66901348285d3e6ea33ddd31328f4c701c1d5bcc0a7e8e",
     "sites/npcgen/tests/assembly-playback-read.mjs": "640b6300f225f567d0f21555d8f8d1be5a96b7a5fae37a9d83efddc681024797",
-    "sites/npcgen/tests/assembly-scene-editor-browser.mjs": "2873ba192e44759f5a1d78931457f9d963fa60c39f43573981b3703c421f41d8",
+    "sites/npcgen/tests/assembly-scene-editor-browser.mjs": "69171dac0d1c334b7fb557188684277265522585adc6b5b095b4a8eb64ef26d6",
     "sites/npcgen/tests/assembly-scene-graph.mjs": "7fb21c31cf36b13e33a6c47c6e737019b04ef6c053f1c33f4471b473c1d7bb11",
     "sites/npcgen/tests/assembly-scene-state.mjs": "6d0483c744ce8c116f938d58884e171d8368d5f33b75e1c718fd343dcd89d8f8",
     "sites/npcgen/tests/assembly-spirit-browser.mjs": "79e7b7f0250251ddc63d5c05cfe716bc7376bb362cdf25f7044b38b073c67b36",
