@@ -36,6 +36,7 @@ export function reciprocalMapRoutes(portals,references,maps){
  return [...directed.values()].filter(p=>p.from<p.to&&directed.has(JSON.stringify([p.to,p.from])))
   .map(p=>({from:p.from,to:p.to,forward:p.id,returnPortal:directed.get(JSON.stringify([p.to,p.from])).id}));
 }
+const buttonStateOutput=b=>b?.action?.type==='set-button-state'?b.action.stateId:null;
 const sceneTriggerNames={'prop-button':'프랍 버튼','prop-state':'프랍 상태','puzzle-signal':'퍼즐 신호','dialogue-complete':'대사 완료'};
 export function sceneTransitionResources(graph){
  const props=new Map((graph.mapObjects?.props??[]).map(p=>[p.id,p.title]));
@@ -1252,9 +1253,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   function cardsForState(id){return [...world.querySelectorAll('[data-state-id]')].find(node=>node.dataset.stateId===id);}
   function possibleReactionInputs(group){
    const p=group.action.params,resources=sceneTransitionResources(graph);
-   const buttons=id=>{
+   const buttons=(id,type='prop-button')=>{
     const child=p.props?.find(prop=>prop.id===id);
-    return (child?.inspection?.buttons??p.inspection?.buttons??[]).filter(b=>Number.isInteger(b.index)&&b.action?.type==='market-buy');
+    const action=type==='prop-button-state'?'set-button-state':'market-buy';
+    return (child?.inspection?.buttons??p.inspection?.buttons??[]).filter(b=>Number.isInteger(b.index)&&b.action?.type===action);
    };
    return {props:(p.props??[]).map(prop=>[prop.id,resources.props.get(prop.id)??prop.id]),
     propStates:id=>[...(resources.propStates.get(id)??[])],buttons,resources};
@@ -1264,8 +1266,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(!group.members.has(row.stateId)||row.stateId===group.completion)return '유효한 퍼즐 진행 단계에 연결해 주세요.';
    if(!props.some(([id])=>id===t.propId)||!resources.props.has(t.propId))return '퍼즐에 배치된 프랍을 찾을 수 없어요.';
    if(t.type==='prop-state'&&!propStates(t.propId).includes(t.state))return '해당 프랍의 상태를 찾을 수 없어요.';
+   if(t.type==='prop-button'&&group.action.params.stateBridge?.unlock?.buttonState)
+    return '이 장터는 버튼 상태로 구매해요. 이전 버튼 누름 반응을 버튼 상태 연결로 바꿔 주세요.';
    if(t.type==='prop-button'&&(!buttons(t.propId).some(b=>b.index===t.buttonIndex)||
       t.propState&&!propStates(t.propId).includes(t.propState)))return '해당 버튼 또는 프랍 상태를 찾을 수 없어요.';
+   if(t.type==='prop-button-state'&&!buttons(t.propId,t.type).some(b=>b.index===t.buttonIndex&&buttonStateOutput(b)===t.state))
+    return '해당 버튼이 내보내는 상태를 찾을 수 없어요.';
    if(withDialogue&&dialogueCatalogState==='ready'&&row.dialogue?.lines.some(ref=>!displaySceneDialogueLine(sourceFor(ref),ref)))
     return '연결된 대사 원본 또는 줄을 찾을 수 없어요.';
    return null;
@@ -1285,8 +1291,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const row=el('li'),t=reaction.trigger,inputs=possibleReactionInputs(group);
     const card=button(reaction.title,()=>editPuzzleReaction(group,reaction));card.dataset.puzzleReaction=reaction.id;
     const phase=byId.get(reaction.stateId)?.title??reaction.stateId,prop=new Map(inputs.props).get(t.propId)??t.propId;
-    const event=t.type==='prop-state'?t.state:'#'+t.buttonIndex+' '+(inputs.buttons(t.propId).find(b=>b.index===t.buttonIndex)?.label??'버튼')+
-     (t.propState?' · '+t.propState:'');
+    const event=t.type==='prop-state'?t.state:'#'+t.buttonIndex+' '+(inputs.buttons(t.propId,t.type).find(b=>b.index===t.buttonIndex)?.label??'버튼')+
+     (t.type==='prop-button-state'?' → '+t.state:(t.propState?' · '+t.propState:''));
     const issue=reactionIssue(group,reaction);
     row.append(card,el('small',phase+' · '+prop+' · '+event,'meta'));
     if(issue){row.dataset.broken='true';row.append(el('small',issue,'scene-editor-warning'));}
@@ -1308,7 +1314,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     select.value=selected??'';return select;
    }
    const phase=choice(phases,'단계 선택',original?.stateId??group.entry);
-   const kind=choice([['prop-state','프랍 상태 도달'],['prop-button','프랍 버튼 누름']],'반응 신호 선택',original?.trigger.type??'prop-state');
+   const kind=choice([['prop-state','프랍 상태 도달'],['prop-button-state','버튼 상태 변경'],['prop-button','프랍 버튼 누름 (이전 방식)']],
+    '반응 신호 선택',original?.trigger.type??'prop-state');
    const prop=choice(inputs.props,'프랍 선택',original?.trigger.propId);
    const bits=el('div'),range=el('div'),message=el('p','','scene-editor-warning');
    const startRefs=original?.dialogue?.lines??[];
@@ -1335,7 +1342,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(issue){message.textContent=issue;return false;}
     const same=(scope.reactions??[]).some(r=>r!==original&&r.stateId===phase.value&&r.trigger.type===trigger.type&&r.trigger.propId===trigger.propId&&
      (trigger.type==='prop-state'?r.trigger.state===trigger.state:r.trigger.buttonIndex===trigger.buttonIndex&&
-      (r.trigger.propState??null)===(trigger.propState??null)));
+      (trigger.type==='prop-button-state'?r.trigger.state===trigger.state:(r.trigger.propState??null)===(trigger.propState??null))));
     if(same){message.textContent='같은 단계에서 같은 프랍 신호에 연결된 반응이 있어요.';return false;}
     message.textContent='';return true;
    }
@@ -1348,6 +1355,19 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      bits.append(field('프랍 상태',state));
      const update=()=>{trigger=prop.value&&state.value?{type:'prop-state',propId:prop.value,state:state.value}:null;check();};
      state.addEventListener('change',update,{signal});update();
+    }else if(kind.value==='prop-button-state'){
+     const rows=inputs.buttons(prop.value,kind.value);
+     const buttonIndex=choice(rows.map(b=>[String(b.index),'#'+b.index+' · '+b.label]),'버튼 선택',initial?.buttonIndex&&String(initial.buttonIndex));
+     const destination=el('div');bits.append(field('버튼',buttonIndex),destination);
+     const chooseState=(pinned=null)=>{
+      const output=buttonStateOutput(rows.find(b=>String(b.index)===buttonIndex.value));
+      const state=choice(output?[[output,output]]:[],'버튼 출력 상태 선택',pinned??output);
+      const update=()=>{trigger=prop.value&&buttonIndex.value&&state.value?{
+       type:'prop-button-state',propId:prop.value,buttonIndex:Number(buttonIndex.value),state:state.value}:null;check();};
+      state.disabled=!allowed();state.addEventListener('change',update,{signal});
+      destination.replaceChildren(field('도달할 버튼 상태',state));update();
+     };
+     buttonIndex.addEventListener('change',()=>chooseState(),{signal});chooseState(initial?.state);
     }else{
      const buttonIndex=choice(inputs.buttons(prop.value).map(b=>[String(b.index),'#'+b.index+' · '+b.label]),'버튼 선택',initial?.buttonIndex&&String(initial.buttonIndex));
      const state=choice(states,'모든 프랍 상태',initial?.propState);
@@ -1612,7 +1632,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    rubbing:'비비기','confirm-ritual':'문양 확인','erase-spirit':'영혼 흔적 지우기',
    'inspection-closed':'씬에 완료 알림',confirm:'씬에 의식 완료 알림','memory-completed':'씬에 장터 완료 알림'};
   const builtinButtonTypes = new Set(['buy','put-down']);
-  const buttonActionLabels={'set-prop-state':'프랍 상태 변경','close-detail':'상세 닫기',
+  const buttonActionLabels={'set-prop-state':'프랍 상태 변경','set-button-state':'버튼 상태만 변경','close-detail':'상세 닫기',
    'market-buy':'장터 구매 처리','market-put-down':'장터 내려놓기 처리'};
   function builtInButtons(detail){
    return detail.filter(x=>builtinButtonTypes.has(x.type)).map(x=>({id:'builtin-'+x.type,index:x.type==='buy'?1:2,label:puzzleActionNames[x.type],
@@ -1825,10 +1845,28 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      const label=el('input');label.value=b.label;label.required=true;label.maxLength=60;label.pattern='.*[^ ].*';
      label.disabled=!allowed();label.addEventListener('input',()=>{b.label=label.value;});
      row.append(field('버튼 이름',label));
-     const actionTypes=['set-prop-state','close-detail',...(market?['market-buy','market-put-down']:[])];
+     const usesButtonState=Array.isArray(graph.independentPuzzleScenes?.find(scope=>scope.actionId===market?.id)?.reactions);
+     const actionTypes=['set-prop-state','close-detail',...(market?['market-buy','market-put-down']:[]),
+      ...(usesButtonState||b.action.type==='set-button-state'?['set-button-state']:[])];
      row.append(selection('누르면 실행',actionTypes.map(x=>[x,buttonActionLabels[x]]),b.action.type,value=>{
-      b.action=value==='set-prop-state'?{type:value,stateId:''}:{type:value};draw();
+      if(value==='set-button-state'){b.initialState='idle';b.action={type:value,stateId:'pressed'};}
+      else{delete b.initialState;b.action=value==='set-prop-state'?{type:value,stateId:''}:{type:value};}
+      draw();
      }));
+     if(b.action.type==='set-button-state'){
+      const start=el('input'),end=el('input');
+      for(const input of [start,end]){
+       input.required=true;input.pattern=gameStatePattern;input.maxLength=100;input.disabled=!allowed();
+      }
+      start.value=b.initialState??'';end.value=b.action.stateId??'';
+      function updateButtonStates(){
+       b.initialState=start.value;b.action.stateId=end.value;
+       end.setCustomValidity(start.value===end.value?'처음과 다른 상태를 지정하세요.':'');
+      }
+      start.addEventListener('input',updateButtonStates);end.addEventListener('input',updateButtonStates);updateButtonStates();
+      row.append(field('버튼의 시작·복귀 상태',start),field('누른 뒤의 버튼 상태',end));
+      row.append(el('p','누르면 이 버튼의 상태만 바뀌어요. 퍼즐 씬에 연결된 반응이 끝난 뒤 시작 상태로 돌아와요.','meta'));
+     }
      if(b.action.type==='set-prop-state'){
       row.append(stateValue('바뀔 프랍 상태',b.action.stateId,v=>{b.action.stateId=v;},false));
       if(market)row.append(el('p','연결된 반응 대사가 없으면 상태만 바뀌어요.','meta'));
@@ -1977,8 +2015,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     ...(p.reactions??[]).filter(r=>r.propId===id).map(r=>r.propState),
     ...(rows.find(r=>r.id===id)?.puzzles??[]).flatMap(x=>[x.onEnterPropState,x.onRejectPropState,x.onOfferPropState,x.onPurchasePropState]),
    ].filter(Boolean))];
-   const indices=id=>(rows.find(r=>r.id===id)?.inspection?.buttons??p.inspection?.buttons??[])
-    .filter(b=>b.action.type==='market-buy'&&Number.isInteger(b.index)).map(b=>[String(b.index),'#'+b.index+' · '+b.label]);
+   const usesButtonStates=Array.isArray(graph.independentPuzzleScenes?.find(scope=>scope.actionId===p.id)?.reactions);
+   const purchaseButtons=id=>(rows.find(r=>r.id===id)?.inspection?.buttons??p.inspection?.buttons??[])
+    .filter(b=>Number.isInteger(b.index)&&(b.action.type==='market-buy'||usesButtonStates&&buttonStateOutput(b)));
+   const indices=id=>purchaseButtons(id).map(b=>[String(b.index),'#'+b.index+' · '+b.label]);
+   const linkedButton=(id,index)=>purchaseButtons(id).find(b=>b.index===index);
    const original=next?.required??[];
    const purchase=rows.find(r=>r.puzzles?.some(x=>original.includes(x.id)&&x.type==='offer'))??null;
    const offer=purchase?.puzzles?.find(x=>original.includes(x.id)&&x.type==='offer');
@@ -1989,7 +2030,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const index=indices(r.propId)[0]?.[0];
     return index?[{reactionId:r.id,propId:r.propId,buttonIndex:Number(index)}]:[];
    });
-   return {props,scene,next,indices,states,previewSlots,previewLabel,legacyRoles,controlled,defaults:{
+   return {props,scene,next,indices,states,previewSlots,previewLabel,legacyRoles,controlled,linkedButton,defaults:{
     requires:(scene?.requiredPropStates??[]).map(r=>({...r})),
     unlock:{propId:purchase?.id??'',buttonIndex:Number(indices(purchase?.id)[0]?.[0]??0),nextStateId:next?.id??'',allowPreview:true},
     complete:{propId:purchase?.id??'',state:offer?.onPurchasePropState??''},
@@ -2023,6 +2064,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      row.requires.length>0&&row.requires.every(r=>ids.has(r.propId)&&stableState.test(r.state))&&
      new Set(row.requires.map(r=>r.propId)).size===row.requires.length&&ids.has(row.unlock.propId)&&
      links.indices(row.unlock.propId).some(([index])=>Number(index)===row.unlock.buttonIndex)&&
+     (buttonStateOutput(links.linkedButton(row.unlock.propId,row.unlock.buttonIndex))??null)===(row.unlock.buttonState??null)&&
      (links.controlled||Boolean(links.next)&&row.unlock.nextStateId===links.next.id&&links.next.next===p.completionStateId)&&
      row.complete.propId===row.unlock.propId&&stableState.test(row.complete.state)&&
      Number.isInteger(row.transaction.price)&&row.transaction.price>=0&&row.transaction.price<=999999&&
@@ -2056,6 +2098,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     input.addEventListener('input',()=>{onChange(input.value.trim());check();});
     const wrap=field(label,input);wrap.append(data);return wrap;
    }
+   function resetButtonState(){
+    const output=buttonStateOutput(links.linkedButton(row.unlock.propId,row.unlock.buttonIndex));
+    if(output)row.unlock.buttonState=output;else delete row.unlock.buttonState;
+   }
    function draw(){
     body.replaceChildren();
     const requirements=el('fieldset');requirements.append(el('legend','필수 프랍 상태'));
@@ -2073,11 +2119,19 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     add.disabled=!allowed()||row.requires.length>=links.props.length;requirements.append(add);
     const purchase=el('fieldset');purchase.append(el('legend','구매 연결'));
     purchase.append(select('구매 대상 프랍',links.props,row.unlock.propId,slotFor(originalBuyer)>=0?null:id=>{
-     row.unlock.propId=id;row.unlock.buttonIndex=Number(links.indices(id)[0]?.[0]??0);row.complete={propId:id,state:''};draw();
+     row.unlock.propId=id;row.unlock.buttonIndex=Number(links.indices(id)[0]?.[0]??0);row.complete={propId:id,state:''};resetButtonState();draw();
     }),select('필수 구매 버튼 인덱스',links.indices(row.unlock.propId),String(row.unlock.buttonIndex),slotFor(originalBuyer)>=0?null:index=>{
-     row.unlock.buttonIndex=Number(index);check();
+     row.unlock.buttonIndex=Number(index);resetButtonState();draw();
     }));
-    if(!links.indices(row.unlock.propId).length)purchase.append(el('p','이 프랍의 상세 버튼에 구매 동작을 가진 고정 인덱스를 먼저 설정하세요.','meta'));
+    const output=buttonStateOutput(links.linkedButton(row.unlock.propId,row.unlock.buttonIndex));
+    if(output){
+     const choices=[[output,output]];
+     if(row.unlock.buttonState&&row.unlock.buttonState!==output)choices.unshift([row.unlock.buttonState,row.unlock.buttonState+' · 연결 확인 필요']);
+     purchase.append(select('구매를 요청할 버튼 상태',choices,row.unlock.buttonState??'',value=>{row.unlock.buttonState=value;check();}));
+    }
+    if(!links.indices(row.unlock.propId).length)purchase.append(el('p','이 프랍의 상세 버튼에 고정 인덱스와 상태 출력을 먼저 설정하세요.','meta'));
+    if(row.unlock.buttonState&&graph.independentPuzzleScenes?.find(scope=>scope.actionId===p.id)?.reactions?.some(r=>r.trigger.type==='prop-button'))
+     purchase.append(el('p','저장 후 기존 버튼 누름 반응도 버튼 상태 연결로 바꿔 주세요. 두 방식을 섞으면 플레이할 수 없어요.','scene-editor-warning'));
     const price=el('input');price.type='number';price.min='0';price.max='999999';price.step='1';price.required=true;
     price.value=row.transaction.price;price.disabled=!allowed();
     price.addEventListener('input',()=>{row.transaction.price=price.valueAsNumber;check();});
@@ -2133,7 +2187,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     item.dataset.marketRequirementProp=r.propId;item.dataset.marketRequirementState=r.state;
     requirementRows.set(r.propId,item);summary.append(item);
    }
-   if(current.unlock.propId)summary.append(el('li','구매: '+(names.get(current.unlock.propId)??current.unlock.propId)+' #'+current.unlock.buttonIndex));
+   if(current.unlock.propId){
+    summary.append(el('li','구매: '+(names.get(current.unlock.propId)??current.unlock.propId)+' #'+current.unlock.buttonIndex+
+     (current.unlock.buttonState?' → '+current.unlock.buttonState:'')));
+    const output=buttonStateOutput(links.linkedButton(current.unlock.propId,current.unlock.buttonIndex));
+    if(!links.linkedButton(current.unlock.propId,current.unlock.buttonIndex)||(output??null)!==(current.unlock.buttonState??null))
+     summary.append(el('li','구매 버튼 또는 상태 연결을 확인해 주세요.','scene-editor-warning'));
+   }
    if(current.complete.state)summary.append(el('li','씬 완료: '+current.complete.state));
    frame.append(summary);
    if(state)resourceEdge('scene-cinematic-edge',{'data-market-from':state.id,'aria-label':state.title+' → 장터 상위 퍼즐'},{binding:action,target:title});
@@ -2196,13 +2256,25 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      item.dataset.marketButtonIndex=String(b.index??'');
      if(b.action.type==='set-prop-state'&&b.action.stateId)
       stateDependencies(item,b.action.stateId,'버튼 #'+(b.index??b.label));
-     if(current.unlock.propId===prop.id&&current.unlock.buttonIndex===b.index&&b.action.type==='market-buy')
+     const output=buttonStateOutput(b);
+     if(output){
+      item.dataset.marketButtonOutput=output;
+      item.append(el('small',' · '+b.initialState+' → '+output,'meta'));
+     }
+     if(current.unlock.propId===prop.id&&current.unlock.buttonIndex===b.index&&
+        (current.unlock.buttonState?output===current.unlock.buttonState:b.action.type==='market-buy'))
       resourceEdge('scene-end-prop-edge',{'data-market-purchase-index':String(b.index),'data-market-purchase-prop':prop.id,
-       'aria-label':label+' #'+b.index+' → 장터 구매'}, {source:item,target:title});
-     for(const {group,reaction,card} of reactionCards.values())if(group.id===p.id&&reaction.trigger.type==='prop-button'&&
-       reaction.trigger.propId===prop.id&&reaction.trigger.buttonIndex===b.index&&b.action?.type==='market-buy')
-      resourceEdge('scene-prop-art-edge',{'data-puzzle-reaction-button':reaction.id,'aria-label':label+' #'+b.index+' → '+reaction.title},
+       ...(output?{'data-market-purchase-button-state':output}:{}),
+       'aria-label':label+' #'+b.index+(output?' '+output:'')+' → 장터 구매'}, {source:item,target:title});
+     for(const {group,reaction,card} of reactionCards.values()){
+      const t=reaction.trigger;
+      if(group.id!==p.id||t.propId!==prop.id||t.buttonIndex!==b.index)continue;
+      const isState=t.type==='prop-button-state'&&output===t.state;
+      if(!isState&&!(t.type==='prop-button'&&b.action.type==='market-buy'))continue;
+      resourceEdge('scene-prop-art-edge',{'data-puzzle-reaction-button':reaction.id,...(isState?{'data-puzzle-reaction-button-state':t.state}:{}),
+       'aria-label':label+' #'+b.index+(isState?' '+t.state:'')+' → '+reaction.title},
        {source:item,target:card,dependency:'market-input'});
+     }
      if(links.controlled)for(const role of current.previewRoles??[]){
       if(role.propId!==prop.id||role.buttonIndex!==b.index||b.action.type!=='market-buy')continue;
       for(const e of graph.transitions){

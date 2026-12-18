@@ -1083,6 +1083,55 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    authoredReaction.trigger.buttonIndex===Number(bIndex)&&authoredReaction.trigger.propState===sceneProof.condition&&authoredReaction.dialogue.lines[0].lineId==='line-1'&&
    !written.reactions.some(q=>q.id==='dangling-proof')&&!JSON.stringify(sent.content.playback).includes(created),
    'Reaction authoring must round-trip exact pins without modifying progression or host playback');
+  phase='authoring independent indexed button state';
+  await wait(()=>find('저장').disabled&&!fixtureTitle.disabled);
+  await wait(()=>world.querySelector('path[data-puzzle-reaction-button="'+created+'"]'));
+  const setField=(container,label,value)=>{
+   const node=[...container.querySelectorAll('label')].find(l=>l.firstChild.nodeValue===label)?.querySelector('input,select');
+   expect(node,'Missing button state field '+label);node.value=value;
+   node.dispatchEvent(new Event(node.tagName==='INPUT'?'input':'change',{bubbles:true}));
+  };
+  find('버튼 퍼즐 편집',buttonCard(sceneProof.primaryProp)).click();
+  const stateDialog=document.querySelector('dialog[open]');
+  const buttonRow=()=>[...stateDialog.querySelectorAll('[data-inspection-button]')].find(r=>r.firstElementChild.textContent==='버튼 #'+bIndex);
+  expect(buttonRow(),'Missing original indexed button');
+  setField(buttonRow(),'누르면 실행','set-button-state');
+  setField(buttonRow(),'버튼의 시작·복귀 상태','ready');
+  setField(buttonRow(),'누른 뒤의 버튼 상태','activated');
+  setField(buttonRow(),'누른 뒤의 버튼 상태','ready');
+  expect(!buttonRow().querySelector('input[required]:invalid')?.validity.valid&&
+   [...buttonRow().querySelectorAll('input')].some(i=>i.validity.customError),'Identical start/pressed state must be rejected');
+  setField(buttonRow(),'누른 뒤의 버튼 상태','activated');
+  find('퍼즐 단계 적용',stateDialog).click();
+  expect(buttonCard(sceneProof.primaryProp).querySelector('[data-market-button-output="activated"]'),'State output must be shown on the original button index');
+  const oldReaction=puzzleGroup().querySelector('[data-puzzle-reaction="'+created+'"]');
+  expect(oldReaction.closest('li').dataset.broken==='true','Previously clicked button ref must visibly break when switched to state output');
+  oldReaction.click();
+  const stateReaction=document.querySelector('dialog[open]');
+  setField(stateReaction,'신호','prop-button-state');
+  setField(stateReaction,'버튼',bIndex);
+  expect([...stateReaction.querySelectorAll('select')].some(x=>x.value==='activated'),'Available state output was not selected');
+  find('반응 연결 적용',stateReaction).click();
+  expect(world.querySelector('path[data-puzzle-reaction-button="'+created+'"][data-puzzle-reaction-button-state="activated"]'),
+   'Reaction must link to indexed button state output, not a raw button click');
+  find('장터 연결 편집',puzzleGroup()).click();
+  const newBridge=document.querySelector('dialog[open]');
+  setField(newBridge,'구매를 요청할 버튼 상태','activated');
+  expect(!find('장터 연결 적용',newBridge).disabled,'Purchase output could not be selected');
+  find('장터 연결 적용',newBridge).click();
+  expect(world.querySelector('path[data-market-purchase-button-state="activated"]'),'Purchase wire must follow selected output');
+  find('저장').click();
+  phase='saving independent button state';
+  await wait(()=>sent.content.puzzleScenes?.[0]?.puzzle.params.stateBridge.unlock.buttonState==='activated');
+  const savedScope=sent.content.puzzleScenes[0],savedChild=savedScope.puzzle.params.props.find(x=>x.id===sceneProof.primaryProp);
+  const savedButton=savedChild.inspection.buttons.find(b=>b.index===Number(bIndex)),savedReaction=savedScope.reactions.find(x=>x.id===created);
+  expect(savedButton.initialState==='ready'&&savedButton.action.type==='set-button-state'&&savedButton.action.stateId==='activated'&&
+   savedReaction.trigger.type==='prop-button-state'&&savedReaction.trigger.state==='activated'&&savedReaction.trigger.buttonIndex===Number(bIndex)&&
+   !Object.hasOwn(savedReaction.trigger,'propState')&&!JSON.stringify(sent.content.playback).includes('activated'),
+   'Button should store its own state, and puzzle scene separately owns both consumers');
+  await wait(()=>find('저장').disabled&&!fixtureTitle.disabled);
+  expect(world.querySelector('path[data-market-purchase-button-state="activated"]')&&
+   world.querySelector('path[data-puzzle-reaction-button-state="activated"]'),'Readback lost button state connections');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;
