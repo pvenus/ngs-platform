@@ -10,7 +10,7 @@ namespace Vinus.Binari.Runtime.Internal
 {
     // The market uses scene objects, UI Toolkit, and world-rendered mesh particles.
     // Only the authored test state and art references are read from the local JSON.
-    public sealed class BinariClothMarketView : MonoBehaviour
+    public sealed class BinariClothMarketView : MonoBehaviour, IPuzzleSceneSession
     {
         [SerializeField] Font regular, strong;
         [SerializeField,Min(.2f)] float interactRadius=1.22f;
@@ -127,7 +127,29 @@ namespace Vinus.Binari.Runtime.Internal
             Show(stage,visible);
         }
 
+        string IPuzzleSceneSession.EpisodeState => EpisodeState;
+        bool IPuzzleSceneSession.BlocksWorld => BlocksWorld;
+        bool IPuzzleSceneSession.AcceptsProp(string id) => AcceptsProp(id);
+        bool IPuzzleSceneSession.OpenProp(string id) => OpenProp(id);
+        void IPuzzleSceneSession.SetHostedVisible(bool visible) => SetHostedVisible(visible);
+        bool IPuzzleSceneSession.TryTakeCompletion() => TryTakeSceneSignal(out _);
+        AdventurePlayHud.InspectionExtension IPuzzleSceneSession.SharedInspection(double now) => SharedInspection(now);
+
+        internal static IPuzzleSceneSession CreateSession(PuzzleSceneSessionInput input)
+        {
+            var recipe=JsonUtility.FromJson<ClothMarketData>(input.Recipe);
+            if(recipe?.props==null||!recipe.props.Select(p=>p.id).ToHashSet().SetEquals(input.PropIds))
+                throw new InvalidDataException("Memory prop mapping differs: "+input.Id);
+            var view=input.Panel.AddComponent<BinariClothMarketView>();
+            view.HostParsed(input.Camera,input.Regular,input.Strong,recipe,input.Dialogue,input.Texture,input.InputAllowed);
+            return view;
+        }
+
         internal void Host(Camera routeCamera, Font normal, Font bold, string recipe, string dialogueJson,
+            Func<string,Texture2D> getTexture, Func<bool> inputAllowed)
+            =>HostParsed(routeCamera,normal,bold,JsonUtility.FromJson<ClothMarketData>(recipe),dialogueJson,getTexture,inputAllowed);
+
+        void HostParsed(Camera routeCamera, Font normal, Font bold, ClothMarketData recipe, string dialogueJson,
             Func<string,Texture2D> getTexture, Func<bool> inputAllowed)
         {
             sceneCompletion.Arm("memory-completed");
@@ -135,7 +157,7 @@ namespace Vinus.Binari.Runtime.Internal
             escapeAction=new("put-down","내려놓기",()=>CanPutDownInDetail&&Inspection.Allows(InspectionPuzzleStage.Detail,"put-down"),PressPutDown);
             dialogueBook=JsonUtility.FromJson<AdventurePlayContent.DialogueBook>(dialogueJson);
             dialogueBook.Index();
-            flow=new SwaddleMarketFlow(JsonUtility.FromJson<ClothMarketData>(recipe),dialogueBook);
+            flow=new SwaddleMarketFlow(recipe,dialogueBook);
             foreach(var entry in dialogueBook.actors.SelectMany(a=>a.portraits??Array.Empty<AdventurePlayContent.Portrait>()))
                 if(!portraits.ContainsKey(entry.path))portraits[entry.path]=getTexture(entry.path);
             foreach(var prop in flow.Data.props)

@@ -81,7 +81,7 @@ namespace Vinus.Binari.Runtime.Internal
         [Serializable] sealed class AssemblyStatePlayer { public string stateId,actorId,officialRequestId; public int revision; }
         [Serializable] sealed class AssemblyMemoryEpisode
         {
-            public string id,triggerProp,sourceMap,sourceState,recipe,dialogue,actorId;
+            public string id,triggerProp,sourceMap,sourceState,recipe,dialogue,actorId,sessionKind;
             public string[] props,gatedPortals;
             public EpisodeArrival enter,leave;
         }
@@ -90,13 +90,13 @@ namespace Vinus.Binari.Runtime.Internal
             public string mapId,facing;
             public int x,y,outMs,inMs;
         }
-        readonly Dictionary<string,BinariClothMarketView> memoryViews=new(StringComparer.Ordinal);
+        readonly Dictionary<string,IPuzzleSceneSession> memoryViews=new(StringComparer.Ordinal);
         readonly Dictionary<string,Actor> memoryActors=new(StringComparer.Ordinal);
         readonly HashSet<string> completedMemories=new(StringComparer.Ordinal);
         AssemblyMemoryEpisode activeMemory;
         string lastMemoryState;
         string DisplayedMemoryState=>MemoryView?.EpisodeState;
-        BinariClothMarketView MemoryView=>activeMemory==null?null:memoryViews[activeMemory.id];
+        IPuzzleSceneSession MemoryView=>activeMemory==null?null:memoryViews[activeMemory.id];
         Actor defaultPlayerActor,currentPlayerActor;
         readonly Dictionary<string,Actor> statePlayerActors=new(StringComparer.Ordinal);
         [Serializable] sealed class AssemblyStateLabel { public string id,title; }
@@ -2903,9 +2903,6 @@ namespace Vinus.Binari.Runtime.Internal
                    memory.props==null||memory.props.Length==0||!memory.props.All(id=>seenProps.Add(id)&&
                      machineProps.TryGetValue(id,out var p)&&p.mapId==memory.enter.mapId))
                     throw new InvalidDataException("Invalid memory episode links: "+memory.id);
-                var dto=JsonUtility.FromJson<ClothMarketData>(ContentText(memory.recipe));
-                if(dto?.props==null||!dto.props.Select(p=>p.id).ToHashSet().SetEquals(memory.props))
-                    throw new InvalidDataException("Memory prop mapping differs: "+memory.id);
                 if(!string.IsNullOrEmpty(memory.actorId)&&memory.actorId!=defaultPlayerActor.actorId)
                 {
                     var actor=JsonUtility.FromJson<Actor>(ContentText("Actor/"+memory.actorId+".json"));
@@ -2914,16 +2911,20 @@ namespace Vinus.Binari.Runtime.Internal
                     memoryActors.Add(memory.id,actor);
                 }
                 var panel=Child("Scene memory · "+memory.id,transform).gameObject;
-                var module=panel.AddComponent<BinariClothMarketView>();
-                module.Host(view,adventureRegular,adventureStrong,ContentText(memory.recipe),ContentText(memory.dialogue),
-                    path=>AdventureImage(path,Path.GetFileNameWithoutExtension(path)),()=>!switching&&!sceneWarpPending);
+                var module=PuzzleSceneSessions.Create(memory.sessionKind,new PuzzleSceneSessionInput
+                {
+                    Panel=panel, Camera=view, Regular=adventureRegular, Strong=adventureStrong,
+                    Id=memory.id, Recipe=ContentText(memory.recipe), Dialogue=ContentText(memory.dialogue),
+                    PropIds=memory.props, Texture=path=>AdventureImage(path,Path.GetFileNameWithoutExtension(path)),
+                    InputAllowed=()=>!switching&&!sceneWarpPending
+                });
                 module.SetHostedVisible(false);memoryViews.Add(memory.id,module);
             }
         }
 
-        bool ReceiveMemoryPuzzleSignal(string signal)
+        bool CompleteActiveMemory()
         {
-            if(signal!="memory-completed"||activeMemory==null||switching)return false;
+            if(activeMemory==null||switching)return false;
             StartCoroutine(TransitionMemory(activeMemory,false));return true;
         }
 
@@ -2964,14 +2965,14 @@ namespace Vinus.Binari.Runtime.Internal
             if(!player||!body||!player.enabled||switching||sceneWarpPending)return;
             FitCamera();
             if(productionPackage&&TickFormalScene(Time.unscaledTimeAsDouble))return;
-            if(MemoryView is BinariClothMarketView active)
+            if(MemoryView is { } active)
             {
                 if(lastMemoryState!=active.EpisodeState)
                 {
                     lastMemoryState=active.EpisodeState;
                     Debug.Log($"BINARI_MEMORY_STATE {activeMemory.id} {lastMemoryState}");
                 }
-                if(active.TryTakeSceneSignal(out var signal)&&ReceiveMemoryPuzzleSignal(signal))return;
+                if(active.TryTakeCompletion()&&CompleteActiveMemory())return;
                 if(active.BlocksWorld)return;
             }
             if(adventure!=null)

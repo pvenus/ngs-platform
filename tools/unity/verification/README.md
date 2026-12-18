@@ -44,3 +44,10 @@ to its input producers and uses successful transitions to apply presentation
 or emit completion outcomes. The market's persisted schema remains the same:
 `SwaddleMarketFlow` adapts its compiled graph and retains its market-only
 eligibility, modal, dialogue and transaction rules.
+
+For embedded puzzle scenes the route only understands `IPuzzleSceneSession`:
+visibility, prop input, shared detail, displayed state, and one-shot completion.
+Map/actor switching and return actions stay in the route. Concrete sessions
+are selected in `PuzzleSceneSessions`; `sessionKind` is optional for previously
+compiled market packages, and an unknown explicit kind is rejected. A new
+puzzle presentation can register a factory there without branching the route.
