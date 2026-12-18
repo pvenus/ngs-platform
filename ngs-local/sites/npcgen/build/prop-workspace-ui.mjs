@@ -589,7 +589,8 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
   const id=action==='generate'?input('예: paper-collar-candle',80):null;
   const motionId=action==='animation'?input('예: candle-flicker',80):null;
   const intent=action==='scale'?null:textarea(action==='animation'?'어떻게 움직이는지 적어 주세요.':'용도, 형태, 상태를 적어 주세요.',action==='animation'?2000:4000);
-  let referenceSelect,environmentSelect,environmentOptions;
+  let referenceSelect,additionalSelect,environmentSelect,environmentOptions;
+  const additionalReferences=new Map();
   const ownReferences=new Map();
   if(id)form.append(field('\ud504\ub78d \ud3f4\ub354 \uc774\ub984',id));
   if(variantBase){
@@ -602,7 +603,26 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
     option.value=pin.propId;referenceSelect.append(option);
    }
    referenceSelect.value=ownReferences.has(activeVariant)?activeVariant:variantBase.propId;
-   form.append(field('\ucc38\uc870 \ud504\ub78d \uc774\ubbf8\uc9c0',referenceSelect),node('p','\uac19\uc740 \ud504\ub78d\uc758 \uc6d0\ubcf8\uacfc \ubcc0\ud615 \uc911\uc5d0\uc11c\ub9cc \uc120\ud0dd\ud569\ub2c8\ub2e4.','meta'));
+   additionalSelect=node('select');
+   function listAdditionalReferences(){
+    const previous=additionalSelect.value;
+    additionalReferences.clear();
+    const none=node('option','없음');none.value='';
+    additionalSelect.replaceChildren(none);
+    for(const row of rows){
+     const pin={propId:row.propId,revision:row.revision,sha256:row.sha256};
+     if(pin.propId===referenceSelect.value||!validPropGenerateReference(pin))continue;
+     additionalReferences.set(pin.propId,pin);
+     const association=rows.find(base=>base.propId===variantOwner(row))?.title;
+     const option=node('option',association?association+' / '+row.title:row.title);
+     option.value=pin.propId;additionalSelect.append(option);
+    }
+    additionalSelect.value=additionalReferences.has(previous)?previous:'';
+   }
+   referenceSelect.addEventListener('change',listAdditionalReferences);
+   listAdditionalReferences();
+   form.append(field('기준 프랍 이미지',referenceSelect),field('추가 참조 이미지 (선택)',additionalSelect),
+    node('p','기준 이미지는 변형의 소속을 정해요. 다른 프랍의 원본이나 변형은 요청 내용에 맞춰 참고만 해요.','meta'));
   }else if(id){
    environmentOptions=new Map();environmentSelect=node('select');
    const noEnvironment=node('option','배경 없음');noEnvironment.value='';environmentSelect.append(noEnvironment);
@@ -688,7 +708,10 @@ export async function mountPropWorkspace({items,detail,tools,item,propTab,propAn
      const chosen=referenceSelect&&ownReferences.get(referenceSelect.value),environment=environmentOptions?.get(environmentSelect?.value);
      if(referenceSelect&&!validPropGenerateReference(chosen)||environmentSelect?.value&&!environment)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
      if(chosen?.propId===propId){info.textContent='기준 원본과 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
-     if(chosen||environment)body.reference=chosen&&environment?{...environment,prop:chosen}:chosen??environment;
+     const additional=additionalReferences.get(additionalSelect?.value);
+     if(additionalSelect?.value&&!additional)throw Error('PROP_WORKSPACE_REFERENCE_STALE');
+     if(additional?.propId===propId){info.textContent='추가 참조와 다른 새 프랍 폴더 이름을 입력해 주세요.';return;}
+     if(chosen||environment)body.reference=additional?{prop:chosen,additionalProp:additional}:chosen&&environment?{...environment,prop:chosen}:chosen??environment;
     }
     if(useScales){
      body.scalePercents=scaleBoxes.filter(x=>x.checked).map(x=>Number(x.value));

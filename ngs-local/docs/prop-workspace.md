@@ -37,10 +37,13 @@ GitHub artifact. Queue, Miniflare data, startup/schema pins and preview files
 are unchanged. The usual private predecessor plist/rollback is retained.
 
 `prop.generate` is a complete creation intent, not an image request.
-The Add popup may choose one reference from the published prop list
-(default: none). The submission pins that folder's revision and manifest
-SHA, uses its detail image in the generation worker, and creates a
-different, new folder. A reference that has changed or disappeared must be
+In the Variants tab, the Add popup selects a base original or variant from
+the current family. A separate optional picker accepts another published
+original or variant, including other families. The submission pins both
+images independently by folder ID, revision and manifest SHA, uses their
+detail PNGs as two ordered image inputs and creates a different, new folder.
+The new image stays in the base prop family, not the secondary reference's
+family. Ordinary stand-alone Add behavior is unchanged. A reference that has changed or disappeared must be
 selected again. Only CREATE accepts a reference; geometry consistency is
 guided by the image, not guaranteed by exact compositing.
 A regeneration targets one current published folder by revision and SHA.

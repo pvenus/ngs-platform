@@ -78,12 +78,14 @@ export async function admitPropRequest({openProject,command,actions=[],authorize
    if(!current||Object.keys(pin).some(k=>current[k]!==pin[k]))throw fail('PROP_WORKSPACE_BACKGROUND_STALE',409);
   }
   const propRef=p.reference?.prop??(p.reference?.propId?p.reference:null);
-  if(propRef){
-   const reference=await pointer(project,propRef.propId);
-   if(!reference||reference.revision!==propRef.revision||reference.sha256!==propRef.sha256)
+  let referenceBytes=0;
+  for(const pin of [propRef,p.reference?.additionalProp].filter(Boolean)){
+   const reference=await pointer(project,pin.propId);
+   if(!reference||reference.revision!==pin.revision||reference.sha256!==pin.sha256)
     throw fail('PROP_WORKSPACE_REFERENCE_STALE',409);
    const existing=await packageFrom(project,reference);
-   if(existing.media.detail.bytes>8*1024*1024)throw fail('PROP_WORKSPACE_REFERENCE_UNAVAILABLE',409);
+   referenceBytes+=existing.media.detail.bytes;
+   if(existing.media.detail.mediaType!=='image/png'||referenceBytes>8*1024*1024)throw fail('PROP_WORKSPACE_REFERENCE_UNAVAILABLE',409);
    if(!same(reference,await pointer(project,reference.propId)))throw fail('PROP_WORKSPACE_REFERENCE_STALE',409);
   }
  }else{

@@ -310,8 +310,10 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   const variantAdd=walk(variants.detail,x=>x.attributes['aria-label']==='변형 이미지 생성')[0];
   variantAdd.click();
   let modal=document.body.children[0];
-  assert.equal(walk(modal,x=>x.tag==='select').length,1);
-  const [refPicker]=walk(modal,x=>x.tag==='select');
+  assert.equal(walk(modal,x=>x.tag==='select').length,2);
+  const [refPicker,extraPicker]=walk(modal,x=>x.tag==='select');
+  assert.deepEqual(extraPicker.children.map(x=>x.value),['',propId,unrelated.propId]);
+  assert.equal(extraPicker.value,'');
   assert.equal(refPicker.value,variant.propId);
   assert.deepEqual(refPicker.children.map(x=>x.value),[propId,variant.propId]);
   assert.equal(rosterRequests.filter(x=>x.includes('/api/background-layers?')).length,0);
@@ -339,6 +341,19 @@ test('shared Prop DOM keeps tabs, shares the media split, switches vision and st
   walk(modal,x=>x.tag==='textarea')[0].value='장소의 톤을 따르는 맞춤 뚜껑';
   await modal.children[0].events.submit({preventDefault(){}});
   assert.deepEqual(submissions[2].payload.reference,{backgroundLayer:layerPin});
+
+  variantAdd.click();
+  modal=document.body.children[0];
+  const [originalPicker,secondaryPicker]=walk(modal,x=>x.tag==='select');
+  originalPicker.value=propId;originalPicker.events.change();
+  assert.deepEqual(secondaryPicker.children.map(x=>x.value),['',variant.propId,unrelated.propId]);
+  secondaryPicker.value=unrelated.propId;
+  walk(modal,x=>x.tag==='input')[0].value='combined-prop';
+  walk(modal,x=>x.tag==='textarea')[0].value='부적만 항아리에 붙인다';
+  await modal.children[0].events.submit({preventDefault(){}});
+  assert.deepEqual(submissions[3].payload.reference,{prop:{propId,revision:pointer.revision,sha256:pointer.sha256},
+   additionalProp:{propId:unrelated.propId,revision:unrelated.revision,sha256:unrelated.sha256}});
+  assert.equal(submissions[3].payload.intent,'부적만 항아리에 붙인다');
 
   const family=await mount({propTab:'variants',request:async path=>path.includes('propId=nested-bell')?
     {prop:{...body.json.prop,...linkedGrandchild,media:{detail:body.json.prop.media.detail}}}:
@@ -500,6 +515,10 @@ test('published reference pin is optional, distinct and exact on CREATE only',as
  assert.equal(validPropPayload(propTypes.generate,{...valid,reference:{...ref,path:'/tmp/ref.png'}}),false);
  await assert.rejects(run({...valid,reference:{...ref,sha256:'a'.repeat(64)}}),/PROP_WORKSPACE_REFERENCE_STALE/);
  await assert.rejects(run({...valid,reference:{...ref,propId:'unpublished-prop'}}),/PROP_WORKSPACE_REFERENCE_STALE/);
+ const combined={...valid,presentationProfile:'original',reference:{prop:ref,additionalProp:{...ref,propId:'unpublished-prop'}}};
+ assert.ok(validPropPayload(propTypes.generate,combined));
+ assert.equal(validPropPayload(propTypes.generate,{...combined,reference:{prop:ref,additionalProp:ref}}),false);
+ await assert.rejects(run(combined),/PROP_WORKSPACE_REFERENCE_STALE/);
  // Reaching the ordinary design pin check proves admission accepted the published reference.
  await assert.rejects(run(valid),/PROP_DESIGN_REPLICA_UNAVAILABLE/);
 });
