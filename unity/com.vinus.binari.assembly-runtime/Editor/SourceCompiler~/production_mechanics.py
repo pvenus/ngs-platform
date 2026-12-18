@@ -17,7 +17,7 @@ def split_mechanics(source):
     if not graph['puzzleScenes']: graph.pop('puzzleScenes')
     main={s['id']:m for m in graph['mainStates'] for s in m['subStates']}
     need(len(mounts)==len(scopes) and len({m['id'] for m in mounts})==len(mounts) and
-         len({m['stateId'] for m in mounts})==len(mounts),'duplicate or missing explicit mechanics mount')
+         len({m['returnStateId'] for m in mounts})==len(mounts),'duplicate or missing explicit mechanics mount')
     live=[]
     for mount in mounts:
         scope=scopes.pop(mount['puzzleSceneId'])

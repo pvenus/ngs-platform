@@ -127,7 +127,8 @@ def project_puzzle_scenes(graph, mounts=()):
             seen.add(token)
     used_frames=set()
     seen_memory_ids=set()
-    used_ends=set()
+    used_sources=set()
+    used_returns=set()
     mount_shape={'id','puzzleSceneId','triggerProp','returnStateId','continuationStateId'}
     for a in result['playback']['actions']:
         if a['type']!='memory':continue
@@ -143,8 +144,10 @@ def project_puzzle_scenes(graph, mounts=()):
         need(all(key(x) and x in hosted for x in (source,returned,continuation)) and
              len({source,returned,continuation})==3 and hosted[source] is hosted[returned] is hosted[continuation],
              'puzzle mount, return and continuation must belong to the same host: '+scope)
-        need(not {source,returned}&used_ends,'duplicate puzzle mount source or return: '+scope)
-        used_ends.update({source,returned})
+        need(source not in used_returns and returned not in used_returns|used_sources,
+             'duplicate or aliased puzzle mount return: '+scope)
+        used_sources.add(source)
+        used_returns.add(returned)
         host=hosted[source]
         need((host['id'],returned,continuation) in host_targets or any(
             m['stateId']==returned and m['continuationStateId']==continuation for m in mounts),

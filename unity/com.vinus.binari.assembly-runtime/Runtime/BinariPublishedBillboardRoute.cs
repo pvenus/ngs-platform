@@ -2038,9 +2038,20 @@ namespace Vinus.Binari.Runtime.Internal
 
         bool CanInteract=>!(productionPackage&&formalAction!=null)&&!(MemoryView?.BlocksWorld??false)&&!switching&&!sceneWarpPending&&!DialogueOpen&&!popup&&!IntroLock&&pendingPropInspection==null;
 
+        bool FinishedTriggerAtMemoryHub(string propId)
+        {
+            if(completedMemories.Count==0||assemblyIdentity?.memoryEpisodes==null)return false;
+            var owner=GetSceneState(mapId);
+            // Both memories share the hub. A completed source stays visible
+            // but cannot reopen while the player chooses the remaining one.
+            return assemblyIdentity.memoryEpisodes.Any(m=>m.sourceMap==mapId&&m.sourceState==owner&&
+                m.triggerProp==propId&&completedMemories.Contains(m.id)&&
+                assemblyIdentity.memoryEpisodes.Count(r=>r.sourceMap==mapId&&r.sourceState==owner)>1);
+        }
+
         bool PropAvailable(PropTarget target)
         {
-            if(target==null||target.prop.mapId!=mapId||!PropInScope(target.prop))return false;
+            if(target==null||target.prop.mapId!=mapId||!PropInScope(target.prop)||FinishedTriggerAtMemoryHub(target.prop.layerId))return false;
             if(activeMemory?.props.Contains(target.prop.layerId)==true&&!MemoryView.AcceptsProp(target.prop.layerId))return false;
             if(worldProps.TryGetValue(target.prop.layerId,out var world))
                 return world.interactable&&(world.image||world.discoveryImage||world.inspectionImage||world.baseInspectionImage);
@@ -2913,7 +2924,16 @@ namespace Vinus.Binari.Runtime.Internal
         void PrepareMemoryEpisodes()
         {
             var seenProps=new HashSet<string>(StringComparer.Ordinal);
-            foreach(var memory in assemblyIdentity.memoryEpisodes??Array.Empty<AssemblyMemoryEpisode>())
+            var episodes=(assemblyIdentity.memoryEpisodes??Array.Empty<AssemblyMemoryEpisode>()).ToDictionary(m=>m.id,StringComparer.Ordinal);
+            foreach(var scene in sceneMachines.Values)
+            foreach(var edge in scene.transitions.Where(e=>e.HasMemoryCondition))
+            {
+                if(edge.requiredMemories.Any(id=>!episodes.TryGetValue(id,out var m)||m.sourceMap!=scene.mapId)||
+                   edge.requiredMemories.Select(id=>episodes[id].sourceState).Distinct().Count()!=1||
+                   !edge.whenMemoriesComplete&&episodes[edge.requiredMemories[0]].sourceState!=edge.to)
+                    throw new InvalidDataException("Invalid shared memory return links: "+edge.from);
+            }
+            foreach(var memory in episodes.Values)
             {
                 bool Valid(EpisodeArrival a)=>a!=null&&preparedMaps.ContainsKey(a.mapId)&&a.x>=0&&a.x<=1000&&a.y>=0&&a.y<=1000&&
                     a.outMs>=0&&a.outMs<=30000&&a.inMs>=0&&a.inMs<=30000&&PublishedPointRoute.IsDirection(a.facing);

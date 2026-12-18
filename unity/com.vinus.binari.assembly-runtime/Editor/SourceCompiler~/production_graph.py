@@ -10,6 +10,39 @@ def only(rows,what):
     require(len(rows)==1,what)
     return rows[0]
 
+def memory_return_groups(memory,mounts,edges,edge_triggers):
+    """Same host source + join defines a parallel, all-memories-required group.
+
+    The visible host must wire every return to the shared source (incomplete)
+    and forward to the join (complete). Nothing is stored in hidden gameplay
+    authoring data; the output is only a resolved runtime predicate.
+    """
+    by_source=defaultdict(list)
+    for episode in memory:
+        by_source[episode['stateId']].append(episode['params'])
+    for mount in mounts:
+        by_source[mount['stateId']].append(mount)
+    groups={}
+    for source,rows in by_source.items():
+        if len(rows)<2:continue
+        ids={m['id'] for m in rows}
+        returns={m['returnStateId'] for m in rows}
+        triggers={m['triggerProp'] for m in rows}
+        joins={m['continuationStateId'] for m in rows}
+        require(len(ids)==len(returns)==len(triggers)==len(rows) and len(joins)==1,
+                'Memories sharing a source need unique return states and trigger props, and one shared continuation: '+source)
+        join=next(iter(joins))
+        require(source!=join and source not in returns and join not in returns and (source,join) not in edges,
+                'A parallel memory group may only enter the continuation through its return states: '+source)
+        for ret in returns:
+            expected={(ret,source),(ret,join)}
+            require({e for e in edges if e[0]==ret}==expected and expected.isdisjoint(edge_triggers),
+                    'Author both return links (to the entry and to the continuation): '+ret)
+            require(ret not in groups and ret not in by_source,
+                    'Parallel memory return may not be another memory source: '+ret)
+            groups[ret]=(source,join,sorted(ids))
+    return groups
+
 def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=(),mechanics_mounts=(),mechanics_states=()):
     data=graph['playback'];require(data['schemaVersion']=='ngs.scene-playback.v1','Formal playback v1 is required.')
     outer={m['id']:m for m in graph['mainStates']}
@@ -66,6 +99,8 @@ def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=(),m
         elif k=='memory':
             memory.append(row)
         else:raise ValueError('Unsupported formal action: '+str(k))
+    memory_returns=memory_return_groups(memory,mechanics_mounts,edges,edge_triggers)
+    require(not any(a in memory_returns for a,b in authored_edges),'Memory return links cannot also have an action override.')
     require(set(owners)==set(states),'Missing formal map owners: '+', '.join(states[s]['title'] for s in states if s not in owners))
     require(all(id in layouts for id in owners.values()),'Unknown formal map owner.')
     if walk_targets:
@@ -144,7 +179,7 @@ def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=(),m
         row={**obj,'mapId':runtime(map_identity(obj)),'range':trigger_tuning[obj['id']]};row.pop('backgroundId',None);triggers.append(row)
     actions_for={b['stateId']:b['onEnter'] for m in machines.values() for b in m['actions']}
     for a,b in sorted(edges):
-        if a in mechanics_states or b in mechanics_states or any((a,b)==(m['returnStateId'],m['continuationStateId']) for m in mechanics_mounts) or a in memory_states or b in memory_states or any((a,b)==(m['params']['returnStateId'],m['params']['continuationStateId']) for m in memory):continue
+        if a in memory_returns or a in mechanics_states or b in mechanics_states or any((a,b)==(m['returnStateId'],m['continuationStateId']) for m in mechanics_mounts) or a in memory_states or b in memory_states or any((a,b)==(m['params']['returnStateId'],m['params']['continuationStateId']) for m in memory):continue
         trigger=edge_triggers.get((a,b))
         if owners[a]!=owners[b]:
             require(trigger is None,'Cross-map edge cannot use a same-scene signal: '+states[a]['title'])
@@ -193,14 +228,20 @@ def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=(),m
         # it returns, not when entering or leaving a normal prop preview.
         machines[owners[src]]['transitions'].append({'from':src,'to':cont,'onPropClosed':cfg['triggerProp']})
         after=cfg['continuationStateId']
-        if any(m['stateId']==cont and m['continuationStateId']==after for m in mechanics_mounts):continue
+        if cont in memory_returns or any(m['stateId']==cont and m['continuationStateId']==after for m in mechanics_mounts):continue
         spec=authored_edges.get((cont,after))
         require(spec and spec['when']=='propClosed','Memory return must author the next inspection before its continuation.')
         machines[owners[cont]]['transitions'].append({'from':cont,'to':after,'onPropClosed':spec['triggerId']})
     for m in mechanics_mounts:
         a,b,c=(m[k] for k in ('stateId','returnStateId','continuationStateId'))
         require(a in owners and owners[a]==owners.get(b)==owners.get(c),'Puzzle mount return must use its origin map.')
-        machines[owners[a]]['transitions'].extend([{'from':a,'to':b,'onPropClosed':m['triggerProp']},
-                                                {'from':b,'to':c,'automatic':True}])
+        machines[owners[a]]['transitions'].append({'from':a,'to':b,'onPropClosed':m['triggerProp']})
+        if b not in memory_returns:
+            machines[owners[a]]['transitions'].append({'from':b,'to':c,'automatic':True})
+    for ret,(source,join,required) in sorted(memory_returns.items()):
+        require(owners[source]==owners[ret]==owners[join],'Shared memory host return link crosses a map: '+ret)
+        machines[owners[ret]]['transitions'].extend([
+            {'from':ret,'to':join,'requiredMemories':required,'whenMemoriesComplete':True},
+            {'from':ret,'to':source,'requiredMemories':required}])
     return {'labels':[{'id':id,'title':s['title']} for id,s in all_states.items()],'memory':memory,'triggers':triggers,
             'start':start,'routes':route,'fades':fades,'machines':list(machines.values())}

@@ -419,8 +419,13 @@ namespace Vinus.Binari.Runtime.Internal
             public string onWarpArrival,onActionCompleted,onIntroCue,onPortalUsed,onSelfPortalUsed;
             public string onPropInteracted,onPropClosed,onZoneEntered;
             public bool automatic;
+            public string[] requiredMemories;
+            public bool whenMemoriesComplete;
+            internal bool HasMemoryCondition=>requiredMemories!=null&&requiredMemories.Length>0;
+            internal bool MemoryCondition(ISet<string> completed)=>HasMemoryCondition&&
+                requiredMemories.All(completed.Contains)==whenMemoriesComplete;
             internal string FormalCause=>onActionCompleted??onWarpArrival??onPortalUsed??onSelfPortalUsed??onPropInteracted??onPropClosed??onZoneEntered;
-            internal int FormalCauseCount=>new[]{onActionCompleted,onWarpArrival,onPortalUsed,onSelfPortalUsed,onPropInteracted,onPropClosed,onZoneEntered}.Count(x=>!string.IsNullOrEmpty(x))+(automatic?1:0)+(Conditions.Any()?1:0);
+            internal int FormalCauseCount=>new[]{onActionCompleted,onWarpArrival,onPortalUsed,onSelfPortalUsed,onPropInteracted,onPropClosed,onZoneEntered}.Count(x=>!string.IsNullOrEmpty(x))+(automatic?1:0)+(Conditions.Any()?1:0)+(HasMemoryCondition?1:0);
             internal bool HasSelfPortalUse=>!string.IsNullOrEmpty(onSelfPortalUsed);
             internal bool HasPortalUse=>!string.IsNullOrEmpty(onPortalUsed);
             internal bool HasActionCompletion=>!string.IsNullOrEmpty(onActionCompleted);
@@ -727,6 +732,8 @@ namespace Vinus.Binari.Runtime.Internal
                     if(e==null||!states.Contains(e.from)||!states.Contains(e.to)||e.from==e.to||e.FormalCauseCount!=1||
                        !string.IsNullOrEmpty(e.onIntroCue)||e.Single!=null&&e.whenAll?.Length>0||
                        (e.FormalCause!=null&&!StateId(e.FormalCause))||
+                       (e.requiredMemories!=null||e.whenMemoriesComplete)&&(!e.HasMemoryCondition||e.requiredMemories.Length<2||
+                         e.requiredMemories.Any(id=>!StateId(id))||e.requiredMemories.Distinct().Count()!=e.requiredMemories.Length)||
                        e.Conditions.Any(c=>c==null||!links.TryGetValue(c.propId??"",out var prop)||
                          prop.mapId!=scene.mapId||prop.stateMachine?.State(c.stateId)==null)||
                        e.Conditions.Select(c=>c.propId).Distinct().Count()!=e.Conditions.Count()||
@@ -736,6 +743,15 @@ namespace Vinus.Binari.Runtime.Internal
                        e.Fade!=null&&(!e.Fade.IsValid()||e.Single==null||
                            !links[e.Single.propId].stateMachine.transitions.Any(t=>t.to==e.Single.stateId&&t.trigger.type=="confirm")))
                         throw new InvalidDataException("Invalid production scene transition: "+scene.mapId+"/"+e?.from+" -> "+e?.to);
+                }
+                foreach(var branch in scene.transitions.Where(e=>e.HasMemoryCondition).GroupBy(e=>e.from))
+                {
+                    var choices=branch.ToArray();
+                    if(choices.Length!=2||choices[0].to==choices[1].to||
+                       choices[0].whenMemoriesComplete==choices[1].whenMemoriesComplete||
+                       !choices[0].requiredMemories.ToHashSet(StringComparer.Ordinal).SetEquals(choices[1].requiredMemories)||
+                       scene.transitions.Count(e=>e.from==branch.Key)!=2)
+                        throw new InvalidDataException("Ambiguous production memory return: "+scene.mapId+"/"+branch.Key);
                 }
                 if(scene.transitions.Where(e=>e.FormalCause!=null||e.automatic)
                     .GroupBy(e=>(e.from,e.onActionCompleted,e.onWarpArrival,e.onPortalUsed,e.onSelfPortalUsed,e.onPropInteracted,e.onPropClosed,e.onZoneEntered,e.automatic))

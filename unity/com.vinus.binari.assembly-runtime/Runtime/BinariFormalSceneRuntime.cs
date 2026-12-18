@@ -268,7 +268,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(popup||pendingPropInspection!=null||!sceneMachines.TryGetValue(mapId,out var scene))return false;
             var state=GetSceneState(mapId);
             var progress=sceneProgress[mapId];
-            if(TryFormalTransition(e=>e.automatic||e.Conditions.Any()&&e.Conditions.All(
+            if(TryFormalTransition(e=>e.automatic||e.MemoryCondition(completedMemories)||e.Conditions.Any()&&e.Conditions.All(
                 c=>progress.props.GetValueOrDefault(c.propId)==c.stateId),"condition-satisfied",now))return true;
             var eligible=scene.transitions.Where(e=>e.from==state);
             var interact=eligible.Where(e=>e.HasSelfPortalUse).Select(e=>adventure.FindSelfPortal(mapId,e.onSelfPortalUsed)).ToArray();

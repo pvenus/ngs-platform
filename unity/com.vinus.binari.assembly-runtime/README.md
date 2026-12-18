@@ -57,3 +57,14 @@ Placed world Actors are separate scene instances. They never take over player in
 The editor preloads their exact Actor assets, and the runtime plays the assigned directional
 idle clip when available, without moving the character. Player idle uses the same directional
 clip after actual walking or running stops.
+
+## Independently playable memory branches
+
+In Assembly Play, wire the memory scenes from the same host state with different
+trigger props and individual return states. Give each the same continuation.
+On every return state, draw both links without an additional trigger: one back to
+the shared host state, one to the continuation. The compiler checks the entire
+group and derives its condition from the mounted scene IDs: return to the host
+while any memory remains; advance only when all have finished. The runtime
+consumes completed memory triggers, not prop names, colors, or card positions.
+Single-memory and explicitly sequential routes retain their existing behavior.
