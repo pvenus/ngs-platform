@@ -850,6 +850,16 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   pick('대기 중 후속 동작','confirm-ritual',jar);
   find('비비기 옵션 편집',jar).click();
   pick('게이지 표시','cursor-ring',jar);
+  pick('진행량 설정','custom',jar);
+  pick('자동 하락','on',jar);
+  const setRubbingAmount=(key,value)=>{
+   const item=[...jar.querySelectorAll('label')].find(l=>l.firstChild.textContent===key)?.querySelector('input');
+   expect(item,key+' input is missing');item.value=String(value);item.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  setRubbingAmount('완료 목표량',180);
+  setRubbingAmount('상승 속도 (진행량/초)',45);
+  setRubbingAmount('하락 속도 (진행량/초)',20);
+
   pick('비비는 중 추가 효과','rough',jar);
   pick('100% 완료 파티클','soft',jar);
   pick('비비는 중 추가 효과','none',jar);
@@ -858,6 +868,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('저장').click();
   await wait(()=>sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId)?.params.inspectionPuzzles?.focused?.after?.action==='confirm-ritual');
   const jarPlan=sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId).params.inspectionPuzzles;
+  const progress=jarPlan.focused.settings.progress;
+  expect(progress?.target===180&&progress.risePerSecond===45&&progress.autoDecay&&progress.decayPerSecond===20,
+    'Common progress settings were not saved for drawn strokes');
   expect(jarPlan.focused.settings.effects?.[0]?.preset==='rough'&&
     jarPlan.focused.settings.completion?.[0]?.preset==='soft',
     'Optional rubbing visuals must persist independently from the completion visual');

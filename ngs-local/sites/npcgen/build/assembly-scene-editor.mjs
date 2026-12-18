@@ -1703,7 +1703,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    apply.disabled=reset.disabled=!allowed();
    function rubbingFields(step){
     const fields=el('fieldset');fields.dataset.rubbingSettings='rubbing';
-    fields.append(el('legend','비비기 조합'));
+    fields.append(el('legend',adapter==='excavate'?'흙 파기 · 자동 클릭':'비비기 조합'));
     fields.append(el('p','상세 확인은 비비기에 필수라 자동으로 켜져요.','meta'));
     function select(label,rows,value,change){
      const input=options(rows,'선택');input.firstElementChild.remove();input.value=value;
@@ -1724,7 +1724,34 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const config=step.settings;
     select('비비기 입력',[['pressed','누른 채 움직이기'],['free-pointer','클릭 없이 움직이기']],config.input,value=>{config.input=value;});
     select('게이지 표시',Object.entries(gaugeNames),config.gauge,value=>{config.gauge=value;});
-    if(generic){
+    if(adapter!=='excavate'){
+     select('진행량 설정',[['existing','기존 수치 유지'],['custom','직접 입력']],config.progress?'custom':'existing',value=>{
+      if(value==='custom')config.progress={target:100,risePerSecond:100/(config.seconds??3.25),autoDecay:false,decayPerSecond:0};
+      else delete config.progress;
+      draw();
+     });
+     if(config.progress){
+      const progress=config.progress;
+      function amount(key,label,min){
+       const input=el('input');input.type='number';input.min=String(min);input.max='1000000000';input.step='any';
+       input.required=true;input.value=progress[key];input.disabled=!allowed()||(key==='decayPerSecond'&&!progress.autoDecay);
+       input.addEventListener('input',()=>{progress[key]=input.valueAsNumber;});
+       fields.append(field(label,input));
+      }
+      amount('target','완료 목표량',.000001);
+      amount('risePerSecond','상승 속도 (진행량/초)',.000001);
+      select('자동 하락',[['off','사용 안 함'],['on','멈추면 하락']],progress.autoDecay?'on':'off',value=>{
+       progress.autoDecay=value==='on';
+       if(progress.autoDecay&&!(progress.decayPerSecond>0))progress.decayPerSecond=progress.risePerSecond/2;
+       draw();
+      });
+      amount('decayPerSecond','하락 속도 (진행량/초)',progress.autoDecay ? .000001 : 0);
+      fields.append(el('p','게이지 100%는 목표량이에요. 움직이지 않으면 자동 하락 설정만 적용돼요.','meta'));
+     }
+    }else{
+     fields.append(el('p','흙 파기는 한 삽씩 반복하는 자동 클릭형이에요. 삽질 간격과 흙 깊이는 기존 설정을 사용해요.','meta'));
+    }
+    if(generic&&!config.progress){
      const duration=el('input');duration.type='number';duration.min='.25';duration.max='60';duration.step='any';
      duration.required=true;duration.value=config.seconds??3.25;duration.disabled=!allowed();
      duration.addEventListener('input',()=>{config.seconds=duration.valueAsNumber;});
@@ -1899,7 +1926,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      if(view==='focus'&&stage!=='focused')continue;
      const group=el('fieldset');group.dataset.editPuzzleStage=stage;group.append(el('legend',name));
      if(stage==='focused'){
-      const values=[['none','없음'],...['rubbing','erase-spirit'].filter(type=>canFocus.has(type)).map(type=>[type,puzzleActionNames[type]])];
+      const values=[['none','없음'],...['rubbing','erase-spirit'].filter(type=>canFocus.has(type)).map(type=>[type,type==='rubbing'&&adapter==='excavate'?'흙 파기 · 자동 클릭':puzzleActionNames[type]])];
       const choice=options(values,'하나 선택');choice.firstElementChild.disabled=true;
       choice.value=conflict?'':edited.focused?.type??'none';choice.disabled=!allowed();
       choice.setAttribute('aria-label','이미지 클릭 후 퍼즐 종류');
@@ -1973,7 +2000,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(key==='focused'){
      if(conflict)list.append(el('li','기존 퍼즐 여러 개 · 편집에서 선택'));
      else if(stages.focused){
-      const item=el('li',puzzleActionNames[stages.focused.type]);item.dataset.puzzleAction=stages.focused.type;
+      const item=el('li',stages.focused.type==='rubbing'&&defaults.focused.includes('excavate')?'흙 파기 · 자동 클릭':puzzleActionNames[stages.focused.type]);item.dataset.puzzleAction=stages.focused.type;
       if(rub)item.append(el('div',rub.after.mode==='auto-close'?'완료 후 자동 닫기':
        rub.after.action==='confirm-ritual'?'완료 후 대기 · 문양 확인':'완료 후 대기','meta'));
       list.append(item);
