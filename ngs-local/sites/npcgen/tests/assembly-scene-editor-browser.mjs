@@ -18,7 +18,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const expect=(v,m)=>{if(!v)throw Error(m);};
  let phase='initial';
  const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout '+phase+' '+(document.querySelector('dialog[open]')?.textContent?.slice(0,180)??''));};
- let sent,stored,seedRitual=false,seedBridge=false,seedPuzzleScene=false,seedIndependent=false,sceneProof;
+ let sent,stored,seedRitual=false,seedBridge=false,seedPuzzleScene=false,seedIndependent=false,seedPhaseReactions=false,sceneProof;
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
@@ -200,6 +200,22 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        host.subTransitions.push({from:returnStateId,to:host.subStates[1].id});
        content.dialogueBindings=content.dialogueBindings.filter(d=>!ids.has(d.stateId));
        record.params={id,puzzleSceneId:sceneProof.scopeId,triggerProp:params.props[0].id,returnStateId,continuationStateId:host.subStates[1].id};
+      }
+      if(seedPhaseReactions){
+       seedPhaseReactions=false;stored.content=structuredClone(payload.content);
+       const scoped=stored.content.puzzleScenes[0],p=scoped.puzzle.params;
+       const {entry,reaction,ready,completion,primaryProp,condition}=sceneProof;
+       const phases=new Set([entry,ready,reaction,completion]);const id=stored.content.playback.actions.find(a=>a.type==='memory').params.id;
+       scoped.states=scoped.states.filter(q=>phases.has(q.id));
+       scoped.transitions=[{from:entry,to:ready,trigger:{type:'puzzle-signal',puzzleId:id,signal:'purchase-open'}},
+        {from:ready,to:reaction,trigger:{type:'puzzle-signal',puzzleId:id,signal:'purchase-requested'}},
+        {from:reaction,to:completion,trigger:{type:'puzzle-signal',puzzleId:id,signal:'purchase-complete'}}];
+       scoped.dialogueBindings=scoped.dialogueBindings.filter(d=>d.stateId===reaction);
+       p.noticeStates=[{id:reaction,notice:'샀어요',noticeSeconds:1.25}];
+       delete p.stateBridge.previewRoles;
+       const dialogue={presentation:'portrait',lines:scoped.dialogueBindings[0].lines};
+       scoped.reactions=[{id:'checked-proof',title:'안감 확인 반응',stateId:entry,trigger:{type:'prop-state',propId:primaryProp,state:condition},dialogue},
+        {id:'dangling-proof',title:'끊긴 프랍 반응',stateId:entry,trigger:{type:'prop-state',propId:'prop-missing',state:condition},dialogue}];
       }
       return Response.json({queueId,status:'queued'},{status:202});
     },
@@ -1025,6 +1041,45 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     scope.dialogueBindings.some(d=>d.stateId===sceneProof.reaction)&&scope.transitions.some(e=>e.from===sceneProof.reaction&&e.to===sceneProof.entry)&&
     external.puzzleSceneId===sceneProof.scopeId&&!Object.hasOwn(external,'props'),
    'Independent edit has to stay in puzzle-scenes, host playback only links');
+  phase='phase-only puzzle reaction authoring';
+  await wait(()=>find('저장').disabled);
+  seedPhaseReactions=true;
+  const labelInput=inspector.querySelector('input');labelInput.value='단계 반응 검증';labelInput.dispatchEvent(new Event('change',{bubbles:true}));
+  find('저장').click();
+  await wait(()=>puzzleGroup().querySelector('[data-puzzle-reaction="checked-proof"]'));
+  expect(puzzleGroup().querySelector('.scene-puzzle-scene-header').textContent.includes('3개 진행 단계')&&
+   puzzleGroup().querySelector('[data-puzzle-completion-port]')?.textContent==='완료 신호','Completion marker must not be counted as a playable stage');
+  expect(!puzzleGroup().querySelector('[data-state-id="checked-proof"]')&&
+   world.querySelector('path[data-puzzle-reaction-phase="checked-proof"]')&&world.querySelector('path[data-puzzle-reaction-prop="checked-proof"]')&&
+   world.querySelector('path[data-dialogue-from="checked-proof"]'),'Reaction must be a non-state with state, prop and dialogue links');
+  expect(puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').closest('li').dataset.broken==='true','Missing prop reaction must flag a broken reference');
+  await wait(()=>document.querySelector('[data-dialogue-document="'+docId+'"]'));
+  puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').click();
+  find('반응 연결 해제',document.querySelector('dialog[open]')).click();
+  find('반응 연결 추가',puzzleGroup()).click();
+  const dlg=document.querySelector('dialog[open]');
+  const edit=(label,value)=>{
+   const node=[...dlg.querySelectorAll('label')].find(l=>l.firstChild.nodeValue===label)?.querySelector('input,select');
+   expect(node,'Missing reaction field '+label);node.value=value;
+   node.dispatchEvent(new Event(node.tagName==='INPUT'?'input':'change',{bubbles:true}));
+  };
+  edit('반응 이름','사기 미리보기');
+  edit('신호','prop-button');
+  edit('프랍',sceneProof.primaryProp);
+  const bIndex=[...dlg.querySelectorAll('label')].find(l=>l.firstChild.nodeValue==='버튼').querySelector('select').options[1].value;
+  edit('버튼',bIndex);edit('프랍 상태 조건 (선택)',sceneProof.condition);
+  edit('대사 원본',[docId,1,docId].join('|'));edit('시작 줄','line-1');edit('끝 줄','line-1');
+  expect(!find('반응 연결 적용',dlg).disabled,dlg.querySelector('.scene-editor-warning')?.textContent??'Reaction may not save');
+  find('반응 연결 적용',dlg).click();
+  const created=find('사기 미리보기',puzzleGroup()).dataset.puzzleReaction;
+  expect(world.querySelector('path[data-puzzle-reaction-button="'+created+'"]'),'Indexed button wire was not rendered');
+  find('저장').click();
+  await wait(()=>sent.content.puzzleScenes?.[0]?.reactions?.some(x=>x.id===created));
+  const written=sent.content.puzzleScenes[0],authored=written.reactions.find(x=>x.id===created);
+  expect(written.states.length===4&&written.transitions.length===3&&authored.stateId===sceneProof.entry&&
+   authored.trigger.buttonIndex===Number(bIndex)&&authored.trigger.propState===sceneProof.condition&&authored.dialogue.lines[0].lineId==='line-1'&&
+   !written.reactions.some(q=>q.id==='dangling-proof')&&!JSON.stringify(sent.content.playback).includes(created),
+   'Reaction authoring must round-trip exact pins without modifying progression or host playback');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;

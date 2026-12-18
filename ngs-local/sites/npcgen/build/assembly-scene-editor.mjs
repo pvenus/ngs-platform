@@ -125,7 +125,10 @@ export function sceneTransitionDiagnostics(graph,resources=sceneTransitionResour
    const returns=edges.filter(e=>e.from===edge.to&&e.trigger?.type==='dialogue-complete');
    if(returns.length!==1)issues.push({from:edge.to,problem:returns.length?'대사 완료 전이가 여러 개예요.':'대사 완료 후 이어질 전이가 빠졌어요.'});
   }
-  for(const edge of routes['purchase-requested'])if(resources.dialogues.has(edge.to)&&!edges.some(e=>e.from===edge.to&&e.trigger?.type==='dialogue-complete'))
+  const scope=graph.independentPuzzleScenes?.find(row=>row.actionId===p.id);
+  for(const edge of routes['purchase-requested'])if(resources.dialogues.has(edge.to)&&
+    !edges.some(e=>e.from===edge.to&&(e.trigger?.type==='dialogue-complete'||
+     Array.isArray(scope?.reactions)&&e.trigger?.type==='puzzle-signal'&&e.trigger.puzzleId===p.id&&e.trigger.signal==='purchase-complete')))
    issues.push({from:edge.to,problem:'구매 대사 완료 후 이어질 전이가 빠졌어요.'});
  }
  const groups=puzzleSceneGroups(graph),owners=new Map();
@@ -168,7 +171,7 @@ export function puzzleSceneGroups(graph){
   const completionReachable=members.has(done.id);
   members.add(done.id);
   groups.push({id:p.id,title:scope?.title??(p.stateBridge?'장터':entry.title),action,parentId:entry.parentId,
-   entry:entry.id,completion:done.id,returnId:p.returnStateId,members:explicit??members,completionReachable});
+   entry:entry.id,completion:done.id,returnId:p.returnStateId,members:explicit??members,completionReachable,scope});
  }
  return groups;
 }
@@ -187,7 +190,7 @@ export function separateIndependentPuzzleScenes(content,scopes){
   scope.stateIds.forEach(id=>byState.set(id,scope.id));
   scope.connectors.forEach(e=>connectors.add(pair(e)));
   return [scope.id,{id:scope.id,title:scope.title,entryStateId:scope.entryStateId,completionStateId:scope.completionStateId,
-   states:[],transitions:[],dialogueBindings:[],puzzle:null}];
+   states:[],transitions:[],dialogueBindings:[],puzzle:null,...(Array.isArray(scope.reactions)?{reactions:structuredClone(scope.reactions)}:{})}];
  }));
  const mainStates=content.mainStates.map(main=>{
   const subStates=main.subStates.filter(state=>{
@@ -1022,7 +1025,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   check.disabled=!graph.references.length;addMap.disabled=!allowed();
   const byId=new Map(graph.states.map(s=>[s.id,s]));
   const mainStates=childrenOf(undefined),frames=new Map(),resourceFrames=[],resourceLinks=[],mapRoutes=[];
-  const puzzleOwners=new Map(),puzzleFrames=new Map(),puzzles=[];
+  const puzzleOwners=new Map(),puzzleFrames=new Map(),puzzles=[],reactionCards=new Map();
   for(const group of puzzleSceneGroups(graph)){
    if([...group.members].some(id=>puzzleOwners.has(id)))continue;
    puzzles.push(group);
@@ -1188,11 +1191,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    grip.classList.add('scene-puzzle-scene-grip');
    grip.title='눌러 진입 상태 편집 · 끌어 퍼즐 씬 전체 이동';
    const count=[...group.members].filter(id=>puzzleOwners.get(id)===group).length;
-   header.append(grip,el('small',count+'개 서브 상태 · 진입 → 완료'));
+   const usesReactions=Array.isArray(group.scope?.reactions);
+   header.append(grip,el('small',(usesReactions?(count-1)+'개 진행 단계':count+'개 서브 상태')+' · 진입 → 완료'));
    if(!group.completionReachable)header.append(el('small','완료까지 끊긴 전이가 있어요.','scene-editor-warning'));
    const rack=el('div',undefined,'scene-puzzle-scene-rack');
    const tools=el('section',undefined,'scene-puzzle-scene-tools');
    frame.append(header,rack);puzzleFrames.set(group.id,{frame,rack,tools});
+   if(group.scope){rack.append(tools);drawPuzzleReactions(group,tools);}
    world.append(frame);
    grip.addEventListener('pointerdown',event=>{
     if(!allowed())return;
@@ -1218,7 +1223,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(parent){
     card.classList.add('scene-editor-sub-card');
     card.style.left=s.x+spacing.left+'px';card.style.top=s.y+spacing.top+'px';
-    const phase=[puzzle?.entry===s.id?'퍼즐 진입':'',puzzle?.completion===s.id?'퍼즐 완료':'',
+    const structural=puzzle?.completion===s.id&&Array.isArray(puzzle.scope?.reactions);
+    if(structural){
+     card.dataset.puzzleCompletionPort=puzzle.id;card.classList.add('scene-puzzle-completion-port');
+     card.textContent='완료 신호';card.title=s.title;
+    }
+    const phase=[puzzle?.entry===s.id?'퍼즐 진입':'',puzzle?.completion===s.id&&!structural?'퍼즐 완료':'',
      parent.entryStateId===s.id?'시작':'',parent.exitStateId===s.id?'종료':''].filter(Boolean).join(' · ');
     if(phase)card.prepend(el('small',phase));
    }else{
@@ -1232,6 +1242,146 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(graph.references.some(r=>r.stateId===s.id&&results.get(r.kind+'|'+r.id)==='missing'))card.append(el('small','참조 확인 필요','scene-editor-reference-badge'));
    if(parent)card.addEventListener('pointerdown',event=>startDrag(event,s,card),{signal});
    (puzzleFrames.get(puzzle?.id)?.frame??frames.get(parent?.id??s.id)).append(card);
+  }
+  for(const {group,reaction,card} of reactionCards.values()){
+   if(!group.members.has(reaction.stateId))continue;
+   const source=cardsForState(reaction.stateId);
+   if(source)resourceEdge('scene-cinematic-edge',{'data-puzzle-reaction-phase':reaction.id,'aria-label':'진행 단계 → '+reaction.title},
+    {source,target:card,dependency:'market-input'});
+  }
+  function cardsForState(id){return [...world.querySelectorAll('[data-state-id]')].find(node=>node.dataset.stateId===id);}
+  function possibleReactionInputs(group){
+   const p=group.action.params,resources=sceneTransitionResources(graph);
+   const buttons=id=>{
+    const child=p.props?.find(prop=>prop.id===id);
+    return (child?.inspection?.buttons??p.inspection?.buttons??[]).filter(b=>Number.isInteger(b.index)&&b.action?.type==='market-buy');
+   };
+   return {props:(p.props??[]).map(prop=>[prop.id,resources.props.get(prop.id)??prop.id]),
+    propStates:id=>[...(resources.propStates.get(id)??[])],buttons,resources};
+  }
+  function reactionIssue(group,row,withDialogue=true){
+   const {props,propStates,buttons,resources}=possibleReactionInputs(group),t=row.trigger;
+   if(!group.members.has(row.stateId)||row.stateId===group.completion)return '유효한 퍼즐 진행 단계에 연결해 주세요.';
+   if(!props.some(([id])=>id===t.propId)||!resources.props.has(t.propId))return '퍼즐에 배치된 프랍을 찾을 수 없어요.';
+   if(t.type==='prop-state'&&!propStates(t.propId).includes(t.state))return '해당 프랍의 상태를 찾을 수 없어요.';
+   if(t.type==='prop-button'&&(!buttons(t.propId).some(b=>b.index===t.buttonIndex)||
+      t.propState&&!propStates(t.propId).includes(t.propState)))return '해당 버튼 또는 프랍 상태를 찾을 수 없어요.';
+   if(withDialogue&&dialogueCatalogState==='ready'&&row.dialogue?.lines.some(ref=>!displaySceneDialogueLine(sourceFor(ref),ref)))
+    return '연결된 대사 원본 또는 줄을 찾을 수 없어요.';
+   return null;
+  }
+  function drawPuzzleReactions(group,rack){
+   const box=el('section',undefined,'scene-puzzle-frame scene-puzzle-reactions'),list=el('ul');
+   box.dataset.puzzleReactions=group.id;
+   const add=button('반응 연결 추가',()=>editPuzzleReaction(group));
+   add.disabled=!allowed();
+   box.append(el('h3','단계 유지 반응'),el('p','프랍의 상태나 버튼을 받아 대사를 재생해도 진행 단계는 유지돼요.','meta'),add);
+   for(const reaction of group.scope.reactions??[]){
+    const row=el('li'),t=reaction.trigger,inputs=possibleReactionInputs(group);
+    const card=button(reaction.title,()=>editPuzzleReaction(group,reaction));card.dataset.puzzleReaction=reaction.id;
+    const phase=byId.get(reaction.stateId)?.title??reaction.stateId,prop=new Map(inputs.props).get(t.propId)??t.propId;
+    const event=t.type==='prop-state'?t.state:'#'+t.buttonIndex+' '+(inputs.buttons(t.propId).find(b=>b.index===t.buttonIndex)?.label??'버튼')+
+     (t.propState?' · '+t.propState:'');
+    const issue=reactionIssue(group,reaction);
+    row.append(card,el('small',phase+' · '+prop+' · '+event,'meta'));
+    if(issue){row.dataset.broken='true';row.append(el('small',issue,'scene-editor-warning'));}
+    reactionCards.set(group.id+'|'+reaction.id,{group,reaction,card});list.append(row);
+   }
+   if(!list.children.length)list.append(el('li','연결된 반응이 없어요.','meta'));
+   box.append(list);rack.append(box);
+  }
+  function editPuzzleReaction(group,original){
+   const ownerGraph=graph,scope=group.scope,inputs=possibleReactionInputs(group),dialog=el('dialog',undefined,'scene-map-detail-dialog scene-puzzle-reaction-editor');
+   dialog.setAttribute('aria-label','퍼즐 씬 반응 연결');
+   const form=el('form');form.addEventListener('submit',e=>e.preventDefault());
+   const name=el('input');name.maxLength=100;name.value=original?.title??'';
+   const phases=[...group.members].filter(id=>id!==group.completion).map(id=>[id,byId.get(id)?.title??id]);
+   function choice(rows,placeholder,selected){
+    const select=options(rows,placeholder);
+    if(selected&&!rows.some(([value])=>value===selected))
+     select.append(Object.assign(el('option',selected+' · 연결 확인 필요'),{value:selected}));
+    select.value=selected??'';return select;
+   }
+   const phase=choice(phases,'단계 선택',original?.stateId??group.entry);
+   const kind=choice([['prop-state','프랍 상태 도달'],['prop-button','프랍 버튼 누름']],'반응 신호 선택',original?.trigger.type??'prop-state');
+   const prop=choice(inputs.props,'프랍 선택',original?.trigger.propId);
+   const bits=el('div'),range=el('div'),message=el('p','','scene-editor-warning');
+   const startRefs=original?.dialogue?.lines??[];
+   // Show the stored pin even when it is no longer in the current story list.
+   const documents=dialogueDocs.map(row=>[sceneDialogueDocKey(row),sceneDialogueDocumentLabel(row)]);
+   const source=choice(documents,'스토리 대사 원본 선택',startRefs[0]&&sceneDialogueDocKey(startRefs[0]));
+   const close=button('닫기',()=>dialog.close());
+   let trigger=null,lines=structuredClone(startRefs);
+   const apply=button('반응 연결 적용',()=>{
+    if(ownerGraph!==graph||!allowed()||!valid())return;
+    const row={id:original?.id??'reaction-'+browserRequestId(),title:name.value.trim(),stateId:phase.value,
+     trigger,dialogue:{presentation:'portrait',lines}};
+    scope.reactions??=[];
+    if(original)scope.reactions.splice(scope.reactions.indexOf(original),1,row);else scope.reactions.push(row);
+    setDirty();dialog.close();paint();
+   });
+   const remove=button('반응 연결 해제',()=>{
+    if(!allowed()||ownerGraph!==graph||!original)return;
+    scope.reactions=scope.reactions.filter(r=>r!==original);setDirty();dialog.close();paint();
+   });
+   function valid(){
+    if(!name.value.trim()||!trigger||!lines.length){message.textContent='이름, 진행 단계, 프랍 신호와 대사 구간을 선택하세요.';return false;}
+    const issue=reactionIssue(group,{stateId:phase.value,trigger,dialogue:{lines}});
+    if(issue){message.textContent=issue;return false;}
+    const same=(scope.reactions??[]).some(r=>r!==original&&r.stateId===phase.value&&r.trigger.type===trigger.type&&r.trigger.propId===trigger.propId&&
+     (trigger.type==='prop-state'?r.trigger.state===trigger.state:r.trigger.buttonIndex===trigger.buttonIndex&&
+      (r.trigger.propState??null)===(trigger.propState??null)));
+    if(same){message.textContent='같은 단계에서 같은 프랍 신호에 연결된 반응이 있어요.';return false;}
+    if(!original&&(scope.reactions?.length??0)>=80){message.textContent='이 퍼즐 씬에 이미 80개 반응이 연결돼 있어요.';return false;}
+    const count=graph.dialogueBindings.reduce((n,b)=>n+b.lines.length,0)+puzzles.reduce((n,g)=>n+(g.scope?.reactions??[]).reduce((m,r)=>m+(r===original?0:r.dialogue.lines.length),0),0);
+    if(count+lines.length>240){message.textContent='대사 연결은 240줄까지 가능해요.';return false;}
+    message.textContent='';return true;
+   }
+   const check=()=>{apply.disabled=!allowed()||!valid();};
+   function drawTrigger(initial=null){
+    bits.replaceChildren();trigger=null;
+    const states=inputs.propStates(prop.value).map(id=>[id,id]);
+    if(kind.value==='prop-state'){
+     const state=choice(states,'도달 상태 선택',initial?.state);
+     bits.append(field('프랍 상태',state));
+     const update=()=>{trigger=prop.value&&state.value?{type:'prop-state',propId:prop.value,state:state.value}:null;check();};
+     state.addEventListener('change',update,{signal});update();
+    }else{
+     const buttonIndex=choice(inputs.buttons(prop.value).map(b=>[String(b.index),'#'+b.index+' · '+b.label]),'버튼 선택',initial?.buttonIndex&&String(initial.buttonIndex));
+     const state=choice(states,'모든 프랍 상태',initial?.propState);
+     bits.append(field('버튼',buttonIndex),field('프랍 상태 조건 (선택)',state));
+     const update=()=>{trigger=prop.value&&buttonIndex.value?{type:'prop-button',propId:prop.value,buttonIndex:Number(buttonIndex.value),
+      ...(state.value?{propState:state.value}:{})}:null;check();};
+     buttonIndex.addEventListener('change',update,{signal});state.addEventListener('change',update,{signal});update();
+    }
+   }
+   function drawRange(initial=false){
+    range.replaceChildren();
+    const row=dialogueDocs.find(d=>sceneDialogueDocKey(d)===source.value);
+    if(!row){
+     if(!initial)lines=[];
+     range.append(el('p',source.value?'연결된 원본 리비전을 찾을 수 없어요.':'대사 원본을 선택하세요.','meta'));check();return;
+    }
+    const rows=row.lines.map(l=>[l.id,l.ordinal+'. '+l.speaker+' · '+l.text]);
+    const start=choice(rows,'시작 줄 선택',initial?startRefs[0]?.lineId:null),end=choice(rows,'끝 줄 선택',initial?startRefs.at(-1)?.lineId:null);
+    const update=()=>{
+     const a=row.lines.findIndex(l=>l.id===start.value),b=row.lines.findIndex(l=>l.id===end.value);
+     lines=a>=0&&b>=a?row.lines.slice(a,b+1).map(l=>sceneDialogueLineRef(row,l)):[];
+     check();
+    };
+    start.addEventListener('change',update,{signal});end.addEventListener('change',update,{signal});
+    range.append(field('시작 줄',start),field('끝 줄',end));if(!initial||!startRefs.length)update();
+   }
+   form.append(field('반응 이름',name),field('퍼즐 진행 단계',phase),field('신호',kind),field('프랍',prop),bits,field('대사 원본',source),range,message);
+   dialog.append(el('h2','퍼즐 씬 반응 연결'),close,form,apply);if(original)dialog.append(remove);
+   name.addEventListener('input',check,{signal});phase.addEventListener('change',check,{signal});
+   kind.addEventListener('change',()=>drawTrigger(),{signal});prop.addEventListener('change',()=>drawTrigger(),{signal});
+   source.addEventListener('change',()=>drawRange(),{signal});
+   dialog.addEventListener('close',()=>dialog.remove(),{once:true,signal});
+   signal.addEventListener('abort',()=>dialog.remove(),{once:true});
+   drawTrigger(original?.trigger);drawRange(true);check();
+   for(const input of form.querySelectorAll('input,select'))input.disabled=!allowed();
+   remove.disabled=!allowed();shell.append(dialog);dialog.showModal();
   }
   function wireInsideButtonFrame(panel,frame,grip,layoutKey){
    if(!panel.board){
@@ -1951,7 +2101,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      previewRoles.append(wrap);
     }
     if(!roles.length)previewRoles.append(el('p','이 장터에 미리 정의된 구매 전 반응 역할이 없어요.','meta'));
-    body.append(previewRoles,requirements,purchase,complete);check();
+    if(!Array.isArray(graph.independentPuzzleScenes?.find(scope=>scope.actionId===p.id)?.reactions))body.append(previewRoles);
+    body.append(requirements,purchase,complete);check();
    }
    dialog.append(el('h2','장터 연결 편집'),button('닫기',()=>dialog.close()),body,apply);
    dialog.addEventListener('close',()=>dialog.remove(),{once:true,signal});
@@ -2018,6 +2169,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const stateTransitions=links.controlled?graph.transitions.filter(e=>
      puzzleOwners.get(e.from)?.id===p.id&&e.trigger?.type==='prop-state'&&e.trigger.propId===child.id):[];
     const stateDependencies=(source,stateValue,producer)=>{
+     for(const {group,reaction,card} of reactionCards.values())if(group.id===p.id&&
+       reaction.trigger.type==='prop-state'&&reaction.trigger.propId===child.id&&reaction.trigger.state===stateValue)
+      resourceEdge('scene-prop-art-edge',{'data-puzzle-reaction-prop':reaction.id,'aria-label':label+' '+stateValue+' → '+reaction.title},
+       {source,target:card,dependency:'market-input'});
      for(const e of stateTransitions.filter(e=>e.trigger.state===stateValue)){
       const node=world.querySelector('[data-state-id="'+e.from+'"]');
       if(node)resourceEdge('scene-prop-art-edge',{'data-market-property-source':child.id,'data-market-property-state':stateValue,
@@ -2042,6 +2197,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      if(current.unlock.propId===prop.id&&current.unlock.buttonIndex===b.index&&b.action.type==='market-buy')
       resourceEdge('scene-end-prop-edge',{'data-market-purchase-index':String(b.index),'data-market-purchase-prop':prop.id,
        'aria-label':label+' #'+b.index+' → 장터 구매'}, {source:item,target:title});
+     for(const {group,reaction,card} of reactionCards.values())if(group.id===p.id&&reaction.trigger.type==='prop-button'&&
+       reaction.trigger.propId===prop.id&&reaction.trigger.buttonIndex===b.index&&b.action?.type==='market-buy')
+      resourceEdge('scene-prop-art-edge',{'data-puzzle-reaction-button':reaction.id,'aria-label':label+' #'+b.index+' → '+reaction.title},
+       {source:item,target:card,dependency:'market-input'});
      if(links.controlled)for(const role of current.previewRoles??[]){
       if(role.propId!==prop.id||role.buttonIndex!==b.index||b.action.type!=='market-buy')continue;
       for(const e of graph.transitions){
@@ -2174,7 +2333,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
   }
   const actorHeaders=new Map(),actorElements=el('div');
-  if(graph.dialogueBindings.length||graph.actorBindings.length)renderActorFrames(actorElements);
+  const presentationBindings=[...graph.dialogueBindings,...[...reactionCards.values()].map(({reaction,group})=>({
+   id:'reaction-dialogue:'+group.id+':'+reaction.id,stateId:reaction.stateId,...reaction.dialogue,reactionKey:group.id+'|'+reaction.id
+  }))];
+  if(presentationBindings.length||graph.actorBindings.length)renderActorFrames(actorElements,presentationBindings);
   const dialogueFrames=new Map();
   for(const actor of [...actorElements.querySelectorAll('[data-dialogue-speaker]')]){
    const speaker=actor.dataset.dialogueSpeaker;
@@ -2182,8 +2344,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    const header=frameHeader(actor,'actor:'+speaker,'actor','액터 · '+speaker);
    actorHeaders.set(speaker,header);
   }
-  for(const binding of graph.dialogueBindings){
-   const state=byId.get(binding.stateId);if(!state)continue;
+  for(const binding of presentationBindings){
+   const reactionLink=reactionCards.get(binding.reactionKey);
+   const state=binding.reactionKey?reactionLink?.reaction:byId.get(binding.stateId);if(!state)continue;
    // Keep state playback order and exact source pins intact; only split the canvas presentation.
    const segments=[];
    for(const ref of binding.lines){
@@ -2207,13 +2370,15 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const group=el('section',undefined,'scene-dialogue-group');
     const groupId=index?binding.id+':'+(index+1):binding.id;
     group.dataset.dialogueGroupId=groupId;
-    const header=button(state.title,()=>choose(binding.stateId));header.classList.add('scene-dialogue-group-head');
+    const header=button(state.title,()=>reactionLink?editPuzzleReaction(reactionLink.group,reactionLink.reaction):choose(binding.stateId));
+    header.classList.add('scene-dialogue-group-head');
     const mode=binding.presentation==='portrait'?'포트레이트':'빌보드 독백';
     header.prepend(el('small',mode+' · 리비전 '+ref.revision+(segments.length>1?' · 구간 '+(index+1):'')));
     const lines=refs.map(line=>displaySceneDialogueLine(source,line));
     group.append(header,dialogueSequence(lines.map((line,i)=>({ordinal:i+1,line:line?{...line,speaker:'원본 '+line.ordinal+'번 · '+line.speaker}:null}))));
     frame.append(group);
-    resourceEdge('scene-dialogue-edge',{'data-dialogue-from':state.id,'data-dialogue-to':groupId,'aria-label':state.title+' 대사 묶음 연결'},{binding,target:header,dependency:'dialogue-reference'});
+    resourceEdge('scene-dialogue-edge',{'data-dialogue-from':state.id,'data-dialogue-to':groupId,'aria-label':state.title+' 대사 묶음 연결'},
+     {...(reactionLink?{source:reactionLink.card}:{binding}),target:header,dependency:'dialogue-reference'});
     for(const speaker of new Set(lines.flatMap(l=>l?[l.speaker]:[]))){
      const target=actorHeaders.get(speaker),speakerKey=JSON.stringify([documentId,speaker]);
      if(target&&!linkedSpeakers.has(speakerKey)){
@@ -2295,8 +2460,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
   drawInspector(byId);
  }
- function renderActorFrames(container){
-  const speakers=sceneDialogueSpeakers(graph.dialogueBindings,sourceFor,graph.actorBindings);
+ function renderActorFrames(container,bindings=graph.dialogueBindings){
+  const speakers=sceneDialogueSpeakers(bindings,sourceFor,graph.actorBindings);
   if(!speakers.length)container.append(el('p','연결한 대사에서 화자를 확인하면 액터 프레임이 표시돼요.','meta'));
   for(const {speaker,emotions} of speakers){
    const box=el('section',undefined,'scene-actor-frame');box.dataset.dialogueSpeaker=speaker;
@@ -2361,6 +2526,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    box.append(portraits);container.append(box);
   }
  }
+ const scopeHasReactions=id=>Array.isArray(puzzleSceneScope(id)?.reactions);
  function drawInspector(byId){
   const s=byId.get(selected);
   inspector.replaceChildren(el('h3',s?.parentId?'서브 상태':s?'메인 상태':'씬 상태'));
@@ -2385,7 +2551,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   const notice=(graph.playback?.actions??[]).filter(a=>a.type==='memory'&&a.params?.graphControl)
    .flatMap(a=>a.params.noticeStates??[]).find(n=>n.id===s.id);
   if(notice){
-   inspector.append(el('h4','상태 진입 알림'));
+   inspector.append(el('h4',scopeHasReactions(s.id)?'단계 알림 · 연결된 대사 다음':'상태 진입 알림'));
    const text=el('input');text.maxLength=2048;text.value=notice.notice;text.disabled=!allowed();
    text.addEventListener('change',()=>{if(text.value.trim()){notice.notice=text.value.trim();setDirty();}else text.value=notice.notice;},{signal});
    const seconds=el('input');seconds.type='number';seconds.step='any';seconds.value=notice.noticeSeconds;seconds.disabled=!allowed();

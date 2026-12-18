@@ -178,3 +178,10 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-puzzle-button-board > .scene-puzzle-frame { position:absolute; width:218px; margin:0; }
 .scene-puzzle-scene-button-grip { cursor:grab; touch-action:none; }
 .scene-puzzle-scene-button-grip:focus-visible { outline:2px solid #e8c9fb; outline-offset:2px; }
+
+.scene-puzzle-reactions { min-width:0; }
+.scene-puzzle-reactions ul { margin:.55rem 0 0; padding:0; list-style:none; }
+.scene-puzzle-reactions li { padding:.4rem 0; border-top:1px solid #607184; }
+.scene-puzzle-reactions li small { display:block; margin:.18rem 0; overflow-wrap:anywhere; }
+.scene-puzzle-reactions li button { max-width:100%; white-space:normal; text-align:left; }
+.scene-editor-card.scene-puzzle-completion-port { border-style:dashed; color:#b9dce8; }
