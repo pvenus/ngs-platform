@@ -1730,15 +1730,19 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      duration.addEventListener('input',()=>{config.seconds=duration.valueAsNumber;});
      fields.append(field('완료에 필요한 비비기 시간 (초)',duration));
     }
-    const updateParticles=value=>{
-     const effects=config.completion;
+    const particleChoices=[['none','없음'],['soft','파티클 · 부드러운 바람'],['rough','파티클 · 거친 불티']];
+    const updateParticles=(key,value)=>{
+     const effects=(config[key]??=[]);
      const index=effects.findIndex(x=>x.type==='particles');
      if(value==='none'){if(index!==-1)effects.splice(index,1);}
      else if(index===-1)effects.push({type:'particles',preset:value});
      else effects[index]={type:'particles',preset:value};
     };
-    select('100% 완료 파티클',[['none','없음'],['soft','부드러운 바람'],['rough','거친 불티']],
-     config.completion.find(x=>x.type==='particles')?.preset??'none',updateParticles);
+    select('비비는 중 추가 효과',particleChoices,
+     config.effects?.find(x=>x.type==='particles')?.preset??'none',value=>updateParticles('effects',value));
+    if(!config.effects?.some(x=>x.type==='particles'))fields.append(el('p','선택하지 않으면 비비는 중 파티클은 나오지 않아요.','meta'));
+    select('100% 완료 파티클',particleChoices,
+     config.completion.find(x=>x.type==='particles')?.preset??'none',value=>updateParticles('completion',value));
     const hasSight=config.completion.some(x=>x.type==='spirit-sight');
     const sight=el('input');sight.type='checkbox';sight.checked=hasSight;sight.disabled=true;
     sight.title='영안은 정식 플레이 기능 연결 후 선택할 수 있어요.';
@@ -1957,7 +1961,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(rub){
     const config=rub.settings??rubbingDefaults(defaults.focused.find(id=>legacyRub.has(id)),settings?.generic);
     const effects=config.completion.map(effect=>effect.type==='particles'?(effect.preset==='soft'?'부드러운 바람':'거친 불티'):'영안 발동');
-    frame.append(el('p',['비비기 게이지: '+gaugeNames[config.gauge],...effects].join(' · '),'meta'));
+    const extra=config.effects?.find(effect=>effect.type==='particles')?.preset;
+    frame.append(el('p',['비비기 게이지: '+gaugeNames[config.gauge],...(extra?['비비는 중: '+(extra==='soft'?'부드러운 바람':'거친 불티')]:[]),
+     ...effects.map(x=>'완료: '+x)].join(' · '),'meta'));
    }
    for(const [key,name] of puzzleStages){
     if(settings?.view==='focus'&&key!=='focused')continue;

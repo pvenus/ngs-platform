@@ -518,7 +518,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!ordinary.textContent.includes('대기 중 후속 동작'),'Automatic close should hide wait options');
   find('퍼즐 단계 적용',ordinary).click();await wait(()=>!ordinary.open);
   const ordinaryFrame=document.querySelector('[data-puzzle-frame="'+ordinaryPropId+'"]');
-  expect(ordinaryFrame.textContent.includes('비비기 게이지: 부적 획 · 거친 불티'),'Applied combination summary missing from the puzzle frame');
+  expect(ordinaryFrame.textContent.includes('비비기 게이지: 부적 획 · 완료: 거친 불티'),'Applied combination summary missing from the puzzle frame');
   find('퍼즐 단계 편집',ordinaryFrame).click();
   ordinary=document.querySelector('dialog[aria-label="퍼즐 단계 편집"][open]');
   expect(ordinary.querySelector('[data-rubbing-settings] input[type="number"]').value==='4','Reviewing the puzzle did not restore its duration');
@@ -850,10 +850,17 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   pick('대기 중 후속 동작','confirm-ritual',jar);
   find('비비기 옵션 편집',jar).click();
   pick('게이지 표시','cursor-ring',jar);
+  pick('비비는 중 추가 효과','rough',jar);
+  pick('100% 완료 파티클','soft',jar);
+  pick('비비는 중 추가 효과','none',jar);
+  pick('비비는 중 추가 효과','rough',jar);
   find('퍼즐 단계 적용',jar).click();
   find('저장').click();
   await wait(()=>sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId)?.params.inspectionPuzzles?.focused?.after?.action==='confirm-ritual');
   const jarPlan=sent.content.playback.propRecipes.find(x=>x.propId===ordinaryPropId).params.inspectionPuzzles;
+  expect(jarPlan.focused.settings.effects?.[0]?.preset==='rough'&&
+    jarPlan.focused.settings.completion?.[0]?.preset==='soft',
+    'Optional rubbing visuals must persist independently from the completion visual');
   expect(jarPlan.focused.type==='rubbing'&&jarPlan.focused.after.mode==='wait'&&jarPlan.focused.settings.gauge==='cursor-ring',
    'Single rubbing choice, manual followup, or independent ring gauge did not persist');
   phase='data-driven detail buttons';
