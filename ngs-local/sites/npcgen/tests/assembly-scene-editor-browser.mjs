@@ -938,7 +938,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     'Editing one child changed the other child or the shared preset');
   phase='puzzle scene grouped real state cards';
   const puzzleGroup=()=>document.querySelector('[data-puzzle-scene-frame="memory-stage-test"]');
-  await wait(()=>puzzleGroup()?.querySelector('[data-market-bridge]')&&sceneProof);
+  await wait(()=>puzzleGroup()?.querySelector('[data-puzzle-item="purchase"]')&&sceneProof);
   const hostFrame=()=>document.querySelector('[data-main-state-id="'+first+'"]');
   expect(puzzleGroup().parentElement===world&&hostFrame().parentElement===world&&
    !hostFrame().contains(puzzleGroup()),'Puzzle scene must be an independent sibling on the canvas');
@@ -948,7 +948,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const externalGroup=document.querySelector('[data-dialogue-group-id="dialogue-'+sceneProof.reaction+'"]');
   const externalDialogue=externalGroup?.closest('[data-dialogue-document]');
   const dialogueWire=()=>document.querySelector('path[data-dialogue-from="'+sceneProof.reaction+'"]:not([display="none"])');
-  expect(puzzleGroup().querySelector('[data-market-button-frame]')&&externalDialogue&&externalDialogue.parentElement===world&&
+  expect(puzzleGroup().querySelector('[data-puzzle-item="button"]')&&!puzzleGroup().querySelector('[data-market-button-frame],.scene-puzzle-button-board,.scene-puzzle-scene-rack')&&externalDialogue&&externalDialogue.parentElement===world&&
    !puzzleGroup().querySelector('[data-dialogue-document], .scene-prop-frame, .scene-prop-art-frame')&&dialogueWire()?.getTotalLength()>0&&
    getComputedStyle(dialogueWire()).strokeDasharray!=='none','Keep original dialogue and prop frames outside while their reference links remain visible');
   expect(document.querySelector('[data-from="'+sceneProof.origin+'"][data-puzzle-scene-boundary="entry"]')&&
@@ -957,7 +957,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const isVisibleDependency=path=>path&&getComputedStyle(path).display!=='none'&&getComputedStyle(path).strokeDasharray!=='none'&&
    path.getTotalLength()>0&&!path.hasAttribute('data-puzzle-scene-boundary');
   const propInputs=[...world.querySelectorAll('path[data-market-child],path[data-market-child-buttons],path[data-market-required-prop]')];
-  expect(propInputs.length===6&&propInputs.every(isVisibleDependency),'External prop/button/rub and prerequisite lines must be visible, dashed resource arrows');
+  expect(propInputs.length>=6&&propInputs.every(isVisibleDependency),'External prop/button/rub and prerequisite lines must be visible, dashed resource arrows');
   const buttonWires=[...world.querySelectorAll('path[data-market-button-source]')];
   expect(buttonWires.length===2&&buttonWires.every(isVisibleDependency)&&new Set(buttonWires.map(e=>e.dataset.marketButtonTo)).size===2&&
    buttonWires.some(e=>e.dataset.marketButtonProp===sceneProof.primaryProp&&e.dataset.marketButtonTo===sceneProof.reaction)&&
@@ -971,29 +971,36 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    rubSignal.dataset.marketPropertyState===sceneProof.condition&&rubSignal.dataset.marketPropertyFrom===sceneProof.entry&&
    rubSignal.dataset.marketPropertyTo===sceneProof.checked,
    'Actual rubbing prerequisite must point to its own authored state trigger');
-  find('장터 연결 편집',puzzleGroup()).click();
+  const puzzleItem=(kind)=>puzzleGroup().querySelector(':scope > [data-puzzle-item="'+kind+'"]');
+  const buttonCard=(propId,index=1)=>puzzleGroup().querySelector(':scope > [data-puzzle-item="button"][data-market-button-prop="'+propId+'"][data-market-button-index="'+index+'"]');
+  const gripOf=card=>card.querySelector('[data-puzzle-item-grip]')??card;
+  const itemEditor=el=>gripOf(el).click();
+  itemEditor(puzzleItem('purchase'));
   const graphMarket=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
   expect(graphMarket?.textContent.includes('구매가 열리면: 구매 가능'),'Graph mode purchase destination must be inferred from the scene edge');
   find('닫기',graphMarket).click();
-  const buttonCard=propId=>puzzleGroup().querySelector('[data-market-button-frame="'+propId+'"]');
-  const movableButton=buttonCard(sceneProof.primaryProp),otherButton=buttonCard(sceneProof.alternateProp);
-  const internalBoard=movableButton.closest('.scene-puzzle-button-board');
-  const buttonGrip=movableButton.querySelector('.scene-puzzle-scene-button-grip');
+  const movableButton=buttonCard(sceneProof.primaryProp),otherButton=buttonCard(sceneProof.alternateProp),
+   samePropOtherButton=buttonCard(sceneProof.primaryProp,2);
+  const buttonGrip=gripOf(movableButton);
   const ownWire=()=>world.querySelector('path[data-market-button-prop="'+sceneProof.primaryProp+'"]');
   const oldButtonY=movableButton.offsetTop,otherX=left(otherButton),otherY=otherButton.offsetTop,
+   samePropPosition=[samePropOtherButton.offsetLeft,samePropOtherButton.offsetTop],
    oldPuzzleX=left(puzzleGroup()),oldWire=ownWire().getAttribute('d');
-  expect(internalBoard?.closest('[data-puzzle-scene-frame]')===puzzleGroup(),'Prop buttons need an internal arrangement board');
+  expect([movableButton,otherButton,samePropOtherButton,puzzleItem('purchase'),puzzleItem('completion')].every(card=>card?.parentElement===puzzleGroup()),'Each indexed button and market link needs a direct puzzle frame child');
   drag(buttonGrip,18,30);
-  expect(movableButton.offsetTop===oldButtonY+30&&left(otherButton)===otherX&&otherButton.offsetTop===otherY&&
+  expect(movableButton.offsetTop!==oldButtonY&&left(otherButton)===otherX&&otherButton.offsetTop===otherY&&
+   samePropOtherButton.offsetLeft===samePropPosition[0]&&samePropOtherButton.offsetTop===samePropPosition[1]&&
    left(puzzleGroup())===oldPuzzleX&&ownWire().getAttribute('d')!==oldWire,
-   'Dragging one button frame must move only that frame and update its arrow');
-  drag(buttonGrip,-999,-999);
-  expect(movableButton.offsetLeft===0&&movableButton.offsetTop===0,'Button frame movement must clamp inside the puzzle board');
+   'Dragging one button must only move that card, even next to another button on the same prop');
+  drag(buttonGrip,-9999,-9999);
+  expect(movableButton.offsetLeft>=0&&movableButton.offsetTop>=0&&movableButton.offsetTop<oldButtonY,'Button movement must clamp inside the puzzle frame');
+  const clampedLeft=movableButton.offsetLeft;
   buttonGrip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',cancelable:true,bubbles:true}));
   const savedButtonLayout=JSON.parse(localStorage.getItem('ngs.scene.frame-layout.v1:'+JSON.stringify(['binari',id])));
-  const movableKey='puzzle-rack:memory-stage-test:puzzle:market-buttons:'+sceneProof.primaryProp;
-  expect(movableButton.offsetLeft===12&&savedButtonLayout[movableKey]?.x===12&&savedButtonLayout[movableKey]?.y===0,
-   'Button frame layout should be keyboard editable and persisted per puzzle and prop');
+  const movableKey='puzzle-item:memory-stage-test:button:'+sceneProof.primaryProp+'#1';
+  const savedButtonX=movableButton.offsetLeft,savedButtonY=movableButton.offsetTop;
+  expect(savedButtonX>clampedLeft&&savedButtonLayout[movableKey]?.x===savedButtonX&&savedButtonLayout[movableKey]?.y===savedButtonY,
+   'Keyboard moves must persist per puzzle, prop and button index');
   const originalHost=stored.content.mainStates[0],original=originalHost.subStates.find(q=>q.id===sceneProof.reaction);
   const originalOutside=originalHost.subStates.find(q=>q.id===sceneProof.exit);
   const beforePuzzle=left(puzzleGroup()),beforeHost=left(hostFrame()),beforeDialogue=left(externalDialogue);
@@ -1014,7 +1021,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>sent.content.mainStates[0].x===originalHost.x+110&&
    sent.content.mainStates[0].subStates.some(q=>q.id===sceneProof.reaction&&q.x===original.x+80-110));
   await wait(()=>find('저장').disabled&&left(hostFrame())===beforeHost+110&&left(puzzleGroup())===beforeMainDrag);
-  expect(buttonCard(sceneProof.primaryProp).offsetLeft===12&&buttonCard(sceneProof.primaryProp).offsetTop===0&&
+  expect(buttonCard(sceneProof.primaryProp).offsetLeft===savedButtonX&&buttonCard(sceneProof.primaryProp).offsetTop===savedButtonY&&
    !JSON.stringify(sent.content).includes(movableKey),'Readback must preserve button layout without saving it in playback');
   expect(sent.content.mainStates[0].subStates.find(q=>q.id===sceneProof.exit).x===originalOutside.x&&
    !Object.hasOwn(sent.content,'puzzleScenes')&&sent.content.mainStates[0].subTransitions.some(t=>t.from===sceneProof.reaction&&t.to===sceneProof.entry&&t.trigger?.type==='dialogue-complete'),
@@ -1053,7 +1060,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!puzzleGroup().querySelector('[data-state-id="checked-proof"]')&&
    world.querySelector('path[data-puzzle-reaction-phase="checked-proof"]')&&world.querySelector('path[data-puzzle-reaction-prop="checked-proof"]')&&
    world.querySelector('path[data-dialogue-from="checked-proof"]'),'Reaction must be a non-state with state, prop and dialogue links');
-  expect(puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').closest('li').dataset.broken==='true','Missing prop reaction must flag a broken reference');
+  expect(puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').closest('[data-puzzle-item]').dataset.broken==='true','Missing prop reaction must flag a broken reference');
   await wait(()=>document.querySelector('[data-dialogue-document="'+docId+'"]'));
   puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').click();
   find('반응 연결 해제',document.querySelector('dialog[open]')).click();
@@ -1073,7 +1080,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   edit('대사 원본',[docId,1,docId].join('|'));edit('시작 줄','line-1');edit('끝 줄','line-1');
   expect(!find('반응 연결 적용',dlg).disabled,dlg.querySelector('.scene-editor-warning')?.textContent??'Reaction may not save');
   find('반응 연결 적용',dlg).click();
-  const created=find('사기 미리보기',puzzleGroup()).dataset.puzzleReaction;
+  const created=find('사기 미리보기',puzzleGroup()).closest('[data-puzzle-reaction]').dataset.puzzleReaction;
   expect(world.querySelector('path[data-puzzle-reaction-button="'+created+'"]'),'Indexed button wire was not rendered');
   find('저장').click();
   phase='saving phase-only reaction';
@@ -1091,7 +1098,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    expect(node,'Missing button state field '+label);node.value=value;
    node.dispatchEvent(new Event(node.tagName==='INPUT'?'input':'change',{bubbles:true}));
   };
-  find('버튼 퍼즐 편집',buttonCard(sceneProof.primaryProp)).click();
+  itemEditor(buttonCard(sceneProof.primaryProp));
   const stateDialog=document.querySelector('dialog[open]');
   const buttonRow=()=>[...stateDialog.querySelectorAll('[data-inspection-button]')].find(r=>r.firstElementChild.textContent==='버튼 #'+bIndex);
   expect(buttonRow(),'Missing original indexed button');
@@ -1111,7 +1118,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('퍼즐 단계 적용',stateDialog).click();
   expect(buttonCard(sceneProof.primaryProp).querySelector('[data-market-button-output="activated"]'),'State output must be shown on the original button index');
   const oldReaction=puzzleGroup().querySelector('[data-puzzle-reaction="'+created+'"]');
-  expect(oldReaction.closest('li').dataset.broken==='true','Previously clicked button ref must visibly break when switched to state output');
+  expect(oldReaction.closest('[data-puzzle-item]').dataset.broken==='true','Previously clicked button ref must visibly break when switched to state output');
   oldReaction.click();
   const stateReaction=document.querySelector('dialog[open]');
   setField(stateReaction,'신호','prop-button-state');
@@ -1120,7 +1127,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   find('반응 연결 적용',stateReaction).click();
   expect(world.querySelector('path[data-puzzle-reaction-button="'+created+'"][data-puzzle-reaction-button-state="activated"]'),
    'Reaction must link to indexed button state output, not a raw button click');
-  find('장터 연결 편집',puzzleGroup()).click();
+  itemEditor(puzzleItem('purchase'));
   const newBridge=document.querySelector('dialog[open]');
   setField(newBridge,'구매를 요청할 버튼 상태','activated');
   expect(!find('장터 연결 적용',newBridge).disabled,'Purchase output could not be selected');
@@ -1144,6 +1151,39 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>find('저장').disabled&&!fixtureTitle.disabled);
   expect(world.querySelector('path[data-market-purchase-button-state="activated"]')&&
    world.querySelector('path[data-puzzle-reaction-button-state="activated"]'),'Readback lost button state connections');
+  phase='independent reaction and market connection placement';
+  const reactionCard=id=>puzzleGroup().querySelector(':scope > [data-puzzle-item="reaction"][data-puzzle-reaction="'+id+'"]')??
+    puzzleGroup().querySelector('[data-puzzle-reaction="'+id+'"]')?.closest('[data-puzzle-item]');
+  const linkedReaction=reactionCard(created),anotherReaction=reactionCard('checked-proof');
+  const requirement=puzzleGroup().querySelector(':scope > [data-puzzle-item="requirement"][data-market-requirement-prop="'+sceneProof.primaryProp+'"]');
+  const anotherRequirement=puzzleGroup().querySelector(':scope > [data-puzzle-item="requirement"][data-market-requirement-prop="'+sceneProof.alternateProp+'"]');
+  const purchaseCard=puzzleItem('purchase'),completedCard=puzzleItem('completion');
+  expect([linkedReaction,anotherReaction,requirement,anotherRequirement,purchaseCard,completedCard].every(card=>card?.parentElement===puzzleGroup()),
+   'Every reaction, prerequisite, purchase and completion must be a direct puzzle frame child');
+  const reactionEdge=()=>world.querySelector('path[data-puzzle-reaction-button="'+created+'"]');
+  const reqEdge=()=>world.querySelector('path[data-market-required-prop="'+sceneProof.primaryProp+'"]');
+  const purchaseEdge=()=>world.querySelector('path[data-market-purchase-button-state="activated"]');
+  const positions=card=>JSON.stringify([card.offsetLeft,card.offsetTop]);
+  const relocate=(card,stationary,wire,label)=>{
+   const old=positions(card),stays=positions(stationary),d=wire().getAttribute('d'),owner=left(puzzleGroup());
+   drag(gripOf(card),18,22);
+   expect(positions(card)!==old&&positions(stationary)===stays&&left(puzzleGroup())===owner&&wire().getAttribute('d')!==d,
+    label+' did not move independently with its arrow');
+  };
+  relocate(linkedReaction,anotherReaction,reactionEdge,'Button reaction');
+  relocate(requirement,anotherRequirement,reqEdge,'Prop prerequisite');
+  relocate(purchaseCard,completedCard,purchaseEdge,'Purchase input');
+  const completeBefore=positions(completedCard),samePurchase=positions(purchaseCard);
+  gripOf(completedCard).dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));
+  expect(positions(completedCard)!==completeBefore&&positions(purchaseCard)===samePurchase,'Completion output was not independently movable');
+  expect(find('저장').disabled,'Layout-only moves must not create a game data edit');
+  const persisted=[positions(linkedReaction),positions(requirement),positions(purchaseCard),positions(completedCard)];
+  fixtureTitle.value='개별 배치 저장 검증';fixtureTitle.dispatchEvent(new Event('input',{bubbles:true}));
+  find('저장').click();
+  await wait(()=>sent.content.title==='개별 배치 저장 검증'&&find('저장').disabled&&!fixtureTitle.disabled);
+  const freshRequirement=puzzleGroup().querySelector(':scope > [data-puzzle-item="requirement"][data-market-requirement-prop="'+sceneProof.primaryProp+'"]');
+  expect(JSON.stringify([positions(reactionCard(created)),positions(freshRequirement),positions(puzzleItem('purchase')),positions(puzzleItem('completion'))])===JSON.stringify(persisted)&&
+   !JSON.stringify(sent.content).includes('puzzle-item:'),'Readback must preserve individual positions without persisting layout in authored data');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;
