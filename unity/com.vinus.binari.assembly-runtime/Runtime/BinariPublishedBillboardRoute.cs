@@ -2268,7 +2268,14 @@ namespace Vinus.Binari.Runtime.Internal
             var authoredLine=IntroDialogueLine;
             var introSpeaker=authoredLine==null?null:adventure.dialogueBook.RoleFor(authoredLine);
             bool introBillboard=IntroPlayback?.IsBillboard==true;
-            var aside=DialogueOpen||IntroLock||popup||switching||FormalDialogue!=null?-1:arrivalAsideIndex;
+            var localDialogue=MemoryView as AuthoredMechanicsSession;
+            var localLine=localDialogue?.Line;
+            var aside=DialogueOpen||IntroLock||popup||switching||FormalDialogue!=null||localLine!=null?-1:arrivalAsideIndex;
+            if(localLine!=null)
+            {
+                var chosen=localDialogue.Portrait;
+                portrait=chosen==null?null:AdventureImage(chosen.path,chosen.sha256);
+            }
             if(introLine>=0)
             {
                 introReveal.Tick(Time.unscaledTimeAsDouble);
@@ -2282,13 +2289,13 @@ namespace Vinus.Binari.Runtime.Internal
             adventureHud.RenderSceneIntro(productionPackage?(FormalDialogue!=null?fade:0f):introDarkness,SceneMovementLocked,jarReady&&!popup&&SceneMovementLocked);
             adventureHud.Render(UnityEngine.Screen.width,UnityEngine.Screen.height,switching||fade>0f&&!talismanWarp&&!(productionPackage&&FormalDialogue!=null),introPrompt||!IntroLock&&(legacyPropPrompt||near==null&&TalkNearby),interactionPoint,
                 introPrompt?"굿 시작":legacyPropPrompt?"살펴보기":"대화하기",portrait,
-                introLine>=0?(introSpeaker?.label??sceneIntro.speaker):line==null?null:adventure.Speaker(line).label,
-                aside>=0?activeArrivalAside.lines[aside]:introLine>=0?IntroText:line?.text,
-                aside>=0?arrivalAsideReveal.Visible:introLine>=0?introReveal.Visible:dialogueReveal.Visible,
-                aside>=0?arrivalAsideReveal.Complete:introLine>=0?introReveal.Complete:dialogueReveal.Complete,
-                aside>=0?1100+aside:introLine>=0?1000+introLine*100+introLineCursor:activeLine,
-                aside>=0||introBillboard||introLine<0&&line?.IsBillboard==true,new Vector2(anchor.x,anchor.y),popup,popupTitle,
-                introLine>=0?introSpeaker?.portraitSide=="right":line!=null&&adventure.SpeakerOnRight(line),
+                localLine!=null?localDialogue.Speaker.label:introLine>=0?(introSpeaker?.label??sceneIntro.speaker):line==null?null:adventure.Speaker(line).label,
+                localLine?.text??(aside>=0?activeArrivalAside.lines[aside]:introLine>=0?IntroText:line?.text),
+                localLine!=null?localDialogue.VisibleLine:aside>=0?arrivalAsideReveal.Visible:introLine>=0?introReveal.Visible:dialogueReveal.Visible,
+                localLine!=null?localDialogue.LineFinished:aside>=0?arrivalAsideReveal.Complete:introLine>=0?introReveal.Complete:dialogueReveal.Complete,
+                localLine!=null?20000+localDialogue.LineSerial:aside>=0?1100+aside:introLine>=0?1000+introLine*100+introLineCursor:activeLine,
+                (localLine!=null?localDialogue.IsBillboard:aside>=0||introBillboard||introLine<0&&line?.IsBillboard==true),new Vector2(anchor.x,anchor.y),popup,popupTitle,
+                localLine!=null?localDialogue.Speaker.portraitSide=="right":introLine>=0?introSpeaker?.portraitSide=="right":line!=null&&adventure.SpeakerOnRight(line),
                 Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image")&&Inspection.Allows(InspectionPuzzleStage.Focused,"excavate")?ActiveDig:null,popupInputStatus,
                 !ritualPrepared&&!sceneWarpPending&&Inspection.Allows(InspectionPuzzleStage.Detail,"focus-image")&&
                     (HoldAction()!=null&&Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes")||
@@ -2930,7 +2937,14 @@ namespace Vinus.Binari.Runtime.Internal
                     Panel=panel, Camera=view, Regular=adventureRegular, Strong=adventureStrong,
                     Id=memory.id, Recipe=ContentText(memory.recipe), Dialogue=ContentText(memory.dialogue),
                     PropIds=memory.props, Texture=path=>AdventureImage(path,Path.GetFileNameWithoutExtension(path)),
-                    InputAllowed=()=>!switching&&!sceneWarpPending
+                    InputAllowed=()=>!switching&&!sceneWarpPending,
+                    Anchor=id=>adventureProps.FirstOrDefault(p=>p.prop.layerId==id)?.approach,
+                    PropState=(id,state)=>{
+                        if(!machineProps.TryGetValue(id,out var authored)||authored.mapId!=mapId||authored.stateMachine.State(state)==null)
+                            throw new InvalidDataException("Invalid mechanics prop state: "+id+" / "+state);
+                        var queue=new Queue<PropSignal>();ApplyPropState(authored,state,queue);
+                        DrainPropSignals(queue,Time.unscaledTimeAsDouble);
+                    }
                 });
                 module.SetHostedVisible(false);memoryViews.Add(memory.id,module);
             }

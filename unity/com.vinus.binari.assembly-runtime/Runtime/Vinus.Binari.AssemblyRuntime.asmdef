@@ -1,4 +1,7 @@
 {
   "name": "Vinus.Binari.AssemblyRuntime",
-  "rootNamespace": "Vinus.Binari.Runtime"
+  "rootNamespace": "Vinus.Binari.Runtime",
+  "references": [
+    "UnityEngine.UI"
+  ]
 }

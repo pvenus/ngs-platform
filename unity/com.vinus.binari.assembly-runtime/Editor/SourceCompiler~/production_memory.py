@@ -21,7 +21,7 @@ def indexed(rows):
         out[i]=row
     return out
 
-def project_puzzle_scenes(graph):
+def project_puzzle_scenes(graph, mounts=()):
     """Resolve authored puzzle frames into a private execution graph.
 
     This projection is not written back to the catalog. Compiler consumers can
@@ -146,7 +146,9 @@ def project_puzzle_scenes(graph):
         need(not {source,returned}&used_ends,'duplicate puzzle mount source or return: '+scope)
         used_ends.update({source,returned})
         host=hosted[source]
-        need((host['id'],returned,continuation) in host_targets,'missing host return continuation: '+scope)
+        need((host['id'],returned,continuation) in host_targets or any(
+            m['stateId']==returned and m['continuationStateId']==continuation for m in mounts),
+            'missing host return continuation: '+scope)
         need(key(p['triggerProp']) and type(p.get('gatedPortals',[])) is list and
              all(key(x) for x in p.get('gatedPortals',[])),'invalid mount prop or portal binding: '+scope)
         f=by_frame[scope]
@@ -199,7 +201,7 @@ def memory_owned_states(action,graph=None):
         return scene_graph_plan(p,graph)[1]|{p['returnStateId']}
     return {x['id'] for x in p['scenes']+p.get('reactions',[])}|{p['returnStateId']}
 
-def compile_memory(out,action,graph,*,book,groups,placements,map_for,put,player_actor_id):
+def compile_memory(out,action,graph,*,book,groups,placements,map_for,put,player_actor_id,mounts=()):
     p=deepcopy(action['params']); ident=p['id'];source=action['stateId']
     need(action['type']=='memory' and key(ident),'invalid action or episode ID')
     inspection = {}
@@ -261,6 +263,8 @@ def compile_memory(out,action,graph,*,book,groups,placements,map_for,put,player_
     need(entry in scenes and done in scenes and entry!=done and returned not in scenes and not(scenes.keys()&reactions.keys()),'invalid entry/completion/reaction states')
     edges={(x['from'],x['to']) for m in graph['mainStates'] for x in m['subTransitions']}
     chain={(source,entry),(done,returned),(returned,p['continuationStateId'])}
+    if any(m['stateId']==returned and m['continuationStateId']==p['continuationStateId'] for m in mounts):
+        chain.remove((returned,p['continuationStateId']))
     need(chain<=edges,'episode entry and return links differ from the published scene graph')
     def reaches(start,end):
         seen={start};front=[start]

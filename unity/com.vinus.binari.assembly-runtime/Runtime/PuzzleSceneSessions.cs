@@ -28,6 +28,8 @@ namespace Vinus.Binari.Runtime.Internal
         public string[] PropIds;
         public Func<string,Texture2D> Texture;
         public Func<bool> InputAllowed;
+        public Func<string,Vector3?> Anchor;
+        public Action<string,string> PropState;
     }
 
     internal static class PuzzleSceneSessions
@@ -37,7 +39,8 @@ namespace Vinus.Binari.Runtime.Internal
         static readonly IReadOnlyDictionary<string,Func<PuzzleSceneSessionInput,IPuzzleSceneSession>> factories =
             new Dictionary<string,Func<PuzzleSceneSessionInput,IPuzzleSceneSession>>(StringComparer.Ordinal)
             {
-                [LegacySessionKind] = BinariClothMarketView.CreateSession
+                [LegacySessionKind] = BinariClothMarketView.CreateSession,
+                ["mechanics"] = AuthoredMechanicsSession.Create
             };
         public static IPuzzleSceneSession Create(string sessionKind, PuzzleSceneSessionInput input)
         {

@@ -10,7 +10,7 @@ def only(rows,what):
     require(len(rows)==1,what)
     return rows[0]
 
-def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=()):
+def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=(),mechanics_mounts=(),mechanics_states=()):
     data=graph['playback'];require(data['schemaVersion']=='ngs.scene-playback.v1','Formal playback v1 is required.')
     outer={m['id']:m for m in graph['mainStates']}
     all_states={s['id']:s for m in outer.values() for s in m['subStates']}
@@ -79,6 +79,11 @@ def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=()):
                           'Walk target requires an existing unique interaction prop: '+state)
                 require(map_identity(prop)==p['mapId'],'Walk interaction prop must use the state map: '+state)
     initial.setdefault(owners[start_id],start_id)
+    for id in mechanics_states:
+        if id in owners:
+            owner=owners[id]
+            require(owner not in initial or initial[owner]==id,'A mechanics destination needs a separate logical map: '+owner)
+            initial[owner]=id
     require(initial[owners[start_id]]==start_id,'First scene state differs from the start position.')
     for owner in owners.values():require(owner in initial,'Missing initial state for map '+owner)
     def runtime(id):return layouts[id].runtime_id
@@ -120,7 +125,7 @@ def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=()):
             elif k in ('fadeIn','fadeOut'):actions.append({'type':'fade-in' if k=='fadeIn' else 'fade-out','durationSeconds':a['durationMs']/1000})
             else:raise ValueError('Unsupported authored scene action: '+k)
         if id in cinematics:actions.append(cinematics[id])
-        if id in dialogues:
+        if id in dialogues and id not in mechanics_states:
             group,mode=dialogues[id];actions.append({'type':'play-dialogue','mode':mode,'dialogueId':group,'groupId':group})
         for i,p in enumerate(warps_by_state[id]):
             point=arr[p['arrivalStateId']];to=p['enterStateId']
@@ -139,7 +144,7 @@ def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=()):
         row={**obj,'mapId':runtime(map_identity(obj)),'range':trigger_tuning[obj['id']]};row.pop('backgroundId',None);triggers.append(row)
     actions_for={b['stateId']:b['onEnter'] for m in machines.values() for b in m['actions']}
     for a,b in sorted(edges):
-        if a in memory_states or b in memory_states or any((a,b)==(m['params']['returnStateId'],m['params']['continuationStateId']) for m in memory):continue
+        if a in mechanics_states or b in mechanics_states or any((a,b)==(m['returnStateId'],m['continuationStateId']) for m in mechanics_mounts) or a in memory_states or b in memory_states or any((a,b)==(m['params']['returnStateId'],m['params']['continuationStateId']) for m in memory):continue
         trigger=edge_triggers.get((a,b))
         if owners[a]!=owners[b]:
             require(trigger is None,'Cross-map edge cannot use a same-scene signal: '+states[a]['title'])
@@ -188,8 +193,14 @@ def state_plan(graph,layouts,dialogues,cinematics,prop_states,memory_states=()):
         # it returns, not when entering or leaving a normal prop preview.
         machines[owners[src]]['transitions'].append({'from':src,'to':cont,'onPropClosed':cfg['triggerProp']})
         after=cfg['continuationStateId']
+        if any(m['stateId']==cont and m['continuationStateId']==after for m in mechanics_mounts):continue
         spec=authored_edges.get((cont,after))
         require(spec and spec['when']=='propClosed','Memory return must author the next inspection before its continuation.')
         machines[owners[cont]]['transitions'].append({'from':cont,'to':after,'onPropClosed':spec['triggerId']})
+    for m in mechanics_mounts:
+        a,b,c=(m[k] for k in ('stateId','returnStateId','continuationStateId'))
+        require(a in owners and owners[a]==owners.get(b)==owners.get(c),'Puzzle mount return must use its origin map.')
+        machines[owners[a]]['transitions'].extend([{'from':a,'to':b,'onPropClosed':m['triggerProp']},
+                                                {'from':b,'to':c,'automatic':True}])
     return {'labels':[{'id':id,'title':s['title']} for id,s in all_states.items()],'memory':memory,'triggers':triggers,
             'start':start,'routes':route,'fades':fades,'machines':list(machines.values())}

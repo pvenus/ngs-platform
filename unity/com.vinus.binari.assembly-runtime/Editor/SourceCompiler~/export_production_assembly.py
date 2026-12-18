@@ -14,6 +14,7 @@ from production_graph import state_plan
 from production_memory import compile_memory,memory_owned_states,project_puzzle_scenes
 from production_story import compile_cinematic,compile_dialogue
 from production_props import compile_props
+from production_mechanics import split_mechanics, expand_mechanics, compile_mechanics
 from production_maps import compile_production_map
 
 def snapshot(catalog,aid,live):
@@ -34,11 +35,11 @@ def snapshot(catalog,aid,live):
         value=json.loads(verified(inside(directory,name),digest))
         if name=='playback.json': graph['playback']=value
         elif name=='puzzle-scenes.json':
-            need(type(value) is dict and set(value)=={'puzzleScenes'} and type(value['puzzleScenes']) is list,
+            need(type(value) is dict and {'puzzleScenes'}<=set(value)<={'puzzleScenes','puzzleMounts'} and type(value['puzzleScenes']) is list,
                  'Invalid independent puzzle scene file.')
             graph.update(value)
         else:
-            need(type(value) is dict and 'puzzleScenes' not in value,
+            need(type(value) is dict and not ({'puzzleScenes','puzzleMounts'}&set(value)),
                  'Puzzle scenes must be stored in their own file, not in the host.')
             graph.update(value)
     match=live.scene(aid)
@@ -104,7 +105,9 @@ def compile_world_actors(graph,memory,map_for,pin,clip_book):
 def compile_into(catalog,aid,out,live):
     need(re.fullmatch(r'assembly[.]scene[.][0-9a-f]{64}',aid),'Invalid assembly ID.')
     src,head,meta,g=snapshot(catalog,aid,live)
-    g=project_puzzle_scenes(g)
+    g,mechanics=split_mechanics(g)
+    mounts=[m for m,_ in mechanics]
+    g=expand_mechanics(project_puzzle_scenes(g,mounts),mechanics)
     actors=resolve_player_actors(g)
     for k in ('Actor','Map','Media'): (out/k).mkdir()
     layouts=resolve_map_layouts(g)
@@ -135,13 +138,19 @@ def compile_into(catalog,aid,out,live):
                 if end:prop_states[p['id']]=end
     memory_defs=[row for row in settings['actions'] if row['type']=='memory']
     owned=set().union(*(memory_owned_states(m,g)-{m['params']['returnStateId']} for m in memory_defs))
-    route=state_plan(g,layouts,groups,cines,prop_states,owned)
+    owned.update(s['id'] for _,p in mechanics for s in p['states'])
+    for mount,scope in mechanics:
+        # Map-local placeholder is the same authored entry ID. The puzzle cursor
+        # alone runs mechanics states; host receives only mount completion.
+        owned.remove(scope['entryStateId'])
+    route=state_plan(g,layouts,groups,cines,prop_states,owned,mounts,
+                     {s['id'] for _,scope in mechanics for s in scope['states']})
     # The memory episode owns its scoped cloth flow. Those images/placements
     # are required, but its local substate names are not global scene states.
     memory=[]
     for row in memory_defs:
         compiled=compile_memory(out,row,g,book=book,groups=groups,placements=placements,map_for=rm,put=put,
-                                player_actor_id=actors.memory(row,memory_owned_states(row,g)-{row['params']['returnStateId']}))
+                                player_actor_id=actors.memory(row,memory_owned_states(row,g)-{row['params']['returnStateId']}),mounts=mounts)
         memory.append(compiled)
         actor_trigger=placements[row['params']['triggerProp']]
         # A destination-memory substate does not exist on the origin machine.
@@ -151,6 +160,9 @@ def compile_into(catalog,aid,out,live):
         actor_trigger['disableOnSceneStates']=[target if id in memory_owned_states(row,g) else id for id in hidden]
         for q in row['params']['props']:
             p=placements[q['id']];p.pop('enableOnSceneStates',None);p.pop('disableOnSceneStates',None)
+    for mount,scope in mechanics:
+        result=compile_mechanics(out,mount,scope,g,groups=groups,placements=placements,map_for=rm,put=put,actors=actors)
+        memory.append(result)
     need(not g['mapObjects'].get('zones'),'Formal rectangular event zones require runtime support; no fallback was used.')
     triples={k:meta[k] for k in ('revision','officialRequestId')}
     start=route['start'];owner=layouts[map_identity(start)]
@@ -169,7 +181,7 @@ def compile_into(catalog,aid,out,live):
         return other[id]
     for episode in memory:actor_pin(episode['actorId'])
     state_players=[{'stateId':state_id,**actor_pin(id)} for state_id,id in actors.states.items()
-                   if state_id not in owned]
+                   if state_id not in owned and all(state_id!=p['entryStateId'] for _,p in mechanics)]
     world_actors=compile_world_actors(g,memory,rm,lambda id:actor_pin(id,require_walking=False),
         lambda id:read(out/'Actor'/('PointRouteActor.json' if id==actors.default else id+'.json'))['clips'])
     story=read(inside(catalog,'stories/'+g['storyId']+'/overview/metadata.json'))
