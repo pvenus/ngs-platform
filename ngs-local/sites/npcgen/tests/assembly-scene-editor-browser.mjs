@@ -1230,6 +1230,29 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const freshRequirement=puzzleGroup().querySelector(':scope > [data-puzzle-item="requirement"][data-market-requirement-prop="'+sceneProof.primaryProp+'"]');
   expect(JSON.stringify([positions(reactionCard(created)),positions(freshRequirement),positions(puzzleItem('purchase')),positions(puzzleItem('completion'))])===JSON.stringify(persisted)&&
    !JSON.stringify(sent.content).includes('puzzle-item:'),'Readback must preserve individual positions without persisting layout in authored data');
+  phase='world actor frame placement and readback';
+  const existingPlayerFrames=JSON.stringify(sent.content.playerActorFrames);
+  find('비조작 액터 프레임 추가').click();
+  const worldFrame=()=>world.querySelector('[data-world-actor-frame]');
+  const worldId=worldFrame()?.dataset.worldActorFrame;
+  expect(worldId?.startsWith('world-actor-frame-'),'World Actor must be a distinct frame, not a player binding');
+  const npcName=worldFrame().querySelector('input');npcName.value='금례 자리';npcName.dispatchEvent(new Event('change',{bubbles:true}));
+  const npcArt=worldFrame().querySelector('select');npcArt.value=playerId;npcArt.dispatchEvent(new Event('change',{bubbles:true}));
+  find('맵에 배치',worldFrame()).click();
+  const placementDialog=document.querySelector('dialog[aria-label="비조작 액터 맵 배치"][open]');
+  const npcMap=placementDialog.querySelector('select');npcMap.value=sent.content.maps[0].id;
+  npcMap.dispatchEvent(new Event('change',{bubbles:true}));
+  for(const [label,v] of [['비조작 액터 가로 좌표',510],['비조작 액터 세로 좌표',699]]){
+   const input=placementDialog.querySelector('input[aria-label="'+label+'"]');
+   input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  find('배치 적용',placementDialog).click();
+  expect(world.querySelector('[data-world-actor-map="'+worldId+'"]'),'Map connection must be visible');
+  find('저장').click();
+  await wait(()=>sent.content.worldActorFrames?.[0]?.placement?.y===699&&find('저장').disabled&&!fixtureTitle.disabled);
+  expect(sent.content.worldActorFrames[0].actorId===playerId&&sent.content.worldActorFrames[0].title==='금례 자리'&&
+   JSON.stringify(sent.content.playerActorFrames)===existingPlayerFrames&&worldFrame().dataset.worldActorFrame===worldId,
+   'Same actor asset must roundtrip without changing any player actor link');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;
