@@ -1062,7 +1062,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    world.querySelector('path[data-dialogue-from="checked-proof"]'),'Reaction must be a non-state with state, prop and dialogue links');
   expect(puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').closest('[data-puzzle-item]').dataset.broken==='true','Missing prop reaction must flag a broken reference');
   await wait(()=>document.querySelector('[data-dialogue-document="'+docId+'"]'));
-  puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').click();
+  itemEditor(puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]'));
   find('반응 연결 해제',document.querySelector('dialog[open]')).click();
   phase='editing phase-only reaction';
   find('반응 연결 추가',puzzleGroup()).click();
@@ -1109,17 +1109,22 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!buttonRow().querySelector('input[required]:invalid')?.validity.valid&&
    [...buttonRow().querySelectorAll('input')].some(i=>i.validity.customError),'Identical start/pressed state must be rejected');
   setField(buttonRow(),'누른 뒤의 버튼 상태','activated');
-  const closeButtonRow=()=>[...stateDialog.querySelectorAll('[data-inspection-button]')].find(r=>r.firstElementChild.textContent==='버튼 #2');
+  expect(stateDialog.querySelectorAll('[data-inspection-button]').length===1,'Opening one indexed card must edit only that button');
+  find('퍼즐 단계 적용',stateDialog).click();
+  itemEditor(buttonCard(sceneProof.primaryProp,2));
+  const closeDialog=document.querySelector('dialog[open]');
+  const closeButtonRow=()=>[...closeDialog.querySelectorAll('[data-inspection-button]')].find(r=>r.firstElementChild.textContent==='버튼 #2');
+  expect(closeButtonRow()&&closeDialog.querySelectorAll('[data-inspection-button]').length===1,'The second card must open only indexed button #2');
   setField(closeButtonRow(),'누르면 실행','close-detail');
   find('딤드 이벤트 추가',closeButtonRow()).click();
   const closeDimRule=()=>closeButtonRow().querySelector('[data-button-dim-event]');
   setField(closeDimRule(),'이벤트 발생 조건','scene-state-entered');
   setField(closeDimRule(),'시작될 씬 상태',sceneProof.ready);
-  find('퍼즐 단계 적용',stateDialog).click();
-  expect(buttonCard(sceneProof.primaryProp).querySelector('[data-market-button-output="activated"]'),'State output must be shown on the original button index');
+  find('퍼즐 단계 적용',closeDialog).click();
+  expect(buttonCard(sceneProof.primaryProp).dataset.marketButtonOutput==='activated','State output must be shown on the original button index');
   const oldReaction=puzzleGroup().querySelector('[data-puzzle-reaction="'+created+'"]');
   expect(oldReaction.closest('[data-puzzle-item]').dataset.broken==='true','Previously clicked button ref must visibly break when switched to state output');
-  oldReaction.click();
+  itemEditor(oldReaction);
   const stateReaction=document.querySelector('dialog[open]');
   setField(stateReaction,'신호','prop-button-state');
   setField(stateReaction,'버튼',bIndex);
@@ -1160,6 +1165,16 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const purchaseCard=puzzleItem('purchase'),completedCard=puzzleItem('completion');
   expect([linkedReaction,anotherReaction,requirement,anotherRequirement,purchaseCard,completedCard].every(card=>card?.parentElement===puzzleGroup()),
    'Every reaction, prerequisite, purchase and completion must be a direct puzzle frame child');
+  itemEditor(requirement);
+  const requirementDialog=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
+  expect(document.activeElement?.closest('[data-market-bridge-field]')?.dataset.marketBridgeField==='requirement:'+sceneProof.primaryProp,
+   'Each prerequisite must focus its own field');
+  find('닫기',requirementDialog).click();
+  itemEditor(completedCard);
+  const completionDialog=document.querySelector('dialog[aria-label="장터 연결 편집"][open]');
+  expect(document.activeElement?.closest('[data-market-bridge-field]')?.dataset.marketBridgeField==='completion',
+   'The completion card must focus the completion action');
+  find('닫기',completionDialog).click();
   const reactionEdge=()=>world.querySelector('path[data-puzzle-reaction-button="'+created+'"]');
   const reqEdge=()=>world.querySelector('path[data-market-required-prop="'+sceneProof.primaryProp+'"]');
   const purchaseEdge=()=>world.querySelector('path[data-market-purchase-button-state="activated"]');
