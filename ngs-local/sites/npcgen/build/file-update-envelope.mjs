@@ -349,6 +349,33 @@ export function validScenePlayback(v){
 }
 // A wire puzzle scene has one explicit host attachment. Projection is an
 // in-memory editing/validation adapter, never the persisted graph format.
+// The rules have input signals and effects, not destination states.
+function validPuzzleSceneReactions(scope,local,reactionIds){
+ if(!Object.hasOwn(scope,'reactions'))return true;
+ const rows=scope.reactions, inputs=new Set();
+ if(!Array.isArray(rows))return false;
+ const key=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,160}$/u.test(x)&&x!=='.'&&x!=='..';
+ for(const r of rows){
+  if(!mapFields(r,['id','title','stateId','trigger','dialogue'])||
+     !key(r.id)||reactionIds.has(r.id)||!mapText(r.title,100)||!r.title.isWellFormed()||
+     /[\x00-\x1f\x7f]/u.test(r.title)||!local.has(r.stateId)||r.stateId===scope.completionStateId)return false;
+  const t=r.trigger,d=r.dialogue;
+  if(!t||!key(t.propId))return false;
+  let input;
+  if(t.type==='prop-state'&&mapFields(t,['type','propId','state'])&&key(t.state))
+   input=[r.stateId,t.type,t.propId,t.state];
+  else if(t.type==='prop-button'&&mapFields(t,['type','propId','buttonIndex',...(Object.hasOwn(t,'propState')?['propState']:[])])&&
+          Number.isInteger(t.buttonIndex)&&t.buttonIndex>=1&&t.buttonIndex<=9999&&(!Object.hasOwn(t,'propState')||key(t.propState)))
+   input=[r.stateId,t.type,t.propId,t.buttonIndex,t.propState??null];
+  else return false;
+  const signature=input.join('|');
+  if(inputs.has(signature)||!mapFields(d,['presentation','lines'])||d.presentation!=='portrait')return false;
+  const binding={id:'dialogue-reaction',stateId:'reaction',trigger:'onEnter',presentation:d.presentation,lines:d.lines};
+  if(!validSceneDialogueBindings([binding],[{id:'reaction'}])||!validSceneWriteRanges([binding]))return false;
+  inputs.add(signature);reactionIds.add(r.id);
+ }
+ return true;
+}
 export function projectIndependentPuzzleScenes(v){
  if(!Object.hasOwn(v??{},'puzzleScenes'))return {content:v,scopes:[]};
  if(!Array.isArray(v.puzzleScenes)||!v.puzzleScenes.length||v.puzzleScenes.length>32||
@@ -361,9 +388,9 @@ export function projectIndependentPuzzleScenes(v){
      [main.entryStateId,main.exitStateId].some(id=>id!==null&&!ids.has(id)))return null;
   for(const id of ids){if(hosts.has(id))return null;hosts.set(id,main.id);}
  }
- const scoped=new Map(),puzzleById=new Map();
+ const scoped=new Map(),puzzleById=new Map(),reactionIds=new Set();
  for(const p of v.puzzleScenes){
-  if(!mapFields(p,['id','title','entryStateId','completionStateId','states','transitions','dialogueBindings','puzzle'])||
+  if(!mapFields(p,['id','title','entryStateId','completionStateId','states','transitions','dialogueBindings','puzzle',...(Object.hasOwn(p??{},'reactions')?['reactions']:[])])||
      !transitionKey(p.id)||puzzleById.has(p.id)||!mapText(p.title,100)||!p.title.isWellFormed()||
      !Array.isArray(p.states)||p.states.length<2||p.states.length>80||
      !Array.isArray(p.transitions)||p.transitions.length>240||!Array.isArray(p.dialogueBindings)||
@@ -380,10 +407,11 @@ export function projectIndependentPuzzleScenes(v){
   }
   if(!ids.has(p.entryStateId)||!ids.has(p.completionStateId)||p.entryStateId===p.completionStateId||
      !p.transitions.every(e=>sceneTransitionEdge(e)&&ids.has(e.from)&&ids.has(e.to))||
-     !p.dialogueBindings.every(d=>ids.has(d?.stateId)))return null;
+     !p.dialogueBindings.every(d=>ids.has(d?.stateId))||!validPuzzleSceneReactions(p,ids,reactionIds))return null;
   puzzleById.set(p.id,p);
  }
- if(v.dialogueBindings.some(d=>scoped.has(d?.stateId)))return null;
+ if(v.dialogueBindings.some(d=>scoped.has(d?.stateId))||
+    [...reactionIds].some(id=>hosts.has(id)||scoped.has(id)||puzzleById.has(id)||v.mainStates.some(m=>m.id===id)))return null;
  const attached=new Set(),scopes=[],actions=[],extensions=new Map();
  for(const a of v.playback.actions){
   const link=a?.params;
@@ -400,7 +428,7 @@ export function projectIndependentPuzzleScenes(v){
   ext.states.push(...p.states);ext.transitions.push(...p.transitions,...connectors);extensions.set(parentId,ext);
   actions.push({...a,params:{...p.puzzle.params,...external,entryStateId:p.entryStateId,completionStateId:p.completionStateId}});
   scopes.push({id:p.id,title:p.title,actionId:link.id,parentId,entryStateId:p.entryStateId,completionStateId:p.completionStateId,
-   stateIds:p.states.map(s=>s.id),connectors});
+   stateIds:p.states.map(s=>s.id),connectors,...Object.hasOwn(p,'reactions')?{reactions:structuredClone(p.reactions)}:{}});
   attached.add(p.id);
  }
  if(attached.size!==v.puzzleScenes.length)return null;

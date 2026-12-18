@@ -122,6 +122,18 @@ duplicateIndependentPuzzle.content.mainStates[0].subStates.push(independentPuzzl
 if(!validFileUpdate(independentPuzzleProbe)||validFileUpdate(duplicateIndependentPuzzle))
  throw Error('NGS_RS_INDEPENDENT_PUZZLE_SCENE_CONTRACT_MISSING');
 
+// Puzzle-owned reactions carry an authored trigger and pinned dialogue; they
+// are not projected into the host or routed through a synthetic state.
+const puzzleReactionProbe=structuredClone(independentPuzzleProbe);
+const probePuzzle=puzzleReactionProbe.content.puzzleScenes[0];
+probePuzzle.reactions=[{id:'market-reaction-probe',title:'Keep current phase',stateId:puzzleSceneEntry,
+ trigger:{type:'prop-button',propId:'probe-prop',buttonIndex:1,propState:'lining-checked'},
+ dialogue:{presentation:'portrait',lines:probePuzzle.dialogueBindings[0].lines}}];
+const invalidPuzzleReaction=structuredClone(puzzleReactionProbe);
+invalidPuzzleReaction.content.puzzleScenes[0].reactions[0].stateId=sceneTriggerRoot;
+if(!validFileUpdate(puzzleReactionProbe)||validFileUpdate(invalidPuzzleReaction))
+ throw Error('NGS_RS_PUZZLE_REACTION_CONTRACT_MISSING');
+
 // Keep prop document actions in the independently deployed relay's startup contract.
 const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
 const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',

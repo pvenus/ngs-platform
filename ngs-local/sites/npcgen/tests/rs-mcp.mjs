@@ -764,7 +764,7 @@ test('relay forwards a typed scene graph and rejects an unsupported arrow trigge
  assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
 
-test('relay forwards independent puzzle scene wire data but not duplicate host topology',async()=>{
+test('relay forwards independent puzzle scene reactions and rejects any host leaks',async()=>{
  const key=i=>'state-00000000-0000-4000-8000-'+String(i).padStart(12,'0');
  const [id,entry,returned,continuation,first,last]=[1,2,3,4,5,6].map(key);
  const node=(id,title)=>({id,title,x:0,y:0});
@@ -778,13 +778,18 @@ test('relay forwards independent puzzle scene wire data but not duplicate host t
    puzzleScenes:[{id:'scene-market',title:'장터',entryStateId:first,completionStateId:last,states:[node(first,'입장'),node(last,'완료')],
     transitions:[{from:first,to:last,trigger:{type:'puzzle-signal',puzzleId:'market',signal:'purchase-complete'}}],dialogueBindings:[],
     puzzle:{type:'market',params:{graphControl:true,coins:6,props:[],stateBridge:{}}}}]}}};
+ const scope=row.payload.content.puzzleScenes[0], source=row.payload.content.storyId;
+ scope.reactions=[{id:'inspect-swaddle',title:'안감 확인 반응',stateId:first,trigger:{type:'prop-state',propId:'swaddle',state:'lining-checked'},
+  dialogue:{presentation:'portrait',lines:[{dialogueId:source,revision:1,officialRequestId:source,lineId:'line-1'}]}}];
  const bad=structuredClone(row);bad.queueId=bad.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac22';
  bad.payload.content.mainStates[0].subTransitions.push({from:entry,to:first});
+ const outside=structuredClone(row);outside.queueId=outside.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac33';
+ outside.payload.content.puzzleScenes[0].reactions[0].stateId=returned;
  const consumer=createRSQueueConsumer({
-  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callNGS:async(name,args)=>name===list?{requests:[row,bad,outside]}:{queueId:args.queueId,status:'acknowledged'},
   callRS:async(name,args)=>{assert.equal(name,submit);assert.deepEqual(args.payload,row.payload);return receipt(row);},
  });
- assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+ assert.deepEqual(await consumer.pollOnce(),{seen:3,acknowledged:1,unresolved:0,rejected:2,deferred:0});
 });
 
 test('local RS relay registers a variant with a pinned prop image and acknowledges the original ticket',async()=>{
