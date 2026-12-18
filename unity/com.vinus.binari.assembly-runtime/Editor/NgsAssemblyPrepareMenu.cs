@@ -47,10 +47,10 @@ namespace Vinus.Binari.Runtime.Editor
                 key=player.PreparedPathKey;
                 SessionState.EraseString(key);
                 var source=(player.NgsServiceUrl,player.NgsProjectId,player.NgsAssemblyId);
-                var cache=Path.Combine(Application.persistentDataPath,"NGSAssemblyPlayback");
-                var progress=Progress.Start("Prepare NGS Assembly","Checking the latest published assembly and required resources.",Progress.Options.Indefinite);
+                var cache=Path.Combine(Application.persistentDataPath,"NGSAssemblySource");
+                var progress=Progress.Start("Prepare NGS Assembly","Importing the latest NGS authoring data and required resources.",Progress.Options.Indefinite);
                 string path;
-                try { path=await NgsAssemblyDownload.PrepareAsync(source.Item1,source.Item2,source.Item3,cache); }
+                try { path=await NgsAssemblySourceImport.PrepareAsync(source.Item1,source.Item2,source.Item3,cache); }
                 finally { Progress.Remove(progress); }
                 if(!player||player.gameObject.scene.isDirty||player.PreparedPathKey!=key||
                    source!=(player.NgsServiceUrl,player.NgsProjectId,player.NgsAssemblyId)||

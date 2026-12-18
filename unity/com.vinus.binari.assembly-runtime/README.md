@@ -1,7 +1,7 @@
 # VINUS NGS Assembly Runtime
 This Unity 6000.3 package contains the NGS runtime, not the game content.
 It includes only a neutral production bootstrap scene: no sample maps, actor art, dialogue, media,
-or authoring/profile JSON. A separate, compiled v2 NGS assembly snapshot is required.
+or authoring/profile JSON. The editor compiles a local v2 assembly snapshot directly from published NGS authoring data.
 
 1. In a Unity 6000.3 3D (Built-In Render Pipeline) project, choose
    **Window > Package Manager > Add package from git URL** and use the repository URL
@@ -16,12 +16,18 @@ or authoring/profile JSON. A separate, compiled v2 NGS assembly snapshot is requ
    GameObject in a saved Unity scene. Set **Ngs Service Url**, **Ngs Project Id**,
    and **Ngs Assembly Id**, select the GameObject, and use
    **Tools > VINUS > Prepare NGS Assembly and Play**. This verifies and installs
-   the latest published revision before entering Play. The normal Unity Play button
-   waits for the same preparation. If preparation fails, Unity stays in Edit Mode.
+   the latest published authoring revision and its referenced resources before entering
+   Play. The normal Play button runs the same import. No server-side compiled
+   snapshot or publication is required. If preparation fails, Unity stays in Edit Mode.
    The running player never connects to NGS.
-   The service origin must be HTTPS or loopback HTTP. Local NGS uses its
-   normal same-machine authentication; custom editor/build automation can
-   pass a temporary read-session bearer to `NgsAssemblyDownload.PrepareAsync`.
+   The editor compiler requires Python 3.9+ and Node.js 20+. It uses `python3`
+   (Windows: `python`) and `node` from the editor PATH; `NGS_SOURCE_PYTHON`
+   and `NGS_MAP_NODE` override those executables.
+   The service origin must be HTTPS or loopback HTTP. Local NGS uses its normal
+   same-machine authentication. HTTPS endpoints that accept scoped bearer
+   authentication can supply `NGS_SOURCE_READ_TOKEN` in the editor environment.
+   The service must implement the shared `/api/assembly-source` read endpoint.
+   It accepts no compiler binaries, script paths or write commands from NGS.
 3. For an intentional offline run, use **VINUS > NGS > Open Published Assembly**
    to select a compiled package directory with `preload-manifest.json`,
    or use `-ngsAssemblyPackage /absolute/path`. The package directory is not
@@ -35,14 +41,14 @@ or authoring/profile JSON. A separate, compiled v2 NGS assembly snapshot is requ
    and include that scene in the player build. The packaged snapshot is local;
    no account, endpoint, or command-line path is required. Do not commit the
    staged data. The build machine must prepare the sealed official snapshot
-   before building.
+   before building from the editor import cache.
 
 Verification source is kept outside this installable package in the repository under `tools/unity/verification`.
 
 ## Distribution boundary
 
-Only runtime code, generic presentation shaders, and an empty formal bootstrap
+Only runtime/editor code, generic presentation shaders, and an empty formal bootstrap
 scene are distributed here. Published NGS scene data, maps, actor art, dialogue,
 and cinematics do not enter Git or the Unity package. They are fetched from
-the configured NGS playback endpoint into Unity's application-data cache.
+authenticated NGS source APIs and compiled into Unity's application-data cache.
 Neither a ProjectBS checkout nor sample data are required.
