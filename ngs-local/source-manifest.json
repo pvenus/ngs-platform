@@ -326,7 +326,7 @@
     "sites/npcgen/tests/ritual-element-play.mjs": "ff47c84c0e9362c1cb402ec61b579d60d5f89f48047331a809e8b91e17a6d062",
     "sites/npcgen/tests/ritual-grid-live-browser.mjs": "10b880097f29adb60034939aee08299f0660ba83e7d79cfec51ec1cbc784d157",
     "sites/npcgen/tests/ritual-grid.mjs": "d3c576370eb6753b707815de88fb3e874323522e114d7c7fe962dc4a2bc2bbb4",
-    "sites/npcgen/tests/rs-mcp.mjs": "9800805c266f614e5dd9f358cddecb956eb84f4b8bdb1b4abc3b375d9d221c86",
+    "sites/npcgen/tests/rs-mcp.mjs": "9b986aa4e3638f24bb3f902d816ca2d82d93d7dc4ed72838ab27191cc3b7278e",
     "sites/npcgen/tests/scene-assembly-workspace.mjs": "e833e1147f75c5c597ada9736be92c801a78f95b5ad3651a6c71c08c86befb95",
     "sites/npcgen/tests/scene-cinematic-preview.mjs": "b56d939f5c83ae221efd399ea042c07529aa8a0c50d7ccc385e9b57497900f43",
     "sites/npcgen/tests/serial-replica-progress.mjs": "9944af3b9d6ddd3d383e8dc5b0ffc88c5ad135dc0332ef112e4495f352046100",
