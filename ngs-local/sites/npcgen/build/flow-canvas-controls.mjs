@@ -59,7 +59,13 @@ export function bindFlowCamera({board,world,zoomIn,zoomOut,reset,signal,minZoom=
   else if(e.key==='-'){e.preventDefault();updateZoom(zoom/1.18);}
  },{signal});
  home();
- return {home,panBy(dx,dy){panX+=dx;panY+=dy;paintCamera();},get zoom(){return zoom;}};
+ return {home,panBy(dx,dy){panX+=dx;panY+=dy;paintCamera();},fit(node,padding=24){
+  if(!node?.offsetWidth||!node.offsetHeight)return;
+  const boardBounds=board.getBoundingClientRect(),box=node.getBoundingClientRect();
+  const x=box.left-boardBounds.left+box.width/2,y=box.top-boardBounds.top+box.height/2;
+  const fit=Math.min(1,(board.clientWidth-2*padding)/node.offsetWidth,(board.clientHeight-2*padding)/node.offsetHeight);
+  updateZoom(fit,x,y,board.clientWidth/2,board.clientHeight/2);
+ },get zoom(){return zoom;}};
 }
 
 export function bindFlowDivider({workspace,divider,signal}){

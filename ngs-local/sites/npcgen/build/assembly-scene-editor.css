@@ -198,15 +198,4 @@ button.scene-map-preview:not(:disabled):hover { outline:2px solid #7cc7be; }
 .scene-puzzle-item [data-puzzle-item-grip]:focus-visible { outline:2px solid var(--puzzle-item-focus,#e8c9fb); outline-offset:2px; }
 .scene-puzzle-item.scene-editor-frame-dragging { z-index:5; }
 
-/* Mechanics scenes are canvas overlays, never normal-flow children. Their
-   width must not depend on the world size that the frame itself contributes to. */
-.scene-resource-frame.scene-mechanics-scene-frame {
- position:absolute; width:430px; box-sizing:border-box; margin:0; padding:.8rem;
- color:#e5edf9; background:#26374a; border:1px solid #7799b8; border-radius:.55rem;
- overflow-wrap:anywhere;
-}
-.scene-mechanics-scene-frame .scene-resource-grip { margin:0 0 .55rem; color:#e5edf9; }
-.scene-mechanics-scene-frame [data-mechanics-state] {
- padding:.2rem .35rem; margin:.12rem 0; background:#1a2b40; border-radius:.25rem;
-}
-.scene-mechanics-scene-frame .meta { color:#d3deef; }
+.scene-editor-arrows>.scene-signal-edge[data-broken="true"] { stroke:#ff776e; stroke-width:3.5; }

@@ -1253,6 +1253,22 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(sent.content.worldActorFrames[0].actorId===playerId&&sent.content.worldActorFrames[0].title==='금례 자리'&&
    JSON.stringify(sent.content.playerActorFrames)===existingPlayerFrames&&worldFrame().dataset.worldActorFrame===worldId,
    'Same actor asset must roundtrip without changing any player actor link');
+  phase='shared puzzle scene authoring';
+  const marketGrip=puzzleGroup().querySelector('.scene-puzzle-scene-grip');
+  expect(marketGrip.textContent.startsWith('퍼즐 씬 · '),'Market is missing the shared puzzle scene header');
+  find('퍼즐 씬 보기').click();
+  const focused=puzzleGroup().getBoundingClientRect(),hostCanvas=puzzleGroup().closest('.scene-editor-canvas').getBoundingClientRect();
+  expect(Math.abs(focused.left+focused.right-hostCanvas.left-hostCanvas.right)<6,'Shared puzzle navigator did not frame market');
+  find('퍼즐 씬 추가').click();
+  const createPuzzle=document.querySelector('dialog[aria-label="퍼즐 씬 편집"][open]');
+  expect(createPuzzle&&createPuzzle.textContent.includes('새 퍼즐 씬')&&
+   createPuzzle.textContent.includes('퍼즐 상태 · 진입')&&createPuzzle.textContent.includes('상태 전이')&&
+   createPuzzle.textContent.includes('진입·복귀 연결')&&createPuzzle.textContent.includes('자르기')&&
+   !createPuzzle.textContent.includes('장터 상호작용 대사'),'New scene is not scaffolded as an independent editable scope');
+  const trigger=[...createPuzzle.querySelectorAll('label')].find(l=>l.firstChild.textContent.trim()==='전이 신호').querySelector('select');
+  expect(JSON.parse(trigger.value)[1]==='completed','New puzzle template must wire the initial completion by default');
+  find('취소',createPuzzle).click();
+  expect(find('저장').disabled&&puzzleGroup(),'Cancelling scene creation should not dirty or remove the market');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;

@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 42497,
-      "sha256": "bc9c8f1684a6a0b62c2bbb39c076b1a1d959d8dd0688edb59cacaedfd4bab67b"
+      "sha256": "5c5fadcdd3fc2dcfefe03d688671345f8327191be5391585391b82dfdda45375"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 38748,
@@ -2100,16 +2100,16 @@
       "sha256": "9dfd2574207e2bbb327a16cd008067019b25a23724cdbeec96930c786fa49bc7"
     },
     "ngs-local/docs/assembly-scene-json.md": {
-      "bytes": 39070,
-      "sha256": "bd6f110aa9a5031033bafbfaafad2891e8a0b8d6661ab45901c003bc70efee33"
+      "bytes": 39233,
+      "sha256": "747de6ad6266e6e00d4b59e1d99645b42719d3893587e68c80007a21d51428be"
     },
     "ngs-local/sites/npcgen/build/assembly-mechanics-editor.mjs": {
-      "bytes": 11089,
-      "sha256": "38fbed33cd2d240068c568a0b5e66597afdc7fe4cf9851d9680ecdde9657bba0"
+      "bytes": 14750,
+      "sha256": "b0f0fc02696aab76e25272dd5f0702d97d444f89a6414da17252fc3a3551ab54"
     },
     "ngs-local/sites/npcgen/build/assembly-scene-editor.mjs": {
-      "bytes": 242940,
-      "sha256": "d906dd774d7db3bc524055709488bb242e5625d3d2f6d8814bc03062846217b6"
+      "bytes": 246050,
+      "sha256": "c19e86b1c9f3adb6f3c94fd6e14ad9455d7242f1b82ff8e8bdd83115f22c6844"
     },
     "ngs-local/sites/npcgen/build/assembly-workspace.mjs": {
       "bytes": 7379,
@@ -2120,8 +2120,8 @@
       "sha256": "40288b3f24c43479157865f4b2e2c1077abcf8dc708b6456c7b2a999c2326af2"
     },
     "ngs-local/sites/npcgen/build/assembly-scene-editor.css": {
-      "bytes": 17576,
-      "sha256": "a4e05c0af3864c44c0300e5c71ce8e4d6dbceae3823088792c777882c55e6af9"
+      "bytes": 16991,
+      "sha256": "02ad3578763ac4134d753e37ff923eec72a6c271f029104c4e0715a675c0b1e2"
     }
   }
 }
