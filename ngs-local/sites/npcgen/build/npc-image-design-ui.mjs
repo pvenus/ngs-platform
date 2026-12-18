@@ -1,4 +1,4 @@
-import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign,validNpcDesignPin,npcDesignPortraitId,npcDesignHash,validNpcPropReference,npcOriginalIdentityFields,npcOriginalNotesLimit,composeNpcOriginalIntent} from './npc-image-design-contract.mjs';
+import {npcImageDesignType,npcImageDesignSchema,validNpcImageDesign,validNpcDesignPin,npcDesignPortraitId,npcDesignHash,validNpcPropReference,npcOriginalIdentityFields,npcOriginalNotesLimit,composeNpcOriginalIntent,npcPortraitNameLimit,validNpcPortraitName} from './npc-image-design-contract.mjs';
 import {propSlug,propWorkspacePath} from './prop-workspace-contract.mjs';
 import {createNpcOneStopIntake} from './local-npc-one-stop-ui.mjs';
 import {mountCatalogMediaSplit,mountCatalogRosterLayout,searchCatalogRoster} from './catalog-roster-edit.mjs';
@@ -100,6 +100,11 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
   requirements.maxLength=original?npcOriginalNotesLimit:2000;requirements.rows=original?3:7;
   requirements.placeholder=original?'예: 상체는 반측면, 낮은 시선과 담담한 표정':kind==='variant'?'예: 아이를 안고 서 있는 모습, 겉옷은 낡은 남색으로':'예: 몸은 반측면, 시선은 아래로. 걱정이 묻는 표정';
   const field=(text,input)=>{const label=node('label',text);label.append(input);return label;};
+  const portraitName=kind==='portrait'?node('input'):null;
+  if(portraitName){
+   portraitName.type='text';portraitName.name='name';portraitName.required=true;portraitName.maxLength=npcPortraitNameLimit;
+   portraitName.placeholder='예: 연주 · 걱정스러운 표정';
+  }
   const source=node('select');source.required=true;source.append(new Option('참조 이미지 선택',''));
   for(const [label,group] of [['변형 이미지',designRows],['포트레이트',portraitRows]]){
    if(!group.length)continue;
@@ -117,6 +122,7 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
   const update=()=>{
    const locked=pending||intake.waitingConfirmation||intake.accepted;
    requirements.disabled=source.disabled=locked;
+   if(portraitName)portraitName.disabled=locked;
    for(const input of profile.values())input.disabled=locked;
    propReference?.lock(locked);
    send.disabled=pending||intake.accepted||(!intake.waitingConfirmation&&Boolean(propReference?.unresolved));cancel.disabled=pending;
@@ -130,6 +136,7 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
   cancel.addEventListener('click',close);
   dialog.addEventListener('cancel',e=>{e.preventDefault();if(!pending)close();});
   form.append(hint);
+  if(portraitName)form.append(field('포트레이트 이름',portraitName));
   if(original){
    const fields=node('div',undefined,'one-stop-basic npc-original-identity-fields');
    for(const {id,label,max,placeholder} of npcOriginalIdentityFields){
@@ -149,7 +156,12 @@ export function npcImageDesignButton({kind,owner,submit,intakes,signal,npcId,var
     catch{status.textContent='캐릭터 필수 설정과 입력 길이를 확인해 주세요.';return;}
    }
    if(!intake.waitingConfirmation&&propReference?.unresolved)return;
+   const name=portraitName?.value.trim();
+   if(portraitName&&!intake.waitingConfirmation&&!validNpcPortraitName(name)){
+    status.textContent='포트레이트 이름을 한 줄로 입력해 주세요.';portraitName.focus();return;
+   }
    const payload={schemaVersion:npcImageDesignSchema,projectId:'binari',kind,intent,
+    ...(portraitName?{name}:{}),
     ...(original?{}:{npcId,source:ref?pin(ref):null}),...(propReference?.selected?{propReference:propReference.selected}:{})};
    if(!intake.waitingConfirmation&&!validNpcImageDesign(payload)){
     status.textContent='요청 사항과 선택한 참조 이미지를 확인해 주세요.';return;

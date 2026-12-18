@@ -240,13 +240,14 @@ test('NPC portrait entry page shares the media list, keeps representative intact
   check(!viewer.querySelector('[aria-label="6방향 포트레이트 생성"]'),'six-way generation must not appear on center portrait tab');
   list.querySelector('[aria-label="포트레이트 생성"]').click();
   let form=el('workspace').querySelector('dialog[open] form');
-  check(form.querySelector('select')?.options.length===3&&!form.querySelector('input'),'portrait intake must pick a design variant, not a storage ID');
+  check(form.querySelector('select')?.options.length===3&&form.querySelector('[name=name]')?.required,'portrait intake must pick a design variant, not a storage ID');
   form.querySelector('select').value=variant.id;
   form.querySelector('textarea').value='차분하게 바라보는 얼굴';
+  form.querySelector('[name=name]').value='연주 · 차분함';
   form.requestSubmit();
   await until(()=>requests.length===1&&form.querySelector('[role="status"]').textContent.includes('접수'));
   check(requests[0].requestType==='npc.design.generate'&&requests[0].payload.kind==='portrait'&&
-    requests[0].payload.source.id===variant.id&&requests[0].payload.source.sha256===variant.sha256,'portrait derivation must pin the selected variant');
+    requests[0].payload.name==='연주 · 차분함'&&requests[0].payload.source.id===variant.id&&requests[0].payload.source.sha256===variant.sha256,'portrait derivation must pin the selected variant');
   form.querySelector('button[type="button"]').click();
   el('detail').querySelector('#npc-tab-variants').click();
   await until(()=>Boolean(el('detail').querySelector('[data-catalog-media="npc-design-variants"]')));

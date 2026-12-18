@@ -9,6 +9,9 @@ const npcId=v=>typeof v==='string'&&/^(?:npc|character)[.][A-Za-z0-9][A-Za-z0-9.
 export const npcDesignVariantId=v=>typeof v==='string'&&/^(?:cutout|variant)-[a-f0-9]{64}$/u.test(v);
 const validText=(v,max)=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.isWellFormed()&&
  new TextEncoder().encode(v).length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(v);
+export const npcPortraitNameLimit=100;
+export const validNpcPortraitName=v=>validText(v,npcPortraitNameLimit*4)&&[...v].length<=npcPortraitNameLimit&&
+ !/[\r\n\t\u2028\u2029]/u.test(v);
 export const npcDesignPortraitId=v=>typeof v==='string'&&/^(?:named-portrait\/[a-z0-9][a-z0-9_-]{0,47}|portrait\/(?:representative|idle|combat)\/portrait)$/u.test(v);
 export const validNpcDesignPin=(v,kind='variant')=>exact(v,['id','sha256'])&&(kind==='representative'?typeof v.id==='string'&&/^named-portrait\/design-[a-f0-9]{40}$/u.test(v.id):npcDesignVariantId(v.id)||kind==='portrait'&&npcDesignPortraitId(v.id))&&npcDesignHash(v.sha256);
 // The form supplies character facts. The image worker reads the published art direction.
@@ -42,6 +45,10 @@ export function validNpcImageDesign(v){
  const keys=['schemaVersion','projectId','kind','intent'];
  if(v.kind==='original')return exact(v,keys);
  keys.push('npcId','source');
+ if(Object.hasOwn(v,'name')){
+  if(v.kind!=='portrait'||!validNpcPortraitName(v.name))return false;
+  keys.push('name');
+ }
  if(Object.hasOwn(v,'propReference')){
   if(v.kind!=='variant'||!validNpcPropReference(v.propReference))return false;
   keys.push('propReference');

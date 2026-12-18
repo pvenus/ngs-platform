@@ -349,6 +349,13 @@ test('Space authoring retires old NPC planning without restricting the direct im
  const accepted=await call('/api/requests','POST',auth,{idempotencyKey:'npc-current',requestType:'npc.design.generate',payload});
  const receipt=await accepted.json();assert.equal(accepted.status,202);
  assert.deepEqual((await new SpaceRequestQueue(db).get({queueId:receipt.queueId})).payload,payload);
+ const portrait={...payload,kind:'portrait',name:'연주 · 걱정',intent:'시선 아래로',npcId:'npc.test',source:{
+  id:'named-portrait/test',sha256:'1'.repeat(64)}};
+ const submit=(key,payload)=>call('/api/requests','POST',auth,{idempotencyKey:key,requestType:'npc.design.generate',payload});
+ assert.equal((await submit('npc-empty-title',{...portrait,name:''})).status,400);
+ const named=await submit('npc-portrait-name',portrait);
+ assert.equal(named.status,202);
+ assert.deepEqual((await new SpaceRequestQueue(db).get({queueId:(await named.json()).queueId})).payload,portrait);
 });
 
 test('verified workspace team editor role is independent of legacy read and queue-only roles',async()=>{

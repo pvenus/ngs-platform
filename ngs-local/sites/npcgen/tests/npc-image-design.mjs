@@ -131,3 +131,11 @@ test('selected prop pin is optional and applies to NPC design variants only',()=
   assert.equal(validNpcImageDesign({...body,propReference:extra}),false);
  assert.equal(validNpcImageDesign({...body,kind:'portrait',propReference}),false);
 });
+
+test('center portrait display name is an isolated optional request field and remains separate from image intent',()=>{
+ const payload=make('portrait',{npcId:id,source:{id:variant.id,sha256:d2},name:'연주 · 걱정'});
+ assert.deepEqual(parseRequestSubmission(Buffer.from(JSON.stringify({requestType:npcImageDesignType,idempotencyKey:'portrait-name',payload}))).payload,payload);
+ for(const invalid of ['', ' 앞뒤 공백 ', '제목\n두 줄', '제목\t두 칸', '제목\u2028줄', '😀'.repeat(101), null])
+  assert.equal(validNpcImageDesign({...payload,name:invalid}),false);
+ assert.equal(validNpcImageDesign({...payload,kind:'variant'}),false);
+});

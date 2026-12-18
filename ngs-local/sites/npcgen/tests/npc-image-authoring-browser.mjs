@@ -117,9 +117,16 @@ test('NPC aspect-preserving details, native popup, variant create and pinned del
   assert(!dialog.querySelector('[name=propReferenceFamily]'),'prop picker leaked into portraits');
   assert([...dialog.querySelectorAll('optgroup')].map(x=>x.label).join('/')==='변형 이미지/포트레이트','missing reference category');
   dialog.querySelector('select').value=named;dialog.querySelector('textarea').value='차분하게';
+  const name=dialog.querySelector('[name=name]');
+  assert(name?.required&&name.labels[0].textContent==='포트레이트 이름','portrait needs accessible required display name');
+  dialog.querySelector('form').requestSubmit();
+  assert(sent.length===2,'blank portrait name must not enqueue');
+  name.value='   ';dialog.querySelector('form').requestSubmit();
+  assert(sent.length===2&&dialog.querySelector('[role=status]').textContent.includes('한 줄'),'spaces are not a portrait name');
+  name.value='  연주 · 걱정  ';
   dialog.querySelector('form').requestSubmit();
   await until(()=>sent.length===3);
-  assert(sent[2].payload.kind==='portrait'&&sent[2].payload.source.id===named&&sent[2].payload.intent==='차분하게','named center source or request was not submitted');
+  assert(sent[2].payload.kind==='portrait'&&sent[2].payload.source.id===named&&sent[2].payload.intent==='차분하게'&&sent[2].payload.name==='연주 · 걱정','named center source or request was not submitted');
   await until(()=>dialog.querySelector('form > [role=status]').textContent.includes('정식 생성 요청을 접수했어요'));
   dialog.querySelectorAll('button')[1].click();await until(()=>!at('dialog[open]'));
   const promotion=npcRepresentativeSelectButton({...config,row:{id:'named-portrait/design-'+'a'.repeat(40),name:'후보',sha256:h('4')}});
