@@ -1102,6 +1102,12 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!buttonRow().querySelector('input[required]:invalid')?.validity.valid&&
    [...buttonRow().querySelectorAll('input')].some(i=>i.validity.customError),'Identical start/pressed state must be rejected');
   setField(buttonRow(),'누른 뒤의 버튼 상태','activated');
+  const closeButtonRow=()=>[...stateDialog.querySelectorAll('[data-inspection-button]')].find(r=>r.firstElementChild.textContent==='버튼 #2');
+  setField(closeButtonRow(),'누르면 실행','close-detail');
+  find('딤드 이벤트 추가',closeButtonRow()).click();
+  const closeDimRule=()=>closeButtonRow().querySelector('[data-button-dim-event]');
+  setField(closeDimRule(),'이벤트 발생 조건','scene-state-entered');
+  setField(closeDimRule(),'시작될 씬 상태',sceneProof.ready);
   find('퍼즐 단계 적용',stateDialog).click();
   expect(buttonCard(sceneProof.primaryProp).querySelector('[data-market-button-output="activated"]'),'State output must be shown on the original button index');
   const oldReaction=puzzleGroup().querySelector('[data-puzzle-reaction="'+created+'"]');
@@ -1120,6 +1126,8 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(!find('장터 연결 적용',newBridge).disabled,'Purchase output could not be selected');
   find('장터 연결 적용',newBridge).click();
   expect(world.querySelector('path[data-market-purchase-button-state="activated"]'),'Purchase wire must follow selected output');
+  expect(world.querySelector('path[data-market-button-dim="dim"][data-market-button-dim-target="'+sceneProof.primaryProp+'#2"][data-market-button-dim-source="'+sceneProof.ready+'"]'),
+   'Purchase-ready stage must visibly control the exact close button index');
   find('저장').click();
   phase='saving independent button state';
   await wait(()=>sent.content.puzzleScenes?.[0]?.puzzle.params.stateBridge.unlock.buttonState==='activated');
@@ -1129,6 +1137,10 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    savedReaction.trigger.type==='prop-button-state'&&savedReaction.trigger.state==='activated'&&savedReaction.trigger.buttonIndex===Number(bIndex)&&
    !Object.hasOwn(savedReaction.trigger,'propState')&&!JSON.stringify(sent.content.playback).includes('activated'),
    'Button should store its own state, and puzzle scene separately owns both consumers');
+  const savedClose=savedChild.inspection.buttons.find(b=>b.index===2);
+  expect(savedClose.action.type==='close-detail'&&savedClose.escape&&savedClose.dimEvents.some(rule=>
+   rule.targetIndex===2&&rule.when.type==='scene-state-entered'&&rule.when.stateId===sceneProof.ready&&rule.dimmed),
+   'Escape must stay on close detail and the ready event must lock that same index');
   await wait(()=>find('저장').disabled&&!fixtureTitle.disabled);
   expect(world.querySelector('path[data-market-purchase-button-state="activated"]')&&
    world.querySelector('path[data-puzzle-reaction-button-state="activated"]'),'Readback lost button state connections');
