@@ -90,8 +90,18 @@ namespace Vinus.Binari.Runtime.Internal
             var prop=finished??flow.Prop;
             RebuildControls();
             return new AdventurePlayHud.InspectionExtension(prop!=null?DetailArt(prop).texture:null,
-                prop?.label,prop?.description,SharedFocus(now),BlocksWorld,sharedActions,escapeAction);
+                prop?.label,prop?.description,SharedFocus(now),BlocksWorld,sharedActions,escapeAction,SharedRubbingVisual());
         }
+        AdventurePlayHud.MarketRubbingVisual SharedRubbingVisual()
+        {
+            float toHud=AdventurePlayHud.W/W;
+            bool ring=flow.CanRub&&gaugeVisible&&finished==null&&(Inspection.rubbing?.CursorRing??true);
+            bool emit=fxTarget&&sparks&&air&&(sparks.particleCount>0||air.particleCount>0);
+            return new AdventurePlayHud.MarketRubbingVisual(ring,pointer*toHud,flow.Progress,
+                emit?fxTarget:null,MapRect(CurrentFxArea(),toHud));
+        }
+        Rect CurrentFxArea()=>finished!=null?completionFxArea:
+            new Rect(pointer.x-CursorFxSize*.5f,pointer.y-CursorFxSize*.5f,CursorFxSize,CursorFxSize);
         internal float SharedFocus(double now)
         {
             if(finished!=null)
@@ -466,10 +476,9 @@ namespace Vinus.Binari.Runtime.Internal
             if(air&&air.particleCount>0)UpdateBreeze();
             if(fxCommands==null||!fxTarget||!sparks||!air)return;
             bool visible=sparks.particleCount>0||air.particleCount>0;
-            Show(fxDisplay,visible);
+            Show(fxDisplay,visible&&(!embedded||completionOnly));
             if(!visible)return;
-            Place(fxDisplay,completionOnly?MapRect(completionFxArea,AdventurePlayHud.W/W):finished!=null?completionFxArea:
-                new Rect(pointer.x-CursorFxSize*.5f,pointer.y-CursorFxSize*.5f,CursorFxSize,CursorFxSize));
+            Place(fxDisplay,completionOnly?MapRect(completionFxArea,AdventurePlayHud.W/W):CurrentFxArea());
             fxCommands.Clear();
             fxCommands.SetRenderTarget(fxTarget);
             fxCommands.SetViewport(new Rect(0,0,FxTargetSize,FxTargetSize));
@@ -488,9 +497,9 @@ namespace Vinus.Binari.Runtime.Internal
             fxCommands.DrawMesh(frame,Matrix4x4.identity,r.sharedMaterial,0,0);
         }
         float Rand()=> (float)variation.NextDouble();
-        void EmitTexture(ClothProp prop,Vector2 at,bool complete)
+        void EmitTexture(ClothProp prop,Vector2 at,bool complete,bool? roughOption=null)
         {
-            bool rough=prop.material=="rough";var system=rough?sparks:air;var other=rough?air:sparks;
+            bool rough=roughOption??prop.material=="rough";var system=rough?sparks:air;var other=rough?air:sparks;
             if(other)other.Clear();
             if(complete)
             {
@@ -654,7 +663,9 @@ namespace Vinus.Binari.Runtime.Internal
             if(surface.Contains(point)&&surface.Contains(pressedAt))
             {
                 var prop=flow.Prop;
-                if(Inspection.rubbing==null&&now-lastEmit>=.043){EmitTexture(prop,point,false);lastEmit=now;}
+                var particles=Inspection.rubbing?.completion?.FirstOrDefault(effect=>effect?.type=="particles");
+                if(now-lastEmit>=.043&&(Inspection.rubbing==null||particles!=null))
+                {EmitTexture(prop,point,false,particles==null?null:particles.preset=="rough");lastEmit=now;}
                 flow.Rub(Mathf.Min(distance,60),elapsed,dragging);
                 if(!flow.CanRub)
                 {
@@ -732,7 +743,7 @@ namespace Vinus.Binari.Runtime.Internal
                 }
             }
             bool ring=rub&&gaugeVisible&&!completing&&(Inspection.rubbing?.CursorRing??true);
-            Show(gauge,ring);
+            Show(gauge,ring&&!embedded);
             if(ring)
             {
                 Place(gauge,new Rect(pointer.x-26,pointer.y-26,52,52));

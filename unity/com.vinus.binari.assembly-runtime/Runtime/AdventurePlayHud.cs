@@ -39,7 +39,9 @@ namespace Vinus.Binari.Runtime.Internal
         readonly Font regular,strong;
         readonly Action talkAction;
         readonly Func<Vector2,double,bool> digAt;
-        readonly VisualElement digRing;
+        readonly VisualElement digRing,marketRubRing;
+        readonly Image marketRubFx;
+        float marketRubProgress;
         AdventureDigState shownDig;
         InspectionRubbingPlan shownRub;
         readonly RubbingPuzzle focusedRub=new();
@@ -91,10 +93,35 @@ namespace Vinus.Binari.Runtime.Internal
             internal readonly bool blocksWorld;
             internal readonly InspectionAction[] actions;
             internal readonly InspectionAction escape;
+            internal readonly MarketRubbingVisual tactile;
             internal InspectionExtension(Texture image,string title,string description,float focus,bool blocksWorld,
-                InspectionAction[] actions,InspectionAction escape)
+                InspectionAction[] actions,InspectionAction escape,MarketRubbingVisual tactile=default)
             {this.image=image;this.title=title;this.description=description;this.focus=focus;
-                this.blocksWorld=blocksWorld;this.actions=actions;this.escape=escape;}
+                this.blocksWorld=blocksWorld;this.actions=actions;this.escape=escape;this.tactile=tactile;}
+        }
+        internal readonly struct MarketRubbingVisual
+        {
+            internal readonly bool ring;
+            internal readonly Vector2 center;
+            internal readonly float progress;
+            internal readonly Texture particles;
+            internal readonly Rect particleArea;
+            internal MarketRubbingVisual(bool ring,Vector2 center,float progress,Texture particles,Rect particleArea)
+            {this.ring=ring;this.center=center;this.progress=progress;this.particles=particles;this.particleArea=particleArea;}
+        }
+        void PresentMarketRubbing(MarketRubbingVisual visual,bool show)
+        {
+            Show(marketRubRing,show&&visual.ring);
+            if(show&&visual.ring)
+            {
+                marketRubProgress=visual.progress;
+                Place(marketRubRing,new Rect(visual.center-new Vector2(41.6f,41.6f),new Vector2(83.2f,83.2f)));
+                marketRubRing.MarkDirtyRepaint();
+            }
+            var texture=show?visual.particles:null;
+            Show(marketRubFx,texture);
+            marketRubFx.image=texture;
+            if(texture)Place(marketRubFx,visual.particleArea);
         }
         readonly VisualElement inspectionActions;
         readonly List<Button> inspectionButtons=new();
@@ -255,6 +282,12 @@ namespace Vinus.Binari.Runtime.Internal
                 soilFlecks[i].style.rotate=new Rotate(new Angle(i*25,AngleUnit.Degree));
                 Show(soilFlecks[i],false);
             }
+            marketRubFx=Picture(stage,"market-rubbing-particles",new Rect());
+            marketRubFx.pickingMode=PickingMode.Ignore;marketRubFx.scaleMode=ScaleMode.StretchToFill;
+            marketRubRing=Box(stage,"market-rubbing-cursor-ring",new Rect(0,0,83.2f,83.2f));
+            marketRubRing.generateVisualContent+=ctx=>PropPuzzleProgressRing.Draw(ctx.painter2D,new Vector2(41.6f,41.6f),32,
+                marketRubProgress,9.6f,new Color(.10f,.075f,.052f,.95f),3.2f,new Color(.77f,.70f,.54f,.84f),6.4f,Brass);
+            Show(marketRubFx,false);Show(marketRubRing,false);
             digRing=Box(stage,"excavation-cursor-ring",new Rect(0,0,180,180));
             digRing.generateVisualContent+=DrawDigRing;
             rubbingStrokeGauge=new AdventureTalismanSeal(regular){name="rubbing-drawn-strokes"};
@@ -841,6 +874,7 @@ namespace Vinus.Binari.Runtime.Internal
             else if(!overInspection&&stage.IndexOf(dialogue)>stage.IndexOf(prop)){dialogue.PlaceBehind(prop);aside.PlaceBehind(prop);}
             bool showDetail=!hidden&&hasProp&&(!suppressDetail||propZoomVisual&&propZoom<1f);
             Show(prop,showDetail);Show(propBackdrop,showDetail);
+            PresentMarketRubbing(extension.tactile,showDetail&&extended);
             Show(propEscape,showDetail&&(extension.escape?.Available??!extended));
             if(overInspection)Show(propEscape,false);
             propEscape.text=extension.escape!=null?"Esc  "+extension.escape.label:"Esc  닫기";
