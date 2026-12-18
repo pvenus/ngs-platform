@@ -241,7 +241,7 @@ namespace Vinus.Binari.Runtime.Internal
                         return true;
                     case "play-dialogue":
                         introReveal.Tick(now);
-                        var advance=Input.GetKeyDown(DialogueAdvanceKey);
+                        var advance=DialogueAdvanceInput.Pressed(!action.IsBillboard,Input.GetKeyDown);
                         if(formalBillboardHoldStarted<0&&introReveal.Complete)formalBillboardHoldStarted=now;
                         var timed=action.IsBillboard&&action.holdSeconds>0f&&formalBillboardHoldStarted>=0&&
                             now-formalBillboardHoldStarted>=action.holdSeconds;

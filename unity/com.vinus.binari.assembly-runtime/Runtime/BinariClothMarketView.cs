@@ -777,36 +777,39 @@ namespace Vinus.Binari.Runtime.Internal
                 speaker.style.unityTextAlign=right?TextAnchor.MiddleRight:TextAnchor.MiddleLeft;
             }
         }
+        internal bool HandleDialogueInput(Func<KeyCode,bool> keyDown)
+        {
+            if(flow?.InDialogue!=true)return false;
+            // Dialogue owns Escape before the inspection can treat it as put-down.
+            if(finished==null&&DialogueAdvanceInput.Pressed(true,keyDown))
+            {
+                flow.AdvanceLine();if(!flow.Popup)ClearGesture();
+            }
+            return true;
+        }
         void Update()
         {
             if(flow==null||error!=null)return;
             double now=Time.unscaledTimeAsDouble;
             if(embedded&&hostInputAllowed?.Invoke()!=true)return;
-            if(Input.GetKeyDown(KeyCode.Escape)&&flow.Popup&&!closeAfterRub)TryEscapeInspection();
-            else if(finished==null)
+            if(!HandleDialogueInput(Input.GetKeyDown))
             {
-                if(flow.InDialogue)
+                if(Input.GetKeyDown(KeyCode.Escape)&&flow.Popup&&!closeAfterRub)TryEscapeInspection();
+                else if(finished==null&&flow.Popup&&flow.CanRub)
                 {
-                    if(Input.GetKeyDown(KeyCode.Space)){flow.AdvanceLine();if(!flow.Popup)ClearGesture();}
-                }
-                else if(flow.Popup)
-                {
-                    if(flow.CanRub)
+                    var viewport=embedded?AdventurePlayHud.ReferenceViewport(Screen.width,Screen.height):view.pixelRect;var mouse=Input.mousePosition;
+                    var p=new Vector2((mouse.x-viewport.x)/Mathf.Max(1,viewport.width)*W,(viewport.yMax-mouse.y)/Mathf.Max(1,viewport.height)*H);
+                    pointer=p;
+                    if(Input.GetMouseButtonDown(0))ProcessPointer(EventType.MouseDown,0,p,now);
+                    else if(Input.GetMouseButtonUp(0))ProcessPointer(EventType.MouseUp,0,p,now);
+                    else if(Input.GetMouseButton(0))ProcessPointer(EventType.MouseDrag,0,p,now);
+                    else if(Inspection.rubbing?.FreePointer==true&&detailArmed&&zoomStarted)
                     {
-                        var viewport=embedded?AdventurePlayHud.ReferenceViewport(Screen.width,Screen.height):view.pixelRect;var mouse=Input.mousePosition;
-                        var p=new Vector2((mouse.x-viewport.x)/Mathf.Max(1,viewport.width)*W,(viewport.yMax-mouse.y)/Mathf.Max(1,viewport.height)*H);
-                        pointer=p;
-                        if(Input.GetMouseButtonDown(0))ProcessPointer(EventType.MouseDown,0,p,now);
-                        else if(Input.GetMouseButtonUp(0))ProcessPointer(EventType.MouseUp,0,p,now);
-                        else if(Input.GetMouseButton(0))ProcessPointer(EventType.MouseDrag,0,p,now);
-                        else if(Inspection.rubbing?.FreePointer==true&&detailArmed&&zoomStarted)
-                        {
-                            if(!dragging)ProcessPointer(EventType.MouseDown,0,p,now);
-                            else ProcessPointer(EventType.MouseDrag,0,p,now);
-                        }
-                        if(sparks&&flow.Prop?.material=="rough")sparks.transform.position=World(p,-.13f);
-                        if(air&&flow.Prop?.material=="soft")air.transform.position=World(p,-.13f);
+                        if(!dragging)ProcessPointer(EventType.MouseDown,0,p,now);
+                        else ProcessPointer(EventType.MouseDrag,0,p,now);
                     }
+                    if(sparks&&flow.Prop?.material=="rough")sparks.transform.position=World(p,-.13f);
+                    if(air&&flow.Prop?.material=="soft")air.transform.position=World(p,-.13f);
                 }
             }
             if(!rubSampledThisFrame)flow.DecayRub(Time.unscaledDeltaTime);

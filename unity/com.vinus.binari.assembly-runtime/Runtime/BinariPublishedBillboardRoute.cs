@@ -1947,6 +1947,9 @@ namespace Vinus.Binari.Runtime.Internal
             DrainPropSignals(pending,now);
         }
 
+        bool LegacyIntroPortraitVisible=>(introPhase==IntroPhase.DarkLine||
+            introPhase==IntroPhase.SecondLine||introPhase==IntroPhase.ThirdLine)&&IntroPlayback?.IsBillboard!=true;
+
         bool TickSceneIntro(double now,float dt,bool advance,bool interact)
         {
             if(activeIntroAction is {IsIntroFade:true} authoredFade)
@@ -3019,11 +3022,12 @@ namespace Vinus.Binari.Runtime.Internal
                     return;
                 }
                 if(!productionPackage&&TickSceneIntro(Time.unscaledTimeAsDouble,Mathf.Min(Time.unscaledDeltaTime,MaxInputDelta),
-                    Input.GetKeyDown(DialogueAdvanceKey),Input.GetKeyDown(InteractionKey)))return;
+                    DialogueAdvanceInput.Pressed(LegacyIntroPortraitVisible,Input.GetKeyDown),Input.GetKeyDown(InteractionKey)))return;
                 if(DialogueOpen)
                 {
+                    bool portrait=!adventure.lines[activeLine].IsBillboard;
+                    if(DialogueAdvanceInput.Pressed(portrait,Input.GetKeyDown)){PressDialogueAdvance(Time.unscaledTimeAsDouble);return;}
                     if(Input.GetKeyDown(KeyCode.Escape)){activeLine=-1;return;}
-                    if(Input.GetKeyDown(DialogueAdvanceKey)){PressDialogueAdvance(Time.unscaledTimeAsDouble);return;}
                 }
                 if(Input.GetKeyDown(InteractionKey))
                 {
