@@ -1041,10 +1041,11 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
     scope.dialogueBindings.some(d=>d.stateId===sceneProof.reaction)&&scope.transitions.some(e=>e.from===sceneProof.reaction&&e.to===sceneProof.entry)&&
     external.puzzleSceneId===sceneProof.scopeId&&!Object.hasOwn(external,'props'),
    'Independent edit has to stay in puzzle-scenes, host playback only links');
-  phase='phase-only puzzle reaction authoring';
-  await wait(()=>find('저장').disabled);
+  phase='reading phase-only puzzle';
+  const fixtureTitle=document.querySelector('input[aria-label="조립 이름"]');
+  await wait(()=>find('저장').disabled&&!fixtureTitle.disabled);
   seedPhaseReactions=true;
-  const labelInput=inspector.querySelector('input');labelInput.value='단계 반응 검증';labelInput.dispatchEvent(new Event('change',{bubbles:true}));
+  fixtureTitle.value='단계 반응 검증';fixtureTitle.dispatchEvent(new Event('input',{bubbles:true}));
   find('저장').click();
   await wait(()=>puzzleGroup().querySelector('[data-puzzle-reaction="checked-proof"]'));
   expect(puzzleGroup().querySelector('.scene-puzzle-scene-header').textContent.includes('3개 진행 단계')&&
@@ -1056,6 +1057,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   await wait(()=>document.querySelector('[data-dialogue-document="'+docId+'"]'));
   puzzleGroup().querySelector('[data-puzzle-reaction="dangling-proof"]').click();
   find('반응 연결 해제',document.querySelector('dialog[open]')).click();
+  phase='editing phase-only reaction';
   find('반응 연결 추가',puzzleGroup()).click();
   const dlg=document.querySelector('dialog[open]');
   const edit=(label,value)=>{
@@ -1074,6 +1076,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   const created=find('사기 미리보기',puzzleGroup()).dataset.puzzleReaction;
   expect(world.querySelector('path[data-puzzle-reaction-button="'+created+'"]'),'Indexed button wire was not rendered');
   find('저장').click();
+  phase='saving phase-only reaction';
   await wait(()=>sent.content.puzzleScenes?.[0]?.reactions?.some(x=>x.id===created));
   const written=sent.content.puzzleScenes[0],authoredReaction=written.reactions.find(x=>x.id===created);
   expect(written.states.length===4&&written.transitions.length===3&&authoredReaction.stateId===sceneProof.entry&&
