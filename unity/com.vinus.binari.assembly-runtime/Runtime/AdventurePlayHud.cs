@@ -461,6 +461,7 @@ namespace Vinus.Binari.Runtime.Internal
         Button InspectionButton(VisualElement parent,string name,string text,Rect position,Action click)
         {
             var button=new Button(click){name=name,text=text,focusable=false};
+            InspectionPointerInput.AllowSprintModifier(button.clickable);
             Place(button,position);button.style.fontSize=28;button.style.color=Paper;
             if(strong)button.style.unityFont=strong;
             button.style.backgroundColor=Dark;Border(button,Line,1);

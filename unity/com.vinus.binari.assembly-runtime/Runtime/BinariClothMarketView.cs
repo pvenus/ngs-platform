@@ -323,6 +323,7 @@ namespace Vinus.Binari.Runtime.Internal
         Button MakeButton(VisualElement parent,string name,Rect r,Action pressed)
         {
             var b=new Button(pressed){name=name};ApplyText(b,22,true);Place(b,r);
+            InspectionPointerInput.AllowSprintModifier(b.clickable);
             b.style.backgroundColor=new Color(.22f,.14f,.08f);b.style.borderBottomColor=Gold;b.style.borderBottomWidth=2;
             parent.Add(b);return b;
         }
