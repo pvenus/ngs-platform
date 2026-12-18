@@ -1043,7 +1043,8 @@ namespace Vinus.Binari.Runtime.Internal
             var edge=HoldAction();
             if(!ritualPrepared||sceneWarpPending||edge==null||!Inspection.Allows(InspectionPuzzleStage.Focused,"draw-strokes"))return;
             var settings=RitualRubSettings(edge.trigger);
-            ritualRubbing.Sample(settings,Input.GetMouseButton(0),true,mouseSpeed,delta,alternateHold:Inspection.rubbing==null&&fIsHeld);
+            bool sampled=ritualRubbing.Sample(settings,Input.GetMouseButton(0),true,mouseSpeed,delta,alternateHold:Inspection.rubbing==null&&fIsHeld);
+            if(sampled&&mouseSpeed>0)adventureHud?.PlayRubbingProgressAtPointer(Inspection.rubbing?.effects,Time.unscaledTimeAsDouble);
             if(Inspection.rubbing?.CursorRing==true)adventureHud?.SetRitualRubRing(ritualRubbing.Progress(settings));
             if(ritualRubbing.Finished!=RubFinished.WaitForConfirmation||ritualRubbing.Progress(settings)<1f)return;
             var prop=activeProp;

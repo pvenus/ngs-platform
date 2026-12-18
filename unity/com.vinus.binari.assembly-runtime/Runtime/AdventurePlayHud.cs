@@ -47,6 +47,7 @@ namespace Vinus.Binari.Runtime.Internal
         readonly RubbingPuzzle focusedRub=new();
         BinariClothMarketView focusedEffects;
         Image focusedEffectImage;
+        double lastRubParticles=-100;
         double rubDispatchAt=-1;
         bool rubFocused,rubDone,rubPointerPrimed;
         double rubStarted,rubAt;
@@ -553,6 +554,7 @@ namespace Vinus.Binari.Runtime.Internal
             {
                 focusedRub.Sample(FocusedRubSettings,pressed,true,(point-rubLastPoint).magnitude,now-rubAt);
                 digRingPoint=stage.WorldToLocal(itemImage.LocalToWorld(point));
+                if((point-rubLastPoint).sqrMagnitude>=1)PlayRubbingProgress(shownRub.effects,digRingPoint,now);
                 if(focusedRub.Progress(FocusedRubSettings)>=1f)
                 {
                     rubDone=true;
@@ -566,24 +568,46 @@ namespace Vinus.Binari.Runtime.Internal
             return true;
         }
 
-        internal bool PlayRubbingEffects(InspectionRubbingEffect[] effects,Rect frame)
+        void PrepareRubbingEffects()
         {
-            bool played=false;
+            if(focusedEffects)return;
+            var fx=new GameObject("Inspection rubbing 3D particles");
+            fx.transform.SetParent(Document.transform,false);
+            focusedEffectImage=Picture(stage,"rubbing-3d-particles",new Rect());
+            focusedEffectImage.pickingMode=PickingMode.Ignore;
+            focusedEffects=fx.AddComponent<BinariClothMarketView>();
+            focusedEffects.UseForRubbingEffects(focusedEffectImage);
+        }
+        internal void PlayRubbingProgress(InspectionRubbingEffect[] effects,Vector2 point,double now)
+        {
+            if(now-lastRubParticles<.043)return;
             foreach(var effect in effects??Array.Empty<InspectionRubbingEffect>())
             {
                 if(effect?.type!="particles")continue;
-                if(!focusedEffects)
-                {
-                    var fx=new GameObject("Inspection rubbing completion particles");
-                    fx.transform.SetParent(Document.transform,false);
-                    focusedEffectImage=Picture(stage,"rubbing-completion-particles",new Rect());
-                    focusedEffectImage.pickingMode=PickingMode.Ignore;
-                    focusedEffects=fx.AddComponent<BinariClothMarketView>();
-                    focusedEffects.UseForRubbingEffects(focusedEffectImage);
-                }
-                focusedEffects.PlayRubbingCompletion(frame,effect.preset=="rough");played=true;
+                PrepareRubbingEffects();
+                focusedEffects.PlayRubbingProgress(point,effect.preset=="rough");
+                lastRubParticles=now;
+                return;
             }
-            return played;
+        }
+        internal void PlayRubbingProgressAtPointer(InspectionRubbingEffect[] effects,double now)
+        {
+            if(effects==null||effects.Length==0)return;
+            var fit=ReferenceViewport(Screen.width,Screen.height);
+            if(fit.width<=0||fit.height<=0)return;
+            var pointer=Input.mousePosition;
+            PlayRubbingProgress(effects,new Vector2((pointer.x-fit.x)/fit.width*W,(fit.yMax-pointer.y)/fit.height*H),now);
+        }
+        internal bool PlayRubbingEffects(InspectionRubbingEffect[] effects,Rect frame)
+        {
+            foreach(var effect in effects??Array.Empty<InspectionRubbingEffect>())
+            {
+                if(effect?.type!="particles")continue;
+                PrepareRubbingEffects();
+                focusedEffects.PlayRubbingCompletion(frame,effect.preset=="rough");
+                return true;
+            }
+            return false;
         }
         float ritualRingProgress=-1;
         internal void SetRitualRubRing(float fraction)=>ritualRingProgress=fraction;
@@ -628,6 +652,8 @@ namespace Vinus.Binari.Runtime.Internal
             var fit=FitImage(new Rect(Vector2.zero,DigZoomRect.size),img.width,img.height);
             if((local-digLastPoint).sqrMagnitude<1)return true;
             double elapsed=now-digLastMove;
+            if(fit.Contains(local)&&fit.Contains(digLastPoint))
+                PlayRubbingProgress(digOptions?.effects,stage.WorldToLocal(itemImage.LocalToWorld(local)),now);
             var settings=RubbingSettings.Work(Math.Max(DigInterval,shownDig.ScoopSeconds),DigSampleLimit);
             if(digRubbing.Sample(settings,pressed||digOptions?.FreePointer==true,fit.Contains(local)&&fit.Contains(digLastPoint),0,elapsed,
                 workAvailable:!shownDig.IsScooping)&&digRubbing.Finished==RubFinished.ReportWork)

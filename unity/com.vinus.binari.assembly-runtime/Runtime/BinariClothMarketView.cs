@@ -73,6 +73,8 @@ namespace Vinus.Binari.Runtime.Internal
             public float phase, turn, radius, drift, depth, knee, tilt;
         }
         readonly BreezePath[] breezePaths=new BreezePath[256];
+        Rect externalCursorFx;
+        bool externalCompletionFx=true;
         readonly ParticleSystem.Particle[] breezeParticles=new ParticleSystem.Particle[96];
         uint breezeSeed;
         string error;
@@ -95,7 +97,7 @@ namespace Vinus.Binari.Runtime.Internal
         AdventurePlayHud.MarketRubbingVisual SharedRubbingVisual()
         {
             float toHud=AdventurePlayHud.W/W;
-            bool ring=flow.CanRub&&gaugeVisible&&finished==null&&(Inspection.rubbing?.CursorRing??true);
+            bool ring=flow.CanRub&&gaugeVisible&&finished==null&&Inspection.rubbing?.CursorRing==true;
             bool emit=fxTarget&&sparks&&air&&(sparks.particleCount>0||air.particleCount>0);
             return new AdventurePlayHud.MarketRubbingVisual(ring,pointer*toHud,flow.Progress,
                 emit?fxTarget:null,MapRect(CurrentFxArea(),toHud));
@@ -387,8 +389,21 @@ namespace Vinus.Binari.Runtime.Internal
             completionOnly=true;embedded=true;fxDisplay=output;
             BuildCamera();view.enabled=false;BuildEffects();
         }
-        internal void PlayRubbingCompletion(Rect art,bool rough) =>
+        internal void PlayRubbingProgress(Vector2 hudPoint,bool rough)
+        {
+            var scale=W/AdventurePlayHud.W;
+            var cursor=hudPoint*scale;
+            externalCompletionFx=false;
+            externalCursorFx=new Rect(cursor.x-CursorFxSize*.5f,cursor.y-CursorFxSize*.5f,CursorFxSize,CursorFxSize);
+            EmitTextureAt(rough,cursor);
+        }
+        internal void PlayRubbingCompletion(Rect art,bool rough)
+        {
+            externalCompletionFx=true;
+            (rough?air:sparks).Clear();
+            (rough?sparks:air).Clear();
             EmitCompletion(rough?sparks:air,rough,MapRect(art,W/AdventurePlayHud.W));
+        }
         void BuildEffects()
         {
             var root=Node("질감 · 3D Particle Systems",transform);
@@ -478,7 +493,7 @@ namespace Vinus.Binari.Runtime.Internal
             bool visible=sparks.particleCount>0||air.particleCount>0;
             Show(fxDisplay,visible&&(!embedded||completionOnly));
             if(!visible)return;
-            Place(fxDisplay,completionOnly?MapRect(completionFxArea,AdventurePlayHud.W/W):CurrentFxArea());
+            Place(fxDisplay,completionOnly?MapRect(externalCompletionFx?completionFxArea:externalCursorFx,AdventurePlayHud.W/W):CurrentFxArea());
             fxCommands.Clear();
             fxCommands.SetRenderTarget(fxTarget);
             fxCommands.SetViewport(new Rect(0,0,FxTargetSize,FxTargetSize));
@@ -497,16 +512,10 @@ namespace Vinus.Binari.Runtime.Internal
             fxCommands.DrawMesh(frame,Matrix4x4.identity,r.sharedMaterial,0,0);
         }
         float Rand()=> (float)variation.NextDouble();
-        void EmitTexture(ClothProp prop,Vector2 at,bool complete,bool? roughOption=null)
+        void EmitTextureAt(bool rough,Vector2 at)
         {
-            bool rough=roughOption??prop.material=="rough";var system=rough?sparks:air;var other=rough?air:sparks;
+            var system=rough?sparks:air;var other=rough?air:sparks;
             if(other)other.Clear();
-            if(complete)
-            {
-                system.Clear();
-                EmitCompletion(system,rough,DetailArt(prop));
-                return;
-            }
             system.transform.position=World(at,-.13f);
             if(!rough)
             {
@@ -663,15 +672,15 @@ namespace Vinus.Binari.Runtime.Internal
             if(surface.Contains(point)&&surface.Contains(pressedAt))
             {
                 var prop=flow.Prop;
-                var particles=Inspection.rubbing?.completion?.FirstOrDefault(effect=>effect?.type=="particles");
-                if(now-lastEmit>=.043&&(Inspection.rubbing==null||particles!=null))
-                {EmitTexture(prop,point,false,particles==null?null:particles.preset=="rough");lastEmit=now;}
+                var particles=Inspection.rubbing?.effects?.FirstOrDefault(effect=>effect?.type=="particles");
+                if(now-lastEmit>=.043&&particles!=null)
+                {EmitTextureAt(particles.preset=="rough",point);lastEmit=now;}
                 flow.Rub(Mathf.Min(distance,60),elapsed,dragging);
                 if(!flow.CanRub)
                 {
                     dragging=gaugeVisible=zoomStarted=false;finished=prop;finishAt=now;closeAfterRub=Inspection.RubAutoCloses;
-                    if(Inspection.rubbing==null)EmitTexture(prop,point,true);
-                    else foreach(var effect in Inspection.rubbing.completion??Array.Empty<InspectionRubbingEffect>())
+                    air.Clear();sparks.Clear();
+                    foreach(var effect in Inspection.rubbing?.completion??Array.Empty<InspectionRubbingEffect>())
                         if(effect?.type=="particles")EmitCompletion(effect.preset=="rough"?sparks:air,effect.preset=="rough",DetailArt(prop));
                 }
             }
@@ -742,7 +751,7 @@ namespace Vinus.Binari.Runtime.Internal
                     inspection.color=tint;
                 }
             }
-            bool ring=rub&&gaugeVisible&&!completing&&(Inspection.rubbing?.CursorRing??true);
+            bool ring=rub&&gaugeVisible&&!completing&&Inspection.rubbing?.CursorRing==true;
             Show(gauge,ring&&!embedded);
             if(ring)
             {

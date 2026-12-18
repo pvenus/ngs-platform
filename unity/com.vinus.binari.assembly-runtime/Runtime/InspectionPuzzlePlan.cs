@@ -83,7 +83,7 @@ namespace Vinus.Binari.Runtime.Internal
     {
         public string input,gauge;
         public float seconds;
-        public InspectionRubbingEffect[] completion;
+        public InspectionRubbingEffect[] completion,effects;
         internal bool FreePointer=>input=="free-pointer";
         internal bool CursorRing=>gauge=="cursor-ring";
         internal bool DrawnStrokes=>gauge=="drawn-strokes";

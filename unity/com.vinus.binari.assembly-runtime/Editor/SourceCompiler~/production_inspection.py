@@ -60,7 +60,7 @@ def compile_inspection(value, stages, *, mode=None, kinds=(), consumes_interacti
 
 def compile_rubbing(value, adapter, world, *, composition=False):
     required = {'input', 'gauge', 'completion'}
-    if type(value) is not dict or not required <= value.keys() <= required | {'seconds'}:
+    if type(value) is not dict or not required <= value.keys() <= required | {'seconds','effects'}:
         raise ValueError('Invalid rubbing settings: expected input, gauge, completion and optional seconds.')
     if value['input'] not in ('pressed', 'free-pointer'):
         raise ValueError('Invalid rubbing input.')
@@ -69,20 +69,21 @@ def compile_rubbing(value, adapter, world, *, composition=False):
         raise ValueError('Invalid rubbing gauge.')
     if not composition and gauge == 'drawn-strokes' and adapter != 'draw-strokes':
         raise ValueError('Drawn-strokes gauge requires the draw-strokes adapter.')
-    if type(value['completion']) is not list:
-        raise ValueError('Invalid rubbing completion: array required.')
-    effects = []
-    for effect in value['completion']:
-        if isinstance(effect, dict) and effect.get('type') == 'spirit-sight':
-            raise ValueError('Spirit sight is not connected to formal Unity playback yet.')
-        if type(effect) is not dict or set(effect) != {'type', 'preset'} or (
-            effect['type'] != 'particles' or effect['preset'] not in ('soft', 'rough')
-        ):
-            raise ValueError('Invalid rubbing completion effect.')
-        if effects:
-            raise ValueError('Select one completion particle preset.')
-        effects.append(dict(effect))
-    result = {'input': value['input'], 'gauge': gauge, 'completion': effects}
+    def particles(key):
+        rows=value.get(key,[])
+        if type(rows) is not list:
+            raise ValueError(f'Invalid rubbing {key}: array required.')
+        if len(rows)>1:
+            raise ValueError(f'Select at most one rubbing particle preset for {key}.')
+        for effect in rows:
+            if type(effect) is not dict or set(effect)!={'type','preset'} or (
+                effect['type']!='particles' or effect['preset'] not in ('soft','rough')
+            ):
+                raise ValueError(f'Invalid rubbing particle effect in {key}.')
+        return [dict(r) for r in rows]
+    result = {'input': value['input'], 'gauge': gauge, 'completion': particles('completion')}
+    if 'effects' in value:
+        result['effects']=particles('effects')
     if 'seconds' in value:
         seconds = value['seconds']
         if adapter == 'excavate':
