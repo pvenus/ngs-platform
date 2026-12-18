@@ -73,6 +73,34 @@ def art_resolver(catalog,out,graph):
         return verified_bases[docid]
     return fetch
 
+def compile_world_actors(graph,memory,map_for,pin,clip_book):
+    rows=graph.get('worldActorFrames',[])
+    need(type(rows) is list and len(rows)<=160,'Invalid world Actor frames.')
+    known={episode['id']:episode['enter']['mapId'] for episode in memory}
+    result=[];ids=set()
+    for row in rows:
+        need(type(row) is dict and set(row)=={'id','title','actorId','placement'} and
+             isinstance(row['id'],str) and re.fullmatch('world-actor-frame-[a-f0-9]{32}',row['id']) and
+             row['id'] not in ids and isinstance(row['title'],str) and 0<len(row['title'])<=100 and row['title']==row['title'].strip(),
+             'Invalid world Actor frame.')
+        ids.add(row['id'])
+        if row['placement'] is None:continue
+        location=row['placement']
+        need(type(location) is dict and set(location)=={'mapId','x','y','facing','memoryId'} and
+             all(type(location[k]) is int and 0<=location[k]<=1000 for k in ('x','y')) and location['facing'] in io.DIRECTIONS,
+             'Invalid world Actor placement: '+row['title'])
+        need(isinstance(location['mapId'],str),'Invalid world Actor map: '+row['title'])
+        map_id=map_for(location['mapId']);scope=location['memoryId']
+        need(scope is None or isinstance(scope,str) and known.get(scope)==map_id,
+             'World Actor puzzle scope does not enter its placed map: '+row['title'])
+        need(isinstance(row['actorId'],str) and re.fullmatch(io.OID,row['actorId']),
+             'Select a published Actor for: '+row['title'])
+        actor=pin(row['actorId'])
+        need(any(clip['direction']==location['facing'] and clip['motion'] in ('idle','walk')
+                 for clip in clip_book(actor['actorId'])), 'No idle or standing frame for world Actor: '+row['title'])
+        result.append({'id':row['id'],'title':row['title'],**actor,**location,'mapId':map_id})
+    return result
+
 def compile_into(catalog,aid,out,live):
     need(re.fullmatch(r'assembly[.]scene[.][0-9a-f]{64}',aid),'Invalid assembly ID.')
     src,head,meta,g=snapshot(catalog,aid,live)
@@ -135,18 +163,21 @@ def compile_into(catalog,aid,out,live):
     put(out/'scene-runtime.json',{'schemaVersion':'ngs.assembly-scene-runtime.v1',**props,'sceneMachines':route['machines']})
     player,actor=io.hydrate_actor(catalog,out,actors.default)
     other={}
-    def actor_pin(id):
+    def actor_pin(id,*,require_walking=True):
         if id==actors.default:return player
-        if id not in other: other[id]=io.hydrate_actor(catalog,out,id,descriptor=id+'.json')[0]
+        if id not in other: other[id]=io.hydrate_actor(catalog,out,id,descriptor=id+'.json',require_walking=require_walking)[0]
         return other[id]
     for episode in memory:actor_pin(episode['actorId'])
     state_players=[{'stateId':state_id,**actor_pin(id)} for state_id,id in actors.states.items()
                    if state_id not in owned]
+    world_actors=compile_world_actors(g,memory,rm,lambda id:actor_pin(id,require_walking=False),
+        lambda id:read(out/'Actor'/('PointRouteActor.json' if id==actors.default else id+'.json'))['clips'])
     story=read(inside(catalog,'stories/'+g['storyId']+'/overview/metadata.json'))
     put(out/'actors-runtime.json',{'schemaVersion':'ngs.assembly-actors-runtime.v1','storyId':g['storyId'],'storyRevision':story['revision'],
         'storyOfficialRequestId':story['officialRequestId'],'player':player,'actors':[actor],'roles':[],'lines':[],'props':[]})
     put(out/'assembly-package.json',{'schemaVersion':'ngs.unity-assembly-package.v2','assemblyId':aid,'revision':meta['revision'],
         'playerActorId':player['actorId'],'statePlayers':state_players,'startFacing':start['facing'],'states':route['labels'],'memoryEpisodes':memory,
+        **({'worldActors':world_actors} if world_actors else {}),
         'warps':[{'id':k,**v} for k,v in route['fades'].items()]})
     for verify in exact_maps:verify()
     latest=live.scene(aid)

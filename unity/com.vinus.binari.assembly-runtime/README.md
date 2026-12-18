@@ -52,3 +52,8 @@ scene are distributed here. Published NGS scene data, maps, actor art, dialogue,
 and cinematics do not enter Git or the Unity package. They are fetched from
 authenticated NGS source APIs and compiled into Unity's application-data cache.
 Neither a ProjectBS checkout nor sample data are required.
+
+Placed world Actors are separate scene instances. They never take over player input.
+The editor preloads their exact Actor assets, and the runtime plays the assigned directional
+idle clip when available, without moving the character. Player idle uses the same directional
+clip after actual walking or running stops.

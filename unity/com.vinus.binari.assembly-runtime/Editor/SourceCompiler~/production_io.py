@@ -86,7 +86,7 @@ def pin(path,revision,oid):
     row=read(path)
     need((row.get('revision'),row.get('officialRequestId'))==(revision,oid),f'Published revision unavailable: {path}')
     return row
-def hydrate_actor(catalog,out,actor_id,*,descriptor="PointRouteActor.json"):
+def hydrate_actor(catalog,out,actor_id,*,descriptor="PointRouteActor.json",require_walking=True):
     need(re.fullmatch(OID,actor_id),'No published playable Actor selected.')
     folder=catalog/'actors'/actor_id
     row=read(folder/'metadata.json')
@@ -110,7 +110,7 @@ def hydrate_actor(catalog,out,actor_id,*,descriptor="PointRouteActor.json"):
                 frames.append(asset(out/'Actor',seq/f'raw-{i}.png',q['frames'][i]['sha256']))
             fps=1000*len(frames)/motion.get('durationMs',round(1000*count/manifest['fps']))
             clips.append({'direction':facing,'motion':key,'fps':fps,'frames':frames})
-    need(all(any(x['motion']=='walk' and x['direction']==d for x in clips) for d in DIRECTIONS),'Actor requires eight walking directions.')
+    need(not require_walking or all(any(x['motion']=='walk' and x['direction']==d for x in clips) for d in DIRECTIONS),'Player Actor requires eight walking directions.')
     fields={k:row[k] for k in ('actorId','officialRequestId','revision')}
     movement=row['settings'].get('movement',{})
     put(out/'Actor'/descriptor,{**fields,'name':row['settings']['name'],'clips':clips,'walkSpeed':movement.get('walkSpeed',0),'runSpeed':movement.get('runSpeed',0),

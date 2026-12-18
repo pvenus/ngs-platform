@@ -75,6 +75,7 @@ namespace Vinus.Binari.Runtime.Internal
             public int revision;
             public AssemblyStateLabel[] states;
             public AssemblyStatePlayer[] statePlayers;
+            public AssemblyWorldActor[] worldActors;
             public AssemblyWarpTiming[] warps;
             public AssemblyMemoryEpisode[] memoryEpisodes;
         }
@@ -365,7 +366,7 @@ namespace Vinus.Binari.Runtime.Internal
         Shader artShader,propHighlightShader;
         static readonly int PropGlow=Shader.PropertyToID("_InteractionGlow");
         string actorFolder,direction="s";
-        float animTime;
+        float animTime, idleAnimTime;
         T Keep<T>(T asset) where T:UnityEngine.Object { (buildingMap?mapAssets:assets).Add(asset);return asset; }
 
         AssemblyStartupCache startupCache;
@@ -564,7 +565,7 @@ namespace Vinus.Binari.Runtime.Internal
                 actor.officialRequestId!=adventure.player.officialRequestId))
                 throw new InvalidDataException("Player Actor playback does not match the NGS package.");
             defaultPlayerActor=actor;
-            if(assemblyPackage)ReadStatePlayerActors();
+            if(assemblyPackage){ReadStatePlayerActors();ReadWorldActors();}
             SetPlayerActor(actor);
             view=Child("Fixed Perspective · 2560×1440",transform).gameObject.AddComponent<Camera>();
             view.gameObject.tag="MainCamera";
@@ -640,7 +641,7 @@ namespace Vinus.Binari.Runtime.Internal
             foreach(var a in mapAssets)if(a)Release(a);
             mapAssets.Clear();exits.Clear();foregroundCards.Clear();nearby=null;
             placedPropCards.Clear();midgroundCard=null;
-            adventureProps.Clear();worldProps.Clear();talkMarker=null;
+            adventureProps.Clear();worldProps.Clear();visibleWorldActors.Clear();talkMarker=null;
             mapId=next;
             var outgoing=snapshot.From(next);
             farRow=spatial.boundary.fallbackFar;
@@ -749,6 +750,7 @@ namespace Vinus.Binari.Runtime.Internal
                         target.approach=grid.reachable.OrderBy(p=>(p-center).sqrMagnitude).First();
                     }
                 player.transform.position=grid.spawn+Vector3.up*.035f;
+                ShowWorldActors();
                 player.enabled=true;
                 SelectStatePlayer();
                 ApplyDepthSprite();
@@ -2391,6 +2393,7 @@ namespace Vinus.Binari.Runtime.Internal
         {
             body.sortingOrder=ActorOrder;
             var feet=ActorFootPixels();
+            SortWorldActors(feet.y);
             foreach(var item in foregroundCards){
                 var l=item.profile[0];var r=item.profile[item.profile.Count-1];
                 var backRow=Mathf.Lerp(l.row,r.row,Mathf.InverseLerp(l.x,r.x,feet.x))-item.rearOffset;
@@ -2759,6 +2762,7 @@ namespace Vinus.Binari.Runtime.Internal
         {
             if(ReferenceEquals(currentPlayerActor,actor))return;
             currentPlayerActor=actor;
+            idleAnimTime=0f;
             clips.Clear();
             foreach(var clip in actor.clips)clips[clip.motion+":"+clip.direction]=clip;
             if(assemblyPackage)
@@ -2794,22 +2798,28 @@ namespace Vinus.Binari.Runtime.Internal
         {
             if(!clips.TryGetValue(motion+":"+heading,out var clip)&&!clips.TryGetValue("walk:"+heading,out clip))return;
             if(clip.frames==null||clip.frames.Length==0)return;
-            var f=clip.frames[index%clip.frames.Length].path;
+            var sprite=ActorFrameSprite(clip.frames[index%clip.frames.Length].path);
+            if(!sprite)return;
+            body.sprite=sprite;
+            UpdateActorGroundShadow(sprite);
+        }
+
+        Sprite ActorFrameSprite(string f)
+        {
             if(!frames.TryGetValue(f,out var sprite)||!sprite||!sprite.texture)
             {
                 var t=LoadTexture(assets,Path.Combine(actorFolder,f),PackageAsset("Actor/"+f));var pixels=t.GetPixels32();
                 int minX=t.width,minY=t.height,maxX=-1,maxY=-1;
                 for(int y=0;y<t.height;y++)for(int x=0;x<t.width;x++)if(pixels[y*t.width+x].a>=48)
                 {minX=Math.Min(minX,x);minY=Math.Min(minY,y);maxX=Math.Max(maxX,x);maxY=Math.Max(maxY,y);}
-                if(maxX<minX||maxY<minY)return;
+                if(maxX<minX||maxY<minY)return null;
                 var rect=new Rect(0,0,t.width,t.height);
                 // Align by the actual feet and use one image-wide scale per clip asset.
                 sprite=Sprite.Create(t,rect,new Vector2(.5f,minY/(float)t.height),t.height/2.28f,0,SpriteMeshType.FullRect);
                 assets.Add(sprite);
                 frames[f]=sprite;
             }
-            body.sprite=sprite;
-            UpdateActorGroundShadow(sprite);
+            return sprite;
         }
         void CreateActorGroundShadow()
         {
@@ -2958,6 +2968,7 @@ namespace Vinus.Binari.Runtime.Internal
         void Update()
         {
             if(assemblyPackage&&(!startupReady||startupError!=null)){TickAssemblyStartup();return;}
+            TickWorldActors(Time.unscaledTimeAsDouble);
             TickSceneMusic(Time.unscaledTimeAsDouble,AudioSettings.dspTime);
             TickArrivalAside(Time.unscaledTimeAsDouble);
             if(sceneWarpPending)
@@ -2968,7 +2979,11 @@ namespace Vinus.Binari.Runtime.Internal
             }
             if(!player||!body||!player.enabled||switching||sceneWarpPending)return;
             FitCamera();
-            if(productionPackage&&TickFormalScene(Time.unscaledTimeAsDouble))return;
+            if(productionPackage&&TickFormalScene(Time.unscaledTimeAsDouble))
+            {
+                if(FormalDialogue!=null)UpdateStationaryActor(Time.deltaTime);
+                return;
+            }
             if(MemoryView is { } active)
             {
                 if(lastMemoryState!=active.EpisodeState)
@@ -2977,13 +2992,14 @@ namespace Vinus.Binari.Runtime.Internal
                     Debug.Log($"BINARI_MEMORY_STATE {activeMemory.id} {lastMemoryState}");
                 }
                 if(active.TryTakeCompletion()&&CompleteActiveMemory())return;
-                if(active.BlocksWorld)return;
+                if(active.BlocksWorld){UpdateStationaryActor(Time.deltaTime);return;}
             }
             if(adventure!=null)
             {
                 if(TickPropInspection(Time.unscaledTimeAsDouble))return;
                 if(popup)
                 {
+                    UpdateStationaryActor(Time.deltaTime);
                     if(activeSoulErasure!=null)
                     {
                         if(Input.GetKeyDown(KeyCode.Escape))BackFromSoulErasure();
@@ -3048,25 +3064,46 @@ namespace Vinus.Binari.Runtime.Internal
         void ApplyManualMovement(float x,float z,float dt,bool run)
         {
             if(!SceneMovementLocked)MovePlayer(x,z,dt,run);
+            else UpdateStationaryActor(dt);
+        }
+
+        void UpdateStationaryActor(float dt)
+        {
+            animTime=0f;
+            if(!clips.ContainsKey("idle:"+direction))
+            {
+                idleAnimTime=0f;
+                UpdateActor("walk",direction,0);
+                return;
+            }
+            UpdateActor("idle",direction,Mathf.FloorToInt(idleAnimTime*PlaybackFps("idle",direction,16f)));
+            idleAnimTime+=dt;
         }
 
         void MovePlayer(float x,float z,float dt,bool run)
         {
-            bool moving=x!=0f||z!=0f;
-            if(moving)
+            bool hasInput=x!=0f||z!=0f;
+            bool moved=false;
+            if(hasInput)
             {
                 direction=(z>0?"n":z<0?"s":"")+(x>0?"e":x<0?"w":"");
                 var px=ActorFootPixels();
                 var blend=DepthBlend(px.y/H,deepCompensationStart,deepCompensationFull);
                 var depthInput=Mathf.Abs(z)/(Mathf.Abs(x)+Mathf.Abs(z));
                 var boost=1f+deepMoveBoost*blend*depthInput*spatial.perspective.strength;
+                var before=player.transform.position;
                 player.Move((CameraAlignedMove(x,z,px)*(run?4.4f*assemblyRunScale:BaseWalkSpeed*assemblyWalkScale)*boost*MovementRate+Vector3.down*3f)*dt);
-                animTime+=dt*boost*MovementRate;
+                var step=player.transform.position-before;
+                moved=step.x*step.x+step.z*step.z>1e-10f;
+                if(moved)animTime+=dt*boost*MovementRate;
             }
-            else {player.Move(Vector3.down*3*dt);animTime=0;}
+            else player.Move(Vector3.down*3*dt);
             ApplyDepthSprite();
             UpdatePropDrawOrder();
-            UpdateActor(run&&moving?"run":"walk",direction,Mathf.FloorToInt(animTime*PlaybackFps(run&&moving?"run":"walk",direction,run?19:13)));
+            if(!moved){UpdateStationaryActor(dt);return;}
+            idleAnimTime=0f;
+            var motion=run?"run":"walk";
+            UpdateActor(motion,direction,Mathf.FloorToInt(animTime*PlaybackFps(motion,direction,run?19f:13f)));
         }
         static void Release(UnityEngine.Object value)
         {
