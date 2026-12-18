@@ -67,6 +67,7 @@ namespace Vinus.Binari.Runtime.Internal
     [Serializable] public class ClothReactionState
     {
         public string id, scene, propId, propState;
+        public int buttonIndex;
         public ClothDialogueCue onEnter;
         public string notice;
         public float noticeSeconds;
@@ -112,7 +113,8 @@ namespace Vinus.Binari.Runtime.Internal
         public string ReactionState { get; private set; }
         public string SceneStateId => GraphMode ? graphScope.ActiveStateId : ReactionState ?? Scene.id;
         PuzzleSceneScope graphScope;
-        bool GraphMode => Data?.graphSchema == "ngs.market-scene-graph.v1";
+        bool CompactGraph => Data?.graphSchema == "ngs.market-scene-graph.v2";
+        bool GraphMode => CompactGraph || Data?.graphSchema == "ngs.market-scene-graph.v1";
         internal bool EpisodeComplete => GraphMode ? Scene.id==Data.graphCompletionStateId : string.IsNullOrEmpty(Scene.next);
         internal bool EpisodeCompletionSignalEnabled => GraphMode ||
             SharedInspection.Allows(InspectionPuzzleStage.AfterClose,"memory-completed");
@@ -133,7 +135,7 @@ namespace Vinus.Binari.Runtime.Internal
         public int Coins { get; private set; }
         public string Notice { get; private set; }
         public float NoticeSeconds { get; private set; }
-        public bool CanBuy=>Bridge is { } bridge&&Scene?.id==Data.entry?
+        public bool CanBuy=>Bridge is { } bridge&&(CompactGraph||Scene?.id==Data.entry)?
             ButtonsFor(Prop)?.Any(b=>b.action?.type=="market-buy"&&CanBuyAt(b.index))==true:
             CanBuyAt(Bridge?.unlock?.buttonIndex??0);
         bool BridgePurchaseTarget=>Popup&&Bridge is { } bridge&&
@@ -148,6 +150,22 @@ namespace Vinus.Binari.Runtime.Internal
             var signal=PuzzleSceneSignal.Button(role.reactionId);
             return graphScope.Accepts(signal)?signal:null;
         }
+        ClothReactionState GraphButtonReaction(string propId,int index)
+        {
+            if(!CompactGraph||Bridge is not { } bridge||!bridge.unlock.allowPreview)return null;
+            // The market controls whether an inspected non-target can still offer a purchase.
+            // Authoring the response itself does not authorize a transaction or un-dim a disabled button.
+            if(propId!=bridge.unlock.propId&&bridge.requires.Any(r=>r.propId==propId&&HasReachedPropState(propId,r.state)))return null;
+            buttonPropStates.TryGetValue(propId,out var currentState);
+            ClothReactionState fallback=null;
+            foreach(var row in Data.reactionStates??Array.Empty<ClothReactionState>())
+            {
+                if(row.scene!=Scene.id||row.propId!=propId||row.buttonIndex!=index||index<=0)continue;
+                if(string.IsNullOrEmpty(row.propState))fallback=row;
+                else if(row.propState==currentState)return row;
+            }
+            return fallback;
+        }
         bool PreviewAvailable=>
             (Puzzle?.type=="rub"||Puzzle?.type=="browse")&&!string.IsNullOrEmpty(Puzzle.onRejectPropState);
         ClothReactionState PreviewRoleFor(string propId,int index)
@@ -161,14 +179,17 @@ namespace Vinus.Binari.Runtime.Internal
         {
             if(InDialogue||Notice!=null||!Popup||purchasePending)return false;
             if(Bridge is not { } bridge)return Puzzle?.type=="offer"||PreviewAvailable;
+            if(CompactGraph&&!BridgePurchaseTarget)
+                return GraphButtonReaction(Prop.id,index)!=null&&HasPurchaseButton(Prop,index);
             if(Scene.id==Data.entry)
                 return bridge.unlock.allowPreview&&(GraphMode?PreviewGraphSignal(Prop.id,index)!=null:
-                    bridge.explicitPreviewRoles?PreviewRoleFor(Prop.id,index)!=null:PreviewAvailable)&&index>0&&
-                    ButtonsFor(Prop)?.Any(b=>b.index==index&&b.action?.type=="market-buy")==true;
+                    bridge.explicitPreviewRoles?PreviewRoleFor(Prop.id,index)!=null:PreviewAvailable)&&HasPurchaseButton(Prop,index);
             return BridgePurchaseTarget&&index==bridge.unlock.buttonIndex&&
                 Coins>=bridge.transaction.price&&!HasReachedPropState(Prop.id,bridge.complete.state)&&
                 (!GraphMode||graphScope.Accepts(MarketSignal("purchase-requested")));
         }
+        bool HasPurchaseButton(ClothProp prop,int index)=>index>0&&
+            ButtonsFor(prop)?.Any(b=>b.index==index&&b.action?.type=="market-buy")==true;
         public bool CanPutDown => Popup && !InDialogue && Notice==null && !purchasePending && !BridgePurchaseTarget &&
             (Bridge!=null||Puzzle?.type!="offer");
         public bool IsPropCompleted(string id) => completedProps.Contains(id);
@@ -227,7 +248,7 @@ namespace Vinus.Binari.Runtime.Internal
                     !GraphMode&&(Data.sceneStates.Single(s=>s.id==Data.entry).next!=bridge.unlock.nextStateId||
                     string.IsNullOrEmpty(Data.sceneStates.Single(s=>s.id==bridge.unlock.nextStateId).next)))
                     throw new ArgumentException("Invalid market state bridge");
-                if(bridge.explicitPreviewRoles)
+                if(!CompactGraph&&bridge.explicitPreviewRoles)
                 {
                     var slots=bridge.previewRoles??Array.Empty<ClothPreviewRole>();
                     if(slots.Select(r=>(r.propId,r.buttonIndex)).Distinct().Count()!=slots.Length||
@@ -288,7 +309,11 @@ namespace Vinus.Binari.Runtime.Internal
                         !Data.reactionStates.Any(r=>r.scene==scene.id&&r.propId==q.propId&&r.propState==q.state)))
                     throw new ArgumentException("Invalid scene transition " + scene.id);
             }
-            if(GraphMode)return;
+            if(GraphMode)
+            {
+                if(CompactGraph)ValidateGraphReactions(scenes);
+                return;
+            }
             foreach(var r in Data.reactionStates)
             {
                 if(!scenes.Contains(r.scene)||!Data.props.Any(p=>p.id==r.propId)||
@@ -304,6 +329,24 @@ namespace Vinus.Binari.Runtime.Internal
                         if(!string.IsNullOrEmpty(state)&&!Data.reactionStates.Any(r=>r.scene==node.scene&&r.propId==prop.id&&r.propState==state))
                             throw new ArgumentException("Unbound prop state "+prop.id+"/"+state);
         }
+        void ValidateGraphReactions(HashSet<string> scenes)
+        {
+            var ids=new HashSet<string>(StringComparer.Ordinal);
+            var scopes=new HashSet<(string scene,string propId,string state,int index)>();
+            foreach(var r in Data.reactionStates??Array.Empty<ClothReactionState>())
+            {
+                if(r==null||string.IsNullOrWhiteSpace(r.id)||!ids.Add(r.id)||scenes.Contains(r.id)||
+                    !scenes.Contains(r.scene)||Data.sceneStates.Any(s=>s.id==r.scene&&s.reaction)||
+                    !Data.props.Any(p=>p.id==r.propId)||r.buttonIndex<0||
+                    !scopes.Add((r.scene,r.propId,string.IsNullOrEmpty(r.propState)?null:r.propState,r.buttonIndex))||
+                    r.buttonIndex==0&&string.IsNullOrWhiteSpace(r.propState)||
+                    r.buttonIndex>0&&!Data.props.Any(p=>p.id==r.propId&&HasPurchaseButton(p,r.buttonIndex))||
+                    !HasCue(r.onEnter)&&string.IsNullOrWhiteSpace(r.notice)||
+                    !string.IsNullOrWhiteSpace(r.notice)&&!PositiveFinite(r.noticeSeconds))
+                    throw new ArgumentException("Invalid scoped market reaction "+r?.id);
+                ValidateCue(r.onEnter,"keep-detail");
+            }
+        }
         void ValidateGraph(HashSet<string> scenes)
         {
             if(Bridge==null||string.IsNullOrWhiteSpace(Data.graphPuzzleId)||
@@ -317,8 +360,8 @@ namespace Vinus.Binari.Runtime.Internal
                 var t=e.trigger;
                 var signal=t.type switch
                 {
-                    "prop-button" when Bridge.previewRoles?.Any(r=>r.reactionId==t.slotId)==true=>PuzzleSceneSignal.Button(t.slotId),
-                    "prop-state" when !string.IsNullOrWhiteSpace(t.state)&&Data.props.Any(p=>p.id==t.propId)=>PuzzleSceneSignal.PropState(t.propId,t.state),
+                    "prop-button" when !CompactGraph&&Bridge.previewRoles?.Any(r=>r.reactionId==t.slotId)==true=>PuzzleSceneSignal.Button(t.slotId),
+                    "prop-state" when !CompactGraph&&!string.IsNullOrWhiteSpace(t.state)&&Data.props.Any(p=>p.id==t.propId)=>PuzzleSceneSignal.PropState(t.propId,t.state),
                     "puzzle-signal" when t.puzzleId==Data.graphPuzzleId&&
                         (t.signal=="purchase-open"||t.signal=="purchase-requested"||t.signal=="purchase-complete")=>MarketSignal(t.signal),
                     "dialogue-complete" when Data.sceneStates.Any(s=>s.id==e.from&&HasCue(s.onEnter))=>PuzzleSceneSignal.DialogueComplete,
@@ -333,15 +376,19 @@ namespace Vinus.Binari.Runtime.Internal
             var afterPurchaseDialogue=purchaseDialogue==null?null:Data.graphTransitions.SingleOrDefault(e=>
                 e.from==purchaseDialogue.id&&e.trigger.type=="dialogue-complete");
             var purchaseNotice=afterPurchaseDialogue==null?null:Data.sceneStates.Single(s=>s.id==afterPurchaseDialogue.to);
+            bool combinedFinal=CompactGraph&&purchaseDialogue is { reaction:true }&&HasCue(purchaseDialogue.onEnter)&&
+                !string.IsNullOrEmpty(purchaseDialogue.notice)&&afterPurchaseDialogue==null;
+            if(combinedFinal)purchaseNotice=purchaseDialogue;
             if(!Data.graphTransitions.Any(e=>e.from==Data.entry&&e.to==Bridge.unlock.nextStateId&&
                    e.trigger.type=="puzzle-signal"&&e.trigger.signal=="purchase-open")||
+               CompactGraph&&!combinedFinal||
                purchaseDialogue is not { reaction:true }||!HasCue(purchaseDialogue.onEnter)||
                purchaseNotice is not { reaction:true }||string.IsNullOrEmpty(purchaseNotice.notice)||
                !Data.graphTransitions.Any(e=>e.from==purchaseNotice.id&&e.to==Data.graphCompletionStateId&&
                    e.trigger.type=="puzzle-signal"&&e.trigger.signal=="purchase-complete"))
                 throw new ArgumentException("Broken market purchase chain");
             foreach(var state in Data.sceneStates)
-                if(state.reaction&&HasCue(state.onEnter)&&!Data.graphTransitions.Any(e=>e.from==state.id&&e.trigger.type=="dialogue-complete"))
+                if(state.reaction&&HasCue(state.onEnter)&&!(combinedFinal&&state==purchaseDialogue)&&!Data.graphTransitions.Any(e=>e.from==state.id&&e.trigger.type=="dialogue-complete"))
                     throw new ArgumentException("Dialogue reaction missing completion edge: "+state.id);
         }
         static bool HasCue(ClothDialogueCue c)=>c!=null&&
@@ -376,10 +423,17 @@ namespace Vinus.Binari.Runtime.Internal
             PropState=state;
             if(!reachedPropStates.TryGetValue(Prop.id,out var states))
                 reachedPropStates.Add(Prop.id,states=new HashSet<string>(StringComparer.Ordinal));
-            states.Add(state);
+            bool reachedNow=states.Add(state);
             if(GraphMode)
             {
-                if(!DispatchGraph(PuzzleSceneSignal.PropState(Prop.id,state)))TryAdvance();
+                var graphReaction=CompactGraph?Data.reactionStates?.SingleOrDefault(r=>r.scene==Scene.id&&r.propId==Prop.id&&
+                    r.buttonIndex==0&&r.propState==state):null;
+                if(graphReaction!=null)
+                {
+                    if(reachedNow)PlayGraphReaction(graphReaction,callback);
+                    else {callback?.Invoke();TryAdvance();}
+                }
+                else if(!DispatchGraph(PuzzleSceneSignal.PropState(Prop.id,state))){callback?.Invoke();TryAdvance();}
                 return;
             }
             var reaction=overrideReaction??Data.reactionStates.SingleOrDefault(r=>r.scene==Scene.id&&r.propId==Prop.id&&r.propState==PropState);
@@ -391,6 +445,39 @@ namespace Vinus.Binari.Runtime.Internal
                 Notice=reaction.notice;NoticeSeconds=reaction.noticeSeconds;onNoticeEnd=callback;
             });
         }
+        // Reactions are scoped outputs, not state transitions. Do not call Enter or rebuild the active prop.
+        void PlayGraphReaction(ClothReactionState reaction,Action callback=null)
+        {
+            void Finished()
+            {
+                ReactionState=null;
+                callback?.Invoke();
+                TryAdvance();
+            }
+            ReactionState=reaction.id;
+            PlayCue(reaction.onEnter,()=>
+            {
+                if(!string.IsNullOrEmpty(reaction.notice))
+                {
+                    Notice=reaction.notice;NoticeSeconds=reaction.noticeSeconds;onNoticeEnd=Finished;
+                }
+                else Finished();
+            });
+        }
+        void CommitGraphPurchase()
+        {
+            if(!purchasePending)return;
+            var bridge=Bridge;
+            purchasePending=false;
+            Coins-=bridge.transaction.price;
+            if(!reachedPropStates.TryGetValue(bridge.complete.propId,out var states))
+                reachedPropStates[bridge.complete.propId]=states=new(StringComparer.Ordinal);
+            states.Add(bridge.complete.state);
+            completedProps.Add(bridge.complete.propId);
+            buttonPropStates[bridge.complete.propId]=bridge.complete.state;
+            PropState=bridge.complete.state;
+            EmitButtonState("prop-state-entered",bridge.complete.propId,bridge.complete.state);
+        }
         bool DispatchGraph(PuzzleSceneSignal signal)
         {
             if(!graphScope.Dispatch(signal,out var edge))return false;
@@ -399,19 +486,7 @@ namespace Vinus.Binari.Runtime.Internal
             if(target.reaction&&!origin.reaction)responseOrigin=origin.id;
             bool resume=target.id==responseOrigin&&!target.reaction;
             if(!target.reaction)responseOrigin=null;
-            if(signal.Equals(PuzzleSceneSignal.DialogueComplete)&&purchasePending)
-            {
-                var bridge=Bridge;
-                purchasePending=false;
-                Coins-=bridge.transaction.price;
-                if(!reachedPropStates.TryGetValue(bridge.complete.propId,out var states))
-                    reachedPropStates[bridge.complete.propId]=states=new(StringComparer.Ordinal);
-                states.Add(bridge.complete.state);
-                completedProps.Add(bridge.complete.propId);
-                buttonPropStates[bridge.complete.propId]=bridge.complete.state;
-                PropState=bridge.complete.state;
-                EmitButtonState("prop-state-entered",bridge.complete.propId,bridge.complete.state);
-            }
+            if(signal.Equals(PuzzleSceneSignal.DialogueComplete))CommitGraphPurchase();
             if(signal.Equals(MarketSignal("purchase-complete")))
                 CloseDetail();
             Enter(target.id,resume,edge.From);
@@ -436,6 +511,8 @@ namespace Vinus.Binari.Runtime.Internal
                 {
                     if(!string.IsNullOrEmpty(Scene.notice))
                     {
+                        // In a combined final phase the purchase is committed only after its dialogue.
+                        if(HasCue(Scene.onEnter))CommitGraphPurchase();
                         Notice=Scene.notice;NoticeSeconds=Scene.noticeSeconds;return;
                     }
                     if(!HasCue(Scene.onEnter)||!DispatchGraph(PuzzleSceneSignal.DialogueComplete))TryAdvance();
@@ -488,7 +565,8 @@ namespace Vinus.Binari.Runtime.Internal
             if(completedProps.Contains(propId))return false;
             buttonPropStates.TryGetValue(propId,out var state);
             return ButtonsFor(prop)?.Any(b=>(b.action?.type=="set-prop-state"||
-                b.action?.type=="market-buy"&&(GraphMode?PreviewGraphSignal(propId,b.index)!=null:PreviewRoleFor(propId,b.index)!=null))&&
+                b.action?.type=="market-buy"&&(CompactGraph?GraphButtonReaction(propId,b.index)!=null:
+                    GraphMode?PreviewGraphSignal(propId,b.index)!=null:PreviewRoleFor(propId,b.index)!=null))&&
                 (b.visibleWhen?.Matches(propId,state,Scene.id,null)??true))==true;
         }
         public bool CanInteract(string propId) => !IsPropDisabled(propId) &&
@@ -567,6 +645,11 @@ namespace Vinus.Binari.Runtime.Internal
             if (!CanBuyAt(index)) return false;
             if(GraphMode)
             {
+                if(!BridgePurchaseTarget&&GraphButtonReaction(Prop.id,index) is { } graphReaction)
+                {
+                    PlayGraphReaction(graphReaction);
+                    return true;
+                }
                 var signal=BridgePurchaseTarget?MarketSignal("purchase-requested"):PreviewGraphSignal(Prop.id,index);
                 if(signal==null)return false;
                 purchasePending=BridgePurchaseTarget;
