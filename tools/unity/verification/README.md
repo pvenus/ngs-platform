@@ -29,3 +29,18 @@ This drives the three cloths through preview, rubbing, and purchase against thei
 compiled dialogue. It also checks that removing a dialogue return trips graph
 validation. It reads the recipe and its sibling dialogue file without modifying
 either. Success is `MARKET_CANONICAL_GRAPH_SUBSTATE_AND_PURCHASE_PASS`.
+
+The same verifier also runs a non-market graph: an archive latch responding to
+tuning, door-state, and release-button signals. It checks that two scopes from
+one definition keep separate cursors, unrelated signals do not change state,
+and ambiguous edges are rejected. Success is
+`INDEPENDENT_NON_MARKET_PUZZLE_SCOPE_PASS`.
+
+Runtime contract: `PuzzleSceneGraph` defines local state IDs and typed input
+ports; `Start()` creates a new `PuzzleSceneScope` with one active state.
+`Dispatch` resolves only edges attached to that state. Graphs do not mutate
+host scene state, play dialogue, or own prop data. The caller binds the graph
+to its input producers and uses successful transitions to apply presentation
+or emit completion outcomes. The market's persisted schema remains the same:
+`SwaddleMarketFlow` adapts its compiled graph and retains its market-only
+eligibility, modal, dialogue and transaction rules.

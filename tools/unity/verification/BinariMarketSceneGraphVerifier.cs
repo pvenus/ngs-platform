@@ -8,8 +8,38 @@ using Vinus.Binari.Runtime.Internal;
 
 public static class BinariMarketSceneGraphVerifier {
  static void Need(bool yes,string error){if(!yes)throw new Exception(error);}
+ static void VerifyIndependentPuzzleScope(){
+  const string gate="archive-latch";
+  var ring=PuzzleSceneSignal.Puzzle(gate,"tuned");
+  var lever=PuzzleSceneSignal.Button("release-lever");
+  var closed=PuzzleSceneSignal.PropState("archive-door","closed");
+  var graph=new PuzzleSceneGraph(new[]{"waiting","seal-open","released"},"waiting",new[]{
+    new PuzzleSceneEdge("waiting","seal-open",ring),
+    new PuzzleSceneEdge("seal-open","released",lever),
+    new PuzzleSceneEdge("seal-open","waiting",closed),
+  });
+  var first=graph.Start(); var second=graph.Start();
+  Need(!first.Dispatch(lever,out _) && !first.Dispatch(PuzzleSceneSignal.Puzzle("other-latch","tuned"),out _),
+       "Out-of-state or unrelated source signal should not match");
+  Need(first.Dispatch(ring,out var opening) && opening.From=="waiting" && opening.To=="seal-open",
+       "Non-market signal did not open independent graph scope");
+  Need(second.ActiveStateId=="waiting" && !second.Accepts(lever) && first.Accepts(lever),
+       "Same graph instances leaked execution state");
+  Need(first.Dispatch(closed,out _) && first.ActiveStateId=="waiting" &&
+       first.Dispatch(ring,out _) && first.Dispatch(lever,out _) && first.ActiveStateId=="released" &&
+       !first.Dispatch(lever,out _), "Non-market graph did not support return and one-shot completion");
+  bool rejected=false;
+  try {
+    new PuzzleSceneGraph(new[]{"same","target"},"same",new[]{
+      new PuzzleSceneEdge("same","target",ring), new PuzzleSceneEdge("same","target",ring),
+    });
+  }catch(ArgumentException){rejected=true;}
+  Need(rejected,"Ambiguous transition must fail validation");
+  Debug.Log("INDEPENDENT_NON_MARKET_PUZZLE_SCOPE_PASS");
+ }
  public static void Run(){
   try {
+   VerifyIndependentPuzzleScope();
    const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
    var args=Environment.GetCommandLineArgs();
    int input=Array.IndexOf(args,"-ngsMarketRecipe");
