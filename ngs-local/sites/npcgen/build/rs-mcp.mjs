@@ -83,6 +83,16 @@ const actorFrameProbe={...mapContractScene,content:{...mapContractScene.content,
 if(!validFileUpdate(actorFrameProbe)||validFileUpdate({...actorFrameProbe,content:{...actorFrameProbe.content,playerActorFrames:[]}}))
  throw Error('NGS_RS_PLAYER_ACTOR_FRAME_CONTRACT_MISSING');
 
+// World Actors have an independent save contract. Verify the relay's own
+// running copy, not the NGS UI bundle already serving this contract.
+const worldActorProbeFrame={id:'world-actor-frame-'+'a'.repeat(32),title:'World Actor',
+ actorId:storyPatchProbe.storyId,placement:{mapId:mapContractId,x:510,y:699,facing:'s',memoryId:'market-probe'}};
+const worldActorProbe={...actorFrameProbe,content:{...actorFrameProbe.content,worldActorFrames:[worldActorProbeFrame]}};
+if(!validFileUpdate(worldActorProbe)||
+ validFileUpdate({...worldActorProbe,content:{...worldActorProbe.content,worldActorFrames:[
+  {...worldActorProbeFrame,placement:{...worldActorProbeFrame.placement,y:1001}}]}}))
+ throw Error('NGS_RS_WORLD_ACTOR_FRAME_CONTRACT_MISSING');
+
 const formalPlaybackProbe={...mapContractScene,content:{...mapContractScene.content,
  playback:{schemaVersion:'ngs.scene-playback.v1',actions:[],propRecipes:[],audioCues:[]}}};
 if(!validFileUpdate(formalPlaybackProbe))
