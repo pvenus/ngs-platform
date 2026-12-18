@@ -1872,7 +1872,13 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
       if(market)row.append(el('p','연결된 반응 대사가 없으면 상태만 바뀌어요.','meta'));
      }
      row.append(conditions(b,'visibleWhen','보이는 조건'),conditions(b,'enabledWhen','눌러도 되는 조건'),dimEvents(b));
-     const escape=el('input');escape.type='checkbox';escape.checked=b.escape===true;escape.disabled=!allowed();
+     const usesStateSignals=Boolean(market?.stateBridge?.unlock?.buttonState);
+     if(usesStateSignals&&['market-buy','market-put-down'].includes(b.action.type))
+      row.append(el('p','이전 장터 동작이에요. 버튼 상태 변경 또는 상세 닫기로 바꿔야 플레이할 수 있어요.','scene-editor-warning'));
+     if(usesStateSignals&&b.escape===true&&b.action.type!=='close-detail')
+      row.append(el('p','Esc는 상세 닫기 버튼에만 연결할 수 있어요.','scene-editor-warning'));
+     const escape=el('input');escape.type='checkbox';escape.checked=b.escape===true;
+     escape.disabled=!allowed()||usesStateSignals&&!escape.checked&&b.action.type!=='close-detail';
      escape.addEventListener('change',()=>{
       for(const x of edited.buttons)delete x.escape;
       if(escape.checked)b.escape=true;draw();
@@ -2139,8 +2145,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     if(!links.controlled)purchase.append(stateInput('구매 버튼을 누르면 바꿀 프랍 상태',row.unlock.propId,row.transaction.offerState,state=>{row.transaction.offerState=state;}));
     const preview=el('input');preview.type='checkbox';preview.checked=row.unlock.allowPreview;preview.disabled=!allowed();
     preview.addEventListener('change',()=>{row.unlock.allowPreview=preview.checked;});
-    purchase.append(field('조건 전 눌러보기 허용 (구매는 잠김)',preview),
-     el('p','구매가 열리면: '+(byId.get(links.controlled?links.next?.id:row.unlock.nextStateId)?.title??'씬 전이에서 구매 가능 신호 연결 필요'),'meta'));
+    if(!row.unlock.buttonState)purchase.append(field('조건 전 눌러보기 허용 (구매는 잠김)',preview));
+    purchase.append(el('p','구매가 열리면: '+(byId.get(links.controlled?links.next?.id:row.unlock.nextStateId)?.title??'씬 전이에서 구매 가능 신호 연결 필요'),'meta'));
     const complete=el('fieldset');complete.append(el('legend','씬 완료 신호'));
     complete.append(stateInput('구매 완료로 읽을 프랍 상태',row.complete.propId,row.complete.state,state=>{row.complete.state=state;}),
      el('p','완료 후: '+(byId.get(p.returnStateId)?.title??p.returnStateId),'meta'));
@@ -2206,6 +2212,8 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
    const returnState=world.querySelector('[data-state-id="'+p.returnStateId+'"]');
    if(returnState)resourceEdge('scene-end-prop-edge',{'data-market-return':p.returnStateId,'aria-label':'장터 완료 → '+(byId.get(p.returnStateId)?.title??'복귀')},{source:title,target:returnState});
+   const knownStateProducers=new Map(),buttonControls=[];
+   const producerKey=(propId,state)=>JSON.stringify([propId,state]);
    for(const child of p.props){
     const prop=graph.mapObjects.props.find(r=>r.id===child.id);
     if(!prop)continue;
@@ -2231,6 +2239,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     const stateTransitions=links.controlled?graph.transitions.filter(e=>
      puzzleOwners.get(e.from)?.id===p.id&&e.trigger?.type==='prop-state'&&e.trigger.propId===child.id):[];
     const stateDependencies=(source,stateValue,producer)=>{
+     knownStateProducers.set(producerKey(child.id,stateValue),source);
      for(const {group,reaction,card} of reactionCards.values())if(group.id===p.id&&
        reaction.trigger.type==='prop-state'&&reaction.trigger.propId===child.id&&reaction.trigger.state===stateValue)
       resourceEdge('scene-prop-art-edge',{'data-puzzle-reaction-prop':reaction.id,'aria-label':label+' '+stateValue+' → '+reaction.title},
@@ -2257,6 +2266,12 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
      if(b.action.type==='set-prop-state'&&b.action.stateId)
       stateDependencies(item,b.action.stateId,'버튼 #'+(b.index??b.label));
      const output=buttonStateOutput(b);
+     if(current.unlock.buttonState&&(['market-buy','market-put-down'].includes(b.action.type)||b.escape&&b.action.type!=='close-detail')){
+      item.dataset.broken='true';
+      item.append(el('small',b.escape&&b.action.type!=='close-detail'?'Esc는 상세 닫기에만 연결해 주세요.':'이전 장터 동작을 교체해 주세요.','scene-editor-warning'));
+     }
+     for(const rule of b.dimEvents??[])if(rule.targetPropId===prop.id&&rule.targetIndex===b.index)
+      buttonControls.push({rule,target:item,label:label+' #'+b.index});
      if(output){
       item.dataset.marketButtonOutput=output;
       item.append(el('small',' · '+b.initialState+' → '+output,'meta'));
@@ -2306,6 +2321,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
        'aria-label':label+' · '+requirement.dataset.marketRequirementState+' → 장터 조건'},
        {source:src,target:requirement,dependency:'market-input'});
     }
+   }
+   if(current.unlock.buttonState)for(const {rule,target,label} of buttonControls){
+    const from=rule.when.type==='scene-state-entered'?cardsForState(rule.when.stateId):
+     knownStateProducers.get(producerKey(rule.when.propId,rule.when.stateId));
+    const caption=(rule.when.type==='scene-state-entered'?(byId.get(rule.when.stateId)?.title??rule.when.stateId):rule.when.stateId)+
+     ' → '+label+' '+(rule.dimmed?'비활성화':'비활성화 해제');
+    if(from)resourceEdge('scene-cinematic-edge',{'data-market-button-dim':rule.dimmed?'dim':'undim',
+     'data-market-button-dim-target':rule.targetPropId+'#'+rule.targetIndex,'data-market-button-dim-source':rule.when.stateId,'aria-label':caption},
+     {source:from,target,dependency:'market-input'});
+    else target.append(el('small',caption+' · 상태를 내보내는 연결 확인 필요','scene-editor-warning'));
    }
   }
   for(const prop of graph.mapObjects.props){
