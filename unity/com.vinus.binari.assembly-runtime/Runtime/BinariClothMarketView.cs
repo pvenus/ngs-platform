@@ -185,12 +185,15 @@ namespace Vinus.Binari.Runtime.Internal
                 {
                     var control=new AdventurePlayHud.InspectionAction(button.id,button.label,
                         ()=>!flow.IsButtonDimmed(flow.Prop?.id,button.index,button.id)&&MatchesButton(button.enabledWhen)&&CanInvokeIndexedButton(button.action,button.index),
-                        ()=>InvokeIndexedButton(button.action,button.index),()=>MatchesButton(button.visibleWhen));
+                        ()=>MatchesButton(button.visibleWhen)&&MatchesButton(button.enabledWhen)&&
+                            !flow.IsButtonDimmed(flow.Prop?.id,button.index,button.id)&&InvokeIndexedButton(button.action,button.index),
+                        ()=>MatchesButton(button.visibleWhen));
                     controls.Add(control);
                     if(button.escape)escapeAction=control;
                 }
                 if(!rows.Any(b=>b.escape))
-                    escapeAction=new("close-detail","닫기",()=>CanInvokeButton(new(){type="close-detail"}),()=>InvokeButton(new(){type="close-detail"}));
+                    escapeAction=new("close-detail","닫기",()=>!flow.StatefulGraph&&CanInvokeButton(new(){type="close-detail"}),
+                        ()=>!flow.StatefulGraph&&InvokeButton(new(){type="close-detail"}));
             }
             else foreach(var action in Inspection.At(InspectionPuzzleStage.Detail))
             {
@@ -335,7 +338,9 @@ namespace Vinus.Binari.Runtime.Internal
             !flow.InDialogue&&flow.Notice==null&&(!embedded||hostInputAllowed?.Invoke()==true)&&(action.type switch
             {
                 "market-buy"=>flow.CanBuyAt(index),
-                "market-put-down" or "close-detail"=>flow.CanPutDown,
+                "market-put-down"=>flow.CanPutDown,
+                "close-detail"=>flow.CanCloseAt(index),
+                "set-button-state"=>flow.CanSetButtonState(index),
                 "set-prop-state"=>flow.CanApplyButtonState(action.stateId),
                 _=>false
             });
@@ -347,7 +352,8 @@ namespace Vinus.Binari.Runtime.Internal
             {
                 "market-buy"=>flow.BuyAt(index),
                 "market-put-down"=>flow.PutDown(),
-                "close-detail"=>flow.CloseWithoutAction(),
+                "close-detail"=>flow.CloseAt(index),
+                "set-button-state"=>flow.SetButtonState(index),
                 "set-prop-state"=>flow.ApplyButtonState(action.stateId),
                 _=>false
             };

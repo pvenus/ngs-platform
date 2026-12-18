@@ -16,7 +16,7 @@ namespace Vinus.Binari.Runtime.Internal
     }
     [Serializable] public sealed class InspectionDetailButton
     {
-        public string id,label;
+        public string id,label,initialState;
         public int index;
         public bool escape;
         public InspectionButtonCondition visibleWhen,enabledWhen;
@@ -33,6 +33,29 @@ namespace Vinus.Binari.Runtime.Internal
     [Serializable] public sealed class InspectionDimTrigger
     {
         public string type,propId,stateId;
+    }
+
+    // One reusable button instance per placed prop and authored index.
+    internal sealed class InspectionButtonStates
+    {
+        readonly Dictionary<(string prop,int index),string> states=new();
+        internal string Get(string prop,InspectionDetailButton button)=>
+            states.TryGetValue((prop,button.index),out var state)?state:button.initialState;
+        internal bool CanSet(string prop,InspectionDetailButton button)=>
+            !string.IsNullOrEmpty(prop)&&button.index>0&&!string.IsNullOrWhiteSpace(button.initialState)&&
+            !string.IsNullOrWhiteSpace(button.action?.stateId)&&Get(prop,button)!=button.action.stateId;
+        internal bool TrySet(string prop,InspectionDetailButton button,out string previous)
+        {
+            previous=Get(prop,button);
+            if(!CanSet(prop,button))return false;
+            states[(prop,button.index)]=button.action.stateId;
+            return true;
+        }
+        internal void Restore(string prop,int index,string expected,string previous)
+        {
+            if(states.TryGetValue((prop,index),out var state)&&state==expected)
+                states[(prop,index)]=previous;
+        }
     }
 
     internal sealed class InspectionButtonDimming
