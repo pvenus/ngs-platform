@@ -134,6 +134,19 @@ invalidPuzzleReaction.content.puzzleScenes[0].reactions[0].stateId=sceneTriggerR
 if(!validFileUpdate(puzzleReactionProbe)||validFileUpdate(invalidPuzzleReaction))
  throw Error('NGS_RS_PUZZLE_REACTION_CONTRACT_MISSING');
 
+// Typed state output is separate from the authored button's label and does
+// not address the main scene directly.
+const buttonStateProbe=structuredClone(puzzleReactionProbe);
+const buttonStatePuzzle=buttonStateProbe.content.puzzleScenes[0];
+const probeButton={id:'inspect-buy',label:'사기',index:1,initialState:'idle',action:{type:'set-button-state',stateId:'pressed'}};
+buttonStatePuzzle.puzzle.params.props=[{id:'probe-prop',inspection:{buttons:[probeButton]}}];
+buttonStatePuzzle.puzzle.params.stateBridge={unlock:{propId:'probe-prop',buttonIndex:1,buttonState:'pressed'}};
+buttonStatePuzzle.reactions[0].trigger={type:'prop-button-state',propId:'probe-prop',buttonIndex:1,state:'pressed'};
+const invalidButtonState=structuredClone(buttonStateProbe);
+invalidButtonState.content.puzzleScenes[0].puzzle.params.props[0].inspection.buttons[0].action.stateId='idle';
+if(!validFileUpdate(buttonStateProbe)||validFileUpdate(invalidButtonState))
+ throw Error('NGS_RS_INDEXED_PUZZLE_BUTTON_STATE_CONTRACT_MISSING');
+
 // Keep prop document actions in the independently deployed relay's startup contract.
 const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
 const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',

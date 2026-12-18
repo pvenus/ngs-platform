@@ -779,17 +779,22 @@ test('relay forwards independent puzzle scene reactions and rejects any host lea
     transitions:[{from:first,to:last,trigger:{type:'puzzle-signal',puzzleId:'market',signal:'purchase-complete'}}],dialogueBindings:[],
     puzzle:{type:'market',params:{graphControl:true,coins:6,props:[],stateBridge:{}}}}]}}};
  const scope=row.payload.content.puzzleScenes[0], source=row.payload.content.storyId;
- scope.reactions=[{id:'inspect-swaddle',title:'안감 확인 반응',stateId:first,trigger:{type:'prop-state',propId:'swaddle',state:'lining-checked'},
+ scope.reactions=[{id:'inspect-swaddle',title:'안감 확인 반응',stateId:first,trigger:{type:'prop-button-state',propId:'swaddle',buttonIndex:1,state:'pressed'},
   dialogue:{presentation:'portrait',lines:[{dialogueId:source,revision:1,officialRequestId:source,lineId:'line-1'}]}}];
+ scope.puzzle.params.props=[{id:'swaddle',inspection:{buttons:[
+  {id:'buy-button',label:'사기',index:1,initialState:'idle',action:{type:'set-button-state',stateId:'pressed'}}]}}];
+ scope.puzzle.params.stateBridge={unlock:{propId:'swaddle',buttonIndex:1,buttonState:'pressed'}};
  const bad=structuredClone(row);bad.queueId=bad.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac22';
  bad.payload.content.mainStates[0].subTransitions.push({from:entry,to:first});
  const outside=structuredClone(row);outside.queueId=outside.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac33';
  outside.payload.content.puzzleScenes[0].reactions[0].stateId=returned;
+ const unindexed=structuredClone(row);unindexed.queueId=unindexed.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac44';
+ delete unindexed.payload.content.puzzleScenes[0].puzzle.params.props[0].inspection.buttons[0].index;
  const consumer=createRSQueueConsumer({
-  callNGS:async(name,args)=>name===list?{requests:[row,bad,outside]}:{queueId:args.queueId,status:'acknowledged'},
+  callNGS:async(name,args)=>name===list?{requests:[row,bad,outside,unindexed]}:{queueId:args.queueId,status:'acknowledged'},
   callRS:async(name,args)=>{assert.equal(name,submit);assert.deepEqual(args.payload,row.payload);return receipt(row);},
  });
- assert.deepEqual(await consumer.pollOnce(),{seen:3,acknowledged:1,unresolved:0,rejected:2,deferred:0});
+ assert.deepEqual(await consumer.pollOnce(),{seen:4,acknowledged:1,unresolved:0,rejected:3,deferred:0});
 });
 
 test('local RS relay registers a variant with a pinned prop image and acknowledges the original ticket',async()=>{
