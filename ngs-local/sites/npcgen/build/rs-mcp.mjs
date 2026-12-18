@@ -132,6 +132,28 @@ duplicateIndependentPuzzle.content.mainStates[0].subStates.push(independentPuzzl
 if(!validFileUpdate(independentPuzzleProbe)||validFileUpdate(duplicateIndependentPuzzle))
  throw Error('NGS_RS_INDEPENDENT_PUZZLE_SCENE_CONTRACT_MISSING');
 
+// The independently installed relay must accept mounted craft scenes before
+// reading its queue. This probe consumes the same wire shape as Local/Space.
+const mechanicsMountProbe=structuredClone(independentPuzzleProbe);
+const mechanicsScope=mechanicsMountProbe.content.puzzleScenes[0];
+const mechanicsPlacement='prop-'+'a'.repeat(32);
+mechanicsMountProbe.content.playback.actions=[];
+mechanicsMountProbe.content.mapObjects={props:[{id:mechanicsPlacement,title:'Contract work surface',
+ propDocumentId:storyPatchProbe.storyId,mapId:mapContractId,x:10,y:20,behavior:'inspect'}],zones:[],events:[]};
+mechanicsScope.puzzle={type:'mechanics',params:{mechanics:[{id:'cut-probe',stateId:puzzleSceneEntry,
+ placementId:mechanicsPlacement,kind:'cut',settings:{cut:{assistRadius:16}},completedSignal:'paper-ready'}],
+ placements:[{placementId:mechanicsPlacement,size:{width:60,height:50},collision:'none',initialState:'ready',
+  states:[{id:'ready',disabled:false},{id:'finished',disabled:true}]}],
+ propEffects:[{stateId:puzzleSceneDone,placementId:mechanicsPlacement,propState:'finished'}]}};
+mechanicsScope.dialogueBindings=[];
+mechanicsScope.transitions[0].trigger={type:'puzzle-signal',puzzleId:'cut-probe',signal:'paper-ready'};
+mechanicsMountProbe.content.puzzleMounts=[{id:'craft-mount-probe',puzzleSceneId:mechanicsScope.id,
+ stateId:sceneTriggerRoot,triggerProp:mechanicsPlacement,returnStateId:sceneTriggerNext,continuationStateId:puzzleSceneContinue}];
+const unmappedMechanic=structuredClone(mechanicsMountProbe);
+unmappedMechanic.content.puzzleScenes[0].transitions[0].trigger.signal='missing-port';
+if(!validFileUpdate(mechanicsMountProbe)||validFileUpdate(unmappedMechanic))
+ throw Error('NGS_RS_AUTHORED_MECHANICS_CONTRACT_MISSING');
+
 // Puzzle-owned reactions carry an authored trigger and pinned dialogue; they
 // are not projected into the host or routed through a synthetic state.
 const puzzleReactionProbe=structuredClone(independentPuzzleProbe);
