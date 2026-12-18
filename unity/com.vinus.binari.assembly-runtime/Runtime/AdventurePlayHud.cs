@@ -45,6 +45,7 @@ namespace Vinus.Binari.Runtime.Internal
         AdventureDigState shownDig;
         InspectionRubbingPlan shownRub;
         readonly RubbingPuzzle focusedRub=new();
+        bool focusedRubSampled;
         BinariClothMarketView focusedEffects;
         Image focusedEffectImage;
         double lastRubParticles=-100;
@@ -63,7 +64,7 @@ namespace Vinus.Binari.Runtime.Internal
             return true;
         }
         RubbingSettings FocusedRubSettings=>RubbingSettings.Distance(300,shownRub.Duration(3.25),
-            shownRub.FreePointer?RubInput.FreePointer:RubInput.Pressed);
+            shownRub.FreePointer?RubInput.FreePointer:RubInput.Pressed).WithTuning(shownRub.progress);
 
         int digPointer=-1;
         bool digZoomed,digRingShown;
@@ -552,7 +553,7 @@ namespace Vinus.Binari.Runtime.Internal
             var eligible=now-rubStarted>=PropZoomSeconds&&RubInside(point)&&(pressed||shownRub.FreePointer);
             if(eligible&&rubPointerPrimed)
             {
-                focusedRub.Sample(FocusedRubSettings,pressed,true,(point-rubLastPoint).magnitude,now-rubAt);
+                focusedRubSampled|=focusedRub.Sample(FocusedRubSettings,pressed,true,(point-rubLastPoint).magnitude,now-rubAt);
                 digRingPoint=stage.WorldToLocal(itemImage.LocalToWorld(point));
                 if((point-rubLastPoint).sqrMagnitude>=1)PlayRubbingProgress(shownRub.effects,digRingPoint,now);
                 if(focusedRub.Progress(FocusedRubSettings)>=1f)
@@ -907,6 +908,9 @@ namespace Vinus.Binari.Runtime.Internal
             RenderInspectionActions(extension.actions,showDetail&&!overInspection,extension.focus);
             var nextRub=showDetail?rub:null;
             if(nextRub!=shownRub){rubDone=false;CancelFocusedRub();shownRub=nextRub;}
+            if(shownRub!=null&&rubFocused&&!rubDone&&!focusedRubSampled)
+                focusedRub.Idle(FocusedRubSettings,Time.unscaledDeltaTime);
+            focusedRubSampled=false;
             rubCompleted=onRubCompleted;
             digOptions=excavationOptions;
             var nextDig=showDetail&&shownRub==null?dig:null;

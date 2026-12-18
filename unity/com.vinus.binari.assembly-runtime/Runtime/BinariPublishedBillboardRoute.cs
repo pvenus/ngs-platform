@@ -1062,7 +1062,7 @@ namespace Vinus.Binari.Runtime.Internal
         }
         RubbingSettings RitualRubSettings(AdventurePlayContent.PropTrigger t)=>
             RubbingSettings.Strokes(Inspection.rubbing?.Duration(t.holdSeconds)??t.holdSeconds,t.mouseThreshold,t.mouseCap,t.decayPerSecond,MaxInputDelta,
-                Inspection.rubbing?.input=="pressed"?RubInput.Pressed:RubInput.FreePointer);
+                Inspection.rubbing?.input=="pressed"?RubInput.Pressed:RubInput.FreePointer).WithTuning(Inspection.rubbing?.progress);
 
         bool ScoopPropAt(Vector2 point,double now)
         {

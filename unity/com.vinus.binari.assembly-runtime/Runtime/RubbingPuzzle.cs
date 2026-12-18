@@ -16,12 +16,25 @@ namespace Vinus.Binari.Runtime.Internal
         internal readonly RubDisplay Display;
         internal readonly RubFinished Finished;
         internal readonly double Target, MinimumSeconds, SampleLimit, Threshold, Cap, Decay;
+        internal readonly double RisePerSecond, FallPerSecond, DistanceReference;
+        internal bool IsTuned=>RisePerSecond>0;
 
         RubbingSettings(RubInput input,RubProgressSource source,RubDisplay display,RubFinished finished,
-            double target,double minSeconds,double sampleLimit,double threshold=0,double cap=0,double decay=0)
+            double target,double minSeconds,double sampleLimit,double threshold=0,double cap=0,double decay=0,
+            double rise=0,double fall=0,double distanceReference=0)
         {
             Input=input;Source=source;Display=display;Finished=finished;Target=target;MinimumSeconds=minSeconds;
             SampleLimit=sampleLimit;Threshold=threshold;Cap=cap;Decay=decay;
+            RisePerSecond=rise;FallPerSecond=fall;DistanceReference=distanceReference;
+        }
+
+        internal RubbingSettings WithTuning(InspectionRubbingProgress progress)
+        {
+            if(Source==RubProgressSource.WorkInterval||progress==null||!progress.IsConfigured)return this;
+            if(!progress.IsValid)throw new ArgumentException("Invalid authored rubbing progress.");
+            return new RubbingSettings(Input,Source,Display,Finished,progress.target,MinimumSeconds,SampleLimit,Threshold,Cap,0,
+                progress.risePerSecond,progress.autoDecay?progress.decayPerSecond:0,
+                Source==RubProgressSource.Distance&&MinimumSeconds>0?Target/MinimumSeconds:0);
         }
 
         internal static RubbingSettings Distance(double distance,double minSeconds,RubInput input=RubInput.Pressed)=>
@@ -51,6 +64,12 @@ namespace Vinus.Binari.Runtime.Internal
             (float)Math.Max(0,Math.Min(1,amount/target)):0;
         static bool Finite(double value)=>!double.IsNaN(value)&&!double.IsInfinity(value);
 
+        internal void Idle(RubbingSettings settings,double seconds)
+        {
+            if(settings.IsTuned&&settings.FallPerSecond>0&&seconds>0&&Finite(seconds))
+                accumulated=Math.Max(0,accumulated-settings.FallPerSecond*Math.Min(seconds,settings.SampleLimit));
+        }
+
         // True means the adapter may present a rub reaction, or apply one
         // unit of depth work. Reaching 100% does not notify the scene.
         internal bool Sample(RubbingSettings settings,bool pressed,bool inside,double amount,double seconds,
@@ -58,6 +77,24 @@ namespace Vinus.Binari.Runtime.Internal
         {
             Display=settings.Display;Finished=settings.Finished;
             var accepts=(settings.Input==RubInput.FreePointer||pressed||alternateHold)&&inside;
+            if(settings.IsTuned)
+            {
+                if(!(seconds>0&&Finite(seconds)))return false;
+                var strength=0d;
+                if(accepts&&Finite(amount)&&amount>0)
+                    strength=settings.Source==RubProgressSource.Distance?
+                        (seconds<=settings.SampleLimit?Ratio(amount,settings.DistanceReference*seconds):0):
+                        Math.Sqrt(Ratio(amount-settings.Threshold,settings.Cap-settings.Threshold));
+                if(alternateHold&&accepts)strength=1;
+                if(strength<=0)
+                {
+                    // Motion receives a sample every frame; distance adapters call Idle when not sampled.
+                    if(settings.Source==RubProgressSource.MotionRate)Idle(settings,seconds);
+                    return false;
+                }
+                accumulated=Math.Min(settings.Target,accumulated+strength*settings.RisePerSecond*Math.Min(seconds,settings.SampleLimit));
+                return true;
+            }
             if(settings.Source==RubProgressSource.WorkInterval)
             {
                 if(!accepts||seconds>settings.SampleLimit){ResetInput();return false;}

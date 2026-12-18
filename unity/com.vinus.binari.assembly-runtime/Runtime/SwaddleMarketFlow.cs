@@ -130,7 +130,8 @@ namespace Vinus.Binari.Runtime.Internal
         internal InspectionDetailButton[] ButtonsFor(ClothProp prop)=>prop?.inspection?.buttons??SharedInspection.buttons;
         public bool CanRub => Puzzle?.type == "rub" && !InDialogue&&Inspection.Allows(InspectionPuzzleStage.Focused,"rub");
         RubbingSettings RubSettings=>RubbingSettings.Distance(Puzzle.distance,Inspection.rubbing?.Duration(Puzzle.minRubSeconds)??Puzzle.minRubSeconds,
-            Inspection.rubbing?.FreePointer==true?RubInput.FreePointer:RubInput.Pressed);
+            Inspection.rubbing?.FreePointer==true?RubInput.FreePointer:RubInput.Pressed).WithTuning(Inspection.rubbing?.progress);
+        internal void DecayRub(double seconds){if(CanRub)rubbing.Idle(RubSettings,seconds);}
         public float Progress => CanRub ? rubbing.Progress(RubSettings) : 0;
         public string Line => CurrentLine?.text;
         public int Coins { get; private set; }

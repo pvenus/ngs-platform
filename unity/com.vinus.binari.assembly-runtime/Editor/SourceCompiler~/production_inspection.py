@@ -60,7 +60,7 @@ def compile_inspection(value, stages, *, mode=None, kinds=(), consumes_interacti
 
 def compile_rubbing(value, adapter, world, *, composition=False):
     required = {'input', 'gauge', 'completion'}
-    if type(value) is not dict or not required <= value.keys() <= required | {'seconds','effects'}:
+    if type(value) is not dict or not required <= value.keys() <= required | {'seconds','effects','progress'}:
         raise ValueError('Invalid rubbing settings: expected input, gauge, completion and optional seconds.')
     if value['input'] not in ('pressed', 'free-pointer'):
         raise ValueError('Invalid rubbing input.')
@@ -84,6 +84,17 @@ def compile_rubbing(value, adapter, world, *, composition=False):
     result = {'input': value['input'], 'gauge': gauge, 'completion': particles('completion')}
     if 'effects' in value:
         result['effects']=particles('effects')
+    if 'progress' in value:
+        if adapter == 'excavate':
+            raise ValueError('Excavation uses automatic scoops, not continuous rubbing progress.')
+        progress=value['progress']
+        if type(progress) is not dict or set(progress)!={'target','risePerSecond','autoDecay','decayPerSecond'} or type(progress['autoDecay']) is not bool:
+            raise ValueError('Invalid rubbing progress: target, risePerSecond, autoDecay and decayPerSecond are required.')
+        for key in ('target','risePerSecond','decayPerSecond'):
+            number=progress[key]; minimum=0.000001 if key!='decayPerSecond' or progress['autoDecay'] else 0
+            if type(number) not in (float,int) or not isfinite(number) or not minimum<=number<=1e9:
+                raise ValueError(f'Invalid rubbing progress number: {key}.')
+        result['progress']=dict(progress)
     if 'seconds' in value:
         seconds = value['seconds']
         if adapter == 'excavate':

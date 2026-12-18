@@ -79,11 +79,21 @@ namespace Vinus.Binari.Runtime.Internal
         public string type,preset;
     }
 
+    [Serializable] public sealed class InspectionRubbingProgress
+    {
+        public double target,risePerSecond,decayPerSecond;
+        public bool autoDecay;
+        internal bool IsConfigured=>target>0||risePerSecond>0||autoDecay||decayPerSecond>0;
+        internal bool IsValid=>target>0&&risePerSecond>0&&!double.IsInfinity(target)&&!double.IsInfinity(risePerSecond)&&
+            decayPerSecond>=0&&!double.IsInfinity(decayPerSecond)&&(!autoDecay||decayPerSecond>0);
+    }
+
     [Serializable] public sealed class InspectionRubbingPlan
     {
         public string input,gauge;
         public float seconds;
         public InspectionRubbingEffect[] completion,effects;
+        public InspectionRubbingProgress progress;
         internal bool FreePointer=>input=="free-pointer";
         internal bool CursorRing=>gauge=="cursor-ring";
         internal bool DrawnStrokes=>gauge=="drawn-strokes";

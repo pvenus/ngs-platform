@@ -58,7 +58,7 @@ namespace Vinus.Binari.Runtime.Internal
         AdventurePlayContent.DialogueBook dialogueBook;
         readonly Dictionary<string,Texture2D> portraits=new(StringComparer.Ordinal);
         Image portraitImage;
-        bool detailArmed,zoomStarted,dragging,gaugeVisible;
+        bool detailArmed,zoomStarted,dragging,gaugeVisible,rubSampledThisFrame;
         double zoomAt,lastDrag,lastEmit=-100,finishAt,noticeAt=-1;
         float drawnProgress;
         bool shopkeeperPortrait;
@@ -675,7 +675,7 @@ namespace Vinus.Binari.Runtime.Internal
                 var particles=Inspection.rubbing?.effects?.FirstOrDefault(effect=>effect?.type=="particles");
                 if(now-lastEmit>=.043&&particles!=null)
                 {EmitTextureAt(particles.preset=="rough",point);lastEmit=now;}
-                flow.Rub(Mathf.Min(distance,60),elapsed,dragging);
+                rubSampledThisFrame|=flow.Rub(Mathf.Min(distance,60),elapsed,dragging);
                 if(!flow.CanRub)
                 {
                     dragging=gaugeVisible=zoomStarted=false;finished=prop;finishAt=now;closeAfterRub=Inspection.RubAutoCloses;
@@ -808,6 +808,8 @@ namespace Vinus.Binari.Runtime.Internal
                     }
                 }
             }
+            if(!rubSampledThisFrame)flow.DecayRub(Time.unscaledDeltaTime);
+            rubSampledThisFrame=false;
             UpdatePresentation(now);
         }
     }
