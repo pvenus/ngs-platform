@@ -48,6 +48,7 @@ import {admitPropRequest,admitPropAnimationRemove} from './prop-workspace.mjs';
 import {createRSPropReadiness} from './rs-mcp.mjs';
 import {stableBackgroundReplicaRead} from './stable-background-replica.mjs';
 import {dispatchWorkspaceRead,workspaceReadRoute} from './workspace-read-registry.mjs';
+import {assemblySourcePath} from './assembly-source-read.mjs';
 import {assemblyPlaybackPath} from './assembly-playback-read.mjs';
 import {uiSchemas,validUiRequest} from './ui-asset-contract.mjs';
 import {parseRequestSubmission} from './local-request-submission.mjs';
@@ -726,8 +727,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const result=await readWorkspace(url.pathname,url.searchParams,
      projectId=>projectPermission(session.principal,projectId,undefined,false),
      req.headers.range===undefined&&req.headers['if-range']===undefined);
-    if((object||url.pathname===assemblyPlaybackPath)&&auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
-    if(url.pathname===assemblyPlaybackPath){res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');}
+    if((object||[assemblyPlaybackPath,assemblySourcePath].includes(url.pathname))&&auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+    if([assemblyPlaybackPath,assemblySourcePath].includes(url.pathname)){res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');}
     res.setHeader('X-NPCGen-Frontend-Context',session.contextId);
     if(result.json)return json(200,result.json);
     if(result.mime==='video/mp4'&&(url.pathname===cinematicPath||url.pathname==='/api/npc-workspace'&&

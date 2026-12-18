@@ -1,3 +1,4 @@
+import {assemblySourcePath,assemblySourceRead} from './assembly-source-read.mjs';
 import {propAssemblyPath} from './prop-assembly-contract.mjs';
 import {propAssemblyWorkspaceRead} from './prop-assembly-workspace-read.mjs';
 import {backgroundLayerWorkspaceRead} from './background-layer-workspace-read.mjs';
@@ -36,6 +37,7 @@ export const workspaceReadRegistry=Object.freeze({
  [propAssemblyPath]:'assembly-props',
  [assemblyPath]:'assembly',
  [assemblyPlaybackPath]:'assembly-playback',
+ [assemblySourcePath]:'assembly-source',
  [actorPath]:'actor',
  [storyPath]:'story',
 });
@@ -72,7 +74,7 @@ export function withBackgroundArchiveReadFallback(project){
 export async function dispatchWorkspaceRead({pathname,query,openProject,authorize,backgroundRead=backgroundWorkspaceRead,npcRead=npcWorkspaceRead,mediaCache=false}){
  const route=workspaceReadRoute(pathname);
  if(!route)return null;
- const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundRead:route==='map'?mapWorkspaceRead:route==='map-start'?mapStartRead:route==='background-layers'?backgroundLayerWorkspaceRead:route==='assembly-props'?propAssemblyWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='assembly-playback'?assemblyPlaybackRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
+ const handler=route==='title'?titleWorkspaceRead:route==='ui'?uiWorkspaceRead:route==='project'?workspaceRead:route==='prop'?propWorkspaceRead:route==='cinematic'?cinematicWorkspaceRead:route==='background'?backgroundRead:route==='map'?mapWorkspaceRead:route==='map-start'?mapStartRead:route==='background-layers'?backgroundLayerWorkspaceRead:route==='assembly-props'?propAssemblyWorkspaceRead:route==='assembly'?assemblyWorkspaceRead:route==='assembly-playback'?assemblyPlaybackRead:route==='assembly-source'?assemblySourceRead:route==='actor'?actorWorkspaceRead:route==='story'?storyWorkspaceRead:npcRead;
  if(typeof handler!=='function')throw Object.assign(Error('PROJECT_WORKSPACE_REPLICA_UNAVAILABLE'),{status:503});
  const open=route==='background'||route==='cinematic'?async id=>withBackgroundArchiveReadFallback(await openProject(id)):openProject;
  return handler({query,openProject:open,authorize,...(route==='npc'?{mediaCache}:{})});

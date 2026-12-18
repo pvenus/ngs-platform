@@ -171,10 +171,10 @@ export async function localProjection({root,snapshot,url,method,range,openProjec
   if(method!=='GET')throw fault('METHOD_NOT_ALLOWED',405);
   const local=r2?openObjectWorkspaceProject(r2,'binari'):view(root,snapshot.files,openProject);
   const result=await dispatchWorkspaceRead({pathname:path,query:url.searchParams,openProject:id=>id==='binari'?local:null,
-   authorize:(id,resource)=>project(id,(section==='ui'||section==='title')?'ui':section==='prop'||section==='cinematic'?resource:
+   authorize:(id,resource)=>project(id,section==='assembly-source'?resource:(section==='ui'||section==='title')?'ui':section==='prop'||section==='cinematic'?resource:
      isCinematicsWorkspaceSection(section)?'cinematics':(section==='assembly'||section==='assembly-playback')?'assembly':
      workspaceReadResource(section==='npc'?'npcs':url.searchParams.get('tab')))});
-  const playbackHeaders=section==='assembly-playback'?{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}:{};
+  const playbackHeaders=['assembly-playback','assembly-source'].includes(section)?{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}:{};
   if(result.json)return Response.json(result.json,{headers:playbackHeaders});
   if(section==='cinematic'&&result.mime==='video/mp4'){
    const clip=cinematicVideoResponse(result.bytes,range);

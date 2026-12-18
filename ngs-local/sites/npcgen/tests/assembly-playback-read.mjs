@@ -104,6 +104,10 @@ test('Local HTTP requires a workspace session and serves only its private projec
   const path=join(root,projectId,relative);
   mkdirSync(dirname(path),{recursive:true,mode:0o700});writeFileSync(path,bytes,{mode:0o600});
  }
+ const rawPath='actors/request.official.'+'d'.repeat(64)+'/metadata.json';
+ const rawTarget=join(root,projectId,rawPath);
+ mkdirSync(dirname(rawTarget),{recursive:true,mode:0o700});
+ writeFileSync(rawTarget,'{"source":true}',{mode:0o600});
  const server=createLocalProjectPageServer({root});
  await new Promise((ok,reject)=>server.once('error',reject).listen(0,'127.0.0.1',ok));
  t.after(async()=>{await new Promise(ok=>server.close(ok));rmSync(root,{recursive:true,force:true});});
@@ -111,6 +115,13 @@ test('Local HTTP requires a workspace session and serves only its private projec
  assert.equal((await fetch(api)).status,401);
  const login=await fetch(origin+'/__npcgen_session'),headers={cookie:login.headers.get('set-cookie').split(';')[0]};
  assert.deepEqual(await (await fetch(api,{headers})).json(),f.seal);
+ const sourceUrl=origin+'/api/assembly-source?projectId=binari&path='+rawPath;
+ assert.equal((await fetch(sourceUrl)).status,401);
+ const sourceRes=await fetch(sourceUrl,{headers});
+ assert.equal(sourceRes.status,200);
+ assert.equal(sourceRes.headers.get('Cache-Control'),'private, no-store');
+ assert.equal(await sourceRes.text(),'{"source":true}');
+ assert.equal((await fetch(sourceUrl,{method:'POST',headers:{...headers,origin}})).status,405);
  const result=await fetch(api+'&revision='+expectedRev+'&asset='+f.digest,{headers});
  assert.equal(result.status,200);
  assert.equal(result.headers.get('Cache-Control'),'private, no-store');

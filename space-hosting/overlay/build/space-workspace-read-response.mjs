@@ -19,7 +19,7 @@ export async function spaceWorkspaceReadResponse(request,replica,{authorize,npcR
    mediaCache:!request.headers.has('Range')&&!request.headers.has('If-Range'),
    openProject:id=>openSpaceWorkspaceProject(replica,id),
    authorize:async (id,resource)=>{
-    const selected=route==='prop'||route==='cinematic'||route==='ui'||route==='title'?resource:
+    const selected=route==='assembly-source'?resource:route==='prop'||route==='cinematic'||route==='ui'||route==='title'?resource:
      isCinematicsWorkspaceSection(route)?'cinematics':(route==='assembly'||route==='assembly-playback')?'assembly':
      workspaceReadResource(route==='npc'?'npcs':url.searchParams.get('tab'));
     if(id!=='binari'||await authorize?.({userId,email},id,selected)!==true)
