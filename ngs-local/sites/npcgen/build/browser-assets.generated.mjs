@@ -36,6 +36,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/assembly-mechanics-editor.mjs",
+  "assembly-mechanics-editor.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/assembly-offering-bowl.mjs",
   "assembly-offering-bowl.mjs",
   "text/javascript; charset=utf-8"

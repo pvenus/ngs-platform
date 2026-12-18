@@ -308,3 +308,15 @@ map-objects.json 배치 프랍의 heightMm은 바닥 기준 0–10000mm의 정�
 - **장터 연결 편집**의 **구매를 요청할 버튼 상태**는 거래 버튼의 출력 상태를 `stateBridge.unlock.buttonState`에 연결한다. 실제 구매는 필요한 프랍 상태가 충족된 뒤에만 진행한다.
 - 비비기 출력이나 씬 상태가 버튼을 비활성화하는 규칙은 해당 버튼의 `dimEvents`에 저장한다. 캔버스에서 원인 상태와 특정 버튼 인덱스 사이의 별도 점선으로 확인할 수 있다. Esc는 `close-detail` 버튼에만 연결한다.
 - 이 방식으로 이관할 때 기존 장터 전용 버튼 동작과 `prop-button` 반응도 정리한다. 편집기는 남은 이전 연결을 경고하지만 자동으로 삭제하지 않는다.
+
+### 동작 퍼즐 씬
+
+| 카테고리 | 루트 | 구성 |
+| --- | --- | --- |
+| 조립 플레이 | `assemblies/<assembly-id>/data/<revision>/` | `puzzle-scenes.json`: `puzzleScenes`와 `puzzleMounts`; `map-bindings.json`: 논리 맵과 실제 진입·복귀 좌표 |
+| 프랍 원본 | `prop-documents/<prop-document-id>/overview/` | 기존 스토리에서 참조한 원본 문서와 이미지; 퍼즐 씬이 소유하지 않음 |
+| 대사 원본 | `stories/<story-id>/dialogues/<dialogue-id>/` | 실제 대사 원문·리비전; 퍼즐 씬은 읽을 범위만 참조 |
+
+`puzzle.type=mechanics`의 동작 행은 `id`, `stateId`, `placementId`, `kind`, `settings`, `completedSignal`(필요 시 `failedSignal`)을 가진다. 종류는 자르기(`cut`), 채색(`paint`), 조립(`assemble`), 연결(`connect`), 연날리기(`kite-flight`)다. 시뮬레이션 코드는 목적지 상태, 대사, 프랍의 다음 상태를 고르지 않는다. `{type:"puzzle-signal",puzzleId,signal}` 전이가 다음 상태에 연결되고, 프랍 상태 변화는 `propEffects`, 대사 참조는 `dialogueBindings`가 소유한다. 대사가 끝난 뒤 이어갈 때는 `dialogue-complete`를 연결한다.
+
+`puzzleMounts`는 메인 씬에서 어떤 상태의 어떤 배치 프랍으로 퍼즐을 열고, 어느 상태로 복귀하는지 명시한다. 편집기에 상태·연결이 보인다. 동작 퍼즐 씬을 다른 씬에 붙일 때 이 연결과 리소스만 바꿀 수 있다. 각 맵의 배경을 따로 바꿔도 맵 ID와 워프는 유지된다. 신규 퍼즐의 규칙이나 프랍 데이터는 별도의 `playback.json`에 기록하지 않는다. Unity Editor는 게시된 NGS 원본을 실행 전 검증하고 묶으며, 런타임에서는 가져오지 않는다.

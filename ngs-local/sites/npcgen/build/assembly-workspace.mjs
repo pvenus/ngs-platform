@@ -71,8 +71,9 @@ async function readSceneAssembly({query,openProject,authorize}){
   const cinematics=parts['cinematic-bindings.json'];
   if(names.includes('cinematic-bindings.json')&&(!Array.isArray(cinematics?.cinematicBindings)||Object.keys(cinematics).length!==1))throw replicaUnavailable();
   const puzzleScenes=parts['puzzle-scenes.json'];
-  if(names.some(name=>name!=='puzzle-scenes.json'&&Object.hasOwn(parts[name]??{},'puzzleScenes'))||
-     names.includes('puzzle-scenes.json')&&(!Array.isArray(puzzleScenes?.puzzleScenes)||Object.keys(puzzleScenes).length!==1))throw replicaUnavailable();
+  if(names.some(name=>name!=='puzzle-scenes.json'&&['puzzleScenes','puzzleMounts'].some(k=>Object.hasOwn(parts[name]??{},k)))||
+     names.includes('puzzle-scenes.json')&&(!Array.isArray(puzzleScenes?.puzzleScenes)||Object.keys(puzzleScenes).some(k=>!['puzzleScenes','puzzleMounts'].includes(k))||
+       (Object.hasOwn(puzzleScenes,'puzzleMounts')&&!Array.isArray(puzzleScenes.puzzleMounts))))throw replicaUnavailable();
   const content={title:meta.title,...values[0],...values[1],...(dialogue??{}),...(actors??{}),...(maps??{}),...(objects??{}),...(cinematics??{}),...(puzzleScenes??{}),...(names.includes('playback.json')?{playback:parts['playback.json']}:{})};
   if(!validSceneAssemblyGraph(content)&&!validSceneAssemblyLayout(content))throw replicaUnavailable();
   return {...meta,content};
