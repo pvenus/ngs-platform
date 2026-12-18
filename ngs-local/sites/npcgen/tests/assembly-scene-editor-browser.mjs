@@ -1075,9 +1075,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(world.querySelector('path[data-puzzle-reaction-button="'+created+'"]'),'Indexed button wire was not rendered');
   find('저장').click();
   await wait(()=>sent.content.puzzleScenes?.[0]?.reactions?.some(x=>x.id===created));
-  const written=sent.content.puzzleScenes[0],authored=written.reactions.find(x=>x.id===created);
-  expect(written.states.length===4&&written.transitions.length===3&&authored.stateId===sceneProof.entry&&
-   authored.trigger.buttonIndex===Number(bIndex)&&authored.trigger.propState===sceneProof.condition&&authored.dialogue.lines[0].lineId==='line-1'&&
+  const written=sent.content.puzzleScenes[0],authoredReaction=written.reactions.find(x=>x.id===created);
+  expect(written.states.length===4&&written.transitions.length===3&&authoredReaction.stateId===sceneProof.entry&&
+   authoredReaction.trigger.buttonIndex===Number(bIndex)&&authoredReaction.trigger.propState===sceneProof.condition&&authoredReaction.dialogue.lines[0].lineId==='line-1'&&
    !written.reactions.some(q=>q.id==='dangling-proof')&&!JSON.stringify(sent.content.playback).includes(created),
    'Reaction authoring must round-trip exact pins without modifying progression or host playback');
   document.querySelector('#result').textContent='PASS';
