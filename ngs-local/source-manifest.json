@@ -51,7 +51,7 @@
     "sites/npcgen/build/assembly-outro.mjs": "0e1611f3c4e497159e898bf65f0e9074a03003c031e95f8c74240bebc6e4d35b",
     "sites/npcgen/build/assembly-play-preload.mjs": "678d31336e64ec3eb253d93612331ac20b445b62a98f7085406c50630a39241d",
     "sites/npcgen/build/assembly-playback-read.mjs": "94c26e6c0788c15290e882ceb47350107056c77ad1ee0b7a7b824f003edbcf49",
-    "sites/npcgen/build/assembly-scene-editor.css": "7051363c8388c7ceb5f9e50cdae3acabb1adf5c765bca3c900128316d4ec29c5",
+    "sites/npcgen/build/assembly-scene-editor.css": "bce0cd3019460d1cd8d43cd2ad9d1713a295443310a1afb075619428d548ad58",
     "sites/npcgen/build/assembly-scene-editor.mjs": "07523a77a72351c821f3bb3d1fcb551cbd15f2977653f43ea5a65bf9ad347248",
     "sites/npcgen/build/assembly-scene-graph.css": "7dc0592ef1c220565b3d3dfafa844dd6d6e84223977c8a2276d11420116239b6",
     "sites/npcgen/build/assembly-scene-graph.mjs": "389ac97a089ab3fe94294539312ae2fe961bafa4ab21ddc3ec99ce88cba4f577",
