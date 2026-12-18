@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {migrateScenePlayerActors,nestSceneAssemblyGraph} from '../build/assembly-scene-editor.mjs';
-import {validSceneAssemblyGraph,flattenSceneAssemblyGraph} from '../build/file-update-envelope.mjs';
+import {migrateScenePlayerActors,nestSceneAssemblyGraph,separateIndependentPuzzleScenes} from '../build/assembly-scene-editor.mjs';
+import {validSceneAssemblyGraph,flattenSceneAssemblyGraph,projectIndependentPuzzleScenes} from '../build/file-update-envelope.mjs';
 import {createHash} from 'node:crypto';
 import {dispatchWorkspaceRead} from '../build/workspace-read-registry.mjs';
 const id='assembly.scene.'+'b'.repeat(64),oid='request.official.'+'b'.repeat(64);
@@ -210,4 +210,43 @@ test('frame-mode save removes only obsolete copies of the memory Actor ID',()=>{
  assert.deepEqual(frames.playback.actions[0].params,{id:'market'});
  assert.equal(frames.playback.actions[1].params.actorId,oid);
  assert.equal(playback.actions[0].params.actorId,oid,'save serialization must not mutate the editor draft');
+});
+
+test('independent puzzle scene files round-trip without host topology, cue or attachment duplication',async()=>{
+ const key=i=>'state-'+('00000000-0000-4000-8000-'+String(i).padStart(12,'0'));
+ const [host,origin,ret,continuation,entry,end]=[1,2,3,4,5,6].map(key);
+ const state=(id,title)=>({id,title,x:0,y:0});
+ const cue={id:'dialogue-'+entry,stateId:entry,trigger:'onEnter',presentation:'portrait',lines:[{dialogueId:oid,officialRequestId:oid,revision:1,lineId:'line-1'}]};
+ const v={title:'독립 씬',storyId:oid,initialMainStateId:host,
+  mainStates:[{...state(host,'호스트'),entryStateId:origin,exitStateId:continuation,
+   subStates:[state(origin,'입구'),state(ret,'복귀'),state(continuation,'다음')],
+   subTransitions:[{from:ret,to:continuation}]}],mainTransitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],
+  playback:{schemaVersion:'ngs.scene-playback.v1',actions:[{type:'memory',stateId:origin,params:{id:'market',puzzleSceneId:'market-scene',
+   triggerProp:'origin-prop',returnStateId:ret,continuationStateId:continuation}}],propRecipes:[],audioCues:[]},
+  puzzleScenes:[{id:'market-scene',title:'장터 퍼즐 씬',entryStateId:entry,completionStateId:end,
+   states:[state(entry,'대사'),state(end,'정리')],transitions:[{from:entry,to:end,trigger:{type:'dialogue-complete'}}],dialogueBindings:[cue],
+   puzzle:{type:'market',params:{graphControl:true,coins:6,props:[],stateBridge:{},noticeStates:[]}}}]};
+ assert(validSceneAssemblyGraph(v));
+ const projection=projectIndependentPuzzleScenes(v);
+ assert.deepEqual(separateIndependentPuzzleScenes(projection.content,projection.scopes),v);
+ const flat=flattenSceneAssemblyGraph(v);assert.equal(flat.states.length,6);assert.equal(flat.transitions.length,4);
+ for(const mutate of [
+  x=>x.mainStates[0].subStates.push(state(entry,'중복')),
+  x=>x.mainStates[0].subTransitions.push({from:origin,to:entry}),
+  x=>x.dialogueBindings.push(cue),
+  x=>x.puzzleScenes[0].transitions.push({from:entry,to:ret}),
+  x=>{x.playback.actions[0].params.puzzleSceneId='missing';},
+  x=>{x.playback.actions[0].params.scenes=[];}
+ ]){const clone=structuredClone(v);mutate(clone);assert.equal(validSceneAssemblyGraph(clone),false);}
+ const {title,storyId,references,dialogueBindings,actorBindings,mapBindings,playback,puzzleScenes,...layout}=v;
+ const dataset={'scene-states.json':layout,'references.json':{references},'dialogue-bindings.json':{storyId,dialogueBindings},
+  'actor-bindings.json':{actorBindings},'map-bindings.json':{mapBindings},'playback.json':playback,'puzzle-scenes.json':{puzzleScenes}};
+ const replica=new Map(),hashes={};
+ for(const [name,row] of Object.entries(dataset)){const bytes=json(row);replica.set(ver+name,bytes);hashes[name]=createHash('sha256').update(bytes).digest('hex');}
+ replica.set(root+'/metadata.json',json({id,projectId:'binari',schemaVersion:'ngs.scene-assembly',title,revision:1,officialRequestId:oid,updatedAt:1,files:hashes}));
+ const query=new URLSearchParams({projectId:'binari',view:'scene-graph',item:id});
+ const request=()=>dispatchWorkspaceRead({pathname:'/api/assembly-workspace',query,openProject:async()=>({readBytes:async k=>replica.get(k)??null}),authorize:()=>{}});
+ assert.deepEqual((await request()).json.assembly.content,v);
+ replica.delete(ver+'puzzle-scenes.json');
+ await assert.rejects(request(),{status:503});
 });

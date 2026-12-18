@@ -764,6 +764,29 @@ test('relay forwards a typed scene graph and rejects an unsupported arrow trigge
  assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
 });
 
+test('relay forwards independent puzzle scene wire data but not duplicate host topology',async()=>{
+ const key=i=>'state-00000000-0000-4000-8000-'+String(i).padStart(12,'0');
+ const [id,entry,returned,continuation,first,last]=[1,2,3,4,5,6].map(key);
+ const node=(id,title)=>({id,title,x:0,y:0});
+ const row={...makeQueue(),requestType:'file.update',payload:{schemaVersion:'ngs.file-update.v1',projectId:'binari',
+  target:{root:'canonical-files/binari/assemblies',path:'new',kind:'scene-graph'},expected:{revision:0,officialRequestId:null},
+  content:{title:'독립 퍼즐 씬',initialMainStateId:id,storyId:'request.official.'+'a'.repeat(64),references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],
+   mainStates:[{...node(id,'호스트'),entryStateId:entry,exitStateId:continuation,subStates:[node(entry,'시작'),node(returned,'복귀'),node(continuation,'다음')],
+    subTransitions:[{from:returned,to:continuation}]}],mainTransitions:[],
+   playback:{schemaVersion:'ngs.scene-playback.v1',propRecipes:[],audioCues:[],actions:[{type:'memory',stateId:entry,
+    params:{id:'market',puzzleSceneId:'scene-market',triggerProp:'swaddle',returnStateId:returned,continuationStateId:continuation}}]},
+   puzzleScenes:[{id:'scene-market',title:'장터',entryStateId:first,completionStateId:last,states:[node(first,'입장'),node(last,'완료')],
+    transitions:[{from:first,to:last,trigger:{type:'puzzle-signal',puzzleId:'market',signal:'purchase-complete'}}],dialogueBindings:[],
+    puzzle:{type:'market',params:{graphControl:true,coins:6,props:[],stateBridge:{}}}}]}}};
+ const bad=structuredClone(row);bad.queueId=bad.idempotencyKey='ngs.local.133adb87-6749-4e12-9499-be08e5a8ac22';
+ bad.payload.content.mainStates[0].subTransitions.push({from:entry,to:first});
+ const consumer=createRSQueueConsumer({
+  callNGS:async(name,args)=>name===list?{requests:[row,bad]}:{queueId:args.queueId,status:'acknowledged'},
+  callRS:async(name,args)=>{assert.equal(name,submit);assert.deepEqual(args.payload,row.payload);return receipt(row);},
+ });
+ assert.deepEqual(await consumer.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
+});
+
 test('local RS relay registers a variant with a pinned prop image and acknowledges the original ticket',async()=>{
  const a={...makeQueue(),requestType:'npc.design.generate',payload:{
   schemaVersion:'ngs.npc-design-generate',projectId:'binari',kind:'variant',npcId:'npc.design-test',

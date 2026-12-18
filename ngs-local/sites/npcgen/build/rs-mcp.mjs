@@ -100,6 +100,28 @@ if(!validFileUpdate(sceneTriggerProbe({type:'puzzle-signal',puzzleId:'puzzle-con
  validFileUpdate(sceneTriggerProbe({type:'unsupported-signal'})))
  throw Error('NGS_RS_SCENE_SIGNAL_CONTRACT_MISSING');
 
+// This is a wire probe, not a projected legacy graph: puzzle state and
+// dialogue data appear only in the independent scene, and the host only links.
+const puzzleSceneEntry='state-12345678-1111-4111-8111-111111111111';
+const puzzleSceneDone='state-12345678-2222-4222-8222-222222222222';
+const puzzleSceneContinue='state-12345678-3333-4333-8333-333333333333';
+const independentPuzzleProbe={...formalPlaybackProbe,content:{...formalPlaybackProbe.content,
+ mainStates:[{...formalPlaybackProbe.content.mainStates[0],entryStateId:sceneTriggerRoot,exitStateId:puzzleSceneContinue,
+  subStates:[{id:sceneTriggerRoot,title:'Start',x:0,y:0},{id:sceneTriggerNext,title:'Return',x:3,y:0},{id:puzzleSceneContinue,title:'Continue',x:4,y:0}],
+  subTransitions:[{from:sceneTriggerNext,to:puzzleSceneContinue}]}],
+ playback:{...formalPlaybackProbe.content.playback,actions:[{type:'memory',stateId:sceneTriggerRoot,
+  params:{id:'market-probe',puzzleSceneId:'market-probe-scene',triggerProp:'stored-prop',returnStateId:sceneTriggerNext,continuationStateId:puzzleSceneContinue}}]},
+ puzzleScenes:[{id:'market-probe-scene',title:'Independent puzzle scene',entryStateId:puzzleSceneEntry,completionStateId:puzzleSceneDone,
+  states:[{id:puzzleSceneEntry,title:'Puzzle start',x:1,y:0},{id:puzzleSceneDone,title:'Puzzle end',x:2,y:0}],
+  transitions:[{from:puzzleSceneEntry,to:puzzleSceneDone,trigger:{type:'dialogue-complete'}}],
+  dialogueBindings:[{id:'dialogue-'+puzzleSceneEntry,stateId:puzzleSceneEntry,trigger:'onEnter',presentation:'portrait',
+   lines:[{dialogueId:storyPatchProbe.storyId,revision:1,officialRequestId:storyPatchProbe.storyId,lineId:'line-1'}]}],
+  puzzle:{type:'market',params:{graphControl:true,coins:0,props:[],stateBridge:{},noticeStates:[]}}}]}};
+const duplicateIndependentPuzzle=structuredClone(independentPuzzleProbe);
+duplicateIndependentPuzzle.content.mainStates[0].subStates.push(independentPuzzleProbe.content.puzzleScenes[0].states[0]);
+if(!validFileUpdate(independentPuzzleProbe)||validFileUpdate(duplicateIndependentPuzzle))
+ throw Error('NGS_RS_INDEPENDENT_PUZZLE_SCENE_CONTRACT_MISSING');
+
 // Keep prop document actions in the independently deployed relay's startup contract.
 const propDocumentRequest='prop.document',propDocId='request.official.'+'a'.repeat(64);
 const propDocProbe={schemaVersion:'ngs.prop-document',projectId,title:'Prop contract probe',

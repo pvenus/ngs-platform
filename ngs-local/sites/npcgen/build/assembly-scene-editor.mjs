@@ -3,7 +3,7 @@ import {storyPath} from './story-contract.mjs';
 import {sceneDialogueDocuments,sceneDialogueDocumentLabel,sceneDialogueLineRef,sceneDialogueDocKey,displaySceneDialogueLine,sceneDialogueSpeakers,sceneActorPortraitOptions,scenePortraitKey,scenePortraitUrl,scenePortraitTabMedia} from './scene-dialogue-lines.mjs';
 import {bindFlowCamera,bindFlowDivider} from './flow-canvas-controls.mjs';
 import {assemblyPath} from './assembly-contract.mjs';
-import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph,sceneCanvasCoordinateLimit,validSceneCanvasCoordinate,maxPlayerActorFrames} from './file-update-envelope.mjs';
+import {assemblyUpdateRoot,fileUpdateSchema,fileUpdateType,sceneAssemblyFromRequest,sceneAssemblyId,sceneAssemblyKind,validSceneAssemblyGraph,flattenSceneAssemblyGraph,projectIndependentPuzzleScenes,sceneCanvasCoordinateLimit,validSceneCanvasCoordinate,maxPlayerActorFrames} from './file-update-envelope.mjs';
 import {browserRequestId} from './browser-request-id.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
 import {isQueuedRequest} from './local-request-queue-browser.mjs';
@@ -148,26 +148,27 @@ export function puzzleSceneGroups(graph){
  const edges=graph.transitions??[];
  const episodes=(graph.playback?.actions??[]).filter(a=>a.type==='memory'&&a.params?.graphControl===true);
  const entries=new Set(episodes.map(a=>a.params.entryStateId));
- const groups=[];
+ const groups=[],independent=graph.independentPuzzleScenes??[];
  for(const action of episodes){
-  const p=action.params,entry=states.get(p.entryStateId),done=states.get(p.completionStateId);
+  const p=action.params,scope=independent.find(row=>row.actionId===p.id),entry=states.get(p.entryStateId),done=states.get(p.completionStateId);
   if(!entry?.parentId||!done||done.parentId!==entry.parentId||done.id===entry.id)continue;
   const protectedIds=new Set([action.stateId,p.returnStateId,p.continuationStateId,...entries]);
   protectedIds.delete(entry.id);
+  const explicit=scope?new Set(scope.stateIds):null;
   const members=new Set([entry.id]),pending=[entry.id];
   while(pending.length){
    const id=pending.pop();
    if(id===done.id)continue;
    for(const e of edges){
     if(e.from!==id||!e.trigger||protectedIds.has(e.to)||states.get(e.to)?.parentId!==entry.parentId||
-       e.trigger.type==='puzzle-signal'&&e.trigger.puzzleId!==p.id||members.has(e.to))continue;
+       explicit&&!explicit.has(e.to)||e.trigger.type==='puzzle-signal'&&e.trigger.puzzleId!==p.id||members.has(e.to))continue;
     members.add(e.to);pending.push(e.to);
    }
   }
   const completionReachable=members.has(done.id);
   members.add(done.id);
-  groups.push({id:p.id,title:p.stateBridge?'장터':entry.title,action,parentId:entry.parentId,
-   entry:entry.id,completion:done.id,returnId:p.returnStateId,members,completionReachable});
+  groups.push({id:p.id,title:scope?.title??(p.stateBridge?'장터':entry.title),action,parentId:entry.parentId,
+   entry:entry.id,completion:done.id,returnId:p.returnStateId,members:explicit??members,completionReachable});
  }
  return groups;
 }
@@ -178,9 +179,48 @@ export function puzzleSceneBoundary(edge,owners){
  const enters=!destination||edge.to===destination.entry&&edge.from===destination.action.stateId;
  return {valid:exits&&enters,origin,destination};
 }
+export function separateIndependentPuzzleScenes(content,scopes){
+ if(!scopes?.length)return content;
+ const byState=new Map(),byAction=new Map(scopes.map(row=>[row.actionId,row])),connectors=new Set();
+ const pair=e=>JSON.stringify([e.from,e.to]);
+ const rows=new Map(scopes.map(scope=>{
+  scope.stateIds.forEach(id=>byState.set(id,scope.id));
+  scope.connectors.forEach(e=>connectors.add(pair(e)));
+  return [scope.id,{id:scope.id,title:scope.title,entryStateId:scope.entryStateId,completionStateId:scope.completionStateId,
+   states:[],transitions:[],dialogueBindings:[],puzzle:null}];
+ }));
+ const mainStates=content.mainStates.map(main=>{
+  const subStates=main.subStates.filter(state=>{
+   const owner=rows.get(byState.get(state.id));
+   if(owner){owner.states.push(state);return false;}
+   return true;
+  });
+  const subTransitions=main.subTransitions.filter(edge=>{
+   const owner=rows.get(byState.get(edge.from));
+   if(owner&&owner.id===byState.get(edge.to)){owner.transitions.push(edge);return false;}
+   // Only the exact view-only connector pairs are omitted.
+   return !connectors.has(pair(edge));
+  });
+  return {...main,subStates,subTransitions};
+ });
+ const dialogueBindings=content.dialogueBindings.filter(binding=>{
+  const owner=rows.get(byState.get(binding.stateId));
+  if(owner){owner.dialogueBindings.push(binding);return false;}
+  return true;
+ });
+ const playback={...content.playback,actions:content.playback.actions.map(action=>{
+  const scope=action.type==='memory'?byAction.get(action.params?.id):null;
+  if(!scope)return action;
+  const {id,triggerProp,returnStateId,continuationStateId,gatedPortals,entryStateId,completionStateId,...params}=action.params;
+  rows.get(scope.id).puzzle={type:'market',params};
+  return {...action,params:{id,puzzleSceneId:scope.id,triggerProp,returnStateId,continuationStateId,
+   ...(gatedPortals===undefined?{}:{gatedPortals})}};
+ })};
+ return {...content,mainStates,dialogueBindings,playback,puzzleScenes:[...rows.values()]};
+}
 const empty=()=>({playback:null,maps:[],title:'새 조립',initialStateId:null,states:[],transitions:[],references:[],dialogueBindings:[],actorBindings:[],mapBindings:[],mapArrivals:[],mapWarps:null,mapObjects:{props:[],zones:[],events:[]},cinematicBindings:[],playerActorFrames:[],defaultPlayerActorFrameId:null,storyId:null});
 // Editing uses one flat canvas model; only the nested shape is sent on save.
-export function nestSceneAssemblyGraph({maps=null,playback=null,title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,playerActorFrames=null,defaultPlayerActorFrameId=null,storyId=null}){
+export function nestSceneAssemblyGraph({maps=null,playback=null,title,initialStateId,states,transitions,references,dialogueBindings=[],actorBindings=[],mapBindings=[],mapArrivals=[],mapWarps=null,mapObjects={props:[],zones:[],events:[]},cinematicBindings=[],playerActorId=null,playerActorFrames=null,defaultPlayerActorFrameId=null,storyId=null,independentPuzzleScenes=[]}){
  // The legacy memory recipe copied the same Actor ID. In frame mode the
  // memory entry state resolves its frame; don't publish a second assignment.
  if(playerActorFrames!==null&&Array.isArray(playback?.actions)){
@@ -202,8 +242,8 @@ export function nestSceneAssemblyGraph({maps=null,playback=null,title,initialSta
   mapArrivals=mapArrivals.map(packMap);
   mapObjects={...mapObjects,...Object.fromEntries(['props','zones','stateWarps'].filter(k=>mapObjects[k]).map(k=>[k,mapObjects[k].map(packMap)]))};
  }
- return {title,initialMainStateId:initialStateId,mainStates,...(maps!==null?{maps}:{}),...(playback!==null?{playback}:{}),
-   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(playerActorFrames!==null?{playerActorFrames,defaultPlayerActorFrameId}:playerActorId?{playerActorId}:{}),...(storyId?{storyId}:{})};
+ return separateIndependentPuzzleScenes({title,initialMainStateId:initialStateId,mainStates,...(maps!==null?{maps}:{}),...(playback!==null?{playback}:{}),
+   mainTransitions:transitions.filter(e=>!byId.get(e.from)?.parentId),references,dialogueBindings,actorBindings,mapBindings,...(mapArrivals.length?{mapArrivals}:{}),...(mapWarps!==null?{mapWarps}:{}),...(Object.values(mapObjects).some(rows=>rows.length)?{mapObjects}:{}),...(cinematicBindings.length?{cinematicBindings}:{}),...(playerActorFrames!==null?{playerActorFrames,defaultPlayerActorFrameId}:playerActorId?{playerActorId}:{}),...(storyId?{storyId}:{})},independentPuzzleScenes);
 }
 // Legacy references are materialized only in the editor until the next explicit save.
 export function migrateScenePlayerActors(graph,legacyDefault,keepPosition=()=>{}){
@@ -307,8 +347,10 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    positions=row&&record===null&&positions.size?positions:readPositions(row?.id);
   }else if(!row){positions=new Map();}
   record=row;retainPositions();graph=row?structuredClone(flattenSceneAssemblyGraph(row.content)??row.content):empty();
+  const projection=projectIndependentPuzzleScenes(row?.content);
+  graph.independentPuzzleScenes=structuredClone(projection?.scopes??[]);
   title.value=graph.title;selected=graph.initialStateId;pending=null;changed=false;
-  graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(row?.content.dialogueBindings??[]);
+  graph.storyId=row?.content.storyId??null;graph.dialogueBindings=structuredClone(projection?.content?.dialogueBindings??[]);
   graph.cinematicBindings=structuredClone(row?.content.cinematicBindings??[]);
   if(row){
    if(Array.isArray(row.content.playerActorFrames)){
@@ -321,7 +363,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   }
 
   graph.actorBindings=structuredClone(row?.content.actorBindings??[]);graph.mapBindings=structuredClone(row?.content.mapBindings??[]);graph.mapArrivals=structuredClone(row?.content.mapArrivals??[]);graph.mapWarps=structuredClone(row?row.content.mapWarps??null:[]);graph.mapObjects=structuredClone(row?.content.mapObjects??{props:[],zones:[],events:[]});
-  graph.playback=row?.content.playback?structuredClone(row.content.playback):null;
+  graph.playback=projection?.content?.playback?structuredClone(projection.content.playback):null;
   graph.maps=row?(Array.isArray(row.content.maps)?structuredClone(row.content.maps):null):[];
   if(graph.maps!==null){
    const unpackMap=({mapId,...rest})=>({...rest,backgroundId:mapId});
@@ -345,17 +387,22 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   return {left,top,width:Math.max(192,...children.map(q=>spacing.left*2+q.x-left+spacing.cardWidth)),
    height:Math.max(72,...children.map(q=>spacing.top+q.y-top+spacing.cardHeight+12))};
  };
- function addState(parentId){
+ const puzzleSceneScope=id=>(graph.independentPuzzleScenes??[]).find(scope=>scope.stateIds.includes(id));
+ const projectedConnector=e=>(graph.independentPuzzleScenes??[]).some(scope=>scope.connectors.some(c=>c.from===e.from&&c.to===e.to));
+ function addState(parentId,scope=null){
   if(!allowed()||graph.states.length>=80)return;
-  const siblings=childrenOf(parentId),index=siblings.length;
+  const siblings=childrenOf(parentId).filter(state=>puzzleSceneScope(state.id)===scope||!scope&&!puzzleSceneScope(state.id)),index=siblings.length;
   const s={id:'state-'+browserRequestId(),title:(parentId?'서브 상태 ':'메인 상태 ')+(index+1),x:0,y:0};
   if(parentId){
    s.parentId=parentId;
    const parent=graph.states.find(q=>q.id===parentId);
    s.x=(index%3)*216;
    s.y=index===0?0:canvasCoordinate(Math.max(...siblings.map(q=>q.y))+96);
-   if(!parent.entryStateId)parent.entryStateId=s.id;
-   if(!parent.exitStateId)parent.exitStateId=s.id;
+   if(scope)scope.stateIds.push(s.id);
+   else{
+    if(!parent.entryStateId)parent.entryStateId=s.id;
+    if(!parent.exitStateId)parent.exitStateId=s.id;
+   }
   }else{
    s.x=28;
    s.y=canvasCoordinate(Math.max(0,...siblings.map(q=>q.y+bounds(q).top+bounds(q).height))+36);
@@ -1102,6 +1149,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   for(const e of graph.transitions){
    const path=doc.createElementNS(ns,'path');path.setAttribute('d',edgePath(geometry(byId.get(e.from)),geometry(byId.get(e.to))));
    path.setAttribute('marker-end','url(#scene-assembly-arrow)');path.dataset.from=e.from;path.dataset.to=e.to;
+   if(projectedConnector(e))path.dataset.puzzleSceneProjection='true';
    const boundary=puzzleSceneBoundary(e,puzzleOwners);
    if(boundary){
     path.dataset.puzzleSceneBoundary=boundary.valid?(boundary.origin?'exit':'entry'):'broken';
@@ -2344,7 +2392,30 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    seconds.addEventListener('change',()=>{if(Number.isFinite(seconds.valueAsNumber)&&seconds.valueAsNumber>0){notice.noticeSeconds=seconds.valueAsNumber;setDirty();}else seconds.value=notice.noticeSeconds;},{signal});
    inspector.append(field('알림 문구',text),field('표시 시간 (초)',seconds));
   }
-  if(parent){
+  const scope=puzzleSceneScope(s.id);
+  const activePuzzle=scope?graph.playback?.actions.find(a=>a.type==='memory'&&a.params.id===scope.actionId)?.params:null;
+  const selectable=(options,ids)=>[...options].filter(([id])=>!ids||ids.has(id));
+  const localProps=activePuzzle?new Set(activePuzzle.props.map(prop=>prop.id)):null;
+  const localSlots=activePuzzle?new Set((activePuzzle.stateBridge?.previewRoles??[]).map(role=>role.reactionId)):null;
+  const propOptions=selectable(resources.props,localProps),slotOptions=selectable(resources.slots,localSlots),
+   puzzleOptions=selectable(resources.puzzles,activePuzzle?new Set([activePuzzle.id]):null);
+  if(parent&&scope){
+   const groupLabel=el('p','독립 퍼즐 씬 · '+scope.title,'meta');
+   const addSub=button('퍼즐 서브 상태 추가',()=>addState(parent.id,scope));addSub.disabled=!allowed()||graph.states.length>=80;
+   inspector.append(groupLabel,addSub);
+   for(const [i,key,end,label,other] of [[0,'entryStateId','to','퍼즐 진입으로 지정','completionStateId'],
+    [1,'completionStateId','from','퍼즐 완료로 지정','entryStateId']]){
+    const define=button(label,()=>{
+     const connector=scope.connectors[i];
+     const drawn=graph.transitions.find(e=>e.from===connector.from&&e.to===connector.to);
+     const action=graph.playback?.actions.find(a=>a.type==='memory'&&a.params.id===scope.actionId);
+     if(!allowed()||!drawn||!action||s.id===scope[key]||s.id===scope[other])return;
+     connector[end]=drawn[end]=action.params[key]=scope[key]=s.id;
+     setDirty();paint();
+    });
+    define.disabled=!allowed()||s.id===scope[key]||s.id===scope[other];inspector.append(define);
+   }
+  }else if(parent){
    const setBoundary=(key,label)=>{
     const control=button(label,()=>{parent[key]=s.id;setDirty();paint();});
     control.disabled=!allowed()||parent[key]===s.id;
@@ -2368,13 +2439,16 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    }
   }
   inspector.append(el('h4',parent?'다음 서브 상태':'다음 메인 상태'));
-  const siblings=childrenOf(s.parentId);
+  const siblings=childrenOf(s.parentId).filter(state=>puzzleSceneScope(state.id)===scope);
   const next=options(siblings.filter(q=>q.id!==s.id&&!graph.transitions.some(e=>e.from===s.id&&e.to===q.id)).map(q=>[q.id,q.title]),'도착 상태 선택');
   const link=button('화살표 연결',()=>{if(siblings.some(q=>q.id!==s.id&&q.id===next.value)&&graph.transitions.length<240){graph.transitions.push({from:s.id,to:next.value});setDirty();paint();}});
   next.disabled=link.disabled=!allowed();
   inspector.append(field('도착 상태',next),link);
   for(const e of graph.transitions.filter(e=>e.from===s.id)){
    const row=el('p',s.title+' → '+byId.get(e.to).title,'scene-editor-row');
+   if(projectedConnector(e)){
+    row.append(el('small','퍼즐 씬 연결','meta'));inspector.append(row);continue;
+   }
    const remove=button('연결 해제',()=>{graph.transitions=graph.transitions.filter(t=>t!==e);graph.mapObjects.events=graph.mapObjects.events.filter(row=>row.from!==e.from||row.to!==e.to);setDirty();paint();});remove.disabled=!allowed();
    row.append(remove);inspector.append(row);
    if(parent){
@@ -2395,23 +2469,23 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     panel.append(dropdown('발동 조건',[['none','기존 전이'],...Object.entries(sceneTriggerNames)],t?.type??'none',type=>{
      if(type==='none'||!type){setTrigger(null);return;}
      if(type==='dialogue-complete'){setTrigger({type});return;}
-     if(type==='prop-button'){setTrigger({type,slotId:resources.slots.keys().next().value??'unbound-slot'});return;}
+     if(type==='prop-button'){setTrigger({type,slotId:slotOptions[0]?.[0]??'unbound-slot'});return;}
      if(type==='prop-state'){
-      const [propId,states]=[...resources.propStates].find(([id])=>resources.props.has(id))??[];
+      const [propId,states]=selectable(resources.propStates,localProps).find(([id])=>resources.props.has(id))??[];
       setTrigger({type,propId:propId??'unbound-prop',state:states?.values().next().value??'unbound-state'});return;
      }
-     const puzzleId=resources.puzzles.keys().next().value??'unbound-puzzle';
+     const puzzleId=puzzleOptions[0]?.[0]??'unbound-puzzle';
      setTrigger({type,puzzleId,signal:'purchase-complete'});
     }));
-    if(t?.type==='prop-button')panel.append(dropdown('프랍 버튼 슬롯',[...resources.slots].map(([id,v])=>[id,v.title]),t.slotId,id=>{if(id)setTrigger({...t,slotId:id});}));
+    if(t?.type==='prop-button')panel.append(dropdown('프랍 버튼 슬롯',slotOptions.map(([id,v])=>[id,v.title]),t.slotId,id=>{if(id)setTrigger({...t,slotId:id});}));
     if(t?.type==='prop-state'){
-     panel.append(dropdown('신호 프랍',[...resources.props],t.propId,id=>{
+     panel.append(dropdown('신호 프랍',propOptions,t.propId,id=>{
       if(id)setTrigger({...t,propId:id,state:resources.propStates.get(id)?.values().next().value??'unbound-state'});
      }),dropdown('발생할 프랍 상태',[...(resources.propStates.get(t.propId)??[])].map(id=>[id,id]),t.state,state=>{
       if(state)setTrigger({...t,state});
      }));
     }
-    if(t?.type==='puzzle-signal')panel.append(dropdown('신호 퍼즐',[...resources.puzzles].map(([id,q])=>[id,q.title]),t.puzzleId,id=>{
+    if(t?.type==='puzzle-signal')panel.append(dropdown('신호 퍼즐',puzzleOptions.map(([id,q])=>[id,q.title]),t.puzzleId,id=>{
      if(id)setTrigger({...t,puzzleId:id});
     }),dropdown('퍼즐 신호',Object.entries(resources.puzzles.get(t.puzzleId)?.signals??{}),t.signal,signalName=>{
      if(signalName)setTrigger({...t,signal:signalName});
@@ -2789,7 +2863,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   inspector.append(el('p','2↔3처럼 플레이어가 쓰는 포털은 배경 이미지의 맵 상세에서 편집해요.','meta'));
  }
  function drawObjectEventControls(state){
-  const from=state.id,targets=graph.transitions.filter(e=>e.from===from).map(e=>graph.states.find(s=>s.id===e.to)).filter(Boolean);
+  const from=state.id,targets=graph.transitions.filter(e=>e.from===from&&!projectedConnector(e)).map(e=>graph.states.find(s=>s.id===e.to)).filter(Boolean);
   if(!targets.length)return;
   inspector.append(el('h4','프랍·이벤트 구역 전이 조건'));
   const sources=[...graph.mapObjects.props,...graph.mapObjects.zones];

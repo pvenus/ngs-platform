@@ -55,6 +55,7 @@ async function readSceneAssembly({query,openProject,authorize}){
   if(Object.hasOwn(meta.files??{},'map-objects.json'))names.push('map-objects.json');
   if(Object.hasOwn(meta.files??{},'cinematic-bindings.json'))names.push('cinematic-bindings.json');
   if(Object.hasOwn(meta.files??{},'playback.json'))names.push('playback.json');
+  if(Object.hasOwn(meta.files??{},'puzzle-scenes.json'))names.push('puzzle-scenes.json');
   const values=await Promise.all(names.map(async name=>{
    const bytes=await project.readBytes(root+'/data/'+meta.revision+'/'+name,authoringPacketBytes);
    if(!bytes||await hashReplicaBytes(bytes)!==meta.files?.[name])throw replicaUnavailable();
@@ -69,7 +70,10 @@ async function readSceneAssembly({query,openProject,authorize}){
   if(names.includes('map-objects.json')&&(!objects?.mapObjects||Object.keys(objects).length!==1))throw replicaUnavailable();
   const cinematics=parts['cinematic-bindings.json'];
   if(names.includes('cinematic-bindings.json')&&(!Array.isArray(cinematics?.cinematicBindings)||Object.keys(cinematics).length!==1))throw replicaUnavailable();
-  const content={title:meta.title,...values[0],...values[1],...(dialogue??{}),...(actors??{}),...(maps??{}),...(objects??{}),...(cinematics??{}),...(names.includes('playback.json')?{playback:parts['playback.json']}:{})};
+  const puzzleScenes=parts['puzzle-scenes.json'];
+  if(names.some(name=>name!=='puzzle-scenes.json'&&Object.hasOwn(parts[name]??{},'puzzleScenes'))||
+     names.includes('puzzle-scenes.json')&&(!Array.isArray(puzzleScenes?.puzzleScenes)||Object.keys(puzzleScenes).length!==1))throw replicaUnavailable();
+  const content={title:meta.title,...values[0],...values[1],...(dialogue??{}),...(actors??{}),...(maps??{}),...(objects??{}),...(cinematics??{}),...(puzzleScenes??{}),...(names.includes('playback.json')?{playback:parts['playback.json']}:{})};
   if(!validSceneAssemblyGraph(content)&&!validSceneAssemblyLayout(content))throw replicaUnavailable();
   return {...meta,content};
  };

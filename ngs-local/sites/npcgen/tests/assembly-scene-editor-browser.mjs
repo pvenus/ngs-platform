@@ -18,7 +18,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
  const expect=(v,m)=>{if(!v)throw Error(m);};
  let phase='initial';
  const wait=async fn=>{for(let i=0;i<30;i++){if(fn())return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout '+phase+' '+(document.querySelector('dialog[open]')?.textContent?.slice(0,180)??''));};
- let sent,stored,seedRitual=false,seedBridge=false,seedPuzzleScene=false,sceneProof;
+ let sent,stored,seedRitual=false,seedBridge=false,seedPuzzleScene=false,seedIndependent=false,sceneProof;
  const queueId='ngs.space.00000000-0000-4000-8000-000000000000';
  const sha=await sha256Hex(new TextEncoder().encode(JSON.stringify(['request.official.v1','space','binari',queueId])));
  const oid='request.official.'+sha,id='assembly.scene.'+sha;
@@ -185,6 +185,21 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
         {from:reaction,to:exit});
        stored.content.dialogueBindings.push({id:'dialogue-'+reaction,stateId:reaction,trigger:'onEnter',presentation:'portrait',
         lines:[{dialogueId:docId,officialRequestId:docId,revision:1,lineId:'line-1'}]});
+      }
+      if(seedIndependent){
+       seedIndependent=false;stored.content=structuredClone(payload.content);
+       const content=stored.content,host=content.mainStates[0],record=content.playback.actions.find(a=>a.type==='memory');
+       const {id,entryStateId,completionStateId,returnStateId,continuationStateId,triggerProp,gatedPortals,...params}=record.params;
+       const ids=new Set([sceneProof.entry,sceneProof.reaction,sceneProof.secondReaction,sceneProof.checked,sceneProof.ready,sceneProof.completion]);
+       sceneProof.scopeId='puzzle-scene-proof';
+       content.puzzleScenes=[{id:sceneProof.scopeId,title:'독립 장터 씬',entryStateId,completionStateId,
+        states:host.subStates.filter(q=>ids.has(q.id)),transitions:host.subTransitions.filter(e=>ids.has(e.from)&&ids.has(e.to)),
+        dialogueBindings:content.dialogueBindings.filter(d=>ids.has(d.stateId)),puzzle:{type:'market',params:{coins:5,...params}}}];
+       host.subStates=host.subStates.filter(q=>!ids.has(q.id));
+       host.subTransitions=host.subTransitions.filter(e=>!ids.has(e.from)&&!ids.has(e.to));
+       host.subTransitions.push({from:returnStateId,to:host.subStates[1].id});
+       content.dialogueBindings=content.dialogueBindings.filter(d=>!ids.has(d.stateId));
+       record.params={id,puzzleSceneId:sceneProof.scopeId,triggerProp:params.props[0].id,returnStateId,continuationStateId:host.subStates[1].id};
       }
       return Response.json({queueId,status:'queued'},{status:202});
     },
@@ -979,7 +994,7 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
    'External dialogue reference must not move with the host');
   document.querySelector('[data-state-id="'+sceneProof.reaction+'"]').click();
   expect(inspector.querySelector('[data-scene-trigger-from="'+sceneProof.reaction+'"]'),'Actual cards must still drive the existing inspector');
-  find('저장').click();
+  seedIndependent=true;find('저장').click();
   await wait(()=>sent.content.mainStates[0].x===originalHost.x+110&&
    sent.content.mainStates[0].subStates.some(q=>q.id===sceneProof.reaction&&q.x===original.x+80-110));
   await wait(()=>find('저장').disabled&&left(hostFrame())===beforeHost+110&&left(puzzleGroup())===beforeMainDrag);
@@ -988,6 +1003,28 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   expect(sent.content.mainStates[0].subStates.find(q=>q.id===sceneProof.exit).x===originalOutside.x&&
    !Object.hasOwn(sent.content,'puzzleScenes')&&sent.content.mainStates[0].subTransitions.some(t=>t.from===sceneProof.reaction&&t.to===sceneProof.entry&&t.trigger?.type==='dialogue-complete'),
    'Independent movements must round-trip within real scene geometry and preserve the exact authored signal');
+  phase='independent puzzle scene read and edit';
+  await wait(()=>puzzleGroup()?.textContent.includes('독립 장터 씬')&&sceneProof.scopeId);
+  expect(puzzleGroup().querySelectorAll('[data-state-id]').length===6&&!hostFrame().querySelector('[data-state-id="'+sceneProof.reaction+'"]'),'Wire-independent scene cards should project into one frame only');
+  const connectors=[...world.querySelectorAll('[data-puzzle-scene-projection]')];
+  expect(connectors.length===2&&connectors.some(e=>e.dataset.puzzleSceneBoundary==='entry')&&connectors.some(e=>e.dataset.puzzleSceneBoundary==='exit'),
+   'Only the two external attachment connectors should be projected');
+  document.querySelector('[data-state-id="'+sceneProof.reaction+'"]').click();
+  const stateTitle=inspector.querySelector('input');stateTitle.value='독립 씬에서 편집한 대사 상태';stateTitle.dispatchEvent(new Event('change',{bubbles:true}));
+  find('퍼즐 서브 상태 추가',inspector).click();
+  expect(puzzleGroup().querySelectorAll('[data-state-id]').length===7,'Disconnected puzzle state must remain in its own independent frame');
+  find('저장').click();
+  await wait(()=>sent.content.puzzleScenes?.[0]?.states.length===7);
+  const output=sent.content, scope=output.puzzleScenes[0],external=output.playback.actions.find(a=>a.type==='memory').params;
+  const outsideIds=new Set(output.mainStates.flatMap(m=>m.subStates.map(x=>x.id)));
+  expect(!scope.states.some(x=>outsideIds.has(x.id))&&outsideIds.has(sceneProof.origin)&&outsideIds.has(sceneProof.exit)&&
+    !output.mainStates.flatMap(m=>m.subTransitions).some(e=>!outsideIds.has(e.from)||!outsideIds.has(e.to))&&
+    !output.dialogueBindings.some(d=>d.stateId===sceneProof.reaction),
+   'Save must not leak independent states, synthetic arrows or dialogue back into host graph');
+  expect(scope.states.find(x=>x.id===sceneProof.reaction)?.title==='독립 씬에서 편집한 대사 상태'&&
+    scope.dialogueBindings.some(d=>d.stateId===sceneProof.reaction)&&scope.transitions.some(e=>e.from===sceneProof.reaction&&e.to===sceneProof.entry)&&
+    external.puzzleSceneId===sceneProof.scopeId&&!Object.hasOwn(external,'props'),
+   'Independent edit has to stay in puzzle-scenes, host playback only links');
   document.querySelector('#result').textContent='PASS';
  }catch(e){document.querySelector('#result').textContent='FAIL '+e.message;}
  </script>`;
