@@ -1293,7 +1293,7 @@
     },
     "ngs-local/source-manifest.json": {
       "bytes": 42497,
-      "sha256": "f3dea388246d8f965a644e6eca33c330985f0e6a01984d2e625ee0862238dff2"
+      "sha256": "bc9c8f1684a6a0b62c2bbb39c076b1a1d959d8dd0688edb59cacaedfd4bab67b"
     },
     "ngs-local/sites/npcgen/build/rs-mcp.mjs": {
       "bytes": 38748,
@@ -2108,8 +2108,8 @@
       "sha256": "38fbed33cd2d240068c568a0b5e66597afdc7fe4cf9851d9680ecdde9657bba0"
     },
     "ngs-local/sites/npcgen/build/assembly-scene-editor.mjs": {
-      "bytes": 241317,
-      "sha256": "6b8cbb273a245c5a662eb7c52766ce942cf6703b50ac2573669a45313ef60d9b"
+      "bytes": 242940,
+      "sha256": "d906dd774d7db3bc524055709488bb242e5625d3d2f6d8814bc03062846217b6"
     },
     "ngs-local/sites/npcgen/build/assembly-workspace.mjs": {
       "bytes": 7379,
@@ -2118,6 +2118,10 @@
     "ngs-local/sites/npcgen/tests/assembly-mechanics-roundtrip.mjs": {
       "bytes": 1499,
       "sha256": "40288b3f24c43479157865f4b2e2c1077abcf8dc708b6456c7b2a999c2326af2"
+    },
+    "ngs-local/sites/npcgen/build/assembly-scene-editor.css": {
+      "bytes": 17576,
+      "sha256": "a4e05c0af3864c44c0300e5c71ce8e4d6dbceae3823088792c777882c55e6af9"
     }
   }
 }

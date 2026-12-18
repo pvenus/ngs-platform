@@ -313,7 +313,14 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
  const mechanics=button('동작 퍼즐 씬',()=>openMechanicsEditor(doc,graph,(scenes,mounts)=>{graph.mechanicsScenes=scenes;graph.puzzleMounts=mounts;setDirty();paint();},
    dialogueDocs.map(row=>({key:sceneDialogueDocKey(row),title:sceneDialogueDocumentLabel(row),
     lines:row.lines.map(l=>({ref:sceneDialogueLineRef(row,l),label:l.ordinal+'. '+l.speaker+' · '+l.text}))}))));
- bar.append(title,add,addMap,addActorFrame,addWorldActorFrame,mechanics,save,zoomOut,reset,zoomIn,check);
+ let lastMechanicsFocus=null;
+ const focusMechanics=button('동작 퍼즐 프레임 보기',()=>{
+  const scopes=graph.mechanicsScenes??[];
+  if(!scopes.length)return;
+  const next=scopes[(scopes.findIndex(s=>s.id===lastMechanicsFocus)+1)%scopes.length];
+  lastMechanicsFocus=next.id;camera.home();showPlayerFrame(next.id,id=>'mechanics:'+id);
+ });
+ bar.append(title,add,addMap,addActorFrame,addWorldActorFrame,mechanics,focusMechanics,save,zoomOut,reset,zoomIn,check);
  const playerFrameBar=el('div',undefined,'scene-editor-story-bar');shell.insertBefore(playerFrameBar,status);
  reset.setAttribute('aria-label','캔버스 위치와 확대 초기화');
  const camera=bindFlowCamera({board:canvas,world,zoomIn,zoomOut,reset,signal,minZoom:.12});
@@ -1032,6 +1039,7 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
   addWorldActorFrame.disabled=!allowed()||graph.maps===null||graph.worldActorFrames.length>=160;drawDefaultFrame();
   drawStoryChoice();
   title.disabled=!allowed();add.disabled=!allowed()||graph.states.length>=80;save.disabled=!allowed()||!changed;
+  focusMechanics.hidden=!(graph.mechanicsScenes?.length);
   check.disabled=!graph.references.length;addMap.disabled=!allowed();mechanics.disabled=!allowed();mechanics.textContent='동작 퍼즐 씬'+(graph.mechanicsScenes?.length?' ('+graph.mechanicsScenes.length+')':'');
   const byId=new Map(graph.states.map(s=>[s.id,s]));
   const mainStates=childrenOf(undefined),frames=new Map(),resourceFrames=[],resourceLinks=[],mapRoutes=[];
@@ -1097,13 +1105,33 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
     w=Math.max(w,left+b.width+30);h=Math.max(h,top+b.height+30);
    }
    const dock=w+44,sceneBottom=h,rows=new Map();
+   const occupied=[...frames.values(),...[...puzzleFrames.values()].map(row=>row.frame)].map(frame=>
+    ({x:frame.offsetLeft,y:frame.offsetTop,width:frame.offsetWidth,height:frame.offsetHeight}));
    for(const {key,kind,frame} of resourceFrames){
     const defaultY=kind==='background'?36:['actor','prop','prop-art','puzzle'].includes(kind)?sceneBottom+24:Math.max(260,rows.get('background')??36,kind==='dialogue'?(rows.get('cinematic')??0):0);
     const y=rows.get(kind)??defaultY;
     const legacyPosition=kind==='dialogue'&&!rows.has(kind)?positions.get('dialogue'):null;
-    const pos=positions.get(key)??legacyPosition??{x:kind==='actor'?24:kind==='prop'?350:kind==='prop-art'?650:kind==='puzzle'?950:dock,y};
+    let nearby=null;
+    if(kind==='mechanics'&&!positions.has(key)){
+     const mount=(graph.puzzleMounts??[]).find(row=>row.puzzleSceneId===frame.dataset.mechanicsSceneFrame);
+     const state=byId.get(mount?.stateId);
+     const anchor=state&&geometry(state);
+     // Keep new puzzle scenes close to their entry rather than in the
+     // resource column. Prefer clear space above the host and keep the
+     // entire frame clear of manually placed cards.
+     const x=anchor?.x??950,width=frame.offsetWidth,height=frame.offsetHeight,pad=26;
+     let top=(anchor?.y??sceneBottom)-height-pad;
+     const overlap=r=>r.x<x+width+pad&&r.x+r.width+pad>x&&r.y<top+height+pad&&r.y+r.height+pad>top;
+     for(let step=0;step<occupied.length;step++){
+      const hits=occupied.filter(overlap);if(!hits.length)break;
+      top=Math.min(...hits.map(r=>r.y))-height-pad;
+     }
+     nearby={x,y:top};
+    }
+    const pos=positions.get(key)??legacyPosition??nearby??{x:kind==='actor'?24:kind==='prop'?350:kind==='prop-art'?650:kind==='puzzle'?950:dock,y};
     rows.set(kind,y+frame.offsetHeight+24);
     Object.assign(frame.style,{left:pos.x+'px',top:pos.y+'px'});
+    occupied.push({x:pos.x,y:pos.y,width:frame.offsetWidth,height:frame.offsetHeight});
     w=Math.max(w,pos.x+frame.offsetWidth+30);h=Math.max(h,pos.y+frame.offsetHeight+30);
    }
    const origin=world.getBoundingClientRect(),zoom=camera.zoom;
@@ -1459,9 +1487,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    svg.append(path);resourceLinks.push({...link,path});
   }
   function drawMechanicsFrames(){for(const scope of graph.mechanicsScenes??[]){
-   const frame=el('section',undefined,'scene-editor-resource');
+   const frame=el('section',undefined,'scene-mechanics-scene-frame');
    frame.dataset.mechanicsSceneFrame=scope.id;
-   frameHeader(frame,'mechanics:'+scope.id,'puzzle','동작 퍼즐 씬 · '+scope.title);
+   frameHeader(frame,'mechanics:'+scope.id,'mechanics','동작 퍼즐 씬 · '+scope.title);
    const props=new Map((graph.mapObjects?.props??[]).map(p=>[p.id,p]));
    const states=new Map();
    const moves=new Map(scope.puzzle.params.mechanics.map(m=>[m.id,m]));
