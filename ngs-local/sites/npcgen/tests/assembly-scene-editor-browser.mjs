@@ -195,6 +195,9 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
        content.puzzleScenes=[{id:sceneProof.scopeId,title:'독립 장터 씬',entryStateId,completionStateId,
         states:host.subStates.filter(q=>ids.has(q.id)),transitions:host.subTransitions.filter(e=>ids.has(e.from)&&ids.has(e.to)),
         dialogueBindings:content.dialogueBindings.filter(d=>ids.has(d.stateId)),puzzle:{type:'market',params:{coins:5,...params}}}];
+       sceneProof.actorFrameId='actor-frame-'+'c'.repeat(32);
+       content.playerActorFrames.push({id:sceneProof.actorFrameId,title:'장터 플레이 액터',actorId:playerId});
+       content.puzzleScenes[0].states.find(q=>q.id===entryStateId).playerActorFrameId=sceneProof.actorFrameId;
        host.subStates=host.subStates.filter(q=>!ids.has(q.id));
        host.subTransitions=host.subTransitions.filter(e=>!ids.has(e.from)&&!ids.has(e.to));
        host.subTransitions.push({from:returnStateId,to:host.subStates[1].id});
@@ -1029,6 +1032,14 @@ test('new scene graph adds authored states, directed arrow, and keeps a missing 
   phase='independent puzzle scene read and edit';
   await wait(()=>puzzleGroup()?.textContent.includes('독립 장터 씬')&&sceneProof.scopeId);
   expect(puzzleGroup().querySelectorAll('[data-state-id]').length===6&&!hostFrame().querySelector('[data-state-id="'+sceneProof.reaction+'"]'),'Wire-independent scene cards should project into one frame only');
+  const marketActor=world.querySelector('[data-player-actor-frame="'+sceneProof.actorFrameId+'"]');
+  const marketActorLink=world.querySelector('[data-state-player-arrow="'+sceneProof.entry+'"]');
+  expect(marketActor?.parentElement===world&&marketActorLink?.getAttribute('d')&&
+   !marketActorLink.hasAttribute('display')&&marketActorLink.getAttribute('marker-end'),
+   'An authored puzzle-scene actor must visibly link to its external independent actor frame');
+  const marketActorPath=marketActorLink.getAttribute('d');
+  drag(marketActor.querySelector('.scene-resource-grip'),31,27);
+  expect(marketActorPath!==marketActorLink.getAttribute('d'),'Puzzle actor link should follow its external actor frame');
   const connectors=[...world.querySelectorAll('[data-puzzle-scene-projection]')];
   expect(connectors.length===2&&connectors.some(e=>e.dataset.puzzleSceneBoundary==='entry')&&connectors.some(e=>e.dataset.puzzleSceneBoundary==='exit'),
    'Only the two external attachment connectors should be projected');

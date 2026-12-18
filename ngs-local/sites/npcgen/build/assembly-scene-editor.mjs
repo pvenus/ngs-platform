@@ -1106,9 +1106,9 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    for(const {binding,source,target,path,dependency} of resourceLinks){
     const fromRegion=source?region(source):puzzleOwners.get(binding.stateId)?.id??null;
     const toRegion=region(target);
-    // Scene flow crosses at entry/completion. Prop inputs and dialogue
-    // references remain visible as separate resource arrows.
-    path.hidden=fromRegion!==toRegion&&dependency!=='market-input'&&dependency!=='dialogue-reference';
+    // Scene flow crosses at entry/completion. Authored prop inputs, dialogue
+    // and player actor references remain visible as separate resource arrows.
+    path.hidden=fromRegion!==toRegion&&!['market-input','dialogue-reference','player-actor-reference'].includes(dependency);
     if(path.hidden){path.setAttribute('display','none');continue;}
     path.removeAttribute('display');
     const from=source?box(source):geometry(byId.get(binding.stateId));
@@ -2438,11 +2438,11 @@ export async function mountAssemblySceneEditor({items,detail,tools,request,proje
    if(ownDefault){
     const start=byId.get(graph.initialStateId);
     const from=start&&world.querySelector('[data-state-id="'+(start.entryStateId??start.id)+'"]');
-    if(from)resourceEdge('scene-actor-edge',{'data-default-player-arrow':id,'aria-label':'시작 상태 → '+name},{source:from,target:grip});
+    if(from)resourceEdge('scene-actor-edge',{'data-default-player-arrow':id,'aria-label':'시작 상태 → '+name},{source:from,target:grip,dependency:'player-actor-reference'});
    }
    for(const state of users){
     const from=world.querySelector('[data-state-id="'+state.id+'"]');
-    if(from)resourceEdge('scene-actor-edge',{'data-state-player-arrow':state.id,'aria-label':state.title+' → '+name},{source:from,target:grip});
+    if(from)resourceEdge('scene-actor-edge',{'data-state-player-arrow':state.id,'aria-label':state.title+' → '+name},{source:from,target:grip,dependency:'player-actor-reference'});
    }
   }
   const actorHeaders=new Map(),actorElements=el('div');
