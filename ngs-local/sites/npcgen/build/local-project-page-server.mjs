@@ -310,6 +310,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  sourceAssets.set('/assets/vinus-mark.png',{type:'image/png',body:brandMark(brandMarkPath)});
  const puzzle=openPuzzleBundle(localPuzzleMediaRoot);
  const flags=[
+  ...(directOriginalRoot?['data-source-mode="original"']:[]),
   ...(audioWorkspaceEnabled===true?['data-audio-workspace="enabled"']:[]),
   ...(puzzle?['data-puzzle-workspace="enabled"']:[]),
   'data-well-puzzle-demo="enabled"',

@@ -89,7 +89,7 @@ function safeSyncProgress(row){
 }
 
 function watchSyncProgress(slot,signal,{home=false}={}){
- if(!slot)return {projects(){}};
+ if(!slot||document.documentElement?.dataset.sourceMode==='original')return {projects(){}};
  const entries=new Map();
  let timer,busy=false;
  const active=()=>!signal.aborted&&!document.hidden;
@@ -330,7 +330,7 @@ async function load(){
    // endpoint independently enforces its project grant before a panel can show.
    if(replica)sync.projects(spaceWorkspaceReady(session)?syncCatalogOrPending(rows):syncCatalogProjects(rows));
    if(replica&&!rows.length){
-    status.textContent='Space에서 프로젝트 파일을 기다리는 중입니다.';
+    status.textContent=document.documentElement?.dataset.sourceMode==='original'?'Filex 원본 프로젝트를 확인하는 중입니다.':'Space에서 프로젝트 파일을 기다리는 중입니다.';
     // The initial publication may finish after this page was opened. Only
     // check the authenticated existing view; never request a sync from here.
     for(let check=0;check<12&&!rows.length;check++){
