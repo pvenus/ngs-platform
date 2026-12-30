@@ -121,6 +121,11 @@ export const browserAssets = Object.freeze([
   "text/javascript; charset=utf-8"
  ],
  [
+  "/card-project-workspace.mjs",
+  "card-project-workspace.mjs",
+  "text/javascript; charset=utf-8"
+ ],
+ [
   "/catalog-roster-edit.mjs",
   "catalog-roster-edit.mjs",
   "text/javascript; charset=utf-8"

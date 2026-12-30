@@ -1,5 +1,6 @@
 /** Opt-in native composition: preserve the exact Mac browser and MCP listeners. */
 import {pathToFileURL} from 'node:url';
+import {openCardProjectRuntime} from './card-project-runtime.mjs';
 import {createLocalProjectPageServer,configuration} from './local-project-page-server.mjs';
 import {createLocalRequestQueueMcp} from './local-request-queue-mcp.mjs';
 import {LOCAL_QUEUE_MCP_DEFAULT_PORT,openLocalRequestQueue} from './local-request-queue.mjs';
@@ -33,7 +34,8 @@ export async function startLocalMiniflareNgs({env=process.env,fixture=false,load
  })();
  try{
   queue=openLocalRequestQueue(env.NGS_REQUEST_QUEUE_DB);
-  web=createLocalProjectPageServer({...config,requestQueue:queue,objectReplica:storage.replica});
+  const cardProject=fixture?null:await openCardProjectRuntime({env});
+  web=createLocalProjectPageServer({...config,requestQueue:queue,objectReplica:storage.replica,cardProject});
   mcp=createLocalRequestQueueMcp(queue,{fileSync:storage.replica,fileSyncToolDefinitions:storage.fileSyncToolDefinitions});
   const mcpBound=await bind(mcp,mcpPort),webBound=await bind(web,webPort);
   return {ports:{web:webBound,mcp:mcpBound},close};

@@ -1,3 +1,4 @@
+import {mountCardProject} from './card-project-workspace.mjs';
 import {storyFolderDeletePayload,characterPlanFolderDeletePayload,propDocumentFolderDeletePayload} from './prop-folder-delete-contract.mjs';
 import {searchCatalogRoster,mountCatalogRosterLayout,setCatalogRosterCurrent} from './catalog-roster-edit.mjs';
 import {sha256Hex} from './browser-sha256.mjs';
@@ -510,6 +511,8 @@ async function loadWorkspace(search){
  run?.abort();
  run=new AbortController();
  const {signal}=run;
+ if(search.get('projectId')==='card-company'){await mountCardProject({search,signal});return;}
+ document.querySelector('#project-workspace').classList.remove('card-company-workspace');document.querySelector('#project-category-groups').hidden=false;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
  const hasSharedRoster=['concept','npcs','actors','story','character-design','prop-documents','motion-presets','cinematic','ui','title','resources','background-layers','props','maps','bgm','effect','tts'].includes(tab);

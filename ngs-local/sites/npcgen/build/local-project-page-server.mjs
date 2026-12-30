@@ -222,8 +222,9 @@ export function configuration(env=process.env,{platform=process.platform,entryPo
   audioWorkspaceEnabled:released.audioFullLengthEnabled,audioSeparationEnabled:released.audioSeparationEnabled,poseSelectionV2Enabled:released.poseSelectionV2Enabled,npcBasicPortraitEnabled:released.npcBasicPortraitEnabled,npcScopedPortraitEnabled:false,brandMarkPath:env.NGS_BRAND_MARK_PATH,localPuzzleMediaRoot:env.NGS_LOCAL_PUZZLE_MEDIA_ROOT??macPuzzleDefault(platform,entryPoint)};
 }
 
-export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readNpcDesignVariantDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readTtsFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readStoryDeleteReady,readPropDocumentDeleteReady,readCharacterPlanDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,readPropAssemblyDeleteReady,readBackgroundLayerDeleteReady,readBackgroundLayerCapabilities,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot}){
+export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readNpcDesignVariantDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readTtsFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readStoryDeleteReady,readPropDocumentDeleteReady,readCharacterPlanDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,readPropAssemblyDeleteReady,readBackgroundLayerDeleteReady,readBackgroundLayerCapabilities,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot,cardProject}){
  const projects=approvedProjectReads();
+ if(cardProject&&!projects.some(x=>x.id===cardProject.profile.projectId))projects.push({id:cardProject.profile.projectId,resources:[],write:false});
  const object=objectReplica?localObjectReplicaViews(objectReplica):null;
  if(!object)prepareFreshParent(root);
  const projectCatalog=object?.catalog??createLocalProjectFolders({root});
@@ -238,8 +239,9 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
  const readWorkspace=(pathname,query,authorize,mediaCache)=>dispatchWorkspaceRead({pathname,query,openProject,authorize,mediaCache,backgroundRead});
  // Preserve the established browser paths, but only the separate receiver
  // may mutate content. Discovery, list, icon and workspace use local files.
- const catalog={...projectCatalog,
-  discover:async()=>(await projectCatalog.list(()=>true)).map(project=>project.projectId),
+ const listProjects=async allowed=>{const rows=await projectCatalog.list(allowed);return cardProject&&allowed(cardProject.profile.projectId)&&!rows.some(x=>x.projectId===cardProject.profile.projectId)?[...rows,cardProject.profile]:rows};
+ const catalog={...projectCatalog,list:listProjects,
+  discover:async()=>(await listProjects(()=>true)).map(project=>project.projectId),
   compare:async()=>({groups:[],unavailable:[]}),
   refresh:async()=>{throw failure('NGS_FILE_SYNC_PUSH_OWNED',409);},
  };
@@ -334,6 +336,25 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
    if(url.origin!==origin)throw failure('NOT_FOUND',404);
    if(url.pathname==='/')res.setHeader('Content-Security-Policy',
     `default-src 'self'; ${puzzleCoreCsp} object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:`);
+   if(url.pathname.startsWith('/api/card-company/')){
+    if(!cardProject)throw failure('CARD_PROJECT_UNAVAILABLE',404);
+    const session=auth.read(req);
+    if(!session?.principal)throw failure('LOCAL_SIGN_IN_REQUIRED',401);
+    projectPermission(session.principal,cardProject.profile.projectId,undefined,false);
+    res.setHeader('X-NPCGen-Frontend-Context',session.contextId);
+    const action=url.pathname.slice('/api/card-company/'.length);
+    if(req.method==='GET'&&action==='state')return json(200,cardProject.state());
+    if(req.method==='GET'&&action.startsWith('image/')){const bytes=cardProject.image(action.slice(6));res.setHeader('Content-Type','image/png');return res.end(bytes);}
+    if(req.method!=='POST'||!['concept','batch','import','job'].includes(action))throw failure('METHOD_NOT_ALLOWED',405);
+    if(req.headers.origin!==origin)throw failure('ORIGIN_OR_CSRF_REJECTED',403);
+    auth.csrf(req,session);
+    if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
+    const value=JSON.parse((await readSmallBody(req,24*1024*1024)).toString());
+    const latest=auth.read(req);
+    if(latest?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
+    projectPermission(latest.principal,cardProject.profile.projectId,undefined,false);
+    return json(200,cardProject.mutate(action,value));
+   }
    if(url.pathname.startsWith('/puzzle-core/')){
     if(req.url!==url.pathname||!['GET','HEAD'].includes(req.method))throw failure('NOT_FOUND',404);
     if(req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))throw failure('LOCAL_IPV4_LOOPBACK_ORIGIN_REQUIRED',403);
@@ -788,7 +809,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
    if(!res.writableEnded&&!res.headersSent)json(error.status??(error.message==='FOLDER_SYNC_COMPARE_REQUIRED'?409:503),{error:/^[A-Z0-9_]+$/.test(error.message)?error.message:'LOCAL_PROJECT_PAGE_UNAVAILABLE'});
   }
  });
- server.once('close',()=>{auth.close();ownedQueue?.close();closeReplica?.();});
+ server.once('close',()=>{auth.close();ownedQueue?.close();closeReplica?.();cardProject?.close();});
  return server;
 }
 
