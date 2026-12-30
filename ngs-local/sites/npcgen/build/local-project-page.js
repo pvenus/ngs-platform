@@ -507,11 +507,44 @@ function navIcon(area){
  return icon;
 }
 
+function mountProjectCategoryNavigation({projectId,tab,signal,groups=areaGroups,supported=(_area,enabled)=>enabled}){
+ const nav=document.querySelector('#project-categories'),rail=document.querySelector('#project-category-groups');
+ rail.hidden=false;
+ let selectedGroup=groups.find(([, , entries])=>entries.some(([id])=>id===tab))?.[0]??groups.find(([id])=>id==='documents')?.[0]??groups[0]?.[0];
+ let navFilter=()=>true;
+ const groupButtons=new Map();
+ const renderNav=(filter=navFilter)=>{
+  navFilter=filter;
+  const [,groupName,entries]=groups.find(([id])=>id===selectedGroup);
+  nav.setAttribute('aria-label',groupName+' 메뉴');
+  nav.replaceChildren(...entries.map(([id,name,active])=>{
+   const available=supported(id,active)&&filter(id);
+   const link=nodeOf(available?'a':'span',available?'':'unavailable-area');
+   if(available){link.href=navigation({projectId,catalogArea:id});if(id===tab)link.setAttribute('aria-current','page');}
+   else link.setAttribute('aria-disabled','true');
+   link.append(navIcon(id),nodeOf('span','',name));
+   if(!available)link.append(nodeOf('small','','미연결'));
+   return link;
+  }));
+  for(const [id,button] of groupButtons)button.setAttribute('aria-pressed',String(id===selectedGroup));
+ };
+ for(const [id,name] of groups){
+  const button=nodeOf('button','project-group-button');
+  button.type='button';button.title=name;button.setAttribute('aria-label',name);button.setAttribute('aria-controls','project-categories');
+  button.append(navIcon(id),nodeOf('span','',name));
+  button.addEventListener('click',()=>{if(id===selectedGroup)return;selectedGroup=id;renderNav();},{signal});
+  groupButtons.set(id,button);
+ }
+ rail.replaceChildren(...groupButtons.values());
+ renderNav();
+ return renderNav;
+}
+
 async function loadWorkspace(search){
  run?.abort();
  run=new AbortController();
  const {signal}=run;
- if(search.get('projectId')==='card-company'){await mountCardProject({search,signal});return;}
+ if(search.get('projectId')==='card-company'){await mountCardProject({search,signal,mountProjectCategoryNavigation});return;}
  document.querySelector('#project-workspace').classList.remove('card-company-workspace');document.querySelector('#project-category-groups').hidden=false;
  const projectId=search.get('projectId'),tab=normalizeAudioCatalogArea(search.get('catalogArea')??'concept',search.get('audioKind'));
  let item=search.get('item'),file=search.get('file'),rosterViewEpoch=0;
@@ -548,34 +581,7 @@ async function loadWorkspace(search){
  document.querySelector('#workspace-title').textContent=projectId;
  document.querySelector('#workspace-icon').textContent=projectId.slice(0,2);
  document.querySelector('#area-title').textContent=label;
- const rail=document.querySelector('#project-category-groups');
- let selectedGroup=areaGroups.find(([, , entries])=>entries.some(([id])=>id===tab))?.[0]??'documents';
- let navFilter=()=>true;
- const groupButtons=new Map();
- const renderNav=(filter=navFilter)=>{
-  navFilter=filter;
-  const [,groupName,entries]=areaGroups.find(([id])=>id===selectedGroup);
-  nav.setAttribute('aria-label',groupName+' 메뉴');
-  nav.replaceChildren(...entries.map(([id,name,active])=>{
-   const available=supported(id,active)&&filter(id);
-   const link=nodeOf(available?'a':'span',available?'':'unavailable-area');
-   if(available){link.href=navigation({projectId,catalogArea:id});if(id===tab)link.setAttribute('aria-current','page');}
-   else link.setAttribute('aria-disabled','true');
-   link.append(navIcon(id),nodeOf('span','',name));
-   if(!available)link.append(nodeOf('small','','미연결'));
-   return link;
-  }));
-  for(const [id,button] of groupButtons)button.setAttribute('aria-pressed',String(id===selectedGroup));
- };
- for(const [id,name] of areaGroups){
-  const button=nodeOf('button','project-group-button');
-  button.type='button';button.title=name;button.setAttribute('aria-label',name);button.setAttribute('aria-controls','project-categories');
-  button.append(navIcon(id),nodeOf('span','',name));
-  button.addEventListener('click',()=>{if(id===selectedGroup)return;selectedGroup=id;renderNav();},{signal});
-  groupButtons.set(id,button);
- }
- rail.replaceChildren(...groupButtons.values());
- renderNav();
+ const renderNav=mountProjectCategoryNavigation({projectId,tab,signal,supported});
  // The same workspace chrome is present before any session or catalog read.
  items.replaceChildren();
  detail.replaceChildren(nodeOf('h3','',label));
