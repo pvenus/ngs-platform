@@ -1160,3 +1160,9 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
 .card-company-job{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .card-company-workspace .category-roster-actions .prop-control{font-size:.75rem}
 .card-company-workspace .npc-detail-tabs{flex-wrap:wrap}
+.card-company-source-thumbnail{width:90px;max-height:135px;object-fit:contain}
+.card-company-reference-thumbnails{display:flex;flex-wrap:wrap;align-items:start;gap:10px;margin:12px 0}
+.card-company-reference-thumbnails figure{margin:0;max-width:150px}
+.card-company-reference-thumbnails img{display:block;width:95px;aspect-ratio:2/3;object-fit:contain}
+.card-company-reference-thumbnails figcaption{font-size:.8rem;overflow-wrap:anywhere}
+.card-company-child-list{display:grid;gap:8px;margin:12px 0}

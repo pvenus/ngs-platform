@@ -413,12 +413,12 @@ export function mountCatalogReferenceRoster(owner,{kind,label,searchKey,signal,c
  return {viewer,list};
 }
 
-export function mountCatalogReferencePicker(owner,{label,limit=Infinity,signal,onChange}){
+export function mountCatalogReferencePicker(owner,{label,limit=Infinity,signal,onChange,initialSelected=[]}){
  const doc=owner.ownerDocument,search=el(doc,'input'),wrap=el(doc,'label','prop-form-field',label+' 검색'),
   group=el(doc,'fieldset'),rows=el(doc,'div','story-character-picker-list'),count=el(doc,'p','meta');
  search.type='search';search.placeholder=label+' 이름으로 검색';count.setAttribute('aria-live','polite');
  wrap.append(search);group.append(el(doc,'legend',null,'추가할 '+label+' 선택'),rows,count);owner.append(wrap,group);
- const selected=new Set();let entries=[],controls=new Map(),message='목록을 불러오는 중입니다.',enabled=false,pageNumber=1;
+ const selected=new Set(initialSelected.slice(0,limit));let entries=[],controls=new Map(),message='목록을 불러오는 중입니다.',enabled=false,pageNumber=1;
  const updatePage=mountCatalogRosterPager(wrap,{label:label+' 선택 페이지',signal,changePage:delta=>{pageNumber+=delta;draw();}});
  const summary=el(doc,'p','meta catalog-reference-picker-count');summary.setAttribute('aria-live','polite');group.prepend(summary);
  function state(){

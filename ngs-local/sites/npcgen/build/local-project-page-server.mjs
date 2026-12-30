@@ -347,7 +347,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const action=url.pathname.slice('/api/card-company/'.length);
     if(req.method==='GET'&&action==='state')return json(200,cardProject.state());
     if(req.method==='GET'&&action.startsWith('image/')){const bytes=cardProject.image(action.slice(6));res.setHeader('Content-Type','image/png');return res.end(bytes);}
-    if(req.method!=='POST'||!['concept','batch','import','job'].includes(action))throw failure('METHOD_NOT_ALLOWED',405);
+    if(req.method!=='POST'||!['import','job'].includes(action))throw failure('METHOD_NOT_ALLOWED',405);
     if(req.headers.origin!==origin)throw failure('ORIGIN_OR_CSRF_REJECTED',403);
     auth.csrf(req,session);
     if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
@@ -444,6 +444,11 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     }else if(raw.length>64*1024)throw failure('PAYLOAD_TOO_LARGE',413);
     if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
     projectPermission(session.principal,command.payload.projectId,undefined,false);
+    if(cardProject&&command.payload.projectId===cardProject.profile.projectId){
+     if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))return json(400,{error:'CONCEPT_CATEGORY_REQUEST_INVALID'});
+     try{return json(201,cardProject.mutate('request',command));}
+     catch(error){return json(409,{error:error.message==='CARD_DOCUMENT_BUSY'?'OFFICIAL_REQUEST_CONCEPT_CATEGORY_ALREADY_REGISTERED':error.message});}
+    }
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
     if(command.requestType.startsWith('prop.assembly.'))throw failure('PROP_ASSEMBLY_AUTHORING_RETIRED',410);
     if(['npc.animation.upscale','npc.animation.downscale'].includes(command.requestType))

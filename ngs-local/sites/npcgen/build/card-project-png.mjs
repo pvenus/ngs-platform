@@ -1,4 +1,4 @@
-// GENERATED FROM ngs-services 4556f2c (card-studio/png.mjs); do not edit independently.
+// GENERATED FROM ngs-services 6de4821 (card-studio/png.mjs); do not edit independently.
 import {inflateSync} from 'node:zlib';
 const table=Uint32Array.from({length:256},(_,i)=>{for(let n=0;n<8;n++)i=(i>>>1)^((i&1)?0xedb88320:0);return i>>>0});
 const crc32=b=>{let c=0xffffffff;for(const x of b)c=(c>>>8)^table[(c^x)&255];return (c^0xffffffff)>>>0};
