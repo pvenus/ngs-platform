@@ -14,32 +14,32 @@ export const validProjectId=id=>typeof id==='string'&&id===id.trim()&&/^[A-Za-z0
 function exists(path){
  try{return lstatSync(path);}catch(e){if(e.code==='ENOENT')return null;throw e;}
 }
-function directory(path){
+function directory(path,mask=0o077){
  const st=exists(path);
  if(!st)return null;
- if(!st.isDirectory()||st.uid!==uid()||(st.mode&0o077)||realpathSync(path)!==path)throw unavailable();
+ if(!st.isDirectory()||st.uid!==uid()||(st.mode&mask)||realpathSync(path)!==path)throw unavailable();
  return path;
 }
-function openFile(path){
+function openFile(path,mask=0o077){
  let fd;
  try{fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);}
  catch(e){if(e.code==='ENOENT')return null;throw e;}
  try{
   const st=fstatSync(fd);
-  if(!st.isFile()||st.uid!==uid()||(st.mode&0o077))throw unavailable();
+  if(!st.isFile()||st.uid!==uid()||st.nlink!==1||(st.mode&mask))throw unavailable();
   return {fd,st};
  }catch(error){closeSync(fd);throw error;}
 }
-function readMetadata(path){
+function readMetadata(path,mask=0o077){
  if(!path)return null;
- const file=openFile(path);
+ const file=openFile(path,mask);
  if(!file)return null;
  try{if(file.st.size>metadataLimit)throw unavailable();return readFileSync(file.fd);}
  finally{closeSync(file.fd);}
 }
-function openIcon(path){
+function openIcon(path,mask=0o077){
  if(!path)return null;
- const file=openFile(path);
+ const file=openFile(path,mask);
  if(!file)return null;
  const {fd,st}=file;
  try{
@@ -71,37 +71,37 @@ export function validateProjectFolderFile(name,bytes){
 }
 
 
-export function createLocalProjectFolders({root=join(homedir(),'Workspaces','NGS','data','project-catalog')}={}){
- root=resolve(root);
+export function createLocalProjectFolders({root=join(homedir(),'Workspaces','NGS','data','project-catalog'),canonical=false}={}){
+ root=resolve(root);const mask=canonical?0o022:0o077;
  const folder=id=>{
   if(!validProjectId(id))throw unavailable();
-  return directory(root)?directory(join(root,id)):null;
+  return directory(root,mask)?directory(join(root,id),mask):null;
  };
  function headerPath(dir,name){
   if(!dir)return null;
   for(const label of ['projectMeta','info']){
-   const info=directory(join(dir,label));
+   const info=directory(join(dir,label),mask);
    if(info&&exists(join(info,'project.json')))return join(info,name);
   }
   return join(dir,name);
  }
  function summary(projectId,dir){
-  const bytes=readMetadata(headerPath(dir,'project.json'));
+  const bytes=readMetadata(headerPath(dir,'project.json'),mask);
   if(!bytes)return null;
   const data=validateProjectFolderFile('project.json',bytes);
   const name=[data.name,data.displayName,data.title].find(v=>typeof v==='string'&&v.trim())?.trim()??projectId;
-  const icon=openIcon(headerPath(dir,'icon.png'));
+  const icon=openIcon(headerPath(dir,'icon.png'),mask);
   if(icon)closeSync(icon.fd);
   const iconUrl=icon?'/api/project-folders/icon?'+new URLSearchParams({projectId,sha256:icon.sha256}):null;
   return {projectId,name,iconUrl,needsRefresh:false};
  }
  function list(allowed){
-  if(!directory(root))return [];
+  if(!directory(root,mask))return [];
   return readdirSync(root).filter(id=>validProjectId(id)&&allowed(id)).sort()
    .map(id=>summary(id,folder(id))).filter(Boolean);
  }
  function icon(projectId,hash,{method='GET'}={}){
-  const file=openIcon(headerPath(folder(projectId),'icon.png'));
+  const file=openIcon(headerPath(folder(projectId),'icon.png'),mask);
   if(!file)return null;
   let stream;
   try{

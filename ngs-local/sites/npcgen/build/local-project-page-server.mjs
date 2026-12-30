@@ -37,7 +37,7 @@ import {assertLoopbackRequest,createLoopbackAuth} from './loopback-auth.mjs';
 import {createLocalProjectFolders,validProjectId} from './local-project-folders.mjs';
 import {localProjectFolderRoute,projectFolderRoutes} from './local-project-folder-route.mjs';
 import {validFolderPath} from './local-recursive-folders.mjs';
-import {openLocalWorkspaceProject} from './local-project-workspace.mjs';
+import {openLocalWorkspaceProject,localCanonicalWorkspace} from './local-project-workspace.mjs';
 import {localObjectReplicaViews} from './local-object-replica-views.mjs';
 import {openLocalObjectReplicaFromEnv} from './local-object-replica-runtime.mjs';
 import {retiredStandaloneBackgroundReason,isRetiredStandaloneBackground,backgroundAnimationUpscaleType,cinematicCropType,cinematicUpscaleType,cinematicSequenceType,cinematicPlaybackUpdateType,cinematicSourceGenerateType,backgroundVisionType,backgroundAnimationType,cinematicSequencesRemoveType} from './cinematic-sequence-contract.mjs';
@@ -222,13 +222,14 @@ export function configuration(env=process.env,{platform=process.platform,entryPo
   audioWorkspaceEnabled:released.audioFullLengthEnabled,audioSeparationEnabled:released.audioSeparationEnabled,poseSelectionV2Enabled:released.poseSelectionV2Enabled,npcBasicPortraitEnabled:released.npcBasicPortraitEnabled,npcScopedPortraitEnabled:false,brandMarkPath:env.NGS_BRAND_MARK_PATH,localPuzzleMediaRoot:env.NGS_LOCAL_PUZZLE_MEDIA_ROOT??macPuzzleDefault(platform,entryPoint)};
 }
 
-export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readNpcDesignVariantDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readTtsFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readStoryDeleteReady,readPropDocumentDeleteReady,readCharacterPlanDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,readPropAssemblyDeleteReady,readBackgroundLayerDeleteReady,readBackgroundLayerCapabilities,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot,cardProject}){
+export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,objectReplica,closeReplica,readFileUpdateReady,readMapReady,readAssemblyReady,readCinematicReady,readCinematicSequenceReady,readCinematicUpscaleReady,readBackgroundAnimationUpscaleReady,readCinematicPlaybackReady,readCinematicSourceReady,readCinematicCropReady,readBackgroundVisionReady,readBackgroundAnimationReady,readCinematicRemoveReady,readPropAnimationRemoveReady,readPropFolderDeleteReady,readNpcFolderDeleteReady,readNpcAnimationItemDeleteReady,readNpcPortraitGroupDeleteReady,readNpcDesignVariantDeleteReady,readMotionFolderDeleteReady,readUiFolderDeleteReady,readTitleFolderDeleteReady,readEffectFolderDeleteReady,readTtsFolderDeleteReady,readBackgroundDeleteReady,readCinematicDeleteReady,readMapDeleteReady,readAssemblyDeleteReady,readActorDeleteReady,readStoryDeleteReady,readPropDocumentDeleteReady,readCharacterPlanDeleteReady,readCinematicDeleteInventory,readTtsVoiceReady,readPropAssemblyDeleteReady,readBackgroundLayerDeleteReady,readBackgroundLayerCapabilities,releaseCapabilities,audioWorkspaceEnabled=false,audioSeparationEnabled=false,poseSelectionV2Enabled=false,npcBasicPortraitEnabled=false,npcScopedPortraitEnabled=false,propActions=[],readPropActions,brandMarkPath,localPuzzleMediaRoot,assemblyPreviewRoot,cardProject,directOriginalRoot}){
  const projects=approvedProjectReads();
  if(cardProject&&!projects.some(x=>x.id===cardProject.profile.projectId))projects.push({id:cardProject.profile.projectId,resources:[],write:false});
  const object=objectReplica?localObjectReplicaViews(objectReplica):null;
- if(!object)prepareFreshParent(root);
- const projectCatalog=object?.catalog??createLocalProjectFolders({root});
- const openProject=object?.openProject??(id=>openLocalWorkspaceProject(root,id));
+ if(!object&&!directOriginalRoot)prepareFreshParent(root);
+ const sourceRoot=directOriginalRoot??root;
+ const projectCatalog=object?.catalog??createLocalProjectFolders({root:sourceRoot,canonical:!!directOriginalRoot});
+ const openProject=object?.openProject??(id=>openLocalWorkspaceProject(sourceRoot,id,{canonical:!!directOriginalRoot}));
  const backgroundRead=stableBackgroundReplicaRead(objectReplica);
  const layerCapabilities=async()=>{
   if(!queue||typeof readBackgroundLayerCapabilities!=='function')return {createEnabled:false,updateEnabled:false};
@@ -533,7 +534,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(command.requestType===audioSeparationType){
      if(audioWorkspaceEnabled!==true||audioSeparationEnabled!==true)throw failure('AUDIO_SEPARATION_UNAVAILABLE',404);
      if(!validAudioSeparationPayload(command.payload))throw failure('NGS_AUDIO_SEPARATE_PAYLOAD_INVALID',400);
-     const found=object?await object.audioSeparationSource(command.payload):localAudioSeparationSource(root,command.payload);
+     const found=object?await object.audioSeparationSource(command.payload):localAudioSeparationSource(sourceRoot,command.payload,directOriginalRoot?localCanonicalWorkspace:undefined);
      if(auth.read(req)?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
      if(!found)throw failure('AUDIO_SEPARATION_SOURCE_NOT_FOUND',404);
     }
@@ -622,7 +623,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const session=auth.read(req);
     if(!session)throw failure('LOCAL_SIGN_IN_REQUIRED',401);
     return json(200,await readReplicaSyncProgress({
-     method:req.method,query:url.searchParams,read:objectReplica?.progress,
+     method:req.method,query:url.searchParams,read:directOriginalRoot?()=>({state:"idle",fileName:null,percent:null,completed:0,total:0,failed:0}):objectReplica?.progress,
      authorize:id=>{projectPermission(session.principal,id,undefined,false);return true;},
     }));
    }
@@ -633,7 +634,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     if(req.method!=='GET')throw failure('METHOD_NOT_ALLOWED',405);
     const args={root,query:url.searchParams,range:req.headers.range,
      authorize:projectId=>projectPermission(session.principal,projectId,undefined,false)};
-    const result=object?await object.audio(args):localAudioResults(args);
+    const result=object?await object.audio(args):localAudioResults({...args,root:sourceRoot,fs:directOriginalRoot?localCanonicalWorkspace:undefined});
     if(object&&auth.read(req)?.contextId!==session.contextId){
      result.response?.body?.cancel().catch(()=>{});
      throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);

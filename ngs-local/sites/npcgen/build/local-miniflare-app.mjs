@@ -5,6 +5,8 @@ import {createLocalProjectPageServer,configuration} from './local-project-page-s
 import {createLocalRequestQueueMcp} from './local-request-queue-mcp.mjs';
 import {LOCAL_QUEUE_MCP_DEFAULT_PORT,openLocalRequestQueue} from './local-request-queue.mjs';
 import {openLocalMiniflareReplica} from './local-miniflare-runtime.mjs';
+import {localCanonicalWorkspace} from './local-project-workspace.mjs';
+const canonicalRoot='/Volumes/무제/NGS/Filex/files/ngs/copies/canonical-files';
 
 const fail=()=>Error('LOCAL_MINIFLARE_NGS_CONFIGURATION_INVALID');
 function bind(server,port){
@@ -21,22 +23,25 @@ const stop=async server=>{
 };
 
 export async function startLocalMiniflareNgs({env=process.env,fixture=false,load,browserPort,receiverPort}={}){
- if(env.NGS_FILE_SYNC_MODE!=='push'||env.NGS_FILE_SYNC_PROJECTS!=='binari'||!env.NGS_REQUEST_QUEUE_DB)throw fail();
+ const direct=env.NGS_FILE_SYNC_MODE==='direct';
+ if((!direct&&env.NGS_FILE_SYNC_MODE!=='push')||env.NGS_FILE_SYNC_PROJECTS!=='binari'||!env.NGS_REQUEST_QUEUE_DB)throw fail();
+ const directOriginalRoot=direct?(fixture?env.NGS_ORIGINAL_ROOT:canonicalRoot):undefined;
+ if(direct&&(!directOriginalRoot||!localCanonicalWorkspace.safeDirectory(directOriginalRoot,'binari/projectMeta')))throw fail();
  const config=configuration(env),webPort=browserPort??config.port;
  const mcpPort=receiverPort??Number(env.NGS_REQUEST_QUEUE_MCP_PORT??LOCAL_QUEUE_MCP_DEFAULT_PORT);
  if([webPort,mcpPort].some(port=>!Number.isInteger(port)||port<(fixture?0:1)||port>65535)||
    !fixture&&(webPort!==5274||mcpPort!==5275)||webPort!==0&&webPort===mcpPort)throw fail();
- const storage=await openLocalMiniflareReplica({persistRoot:env.NGS_LOCAL_MINIFLARE_ROOT,fixture,load});
+ const storage=direct?null:await openLocalMiniflareReplica({persistRoot:env.NGS_LOCAL_MINIFLARE_ROOT,fixture,load});
  let queue,web,mcp,closed;
  const close=()=>closed??=(async()=>{
   await Promise.all([stop(web),stop(mcp)]);
-  try{queue?.close();}finally{await storage.close();}
+  try{queue?.close();}finally{await storage?.close();}
  })();
  try{
   queue=openLocalRequestQueue(env.NGS_REQUEST_QUEUE_DB);
   const cardProject=fixture?null:await openCardProjectRuntime({env});
-  web=createLocalProjectPageServer({...config,requestQueue:queue,objectReplica:storage.replica,cardProject});
-  mcp=createLocalRequestQueueMcp(queue,{fileSync:storage.replica,fileSyncToolDefinitions:storage.fileSyncToolDefinitions});
+  web=createLocalProjectPageServer({...config,requestQueue:queue,objectReplica:storage?.replica,cardProject,directOriginalRoot});
+  mcp=createLocalRequestQueueMcp(queue,{fileSync:storage?.replica,fileSyncToolDefinitions:storage?.fileSyncToolDefinitions});
   const mcpBound=await bind(mcp,mcpPort),webBound=await bind(web,webPort);
   return {ports:{web:webBound,mcp:mcpBound},close};
  }catch(e){await close();throw e;}

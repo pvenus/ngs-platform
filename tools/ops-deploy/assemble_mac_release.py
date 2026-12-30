@@ -147,7 +147,7 @@ def prior_release(plist, releases, scratch, node, queue):
          and work.parent == scratch
          and env.get("NGS_REQUEST_QUEUE_DB") == str(queue)
          and env.get("NGS_PROJECT_LISTEN_PORT") == "5274" and env.get("NGS_REQUEST_QUEUE_MCP_PORT") == "5275"
-         and env.get("NGS_FILE_SYNC_MODE") == "push" and env.get("NGS_FILE_SYNC_PROJECTS") == "binari"
+         and env.get("NGS_FILE_SYNC_MODE") in ("push","direct") and env.get("NGS_FILE_SYNC_PROJECTS") == "binari"
          and env.get("NGS_LOCAL_MINIFLARE_ROOT")
          and not {"NGS_LOCAL_S3_CONFIG", "NGS_LOCAL_REPLICA_DB"} & env.keys(), "PRIOR_NOT_NATIVE_COMBINED")
     if predecessor:
@@ -211,7 +211,7 @@ def check_deps(tree, packages):
                  and (stat.S_ISDIR(s.st_mode) or stat.S_ISREG(s.st_mode)), "DEPENDENCY_MODE_INVALID")
 
 
-def startup_compatible(old, files):
+def startup_compatible(old, files, *, direct=False):
     """Only unchanged startup or an exact supported transition."""
     def previous(path):
         source = old / path
@@ -229,6 +229,8 @@ def startup_compatible(old, files):
     changes = {path: pair for path, pair in pairs.items() if pair[0] != pair[1]}
     if not changes:
         return True
+    if direct:
+        return set(changes)<={ENTRY}
     if changes == BACKGROUND_HISTORY_CHANGED:
         return (pairs[AUDIO_SQL][0] == "6894df8c2f93faad885dee1d4155b2268fd318fd1a412b07e43cfc8efaa23ef3"
                 and previous(AUDIO_CORE) == incoming(AUDIO_CORE)
@@ -258,7 +260,7 @@ def assemble_verified(verified, *, control=DEFAULT_CONTROL, releases=DEFAULT_REL
         old = _prior(prior, releases, scratch, node, queue)
         files = archive_files(verified)
         packages = lock_packages(files)
-        need(startup_compatible(old, files),
+        need(startup_compatible(old, files, direct=verified["evidence"].get("source")=="github-main-local-ci"),
              "NATIVE_SCHEMA_OR_RUNTIME_CHANGE_OUTSIDE_SCOPE")
         with tempfile.TemporaryDirectory(prefix=".ops-ngs-assembly-", dir=releases) as temp:
             sandbox = Path(temp)

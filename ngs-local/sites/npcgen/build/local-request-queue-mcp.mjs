@@ -30,7 +30,7 @@ export function createLocalRequestQueueMcp(queue,{fileSync,fileSyncToolDefinitio
     req.headers['access-control-request-method']!==undefined||Object.keys(req.headers).some(name=>name==='forwarded'||name.startsWith('x-forwarded-'))||res.socket.remoteAddress!=='127.0.0.1'){
    res.writeHead(403).end();return;
   }
-  if(req.url===wholeFileSyncPath){
+  if(req.url===wholeFileSyncPath&&fileSync){
    const reply=(status,body)=>res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff',...(status===405?{Allow:'POST'}:{})}).end(JSON.stringify(body));
    if(req.method!=='POST'){reply(405,{error:'METHOD_NOT_ALLOWED'});return;}

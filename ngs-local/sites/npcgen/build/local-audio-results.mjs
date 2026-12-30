@@ -3,7 +3,7 @@ import {audioTtsResultLocation,audioTtsVoiceSummary,audioImportId,isAudioResourc
 import {createHash} from 'node:crypto';
 import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {localWorkspaceReplica as fs} from './local-project-workspace.mjs';
+import {localWorkspaceReplica as defaultFs} from './local-project-workspace.mjs';
 import {audioResultTaskKey} from './local-audio-workspace.mjs';
 
 const sha=/^[a-f0-9]{64}$/;
@@ -15,11 +15,11 @@ const invalid=()=>fault('AUDIO_RESULT_INPUT_INVALID',400);
 const unavailable=()=>fault('AUDIO_RESULT_UNAVAILABLE',503);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 
-function record(root,id){
- for(const folder of bgmFolders(id)){const result=recordIn(root,id,folder);if(result)return result;}
+function record(root,id,fs){
+ for(const folder of bgmFolders(id)){const result=recordIn(root,id,folder,fs);if(result)return result;}
  return null;
 }
-function recordIn(root,id,directory){
+function recordIn(root,id,directory,fs){
  const meta=fs.readObject(root,directory+'/metadata.json');
  const a=meta?.audio,task=meta&&audioResultTaskKey(meta,id),manual=audioImportId.test(id);
  if(manual?!manualAudioSummary(meta,id):meta?.schemaVersion!=='workflow.audio-result.v1'||meta.officialRequestId!==id||meta.projectId!=='binari'||meta.kind!=='bgm'||
@@ -36,11 +36,11 @@ function recordIn(root,id,directory){
  if(!physical)return null;
  let st;
  try{st=lstatSync(join(physical,'audio.wav'));}catch(error){if(error.code==='ENOENT')return null;throw error;}
- if(!st.isFile()||st.uid!==process.getuid()||st.mode&0o077||st.nlink!==1||st.size!==a.bytes)return null;
+ if(!st.isFile()||st.uid!==process.getuid()||st.mode&(fs.modeMask??0o077)||st.nlink!==1||st.size!==a.bytes)return null;
  return {meta,a,relative,manual,separated:task==='audio_separate'};
 }
-export function localAudioSeparationSource(root,{sourceOfficialRequestId,sourceSha256}){
- const project=fs.safeDirectory(root,'binari'),row=project&&record(project,sourceOfficialRequestId);
+export function localAudioSeparationSource(root,{sourceOfficialRequestId,sourceSha256},fs=defaultFs){
+ const project=fs.safeDirectory(root,'binari'),row=project&&record(project,sourceOfficialRequestId,fs);
  return Boolean(row&&!row.manual&&!row.separated&&row.a.sha256===sourceSha256);
 }
 function userResult({meta,a,separated,manual}){
@@ -50,7 +50,7 @@ function userResult({meta,a,separated,manual}){
   url:'/api/audio-workspace?'+new URLSearchParams({projectId:'binari',id:manual?meta.id:meta.officialRequestId,sha256:a.sha256})};
 }
 
-export function localAudioResults({root,query,authorize}){
+export function localAudioResults({root,query,authorize,fs=defaultFs}){
  const projectId=query.get('projectId'),id=query.get('id'),digest=query.get('sha256'),keys=[...query.keys()].sort().join(',');
  const kind=query.get('kind'),effect=kind==='effect';
  if(kind==='tts'){
@@ -117,20 +117,20 @@ export function localAudioResults({root,query,authorize}){
     try{
      const pin=get(item.name,root),folder=fs.safeDirectory(project,root+'/'+item.name);
      const st=pin&&folder&&lstatSync(join(folder,'audio.wav'));
-     if(st?.isFile()&&st.size===pin.bytes&&st.uid===process.getuid()&&st.nlink===1&&!(st.mode&0o077))matches.set(item.name,audioEffectResult(pin));
+     if(st?.isFile()&&st.size===pin.bytes&&st.uid===process.getuid()&&st.nlink===1&&!(st.mode&(fs.modeMask??0o077)))matches.set(item.name,audioEffectResult(pin));
     }catch{}
    }
   }
   return {json:{projectId,results:[...matches.values()].sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))}};
  }
  if(id!==null){
-  const row=project&&record(project,id);
+  const row=project&&record(project,id,fs);
   if(!row||row.a.sha256!==digest)throw missing();
   const bytes=fs.readBytes(project,row.relative,maximum);
   if(!bytes||bytes.length!==row.a.bytes||hash(bytes)!==digest||
      bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE')throw unavailable();
   // Match current proof again before returning any bytes, including Range responses.
-  const current=record(project,id);
+  const current=record(project,id,fs);
   if(!current||current.a.sha256!==digest||current.a.bytes!==bytes.length)throw unavailable();
   return {bytes,mime:'audio/wav'};
  }
@@ -142,7 +142,7 @@ export function localAudioResults({root,query,authorize}){
  for(const entry of entries){
   if(!entry.isDirectory()||!isAudioResourceId(entry.name)||seen.has(entry.name))continue;
   seen.add(entry.name);
-  try{const row=record(project,entry.name);if(row)results.push(row);}
+  try{const row=record(project,entry.name,fs);if(row)results.push(row);}
   catch{/* An unreadable result never becomes a playable or complete-looking item. */}
  }
  // Publication time is canonical metadata, never replica file mtime or title.

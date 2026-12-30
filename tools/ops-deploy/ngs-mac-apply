@@ -95,7 +95,7 @@ KNOWN_CODES = HEALTH_CODES | {
     AUDIO_SHA, AUDIO_HELD, "NATIVE_AUDIO_SEPARATION_ATTESTATION_INVALID",
     "INVALID_RELEASE_SHA", "PRIVATE_RELEASE_REQUIRED", "RELEASE_TREE_OWNER_DRIFT",
     "RELEASE_LINK_DRIFT", "RELEASE_TREE_MODE_DRIFT", "OPS_RELEASE_NOT_PREPARED",
-    "OPS_PROVENANCE_INVALID", "RELEASE_PROVENANCE_INVALID", "GITHUB_WORKFLOW_NOT_VERIFIED",
+    "OPS_PROVENANCE_INVALID", "RELEASE_PROVENANCE_INVALID", "GITHUB_WORKFLOW_NOT_VERIFIED", "LOCAL_CI_VALIDATION_DRIFT",
     "RELEASE_DIGEST_INVALID", "RELEASE_ARCHIVE_DRIFT", "ARCHIVE_PATH_INVALID",
     "ARCHIVE_TREE_DRIFT", "ARCHIVE_BLOB_DRIFT", "RELEASE_TREE_DRIFT",
     "MINIFLARE_DEPENDENCIES_NOT_LOCKED", "MINIFLARE_LOCK_INVALID",
@@ -210,22 +210,34 @@ def load_plan(sha, control, releases, scratch):
     require(ops.get("schemaVersion") == "ops.ngs-prepared-deploy.v1" and ops.get("sha") == sha
             and ops.get("mac") == {"ready": True}, "OPS_RELEASE_NOT_PREPARED")
     prov = ops.get("provenance")
-    require(type(prov) is dict and set(prov) == {"runId", "runAttempt", "artifactId", "archiveSha256"}
-            and all(type(prov[k]) is str and ID.fullmatch(prov[k]) for k in ("runId", "runAttempt", "artifactId"))
-            and type(prov["archiveSha256"]) is str and DIGEST.fullmatch(prov["archiveSha256"]),
+    local = isinstance(prov,dict) and prov.get("source")=="github-main-local-ci"
+    require(type(prov) is dict and type(prov.get("archiveSha256")) is str and DIGEST.fullmatch(prov["archiveSha256"])
+            and (set(prov)=={"source","archiveSha256","validationSha256"} and DIGEST.fullmatch(prov["validationSha256"]) if local else
+                 set(prov)=={"runId","runAttempt","artifactId","archiveSha256"} and all(type(prov[k]) is str and ID.fullmatch(prov[k]) for k in ("runId","runAttempt","artifactId"))),
             "OPS_PROVENANCE_INVALID")
     private(control / "mac-releases", True)
     folder = private(control / "mac-releases" / sha, True)
     spec = json.loads(private(folder / "manifest.json").read_bytes())
-    require(set(spec) == {"schemaVersion", "sha", "repo", "ref", "workflow", "archiveSha256",
+    require(set(spec) == {"schemaVersion", "sha", "repo", "ref", "localValidation" if local else "workflow", "archiveSha256",
                            "treeSha256", "expectedPriorPlistSha256"}
             and spec["schemaVersion"] == "ops.ngs-mac-release.v1" and spec["sha"] == sha
             and spec["repo"] == REPO and spec["ref"] == BRANCH, "RELEASE_PROVENANCE_INVALID")
-    wf = spec["workflow"]
-    require(type(wf) is dict and wf == {"headSha": sha, "headBranch": "main", "conclusion": "success",
-                                        "runId": prov["runId"], "runAttempt": prov["runAttempt"],
-                                        "artifactId": prov["artifactId"]},
-            "GITHUB_WORKFLOW_NOT_VERIFIED")
+    if local:
+        raw=private(folder/"validation.json").read_bytes()
+        require(digest(raw)==prov["validationSha256"] and spec["localValidation"]=={
+          "headSha":sha,"headBranch":"main","conclusion":"success","validationSha256":prov["validationSha256"]},"LOCAL_CI_VALIDATION_DRIFT")
+        v=json.loads(raw)
+        require(v.get("schemaVersion")=="ops.ngs-local-ci.v1" and v.get("source")=="github-main-local-ci"
+                and v.get("headSha")==sha and v.get("ref")==BRANCH and v.get("archiveSha256")==prov["archiveSha256"]
+                and v.get("nodeVersion")=="24.21.0" and v.get("conclusion")=="success"
+                and "direct-original.mjs" in v.get("checks",[]) and "card-project-shell.mjs" in v.get("checks",[])
+                and len(v.get("checkOutputSha256",[]))==2 and all(DIGEST.fullmatch(h) for h in v["checkOutputSha256"]),
+                "LOCAL_CI_VALIDATION_DRIFT")
+    else:
+        wf = spec["workflow"]
+        require(type(wf) is dict and wf == {"headSha": sha, "headBranch": "main", "conclusion": "success",
+                                            "runId": prov["runId"], "runAttempt": prov["runAttempt"],
+                                            "artifactId": prov["artifactId"]}, "GITHUB_WORKFLOW_NOT_VERIFIED")
     require(all(isinstance(spec[k], str) and DIGEST.fullmatch(spec[k])
                 for k in ("archiveSha256", "treeSha256", "expectedPriorPlistSha256")),
             "RELEASE_DIGEST_INVALID")
@@ -280,7 +292,7 @@ def file_digest(path):
     return digest(path.read_bytes())
 
 
-def audio_upgrade(old, release):
+def audio_upgrade(old, release, *, direct=False):
     """Return True only when the exact audio transition needs D1 migration."""
     watched = set(SCHEMA_INPUTS)
     pairs = {path: (file_digest(old / path), file_digest(release / path)) for path in watched}
@@ -288,6 +300,9 @@ def audio_upgrade(old, release):
             "STORAGE_STARTUP_INPUTS_CHANGED")
     changes = {path: pair for path, pair in pairs.items() if pair[0] != pair[1]}
     if not changes:
+        return False
+    if direct:
+        require(set(changes)<={ENTRY}, "STORAGE_STARTUP_INPUTS_CHANGED")
         return False
     if changes == BACKGROUND_HISTORY_CHANGED:
         require(pairs[AUDIO_SQL][0] == "6894df8c2f93faad885dee1d4155b2268fd318fd1a412b07e43cfc8efaa23ef3"
@@ -379,7 +394,7 @@ def unique_json(pairs):
     return value
 
 
-def select(raw, release, workdir, releases, scratch, queue, sha, *, enable_audio_separation=False):
+def select(raw, release, workdir, releases, scratch, queue, sha, *, enable_audio_separation=False, direct=False):
     plist = plistlib.loads(raw)
     args = plist["ProgramArguments"]
     env = plist["EnvironmentVariables"]
@@ -402,17 +417,17 @@ def select(raw, release, workdir, releases, scratch, queue, sha, *, enable_audio
         private(old, True)
         private(work, True)
     require(env.get("NGS_PROJECT_LISTEN_PORT") == "5274" and env.get("NGS_REQUEST_QUEUE_MCP_PORT") == "5275"
-            and env.get("NGS_REQUEST_QUEUE_DB") == str(queue) and env.get("NGS_FILE_SYNC_MODE") == "push"
+            and env.get("NGS_REQUEST_QUEUE_DB") == str(queue) and env.get("NGS_FILE_SYNC_MODE") in ("push","direct")
             and env.get("NGS_FILE_SYNC_PROJECTS") == "binari"
             and not {"NGS_LOCAL_S3_CONFIG", "NGS_LOCAL_REPLICA_DB"} & env.keys(), "NATIVE_ROLE_DRIFT")
-    migrating = audio_upgrade(old, release)
+    migrating = audio_upgrade(old, release, direct=direct)
     plist["ProgramArguments"] = [args[0], str(release / ENTRY)]
     plist["WorkingDirectory"] = str(workdir)
     require(SHA.fullmatch(sha) and release.name == "project-page-github-" + sha, "NATIVE_RELEASE_SHA_DRIFT")
     require(not enable_audio_separation or env.get("NGS_AUDIO_WORKSPACE_ENABLED") == "1",
             "NATIVE_AUDIO_SEPARATION_ATTESTATION_INVALID")
     flag = {"NGS_AUDIO_SEPARATION_ENABLED": "1"} if enable_audio_separation else {}
-    plist["EnvironmentVariables"] = {**env, **flag, "NGS_COMMIT_SHA": sha}
+    plist["EnvironmentVariables"] = {**env, **flag, "NGS_COMMIT_SHA": sha, **({"NGS_FILE_SYNC_MODE":"direct"} if direct else {})}
     return old, plistlib.dumps(plist), env, migrating
 
 
@@ -428,6 +443,13 @@ class Mac:
         return subprocess.check_output(cmd, text=True, timeout=8, stderr=subprocess.DEVNULL)
 
     def unchanged(self, env):
+        if env.get("NGS_FILE_SYNC_MODE")=="direct":
+            original=ROOT/"NGS/Filex/files/ngs/copies/canonical-files/binari"
+            pins=[]
+            for p in (original,original/"projectMeta",self.queue):
+                a=p.lstat(); require(p.resolve()==p and a.st_uid==self.uid and not a.st_mode&0o022,"NATIVE_STATE_DRIFT"); pins.append((a.st_dev,a.st_ino))
+            require(ROOT.is_mount() and pins[0][0]==pins[1][0]==ROOT.stat().st_dev,"NATIVE_SSD_DRIFT")
+            return pins
         scope = Path(env["NGS_LOCAL_MINIFLARE_ROOT"])
         require(scope.parent == ROOT and scope.name.startswith("NGS-Miniflare-")
                 and ROOT.is_mount(), "NATIVE_SSD_UNAVAILABLE")
@@ -570,10 +592,16 @@ class Mac:
                 require(self.http(5274, path)[0] == 401 and
                         self.http(5274, path, headers={"Cookie": cookie.split(";")[0]})[0] == 200,
                         "NATIVE_AUTH_SCOPE_DRIFT")
-                require(self.http(5275, "/api/ngs-file-sync-file") ==
-                        (405, None, {"error": "METHOD_NOT_ALLOWED"}), "NATIVE_RAW_ROUTE_UNAVAILABLE")
-                require(TOOLS <= {v["name"] for v in self.rpc("tools/list", {})["tools"]},
-                        "NATIVE_MCP_UNAVAILABLE")
+                direct=plistlib.loads(self.read_plist())["EnvironmentVariables"].get("NGS_FILE_SYNC_MODE")=="direct"
+                listed={v["name"] for v in self.rpc("tools/list", {})["tools"]}
+                if direct:
+                    require(not any(name.startswith("ngs_file_sync_") for name in listed) and "ngs_request_queue_list" in listed,"NATIVE_MCP_UNAVAILABLE")
+                    status,_,catalog=self.http(5274,"/api/project-folders",headers={"Cookie":cookie.split(";")[0]})
+                    require(status==200 and any(row.get("projectId")=="binari" for row in catalog.get("projects",[])), "NATIVE_HEALTH_UNVERIFIED")
+                else:
+                    require(self.http(5275, "/api/ngs-file-sync-file") ==
+                            (405, None, {"error": "METHOD_NOT_ALLOWED"}), "NATIVE_RAW_ROUTE_UNAVAILABLE")
+                    require(TOOLS <= listed,"NATIVE_MCP_UNAVAILABLE")
                 queue = self.rpc("tools/call", {"name": "ngs_request_queue_list", "arguments": {"limit": 1}})
                 require(queue.get("isError") is False
                         and isinstance(queue["structuredContent"]["requests"], list), "NATIVE_QUEUE_UNAVAILABLE")
@@ -695,7 +723,7 @@ def apply(sha, control, host, attempt=None, previous=None):
         prior = host.read_plist()
         enable_separation = approve_audio_separation(folder, spec, release)
         old, new, env, migrating = select(prior, release, workdir, host.releases, host.scratch, host.queue, sha,
-                                           enable_audio_separation=enable_separation)
+                                           enable_audio_separation=enable_separation,direct="localValidation" in spec)
         if not retry:
             require(not any(present(folder / name) for name in ("prior.plist", "result.json", "attempts")),
                     "RELEASE_ALREADY_ATTEMPTED_RECONCILE")
