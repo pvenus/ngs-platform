@@ -1,5 +1,5 @@
 /** Read the active PDS replica only. No request, worker, or archive access. */
-import {audioTtsResultLocation,audioTtsVoiceSummary,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
+import {audioIndexQuery,parseAudioCursor,audioCursor,audioPageSize,audioTtsResultLocation,audioTtsVoiceSummary,audioImportId,isAudioResourceId,manualAudioSummary,audioOfficialId,audioEffectSummary,audioEffectResult,bgmFolders,effectRoots} from './audio-result-index.mjs';
 import {createHash} from 'node:crypto';
 import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
@@ -53,6 +53,8 @@ function userResult({meta,a,separated,manual}){
 export function localAudioResults({root,query,authorize,fs=defaultFs}){
  const projectId=query.get('projectId'),id=query.get('id'),digest=query.get('sha256'),keys=[...query.keys()].sort().join(',');
  const kind=query.get('kind'),effect=kind==='effect';
+ const directIndex=fs.modeMask===0o022&&kind===null&&id===null?audioIndexQuery(query):null;
+ if(directIndex?.resultId){authorize(projectId);const project=fs.safeDirectory(root,projectId),row=project&&record(project,directIndex.resultId,fs);return {json:{projectId,result:row?userResult(row):null}};}
  if(kind==='tts'){
   if(projectId!=='binari'||keys!==(id===null?'kind,projectId':'id,kind,projectId,sha256')||
      id!==null&&(!audioOfficialId.test(id)||!sha.test(digest??'')))throw invalid();
@@ -84,7 +86,7 @@ export function localAudioResults({root,query,authorize,fs=defaultFs}){
   }).map(match=>match.row);
   return {json:{projectId,results:results.sort((a,b)=>b.generatedAt-a.generatedAt||b.id.localeCompare(a.id))}};
  }
- if(!projectId||keys!==(effect?(id===null?'kind,projectId':'id,kind,projectId,sha256'):(id===null?'projectId':'id,projectId,sha256'))||
+ if(!projectId||!directIndex&&keys!==(effect?(id===null?'kind,projectId':'id,kind,projectId,sha256'):(id===null?'projectId':'id,projectId,sha256'))||
     id!==null&&(!(effect?audioOfficialId.test(id):isAudioResourceId(id))||typeof digest!=='string'||!sha.test(digest)))throw invalid();
  authorize(projectId);
  if(projectId!=='binari')throw missing();
@@ -148,7 +150,15 @@ export function localAudioResults({root,query,authorize,fs=defaultFs}){
  // Publication time is canonical metadata, never replica file mtime or title.
  // Unknown historical dates sort before dated results in a stable order.
  const generatedAt=row=>row.manual?row.meta.publishedAt:Number.isSafeInteger(row.meta.generatedAt)&&row.meta.generatedAt>0?row.meta.generatedAt:0;
- results.sort((a,b)=>generatedAt(a)-generatedAt(b)||(a.meta.officialRequestId??a.meta.id).localeCompare(b.meta.officialRequestId??b.meta.id));
+ const rid=row=>row.meta.officialRequestId??row.meta.id;
+ if(directIndex){
+  const bound=directIndex.cursor?parseAudioCursor(directIndex.cursor):null;
+  const filtered=results.filter(row=>!bound||generatedAt(row)<bound.date||generatedAt(row)===bound.date&&rid(row)<bound.id);
+  filtered.sort((a,b)=>generatedAt(b)-generatedAt(a)||(rid(a)<rid(b)?1:rid(a)>rid(b)?-1:0));
+  const page=filtered.slice(0,audioPageSize),last=page.at(-1);
+  return {json:{projectId,results:page.map(userResult),nextCursor:filtered.length>audioPageSize?audioCursor({generated_at:generatedAt(last),id:rid(last)}):null}};
+ }
+ results.sort((a,b)=>generatedAt(a)-generatedAt(b)||rid(a).localeCompare(rid(b)));
  return {json:{projectId,results:results.map(userResult)}};
 }
 

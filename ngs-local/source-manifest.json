@@ -110,7 +110,7 @@
     "sites/npcgen/build/folder-mcp-client.mjs": "26d94bb9e09a13a4e183b2580e618e66ae3bd48f295b8cce22b7291ed8976975",
     "sites/npcgen/build/folder-mcp-loopback.mjs": "0c9fd8fb0738c2d7d04be604e20ebd394df77dbcf0fed714ad14198961b3a35e",
     "sites/npcgen/build/generate-browser-assets.mjs": "6bde301f2aa11ec85edf38e5fd48ad15b539c43b39d24ee42d03845827d627d0",
-    "sites/npcgen/build/local-audio-results.mjs": "0569c06b574e6ab21140c20c41a37ac8bb88986911aa5ff1b59683ab72f3b4ff",
+    "sites/npcgen/build/local-audio-results.mjs": "ad5bc96ae940325d627537ac28405215896952a8fb85c117ffa9cdb7fca94689",
     "sites/npcgen/build/local-audio-workspace.mjs": "6682ed2da5bf6339c2fe247c6001c9f91c2af59260f7708bb6c479211430dff3",
     "sites/npcgen/build/local-concept-category-contract.mjs": "972200283f6923a6fb91e99f9e3533dabeedc8e77e5f2f17d5fd2475cb55dc3d",
     "sites/npcgen/build/local-concept-category-ui.mjs": "3386c2d17f47227cc0a53071071c7702a459f6ae8df21a1502acca34b48efe66",
