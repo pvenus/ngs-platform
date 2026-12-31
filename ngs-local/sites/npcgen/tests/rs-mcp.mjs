@@ -836,3 +836,15 @@ test('independent state Actor frame references reach the official request servic
  assert.deepEqual(await relay.pollOnce(),{seen:2,acknowledged:1,unresolved:0,rejected:1,deferred:0});
  assert.deepEqual(acks,[good.queueId]);
 });
+
+test('card project relay uses official receipt project binding and rejects non-card family',async()=>{
+ const row=makeQueue();row.requestType='card.original.generate';row.payload={projectId:'card-company',schemaVersion:'ngs.card-authoring.v1',kind:'card',title:'Fixture',brief:'Art',conceptId:'concept.'+randomUUID(),count:1};
+ row.payload.conceptPin={id:row.payload.conceptId,revision:1,sha256:'f'.repeat(64)};
+ const invalid={...makeQueue(),payload:{...makeQueue().payload,projectId:'card-company'}};
+ let acked=0,submitted=0;
+ const good='request.official.'+createHash('sha256').update(JSON.stringify(['request.official.v1','local','card-company',row.queueId])).digest('hex');
+ const consumer=createRSQueueConsumer({callNGS:async(name,args)=>name===list?{requests:[row,invalid]}:(assert.deepEqual(args,{queueId:row.queueId,receipt:{officialRequestId:good,status:'registered'}}),acked++,{queueId:row.queueId,status:'acknowledged'}),callRS:async(name,args)=>{submitted++;assert.equal(args.payload.projectId,'card-company');return {officialRequestId:good,status:'registered'}}});
+ const result=await consumer.pollOnce();assert.equal(result.acknowledged,1);assert.equal(result.rejected,1);assert.equal(acked,1);assert.equal(submitted,1);
+ const wrong=createRSQueueConsumer({callNGS:async(name)=>{assert.equal(name,list);return {requests:[row]}},callRS:async()=>({officialRequestId:idFor(row.queueId),status:'registered'})});
+ assert.equal((await wrong.pollOnce()).acknowledged,0);
+});

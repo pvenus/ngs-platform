@@ -23,6 +23,7 @@ import {createSpaceMachineMcp,spaceMachineConfiguration} from './space-machine-m
 
 const rsTool='request_submit',spaceRsTool='request_submit_space';
 const projectId='binari',limit=16;
+const cardTypes=new Set(['concept.category.workflow','card.character.generate','card.frame.generate','card.original.generate','card.variant.generate','deck.overview.generate','deck.card-detail.generate']);
 const storedStatuses=new Set(['registered','planned','completed','failed','cancelled']);
 import {backgroundAnimationUpscaleType,validBackgroundAnimationUpscale,cinematicNewTypes,cinematicUpscaleType,validCinematicUpscale,backgroundVisionType,backgroundAnimationType,backgroundAnimationSchema,splitBackgroundAnimationSchema,priorBackgroundAnimationSchema,validBackgroundAnimation,validBackgroundVisionRequest,cinematicSourceGenerateType,validCinematicSourceGenerate} from './cinematic-sequence-contract.mjs';
 import {cinematicType} from './cinematic-contract.mjs';
@@ -219,7 +220,7 @@ const kinds=new Set([npcImageDesignType,...backgroundLayerTypes,adaptiveLayerTyp
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const queueId=(v,source)=>typeof v==='string'&&v.length===46&&v.startsWith('ngs.'+source+'.')&&uuid.test(v.slice(10));
-const officialIdFor=(key,sourceId)=>'request.official.'+createHash('sha256').update(JSON.stringify(['request.official.v1',sourceId,projectId,key])).digest('hex');
+const officialIdFor=(key,sourceId,owner=projectId)=>'request.official.'+createHash('sha256').update(JSON.stringify(['request.official.v1',sourceId,owner,key])).digest('hex');
 const falseReceipt=()=>Error('NGS_RS_RECEIPT_UNCONFIRMED');
 const localUnavailable=()=>Error('NGS_RS_MCP_UNAVAILABLE');
 const invalid=()=>Error('NGS_REQUEST_QUEUE_RESPONSE_INVALID');
@@ -242,12 +243,12 @@ const definitive=new Map([
  ['OFFICIAL_AUDIO_DELETE_ALREADY_REGISTERED',409],
 ]);
 
-function verifyReceipt(r,idempotencyKey,source){
+function verifyReceipt(r,idempotencyKey,source,owner){
  const local=source==='local';
  if(!(local?exact(r,['officialRequestId','status'])&&r.status==='registered':
     exact(r,['officialRequestId','status','registeredAt'])&&storedStatuses.has(r.status)&&
     Number.isSafeInteger(r.registeredAt)&&r.registeredAt>=0)||
-  r.officialRequestId!==officialIdFor(idempotencyKey,source))throw falseReceipt();
+  r.officialRequestId!==officialIdFor(idempotencyKey,source,owner))throw falseReceipt();
  // Forward the exact durable receipt to the private Site queue; its
  // browser-facing state distinguishes acceptance from generation.
  return r;
@@ -336,7 +337,8 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
    if(row.requestType===cinematicSourceGenerateType&&!validCinematicSourceGenerate(row.payload)){
     result.rejected++;continue;
    }
-   if(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
+   const card=local&&row.payload?.projectId==='card-company'&&cardTypes.has(row.requestType);
+   if(!card&&(!kinds.has(row.requestType)||row.payload===null||typeof row.payload!=='object'||Array.isArray(row.payload)||
       row.payload.projectId!==projectId||Buffer.byteLength(JSON.stringify(row.payload))>(row.requestType===motionPresetGenerateType?motionRequestMaxBytes:isSceneGraphSave?2*1024*1024:90*1024)||
       (row.requestType===motionPresetGenerateType&&!validMotionPresetGenerate(row.payload))||
       (row.requestType===npcSpriteUpscaleType&&!validNpcSpriteUpscaleRequest(row.payload))||
@@ -352,7 +354,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
       (row.requestType===backgroundVisionType&&!validBackgroundVisionRequest(row.payload))||
       (actorTypes.includes(row.requestType)&&!validActorRequest(row.payload,row.requestType))|| // Includes optional motion timing, display scale, and movement.
       (storyTypes.includes(row.requestType)&&!validStoryRequest(row.payload,row.requestType))||
-      (!isPlacementSave&&!isStartMapSave&&workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload))){result.rejected++;continue;}
+      (!isPlacementSave&&!isStartMapSave&&workspaceMutations.has(row.requestType)&&!validWorkspaceMapAssemblyCommand(row.requestType,row.payload)))){result.rejected++;continue;}
    // Background media v2 has real scheduler stages; relay the contract unchanged,
    // just as for already-queued v1 compatibility rows.
    const stamp=fingerprint(row);
@@ -366,7 +368,7 @@ function createConsumer({callNGS,callRS,now=Date.now,observeNgs},sourceId){
      // that ticket via the configured trusted machine MCP connector.
      const value=await callRS(local?rsTool:spaceRsTool,local?{sourceId,requestType:row.requestType,
       idempotencyKey:row.idempotencyKey,payload:row.payload}:{queueId:row.queueId},{limit:8192});
-     entry.receipt=verifyReceipt(value,row.idempotencyKey,sourceId);
+     entry.receipt=verifyReceipt(value,row.idempotencyKey,sourceId,row.payload.projectId);
     }
     const ack=await callNGS(ackTool,{queueId:row.queueId,receipt:entry.receipt},{limit:8192});
     if(!exact(ack,['queueId','status'])||ack.queueId!==row.queueId||ack.status!=='acknowledged')throw falseReceipt();

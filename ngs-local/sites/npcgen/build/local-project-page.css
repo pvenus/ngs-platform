@@ -1157,7 +1157,6 @@ html:has(.assembly-story-inline .assembly-story-stage:not([hidden]) .assembly-st
    sidebar, search, pager, detail tabs, forms and dialogs share the Binari components. */
 .card-company-workspace .card-company-preview{position:relative;width:min(240px,100%);aspect-ratio:2/3;background:repeating-conic-gradient(#f2f2ec 0% 25%,#fffdf8 0% 50%) 50%/20px 20px;border:1px solid var(--border);margin:0 auto 12px}
 .card-company-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.card-company-job{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .card-company-workspace .category-roster-actions .prop-control{font-size:.75rem}
 .card-company-workspace .npc-detail-tabs{flex-wrap:wrap}
 .card-company-source-thumbnail{width:90px;max-height:135px;object-fit:contain}

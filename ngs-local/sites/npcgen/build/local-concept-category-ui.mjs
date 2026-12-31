@@ -22,10 +22,6 @@ export function createConceptCategoryIntake(submit,{uuid=()=>browserRequestId()}
    try{
     const response=await submit(command),value=await response.json();
     if(isQueuedRequest(response,value)){receipt=value;return value;}
-    if(response.status===201&&value&&Object.keys(value).sort().join(',')==='officialRequestId,status'&&
-       value.status==='registered'&&typeof value.officialRequestId==='string'&&id.test(value.officialRequestId)){
-     receipt=value;return receipt;
-    }
     if(response.status>=400&&response.status<500&&definitive.has(value?.error)){
      command=null;throw Object.assign(Error(value.error),{definitive:true});
     }
@@ -133,7 +129,7 @@ export function createConceptCategoryActions({modalOwner,projectId,signal,submit
      const result=await intake.send(values);
      if(result&&!signal.aborted){
       attempts.delete(key);form.hidden=true;
-      status.textContent=result.status==='queued'?'NGS 대기열에 저장했습니다.':'요청을 접수했습니다. 요청 ID: '+result.officialRequestId;
+      status.textContent='NGS 대기열에 저장했습니다. 정식 접수 후 OPS에서 확인할 수 있습니다. 대기열 ID: '+result.queueId;
      }
     }catch(error){
      if(!signal.aborted){

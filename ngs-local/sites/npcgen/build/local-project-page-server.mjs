@@ -347,15 +347,7 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     const action=url.pathname.slice('/api/card-company/'.length);
     if(req.method==='GET'&&action==='state')return json(200,cardProject.state());
     if(req.method==='GET'&&action.startsWith('image/')){const bytes=cardProject.image(action.slice(6));res.setHeader('Content-Type','image/png');return res.end(bytes);}
-    if(req.method!=='POST'||!['import','job'].includes(action))throw failure('METHOD_NOT_ALLOWED',405);
-    if(req.headers.origin!==origin)throw failure('ORIGIN_OR_CSRF_REJECTED',403);
-    auth.csrf(req,session);
-    if(req.headers['x-npcgen-frontend-context']!==session.contextId)throw failure('FRONTEND_SESSION_CONTEXT_CHANGED',409);
-    const value=JSON.parse((await readSmallBody(req,24*1024*1024)).toString());
-    const latest=auth.read(req);
-    if(latest?.contextId!==session.contextId)throw failure('LOCAL_SESSION_EXPIRED_OR_REVOKED',401);
-    projectPermission(latest.principal,cardProject.profile.projectId,undefined,false);
-    return json(200,cardProject.mutate(action,value));
+    throw failure('METHOD_NOT_ALLOWED',405);
    }
    if(url.pathname.startsWith('/puzzle-core/')){
     if(req.url!==url.pathname||!['GET','HEAD'].includes(req.method))throw failure('NOT_FOUND',404);
@@ -446,7 +438,8 @@ export function createLocalProjectPageServer({root,requestQueueDb,requestQueue,o
     projectPermission(session.principal,command.payload.projectId,undefined,false);
     if(cardProject&&command.payload.projectId===cardProject.profile.projectId){
      if(command.requestType===conceptCategoryRequestType&&!validConceptCategoryRequest(command.payload))return json(400,{error:'CONCEPT_CATEGORY_REQUEST_INVALID'});
-     try{return json(201,cardProject.mutate('request',command));}
+     if(!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
+     try{return json(202,queue.enqueue(cardProject.preflight(command)));}
      catch(error){return json(409,{error:error.message==='CARD_DOCUMENT_BUSY'?'OFFICIAL_REQUEST_CONCEPT_CATEGORY_ALREADY_REGISTERED':error.message});}
     }
     if(releaseCapabilities&&!queue)throw failure('NGS_REQUEST_QUEUE_UNAVAILABLE',503);
